@@ -43,6 +43,9 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **Music visualizer on a server without WittyVisualizer.** An effect chosen earlier (or on another server) drew
   nothing at all there; the player's own Bars now stand in. `npm run test:visualizer` checks every way into the full
   player (mini player first, straight away, Next, pause and play, Bars then an effect, no module).
+- **Music visualizer: no empty screen while an effect loads the first time.** Opened with an effect chosen, the full
+  player showed nothing for the seconds the effect took to arrive from a new server; Bars now swell gently under it
+  until it fades in.
 - **Live TV: +30 is back, up to live.** At the owner's request, the jump forward returns to the live player (#688 had
   removed it). +30, the timeline, Right, Fast forward and Next (outside an ad break) go ahead no further than the live
   edge, and +30 is greyed out there. Back to live stays.

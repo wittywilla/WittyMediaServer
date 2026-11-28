@@ -22,6 +22,17 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
   it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
   and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.
+- **Sound and picture back together after 4× is checked on every build again.** The A/V test measures the return to
+  1× against a fresh start at the same place, and on CI's one-processor runner it is back within 40 ms, so the check
+  fails the build again (0.8.6 only reported it). Start checks average each start's flashes, keeping a flat 40 ms.
+- **Apps can say what connecting is doing.** Each step in `pkg/connectsteps/steps.json` gains `doing`, the words an
+  app shows while on it ("Looking for a way to reach your server…"), and the file gains `slow`, a hint shown after ten
+  seconds ("This can take up to a minute the first time from away."), for WittyMediaClient's connecting screen
+  (wittywilla/WittyMediaClient#173).
+- **Live TV fills a tablet's width.** The page's margins left 23 px at each side of the guide on a tablet, either
+  way up, as they did on a phone before 0.8.6. Live TV now runs to the edges up to 1180 wide, and on a touch screen
+  up to 1366. A TV keeps its overscan margin. The smoke's layout check now fails at tablet sizes too when Live TV
+  doesn't reach both sides.
 
 ## 0.8.6-alpha
 

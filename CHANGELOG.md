@@ -9,6 +9,25 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   way up, as they did on a phone before 0.8.6. Live TV now runs to the edges up to 1180 wide, and on a touch screen
   up to 1366. A TV keeps its overscan margin. The smoke's layout check now fails at tablet sizes too when Live TV
   doesn't reach both sides.
+- **Apps can say what connecting is doing.** Each step in `pkg/connectsteps/steps.json` gains `doing`, the words an
+  app shows while on it ("Looking for a way to reach your server…"), and the file gains `slow`, a hint shown after ten
+  seconds ("This can take up to a minute the first time from away."), for WittyMediaClient's connecting screen
+  (wittywilla/WittyMediaClient#173).
+- **The processor's graphics drivers are called what they are.** Since 0.8.5 the image has Mesa's software drivers
+  (llvmpipe for OpenGL, lavapipe for Vulkan), which WittyPlay uses to draw GameCube and Wii with no graphics card. The
+  Graphics status (Settings → Live transcoding, `wittymediaserver hardware`, the log) now says "Software (no graphics
+  chip)" for them, never a yes, including on a chip of another make that only they could serve. Nothing in transcoding
+  uses Vulkan but HDR tone mapping, which refuses a software device; a test keeps it so (no Vulkan encoder, decode
+  pipeline or named decoder; FFmpeg's automatic decoder choice only alongside NVENC). The no-card CI run checks both.
+- **WittyTV: a quicker tune-in on a small server.** On a machine with up to four processors or 4 GB (a NAS, a
+  container held to 2 CPUs), a live picture the processor converts now uses the fastest encoder setting, at most 1080
+  lines, in 2-second segments, and a stream is ready after its first one. At 2 CPUs a 1080p HEVC 10-bit channel was
+  converted slower than it plays, so the picture stood still at every tune-in; it now keeps up at 1.7 times, and the
+  server has a stream ready in 2.3 to 3.5 s for an HDR10 channel (was 6 to 11 s), 1.6 to 2.1 s for HEVC 10-bit and 1.4
+  to 1.9 s for H.264. Larger machines and graphics chips are as before.
+- **WittyTV: no sound before the picture at tune-in.** A channel's sound now starts with its first picture, and
+  "Tuning…" stays until there is one, rather than giving way to a frame standing still while the sound plays. The
+  sound comes back after a few seconds at most whatever happens, and a page playing in the background isn't held.
 
 - **Recent can be clicked into again (WittyPlay).** Moving the mouse across Recent's games kept changing which one was
   chosen, and the chosen one grows, so the game under the pointer moved and a click landed on another, or opened it at
@@ -22,6 +41,15 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   they were, so a player tuning in, or a programme joined part way through, had no frame its decoder could start from.
   Graphics-chip decoders, as most browsers, phones and TVs use, held the picture while the sound played, then showed it
   late. The server now looks at one keyframe of each such file and converts its picture when the keyframe isn't an IDR.
+- **Music visualizer: an effect hears the music after Bars.** In Chrome, Edge and the desktop app, choosing a
+  WittyVisualizer effect while Bars was showing gave an effect that moved but heard only silence, and it stayed silent
+  for the next songs: Bars, handing over, switched off the copy of the sound the effect was listening to as well.
+- **Music visualizer on a server without WittyVisualizer.** An effect chosen earlier (or on another server) drew
+  nothing at all there; the player's own Bars now stand in. `npm run test:visualizer` checks every way into the full
+  player (mini player first, straight away, Next, pause and play, Bars then an effect, no module).
+- **Music visualizer: no empty screen while an effect loads the first time.** Opened with an effect chosen, the full
+  player showed nothing for the seconds the effect took to arrive from a new server; Bars now swell gently under it
+  until it fades in.
 - **Live TV: +30 is back, up to live.** At the owner's request, the jump forward returns to the live player (#688 had
   removed it). +30, the timeline, Right, Fast forward and Next (outside an ad break) go ahead no further than the live
   edge, and +30 is greyed out there. Back to live stays.

@@ -26,7 +26,6 @@ import { OverrideRecordBox, OverrideTags, PendingNotice, StatusNotice, useOverri
 import { needsOverrideOf, overrideLines, releaseStatus, statusWarns, type NeedsOverride } from './store/overrides'
 import { InstallFromFile } from './store/InstallFromFile'
 import { ModuleAudit } from './store/ModuleAudit'
-import { useFeatures } from '../../sdui/useSdui'
 import { t, tn, tk, tx, date } from '../../i18n'
 
 // The module store: what this server can do, by what it is for, to add and take away,
@@ -118,7 +117,6 @@ export default function ModulesSettings() {
   const reached = useRef('')
   const store = useStoreView()
   const [logOf, setLogOf] = useState<ModuleStatus | null>(null)
-  const features = useFeatures()
   const { user } = useApp()
 
   useEffect(() => {
@@ -241,8 +239,7 @@ export default function ModulesSettings() {
     </div>
   )
   if (!r) return <div><PageHead title={tk('Module store')} /><Spinner /></div>
-  const canUpload = !!features?.has('module-upload')
-  const canAudit = !!features?.has('module-audit') && !!user?.isAdmin
+  const canAudit = !!user?.isAdmin
 
   // Until it is set, the automatic check follows the one for server updates.
   const autoCheck = (settings?.moduleUpdateCheck || settings?.updateCheck || '1') === '1'
@@ -298,19 +295,10 @@ export default function ModulesSettings() {
         </div>
       )}
 
-      {canUpload ? (
-        <Section id="custom-modules" title={tk('Custom modules')} actions={<InstallFromFile onInstalled={() => { api.get<ModuleReport>('/modules').then(setR).catch(() => {}); void store.reload() }} />}
-          desc={t('Install a module from its release archive: one you built, or one someone gave you. The server checks the file and says what it found before anything is installed. Replacing an existing module with someone’s fork is done from that module above, under Advanced.')}>
-          <p className="ms-note">{t('A module is someone’s code running on your server, so only install one from a publisher you trust. Anything unsigned, signed by a key this server doesn’t trust, or new to this server needs an override, gets no permissions you don’t tick, and never updates by itself.')} <HelpLink to="module-store#installing-from-a-file">{t('Installing from a file')}</HelpLink></p>
-        </Section>
-      ) : filter === 'all' && (
-        <div className="ms-quiet">
-          <Section title={tk('Custom modules')} actions={<span className="set-pill">{t('In development')}</span>}
-            desc={t('Adding a wholly new kind of module isn’t available yet. Replacing an existing module with someone’s fork is: open that module above, then Advanced.')}>
-            <p className="ms-note">{t('When it comes, the same rule will apply: a module is someone’s code running on your server, so only take one from a publisher you trust.')}</p>
-          </Section>
-        </div>
-      )}
+      <Section id="custom-modules" title={tk('Custom modules')} actions={<InstallFromFile onInstalled={() => { api.get<ModuleReport>('/modules').then(setR).catch(() => {}); void store.reload() }} />}
+        desc={t('Install a module from its release archive: one you built, or one someone gave you. The server checks the file and says what it found before anything is installed. Replacing an existing module with someone’s fork is done from that module above, under Advanced.')}>
+        <p className="ms-note">{t('A module is someone’s code running on your server, so only install one from a publisher you trust. Anything unsigned, signed by a key this server doesn’t trust, or new to this server needs an override, gets no permissions you don’t tick, and never updates by itself.')} <HelpLink to="module-store#installing-from-a-file">{t('Installing from a file')}</HelpLink></p>
+      </Section>
 
       {canAudit && <ModuleAudit nameOf={nameOf} stamp={r} />}
       {over.dialog}

@@ -81,6 +81,11 @@ test('stream information says what plays and how', () => {
   assert.equal(q.workLine({ encoder: 'libx264', gpuEncode: false, gpuDecode: false, gpuToneMap: false }), 'CPU: the processor converts it (x264)')
   const direct = q.streamLines('direct', { width: 1920, height: 1080, videoCodec: 'hevc', audioCodec: 'eac3', audioChannels: 6, kbps: 9000 })
   assert.deepEqual(direct, ['1920×1080 (1080p)', '9 Mbps', 'HEVC · Dolby Digital Plus 5.1', 'Direct play'])
+  // A live HDR programme a small server sends as it is says so (#781); a mapped one doesn't.
+  const cpu = { encoder: 'libx264', gpuEncode: false, gpuDecode: false, gpuToneMap: false }
+  const left = q.streamLines('live', { width: 1920, height: 1080, videoCodec: 'h264', work: { ...cpu, hdrLeft: true } })
+  assert.equal(left.at(-1), "HDR: sent as it is. This server can't turn it into an ordinary picture in time, so colours may look washed out.")
+  assert.ok(!q.streamLines('live', { width: 1920, height: 1080, videoCodec: 'h264', work: cpu }).some((l) => l.startsWith('HDR')))
   // What the player sees wins over what was planned.
   assert.equal(q.streamLines('transcode', { width: 1280, height: 720 }, { width: 960, height: 540 })[0], '960×540 (540p)')
 })

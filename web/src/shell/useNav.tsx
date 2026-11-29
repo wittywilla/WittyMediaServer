@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { api, getToken, inMainMenus, serverBase } from '../api'
-import { t, tx } from '../i18n'
+import { api, getToken, serverBase } from '../api'
+import { tx } from '../i18n'
 import { IconChart, IconHome, IconLibrary, IconPlug, IconTv, libIcon } from '../icons'
 import { useModulePages } from '../moduleBundles'
 import { setOwnerNavStyle } from '../navPrefs'
 import { deletePersonal, fetchNavigation, getPersonal, keptNavigation, NAV_PERSONAL, onChange, onPreview, putPersonal } from '../sdui/client'
 import type { Device } from '../sdui/device'
-import { fromOldNav } from '../sdui/personal'
 import { sduiIcon } from '../sdui/render/icons'
 import type { ExperienceChoice, Navigation, Personal, Shell } from '../sdui/types'
-import { useDevice, useFeatures } from '../sdui/useSdui'
+import { useDevice } from '../sdui/useSdui'
 import { useApp } from '../state'
-import { getUserPref, setUserPref, useUserPref } from '../ui/userPrefs'
-import { featureOff, useMyLimits } from '../myLimits'
+import { useUserPref } from '../ui/userPrefs'
 import type { NavItem, NavPrefs } from './navModel'
 import { foldGames } from './navModel'
 
@@ -24,11 +22,10 @@ import { foldGames } from './navModel'
 const isLibraryEntry = (id: string) => /^lib[:-]/.test(id)
 const sayEntry = (it: NavItem): NavItem => (isLibraryEntry(it.id) ? it : { ...it, label: tx(it.label) })
 
-// The main menu. A server with server-driven pages says what is in it, in what order, for
-// this profile on this device (GET /sdui/navigation), and keeps each profile's own order
-// and hidden entries (docs/SDUI.md, "Navigation"). The shell draws it as it always has:
-// the side menu, the bar along the top, a phone's bar at the bottom, a TV's top menu.
-// An older server has no such answer, and the menu is worked out here as before.
+// The main menu. The server says what is in it, in what order, for this profile on this
+// device (GET /sdui/navigation), and keeps each profile's own order and hidden entries
+// (docs/SDUI.md, "Navigation"). The shell draws it: the side menu, the bar along the top,
+// a phone's bar at the bottom, a TV's top menu.
 
 // ---------------------------------------------------------------- the server's menu, kept once for every part of the shell
 
@@ -59,14 +56,11 @@ function load(device: Device, key: string, again = false) {
   }).catch(() => { /* the menu as it was stays */ })
 }
 
-// useServerNav: the server's menu for this device; null when the server has none (an
-// older one) or it hasn't arrived yet.
-function useServerNav(): { on: boolean; nav: Navigation | null; personal: Personal | null; device: Device } {
-  const features = useFeatures()
+// useServerNav: the server's menu for this device; null until it has arrived.
+function useServerNav(): { nav: Navigation | null; personal: Personal | null; device: Device } {
   const device = useDevice()
   const { user } = useApp()
-  const on = !!features?.has('sdui-navigation')
-  const key = on && user ? [serverBase(), getToken(), device.formFactor, device.platform].join(' ') : ''
+  const key = user ? [serverBase(), getToken(), device.formFactor, device.platform].join(' ') : ''
   const state = useSyncExternalStore(subscribe, () => kept)
   useEffect(() => {
     if (!key) return
@@ -76,7 +70,7 @@ function useServerNav(): { on: boolean; nav: Navigation | null; personal: Person
     const offChange = onChange(again), offPreview = onPreview(again)
     return () => { offChange(); offPreview() }
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
-  return { on, nav: state.key === key ? state.nav : null, personal: state.key === key ? state.personal : null, device }
+  return { nav: state.key === key ? state.nav : null, personal: state.key === key ? state.personal : null, device }
 }
 
 // The entries only this app has, which a server's menu doesn't know: the pages modules add to
@@ -115,8 +109,6 @@ function placeOwn(server: NavItem[], own: NavItem[], personal: Personal | null):
 }
 
 export type MenuState = {
-  // The server's menu is in force (false: an older server, the menu worked out here).
-  server: boolean
   // Everything in the menu, in order, hidden entries gone.
   all: NavItem[]
   // What the side menu and the top bar list: without Search, You and Settings, which the
@@ -126,7 +118,7 @@ export type MenuState = {
   rows: { id: string; title: string; hidden: boolean; fixed: boolean; item?: NavItem }[]
   editable: boolean
   // How the server says to draw the app's frame on this device, and the layouts this profile
-  // may choose here (docs/SDUI.md, "Layout options"); absent against a server without them.
+  // may choose here (docs/SDUI.md, "Layout options"); absent until the menu has arrived.
   shell?: Shell
   experiences?: ExperienceChoice
   save: (order: string[], hidden: string[]) => Promise<void>
@@ -138,23 +130,7 @@ export function useMenu(): MenuState {
   const { libraries } = useApp()
   const srv = useServerNav()
   const own = useOwnEntries()
-  const legacy = useLegacyItems(own)
-  const [oldPrefs, setOld] = useUserPref<NavPrefs | null>('nav', null)
-  const owner = useOwnerPrefs()
   return useMemo<MenuState>(() => {
-    if (!srv.on) {
-      const prefs = oldPrefs || owner
-      const order = prefs.order || [], hidden = new Set(prefs.hidden || [])
-      const at = new Map(order.map((id, i) => [id, i]))
-      const sorted = legacy.map((item, i) => ({ item, rank: at.get(item.id) ?? order.length + i })).sort((a, b) => a.rank - b.rank).map((x) => x.item)
-      const shown = sorted.filter((it) => !hidden.has(it.id))
-      return {
-        server: false, all: shown, items: shown, editable: true,
-        rows: sorted.map((it) => ({ id: it.id, title: it.label, hidden: hidden.has(it.id), fixed: false, item: it })),
-        save: (o, h) => setOld({ ...prefs, order: o, hidden: h }),
-        reset: () => setOld(null),
-      }
-    }
     const kindOf = (id: string) => { const m = /^lib-(\d+)$/.exec(id); return m ? libraries.find((l) => String(l.id) === m[1])?.type : undefined }
     // A module's own menu entry (Books, Photos) is dropped when the library of that name is already in the menu: one word, one place.
     const items = srv.nav?.items || []
@@ -176,29 +152,13 @@ export function useMenu(): MenuState {
       rows.sort((a, b) => (pos.get(a.id) ?? order.length + base.get(a.id)!) - (pos.get(b.id) ?? order.length + base.get(b.id)!))
     }
     return {
-      server: true, all, rows, shell: srv.nav?.shell, experiences: srv.nav?.experiences,
+      all, rows, shell: srv.nav?.shell, experiences: srv.nav?.experiences,
       items: all.filter((it) => it.screen !== 'settings' && it.screen !== 'profiles' && it.id !== 'search' && it.to !== '/search'),
       editable: !!srv.nav?.personal?.editable,
       save: async (o, h) => { kept = { ...kept, personal: { order: o, hidden: h } }; await putPersonal(NAV_PERSONAL, { order: o, hidden: h.filter((id) => id !== 'settings') }) },
       reset: async () => { kept = { ...kept, personal: {} }; await deletePersonal(NAV_PERSONAL) },
     }
-  }, [srv.on, srv.nav, srv.personal, own, legacy, oldPrefs, owner, libraries]) // eslint-disable-line react-hooks/exhaustive-deps
-}
-
-// The menu as the web app worked it out before servers described it.
-function useLegacyItems(own: NavItem[]): NavItem[] {
-  const { libraries } = useApp()
-  // Live TV turned off for this profile isn't offered (GET /me/limits).
-  const noTv = featureOff(useMyLimits(), 'liveTv')
-  return useMemo(() => {
-    const list: NavItem[] = [
-      { id: 'home', label: t('Home'), to: '/', end: true },
-      ...(noTv ? [] : [{ id: 'tv', label: t('TV guide'), to: '/tv' }]),
-      ...libraries.filter(inMainMenus).map((l) => ({ id: 'lib:' + l.id, label: l.name, to: `/library/${l.id}`, kind: l.type })),
-    ]
-    if (libraries.length > 0) list.push({ id: 'collections', label: t('Collections'), to: '/collections' })
-    return [...list, ...own.map(sayEntry)]
-  }, [libraries, own, noTv])
+  }, [srv.nav, srv.personal, own, libraries]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 // useNavItems: what the side menu and the top bar list, in order.
@@ -261,49 +221,12 @@ const lookOf = (p: NavPrefs | null | undefined): NavPrefs => {
 
 // useNavPrefs: how the menu is drawn (grouped or not, what a full bar does, what a
 // folded side menu leaves): `prefs` is the choice in force, someone's own or else the
-// owner's. Which entries, in what order, is not here: with a server's menu that is the
-// profile's arrangement on the server (useMenu), the one place for it. Against an older
-// server the order and hidden entries are still part of this choice, as they were.
+// owner's. Which entries, in what order, is not here: that is the profile's arrangement on
+// the server (useMenu), the one place for it.
 export function useNavPrefs() {
-  const features = useFeatures()
-  const server = !!features?.has('sdui-navigation')
   const [look, setLook] = useUserPref<NavPrefs | null>('navLook', null)
-  const [old, setOld] = useUserPref<NavPrefs | null>('nav', null)
   const owner = useOwnerPrefs()
-  if (!server) return { prefs: old || owner, mine: old, owner, setMine: setOld, server }
-  // The server arranges; only the look is kept here. The order is never applied twice.
-  const mine = look || (old ? lookOf(old) : null)
-  return { prefs: mine || lookOf(owner), mine, owner: lookOf(owner), setMine: (p: NavPrefs | null) => setLook(p ? lookOf(p) : null), server }
-}
-
-// The arrangement someone made before menus were server-driven carries over once: its
-// order and hidden entries become the profile's arrangement on the server, how it looks
-// stays a choice of its own, and the old record goes.
-let migrating = false
-export function useNavMigration() {
-  const features = useFeatures()
-  const { user } = useApp()
-  const server = !!features?.has('sdui-navigation') && !!features?.has('sdui-personal')
-  const [old] = useUserPref<NavPrefs | null>('nav', null)
-  useEffect(() => {
-    if (!server || !user || !old || migrating) return
-    migrating = true
-    const id = (s: string) => (s.startsWith('lib:') ? 'lib-' + s.slice(4) : s === 'tv' ? 'livetv' : s)
-    const look = lookOf(old)
-    if (look.groups) look.groups = Object.fromEntries(Object.entries(look.groups).map(([k, v]) => [id(k), v]))
-    const moved = fromOldNav(old)
-    ;(async () => {
-      try {
-        if (moved) {
-          const now = await getPersonal(NAV_PERSONAL)
-          const empty = !now.personal || (!(now.personal.order || []).length && !(now.personal.hidden || []).length)
-          if (now.editable && empty) await putPersonal(NAV_PERSONAL, moved)
-        }
-        if (Object.keys(look).length && !getUserPref<NavPrefs | null>('navLook', null)) await setUserPref('navLook', look)
-        await setUserPref('nav', null)
-      } catch { /* next time */ } finally { migrating = false }
-    })()
-  }, [server, user?.id, !!old]) // eslint-disable-line react-hooks/exhaustive-deps
+  return { prefs: look || lookOf(owner), mine: look, owner: lookOf(owner), setMine: (p: NavPrefs | null) => setLook(p ? lookOf(p) : null) }
 }
 
 export function useMedia(query: string) {

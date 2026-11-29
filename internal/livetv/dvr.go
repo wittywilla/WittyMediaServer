@@ -159,7 +159,7 @@ func (m *Manager) inRecordingsFolder(p string) bool {
 
 // Recordings lists every recording, newest first.
 func (m *Manager) Recordings(ctx context.Context) ([]*Recording, error) {
-	rows, err := m.DB.QueryContext(ctx, `SELECT `+recCols+` FROM recordings r ORDER BY r.start DESC LIMIT 2000`)
+	rows, err := m.DB.QueryContext(ctx, `SELECT `+recCols+` FROM recordings r WHERE r.status <> 'cancelled' ORDER BY r.start DESC LIMIT 2000`)
 	if err != nil {
 		return nil, err
 	}
@@ -331,9 +331,18 @@ func (m *Manager) CancelRecording(ctx context.Context, id int64, deleteFile bool
 	}
 	m.mu.Lock()
 	cancel := m.running()[id]
+	if cancel != nil {
+		if m.recordingDropped == nil {
+			m.recordingDropped = map[int64]bool{}
+		}
+		m.recordingDropped[id] = true
+	}
 	m.mu.Unlock()
 	if cancel != nil {
 		cancel()
+		// Until the recorder has let go of the file: Windows won't remove one that is open,
+		// so deleting it straight away failed there, and the recording then ended as done.
+		m.waitStopped(ctx, id)
 	}
 	log := m.recLog(id)
 	if deleteFile && m.inRecordingsFolder(r.Path) {
@@ -342,7 +351,15 @@ func (m *Manager) CancelRecording(ctx context.Context, id int64, deleteFile bool
 			return fmt.Errorf("the file could not be deleted: %w", err)
 		}
 	}
-	if _, err = m.DB.ExecContext(ctx, `DELETE FROM recordings WHERE id = ?`, id); err != nil {
+	// One airing of a series recording, cancelled before it began: its row stays, as cancelled,
+	// so the rule's next look at the guide doesn't schedule it again. It goes with the rule, or
+	// once the airing is over (applyRules).
+	if r.Status == "scheduled" && r.RuleID != nil {
+		_, err = m.DB.ExecContext(ctx, `UPDATE recordings SET status = 'cancelled' WHERE id = ?`, id)
+	} else {
+		_, err = m.DB.ExecContext(ctx, `DELETE FROM recordings WHERE id = ?`, id)
+	}
+	if err != nil {
 		return err
 	}
 	what := "recording cancelled"
@@ -454,7 +471,7 @@ func (m *Manager) DeleteRule(ctx context.Context, id int64) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	res, err = m.DB.ExecContext(ctx, `DELETE FROM recordings WHERE rule_id = ? AND status = 'scheduled'`, id)
+	res, err = m.DB.ExecContext(ctx, `DELETE FROM recordings WHERE rule_id = ? AND status IN ('scheduled', 'cancelled')`, id)
 	if err != nil {
 		return err
 	}
@@ -473,6 +490,8 @@ func (m *Manager) applyRules(ctx context.Context) {
 		return
 	}
 	now := time.Now()
+	// An airing cancelled by hand is remembered only until it is over.
+	_, _ = m.DB.ExecContext(ctx, `DELETE FROM recordings WHERE status = 'cancelled' AND stop < ?`, now.Unix())
 	added := 0
 	defer func() {
 		if added > 0 {
@@ -663,6 +682,29 @@ func (m *Manager) running() map[int64]context.CancelFunc {
 	return m.recordingCancels
 }
 
+// waitStopped waits, for a while, for a running recording that was told to stop to have let go
+// of its file and its tuner.
+func (m *Manager) waitStopped(ctx context.Context, id int64) {
+	t := time.NewTicker(20 * time.Millisecond)
+	defer t.Stop()
+	give := time.After(15 * time.Second)
+	for {
+		m.mu.Lock()
+		_, still := m.running()[id]
+		m.mu.Unlock()
+		if !still {
+			return
+		}
+		select {
+		case <-t.C:
+		case <-give:
+			return
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
 // stoppedReason is why a recording the server's stopping cut short failed: said as it stops, or
 // at the next start if it couldn't say then.
 const stoppedReason = "the server stopped during this recording"
@@ -815,6 +857,7 @@ func (m *Manager) record(r *Recording) {
 	defer func() {
 		m.mu.Lock()
 		delete(m.running(), r.ID)
+		delete(m.recordingDropped, r.ID)
 		m.mu.Unlock()
 	}()
 	if c, err := m.Channel(ctx, r.ChannelID); err == nil && !c.Enabled {
@@ -873,6 +916,12 @@ func (m *Manager) record(r *Recording) {
 	var gaps int
 	opened, gaps, err = m.writeAll(writing, log, opened, r.ChannelID, path)
 	stopLooking()
+	m.mu.Lock()
+	dropped := m.recordingDropped[r.ID]
+	m.mu.Unlock()
+	if dropped {
+		return // cancelled by hand (CancelRecording): its file and its row are that call's
+	}
 	if outOfRoom.Load() {
 		m.finish(r.ID, "failed", diskFullReason, path)
 		done = path
@@ -941,6 +990,12 @@ func (m *Manager) writeAll(ctx context.Context, log *slog.Logger, o *Opened, cha
 		if ctx.Err() != nil || o.Refusal() != nil || tuner.IsEncrypted(err) || m.stopCtx.Err() != nil {
 			return o, gaps, err
 		}
+		// The file, not the stream: opening the channel again can't help a folder that is gone or
+		// a disk that is full, and the recording must not end as done with nothing kept.
+		var fe *fileError
+		if errors.As(err, &fe) {
+			return o, gaps, err
+		}
 		appendTo = true
 		gaps++
 		log.Info("a recording's stream stopped early; opening it again", "err", err, "drops", gaps)
@@ -1000,13 +1055,13 @@ func (m *Manager) write(ctx context.Context, log *slog.Logger, o *Opened, path s
 	}
 	f, err := os.OpenFile(path, flags, 0o644)
 	if err != nil {
-		return err
+		return &fileError{err}
 	}
 	defer f.Close()
 	if o.Stream.Reader != nil {
 		stop := context.AfterFunc(ctx, func() { _ = o.Stream.Close() })
 		defer stop()
-		_, err := io.Copy(f, o.Stream.Reader)
+		_, err := io.Copy(fileWriter{f}, o.Stream.Reader)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -1058,7 +1113,9 @@ func safeFileName(s string) string {
 		s = "Recording"
 	}
 	if len(s) > 120 {
-		s = clip(s, 120)
+		// Cut to length, it mustn't end in a space or a full stop again: Windows drops them
+		// from a folder's name, and the file would then have no folder.
+		s = strings.TrimRight(clip(s, 120), ". ")
 	}
 	// A programme called CON would be a console on Windows, not a folder.
 	if library.ReservedName(s) {
@@ -1085,16 +1142,31 @@ func (m *Manager) recordPath(r *Recording) (string, error) {
 	stamp := time.Unix(r.Start, 0).Format("2006-01-02 15.04")
 	name := title + " - " + stamp
 	if r.Sub != "" {
-		name += " - " + safeFileName(r.Sub)
+		// A file's name is at most 255 bytes on most file systems, and a title and a sub-title of
+		// 120 each (some guides put the synopsis there) come to more: the sub-title gives way,
+		// leaving room for " (99).ts".
+		if sub := strings.TrimRight(clip(safeFileName(r.Sub), maxRecordingName-len(name)-3), ". "); sub != "" {
+			name += " - " + sub
+		}
 	}
 	p := filepath.Join(dir, name+".ts")
-	for i := 2; ; i++ {
-		if _, err := os.Stat(p); os.IsNotExist(err) {
+	for i := 2; i < 1000; i++ {
+		_, err := os.Stat(p)
+		if os.IsNotExist(err) {
 			return p, nil
+		}
+		if err != nil {
+			// Anything but "not there" (no leave to look, a drive in trouble, a name the file
+			// system won't take) would be the answer for every other name too.
+			return "", fmt.Errorf("the recordings folder could not be used: %w", err)
 		}
 		p = filepath.Join(dir, name+" ("+strconv.Itoa(i)+").ts")
 	}
+	return "", errors.New("the recordings folder holds too many recordings of this programme at this time")
 }
+
+// maxRecordingName is the longest a recording's file name is before its " (2)" and ".ts".
+const maxRecordingName = 240
 
 func boolInt(b bool) int {
 	if b {
@@ -1110,4 +1182,22 @@ func (m *Manager) recorded(r Recording, status, msg string) {
 		return
 	}
 	m.OnRecorded(r, status, msg)
+}
+
+// fileError is a recording's own file failing (its folder gone, no leave to write, a full disk),
+// as against its stream stopping.
+type fileError struct{ err error }
+
+func (e *fileError) Error() string { return e.err.Error() }
+func (e *fileError) Unwrap() error { return e.err }
+
+// fileWriter marks what goes wrong writing a recording's file as the file's.
+type fileWriter struct{ w io.Writer }
+
+func (f fileWriter) Write(p []byte) (int, error) {
+	n, err := f.w.Write(p)
+	if err != nil {
+		err = &fileError{err}
+	}
+	return n, err
 }

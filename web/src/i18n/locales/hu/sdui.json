@@ -325,6 +325,7 @@
   "Four digits": "Négy számjegy",
   "Free space, what kind of drive it is, whether the server can read each folder, how fast it reads, and the drive’s health where the system tells. Nothing is changed or repaired.": "Szabad hely, a meghajtó típusa, olvashatja-e a szerver az egyes mappákat, milyen gyorsan olvas, és a meghajtó állapota, ahol a rendszer ezt közli. Semmi sem változik és semmi sem javul.",
   "From": "Ettől",
+  "Away from home": "Otthonon kívül",
   "From away": "Otthonon kívülről",
   "From these kinds of library (none means all)": "Ilyen típusú könyvtárakból (ha egyik sincs, mind)",
   "From this server’s owner": "A szerver tulajdonosától",

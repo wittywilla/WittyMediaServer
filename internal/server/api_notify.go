@@ -130,6 +130,11 @@ func (t taskEnds) End(task tasks.Task) {
 	if task.Type != tasks.TypeScan || task.State != tasks.Failed || t.s.notes == nil {
 		return
 	}
+	// Cut short by the server's own stopping, it carries on at the next start: written down like
+	// anything cut short, but not a failed scan to ring a bell or send an email about.
+	if t.s.Scanner != nil && t.s.Scanner.IsStopping() {
+		return
+	}
 	ctx := context.Background()
 	title := i18n.T("A library scan failed")
 	if task.LibraryName != "" {

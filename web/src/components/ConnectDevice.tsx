@@ -10,10 +10,11 @@ import { ConfirmOwner, type OwnerAsk } from '../pages/settings/ConfirmOwner'
 import { t } from '../i18n'
 import './connect-device.css'
 
-// Connecting another device (Settings, Remote Access; From away): one screen, one way. It says first who can
-// connect, then makes a code for one device, with a QR code holding the same way in as a link: the code for
-// a device on the same network, the QR code or the link for one away from home. Whichever is used first
-// ends the other (api_connect.go).
+// Connecting another device (Settings, Remote access; setup): one screen, one way. It says first who can
+// connect, then shows one thing for one device: a QR code, which works at home and away from home, with a
+// code beside it for a device at home that has no camera, and the same way in as a link under More options.
+// Whichever is used first ends the others (api_connect.go).
+// One name for it everywhere: "away from home". Not remote, from away, from anywhere or peer to peer.
 // Nothing technical here: the details are further down the Remote Access page.
 
 type Status = { away: 'off' | 'checking' | 'yes' | 'partly' | 'no'; words: string; detail?: string; p2p: boolean; canTurnOn: boolean; other?: string; hint?: string }
@@ -108,13 +109,15 @@ export default function ConnectDevice({ titled = true }: { titled?: boolean } = 
       {st?.hint && st.canTurnOn && <p className="cd-note cd-hint">{st.hint}</p>}
       {st?.away === 'off' && st.canTurnOn && !offer && (
         <p className="cd-turn">
-          <Button onClick={() => setTurnOn(true)}>{t('Let devices connect from away…')}</Button>
+          <Button onClick={() => setTurnOn(true)}>{t('Use this server away from home…')}</Button>
         </p>
       )}
 
       {!offer && (
         <div className="cd-start">
-          <p>{t('This shows a code. Type it on the other device, or scan the QR code with it, and it signs in as you.')}</p>
+          <p>{st?.p2p
+            ? t('This shows a QR code and a code. Scan the QR code with the other device, at home or away from home, and it signs in as you.')
+            : t('This shows a code. Type it on the other device, on your home network, and it signs in as you.')}</p>
           <Button variant="primary" busy={busy} onClick={() => void make()}>{t('Show a code')}</Button>
         </div>
       )}
@@ -125,13 +128,13 @@ export default function ConnectDevice({ titled = true }: { titled?: boolean } = 
             <p className="cd-label" id="cd-code-label">{t('Code')}</p>
             <p className="cd-code" aria-labelledby="cd-code-label" data-code={offer.code}>{offer.code}</p>
             <ol>
-              <li>{t('On the other device, open WittyMediaClient and choose Add a server.')}</li>
+              <li>{t('On the other device, open WittyMediaClient.')}</li>
+              {offer.link && <li>{t('Scan the QR code with it. That works at home and away from home.')}</li>}
               {offer.link
-                ? <li>{t('On your home network: choose Enter a code and type the code, or scan the QR code.')}</li>
-                : <li>{t('On your home network: choose Enter a code, and type the code.')}</li>}
-              {offer.link && <li>{t('Away from home: scan the QR code with the device’s camera, or send it the link under More options and choose Paste a link.')}</li>}
+                ? <li>{t('No camera? At home, choose Enter a code and type the code. Away from home, send the device the link under More options.')}</li>
+                : <li>{t('Choose Enter a code, and type the code.')}</li>}
             </ol>
-            {!offer.away && <p className="cd-note">{st?.canTurnOn ? t('This code works on your home network. For a device away from home, let devices connect from away first.') : t('This code works on your home network.')}</p>}
+            {!offer.away && <p className="cd-note">{st?.canTurnOn ? t('This code works on your home network. For a device away from home, turn on Use this server away from home first.') : t('This code works on your home network.')}</p>}
             <p className="cd-time" role="timer" aria-live="off">{t('Works once, for {time}.', { time: left(offer.until, now) })}</p>
             <div className="cd-actions"><Button onClick={() => void done()}>{t('Done')}</Button></div>
           </div>
@@ -140,13 +143,13 @@ export default function ConnectDevice({ titled = true }: { titled?: boolean } = 
             <summary>{t('More options')}</summary>
             {offer.link && (
               <div className="cd-opt">
-                <p><b>{t('The link')}</b> {t('(the same way in as the QR code). Send it to the device, then paste it in Add a server, Paste a link. Treat it like a password until it’s used.')}</p>
+                <p><b>{t('The link')}</b> {t('(the same way in as the QR code, at home or away from home). Send it to the device, then choose Paste a link there. Treat it like a password until it’s used.')}</p>
                 <p className="cd-line"><code className="cd-link">{offer.link}</code><Copy value={offer.link} label={t('Copy the link')} /></p>
               </div>
             )}
             {offer.homeAddresses.length > 0 && (
               <div className="cd-opt">
-                <p><b>{t('This server’s address at home')}</b> {t('for Add a server, Type an address. Then sign in with your password, or with the code.')}</p>
+                <p><b>{t('This server’s address at home')}</b> {t('to type on a device at home. Then sign in with your password, or with the code.')}</p>
                 {offer.homeAddresses.map((a) => <p key={a} className="cd-line"><code>{a}</code><Copy value={a} label={t('Copy {value}', { value: a })} /></p>)}
               </div>
             )}
@@ -161,7 +164,7 @@ export default function ConnectDevice({ titled = true }: { titled?: boolean } = 
 
 // Connections from away contact computers outside the home, which nothing else does unasked. Who they are is
 // said before it is turned on, and the person agrees to it.
-function TurnOnAway({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+export function TurnOnAway({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [parties, setParties] = useState<Party[] | null>(null)
   const [accept, setAccept] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -171,12 +174,12 @@ function TurnOnAway({ onClose, onDone }: { onClose: () => void; onDone: () => vo
     try {
       const v = await api.put<{ error?: string }>('/p2p/settings', { enabled: true, accept: true })
       if (v.error) toast(v.error)
-      else toast(t('Devices can now connect from away'))
+      else toast(t('Devices can now connect away from home'))
       onDone()
     } catch (e) { toast((e as Error).message) } finally { setBusy(false) }
   }
   return (
-    <Dialog size="md" title={t('Let devices connect from away?')} onClose={onClose}
+    <Dialog size="md" title={t('Use this server away from home?')} onClose={onClose}
       actions={<>
         <Button variant="ghost" onClick={onClose}>{t('Not now')}</Button>
         <Button variant="primary" busy={busy} disabled={!accept} onClick={() => void go()}>{t('Turn it on')}</Button>

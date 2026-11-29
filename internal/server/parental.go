@@ -452,17 +452,27 @@ func (st screenStore) Load(ctx context.Context, userID int64, day int) (parental
 	var u parental.Usage
 	var until int64
 	err := st.db.QueryRowContext(ctx, `SELECT seconds, extra_seconds, extra_until FROM screen_time WHERE user_id = ? AND day = ?`, userID, day).Scan(&u.UsedSec, &u.ExtraSec, &until)
-	if errors.Is(err, sql.ErrNoRows) {
+	first := errors.Is(err, sql.ErrNoRows)
+	if first {
 		// The first look of a day: a good moment to drop what is too old to show.
 		old := parental.DayNumber(time.Now().AddDate(0, 0, -watchKeptFor))
 		_, _ = st.db.ExecContext(ctx, `DELETE FROM screen_time WHERE user_id = ? AND day < ?`, userID, old)
 		_, _ = st.db.ExecContext(ctx, `DELETE FROM profile_watch WHERE user_id = ? AND day < ?`, userID, old)
-		return u, nil
+		err = nil
+	}
+	if err != nil {
+		return u, err
+	}
+	// More time given late in the evening is kept with that day, and may run past midnight: the
+	// new day honours it to its end. (One that is over changes nothing.)
+	var before int64
+	if st.db.QueryRowContext(ctx, `SELECT IFNULL(MAX(extra_until), 0) FROM screen_time WHERE user_id = ? AND day < ?`, userID, day).Scan(&before) == nil {
+		until = max(until, before)
 	}
 	if until > 0 {
 		u.ExtraUntil = time.Unix(until, 0)
 	}
-	return u, err
+	return u, nil
 }
 
 func (st screenStore) Add(ctx context.Context, userID int64, day int, seconds int) error {

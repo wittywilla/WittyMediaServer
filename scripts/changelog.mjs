@@ -13,8 +13,10 @@
 //                                                 version, under Unreleased, and deletes their files
 //
 // An entry's file is named for its issue or pull request and what it is about
-// (882-database-baseline.md). Its first line is its section, one of the words in SECTIONS; the rest is
-// the entry, one list item as the changelog writes them (CONTRIBUTING.md, Changelog).
+// (882-database-baseline.md). Its first line is its section, one of the words in SECTIONS. A line
+// "Group: <title>" may follow, for entries that belong together under a bold title in their section
+// ("Group: WittyTV on a phone (#160)"). The rest is the entry, one list item as the changelog writes
+// them (CONTRIBUTING.md, Changelog).
 import { readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -33,14 +35,20 @@ export function parseEntry(name, text) {
   const lines = text.replace(/\r\n/g, '\n').replace(/\n+$/, '').split('\n')
   const section = lines.shift()
   if (!SECTIONS.includes(section)) bad(`the first line is the section, one of ${SECTIONS.join(', ')}; it says "${section}"`)
+  let group = ''
+  if (lines[0]?.startsWith('Group:')) {
+    group = lines.shift().slice('Group:'.length).trim()
+    if (!group || group.includes('*')) bad('"Group:" is followed by the group\'s title, in plain words')
+  }
+  const first = group ? 3 : 2
   if (lines.length === 0 || !lines[0].startsWith('- ')) bad('after the section comes the entry, starting with "- "')
   for (const [i, line] of lines.entries()) {
     if (i === 0) continue
     if (line.trim() === '') bad('an entry has no blank lines')
-    if (!line.startsWith('  ')) bad(`one entry a file: line ${i + 2} doesn't continue the entry (indent it two spaces), or starts another`)
+    if (!line.startsWith('  ')) bad(`one entry a file: line ${i + first} doesn't continue the entry (indent it two spaces), or starts another`)
   }
   if (lines.some((l) => /\s$/.test(l))) bad('a line ends with spaces')
-  return { name, number: m[1] ? Number(m[1]) : Infinity, section, text: lines.join('\n') }
+  return { name, number: m[1] ? Number(m[1]) : Infinity, section, group, text: lines.join('\n') }
 }
 
 // order: by section, then by issue or pull request number, then by name; the same whoever runs it.
@@ -49,12 +57,18 @@ export function order(entries) {
     SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section) || a.number - b.number || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
 }
 
-// render is the body of a section: each section with entries under its own heading.
+// render is the body of a section: each section with entries under its own heading, the entries of
+// no group first, then each group under its bold title, groups in the order of their first entry.
 export function render(entries) {
   const out = []
   for (const s of SECTIONS) {
-    const here = order(entries).filter((e) => e.section === s)
-    if (here.length) out.push(`### ${s}\n\n${here.map((e) => e.text).join('\n')}\n`)
+    const groups = new Map()
+    for (const e of order(entries).filter((e) => e.section === s)) groups.set(e.group, [...(groups.get(e.group) || []), e.text])
+    if (groups.size === 0) continue
+    const parts = []
+    if (groups.has('')) parts.push(groups.get('').join('\n'))
+    for (const [g, texts] of groups) if (g) parts.push(`**${g}**\n\n${texts.join('\n')}`)
+    out.push(`### ${s}\n\n${parts.join('\n\n')}\n`)
   }
   return out.join('\n')
 }

@@ -9,7 +9,7 @@ const entry = (name, section, text) => parseEntry(name, `${section}\n${text}\n`)
 
 test('an entry is its section, then one list item', () => {
   const e = parseEntry('882-database-baseline.md', 'Changed\r\n- **One baseline.** The database\r\n  starts again.\r\n\r\n')
-  assert.deepEqual(e, { name: '882-database-baseline.md', number: 882, section: 'Changed', text: '- **One baseline.** The database\n  starts again.' })
+  assert.deepEqual(e, { name: '882-database-baseline.md', number: 882, section: 'Changed', group: '', text: '- **One baseline.** The database\n  starts again.' })
   assert.equal(parseEntry('copy-report.md', 'Added\n- **Copy.**\n').number, Infinity)
 })
 
@@ -24,6 +24,9 @@ test('a badly written entry says what is wrong', () => {
     ['1-a.md', 'Fixed\n- one\n\n  more', /no blank lines/],
     ['1-a.md', 'Fixed\n- one\n### Heading', /one entry a file/],
     ['1-a.md', 'Fixed\n- one \n  two', /ends with spaces/],
+    ['1-a.md', 'Fixed\nGroup:\n- one', /group's title/],
+    ['1-a.md', 'Fixed\nGroup: **Bold**\n- one', /group's title/],
+    ['1-a.md', 'Fixed\nGroup: TV\n- one\nmore', /line 4/],
   ]
   for (const [name, text, why] of bad) assert.throws(() => parseEntry(name, text), why, `${name}: ${JSON.stringify(text)}`)
 })
@@ -34,6 +37,15 @@ test('entries keep one order: section, number, then name', () => {
   assert.deepEqual(order(es).map((e) => e.name), ['7-n.md', '12-y.md', '900-z.md', 'a.md', 'b.md', '5-s.md'])
   assert.deepEqual(order(es), order([...es].reverse()))
   assert.equal(render(es), '### Added\n\n- n\n\n### Fixed\n\n- y\n- z\n- a\n- b\n\n### Security\n\n- s\n')
+})
+
+test('entries of a group come together under its title, after those of none', () => {
+  const es = [entry('9-tv-b.md', 'Fixed', 'Group: WittyTV on a phone (#160)\n- tv b'), entry('3-x.md', 'Fixed', '- x'),
+    entry('2-tv-a.md', 'Fixed', 'Group: WittyTV on a phone (#160)\n- tv a'), entry('5-slow.md', 'Fixed', 'Group: Slow servers\n- slow'),
+    entry('1-new.md', 'Added', 'Group: Slow servers\n- new')]
+  assert.equal(es[0].group, 'WittyTV on a phone (#160)')
+  assert.equal(render(es), '### Added\n\n**Slow servers**\n\n- new\n\n' +
+    '### Fixed\n\n- x\n\n**WittyTV on a phone (#160)**\n\n- tv a\n- tv b\n\n**Slow servers**\n\n- slow\n')
 })
 
 const log = `# Changelog\n\nIntro.\n\n## Unreleased\n\n${PLACEHOLDER}\n\n## 0.8.6-alpha\n\nReleased 2026-11-25.\n\n- old\n`

@@ -147,7 +147,7 @@ That's a few of the web app's own tests. The `web` job in `.github/workflows/ci.
 
 ## Changelog
 
-Never write into `CHANGELOG.md`'s Unreleased section: every pull request would write at the same place, and each merge would put all the others into conflict. Add one file to `changes/unreleased/` instead, named for the issue or pull request and what it is about, in small letters and dashes (`882-database-baseline.md`). Its first line is the section, one of `Added`, `Changed`, `Fixed`, `Removed` or `Security`; the rest is the entry, as the changelog writes them: one list item that opens with its point in bold, written for users, with the issue's number, and its later lines indented two spaces.
+Never write into `CHANGELOG.md`'s Unreleased section: every pull request would write at the same place, and each merge would put all the others into conflict. Add one file to `changes/unreleased/` instead, named for the issue or pull request and what it is about, in small letters and dashes (`882-database-baseline.md`). Its first line is the section, one of `Added`, `Changed`, `Fixed`, `Removed` or `Security`; a line `Group: <title>` may follow, for entries that belong together under a bold title in their section (`Group: WittyTV on a phone (#160)`); the rest is the entry, as the changelog writes them: one list item that opens with its point in bold, written for users, with the issue's number, and its later lines indented two spaces.
 
 ```markdown
 Fixed

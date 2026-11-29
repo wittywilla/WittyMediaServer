@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -39,110 +38,6 @@ type stemsAnswer struct {
 	Stems []struct {
 		Name, Source, URL, MIME string
 		Approximate             bool
-	}
-	Separation separationInfo
-}
-
-func TestStemSeparationRefusals(t *testing.T) {
-	f := newExtrasFixture(t)
-	ts := f.ts
-	song, video := f.url("/api/media/%d/stems", f.song), f.url("/api/media/%d/stems", f.video)
-	// This test server has no FFmpeg and no separator: the listing says so, and so do the routes.
-	got := decode[stemsAnswer](t, ts.do(t, "GET", song, f.adult, nil))
-	if got.Separation.Approximate.Available || got.Separation.Approximate.Reason != "no-ffmpeg" || got.Separation.External.Available || got.Separation.External.Reason != "not-configured" {
-		t.Errorf("separation: %+v", got.Separation)
-	}
-	if got := decode[stemsAnswer](t, ts.do(t, "GET", video, f.adult, nil)); got.Separation.Approximate.Reason != "not-a-song" {
-		t.Errorf("a film's separation: %+v", got.Separation)
-	}
-	for _, c := range []struct {
-		name, path, tok string
-		want            int
-	}{
-		{"approximate without FFmpeg", song + "/approximate", f.adult, 503},
-		{"approximate, signed out", song + "/approximate", "", 401},
-		{"approximate, library not allowed", song + "/approximate", f.blocked, 404},
-		{"approximate for a film", video + "/approximate", f.adult, 400},
-		{"separate, not an administrator", song + "/separate", f.adult, 403},
-		{"separate, signed out", song + "/separate", "", 401},
-		{"separate with none set up", song + "/separate", f.admin, 409},
-		{"separate for a film", video + "/separate", f.admin, 400},
-		{"no such song", "/api/media/999999/stems/separate", f.admin, 404},
-	} {
-		if w := ts.do(t, "POST", c.path, c.tok, map[string]any{}); w.Code != c.want {
-			t.Errorf("%s: %d %s", c.name, w.Code, w.Body)
-		}
-	}
-	// A command without its two placeholders is refused before anything runs.
-	ts.Cfg.StemSeparator = "separator --everything"
-	if w := ts.do(t, "POST", song+"/separate", f.admin, nil); w.Code != 409 || !strings.Contains(w.Body.String(), "{input}") {
-		t.Errorf("a command with no placeholders: %d %s", w.Code, w.Body)
-	}
-}
-
-// The owner's separator, stood in for by a script: it is given the song and a folder, and
-// what it writes there becomes the song's stems.
-func TestStemSeparatorRuns(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the stand-in separator is a shell script")
-	}
-	f := newExtrasFixture(t)
-	ts := f.ts
-	bin := t.TempDir()
-	script := filepath.Join(bin, "fake separator.sh")
-	// Like Demucs: <output>/<model>/<song>/<part>. One part isn't audio at all.
-	put(t, script, []byte("#!/bin/sh\nset -e\n[ \"$1\" = fail ] && { echo 'out of memory' >&2; exit 3; }\nmkdir -p \"$3/model/song\"\ncp \"$2\" \"$3/model/song/vocals.flac\"\ncp \"$2\" \"$3/model/song/no_vocals.flac\"\necho 'not audio' > \"$3/model/song/drums.wav\"\n"))
-	if err := os.Chmod(script, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	ts.Cfg.StemSeparator = `"` + script + `" run {input} {output}`
-	path := f.url("/api/media/%d/stems", f.song)
-	if got := decode[stemsAnswer](t, ts.do(t, "GET", path, f.admin, nil)); !got.Separation.External.Available {
-		t.Fatalf("separation for an administrator: %+v", got.Separation)
-	}
-	if got := decode[stemsAnswer](t, ts.do(t, "GET", path, f.adult, nil)); got.Separation.External.Available || got.Separation.External.Reason != "admin-only" {
-		t.Errorf("separation for someone else: %+v", got.Separation)
-	}
-	w := ts.do(t, "POST", path+"/separate", f.admin, nil)
-	if w.Code != 202 {
-		t.Fatalf("start: %d %s", w.Code, w.Body)
-	}
-	tk := waitTask(t, ts, f.admin, fmt.Sprint(decode[map[string]any](t, w)["task"]))
-	if tk.State != tasks.Done || !strings.Contains(tk.Result, "vocals") {
-		t.Fatalf("task: %+v", tk)
-	}
-	got := decode[stemsAnswer](t, ts.do(t, "GET", path, f.adult, nil))
-	names := map[string]string{}
-	for _, s := range got.Stems {
-		names[s.Name] = s.Source
-	}
-	if names["vocals"] != "separated" || names["instrumental"] != "separated" || names["drums"] != "" {
-		t.Errorf("stems after separating: %v", names)
-	}
-	if w := ts.do(t, "GET", path+"/vocals", f.adult, nil); w.Code != 200 || !strings.HasPrefix(w.Body.String(), "fLaC") {
-		t.Errorf("a separated stem: %d", w.Code)
-	}
-	// An upload over a separated part is an upload again.
-	if w := ts.do(t, "PUT", path+"/vocals", f.admin, testFLAC); w.Code != 200 {
-		t.Fatalf("upload: %d %s", w.Code, w.Body)
-	}
-	for _, s := range decode[stemsAnswer](t, ts.do(t, "GET", path, f.adult, nil)).Stems {
-		if s.Name == "vocals" && s.Source != "upload" {
-			t.Errorf("an uploaded stem is listed as %q", s.Source)
-		}
-	}
-	// A separator that fails: the task fails with what it said, and nothing changes.
-	ts.Cfg.StemSeparator = `"` + script + `" fail {input} {output}`
-	w = ts.do(t, "POST", path+"/separate", f.admin, nil)
-	tk = waitTask(t, ts, f.admin, fmt.Sprint(decode[map[string]any](t, w)["task"]))
-	if tk.State != tasks.Failed || !strings.Contains(tk.Error+tk.Detail, "out of memory") {
-		t.Errorf("a failing separator: %+v", tk)
-	}
-	// A program that isn't there.
-	ts.Cfg.StemSeparator = filepath.Join(bin, "nothing-here") + " {input} {output}"
-	w = ts.do(t, "POST", path+"/separate", f.admin, nil)
-	if tk = waitTask(t, ts, f.admin, fmt.Sprint(decode[map[string]any](t, w)["task"])); tk.State != tasks.Failed {
-		t.Errorf("a missing separator: %+v", tk)
 	}
 }
 
@@ -236,23 +131,24 @@ func TestApproximateInstrumentalWithFFmpeg(t *testing.T) {
 	song := ts.item(t, &library.Item{LibraryID: music, Kind: "audio", Path: songPath, Title: "Song"})
 	monoSong := ts.item(t, &library.Item{LibraryID: music, Kind: "audio", Path: monoPath, Title: "Mono"})
 	path := fmt.Sprintf("/api/media/%d/stems", song.ID)
-	if got := decode[stemsAnswer](t, ts.do(t, "GET", path, adult, nil)); !got.Separation.Approximate.Available || got.Separation.Approximate.Note == "" || len(got.Stems) != 0 {
+	karaoke := fmt.Sprintf("/api/media/%d/karaoke", song.ID)
+	if got := decode[stemsAnswer](t, ts.do(t, "GET", path, adult, nil)); len(got.Stems) != 0 {
 		t.Fatalf("before: %+v", got)
 	}
-	w := ts.do(t, "POST", path+"/approximate", adult, nil)
-	if w.Code != 202 {
-		t.Fatalf("start: %d %s", w.Code, w.Body)
+	// Opening karaoke is the one way anything is made (an app that makes no quick version of its own asks so).
+	if a := decode[karaokeAnswer](t, ts.do(t, "POST", karaoke+"/prepare", adult, nil)); a.State != "preparing" {
+		t.Fatalf("start: %+v", a)
 	}
-	if tk := waitTask(t, ts, admin, fmt.Sprint(decode[map[string]any](t, w)["task"])); tk.State != tasks.Done {
-		t.Fatalf("task: %+v", tk)
+	if a := karaokeUntil(t, ts, karaoke, adult, func(a karaokeAnswer) bool { return a.State != "preparing" }); a.State != "ready" || a.Quality != "approximate" {
+		t.Fatalf("made: %+v", a)
 	}
 	got := decode[stemsAnswer](t, ts.do(t, "GET", path, adult, nil))
 	if len(got.Stems) != 1 || got.Stems[0].Name != "instrumental" || !got.Stems[0].Approximate || got.Stems[0].Source != "approximate" || got.Stems[0].MIME != "audio/mp4" {
 		t.Fatalf("after: %+v", got.Stems)
 	}
 	// Asking again makes nothing: it's there.
-	if w := ts.do(t, "POST", path+"/approximate", adult, nil); w.Code != 200 || decode[map[string]any](t, w)["exists"] != true {
-		t.Errorf("asking again: %d %s", w.Code, w.Body)
+	if a := decode[karaokeAnswer](t, ts.do(t, "POST", karaoke+"/prepare", adult, nil)); a.State != "ready" || ts.mediaJobTask(fmt.Sprintf("stems-approx:%d", song.ID)) != "" {
+		t.Errorf("asking again: %+v", a)
 	}
 	file := ts.do(t, "GET", path+"/instrumental", adult, nil)
 	if file.Code != 200 || file.Header().Get("Content-Type") != "audio/mp4" {
@@ -278,27 +174,11 @@ func TestApproximateInstrumentalWithFFmpeg(t *testing.T) {
 	if got := decode[stemsAnswer](t, ts.do(t, "GET", path, adult, nil)); len(got.Stems) != 1 || got.Stems[0].Approximate || got.Stems[0].Source != "upload" {
 		t.Errorf("with a real instrumental: %+v", got.Stems)
 	}
-	// A mono song has nothing to cancel: the task says so.
-	w = ts.do(t, "POST", fmt.Sprintf("/api/media/%d/stems/approximate", monoSong.ID), adult, nil)
-	if tk := waitTask(t, ts, admin, fmt.Sprint(decode[map[string]any](t, w)["task"])); tk.State != tasks.Failed || !strings.Contains(tk.Error+tk.Detail, "mono") {
-		t.Errorf("a mono song: %+v", tk)
-	}
-	// Whoever asked is told why by the listing too: not everyone may see tasks.
-	type listing struct {
-		Separation separationInfo `json:"separation"`
-	}
-	var said string
-	for i := 0; i < 100 && said == ""; i++ { // the reason is kept a moment after the task ends
-		said = decode[listing](t, ts.do(t, "GET", fmt.Sprintf("/api/media/%d/stems", monoSong.ID), adult, nil)).Separation.Approximate.Error
-		if said == "" {
-			time.Sleep(20 * time.Millisecond)
-		}
-	}
-	if !strings.Contains(said, "mono") || strings.Contains(said, root) {
-		t.Errorf("the listing after a mono song failed says %q", said)
-	}
-	if l := decode[listing](t, ts.do(t, "GET", fmt.Sprintf("/api/media/%d/stems", song.ID), adult, nil)); l.Separation.Approximate.Error != "" {
-		t.Errorf("a song that worked has an error: %q", l.Separation.Approximate.Error)
+	// A mono song has nothing to cancel: whoever asked is told so, without a path in it.
+	monoKaraoke := fmt.Sprintf("/api/media/%d/karaoke", monoSong.ID)
+	ts.do(t, "POST", monoKaraoke+"/prepare", adult, nil)
+	if a := karaokeUntil(t, ts, monoKaraoke, adult, func(a karaokeAnswer) bool { return a.State != "preparing" }); a.Reason != "mono" || !strings.Contains(a.Message, "mono") || strings.Contains(a.Message, root) {
+		t.Errorf("a mono song: %+v", a)
 	}
 }
 

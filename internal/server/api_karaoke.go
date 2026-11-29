@@ -27,131 +27,14 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/tasks"
 )
 
-// Making stems for a song that has none. internal/mediaextras/separate.go says what the
-// two ways are and why neither is built in; docs/LYRICS-KARAOKE.md says it for people.
-//
-//   - POST .../stems/approximate: FFmpeg takes one channel from the other. Anyone who may
-//     play the song may ask while making karaoke versions is left to the server
-//     (karaokeAuto "auto"), because it costs about what playing it does, within the same
-//     hourly limit per account as karaoke's own; with "admin" or "never" only an
-//     administrator may (approxRefusal). The result is kept and labelled "approximate".
-//   - POST .../stems/separate: the owner's separator, when one is named on the machine
-//     (config.StemSeparator). Administrators only: it can hold a processor for minutes.
-//
-// Both are media jobs: queued, one at a time, low priority, a task each.
+// Making stems for a song that has none: the quick version (FFmpeg takes one channel from the
+// other) and the separated one (the owner's separator). internal/mediaextras/separate.go says
+// what the two ways are and why neither is built in; docs/LYRICS-KARAOKE.md says it for people.
+// Both are asked for one way, by opening karaoke on the song (api_karaoke_auto.go), and both
+// are media jobs: queued, one at a time, a task each.
 
 // separatorTimeout is how long one song may take the owner's separator.
 var separatorTimeout = 45 * time.Minute
-
-// separationInfo is the "separation" part of GET /api/media/{id}/stems: what this server
-// can make for this song, and whether it is making it now.
-type separationInfo struct {
-	// Approximate: FFmpeg's centre-channel removal can be asked for.
-	Approximate separationWay `json:"approximate"`
-	// External: the owner's separator can be asked for (by an administrator).
-	External separationWay `json:"external"`
-	// Best is the best this server can make: "separator" or "approximate", "" for neither.
-	// Separator names the one in use ("Demucs"), found on the machine or named in its
-	// configuration.
-	Best      string `json:"best"`
-	Separator string `json:"separator,omitempty"`
-}
-
-type separationWay struct {
-	Available bool `json:"available"`
-	// Reason says why not: not-a-song, not-a-file, no-ffmpeg, not-configured, admin-only,
-	// off (karaoke versions are turned off for everyone but administrators).
-	Reason string `json:"reason,omitempty"`
-	// Task is the task making it now, when one is.
-	Task string `json:"task,omitempty"`
-	// Note is what a person should know about the result.
-	Note string `json:"note,omitempty"`
-	// Error is why the last try failed, in words for the person who asked, until it is
-	// tried again or the server restarts.
-	Error string `json:"error,omitempty"`
-}
-
-// approxFailure is what anyone may be told about a failed approximate instrumental: the
-// reason when it is about the song itself, and otherwise only that it failed, because
-// FFmpeg's own words hold paths.
-func approxFailure(err error) string {
-	switch {
-	case err == nil:
-		return ""
-	case errors.Is(err, errNotStereo):
-		return i18n.T("This song is mono, so there are no two channels to take from each other.")
-	}
-	return i18n.T("It couldn't be made. The server's log says why.")
-}
-
-const approxNote = "Approximate: made by cancelling what the left and right channels share. The voice is quieter, not gone, and the music is mono."
-
-func (s *Server) separatorWords() []string {
-	words, _, _, _ := s.separator(context.Background())
-	return words
-}
-
-func (s *Server) separationFor(r *http.Request, it *library.Item) separationInfo {
-	var out separationInfo
-	base := ""
-	switch {
-	case it.Kind != "audio":
-		base = "not-a-song"
-	case !localFileItem(it):
-		base = "not-a-file"
-	}
-	out.Approximate = separationWay{Reason: base, Note: approxNote, Task: s.mediaJobTask(fmt.Sprintf("stems-approx:%d", it.ID))}
-	out.Approximate.Error = approxFailure(s.mediaJobError(fmt.Sprintf("stems-approx:%d", it.ID)))
-	if base == "" {
-		if why := s.approxRefusal(r); why != "" {
-			out.Approximate.Reason = why // the route refuses before it looks for FFmpeg
-		} else if s.Tools == nil || s.Tools.FFmpeg == "" {
-			out.Approximate.Reason = "no-ffmpeg"
-		} else {
-			out.Approximate.Available = true
-		}
-	}
-	out.External = separationWay{Reason: base, Task: s.mediaJobTask(fmt.Sprintf("stems-separate:%d", it.ID))}
-	// The separator's own words can hold paths, so they are for administrators, who started it.
-	if err := s.mediaJobError(fmt.Sprintf("stems-separate:%d", it.ID)); err != nil && userFrom(r).IsAdmin {
-		out.External.Error = err.Error()
-	}
-	words, name, _, _ := s.separator(r.Context())
-	switch {
-	case words != nil:
-		out.Best, out.Separator = "separator", name
-	case s.Tools != nil && s.Tools.FFmpeg != "":
-		out.Best = "approximate"
-	}
-	if base == "" {
-		switch {
-		case words == nil:
-			out.External.Reason = "not-configured"
-		case !userFrom(r).IsAdmin:
-			out.External.Reason = "admin-only"
-		default:
-			out.External.Available = true
-		}
-	}
-	return out
-}
-
-// songForStems is the request's item if it is a song in a library folder.
-func (s *Server) songForStems(w http.ResponseWriter, r *http.Request) *library.Item {
-	it := s.extrasItem(w, r)
-	if it == nil {
-		return nil
-	}
-	if it.Kind != "audio" {
-		writeErr(w, 400, "only songs have stems")
-		return nil
-	}
-	if !localFileItem(it) || !s.Store.LibraryFile(r.Context(), it.Path) {
-		writeErr(w, 409, "this song isn't a file in a library, so there is nothing to make stems from")
-		return nil
-	}
-	return it
-}
 
 func jobAnswer(w http.ResponseWriter, id string, err error) {
 	switch {
@@ -165,61 +48,6 @@ func jobAnswer(w http.ResponseWriter, id string, err error) {
 	default:
 		writeErr(w, 503, err.Error())
 	}
-}
-
-// POST /api/media/{id}/stems/approximate: make the approximate instrumental, and keep it.
-func (s *Server) handleStemsApproximate(w http.ResponseWriter, r *http.Request) {
-	it := s.songForStems(w, r)
-	if it == nil {
-		return
-	}
-	if why := s.approxRefusal(r); why != "" {
-		writeJSON(w, 403, map[string]any{"error": karaokeMessages[why], "reason": why})
-		return
-	}
-	if s.Tools == nil || s.Tools.FFmpeg == "" {
-		writeErr(w, 503, "FFmpeg isn't available, and it is what makes this")
-		return
-	}
-	for _, st := range s.stemsOf(r.Context(), it) {
-		if st.Name == "instrumental" {
-			writeJSON(w, 200, map[string]any{"ok": true, "exists": true, "approximate": st.Approximate, "source": st.Source})
-			return
-		}
-	}
-	who := userFrom(r)
-	if !who.IsAdmin && !s.karaoke.allow("approx", who.ID, karaokeApproxPerHour) {
-		w.Header().Set("Retry-After", "600")
-		writeJSON(w, 429, map[string]any{"error": karaokeMessages["rate-limited"], "reason": "rate-limited"})
-		return
-	}
-	dir := filepath.Join(s.extrasRoot(), mediaextras.Key(it.ID, it.Path), mediaextras.ApproxDir)
-	item := *it
-	id, err := s.startMediaJob(fmt.Sprintf("stems-approx:%d", it.ID), who,
-		tasks.Spec{Type: tasks.TypeOther, Title: "Making an approximate instrumental", Private: true},
-		func(ctx context.Context, task *tasks.Handle) error {
-			task.Item(item.Title, "")
-			return s.makeApproxInstrumental(ctx, &item, dir)
-		})
-	jobAnswer(w, id, err)
-}
-
-// approxRefusal is why this account may not ask for an approximate instrumental, "" when
-// it may: the owner's karaoke switch (Settings: Make karaoke versions) decides, as it does
-// for karaoke's own requests. "Only when an admin asks" and "Never" both leave it to
-// administrators, who may always make one song's version on purpose, as they may run the
-// separator.
-func (s *Server) approxRefusal(r *http.Request) string {
-	if userFrom(r).IsAdmin {
-		return ""
-	}
-	switch s.DB.GetSetting(r.Context(), "karaokeAuto", settingDefaults["karaokeAuto"]) {
-	case "never":
-		return "off"
-	case "admin":
-		return "admin-only"
-	}
-	return ""
 }
 
 // errNotStereo: there is no "difference between the channels" of a mono song.
@@ -275,34 +103,6 @@ func (s *Server) makeApproxInstrumental(ctx context.Context, it *library.Item, d
 	log.Info("an approximate instrumental was made", "took", time.Since(started).Round(time.Millisecond).String())
 	s.karaokeTidy(ctx, it)
 	return nil
-}
-
-// POST /api/media/{id}/stems/separate: run the owner's separator on the song, and keep the
-// parts it writes.
-func (s *Server) handleStemsSeparate(w http.ResponseWriter, r *http.Request) {
-	it := s.songForStems(w, r)
-	if it == nil {
-		return
-	}
-	words := s.separatorWords()
-	if words == nil {
-		s.Log.WarnContext(r.Context(), "stems asked for, but no stem separator is set up", "cat", "extras", "item", it.ID)
-		writeErr(w, 409, "No stem separator is set up on this server. Its owner names one where the server starts: see \"Making stems\" in the lyrics and karaoke guide.")
-		return
-	}
-	if _, _, err := mediaextras.SeparatorCommand(words, "in", "out"); err != nil {
-		s.Log.WarnContext(r.Context(), "the stem separator's command can't be used", "cat", "extras", "item", it.ID, "err", err)
-		writeErr(w, 409, err.Error())
-		return
-	}
-	item := *it
-	id, err := s.startMediaJob(fmt.Sprintf("stems-separate:%d", it.ID), userFrom(r),
-		tasks.Spec{Type: tasks.TypeOther, Title: "Separating a song into stems", Phase: "Waiting", AdminOnly: true},
-		func(ctx context.Context, task *tasks.Handle) error {
-			task.Item(item.Title, "")
-			return s.separateStems(ctx, &item, words, task)
-		})
-	jobAnswer(w, id, err)
 }
 
 func (s *Server) separateStems(ctx context.Context, it *library.Item, words []string, task *tasks.Handle) error {

@@ -5,6 +5,9 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **Karaoke's by-hand routes are gone.** `POST /media/{id}/stems/approximate` and `…/stems/separate`, the `separation`
+  part of `GET /media/{id}/stems`, and the feature names `stems-approximate` and `stems-separate` are removed: opening
+  karaoke (`POST /media/{id}/karaoke/prepare`) is the one way a karaoke version is made, as every app already does.
 - **Karaoke's separated version in seconds, not minutes.** With Demucs on a graphics card, a song's first separated
   version took 78 to 164 s to be heard on a busy server, of which the card's own work was 8 s: Python and the model
   were started again for every song, at low priority, and the four parts were converted one at a time. Demucs now

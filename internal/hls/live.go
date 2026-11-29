@@ -187,6 +187,15 @@ func (m *Manager) liveSweep() {
 // EnsureLive returns the running session with this id, starting one if
 // needed. Live sessions count against the transcode limit.
 func (m *Manager) EnsureLive(spec LiveSpec) (*LiveSession, error) {
+	s, _, err := m.EnsureLiveMade(spec)
+	return s, err
+}
+
+// EnsureLiveMade is EnsureLive, saying also whether this call made the session. A caller that
+// opened something for its spec to use (a tuner) has to let it go when the session is someone
+// else's: two calls for one id at the same moment both find none running, and only one's spec
+// is ever used.
+func (m *Manager) EnsureLiveMade(spec LiveSpec) (*LiveSession, bool, error) {
 	m.live.once.Do(func() { logging.Loop("live sweep", m.liveSweep, "cat", "transcode") })
 	m.live.mu.Lock()
 	defer m.live.mu.Unlock()
@@ -195,15 +204,15 @@ func (m *Manager) EnsureLive(spec LiveSpec) (*LiveSession, error) {
 	}
 	if s, ok := m.live.sessions[spec.ID]; ok {
 		s.Touch()
-		return s, nil
+		return s, false, nil
 	}
 	if m.max > 0 && len(m.live.sessions) >= m.max {
-		return nil, ErrLiveBusy
+		return nil, false, ErrLiveBusy
 	}
 	s := m.newLive(spec)
 	m.live.sessions[spec.ID] = s
 	logging.Go("live stream", s.loop, "cat", "transcode", "session", s.logID())
-	return s, nil
+	return s, true, nil
 }
 
 func (s *LiveSession) logID() string {

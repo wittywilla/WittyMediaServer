@@ -463,6 +463,8 @@ jobs:
         run: |
           sudo installer -pkg "installers/wittymediaserver-0.0.0-ci-macos-${{ matrix.arch }}.pkg" -target /
           test -L /usr/local/bin/wittymediaserver
+          # In /Applications, not moved onto the build folder's copy of the app (build-pkg.sh).
+          test -x /Applications/WittyMediaServer.app/Contents/Helpers/wittymediaserver
           sudo launchctl print system/com.wittywilla.wittymediaserver | head -20
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:9797/api/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:9797/api/health

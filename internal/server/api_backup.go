@@ -637,6 +637,18 @@ func (s *Server) StartBackupSchedule(ctx context.Context) {
 	if soonest == 0 {
 		soonest = time.Minute
 	}
+	// What a backup cut off left in the folder chosen for backups: its work folder holds a whole
+	// copy of the database that no password protects, on what is often another drive or a share.
+	// Now, and once more when anything a crash just left is old enough to be told from a backup
+	// the command line is making this minute.
+	logging.Go("backup leftovers", func() {
+		backup.CleanLeftovers(s.backupFolders())
+		select {
+		case <-ctx.Done():
+		case <-time.After(11 * time.Minute):
+			backup.CleanLeftovers(s.backupFolders())
+		}
+	}, "cat", "server")
 	logging.Loop("backup schedule", func() {
 		for {
 			sc := s.loadBackupSchedule(ctx)

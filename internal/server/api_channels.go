@@ -1258,6 +1258,7 @@ func (s *Server) itemLiveInput(ctx context.Context, p *channels.Programme, off, 
 			in.VideoFilter = "bwdif=mode=send_frame:parity=auto:deint=interlaced"
 		}
 		in.CopyVideo = copyOK && !interlaced && canCopy(v, maxHeight) && !s.openGOP(pctx, it.Path, seek, pr.Duration())
+		in.ToneMap = liveToneMapRange(v.Range(), s.Tools.ToneMapFilter)
 	} else {
 		return nil, errors.New("no video in the file")
 	}
@@ -1313,6 +1314,17 @@ func sourceBitrate(pr *ffmpeg.Probe) int64 {
 
 // canCopy: 8-bit H.264 every browser can play as it is. Anything else is
 // converted.
+// liveToneMapRange is the HDR range a live run maps to an ordinary picture (hls.LiveInput.ToneMap): HDR10
+// and HLG, as a film's are, when this FFmpeg has the filters (filter is Tools.ToneMapFilter). Whether
+// the machine maps it in time is the live run's to decide (hls liveToneMap). Dolby Vision without a base
+// layer (dv5) is left alone here as in films: its colours need a Dolby Vision decoder.
+func liveToneMapRange(rng string, filter func(string) string) string {
+	if (rng == "hdr10" || rng == "hlg") && filter(rng) != "" {
+		return rng
+	}
+	return ""
+}
+
 func canCopy(v *ffmpeg.Stream, maxHeight int) bool {
 	if v.CodecName != "h264" || (maxHeight > 0 && v.Height > maxHeight) {
 		return false
@@ -1360,7 +1372,8 @@ func (s *Server) discLiveInput(ctx context.Context, it *library.Item, ttn int, s
 	if vod == nil {
 		return nil, errors.New("the disc's stream did not start")
 	}
-	return &hls.LiveInput{InputArgs: vod.Spec.InputArgs, Seek: seek, Duration: remain, VideoFilter: vod.Spec.VideoFilter, AudioIndex: vod.Spec.AudioIndex, Total: vod.Spec.Duration}, nil
+	return &hls.LiveInput{InputArgs: vod.Spec.InputArgs, Seek: seek, Duration: remain, VideoFilter: vod.Spec.VideoFilter, AudioIndex: vod.Spec.AudioIndex, Total: vod.Spec.Duration,
+		ToneMap: vod.Spec.ToneMap}, nil
 }
 
 // canWatchLive: every request for a stream checks the channel again.

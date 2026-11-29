@@ -325,6 +325,7 @@
   "Four digits": "4자리 숫자",
   "Free space, what kind of drive it is, whether the server can read each folder, how fast it reads, and the drive’s health where the system tells. Nothing is changed or repaired.": "여유 공간, 드라이브 종류, 서버가 각 폴더를 읽을 수 있는지, 읽기 속도, 그리고 시스템이 알려 주는 경우 드라이브 상태를 확인합니다. 아무것도 변경하거나 복구하지 않습니다.",
   "From": "시작",
+  "Away from home": "집 밖에서",
   "From away": "집 밖에서",
   "From these kinds of library (none means all)": "이 종류의 라이브러리에서 (선택 없음은 전체)",
   "From this server’s owner": "이 서버 소유자가 보냄",

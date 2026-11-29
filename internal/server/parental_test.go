@@ -828,13 +828,12 @@ func TestRatingSystemsRoute(t *testing.T) {
 	if w := ts.do(t, "GET", "/api/parental/ratings", "", nil); w.Code != 401 {
 		t.Errorf("without signing in: %d", w.Code)
 	}
+	// Every 0.9 server has profiles and parental controls: apiRevision 20 says so, not a name.
 	for _, f := range []string{"profiles", "profile-switching", "parental-controls", "screen-time"} {
-		found := false
 		for _, have := range serverFeatures {
-			found = found || have == f
-		}
-		if !found {
-			t.Errorf("%s isn't among the server's features", f)
+			if have == f {
+				t.Errorf("%s is listed as optional", f)
+			}
 		}
 	}
 }

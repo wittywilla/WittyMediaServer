@@ -34,7 +34,7 @@ export const SETTINGS_MENU_WORDS = [
   tk('Theme'),
   tk('Top menu'),
   tk('Servers on this device'),
-  tk('From away'),
+  tk('Away from home'),
   tk('Playing on this device'),
   tk('Server'),
   tk('Libraries'),

@@ -28,7 +28,7 @@ import (
 // is built from this program's own migrations, at the version the archive says it has,
 // the rows are copied into it, and that's brought up to date the normal way. So a trigger,
 // view, generated column or odd index in the file has nowhere to go, and a database from
-// an older version arrives migrated. The rows themselves are then checked: paths, picture
+// an earlier version (0.8.0-alpha or later) arrives migrated. The rows themselves are then checked: paths, picture
 // references, settings that name programs, and text that holds markup.
 
 // inspectDatabase does all of that in the work folder, and describes the result.
@@ -190,6 +190,9 @@ func copyIntoClean(ctx context.Context, archive, clean string, said db.Versions)
 	}
 	if v.Newer(db.CurrentVersions()) {
 		return said, &Refusal{Reason: "its database is from a newer version. Update this server first"}
+	}
+	if v.Before(db.Base) {
+		return said, &Refusal{Reason: "it was made by WittyMediaServer before 0.8.0. Restore it on 0.8.5-alpha and start that once, so it brings everything up to date, then make a new backup there to restore here"}
 	}
 	base, err := db.BuildAt(ctx, clean, v)
 	if err != nil {

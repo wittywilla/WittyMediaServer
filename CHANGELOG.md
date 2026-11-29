@@ -25,6 +25,10 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
   it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
   and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.
+- **Data from before 0.8.0 is refused, plainly.** The database now starts from 0.8.0-alpha's schema in one step
+  instead of replaying every change since the first version. A data folder or a backup made before 0.8.0 isn't
+  touched: the server says "This data was made by WittyMediaServer before 0.8.0. Install 0.8.5-alpha once and start
+  it, so it brings everything up to date, then install 0.9." Data from 0.8.0 and later carries on as before.
 
 ## 0.8.6-alpha
 

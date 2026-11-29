@@ -47,6 +47,9 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   relay can't let it in until the invite has listed it. With a relay known, the invite now goes through it after
   3 s, while the app keeps waiting for its own connection. Measured in the network simulator: connected in 9.3 s
   (was 26.4 s).
+- **Removing an account ends the invites made for it.** Account numbers are used again, so an invite link, a TV's
+  code or a Connect a device code made for a profile that was then removed could sign its device in to the next
+  account made, an administrator's included. They now end with the account (#845).
 - **The web app no longer carries code for an older server.** It always comes with its own server, so the menu
   worked out in the browser, the hand-drawn pages an older server got instead of server-driven ones, and the
   notes about what an older server lacks are gone. The menu arrangement saved in the browser before menus were

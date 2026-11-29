@@ -9,6 +9,11 @@ on:
     paths:
       - packaging/windows/**
       - .github/workflows/msi-upgrade.yml
+  push:
+    branches: ['v0.*']
+    paths:
+      - packaging/windows/**
+      - .github/workflows/msi-upgrade.yml
       # What the installer runs to carry the port over.
       - internal/config/settings.go
       - cmd/wittymediaserver/config_cmd.go
@@ -26,6 +31,8 @@ concurrency:
 
 jobs:
   upgrade:
+    # After the merge, nightly or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

@@ -200,9 +200,18 @@ await step('Back up to a folder of your own', async (log) => {
     return r.json()
   }
   try {
-    await p.go(server + '/settings/backup')
-    await click('^\\s*Schedule\\s*$')
-    await p.until(`document.querySelector('.bk-folder input')`, 15000, 'the folder field')
+    // The page draws again once the server's answer is in, which can take the field away just after it appeared
+    // ("Cannot read properties of null (reading 'focus')"): wait for it to settle, and open it again if it went.
+    for (let tries = 1; ; tries++) {
+      await p.go(server + '/settings/backup')
+      await p.until(`/Schedule/.test(document.querySelector('main')?.innerText || '') && !document.querySelector('main .spinner, main [aria-busy=true]')`, 20000, 'the backup page')
+      await click('^\\s*Schedule\\s*$')
+      await p.until(`document.querySelector('.bk-folder input')`, 15000, 'the folder field')
+      await wait(600)
+      if (await p.eval(`!!document.querySelector('.bk-folder input')`)) break
+      if (tries === 3) throw new Error('the folder field kept going away')
+      log('the folder field went away as the page drew again; opening it again')
+    }
     await type('.bk-folder input', dir)
     await p.until(`document.querySelector('.bk-folder input[type=password]')`, 5000, 'the password field')
     await type('.bk-folder input[type=password]', process.env.WMS_PASS)

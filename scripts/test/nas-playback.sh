@@ -70,6 +70,25 @@ if [ $fails -gt 0 ]; then
 fi
 echo "ok: played to the end at 2x with no stall, in both players"
 
+# Played straight from the file and rewrapped, at 1×, 1.5×, 2× and 3×: neither converts the picture, so
+# neither may stall on a small machine at any of them (#715). 40 s of the film each. Kilo is H.264 and AAC
+# in MP4 (direct); Oslo is H.264 and AC-3 in Matroska (the picture copied, the sound converted: a remux).
+for clip in "Kilo|direct" "Oslo|remux"; do
+  IFS='|' read -r title want <<<"$clip"
+  for rate in 1 1.5 2 3; do
+    echo "== $title ($want) at ${rate}x, $CPUS CPU, $MEM"
+    if ! python3 $py play --container "$name" --title "$title" --rate "$rate" --client hlsjs --expect "$want" --until 40 --fail-on-stall --timeout 120; then
+      fails=$((fails + 1))
+    fi
+  done
+done
+if [ $fails -gt 0 ]; then
+  echo "-- server log (playback)"
+  docker logs "$name" 2>&1 | grep -E 'cat=transcode|cat=playback' | grep -v 'level=DEBUG' | tail -40
+  exit 1
+fi
+echo "ok: direct and remux played at 1x, 1.5x, 2x and 3x with no stall"
+
 # Sound and picture together at 1×, 1.5×, 2× and 3×, and after a seek and a pause, in the web player
 # in a headless browser (web/scripts/test-avsync.mjs), played straight from the file and converted.
 browser=${WV_BROWSER:-$(command -v google-chrome || command -v chromium || true)}
@@ -87,14 +106,15 @@ PY
 )
 [ -n "$ids" ] || { echo "FAIL: the sync clips aren't in the library"; exit 1; }
 echo "== A/V sync in the web player"
-# Sound and picture still apart back at 1x after 4x (exit 4: more than 40 ms from a fresh start at the same place)
-# fails the run. Apart while fast (exit 3) is reported for now: on a one-processor runner the browser's
-# pitch-keeping time stretch puts the sound 25-50 ms out (the drift follow-up); AVSYNC_GATE=1 fails that too.
+# Any measurement out fails the run (#715): more than 80 ms from 1× at 1.5×, 2× or 3× (exit 3), or still apart
+# back at 1× after 4× (exit 4: more than 40 ms from a fresh start at the same place). The one-processor runner
+# measured -17 to +8 ms while fast in November 2026, so 80 ms leaves room for a slower runner. AVSYNC_GATE=0
+# reports exit 3 without failing, for a machine known to be slower.
 avsync=0
 WV_BROWSER=$browser WMS_URL=http://127.0.0.1:$PORT WMS_TOKEN=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['token'])" "$NASPLAY_STATE") \
   node web/scripts/test-avsync.mjs $ids || avsync=$?
-if [ "$avsync" = 3 ] && [ "${AVSYNC_GATE:-0}" != 1 ]; then
-  echo "::warning title=A/V sync::sound more than 40 ms from the picture while fast (reported, not failing; see the drift follow-up)"
+if [ "$avsync" = 3 ] && [ "${AVSYNC_GATE:-1}" = 0 ]; then
+  echo "::warning title=A/V sync::sound more than 80 ms from where it is at 1x while fast (reported, not failing: AVSYNC_GATE=0)"
 elif [ "$avsync" != 0 ]; then
   exit 1
 fi

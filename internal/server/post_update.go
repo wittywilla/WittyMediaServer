@@ -106,23 +106,28 @@ func (f reportFit) NeedingChoice() []ModuleChoice { return choicesFromReport(f.m
 func choicesFromReport(rep modmgr.Report) []ModuleChoice {
 	out := []ModuleChoice{}
 	for _, st := range rep.Modules {
-		if !st.Installed || st.Version == "" {
+		nu := st.NeedsUpdate
+		ver := st.Version
+		if nu != nil && nu.Version != "" {
+			ver = nu.Version // turned off: the version installed
+		}
+		if ver == "" || !st.Installed && nu == nil {
 			continue
 		}
-		c := ModuleChoice{ID: st.ID, Name: st.Name, Icon: st.Icon, Version: st.Version}
-		offer := ""
-		if st.Latest != nil && st.Latest.Blocked == "" && !st.Latest.OlderServer && st.Latest.Version != st.Version {
-			offer = st.Latest.Version
-		}
+		c := ModuleChoice{ID: st.ID, Name: st.Name, Icon: st.Icon, Version: ver}
 		switch {
 		case st.Withdrawn != nil:
+			offer := ""
+			if st.Latest != nil && st.Latest.Blocked == "" && st.Latest.Version != ver {
+				offer = st.Latest.Version
+			}
 			c.Situation, c.Offer, c.Why = ChoiceWithdrawn, offer, st.Withdrawn.Reason
-		case st.OlderServer && offer != "":
-			c.Situation, c.Offer, c.Why = ChoiceNeedsUpdate, offer, st.OlderWarning
-		case st.OlderServer && rep.CheckError != "":
-			c.Situation, c.Why = ChoiceOffline, st.OlderWarning
-		case st.OlderServer:
-			c.Situation, c.Why = ChoiceNotReady, st.OlderWarning
+		case nu != nil && nu.Kind == modmgr.FitNeedsUpdate && nu.Update != "":
+			c.Situation, c.Offer, c.Why = ChoiceNeedsUpdate, nu.Update, nu.Message
+		case nu != nil && rep.CheckError != "":
+			c.Situation, c.Why = ChoiceOffline, nu.Message
+		case nu != nil:
+			c.Situation, c.Why = ChoiceNotReady, nu.Message
 		default:
 			continue
 		}

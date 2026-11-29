@@ -17,7 +17,7 @@ whole file is [`pkg/sdui/testdata/module-boardgames.json`](../pkg/sdui/testdata/
 and [The worked example, end to end](#the-worked-example-end-to-end) walks through it.
 
 - [What and why](#what-and-why)
-- [Module API 5](#module-api-5)
+- [Module API 6](#module-api-6)
 - [The file](#the-file)
 - [Names](#names)
 - [Theme](#theme)
@@ -62,15 +62,15 @@ Settings are the one exception to "it is SDUI". A module *describes* its setting
 and each app draws them in its own Settings, in its own style. Settings is never an SDUI
 page ([SDUI.md](SDUI.md#server-driven-ui-sdui)).
 
-## Module API 5
+## Module API 6
 
 A module carries its SDUI in `sdui.json`, beside `module.json`. The numbers are in
 `internal/modules/sdui.go`:
 
 | Constant | Value | What it means |
 |---|---|---|
-| `API` | 5 | The module API this server takes. |
-| `MinAPI` | 5 | The same: a version built for any other API isn't taken. |
+| `API` | 6 | The module API this server takes. |
+| `MinAPI` | 6 | The same: a version built for any other API isn't taken. |
 
 Which versions must carry the file:
 
@@ -936,7 +936,7 @@ the page under Settings → Modules → Board games. An administrator sets `list
 
 For each module repository:
 
-1. **Set `api` to 5 in `module.json`**, with the WittyModule that speaks API 5, and give it its `integration.json` ([MODULES-API5.md](MODULES-API5.md)).
+1. **Set `api` to 6 in `module.json`**, with the WittyModule that speaks API 6 (0.6.0), and give it its `integration.json` ([MODULES-API5.md](MODULES-API5.md)).
 2. **Write the module's SDUI.**
    - A Go module: build it in Go with `github.com/wittywilla/wittymodule/sdui`, and write
      `sdui.json` from it.

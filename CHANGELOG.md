@@ -13,6 +13,10 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   reads "Reachable away from home: yes". Nothing changes in how it works, in the API or in the settings file.
   Translations of the sentences that only swapped "from away" keep their place; the ones that named peer to peer
   show in English until they are translated again.
+- **Backup keeps the tab you chose.** Settings › Backup went back to its first tab, Back up, whenever the page was
+  drawn again: on a reload, or when the app drew it anew while the server was busy, which could happen just as you
+  started typing a folder under Schedule. The tab is now part of the page's address (`?tab=schedule` or
+  `?tab=restore`), so it stays, and a link can open it.
 - **A scan keeps what it couldn't look at.** A folder inside a library that couldn't be listed once a scan was
   under way (a share that dropped, a change of permissions) had everything in it marked missing, as if deleted.
   Those folders now keep their titles, as a drive that is away does. Search also notices titles going missing and

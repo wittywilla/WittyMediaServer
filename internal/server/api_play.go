@@ -95,7 +95,7 @@ func (s *Server) quality(r *http.Request) (q ffmpeg.Quality, maxHeight int) {
 			q.AudioRate = v
 		}
 		if get("qualityMode", "") == "expert" {
-			// Saved by an older version, perhaps: checked again before use.
+			// Checked again before use, as any saved value is.
 			for _, a := range []struct {
 				setting string
 				to      *[]string

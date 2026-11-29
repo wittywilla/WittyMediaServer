@@ -5,6 +5,10 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **Backup keeps the tab you chose.** Settings › Backup went back to its first tab, Back up, whenever the page was
+  drawn again: on a reload, or when the app drew it anew while the server was busy, which could happen just as you
+  started typing a folder under Schedule. The tab is now part of the page's address (`?tab=schedule` or
+  `?tab=restore`), so it stays, and a link can open it.
 - **A scan keeps what it couldn't look at.** A folder inside a library that couldn't be listed once a scan was
   under way (a share that dropped, a change of permissions) had everything in it marked missing, as if deleted.
   Those folders now keep their titles, as a drive that is away does. Search also notices titles going missing and
@@ -74,6 +78,13 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   codec, profile, bit depth, HDR, GOP, frame rate, interlacing, sound and odd streams), made small by FFmpeg, is
   played in normal playback and on a live channel as a programme, joined part way and between programmes in CI;
   `scripts/codec-matrix` plays a running server's own libraries the same way in a real browser.
+- **Your own WittyRelay is as dependable as the rest, and stays optional.** Each relay is registered with on its own,
+  so one that is down no longer holds up the others, an invite waiting for its device to be listed, or the search for
+  public relays (an unanswering relay used to hold all three for up to 30 s). When a relay restarts, the server hears
+  the connection drop and registers again in seconds, not at the 5-minute renewal, so devices away from home aren't
+  locked out meanwhile. A busy relay is asked again when it says (`retryAfterSec`, WittyRelay 0.3.0), and a wrong
+  access key is no longer sent again on every change to the device list. An invite running out no longer costs a
+  registration of its own (#711).
 - **Account numbers are never reused.** A removed account's number is never given to an account made later. The
   database rebuilds its accounts table once, on the first start of this version, keeping every account, profile and
   what belongs to them.

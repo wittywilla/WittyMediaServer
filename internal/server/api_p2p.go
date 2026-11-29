@@ -838,11 +838,13 @@ func (in *p2pInvites) clear() {
 	in.open = nil
 }
 
-// p2pInviteOpened tells this server's relays about a new invite's enrol key
-// now, and again when the invite runs out, so it is listed no longer than that.
+// p2pInviteOpened tells this server's relays about a new invite's enrol key now.
+// When the invite runs out unused, its key leaves the relays' list at the next
+// renewal (at most five minutes later), not with a registration of its own: a
+// relay allows only so many a minute, and the server's enrol handler refuses an
+// expired invite whoever reaches it.
 func (s *Server) p2pInviteOpened() {
 	s.p2pDevicesChanged()
-	time.AfterFunc(p2pInviteTTL+time.Second, s.p2pDevicesChanged)
 }
 
 // look says whether an invite (by its hash) would put device on the list now,

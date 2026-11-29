@@ -55,6 +55,12 @@ func TestInviteEnrolKeyIsListedWhileOpen(t *testing.T) {
 	if slices.Contains(relayList(), enrolID) || !slices.Contains(relayList(), dev) {
 		t.Fatalf("the relay list after the invite was used: %v", relayList())
 	}
+	// Listed is not connected (#683): until its first request gets through, the device is shown as waiting.
+	for _, d := range decode[[]map[string]any](t, ts.do(t, "GET", "/api/p2p/devices", admin, nil)) {
+		if d["id"] == dev && (d["pending"] != true || d["connected"] == true) {
+			t.Fatalf("a device that has made no request is shown as connected: %v", d)
+		}
+	}
 
 	// Connect a device's link: listed while open, gone once the code beside it is used.
 	o := makeOffer(t, ts, kate, nil)
@@ -71,11 +77,18 @@ func TestInviteEnrolKeyIsListedWhileOpen(t *testing.T) {
 	if slices.Contains(relayList(), linkID) {
 		t.Fatal("the link stayed on the relay list after the code beside it was used")
 	}
-	// ... and when a new code ends the one before.
+	// ... and when newer codes end it, past the few a person may have open (#683): not at the first new one,
+	// which may be a second tab while a device is using this one.
 	o = makeOffer(t, ts, kate, nil)
 	link, _ = p2p.ParseInvite(o.Link)
 	first, _ := p2p.EnrolID(link.Secret)
 	makeOffer(t, ts, kate, nil)
+	if !slices.Contains(relayList(), first) {
+		t.Fatal("a second code ended the first one's link")
+	}
+	for range connectPerPerson {
+		makeOffer(t, ts, kate, nil)
+	}
 	if slices.Contains(relayList(), first) {
 		t.Fatal("an ended link stayed on the relay list")
 	}

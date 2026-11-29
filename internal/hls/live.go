@@ -60,6 +60,9 @@ type LiveInput struct {
 	// Refusal says why. It ends the session for good; nil for an input that can't.
 	Refused <-chan struct{}
 	Refusal func() error
+
+	// fromKeyframe: Seek is a keyframe of the file's, which a copied picture starts at (#687).
+	fromKeyframe bool
 }
 
 // LiveFeed says what to play at a moment. An error ends the session unless
@@ -207,6 +210,11 @@ func (s *LiveSession) logID() string {
 func (m *Manager) newLive(spec LiveSpec) *LiveSession {
 	if spec.SegmentSec <= 0 {
 		spec.SegmentSec = 4
+		if m.small() {
+			// A small machine: the stream is ready after two segments, so shorter ones are a quicker
+			// tune-in (smallLiveSegmentSec).
+			spec.SegmentSec = smallLiveSegmentSec
+		}
 	}
 	if spec.WindowSec <= 0 {
 		spec.WindowSec = 300
@@ -465,6 +473,7 @@ func (s *LiveSession) loop() {
 			s.air = at
 		}
 		s.mu.Unlock()
+		s.copyFromKeyframe(in)
 		start := time.Now()
 		runner := s.runner
 		if runner == nil {
@@ -512,6 +521,54 @@ func (s *LiveSession) loop() {
 		}
 	}
 }
+
+// On a small machine (Manager.small: up to four processors or 4 GB), a live picture the processor
+// converts uses smallLivePreset unless a preset was asked for, at most softwareMaxHeight lines, and
+// streams are cut in smallLiveSegmentSec segments. A live stream has no store ahead to fall back on: at
+// 2 processors, 1080p HEVC 10-bit converted with veryfast came at about 0.9 times real time, and the
+// picture stood still at every tune-in; ultrafast makes it at 1.7 times. Shorter segments make the
+// two a stream needs before it is ready come sooner.
+const (
+	smallLivePreset     = "ultrafast"
+	smallLiveSegmentSec = 2
+)
+
+// copyFromKeyframe starts a copied picture that joins a file part way through at the keyframe at
+// or before the place, and plays on that much longer, so the programme still ends where it should.
+// A copy can only start at a keyframe: from anywhere else the picture starts at the one before the
+// place while the sound starts at the place itself, the run's first second or two is picture
+// alone, and players that line runs up across the discontinuity freeze the picture there or play
+// on out of step (#687). From the keyframe exactly, both start, and end, together.
+func (s *LiveSession) copyFromKeyframe(in *LiveInput) {
+	if !in.CopyVideo || in.Seek <= 0 || in.Stdin != nil || s.m.tools == nil || s.m.tools.FFprobe == "" {
+		return
+	}
+	path := ""
+	for i, a := range in.InputArgs {
+		if a == "-i" && i+1 < len(in.InputArgs) {
+			path = in.InputArgs[i+1]
+		}
+	}
+	if path == "" || strings.Contains(path, "://") || strings.HasPrefix(path, "pipe:") {
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+	defer cancel()
+	k, ok := s.m.tools.KeyframeNear(ctx, path, 0, in.Seek)
+	if !ok || k > in.Seek+0.001 || in.Seek-k > 30 {
+		return
+	}
+	if in.Duration > 0 {
+		in.Duration += in.Seek - k
+	}
+	in.Seek = k
+	in.fromKeyframe = true
+}
+
+// keyframeLead is how far past the keyframe a run that starts at one asks FFmpeg to seek: its
+// command line seeks 3/23 s before what it's asked for, for files whose picture has B-frames, and
+// would otherwise land on the keyframe before.
+const keyframeLead = 0.15
 
 // release closes what a run was fed and frees what it held.
 func (in *LiveInput) release() {
@@ -577,12 +634,21 @@ func (s *LiveSession) liveArgs(in *LiveInput, run int, burst bool) []string {
 func (s *LiveSession) liveArgsHW(in *LiveInput, run int, burst bool) ([]string, hwChoice) {
 	sp := s.Spec
 	args := []string{"-hide_banner", "-loglevel", "warning", "-nostdin", "-y", "-max_error_rate", "1"}
-	hc := s.m.chooseHW(sp.Quality, sp.Preset, s.fallback.Load(), hwSource{codec: in.VideoCodec, pixFmt: in.PixFmt, videoFilter: in.VideoFilter,
+	preset := sp.Preset
+	small := s.m.small()
+	if small && preset == "" {
+		preset = smallLivePreset // only libx264 takes it (chooseHW)
+	}
+	hc := s.m.chooseHW(sp.Quality, preset, s.fallback.Load(), hwSource{codec: in.VideoCodec, pixFmt: in.PixFmt, videoFilter: in.VideoFilter,
 		cpuOnly: in.CopyVideo || in.Slate || len(sp.Quality.VideoArgs) > 0})
 	plan := hc.plan
+	maxHeight := sp.MaxHeight
+	if small && !hc.onGPU && !hardware(plan.Name) && !in.CopyVideo && (maxHeight == 0 || maxHeight > softwareMaxHeight) && in.Height > softwareMaxHeight+8 {
+		maxHeight = softwareMaxHeight // as a film's conversion on a small machine (CapForMachine)
+	}
 	outHeight := in.Height
-	if sp.MaxHeight > 0 && (outHeight == 0 || sp.MaxHeight < outHeight) {
-		outHeight = sp.MaxHeight
+	if maxHeight > 0 && (outHeight == 0 || maxHeight < outHeight) {
+		outHeight = maxHeight
 	}
 	decThreads, encThreads := ffmpeg.StreamThreads(outHeight)
 	if ownThreads(sp.Quality) {
@@ -614,7 +680,12 @@ func (s *LiveSession) liveArgsHW(in *LiveInput, run int, burst bool) ([]string, 
 			args = append(args, "-re")
 		}
 	}
-	if in.Seek > 0 {
+	switch {
+	case in.fromKeyframe:
+		// From the keyframe copyFromKeyframe found, sound and picture alike: not cut back to
+		// the place, as an exact seek would cut the sound, after the picture's keyframe (#687).
+		args = append(args, "-ss", strconv.FormatFloat(in.Seek+keyframeLead, 'f', 3, 64), "-noaccurate_seek")
+	case in.Seek > 0:
 		args = append(args, "-ss", strconv.FormatFloat(in.Seek, 'f', 3, 64))
 	}
 	args = append(args, in.InputArgs...)
@@ -638,15 +709,15 @@ func (s *LiveSession) liveArgsHW(in *LiveInput, run int, burst bool) ([]string, 
 			if in.VideoFilter != "" {
 				vf = append(vf, hc.pipe.Deinterlace(in.VideoFilter))
 			}
-			scale, _ := hc.pipe.Scale(sp.MaxHeight, "nv12")
+			scale, _ := hc.pipe.Scale(maxHeight, "nv12")
 			vf = append(vf, scale, "setsar=1")
 		} else {
 			if in.VideoFilter != "" {
 				vf = append(vf, in.VideoFilter)
 			}
 			vf = append(vf, "scale=trunc(iw*sar/2)*2:ih") // H.264 refuses an odd width, and widescreen NTSC comes to 853
-			if sp.MaxHeight > 0 {
-				vf = append(vf, fmt.Sprintf("scale=-2:'min(ih,%d)'", sp.MaxHeight))
+			if maxHeight > 0 {
+				vf = append(vf, fmt.Sprintf("scale=-2:'min(ih,%d)'", maxHeight))
 			}
 			vf = append(vf, "setsar=1", "format="+plan.PixFmt)
 			if plan.Upload != "" {
@@ -671,9 +742,19 @@ func (s *LiveSession) liveArgsHW(in *LiveInput, run int, burst bool) ([]string, 
 	// a video's stream: a disc on a channel is read across its cells, and a
 	// tuner's stream drops what arrives damaged, so a lost sound frame would
 	// otherwise be stretched back slowly, out of step with the picture.
-	args = append(args, "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", firstNonEmpty(sp.AudioRate, sp.Quality.AudioRate, "160k"), "-af", "aresample=async=1:min_hard_comp=0.01:first_pts=0")
+	af := "aresample=async=1:min_hard_comp=0.01:first_pts=0"
+	if in.fromKeyframe {
+		af = "aresample=async=1:min_hard_comp=0.01" // the sound from the keyframe, as the picture
+	}
+	args = append(args, "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", firstNonEmpty(sp.AudioRate, sp.Quality.AudioRate, "160k"), "-af", af)
 	if in.Duration > 0 {
 		args = append(args, "-t", strconv.FormatFloat(in.Duration, 'f', 3, 64))
+		if in.fromKeyframe && !silence {
+			// -t cuts the converted sound by its own length, and the copied picture by its
+			// times, which here start a little before the seek: the picture would run on
+			// past the sound. Both end with the shorter.
+			args = append(args, "-shortest")
+		}
 	}
 	args = append(args, sp.Quality.OutputArgs...)
 	args = append(args,
@@ -851,7 +932,13 @@ func (s *LiveSession) addSegment(file string, dur float64) {
 		}
 	}
 	s.segs = s.segs[drop:]
-	if !s.isRdy && len(s.segs) >= 2 {
+	// Ready once there are two segments, or one of a small machine's short ones: the first run is made
+	// ahead of real time (its start-up burst), so the next comes well before a player needs it.
+	need := 2
+	if s.Spec.SegmentSec <= smallLiveSegmentSec {
+		need = 1
+	}
+	if !s.isRdy && len(s.segs) >= need {
 		s.isRdy = true
 		close(s.ready)
 	}

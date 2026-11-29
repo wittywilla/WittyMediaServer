@@ -3,6 +3,311 @@
 All notable changes to WittyMediaServer. Versions follow [semantic versioning](https://semver.org);
 `-alpha` releases may change settings and APIs between versions.
 
+## Unreleased
+
+- **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
+  the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the
+  owner's path it stalled 11 s a minute and the player abandoned segments half loaded. Live TV's Auto quality now
+  starts a device reached peer to peer at 720p and 3 Mbit/s, steps down when the stream needs more than the link gives
+  or keeps stalling, up again once there's room, and remembers the step on the device. A copied channel over the cap
+  is converted to it. Measured at 5 Mbit/s and 50 ms through the connector: no stalls in 76 s (was 11 s in 60 s).
+  The remote smoke test checks it through a 5 Mbit/s upload and WittyRelay.
+- **Live TV no longer freezes for a second with the sound behind.** To keep everyone at the same moment, the player
+  jumped ahead whenever it was 3 s behind. On a slow link that landed past what it had loaded, so it dropped the
+  segment on its way, stalled, fell behind and jumped again: at 5 Mbit/s and 50 ms, 49 freezes and 125 s frozen in
+  5 minutes. Live TV now only catches up by playing 3 to 5% faster or slower, never faster with under a segment in
+  hand, and jumps only when a real stall has left it 30 s or more out. Measured the same way for 10 minutes: no
+  stalls after tune-in and no jumps. The web smoke tests watch a channel for 10 minutes on 2 CPUs and 2 GB behind a
+  5 Mbit/s link.
+- **The Mac installer always installs to Applications.** When macOS knew another copy of the app (one left in
+  Downloads, say), the installer updated that copy instead, said it had worked, and the service then failed to
+  start. The apps in the package are no longer relocatable.
+- **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
+  it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
+  and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.
+
+## 0.8.6-alpha
+
+Released 2026-11-25.
+
+A fix release for 0.8.5, mostly for a NAS or other small server in Docker: HDR films start again, regular playback no
+longer opens on black with the sound behind, WittyTV tunes in without a frozen picture, and Settings keeps its menu.
+Use client 0.6.4 with it. Docker users: as in 0.8.5, publish port **9796** (TCP and UDP) and pass `/dev/dri` for an
+Intel or AMD graphics chip; **Settings → Live transcoding → Graphics** says what the server can use.
+
+- **WittyTV: no sound before the picture at tune-in.** A channel's sound now starts with its first picture, and
+  "Tuning…" stays until there is one, rather than giving way to a frame standing still while the sound plays. The
+  sound comes back after a few seconds at most whatever happens, and a page playing in the background isn't held.
+
+- **HDR films start again on a NAS without a graphics chip.** 0.8.5's image carries a Vulkan driver that runs on the
+  processor (for games), and HDR films were tone-mapped through it: several times slower, and in a 2 GB container
+  FFmpeg ran out of memory on the first segment, so the picture stayed black and the film never started. That driver
+  isn't taken for a graphics chip any more: HDR is tone-mapped on the processor as in 0.8.4, and on a real Intel,
+  AMD or NVIDIA chip as before. CI now starts open-GOP, HEVC 10-bit, late-sound and HDR10 test films from the start,
+  part way and after a skip, and fails on a black or frozen picture or the sound out of step.
+- **Sound and picture closer together after a change of speed.** Watching at 4× and going back to normal could leave
+  the sound out of step with the picture until the next seek. After each real change of speed (half a step or more)
+  the player now lines them up by itself, in the browser, the desktop app, and the Android and Apple apps (client
+  0.6.4). Played straight from the file it's back within 20 ms. A video the server converts on a slow machine can
+  still end up to about 60 ms apart after 4×; that part follows in the next release, and CI reports it meanwhile.
+- **A NAS that can't keep up at a speed plays at the fastest speed it can, and says so** (web and Android), instead of
+  stalling: it steps down to a smaller picture once, then caps the speed menu for that video.
+**Settings keeps its menu, and every page reads from one edge (#763)**
+
+- **Every Settings choice opens inside Settings, with the menu beside it.** Sign in a TV, Connect a device, Your year,
+  Collections and playlists, Fix matches, Controllers, Help and Legal used to open as pages of their own with no menu.
+  They now open beside the menu, under Settings' own title. Libraries opens Settings' own Libraries page. Opened any
+  other way, each is the page it always was.
+- **The menu no longer disappears on a laptop or a tablet.** At 1280 pixels wide and narrower, Settings showed the page
+  alone, without its menu. The menu now stays beside the page down to a tablet's width. On a phone, Settings is the
+  menu, then the page, with Back to the menu.
+- **A module's settings stay in Settings.** Games & emulators threw you into WittyPlay's console. It is now a Settings
+  page with a button that opens the console. A module's own page that the menu opens is drawn inside Settings.
+- **Settings pages no longer shift sideways.** Each page's title and content started 5 pixels to one side or the other,
+  depending on whether the page was long enough to scroll. Every Settings page now starts at the same place.
+- **Module settings for WittyPlay opens again.** A group of settings without a title stopped the page with "This page
+  ran into a problem".
+
+Developer notes:
+
+- `pages/settings/open.ts`: `inSettings()` gives a menu row's address inside Settings (`/settings/open/<address>`, or
+  the web's own Settings page for it). `App.tsx` `PageRoutes` draws `/settings/open/*`, and a module's app route under
+  `/settings/`, inside `SettingsPage`'s frame (its new `page` prop). `InSettings` tells a page it is there: `SpecPage`
+  and Connect a device use `PageHead`.
+- `test-layout.mjs`:
+  - It takes its pages from the links the menu draws, not the raw paths in settingsmenu.json.
+  - A new kind, `no-menu`, fails a settings page without the menu beside it (Back to it on a phone), or one that opens
+    outside Settings. Before, a page that left Settings was skipped.
+  - `align` covers titles a module draws itself and fails a centred title. It also fails a settings page whose title
+    starts somewhere other than the others at the same size.
+- **WittyTV: a quicker tune-in on a small server.** On a machine with up to four processors or 4 GB (a NAS, a
+  container held to 2 CPUs), a live picture the processor converts now uses the fastest encoder setting, at most 1080
+  lines, in 2-second segments, and a stream is ready after its first one. At 2 CPUs a 1080p HEVC 10-bit channel was
+  converted slower than it plays, so the picture stood still at every tune-in; it now keeps up at 1.7 times, and the
+  server has a stream ready in 2.3 to 3.5 s for an HDR10 channel (was 6 to 11 s), 1.6 to 2.1 s for HEVC 10-bit and 1.4
+  to 1.9 s for H.264. Larger machines and graphics chips are as before.
+
+- **Live TV fills a tablet's width.** The page's margins left 23 px at each side of the guide on a tablet, either
+  way up, as they did on a phone before 0.8.6. Live TV now runs to the edges up to 1180 wide, and on a touch screen
+  up to 1366. A TV keeps its overscan margin. The smoke's layout check now fails at tablet sizes too when Live TV
+  doesn't reach both sides.
+- **Apps can say what connecting is doing.** Each step in `pkg/connectsteps/steps.json` gains `doing`, the words an
+  app shows while on it ("Looking for a way to reach your server…"), and the file gains `slow`, a hint shown after ten
+  seconds ("This can take up to a minute the first time from away."), for WittyMediaClient's connecting screen
+  (wittywilla/WittyMediaClient#173).
+- **The processor's graphics drivers are called what they are.** Since 0.8.5 the image has Mesa's software drivers
+  (llvmpipe for OpenGL, lavapipe for Vulkan), which WittyPlay uses to draw GameCube and Wii with no graphics card. The
+  Graphics status (Settings → Live transcoding, `wittymediaserver hardware`, the log) now says "Software (no graphics
+  chip)" for them, never a yes, including on a chip of another make that only they could serve. Nothing in transcoding
+  uses Vulkan but HDR tone mapping, which refuses a software device; a test keeps it so (no Vulkan encoder, decode
+  pipeline or named decoder; FFmpeg's automatic decoder choice only alongside NVENC). The no-card CI run checks both.
+- **WittyTV: a quicker tune-in on a small server.** On a machine with up to four processors or 4 GB (a NAS, a
+  container held to 2 CPUs), a live picture the processor converts now uses the fastest encoder setting, at most 1080
+  lines, in 2-second segments, and a stream is ready after its first one. At 2 CPUs a 1080p HEVC 10-bit channel was
+  converted slower than it plays, so the picture stood still at every tune-in; it now keeps up at 1.7 times, and the
+  server has a stream ready in 2.3 to 3.5 s for an HDR10 channel (was 6 to 11 s), 1.6 to 2.1 s for HEVC 10-bit and 1.4
+  to 1.9 s for H.264. Larger machines and graphics chips are as before.
+- **WittyTV: no sound before the picture at tune-in.** A channel's sound now starts with its first picture, and
+  "Tuning…" stays until there is one, rather than giving way to a frame standing still while the sound plays. The
+  sound comes back after a few seconds at most whatever happens, and a page playing in the background isn't held.
+
+- **Recent can be clicked into again (WittyPlay).** Moving the mouse across Recent's games kept changing which one was
+  chosen, and the chosen one grows, so the game under the pointer moved and a click landed on another, or opened it at
+  once. The fix for this (#547, for every row with a details panel or a growing card) was undone by a later merge (#558).
+  It's back, as one rule in `web/src/ui/pointerChoose.ts` that every such row uses: a pointer only points, a click chooses,
+  and a second click, a double-click or Enter opens; arrows, a remote and a pad move the choice as before. The chosen card
+  is marked `aria-current`. A unit test fails if a row chooses on hover again, and `npm run test:pointer` checks Recent,
+  Consoles and All games in a real browser (mouse across, click, click again, focus and Enter).
+- **WittyTV: no frozen picture at tune-in on open-GOP H.264 (#760).** Some H.264 encodes, many Blu-ray ones among
+  them, mark I-frames that aren't IDR frames as keyframes, with one IDR at the very start. A channel copied them as
+  they were, so a player tuning in, or a programme joined part way through, had no frame its decoder could start from.
+  Graphics-chip decoders, as most browsers, phones and TVs use, held the picture while the sound played, then showed it
+  late. The server now looks at one keyframe of each such file and converts its picture when the keyframe isn't an IDR.
+- **Music visualizer: an effect hears the music after Bars.** In Chrome, Edge and the desktop app, choosing a
+  WittyVisualizer effect while Bars was showing gave an effect that moved but heard only silence, and it stayed silent
+  for the next songs: Bars, handing over, switched off the copy of the sound the effect was listening to as well.
+- **Music visualizer on a server without WittyVisualizer.** An effect chosen earlier (or on another server) drew
+  nothing at all there; the player's own Bars now stand in. `npm run test:visualizer` checks every way into the full
+  player (mini player first, straight away, Next, pause and play, Bars then an effect, no module).
+- **Music visualizer: no empty screen while an effect loads the first time.** Opened with an effect chosen, the full
+  player showed nothing for the seconds the effect took to arrive from a new server; Bars now swell gently under it
+  until it fades in.
+- **Live TV: +30 is back, up to live.** At the owner's request, the jump forward returns to the live player (#688 had
+  removed it). +30, the timeline, Right, Fast forward and Next (outside an ad break) go ahead no further than the live
+  edge, and +30 is greyed out there. Back to live stays.
+- **WittyTV: leaving full screen keeps the channel where it was.** Back in the guide, the first row was highlighted for
+  a moment before the channel just left; the little TV took that, dropped the channel playing and tuned it again a
+  second later, at another point in it (and anyone who had paused or gone back lost their place). The guide now keeps
+  the channel just left until the highlight reaches its row. `npm run test:tv-handover` checks the round trip.
+- **WittyTV: a picture that stands still while the sound plays on is put right.** The web player (and the apps that
+  show it) watches the pictures it presents. When the clock runs on for a second with no new one, as when a
+  decoder can't start at a tune-in or a programme join, the sound is silenced and the player seeks to where it is,
+  which starts sound and picture again together; the sound comes back with the picture. A few tries a stream at most,
+  and never for a hidden page playing sound alone.
+
+**Live TV in the phone app (#765)**
+
+- **Nothing behind the app's bars.** "Customise this page" under Live TV sat behind the floating bar, in the app and
+  on the website on a phone, since 0.8.5. It now sits above the bar.
+- **A phone on its side shows one top bar.** Inside the app the website hid its own bars only on a phone held upright,
+  so on its side the website's top bar appeared under the app's, with no room kept for the app's floating bar. It now
+  steps aside at any phone size.
+- **Every button for the programme can be seen.** On a phone they were a row that scrolled sideways, with half a
+  button at the edge and Channel up, More about this programme and Day out of sight. They now wrap onto a second line.
+- **48 by 48 for a finger** on Live TV's buttons and the preview's own. On a touch screen the preview's bar keeps
+  sound, full screen and close; the resize corner and its − and + are for a mouse.
+- **The channel's banner clears the player's buttons on a phone on its side**: one low band with the number, the
+  programme and how far through it is, instead of a box drawn beneath −10 and play.
+- **Live TV fills a phone's screen.** The page's side margins and the space round Live TV's panel were a frame of
+  empty space round every part of it on a 412-wide phone. Upright, the preview is the screen's width. A TV keeps its
+  overscan margin.
+- **The player's −10 and play step aside** while it shows a message (a channel that can't be watched) or a break's
+  "We'll be right back" card. They were drawn over the message and its buttons.
+- **The layout check runs as the phone app shows a page** (`LAYOUT_APP=1`, upright and on its side, Live TV's full-screen
+  player and a channel's message included), in the smoke tests. It fails when Live TV doesn't reach a phone's sides.
+
+## 0.8.5-alpha
+
+Released 2026-11-25.
+
+A release for NAS and Docker: games, playback and pairing now work in a container on a small machine with no
+graphics card, and the module store opens again.
+
+**If you run the server in Docker:** publish port **9796** for TCP and UDP beside 9797, so devices away from home can
+connect peer to peer, and pass `/dev/dri` (with its group under `group_add:`) to give games and conversion an Intel or
+AMD graphics chip. [docs/DOCKER.md](docs/DOCKER.md) has both, and **Settings → Live transcoding → Graphics** says what
+the server found.
+
+**Playback on a NAS (#752)**
+
+- **Smoother playback on a NAS or other small server.** It converts video ahead at the speed you're actually watching,
+  and switches to a faster setting by itself when it falls behind, instead of pausing every few seconds.
+- **The Android app no longer gives up** with "Lost contact with your server" while a slow server is still converting;
+  it waits and keeps going. The server answers "not ready yet, try again" (503 with Retry-After) instead of an error.
+- **4K films no longer stop straight away** on a small NAS without a graphics chip: they're converted to 1080p. Passing
+  the NAS's Intel graphics in (above) is the real fix for 4K.
+- **Conversion keeps to a container's processor limit**, not every processor of the machine it runs on.
+
+**Module store (#694)**
+
+- **The module store opens again.** On 0.8.4 it covered the whole app and couldn't be scrolled: a style from the
+  screen-time page also matched the store's pages. Fixed by #695.
+
+**Pairing (#683, #692)**
+
+- **Invite links outlive a restart.** Codes on screen end with a restart, and say so ("restarted"). An invite is
+  used up only by a device the server actually takes, the owner's WittyRelay hears about a new device before the
+  device is answered, and a new code no longer cancels one that's still on screen.
+- **A TV code typed in from away reaches a server behind its router.**
+
+**Connecting a phone to a server in Docker (#683)**
+
+- **A phone at home connects to a server in Docker by its QR code.** In a container the server only knows the
+  container's own addresses, which nothing else at home can reach, and apps can't find it on the network. **Connect a
+  device** now uses the address its page was opened at: as the address at home, and in the QR code with the code, so
+  an app at home that scans it signs in straight away, with no peer-to-peer connection needed.
+- **Peer to peer works from a container.** The image listens for peer-to-peer connections on a fixed port, **9796**
+  (UDP and TCP), and the compose files and NAS guides publish it. Containers made before need the two `9796` lines added
+  to `ports:` ([Docker](docs/DOCKER.md#devices-away-from-home)). Without them a phone could be added to **Devices that
+  may connect** and get no further. Outside a container, set the port with `WMS_P2P_PORT` or `-p2p-port`.
+- **Connect a device says which port to publish** when the server runs in a container and devices away from home
+  can't connect yet.
+- **A device isn't shown as connected until it is.** Showing an invite puts a device on **Devices that may connect**,
+  but 0.8.4 then called it "Connected through a relay" though nothing had got through. Until its first request does,
+  it says **Invited — hasn't connected yet**, and when the server knows why not (it reached the server only through a
+  public relay, which carries an invite and nothing more) it says that and what to do.
+- **The QR code carries the owner's own WittyRelay** when there is one, first, ahead of the server's name if they
+  don't both fit: away from home it's often the only way in. QR codes now go up to 412 bytes (version 15); a pairing
+  link stays under 330.
+- **Each device's Remove button is in its own row** under **Devices that may connect**, not below the list beside the
+  next heading.
+- **An app keeps the way in through the owner's WittyRelay.** The addresses an app keeps for next time were capped at
+  twelve, direct ones first, so a server with many addresses (Docker bridges, VPNs, several networks) pushed the relay
+  circuit from the invite out of the list, and the app couldn't reconnect from away. Now relay circuits come first (up
+  to four, the invite's ahead of the rest), then public addresses, then at most two private ones, a home network's
+  ahead of a container's. This is in the library the desktop and Apple apps use; Android already kept circuits.
+
+**Live TV (#687, #688)**
+
+- **Sound and picture stay together across programme changes.** A library channel joined part way into a programme
+  (tuning in, after every ad break, Start over and rewinding) began each programme with up to a couple of seconds of
+  picture alone: the copied picture started at the keyframe before the place, the sound at the place. Players froze the
+  picture there, then played on with the sound out of step. Both now start at the keyframe. A test in CI plays four
+  programmes across three joins and checks that sound and picture start and end together, with no gaps and no frozen
+  picture.
+- **No skipping ahead on live TV.** The live player has no +30 any more, and its timeline can't be dragged or keyed
+  past where it's playing. Right, Fast forward and Next (outside an ad break) don't move a channel on. Back, Pause,
+  Start over, Skip break and Back to live stay.
+
+**Games in Docker**
+
+- **Games can use an Intel or AMD graphics chip in Docker.** The image had no OpenGL library (libEGL) and no Vulkan
+  drivers, so WittyPlay found "no graphics card" on every NAS, even with `/dev/dri` passed in. It now has Mesa's EGL,
+  OpenGL and Vulkan drivers on every architecture (iris and anv for Intel, radeonsi and radv for AMD, and llvmpipe and
+  lavapipe on the processor), about 21 MB more. With no card, GameCube and Wii can now draw on the processor too. An
+  NVIDIA card gets its graphics libraries for games (`NVIDIA_DRIVER_CAPABILITIES` includes `graphics`). With WittyPlay
+  0.7.21, a chip that can't be used says why: no `/dev/dri` passed in, or the group to add under `group_add:`.
+  [docs/DOCKER.md](docs/DOCKER.md#intel-and-amd-graphics-for-games) and the
+  [UGREEN guide](docs/DOCKER-UGREEN.md#5-games-on-the-graphics-chip) say how to set it up and check it. CI checks
+  the image's OpenGL and Vulkan on the processor, with no card, on amd64 and arm64.
+- **The server says what the graphics chip is used for, and why not.** A *Graphics* block in Settings → Live
+  transcoding, the end of `wittymediaserver hardware`, and one `graphics:` line in the log at start say, for video
+  encoding, games' OpenGL (EGL) and games' Vulkan, yes with the driver or no with the reason: no `/dev/dri` passed in,
+  the group to add, an image with no libEGL, or only the processor's (llvmpipe, lavapipe).
+- **Games play in Docker, with WittyPlay 0.7.19.** On a NAS with Docker's usual network, games started but no picture
+  ever arrived: WebRTC could only offer the container's private address, and the WebSocket the player should have
+  fallen back to was refused. The fix is all in WittyPlay, which updates from Settings, Modules on any 0.8 server.
+  [docs/DOCKER.md](docs/DOCKER.md#games) now says which consoles play without a graphics card, how to give games an
+  Intel or AMD card through `/dev/dri`, and how to have WebRTC in Docker (one published UDP port, or the host's
+  network). docker-compose.yml has the UDP port as a commented line.
+- **CI plays games in the image.** `scripts/test/docker-games.sh` runs it locked down with no card, installs WittyPlay
+  from a test catalogue, downloads two real cores and checks both send pictures over the server's port, on amd64 and
+  arm64. The Dockerfile takes `GOTAGS` for that test build.
+
+**Layout (#678)**
+
+- **Every Settings page reads from one edge, with WittyPlay installed too.** A page's title, lead and buttons start
+  where its sections start, and Connect a device on Remote access does too. With WittyPlay installed, an old copy of
+  the server's settings stylesheet in its bundle pushed every page's title off to one side and the menu under the top
+  bar; WittyPlay 0.7.19 drops it (wittywilla/WittyPlay#121). "Remote Access" is "Remote access", as the menu says.
+- **Nothing sits under the top bar, whatever the layout.** Settings' sticky parts (the menu, the strip of links, You's
+  picture and name, the pages editor's toolbar) stop below the bar's measured height (`--bar-space`), so a floating
+  glass bar, a cable box's bar or a taller one no longer covers them. At the end of a short page the menu isn't pushed
+  under the bar: the version line it already shows isn't repeated under the page, and the menu ends above whatever is
+  docked at the foot.
+- **A link to part of a settings page lands below the bar and the strip of links**, whether the strip is drawn yet or
+  not, and stays there while a slow page finishes arriving. The menu's Password row lands on Your account.
+- **From away** says Connect a device once, not as the page's title and again on the card under it.
+- **A layout check** (`npm run test:layout`, in the smoke tests, which install WittyPlay and WittyTuner) opens You,
+  every page the settings menu opens, every other settings page and the ones modules add, at computer, laptop, tablet,
+  phone and TV sizes, in any layout (`LAYOUT_LOOKS`). It fails on anything under the top bar (as a page opens, after
+  scrolling, and after a link to a section), a Settings title out of line with its content, centred words in an
+  off-centre box, a Title Case title, and a heading said twice.
+**Layout outside Settings (#679)**
+
+- **Nothing slides under the top bar, whatever its style.** Every part that stays put as a page scrolls (a library's
+  sort bar, the music bars, Help's list of guides, the design page, the theme preview) sticks where the bar really
+  ends, as the bar measures it, not at a fixed 64 pixels, so the floating glass bar and the taller bars no longer cover
+  them. Jumping to a month on the photo timeline or to Albums on an artist lands below the page's own sticky bar too,
+  and so does a control reached with Tab.
+- **A book, a photo or a home video with no backdrop starts below the bar.** Its cover and title were pulled up under
+  the bar, as if a picture ran behind it, on a laptop's 1280 by 720.
+- **Live TV no longer slides under the bar when you press Tab.** The page fills the window again (the guide had
+  stopped doing so when Live TV moved into the server-drawn page), and a box that hides what overflows it can't be
+  scrolled by focus any more: Tab to the guide's buttons moved the whole page up under the bar, with no way back.
+- **A page reads from one edge.** Help's title and lead start where its sections start, instead of a centred title
+  over left-aligned guides, and its search box and guides line up. Only a standalone page (signing in, Who's watching,
+  an error) centres its card's title. On a phone a library's ⋯ and search line up with its title, and setup's
+  Customize is as wide as the buttons under it.
+- **Photos says "Photos" once.** A page whose first row has the page's name shows that row's heading only.
+- **TV mode: everything a remote lands on is at least 48 by 48.** Page tabs, sort menus, the links under a sign-in
+  card, the player's corner buttons and episode links grow to it.
+- **A layout check for every page outside Settings** (`npm run test:layout-pages`, in the smoke tests) opens home, the
+  libraries and a title of each, search, music, games, Live TV, Help, the review pages and the signed-out pages at a
+  computer's sizes, a phone and in TV mode, and under the floating glass bar. It fails on anything under the bar,
+  sideways scroll, a title and its sections in different alignments, centred words in an off-centre box, a heading
+  said twice, a control with no focus ring, Tab scrolling a box that hides its overflow, and a TV target under 48.
+
 ## 0.8.4-alpha
 
 Released 2026-11-24.

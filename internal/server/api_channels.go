@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/channels"
@@ -1256,11 +1257,58 @@ func (s *Server) itemLiveInput(ctx context.Context, p *channels.Programme, off, 
 		if interlaced {
 			in.VideoFilter = "bwdif=mode=send_frame:parity=auto:deint=interlaced"
 		}
-		in.CopyVideo = copyOK && !interlaced && canCopy(v, maxHeight)
+		in.CopyVideo = copyOK && !interlaced && canCopy(v, maxHeight) && !s.openGOP(pctx, it.Path, seek, pr.Duration())
 	} else {
 		return nil, errors.New("no video in the file")
 	}
+	// A copy goes out at the file's own rate. Over a cap (a viewer away, or one whose link is thin: the
+	// player's quality choice, live TV's automatic one included), it is converted down to the cap instead.
+	if in.CopyVideo {
+		if limit := ffmpeg.ParseRate(q.MaxRate); limit > 0 && sourceBitrate(pr) > limit {
+			in.CopyVideo = false
+		}
+	}
 	return in, nil
+}
+
+// openGOPs remembers, by file, whether a file's H.264 keyframes aren't IDR frames.
+var openGOPs sync.Map
+
+// openGOP says whether a file's keyframes aren't IDR frames, so that a copy of it would give
+// players no frame to start from: the graphics chips most browsers, phones and TVs decode with
+// then hold the picture while the sound plays, and show it late (#760). It looks at the
+// keyframe a run starts at, or one a third of the way in for a run from the start (whose first
+// frame is always one), once a file. Not knowing leaves the copy be.
+func (s *Server) openGOP(ctx context.Context, path string, seek, duration float64) bool {
+	if v, ok := openGOPs.Load(path); ok {
+		return v.(bool)
+	}
+	at := seek
+	if at <= 0 {
+		at = duration / 3
+	}
+	open, known := s.Tools.OpenGOP(ctx, path, 0, at)
+	if known {
+		openGOPs.Store(path, open)
+		if open {
+			s.Log.InfoContext(ctx, "live TV converts this file's picture: its keyframes aren't IDR frames, which players need to start from", "cat", "transcode", "file", path)
+		}
+	}
+	return open
+}
+
+// sourceBitrate is a file's picture rate in bits a second, or its whole rate where the picture's isn't
+// recorded (as in most Matroska files); 0 when neither is.
+func sourceBitrate(pr *ffmpeg.Probe) int64 {
+	if v := pr.Video(); v != nil {
+		if b, err := strconv.ParseInt(v.BitRate, 10, 64); err == nil && b > 0 {
+			return b
+		}
+	}
+	if b, err := strconv.ParseInt(pr.Format.BitRate, 10, 64); err == nil && b > 0 {
+		return b
+	}
+	return 0
 }
 
 // canCopy: 8-bit H.264 every browser can play as it is. Anything else is

@@ -47,7 +47,7 @@ jobs:
           sparse-checkout: scripts/ci
       - id: changes
         env:
-          FULL: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]') }}
+          FULL: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]') }}
         run: bash scripts/ci/changes.sh
 
   build:
@@ -406,7 +406,7 @@ jobs:
   # One result for the whole workflow, whichever jobs ran; after a merge it fails and names the job that broke.
   summary:
     needs: [changes, build, web, catalog-all, layout, livewatch, remote]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -333,9 +333,17 @@ func (n *Node) OfferJoinKeys(find string, proof []byte, secret string, expires t
 	Spawn("p2p join announce", func() {
 		defer n.wg.Done()
 		// The address book takes a while to be told, and a node that has only
-		// just started may not have found it yet: a few tries, while the code
-		// is still waiting.
-		for try, wait := 0, time.Duration(0); try < 4; try, wait = try+1, 20*time.Second {
+		// just started may not have found it yet. A try that hangs (a lookup
+		// stuck on slow peers saves nothing until it finishes) is cut short and
+		// made again at once: a code typed in a second after a start was found
+		// only after 108 s while one 90 s try hung (#728). Tries go on while the
+		// code is still waiting.
+		// A node that hasn't found the address book yet fails a try at once
+		// ("failed to find any peer in table"), so the gap grows rather than
+		// spending the tries in a minute: the code is told for as long as it
+		// waits. The log hears of the first failure and then one a minute.
+		var saidAt time.Time
+		for wait := time.Duration(0); ; wait = min(max(2*wait, joinProvideGap), joinProvideGapMax) {
 			select {
 			case <-n.ctx.Done():
 				return
@@ -344,18 +352,31 @@ func (n *Node) OfferJoinKeys(find string, proof []byte, secret string, expires t
 			if !n.joinWaiting(name) {
 				return
 			}
-			ctx, cancel := context.WithTimeout(n.ctx, 90*time.Second)
+			n.host.WakeDHT(n.ctx)
+			ctx, cancel := context.WithTimeout(n.ctx, joinProvideTry)
 			err := n.host.DHT.Provide(ctx, joinCID(keys.find), true)
 			cancel()
 			if err == nil {
 				n.keepJoinAnnounced(name, keys)
 				return
 			}
-			n.log.Info("could not tell the address book about a code that is waiting; trying again", "err", err)
+			if time.Since(saidAt) >= time.Minute {
+				saidAt = time.Now()
+				n.log.Info("could not tell the address book about a code that is waiting; trying again", "err", err)
+			}
 		}
 	})
 	return nil
 }
+
+// How a waiting code is told to the address book: each try has joinProvideTry,
+// and the next starts joinProvideGap after one that failed, doubling up to
+// joinProvideGapMax, until the code is no longer waiting.
+var (
+	joinProvideTry    = 30 * time.Second
+	joinProvideGap    = 3 * time.Second
+	joinProvideGapMax = 15 * time.Second
+)
 
 // joinReannounceEvery is how often a waiting code looks whether this server's
 // relayed addresses changed since it was announced.
@@ -586,6 +607,7 @@ func Join(ctx context.Context, cfg JoinConfig) (JoinResult, error) {
 	// the code is not asked twice.
 	liars := map[peer.ID]bool{h.ID(): true}
 	for {
+		h.WakeDHT(ctx) // a TV that has only just started knows nobody yet either
 		fctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		for found := range h.DHT.FindProvidersAsync(fctx, key, 8) {
 			if liars[found.ID] {

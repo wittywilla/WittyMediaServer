@@ -68,8 +68,9 @@ function api(path, method, body, res) {
     return json(202, st.run)
   }
   if (path === '/api/modulestore/run') return json(200, st.run ? { run: st.run } : {})
-  const rm = /^\/api\/modules\/([a-z0-9-]+)\/remove$/.exec(path)
-  if (rm && method === 'POST') { st.removes.push(rm[1]); st.modules = st.modules.filter((x) => x.id !== rm[1]); return json(200, { modules: [] }) }
+  // Remove on the step: a library that needs WittyKaraoke is kept, waiting for it.
+  const rm = /^\/api\/setup\/post-update\/modules\/([a-z0-9-]+)\/remove$/.exec(path)
+  if (rm && method === 'POST') { st.removes.push(rm[1]); st.modules = st.modules.filter((x) => x.id !== rm[1]); return json(200, { kept: rm[1] === 'wittykaraoke' ? ['Karaoke nights'] : [] }) }
   return json(404, { error: 'not found' })
 }
 const server = createServer((req, res) => {
@@ -117,7 +118,10 @@ try {
     expect('Remove', await clickIn(page, 'wittykaraoke', 'Remove'))
     await page.until(`/All your modules are ready/.test((document.body?.innerText || ''))`, 15000, 'every module handled')
     expect('installs went through the store', st.installs.join() === 'wittyplay,wittyphotos', st.installs)
-    expect('remove kept the data (no keepData=0)', st.removes.join() === 'wittykaraoke', st.removes)
+    expect('remove went through the step, keeping the data', st.removes.join() === 'wittykaraoke', st.removes)
+    expect('it says the library that needs it is kept', /Your library Karaoke nights is kept\. It waits for WittyKaraoke/.test(await text(page)))
+    await new Promise((d) => setTimeout(d, 2500))
+    expect('and stays to be read, with Continue on, rather than moving on by itself', /Karaoke nights is kept/.test(await text(page)) && await continueOff(page) === false)
     expect('the server was not finished before What\'s new', st.finished === 0)
     // With nothing left, it moves on by itself (or Continue does).
     await click(page, 'Continue')
@@ -144,7 +148,8 @@ try {
     expect('one step only', !/Step 1 of 2/.test(await text(page)))
     await clickIn(page, 'wittykaraoke', 'Remove')
     await page.until(`/All your modules are ready/.test((document.body?.innerText || ''))`, 15000, 'removed')
-    await click(page, 'Done')
+    // Its library was kept, so the step stays to be read; Continue finishes (no What's new).
+    await click(page, 'Continue')
     await page.until(`location.pathname === '/' && !document.querySelector('.pu-row')`, 15000, 'finished again')
     expect("finishing skips What's new", st.finished === 2 && !st.pending)
     page.close()
@@ -158,10 +163,26 @@ try {
     await page.until(`/An admin needs to finish setting it up/.test((document.body?.innerText || ''))`, 15000, 'the waiting page')
     await shot(page, '3-waiting')
     expect('someone else sees the waiting page', /Riverside Media was just updated/.test(await text(page)))
-    expect('with no way past it but signing out', (await page.eval(`[...document.querySelectorAll('[data-standalone-card] button, [data-standalone-card] a')].map((b) => b.textContent.trim()).join('|')`)) === 'Sign in as someone else')
+    expect('with no way past it but checking again or signing out', (await page.eval(`[...document.querySelectorAll('[data-standalone-card] button, [data-standalone-card] a')].map((b) => b.textContent.trim()).join('|')`)) === 'Check again|Sign in as someone else')
+    // Check again while setup still waits: it stays.
+    await page.eval(`[...document.querySelectorAll('[data-standalone-card] button')].find((b) => b.textContent.trim() === 'Check again').click()`)
+    await new Promise((d) => setTimeout(d, 1500))
+    expect('Check again while an admin is still at it stays on the waiting page', /An admin needs to finish setting it up/.test(await text(page)))
     st.pending = false
     await page.until(`!/An admin needs to finish setting it up/.test((document.body?.innerText || ''))`, 25000, 'carrying on')
     expect('it carries on by itself once setup is finished, where the person was', await page.eval('location.pathname') === '/library/1')
+    page.close()
+  }
+  // ---- Check again, once setup is finished, carries on at once rather than at the next 15-second look.
+  {
+    st.pending = true; st.user = SAM
+    const page = await browser.open()
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false })
+    await page.go(base + '/library/1')
+    await page.until(`/An admin needs to finish setting it up/.test((document.body?.innerText || ''))`, 15000, 'the waiting page again')
+    st.pending = false
+    await page.eval(`[...document.querySelectorAll('[data-standalone-card] button')].find((b) => b.textContent.trim() === 'Check again').click()`)
+    await page.until(`!/An admin needs to finish setting it up/.test((document.body?.innerText || ''))`, 5000, 'carrying on at once').then(() => true, () => false).then((ok) => expect('Check again carries on at once once setup is finished', ok))
     page.close()
   }
   // ---- After setup, a module that breaks later: a banner for admins only, opening the Modules step on its own.

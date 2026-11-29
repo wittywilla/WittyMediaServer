@@ -6,7 +6,7 @@ Names follow [Modules](MODULES.md).
 
 ## Now: 0.8.0-alpha
 
-0.8.0-alpha is the next release. It brings a new interface on every app (a top bar or side menu, fourteen layouts and fifteen themes, all drawn from screens the server describes), a new first-time setup, Module API 5 (each module its own project, with its own database and updates), From away (joining a server by a code, peer to peer, from every app) and WittyMediaClient on every platform. The server moves to AGPL-3.0-or-later. The [CHANGELOG](../CHANGELOG.md) lists it all, and the [next-major plan](plans/releases/0.8.0-alpha-next-major.md) what's still to come. Features wait as ideas in [Discussions](https://github.com/wittywilla/WittyMediaServer/discussions/categories/ideas) until work on them starts.
+0.8.0-alpha is the next release. It brings a new interface on every app (a top bar or side menu, fourteen layouts and fifteen themes, all drawn from screens the server describes), a new first-time setup, Module API 5 (each module its own project, with its own database and updates), Away from home (joining a server by a code over a private connection, from every app) and WittyMediaClient on every platform. The server moves to AGPL-3.0-or-later. The [CHANGELOG](../CHANGELOG.md) lists it all, and the [next-major plan](plans/releases/0.8.0-alpha-next-major.md) what's still to come. Features wait as ideas in [Discussions](https://github.com/wittywilla/WittyMediaServer/discussions/categories/ideas) until work on them starts.
 
 The plans and designs for what comes after, each with what's done, in progress or planned, are in [Plans](plans/README.md).
 
@@ -16,7 +16,7 @@ The plans and designs for what comes after, each with what's done, in progress o
 
 | What | State |
 |---|---|
-| **WittyRelay:** a hosted relay for From away, planned as a free service | Not built. It's shown greyed out in **Settings → Remote Access** |
+| **WittyRelay:** an optional hosted relay for use away from home, planned as a free service | Not built. It's shown greyed out in **Settings → Remote Access** |
 | **Photos:** batch rotate and edit | Not started |
 | **Local AI:** a plan document, with image recognition for photos as the first use | Not written. The marked placeholders are in: **People & places** in photos, and `GET /api/photos/ai` says it isn't available |
 | **Recordings in a series' own folder** | Not started. Recordings go to one folder, or a chosen library's |

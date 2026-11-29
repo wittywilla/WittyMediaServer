@@ -26,7 +26,7 @@ Account, Household, Yours, Modules, On this device, Server, Maintenance, Help an
 | `summary` | what a TV shows on a row it can't change (`GET /api/sdui/tv-summary/{id}`); else the page's in the TV table |
 
 A client shows a row when every condition holds and it can open the row. The web shows the rows that have a page; the
-desktop app adds its own (Servers on this device, From away, This app's log) through its bridge; the phone and TV apps
+desktop app adds its own (Servers on this device, Away from home, This app's log) through its bridge; the phone and TV apps
 add their own screens (Top menu on a TV).
 
 ## Layouts

@@ -463,3 +463,8 @@ html.tv-mode .ctv-skip-break { right: var(--space-xl); bottom: 200px; padding: v
 /* While the player says something in the middle (a channel that can't be watched, or the "We'll be right back" card
    of a break), its -10 and play step aside: they were drawn over the message and its buttons on a phone (#765). */
 .player.ctv-player:has(.overlay-msg, .ctv-slate) .ctl .ctl-mid { display: none; }
+/* Under a finger the bar's buttons are a thumb high (#901), so the channel's banner sits above the bar's row of
+   buttons and its timeline, never under them. */
+.player.ctv-player:has(.ctl.compact) .ctv-banner { bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px)); inset-inline: max(var(--space-s), env(safe-area-inset-left)) max(var(--space-s), env(safe-area-inset-right)); }
+/* A phone on its side: the banner under the top bar, where it covers neither the buttons over the middle nor the bar. */
+@media (max-height: 500px) { .player.ctv-player:has(.ctl.compact) .ctv-banner { bottom: auto; top: calc(3.75rem + env(safe-area-inset-top, 0px)); } }

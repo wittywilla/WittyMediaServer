@@ -941,6 +941,12 @@ func (m *Manager) writeAll(ctx context.Context, log *slog.Logger, o *Opened, cha
 		if ctx.Err() != nil || o.Refusal() != nil || tuner.IsEncrypted(err) || m.stopCtx.Err() != nil {
 			return o, gaps, err
 		}
+		// The file, not the stream: opening the channel again can't help a folder that is gone or
+		// a disk that is full, and the recording must not end as done with nothing kept.
+		var fe *fileError
+		if errors.As(err, &fe) {
+			return o, gaps, err
+		}
 		appendTo = true
 		gaps++
 		log.Info("a recording's stream stopped early; opening it again", "err", err, "drops", gaps)
@@ -1000,13 +1006,13 @@ func (m *Manager) write(ctx context.Context, log *slog.Logger, o *Opened, path s
 	}
 	f, err := os.OpenFile(path, flags, 0o644)
 	if err != nil {
-		return err
+		return &fileError{err}
 	}
 	defer f.Close()
 	if o.Stream.Reader != nil {
 		stop := context.AfterFunc(ctx, func() { _ = o.Stream.Close() })
 		defer stop()
-		_, err := io.Copy(f, o.Stream.Reader)
+		_, err := io.Copy(fileWriter{f}, o.Stream.Reader)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -1058,7 +1064,9 @@ func safeFileName(s string) string {
 		s = "Recording"
 	}
 	if len(s) > 120 {
-		s = clip(s, 120)
+		// Cut to length, it mustn't end in a space or a full stop again: Windows drops them
+		// from a folder's name, and the file would then have no folder.
+		s = strings.TrimRight(clip(s, 120), ". ")
 	}
 	// A programme called CON would be a console on Windows, not a folder.
 	if library.ReservedName(s) {
@@ -1085,16 +1093,31 @@ func (m *Manager) recordPath(r *Recording) (string, error) {
 	stamp := time.Unix(r.Start, 0).Format("2006-01-02 15.04")
 	name := title + " - " + stamp
 	if r.Sub != "" {
-		name += " - " + safeFileName(r.Sub)
+		// A file's name is at most 255 bytes on most file systems, and a title and a sub-title of
+		// 120 each (some guides put the synopsis there) come to more: the sub-title gives way,
+		// leaving room for " (99).ts".
+		if sub := strings.TrimRight(clip(safeFileName(r.Sub), maxRecordingName-len(name)-3), ". "); sub != "" {
+			name += " - " + sub
+		}
 	}
 	p := filepath.Join(dir, name+".ts")
-	for i := 2; ; i++ {
-		if _, err := os.Stat(p); os.IsNotExist(err) {
+	for i := 2; i < 1000; i++ {
+		_, err := os.Stat(p)
+		if os.IsNotExist(err) {
 			return p, nil
+		}
+		if err != nil {
+			// Anything but "not there" (no leave to look, a drive in trouble, a name the file
+			// system won't take) would be the answer for every other name too.
+			return "", fmt.Errorf("the recordings folder could not be used: %w", err)
 		}
 		p = filepath.Join(dir, name+" ("+strconv.Itoa(i)+").ts")
 	}
+	return "", errors.New("the recordings folder holds too many recordings of this programme at this time")
 }
+
+// maxRecordingName is the longest a recording's file name is before its " (2)" and ".ts".
+const maxRecordingName = 240
 
 func boolInt(b bool) int {
 	if b {
@@ -1110,4 +1133,22 @@ func (m *Manager) recorded(r Recording, status, msg string) {
 		return
 	}
 	m.OnRecorded(r, status, msg)
+}
+
+// fileError is a recording's own file failing (its folder gone, no leave to write, a full disk),
+// as against its stream stopping.
+type fileError struct{ err error }
+
+func (e *fileError) Error() string { return e.err.Error() }
+func (e *fileError) Unwrap() error { return e.err }
+
+// fileWriter marks what goes wrong writing a recording's file as the file's.
+type fileWriter struct{ w io.Writer }
+
+func (f fileWriter) Write(p []byte) (int, error) {
+	n, err := f.w.Write(p)
+	if err != nil {
+		err = &fileError{err}
+	}
+	return n, err
 }

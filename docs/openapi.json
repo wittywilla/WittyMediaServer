@@ -28652,6 +28652,66 @@
         "x-wms-auth": "user"
       }
     },
+    "/me/whatsnew": {
+      "get": {
+        "operationId": "getMeWhatsnew",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Whether What's new shows after updates, for this administrator",
+        "tags": [
+          "Setup"
+        ],
+        "x-wms-auth": "admin"
+      },
+      "put": {
+        "operationId": "putMeWhatsnew",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Turn What's new after updates off or on, for this administrator",
+        "tags": [
+          "Setup"
+        ],
+        "x-wms-auth": "admin"
+      }
+    },
     "/media-types": {
       "get": {
         "operationId": "getMediaTypes",
@@ -42663,6 +42723,69 @@
           "Setup"
         ],
         "x-wms-auth": "admin"
+      }
+    },
+    "/setup/post-update": {
+      "get": {
+        "operationId": "getSetupPostUpdate",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post-update setup: the modules that need a choice, and What's new",
+        "tags": [
+          "Setup"
+        ],
+        "x-wms-auth": "admin"
+      }
+    },
+    "/setup/post-update/finish": {
+      "post": {
+        "operationId": "postSetupPostUpdateFinish",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Finish post-update setup",
+        "tags": [
+          "Setup"
+        ],
+        "x-wms-auth": "admin",
+        "description": "409 while any module still needs a choice."
       }
     },
     "/setup/state": {

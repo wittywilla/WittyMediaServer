@@ -43,8 +43,9 @@ The same contract is in machine-readable form in `openapi.json` (OpenAPI 3.1), b
 
 1. [Find servers on the network](#finding-a-server), and always offer
    [typing an address](#connecting-by-address) beside them. `GET /api/v1/capabilities` confirms it is
-   a WittyMediaServer and says what it can do. `setupRequired: true` means nobody has set it up: say
-   so, and point them to a browser.
+   a WittyMediaServer and says what it can do. `setupRequired: true` means it isn't ready: `setupState`
+   says why (`first-run`: nobody has set it up; `post-update`: an admin has to [finish setting it up after an
+   update](#post-update-setup)). Say so, and point them to a browser.
 2. [Pin the server's identity](#server-identity), and [sign in](#signing-in) with a code. Keep the
    token in the platform's secure storage (Keychain, Android Keystore).
 3. `GET /api/v1/home` gives the first screen; `/items`, `/shows` and `/music/...` the libraries.
@@ -1151,6 +1152,37 @@ Choose another server, and never tries to sign in. `GET /sdui/preview?experience
 sample Home and menu from generated demo data with the resolved theme before anyone has signed in, so the
 chooser draws every look with the client's own renderer.
 
+## Post-update setup
+
+After the server starts on a new **minor** version (0.8 → 0.9, 0.9 → 0.10), an administrator updates or removes every
+module that no longer fits before anyone else can use it ([POST-UPDATE-SETUP.md](POST-UPDATE-SETUP.md)). A patch
+update never does this, and a fresh install has first run instead. `GET /capabilities` and `GET /status` say
+`"setupState": "post-update"` (the others are `"done"` and `"first-run"`), and `setupRequired` is true for both
+states that aren't done. Until it is finished the server answers every route an app uses with **503**, a
+`Retry-After` and
+
+```json
+{ "error": "post_update_required", "code": "post_update_required", "server": "Riverside Media",
+  "message": "Riverside Media was just updated. An admin needs to finish setting it up before you can use it.",
+  "finishAt": "http://192.168.1.20:9797/setup/update" }
+```
+
+Still answered for everyone: `/status`, `/health`, `/capabilities`, `/identity`, signing in and out (`/login`,
+`/logout`, `/auth/...`), `/me`, `/profiles`, the themes, `/legal` and the web app's own files. An administrator's app
+also gets the setup routes, `/modules...`, `/modulestore...` and `/me/...`; an administrator's browser session (the
+cookie, as in first run) gets everything. Streams that were playing when the server restarted aren't resumed.
+
+An app reads `setupState` when it connects and on any 503 with `code` `post_update_required`, and shows a page of its
+own until `setupState` is `done`, asking `GET /capabilities` every 15 seconds:
+
+- **Not an administrator:** "{server} was just updated. An admin needs to finish setting it up before you can use
+  it. This page will carry on by itself once they have." with **Choose another server**. Nothing else.
+- **An administrator:** the same page with "Finish setup on a computer", a QR code of `finishAt` and the address.
+  Setup itself happens only in a web browser.
+
+When an administrator finishes, the server records the version, writes one audit entry, tells every administrator
+("{server} is ready on 0.9.0"), and every waiting app carries on by itself.
+
 ## Choices that follow the account
 
 `GET` and `PUT /me/ui` hold one JSON object of up to 16 KB for the account, so choices follow the person
@@ -1982,6 +2014,10 @@ The contract is [SDUI.md](SDUI.md): the model, every component and data source, 
 | `GET /setup/state` | none | First run: `{complete, steps, step, done, url}`. The steps are welcome, account, modules, media, look, ready ([SETUP-FLOW.md](SETUP-FLOW.md)); the names 0.8.0 to 0.8.2 used (language, server, libraries, modulesetup, looks, people, remote, extras, and the pages in them) are still taken, as the step each became. Until `complete`, every route an app uses answers 503 `setup_required` (below). |
 | `PUT /setup/state` | none, until first run is over | `{step, done}`. Before the first account: the setup code (`X-WMS-Setup-Code` from another device). After: an administrator. 409 once first run is over. |
 | `POST /setup/complete` | admin | First run is over: apps may connect. |
+| `GET /setup/post-update` | admin | Post-update setup: `{pending, from, version, server, modules, left, whatsNew, whatsNewHidden}`. `modules` is every installed module the server won't run, `{id, name, icon, version, situation, offer, why}`, situation one of needs-update, not-ready, withdrawn, refused, offline. `whatsNew` is the cards of every minor updated across (`docs/whatsnew/<minor>.json`), newest first, at most 10, empty when this admin turned the step off. Also answers when nothing is pending, for a module that broke later. |
+| `POST /setup/post-update/finish` | admin | Every module listed has been updated, switched or removed: the server is ready for everyone ([Post-update setup](#post-update-setup)). 409 with `{error, left, modules}` while any is left. |
+| `GET /me/whatsnew` | admin | `{hidden}`: whether this administrator turned off What's new after updates. |
+| `PUT /me/whatsnew` | admin | `{hidden}`: turn What's new after updates off or on, for this administrator only. The modules step always runs. |
 | `POST /setup/module-steps/skip` | admin | Puts off a module's setup step, `{module, step}`: the Dismiss of "Finish setting up" on Home (SDUI command `setup.skip`). With `done: true`, the step was gone through in first-run setup (the wizard sends it when someone moves on from a step a module draws), audited as done. 204. |
 | `GET /sdui/preview` | none | `experience=<id>` (and `theme`, `platform`, `formFactor`, `viewport`): `{experience, document, navigation, theme}`, a sample Home and menu made from generated demo data with the resolved theme (tokens, shape, type, finish, scene, tv, elevation, brand), so the first-run chooser draws every look with the client's own renderer before anyone has signed in. Rate limited. |
 | `POST /themes/mine` | user | Import a theme ZIP (the body, at most 26 MB) for this profile when the administrator allows it (`profileThemes`; administrators always may, and theirs is the server's). 403 when not allowed, 400 with the offending rule named when `theme.css` holds anything but variables, 409 for an id someone else has or after five themes. A profile's theme is offered to that profile only. |

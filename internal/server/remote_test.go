@@ -422,6 +422,7 @@ func TestPasswordFreeProfilesOnlyAtHome(t *testing.T) {
 func TestStatusHidesVersionFromTheInternet(t *testing.T) {
 	s, h := remoteServer(t, nil)
 	s.Version = "9.9.9"
+	_ = s.DB.SetSetting(context.Background(), settingLastRunVersion, s.Version) // it ran this version before: no post-update setup
 	tok := adminToken(t, s, h)
 	putRemote(t, h, tok, map[string]any{"enabled": true})
 	var st struct {

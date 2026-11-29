@@ -1,0 +1,67 @@
+# Post-update setup
+
+After the server starts on a new **minor** version for the first time (0.8 → 0.9, 0.9 → 0.10), an administrator
+finishes a short setup before anyone else can use it. A patch update (0.9.0 → 0.9.1) never runs it, and a fresh
+install has [first run](FIRST-TIME-SETUP.md) instead, never both.
+
+## How the server knows
+
+The server keeps the version it last ran as the setting `lastRunVersion`. When the version it runs now has a newer
+minor, it waits for post-update setup (the setting `postUpdateFrom` holds the version it came from, so a restart
+keeps waiting). A server that never wrote `lastRunVersion` ran before 0.9, where this began, so on 0.9 or later it
+waits too. First run records the version it finished on. A build with no version ("dev") never waits.
+
+## What an administrator sees
+
+Signing in in a web browser opens `/setup/update`, one card with the server's name:
+
+1. **Modules** (can't be skipped). Every installed module the server won't run, with what can be done:
+
+   | Situation | The row says | Buttons |
+   |---|---|---|
+   | A version for this server is in the catalogue | Made for an older version. {version} is ready for this one. | **Update** · Remove |
+   | No version for this server yet | There's no version of {name} for this server yet. | **Remove** |
+   | Withdrawn for security, with a replacement | The publisher withdrew this version because of a security problem. | **Switch to {version}** · Remove |
+   | Refused (signature or publisher rules) | The refusal, in plain words | **Remove** |
+   | The catalogue can't be reached | Can't check for updates right now. | Try again · **Remove** |
+
+   **Update all** updates every module that has an update. Remove keeps the module's settings and saved data, and
+   every row says so. Continue stays off, and says how many modules still need a choice, until none do. When nothing
+   needs a choice the step says "All your modules are ready for this version" and moves on by itself.
+2. **What's new** (optional). Cards about the release, from `docs/whatsnew/<minor>.json` ([whatsnew/README.md](whatsnew/README.md)),
+   with **Don't show what's new after updates**, a switch that is each administrator's own. It is also in
+   Settings, About, under "After updates". Done and Skip both finish.
+
+Finishing records the version, writes one audit entry ("Post-update setup finished by Willow: updated 2 modules,
+removed 1") and tells every administrator "{server} is ready on {version}".
+
+## What everyone else sees
+
+Until it is finished every app route answers 503 `post_update_required` ([CLIENT-API.md](CLIENT-API.md#post-update-setup)).
+The web shows a page of its own: "{server} was just updated. An admin needs to finish setting it up before you can
+use it." It asks the server every 15 seconds and carries on where the person was once it is done. **Sign in as
+someone else** is there so an administrator can sign in on the same device. The apps show the same page.
+
+## A module that breaks later
+
+After setup, a module that stops fitting (a later withdrawal, an old version installed from a file) doesn't lock
+anyone out again: an administrator can open the same Modules step on its own at `/setup/modules`.
+
+## Which modules need a choice
+
+The module loader decides which modules the server won't run (module API 6, built in `internal/modules`). Post-update
+setup only asks it through a small interface in `internal/server/post_update.go` (`moduleFit`): the modules that
+need a choice, and the version of a module that is installed. Until the loader says so itself, the server reads the
+module manager's report: a module made for an older server, or one whose version in use was withdrawn.
+
+## Tests
+
+- `internal/server/post_update_test.go`: a minor update waits and a patch doesn't, the 503 and what still answers,
+  finishing needs every module, the What's new switch is each admin's own, an offline server finishes by removing.
+- `web/src/pages/setup/postUpdateModel.test.mjs`: the words and the buttons for each situation.
+- `web/scripts/test-post-update.mjs`: the whole flow in a headless browser, against a stand-in for the server.
+- `web/scripts/test-standalone.mjs`: the setup page and the waiting page are one centred card at every size and in TV mode.
+
+---
+
+<sub>WittyMediaServer documentation</sub>

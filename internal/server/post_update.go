@@ -1,0 +1,418 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/wittywilla/wittymediaserver/docs/whatsnew"
+	"github.com/wittywilla/wittymediaserver/internal/i18n"
+	modmgr "github.com/wittywilla/wittymediaserver/internal/modules"
+	"github.com/wittywilla/wittymediaserver/internal/notify"
+)
+
+// Post-update setup (docs/POST-UPDATE-SETUP.md): after the server starts on a new minor version
+// (0.8 → 0.9, 0.9 → 0.10), an administrator updates or removes every module that no longer
+// fits before anyone else can use it. Until then every app route but a few answers 503
+// post_update_required, and the apps and the web show "an admin needs to finish setting it up".
+// A patch update never runs it, and neither does a fresh install, which has first run instead.
+
+// The setup states GET /api/capabilities and GET /api/status say.
+const (
+	SetupStateDone       = "done"
+	SetupStateFirstRun   = "first-run"
+	SetupStatePostUpdate = "post-update"
+)
+
+const (
+	// settingLastRunVersion is the version that last finished starting up (or finished setup):
+	// what an update is measured from.
+	settingLastRunVersion = "lastRunVersion"
+	// settingPostUpdateFrom is the version updated from while post-update setup waits; "" when it doesn't.
+	settingPostUpdateFrom = "postUpdateFrom"
+	// settingPostUpdateModules is the modules that needed a choice when setup was first opened,
+	// so finishing can say how many were updated and how many removed.
+	settingPostUpdateModules = "postUpdateModules"
+	// settingWhatsNewHidden + an administrator's id is "1" once they turned off What's new.
+	settingWhatsNewHidden = "whatsNewHidden."
+)
+
+// firstPostUpdateMinor is the minor that brought post-update setup: a server that never wrote
+// lastRunVersion and runs this minor or later was last run before it, so on 0.8.
+var firstPostUpdateMinor = [2]int{0, 9}
+
+// ModuleChoice is one installed module the server won't run after an update, and what the
+// administrator can do about it.
+type ModuleChoice struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Icon    string `json:"icon,omitempty"`
+	Version string `json:"version"` // the version installed
+	// Situation: needs-update (Offer is made for this server), not-ready (no version is yet),
+	// withdrawn (taken back for security; Offer replaces it when there is one), refused (signature
+	// or publisher rules), offline (the catalogue can't be reached to know).
+	Situation string `json:"situation"`
+	Offer     string `json:"offer,omitempty"`
+	// Why is the module code's own plain words, when it has some.
+	Why string `json:"why,omitempty"`
+}
+
+// The situations of a ModuleChoice.
+const (
+	ChoiceNeedsUpdate = "needs-update"
+	ChoiceNotReady    = "not-ready"
+	ChoiceWithdrawn   = "withdrawn"
+	ChoiceRefused     = "refused"
+	ChoiceOffline     = "offline"
+)
+
+// moduleFit is all post-update setup asks of the module code. The module loader decides which
+// modules are turned off for being too old (module API 6, MODULE-API-0.9.md §3); this only
+// lists them.
+type moduleFit interface {
+	// NeedingChoice is every installed module the server won't run, in display order.
+	NeedingChoice() []ModuleChoice
+	// InstalledVersion is the version of a module in use, and whether it is installed at all.
+	InstalledVersion(id string) (string, bool)
+}
+
+// modules is the moduleFit the server uses: its stand-in in tests, else the module manager.
+func (s *Server) moduleFit() moduleFit {
+	if s.moduleFitForTest != nil {
+		return s.moduleFitForTest
+	}
+	if s.Modules == nil {
+		return nil
+	}
+	return reportFit{s.Modules}
+}
+
+// reportFit reads what needs a choice from the module manager's report, as it stands on
+// v0.9.0-alpha before module API 6: a module made for an older server, or one whose version
+// in use was withdrawn. Once the loader turns old modules off, it should say so itself (a
+// state of its own, or NeedingChoice on the manager), and this is what changes.
+type reportFit struct{ m *modmgr.Manager }
+
+func (f reportFit) NeedingChoice() []ModuleChoice {
+	rep := f.m.Report()
+	out := []ModuleChoice{}
+	for _, st := range rep.Modules {
+		if !st.Installed || st.Version == "" {
+			continue
+		}
+		c := ModuleChoice{ID: st.ID, Name: st.Name, Icon: st.Icon, Version: st.Version}
+		offer := ""
+		if st.Latest != nil && st.Latest.Blocked == "" && !st.Latest.OlderServer && st.Latest.Version != st.Version {
+			offer = st.Latest.Version
+		}
+		switch {
+		case st.Withdrawn != nil:
+			c.Situation, c.Offer, c.Why = ChoiceWithdrawn, offer, st.Withdrawn.Reason
+		case st.OlderServer && offer != "":
+			c.Situation, c.Offer, c.Why = ChoiceNeedsUpdate, offer, st.OlderWarning
+		case st.OlderServer && rep.CheckError != "":
+			c.Situation, c.Why = ChoiceOffline, st.OlderWarning
+		case st.OlderServer:
+			c.Situation, c.Why = ChoiceNotReady, st.OlderWarning
+		default:
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+func (f reportFit) InstalledVersion(id string) (string, bool) {
+	for _, st := range f.m.Report().Modules {
+		if st.ID == id {
+			return st.Version, st.Installed && st.Version != ""
+		}
+	}
+	return "", false
+}
+
+// postUpdateCached: 0 not looked at yet, 1 nothing waits, 2 post-update setup waits.
+const (
+	postUpdateUnknown = iota
+	postUpdateNone
+	postUpdateWaiting
+)
+
+// setupStateOf is the server's setup state: first-run, post-update or done.
+func (s *Server) setupStateOf(ctx context.Context) string {
+	switch {
+	case !s.setupComplete(ctx):
+		return SetupStateFirstRun
+	case s.postUpdatePending(ctx):
+		return SetupStatePostUpdate
+	}
+	return SetupStateDone
+}
+
+// postUpdatePending reports whether post-update setup waits for an administrator. It is worked out
+// once, the first time anything asks after first run is over, from lastRunVersion.
+func (s *Server) postUpdatePending(ctx context.Context) bool {
+	switch s.postUpdate.Load() {
+	case postUpdateNone:
+		return false
+	case postUpdateWaiting:
+		return true
+	}
+	if !s.setupComplete(ctx) {
+		return false // first run first; it records the version when it finishes
+	}
+	s.postUpdateMu.Lock()
+	defer s.postUpdateMu.Unlock()
+	if v := s.postUpdate.Load(); v != postUpdateUnknown {
+		return v == postUpdateWaiting
+	}
+	pending := s.lookAtVersion(ctx)
+	if pending {
+		s.postUpdate.Store(postUpdateWaiting)
+	} else {
+		s.postUpdate.Store(postUpdateNone)
+	}
+	return pending
+}
+
+// lookAtVersion compares the version last run with this one, and records a patch update.
+func (s *Server) lookAtVersion(ctx context.Context) bool {
+	cMaj, cMin, ok := whatsnew.Minor(s.Version)
+	if !ok {
+		return false // a build with no version ("dev"): nothing to compare
+	}
+	if s.DB.GetSetting(ctx, settingPostUpdateFrom, "") != "" {
+		return true // a restart before it was finished
+	}
+	last := s.DB.GetSetting(ctx, settingLastRunVersion, "")
+	if last == "" {
+		if cMaj < firstPostUpdateMinor[0] || cMaj == firstPostUpdateMinor[0] && cMin < firstPostUpdateMinor[1] {
+			_ = s.DB.SetSetting(ctx, settingLastRunVersion, s.Version)
+			return false
+		}
+		last = "0.8" // it never wrote one: it ran before post-update setup existed, and 0.9 needs 0.8's data
+	}
+	lMaj, lMin, ok := whatsnew.Minor(last)
+	if ok && (lMaj < cMaj || lMaj == cMaj && lMin < cMin) {
+		_ = s.DB.SetSetting(ctx, settingPostUpdateFrom, last)
+		s.Log.InfoContext(ctx, "post-update setup waits for an administrator", "cat", "server", "from", last, "to", s.Version)
+		return true
+	}
+	if last != s.Version {
+		_ = s.DB.SetSetting(ctx, settingLastRunVersion, s.Version) // a patch, or a step back
+	}
+	return false
+}
+
+// postUpdateOpenPath: what anyone may still ask while post-update setup waits, on top of
+// setupOpenPath: who they are, so the web knows whether to show setup or the waiting page.
+func postUpdateOpenPath(p string) bool {
+	return p == "/api/me" || p == "/api/profiles" || strings.HasPrefix(p, "/api/auth/")
+}
+
+// postUpdateAdminPath: what an administrator's app (not only their browser) may still ask:
+// setup's routes, the modules and the store, and their own notifications.
+func postUpdateAdminPath(p string) bool {
+	return strings.HasPrefix(p, "/api/setup/") || p == "/api/modules" || strings.HasPrefix(p, "/api/modules/") ||
+		p == "/api/modulestore" || strings.HasPrefix(p, "/api/modulestore/") || strings.HasPrefix(p, "/api/me/")
+}
+
+// postUpdateGate answers 503 post_update_required to everything but the open routes, while
+// post-update setup waits. An administrator's browser passes, as during first run; an
+// administrator's app passes only for what setup needs.
+func (s *Server) postUpdateGate(w http.ResponseWriter, r *http.Request, p string) bool {
+	if postUpdateOpenPath(p) || s.setupAdminBrowser(r) {
+		return true
+	}
+	if postUpdateAdminPath(p) {
+		if u := s.resolveUser(r); u != nil && u.IsAdmin {
+			return true
+		}
+	}
+	w.Header().Set("Retry-After", "15")
+	name := s.ServerName(r.Context())
+	writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+		"error": "post_update_required", "code": "post_update_required", "server": name,
+		"message":  i18n.F("{server} was just updated. An admin needs to finish setting it up before you can use it.", "server", name),
+		"finishAt": postUpdateAddress(r),
+	})
+	return false
+}
+
+// postUpdateAddress is where an administrator finishes post-update setup.
+func postUpdateAddress(r *http.Request) string {
+	return strings.TrimSuffix(setupAddress(r), "/setup") + "/setup/update"
+}
+
+func (s *Server) postUpdateRoutes(m *http.ServeMux) {
+	ad := s.requireAdmin
+	m.Handle("GET /api/setup/post-update", ad(s.handlePostUpdate))
+	m.Handle("POST /api/setup/post-update/finish", ad(s.handlePostUpdateFinish))
+	m.Handle("GET /api/me/whatsnew", ad(s.handleWhatsNewPref))
+	m.Handle("PUT /api/me/whatsnew", ad(s.handleWhatsNewPrefPut))
+}
+
+// PostUpdateView is what GET /api/setup/post-update answers.
+type PostUpdateView struct {
+	// Pending: post-update setup waits. When it doesn't, Modules can still list modules that
+	// broke later (a withdrawal, an old file installed), for the banner and /setup/modules.
+	Pending bool   `json:"pending"`
+	From    string `json:"from,omitempty"`
+	Version string `json:"version"`
+	Server  string `json:"server"`
+	// Modules is every module that needs a choice; Left how many still do.
+	Modules []ModuleChoice `json:"modules"`
+	Left    int            `json:"left"`
+	// WhatsNew: the cards of every minor updated across, newest first; empty when there are
+	// none or this administrator turned the step off (WhatsNewHidden).
+	WhatsNew       []whatsnew.Card `json:"whatsNew"`
+	WhatsNewHidden bool            `json:"whatsNewHidden"`
+}
+
+func (s *Server) postUpdateView(r *http.Request) PostUpdateView {
+	ctx := r.Context()
+	v := PostUpdateView{Pending: s.postUpdatePending(ctx), Version: s.Version, Server: s.ServerName(ctx), Modules: s.moduleChoices(), WhatsNew: []whatsnew.Card{}}
+	v.Left = len(v.Modules)
+	if v.Pending {
+		v.From = s.DB.GetSetting(ctx, settingPostUpdateFrom, "")
+		s.keepPostUpdateModules(ctx, v.Modules)
+		if u := userFrom(r); u != nil {
+			v.WhatsNewHidden = s.whatsNewHidden(ctx, u.ID)
+		}
+		if !v.WhatsNewHidden {
+			v.WhatsNew = whatsnew.Between(v.From, s.Version)
+		}
+	}
+	return v
+}
+
+func (s *Server) moduleChoices() []ModuleChoice {
+	if f := s.moduleFit(); f != nil {
+		if list := f.NeedingChoice(); list != nil {
+			return list
+		}
+	}
+	return []ModuleChoice{}
+}
+
+// keepPostUpdateModules remembers the first list setup showed, once, for finishing's summary.
+func (s *Server) keepPostUpdateModules(ctx context.Context, list []ModuleChoice) {
+	if s.DB.GetSetting(ctx, settingPostUpdateModules, "") != "" {
+		return
+	}
+	b, _ := json.Marshal(list)
+	_ = s.DB.SetSetting(ctx, settingPostUpdateModules, string(b))
+}
+
+// GET /api/setup/post-update (administrators): what post-update setup shows.
+func (s *Server) handlePostUpdate(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, s.postUpdateView(r))
+}
+
+// POST /api/setup/post-update/finish (administrators): every module that needed a choice has
+// had one; the server is ready for everyone. 409 with how many are left otherwise.
+func (s *Server) handlePostUpdateFinish(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if !s.postUpdatePending(ctx) {
+		writeJSON(w, 200, s.postUpdateView(r))
+		return
+	}
+	left := s.moduleChoices()
+	if len(left) > 0 {
+		writeJSON(w, 409, map[string]any{
+			"error": i18n.N("{count} module still needs a choice", "{count} modules still need a choice", len(left)),
+			"left":  len(left), "modules": left,
+		})
+		return
+	}
+	updated, removed := s.postUpdateSummary(ctx)
+	s.postUpdateMu.Lock()
+	_ = s.DB.SetSetting(ctx, settingLastRunVersion, s.Version)
+	_ = s.DB.SetSetting(ctx, settingPostUpdateFrom, "")
+	_ = s.DB.SetSetting(ctx, settingPostUpdateModules, "")
+	s.postUpdate.Store(postUpdateNone)
+	s.postUpdateMu.Unlock()
+
+	u := userFrom(r)
+	by := adminName(r)
+	detail := i18n.F("Post-update setup finished by {admin}: updated {updated}, removed {removed}", "admin", by,
+		"updated", i18n.N("{count} module", "{count} modules", updated), "removed", strconv.Itoa(removed))
+	s.writeAudit(ctx, u, "module", "", "post-update setup finished", "", detail)
+	s.wireNotify()
+	name := s.ServerName(ctx)
+	s.notes.Send(ctx, s.noteAdmins(ctx), notify.Note{Kind: notify.Server,
+		Title: i18n.F("{server} is ready on {version}", "server", name, "version", s.Version),
+		Body:  i18n.F("{admin} finished setting it up after the update. Everyone can use it again.", "admin", by), Link: "/"},
+		"post-update:"+s.Version)
+	writeJSON(w, 200, s.postUpdateView(r))
+}
+
+// postUpdateSummary counts how the modules setup first listed were dealt with.
+func (s *Server) postUpdateSummary(ctx context.Context) (updated, removed int) {
+	var first []ModuleChoice
+	_ = json.Unmarshal([]byte(s.DB.GetSetting(ctx, settingPostUpdateModules, "")), &first)
+	f := s.moduleFit()
+	if f == nil {
+		return 0, 0
+	}
+	for _, c := range first {
+		switch ver, ok := f.InstalledVersion(c.ID); {
+		case !ok:
+			removed++
+		case ver != c.Version:
+			updated++
+		}
+	}
+	return updated, removed
+}
+
+func (s *Server) whatsNewHidden(ctx context.Context, uid int64) bool {
+	return s.DB.GetSetting(ctx, settingWhatsNewHidden+strconv.FormatInt(uid, 10), "") == "1"
+}
+
+// GET /api/me/whatsnew (administrators): whether What's new shows after updates, for this admin.
+func (s *Server) handleWhatsNewPref(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	writeJSON(w, 200, map[string]any{"hidden": u != nil && s.whatsNewHidden(r.Context(), u.ID)})
+}
+
+// PUT /api/me/whatsnew {hidden} (administrators): turn What's new after updates off or on, for
+// this admin only. The Modules step always runs.
+func (s *Server) handleWhatsNewPrefPut(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	if u == nil {
+		writeErr(w, 401, "sign in first")
+		return
+	}
+	var b struct {
+		Hidden bool `json:"hidden"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1024)
+	if err := readJSON(r, &b); err != nil {
+		writeErr(w, 400, `expected {"hidden": true|false}`)
+		return
+	}
+	val := ""
+	if b.Hidden {
+		val = "1"
+	}
+	if err := s.DB.SetSetting(r.Context(), settingWhatsNewHidden+strconv.FormatInt(u.ID, 10), val); err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"hidden": b.Hidden})
+}
+
+// recordFirstRunVersion: first run is over, so the version it finished on is what the next
+// update is measured from.
+func (s *Server) recordFirstRunVersion(ctx context.Context) {
+	if _, _, ok := whatsnew.Minor(s.Version); ok {
+		_ = s.DB.SetSetting(ctx, settingLastRunVersion, s.Version)
+	}
+	s.postUpdate.Store(postUpdateNone)
+}

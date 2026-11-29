@@ -134,17 +134,19 @@ type Node struct {
 	ownRelays      []OwnRelayStatus
 	ownCircuits    map[int][]ma.Multiaddr // this server's addresses through each WittyRelay it holds a place on
 	devicesChanged chan struct{}
-	registered     chan struct{}  // closed once each WittyRelay has been tried once
+	registered     chan struct{}  // closed once one WittyRelay took this server, or each has been tried once
 	sentDevices    map[int]string // the list of devices each WittyRelay last took, as devicesKey made it
 
-	// RegisterNow's waiters, and the rounds of registration begun so far (wittyrelay.go).
-	regMu       sync.Mutex
-	regStarted  uint64
-	regWaiters  []regWaiter
-	regAsked    chan struct{}
-	refused     int
-	refusedNote time.Time
-	tries       *attempts // devices' tries at connecting, for the owner: attempts.go
+	// Each WittyRelay's registration loop, and RegisterNow's waiters (wittyrelay.go).
+	regMu          sync.Mutex
+	regs           []*relayReg
+	regTried       int
+	registeredOnce sync.Once
+	regWaiters     []regWaiter
+	regAsked       chan struct{}
+	refused        int
+	refusedNote    time.Time
+	tries          *attempts // devices' tries at connecting, for the owner: attempts.go
 }
 
 // StartNode starts the server's node. The feature is on from here on: it
@@ -179,6 +181,7 @@ func StartNode(cfg NodeConfig) (*Node, error) {
 	static := []string{}
 	for _, r := range cfg.OwnRelays {
 		n.ownRelays = append(n.ownRelays, OwnRelayStatus{Addr: r.Addr, State: "wait"})
+		n.regs = append(n.regs, newRelayReg())
 		if ai, err := ParseRelayAddr(r.Addr); err == nil {
 			for _, a := range ai.Addrs {
 				static = append(static, a.String()+"/p2p/"+ai.ID.String())

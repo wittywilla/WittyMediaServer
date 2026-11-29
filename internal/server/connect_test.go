@@ -213,6 +213,12 @@ func TestConnectOfferEnds(t *testing.T) {
 	if code, _ := newCodeDevice(t, first.Code).hello(t, ts); code != 404 {
 		t.Fatalf("the oldest code still answers with %d open: %d", connectPerPerson+1, code)
 	}
+	// The device that types it is told to use the newer code, not that this server never made it (#712).
+	old := newCodeDevice(t, first.Code)
+	hw := ts.do(t, "POST", "/api/connect/hello", "", map[string]any{"v": 1, "find": hex.EncodeToString(old.find), "nonce": base64.StdEncoding.EncodeToString(old.nonce)})
+	if got := decode[map[string]any](t, hw); got["reason"] != "replaced" || got["error"] != connectReplacedWords {
+		t.Fatalf("a code a newer one ended: %d %v", hw.Code, got)
+	}
 	if code, _ := newCodeDevice(t, second.Code).hello(t, ts); code != 200 {
 		t.Fatalf("the second code: %d", code)
 	}

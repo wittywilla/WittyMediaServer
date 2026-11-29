@@ -30,7 +30,7 @@ Use this guide to reach your server safely when you're away from home. You don't
   - [Step 3: Reduce what an intruder would get](#step-3-reduce-what-an-intruder-would-get)
 - **The ways in, safest first**
   - [The recommended way: a private network](#the-recommended-way-a-private-network)
-  - [Peer-to-peer connections](#peer-to-peer-connections)
+  - [Private connections](#private-connections)
     - [Try it yourself](#try-it-yourself)
     - [Your own WittyRelay](#your-own-wittyrelay)
   - [A rented server (VPS)](#a-rented-server-vps)
@@ -87,7 +87,7 @@ A good defense starts by naming the attacker. These are the realistic ones, most
 |---|---|---|---|
 | **Stay at home** (**Home network only**) | **No** | None | Safest. The default |
 | **[Tailscale or NetBird](#the-recommended-way-a-private-network)** | **No.** Only your own signed-in devices can connect | Low: install an app | **Use this.** It's right for almost everyone |
-| **[Peer-to-peer connections](#peer-to-peer-connections)** | **Not the sign-in page.** Only devices you paired can connect. Your home's internet address can be found by someone who has your server's connection ID | Low: one switch, and the app | For people who don't want an account with anyone. Newer and less proven than Tailscale; safer than forwarding a port |
+| **[Private connections](#private-connections)** | **Not the sign-in page.** Only devices you paired can connect. Your home's internet address can be found by someone who has your server's connection ID | Low: one switch, and the app | For people who don't want an account with anyone. Newer and less proven than Tailscale; safer than forwarding a port |
 | **[A rented server (VPS)](#a-rented-server-vps)** | The rented server, not your home | High, and you now look after a server on the internet | For people who need visitors with no app, and know how to keep a server safe |
 | **[Your own reverse proxy](#a-reverse-proxy-you-already-run)** | **Yes**, the sign-in page | High | Only if you already run one and keep it updated |
 | **[Forwarding a port](#forwarding-a-port-on-your-router)** | **Yes**, the sign-in page, directly from your home | Medium to do, high to do safely | **Not recommended.** The easiest way to get this wrong |
@@ -197,13 +197,13 @@ Devices on your VPN count as *away from home*: they get the [limits](#limits-for
 
 **Why not a "tunnel" service?** Some companies offer a public address that tunnels to your home with no open port. It feels like a private network, but **it's a public sign-in page on the internet, the same as port forwarding**. Their servers can often also see everything passing through, including passwords, and their terms may restrict streaming video.
 
-## Peer-to-peer connections
+## Private connections
 
 The app on your phone, TV or laptop finds its own way to your server and connects to it directly. **Nothing is set up on your router, nothing is rented, and there's no account with anyone.** It's built into the server and the apps, and it's off until you turn it on.
 
 **How it compares.** It's the same idea as a private network: only devices you've approved can connect, and everything is encrypted between the device and your server. The differences are worth knowing:
 
-| | Tailscale or NetBird | Peer-to-peer connections | Forwarding a port |
+| | Tailscale or NetBird | Private connections | Forwarding a port |
 |---|---|---|---|
 | Who can reach the sign-in page | Devices on your private network | Devices on your server's own list | **Anyone on the internet** |
 | Set up on the router | Nothing | Nothing | A forwarded port |
@@ -231,16 +231,16 @@ Read this before turning it on. It's the honest list.
 
 **Before you start:** do [Step 2](#step-2-lock-down-your-accounts) and [Step 3](#step-3-reduce-what-an-intruder-would-get). A paired device still needs a password, and it should be a good one.
 
-1. Go to **Settings → Remote Access → Peer-to-peer connections**. The page lists everyone who'll be contacted. Tick the box and choose **Turn on peer-to-peer connections**. Every way of connecting starts on, the **Public address book** among them: it's how your apps find your server by its ID. In the address book your server announces only its connection ID and its internet address and port, never what's on it or what anyone watches. Each way has its own switch under **Peer-to-peer options**, and one you turn off stays off.
+1. Go to **Settings → Remote Access → Private connections**. The page lists everyone who'll be contacted. Tick the box and choose **Turn on private connections**. Every way of connecting starts on, the **Public address book** among them: it's how your apps find your server by its ID. In the address book your server announces only its connection ID and its internet address and port, never what's on it or what anyone watches. Each way has its own switch under **Private connection options**, and one you turn off stays off.
 2. **Pair your devices while they're at home.** Open the app on each phone, TV and laptop while it's on your home network and signed in. Within a minute it adds itself to **Devices that may connect**. That's all: from then on, when the app can't find your server at home, it connects this way by itself.
 3. **A device that isn't at home** (yours while travelling, or a relative's): at the top of **Settings → Remote Access**, under **Connect a device**, press **Show a code**. Scan the QR code with the device, or send it the link under **More options**; in the app they choose **Add a server → Paste a link**. It works once, for fifteen minutes, and signs the device in as you, so send it the way you'd send a password.
 4. **A device at home** can use the code shown beside it instead: **Add a server → Enter a code**.
-5. **[Test it](#testing-peer-to-peer-connections)**, or follow [Try it yourself](#try-it-yourself) step by step.
+5. **[Test it](#testing-private-connections)**, or follow [Try it yourself](#try-it-yourself) step by step.
 
 ![Connect a device: devices at home can connect, devices away from home can't yet, and a button to let them](images/away.webp)
 *The page a device away from home is sent to, before anything is set up.*
 
-You don't have to change the three choices at the top of the page. Peer-to-peer connections work with **Home network only** chosen, which keeps every other way in closed.
+You don't have to change the three choices at the top of the page. Private connections work with **Home network only** chosen, which keeps every other way in closed.
 
 ### What the page tells you
 
@@ -259,7 +259,7 @@ Each line says how one way of connecting is doing. The app tries them best first
 
 **Community relays** are other WittyMediaServer owners who turned on **Help other servers**. If your server can be reached from outside, you can turn it on too: up to 16 other people's connections may then pass through your internet connection, 2 GiB each at most, and you see none of it.
 
-### Testing peer-to-peer connections
+### Testing private connections
 
 **Test my connection** on the page checks that your server can be found by its ID and answers. It runs from your own computer, so it can't check your router. The real test is the same as for every other way:
 
@@ -276,12 +276,12 @@ About fifteen minutes, with a phone (or a second computer) that has the WittyMed
 **On the server** (the computer WittyMediaServer runs on):
 
 1. Open WittyMediaServer in a web browser and sign in as the administrator.
-2. Go to **Settings → Remote Access** and choose the **Peer-to-peer connections** tab.
-3. Read the list of who is contacted. Tick **I've read who is contacted, and I want this on**, then choose **Turn on peer-to-peer connections**. That's all the setup.
+2. Go to **Settings → Remote Access** and open **Private connections**.
+3. Read the list of who is contacted. Tick **I've read who is contacted, and I want this on**, then choose **Turn on private connections**. That's all the setup.
 4. Wait about five minutes. The box at the top of the section changes from **Still finding out** to one of these:
    - **Direct connection works**: your devices will connect straight to your server. Go on to the phone.
    - **Your network blocks direct connections; away from home, devices need your own WittyRelay**: the public relays only introduce devices and can't carry a film, so a device away from home gets through only from some networks, where hole punching works. The box lists what to do. The surest is [your own WittyRelay](#your-own-wittyrelay), below.
-   - **This server can't reach the internet for peer-to-peer connections**: a firewall on the computer is in the way. Allow WittyMediaServer through it, then choose **Test my connection**.
+   - **This server can't reach the internet for private connections**: a firewall on the computer is in the way. Allow WittyMediaServer through it, then choose **Test my connection**.
 5. Choose **Test my connection**. After up to a minute it says, line by line, whether the server could be found and whether it answered. All three lines should say OK.
 
 **On the phone** (or the second computer):
@@ -290,9 +290,9 @@ About fifteen minutes, with a phone (or a second computer) that has the WittyMed
 7. Back on the server, under **Devices that may connect**, the phone now appears. If it doesn't, wait another minute and reload the page.
 8. On the phone, **turn Wi-Fi off**, so it uses mobile data. (On a second computer, connect it to a phone's hotspot instead.)
 9. Open the app again. Within about half a minute it shows your server. Where it says which server it is on, it reads:
-   - **Peer to peer · direct**: connected straight through. The best result.
-   - **Peer to peer · through a relay · 8 Mbit/s, 1080p** (or other numbers): connected through a relay, which can't see what it carries. The numbers are what that relay allows; films are made to fit them.
-   - **Peer to peer · connecting directly…** for more than a minute: the network the phone is on, or your home router, blocks direct connections, and there's no relay to carry it. Add your own WittyRelay.
+   - **Private connection · direct**: connected straight through. The best result.
+   - **Private connection · through a relay · 8 Mbit/s, 1080p** (or other numbers): connected through a relay, which can't see what it carries. The numbers are what that relay allows; films are made to fit them.
+   - **Private connection · connecting directly…** for more than a minute: the network the phone is on, or your home router, blocks direct connections, and there's no relay to carry it. Add your own WittyRelay.
 10. Play something for a minute, to be sure it plays. Then turn Wi-Fi back on: the app goes back to connecting at home by itself.
 
 **Somebody else's device** (a relative's TV, a laptop that has never been at home): on the server choose **Connect a device → Show a code** and send them the link under **More options**, or let them scan the QR code. See [Turning it on](#turning-it-on), step 3.
@@ -325,7 +325,7 @@ A hosted WittyRelay is planned as a **free** service. Until it exists, and whene
 
    The address looks like `/dns4/relay.example.com/udp/4001/quic-v1/p2p/12D3KooW…`.
 
-**Use it**, on your server, in **Settings → Remote Access → Peer-to-peer connections → Your own WittyRelay**:
+**Use it**, on your server, in **Settings → Remote Access → Private connections → Your own WittyRelay**:
 
 6. Paste the address, and the access key.
 7. Choose **Check**. The page asks the relay what it allows and shows it, for example *Up to 8 Mbit/s per connection, 50 Mbit/s for everyone together, pictures up to 1080p.* Read it before going on: that is what your devices get when they use it.
@@ -341,13 +341,13 @@ The server tells the relay which of your devices may come through it, and keeps 
 
 Every relay that carries whole connections says what it allows **before** it is used: this server shows it under **Your own WittyRelay** and in **Each way of connecting**, and the apps show it beside "through a relay".
 
-- **Speed** is held to by the relay itself. This server also keeps to its own **Limit through a relay** (under Peer-to-peer options), whichever is lower.
+- **Speed** is held to by the relay itself. This server also keeps to its own **Limit through a relay** (under Private connection options), whichever is lower.
 - **Picture size** can't be held to by the relay, which can't see inside what it carries. This server makes everything it sends through that relay the size the relay asks for, or smaller, and at a data rate that fits through it, so a film plays smoothly rather than stalling.
 - **Help other servers**: when your server helps as a relay, you choose **Upload you share** (for everyone together) and **Picture size through your relay**, and other servers are told both before they use it.
 
 ### Taking a device off
 
-**Settings → Remote Access → Peer-to-peer connections → Devices that may connect** lists every device, whose it is, when it was added and when it last connected. **Remove** cuts it off at once. It stays signed in, so it still works at home: to stop that too, sign it out under **Sign-in & security**.
+**Settings → Remote Access → Private connections → Devices that may connect** lists every device, whose it is, when it was added and when it last connected. **Remove** cuts it off at once. It stays signed in, so it still works at home: to stop that too, sign it out under **Sign-in & security**.
 
 - **Lost a phone?** Remove it here and sign it out, then change that account's password.
 - **Think your connection ID got out?** Under **More**, **Make a new ID** gives the server a new one. Every device then needs to learn it: the apps do that by themselves next time they're at home.
@@ -412,7 +412,7 @@ Your proxy handles HTTPS and passes requests to the server's home port. In **Set
 
 > **List only the exact address of your own proxy.** Never list a whole network you don't fully control. A trusted machine can claim any visitor address, including a home address, and **someone claiming to be at home can see profile names and use password-free profiles.**
 
-The proxy must set `X-Forwarded-For` and `X-Forwarded-Proto`, as all the common ones do. If it doesn't send `X-Forwarded-For`, everyone looks like the proxy itself, so don't list a proxy that doesn't. The `Forwarded` header is never used.
+The proxy must set `X-Forwarded-For` and `X-Forwarded-Proto`, as all the common ones do. A proxy that sends other headers of its own (`X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Real-IP`, `Via` and the like) but no `X-Forwarded-For` doesn't say who the visitor is, so everyone behind it counts as an unknown visitor from the internet, listed or not: add `X-Forwarded-For` to it. A proxy that adds no header at all can't be told from a visitor at its own address, so everyone behind it looks like the proxy itself (this machine, or one at home): never put one of those in front of the server. The `Forwarded` header is never used.
 
 **Caddy** gets its own certificate, and sets the headers:
 
@@ -511,9 +511,9 @@ The card at the top of **Settings → Remote Access** answers one question: who 
 | The card says | Colour | What it means |
 |---|---|---|
 | **Home network only** | Green | Working as you chose: devices at home can connect, and devices away from home aren't allowed, by your choice |
-| **Reachable from away: yes** | Green | A device away from home has connected, or your phone passed the check, recently. The card says through what and at which address |
-| **Reachable from away: not yet** | Amber | You chose to let devices away from home in, and it isn't working yet: a step is unfinished, or nothing from outside has arrived. Often the router isn't forwarding yet. Run the check |
-| **Reachable from away: no** | Red | Something is broken, such as the HTTPS port not opening or a certificate failing. The card says what |
+| **Reachable away from home: yes** | Green | A device away from home has connected, or your phone passed the check, recently. The card says through what and at which address |
+| **Reachable away from home: not yet** | Amber | You chose to let devices away from home in, and it isn't working yet: a step is unfinished, or nothing from outside has arrived. Often the router isn't forwarding yet. Run the check |
+| **Reachable away from home: no** | Red | Something is broken, such as the HTTPS port not opening or a certificate failing. The card says what |
 
 Below that, **Devices at home** and **Devices away from home** each get their own line, then how it was checked.
 
@@ -527,7 +527,7 @@ Each of these exists for a reason, and each one gives something up. Leave them o
 
 | Setting | Where | What it risks | Do this instead |
 |---|---|---|---|
-| **Allow unencrypted connections from away** | **Remote Access** | **Passwords, sign-ins, stream addresses and what you watch cross the internet readable and changeable by anyone on the way.** See [Unencrypted connections from away](#unencrypted-connections-from-away) | A private network, or HTTPS |
+| **Allow unencrypted connections away from home** | **Remote Access** | **Passwords, sign-ins, stream addresses and what you watch cross the internet readable and changeable by anyone on the way.** See [Unencrypted connections away from home](#unencrypted-connections-away-from-home) | A private network, or HTTPS |
 | **Also count as my home network** | **Remote Access → Advanced** | **Anyone from those addresses is treated as family**: they see profile names and can use password-free profiles, with no HTTPS requirement. A wrong range can mean strangers | List only networks you fully control. Most people should leave it empty |
 | **Trusted reverse proxies**, listed too widely | **Remote Access → Advanced** | **Those machines can claim any visitor address**, so an attacker can claim to be at home and avoid sign-in limits | Only your proxy's exact address |
 | **`-remote-access`, `WMS_REMOTE_ACCESS=1`, `remoteAccess`, or `publicUrl`** | Start-up options and [config file](CONFIG.md) | Devices away from home are let in, and **Home network only** can't be chosen on the page | Choose on the page instead. See [A rented server](#a-rented-server-vps) |
@@ -553,13 +553,13 @@ Each of these exists for a reason, and each one gives something up. Leave them o
 | **Allow links** (on by default) | **Settings → Sharing & photos** | **Anyone who has a link can open it, with no account.** Links get forwarded, and end up in chats and browser histories | Share rarely, and end a link when it's done. Turn the feature off if you don't use it |
 | **Allow uploads** (on by default) | **Settings → Sharing & photos** | Someone who gets into an account may be able to fill your disk | Turn it off if you don't use it |
 | **Update checks** | **Settings → About**, **Settings → Modules** | **Turning these off is the unsafe choice.** You'd miss fixes | Keep them on. Install updates soon |
-| **Reset** | **Settings → Reset** | Anyone with an admin password can wipe the server from anywhere | A strong admin password with two-factor sign-in. Keep backups |
+| **Reset** | **Settings → Reset** | Anyone with an admin password can wipe the server from wherever they are | A strong admin password with two-factor sign-in. Keep backups |
 
-### Unencrypted connections from away
+### Unencrypted connections away from home
 
 > **Leave this off unless you can say exactly why you need it.** With it on, anyone between a device and your server can read and change what passes, and nothing on the screen will show they did.
 
-This server refuses unencrypted (`http://`) connections from the internet. **Allow unencrypted connections from away**, under **Settings → Remote Access**, lets them in. It's for people who reach their server through a network or tunnel of their own that the server can't recognise, and who accept the risk. **It doesn't change "never forward port 9797"**: forwarding the home port to the internet with this on puts your password on every network between you and home.
+This server refuses unencrypted (`http://`) connections from the internet. **Allow unencrypted connections away from home**, under **Settings → Remote Access**, lets them in. It's for people who reach their server through a network or tunnel of their own that the server can't recognise, and who accept the risk. **It doesn't change "never forward port 9797"**: forwarding the home port to the internet with this on puts your password on every network between you and home.
 
 **What anyone on the way can do while it's on**, on a café's or hotel's Wi-Fi, the mobile network, or any network on the route that someone has broken into:
 
@@ -622,7 +622,7 @@ Signs include a device or sign-in you don't recognize, an account you didn't mak
 
 **Always on:**
 
-- **Encryption from the internet.** Unencrypted requests from the internet are refused or sent to your HTTPS address, so a wrongly forwarded plain port can't expose your password. Browsers that have used HTTPS keep using it for a week. The one exception is [Allow unencrypted connections from away](#unencrypted-connections-from-away), off unless an administrator turns it on.
+- **Encryption from the internet.** Unencrypted requests from the internet are refused or sent to your HTTPS address, so a wrongly forwarded plain port can't expose your password. Browsers that have used HTTPS keep using it for a week. The one exception is [Allow unencrypted connections away from home](#unencrypted-connections-away-from-home), off unless an administrator turns it on.
 - **Sign-in limits.** After 5 wrong tries for one name from one address, each further try waits longer, up to 15 minutes. Away from home there are also limits on one address trying many names (20 wrong tries, and an IPv6 network counts as one address) and one name tried from many addresses (30). Counts are kept until an address has been quiet for six hours. One address alone can't lock a name for anyone else, and **nobody on the internet can lock you out at home.** Wrong tries are shown on the page, where you can also clear the locks. Only a few passwords are checked at once, so a flood of attempts can't take the whole machine.
 - **Cookies** are `HttpOnly`, `SameSite=Lax` and, over HTTPS, `Secure`. A cookie sent unencrypted to the internet is `SameSite=Strict` and lasts a day.
 - **Other websites** can't read answers from the server unless they hold a sign-in token, and can't act with your cookie. This matters at home too: any page you visit could otherwise ask a server on your network who its profiles are.
@@ -656,7 +656,7 @@ For viewers on poor connections, also consider **Robust** streaming under **Sett
 
 The apps ask for your server's address: see [Apps and devices](APPS.md#typing-the-address).
 
-- **They refuse an unencrypted `http://` address on the internet**, because your password would travel unencrypted. Use `https://`. Private addresses, including Tailscale and NetBird ones, are fine. [Allow unencrypted connections from away](#unencrypted-connections-from-away) is for the server only: it doesn't change what the apps accept.
+- **They refuse an unencrypted `http://` address on the internet**, because your password would travel unencrypted. Use `https://`. Private addresses, including Tailscale and NetBird ones, are fine. [Allow unencrypted connections away from home](#unencrypted-connections-away-from-home) is for the server only: it doesn't change what the apps accept.
 - **Desktop app:** **Change server** in the title bar. **Android:** **Change server** on the sign-in screen and on your Profile.
 - **Two-factor accounts on phone and TV apps** can't type their code at a password sign-in yet. Sign in with a code instead.
 
@@ -681,7 +681,7 @@ The server contacts nobody for remote access unless you choose one of these:
 | Let's Encrypt | Let's Encrypt, to get and renew the certificate | Your domain name, any email you gave, your internet address. Certificates are public |
 | Automatic port mapping, or **Check my router** | Your router, on your home network only | That this computer wants a port open |
 | Tailscale, NetBird | These are their apps, not part of the server | See their privacy policies |
-| Peer-to-peer connections | The public IPFS network: its starting points at `bootstrap.libp2p.io`, then other people's computers that keep its address book, and relays. Your router, if it offers to open ports | Your server's connection ID, your internet address, that it runs this software. A relay also sees the address of a device connecting through it, and how much is sent. Never what is sent |
+| Private connections | The public IPFS network: its starting points at `bootstrap.libp2p.io`, then other people's computers that keep its address book, and relays. Your router, if it offers to open ports | Your server's connection ID, your internet address, that it runs this software. A relay also sees the address of a device connecting through it, and how much is sent. Never what is sent |
 | **Check from this computer** | The name server your computer already uses, and your own address | Your domain name |
 
 Nothing else for remote access. The outside test uses your phone. Metadata services and other online features are separate, and are listed in **Settings → Legal**.
@@ -695,7 +695,7 @@ Who counts as at home decides who gets trusted, so it's worth understanding.
 
 - **At home:** this computer, private addresses (`192.168.x.x`, `10.x.x.x`, `172.16.x.x` to `172.31.x.x`, `fc00::/7`, link-local), and IPv6 addresses on this computer's own network, if that network card also has a private IPv4 address.
 - **VPN:** `100.64.0.0/10` and `fd7a:115c:a1e0::/48`, the addresses Tailscale and NetBird use.
-- **Internet:** everything else, and **every peer-to-peer connection, whatever address it comes from**. That's decided when the connection is accepted, not from an address, so it can't be made to look like home.
+- **Internet:** everything else, and **every private connection, whatever address it comes from**. That's decided when the connection is accepted, not from an address, so it can't be made to look like home.
 
 Under **Advanced** you can add networks to either side. List a **WireGuard** or other VPN with private addresses under **Count as away from home**, **or it looks like home**.
 
@@ -710,8 +710,8 @@ Forwarded addresses are read only from the proxies you listed, from the right: e
 | What you see | What it means | What to do |
 |---|---|---|
 | **Home network only** | Working as chosen: only devices at home can connect | To watch away from home, choose a private network. See [Reading the status](#reading-the-status) |
-| **Reachable from away: not yet** | You chose to let devices away from home in, but nothing from outside has arrived | Finish the steps for your choice, then run the check. With a port on your router, check the forward |
-| **Reachable from away: no** | Something is in the way, and the card says what | Fix what it names. Ask before you turn off any protection |
+| **Reachable away from home: not yet** | You chose to let devices away from home in, but nothing from outside has arrived | Finish the steps for your choice, then run the check. With a port on your router, check the forward |
+| **Reachable away from home: no** | Something is in the way, and the card says what | Fix what it names. Ask before you turn off any protection |
 | "This server is only available on its home network" in a browser | The server sees you as outside, and **Home network only** is chosen | Choose a way in from home. Behind a proxy, also list it as trusted |
 | "This server only accepts encrypted connections…" | You came in over plain HTTP from the internet | Use the `https://` address. On the router, forward the HTTPS port and **not 9797** |
 | "Your router's outside address is shared" | Your provider shares one address between customers (CGNAT), or there's a second router in front | Port forwarding can't work. Use Tailscale, NetBird or a rented server, or ask your provider for a public address |

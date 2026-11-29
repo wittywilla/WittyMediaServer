@@ -184,7 +184,7 @@ export function TurnOnAway({ onClose, onDone }: { onClose: () => void; onDone: (
         <Button variant="ghost" onClick={onClose}>{t('Not now')}</Button>
         <Button variant="primary" busy={busy} disabled={!accept} onClick={() => void go()}>{t('Turn it on')}</Button>
       </>}>
-      <p>{t('Your devices then reach this server from anywhere, with nothing to set up on your router. What passes between them is encrypted so that only this server and your device can read it, and only devices you connect here can use it.')}</p>
+      <p>{t('Your devices then reach this server away from home, with nothing to set up on your router. What passes between them is encrypted so that only this server and your device can read it, and only devices you connect here can use it.')}</p>
       <p>{t('To find each other, this server talks to computers outside your home. None of them sees your media, your passwords or what you watch:')}</p>
       <ul className="cd-parties">{(parties || []).map((p) => <li key={p.layer}><b>{p.who}</b> <span>{t('They see: {what}', { what: p.sees })}</span></li>)}</ul>
       <label className="check-row rem-accept"><input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} /> <span>{t('I’ve read who is contacted, and I want this on.')}</span></label>

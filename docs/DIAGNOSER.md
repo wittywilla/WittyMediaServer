@@ -113,8 +113,8 @@ Problems with the server's newer features aren't about a disc or a drive, so the
 
 | Finding | What it means |
 |---|---|
-| **Devices away from home can't reach this server peer to peer** | Outside computers couldn't connect, with the reason: a strict NAT, a port mapping the router refused, a shared outside address, relays off or none holding a place. When only a relay reaches it, a note says so |
-| **Peer-to-peer connections are on, but not running** | They couldn't start. The log's Peer to peer area says why |
+| **Devices away from home can't reach this server over a private connection** | Outside computers couldn't connect, with the reason: a strict NAT, a port mapping the router refused, a shared outside address, relays off or none holding a place. When only a relay reaches it, a note says so |
+| **Private connections are on, but not running** | They couldn't start. The log's Private connections area says why |
 | **A module runs under a manual override** | One per module, with what was skipped, who did it and when |
 | **A module isn't running, or isn't running the version it should** | Under Modules: every installed module, with its helper's last error |
 | **What a module's own checks found** | Modules list their own checks and answer them (see [Checks for Repair](MODULES.md#checks-for-repair)): WittyPlay a Mac's missing Screen Recording or Accessibility permission, or a way of running emulators that isn't available; WittyTuner channels that failed their last health check |

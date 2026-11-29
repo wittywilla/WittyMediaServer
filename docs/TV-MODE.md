@@ -142,7 +142,7 @@ friends, WittyPlay options, cores and emulators, console photos.
 | Library transcoding | `/settings/library-transcoding` | |
 | Network | `/settings/network` | the address it listens on |
 | Data folder | `/settings/data-folder` | where the data is |
-| Remote Access | `/settings/remote` | on or off, and the public address |
+| Remote access | `/settings/remote` | on or off, and the public address |
 | WittyLog | `/settings/logs` | |
 | WittyDiagnoser | `/settings/diagnoser` | |
 | Modules and the module store | `/settings/modules/*` | modules in use |

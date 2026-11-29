@@ -754,6 +754,16 @@ func (s *Scanner) scan(ctx context.Context, libraryID int64) error {
 			s.Log.WarnContext(ctx, "could not read all of a library folder", "library", lib.Name, "dir", root, "err", err)
 			words, fix := tasks.Explain(err)
 			task.Problem(root, i18n.F("Some of this folder couldn't be read. {words} {fix}", "words", words, "fix", fix))
+			// What couldn't be looked at keeps what it held, like a drive that is away: a share
+			// that drops once the scan has begun reads as folders that can't be listed.
+			var ue *unreadError
+			if errors.As(err, &ue) {
+				if ue.all() {
+					offline = append(offline, root)
+				} else {
+					offline = append(offline, ue.paths...)
+				}
+			}
 		}
 		if lib.Type == "discs" {
 			images := discoverDiscCDs(root)

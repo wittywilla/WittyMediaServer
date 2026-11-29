@@ -162,7 +162,7 @@ Stems you put beside a song yourself ([below](#stems-the-real-vocal-track)) are 
 - It all goes into the `separator` folder in the server's data folder, and nowhere else. Backups leave it out. **Remove** deletes the folder; **Stop** during an install stops it and removes what it had done. A failed install leaves nothing behind, and the line says why it failed.
 - Once installed it's used before any separator found on the machine.
 - **Credits.** Settings → About → Third-party licenses lists everything installed, under **Separate programs**: uv, Python, and every package with its version, license and full license text, read from the packages themselves, and the `htdemucs` model with where its weights came from and Demucs's license.
-- **How fast.** One 3 min 48 s song on a laptop with an RTX 3070 and a Core i7-12700H: CUDA 10 s, DirectML 9 s, the processor 65 s (the separation itself; starting up adds 5 to 30 s). DirectML on Intel and AMD cards hasn't been measured yet.
+- **How fast.** One 3 min 48 s song on a laptop with an RTX 3070 and a Core i7-12700H: CUDA 10 s, DirectML 9 s, the processor 65 s, for the separation itself. Demucs is kept running between songs, so only the first song of a sitting also waits for it to start (measured with the machine busy with other work: the separated version heard 34 s after opening karaoke on the first song, and the next song ready 12 s after it was asked for). It leaves by itself after ten minutes with nothing to do (two on a small machine), and its memory, and the card's, comes back. DirectML on Intel and AMD cards hasn't been measured yet.
 - Not offered on FreeBSD, Windows on ARM, or Linux with musl (Alpine), which PyTorch isn't made for, or on a very small machine such as a Raspberry Pi 3. Install a separator by hand there, or use the quick version.
 
 **The whole library ahead of time.** **Separate the whole library ahead of time** (off unless chosen) separates every song in your music libraries in the background, one at a time, oldest added first, only while nothing else is being made and nobody is being served something it would slow. It stops when the space for karaoke versions is 80% full, so it never clears songs people actually sang. Without it, a song is separated the first time someone opens karaoke on it, and the quick version plays meanwhile.
@@ -194,9 +194,11 @@ Under the same heading in Settings, **Make karaoke versions automatically** has 
 | **Only when an admin asks** | Versions are made when an admin opens karaoke on a song. Everyone can sing the ones already made |
 | **Never** | Nothing is made by itself. Stems beside your songs still play |
 
-With either of the last two, only an administrator can ask for one song's quick version or separation on purpose (`POST /api/v1/media/{id}/stems/approximate`, `…/stems/separate`); anyone else is told no (403, `reason` `admin-only` or `off`), and a song's listing says so in `separation.approximate.reason`.
+With **Only when an admin asks**, a version is made when an administrator opens karaoke on the song. With **Never**, none is made at all.
 
-The server keeps this in hand by itself: one is made at a time, at low priority; sixteen can wait; one account can start 6 separations and 40 quick versions an hour; and a song whose separation failed isn't tried again for six hours. Each one shows in [Tasks](TASKS.md) and can be stopped there.
+While karaoke is open, the song after the one playing is asked for too, so its separated version is ready, or well on its way, when its turn comes.
+
+The server keeps this in hand by itself: one is made at a time (at low priority on the processor; on a graphics card at normal priority, since it takes little from the processor there); sixteen can wait; one account can start 30 separations and 40 quick versions an hour; and a song whose separation failed isn't tried again for six hours. Each one shows in [Tasks](TASKS.md) and can be stopped there.
 
 #### Where they're kept, and how big
 
@@ -227,15 +229,13 @@ A stem beside a song isn't listed as a song of its own: the scan leaves out a fi
 
 ### Making stems
 
-The server does this by itself when someone opens karaoke ([Karaoke versions, made for you](#karaoke-versions-made-for-you)). This part is for doing it by hand, and for naming your own separator. For a song that came without stems, the server can make them in two ways. Each is a [task](TASKS.md): it waits its turn (one at a time on the whole server, sixteen waiting at most), runs at low priority so playing isn't disturbed, shows in **Tasks**, and can be stopped there.
+The server makes them by itself when someone opens karaoke ([Karaoke versions, made for you](#karaoke-versions-made-for-you)); there's nothing to press. Each one is a [task](TASKS.md): it waits its turn (one at a time on the whole server, sixteen waiting at most), shows in **Tasks**, and can be stopped there. This part is about naming your own separator.
 
-| | Your own separator | The approximate instrumental |
+| | A separator | The quick version the server makes |
 |---|---|---|
-| **What it is** | A program you installed, such as Demucs or Spleeter | FFmpeg taking the right channel from the left |
+| **What it is** | Demucs installed from Settings, or a program you installed, such as Demucs or Spleeter | FFmpeg taking the right channel from the left, for the phone and TV apps (the web player makes its own as the song plays) |
 | **Quality** | Real stems, as good as the tool | A guess. The voice is quieter, not gone; anything else in the middle goes with it; the result is mono |
-| **Needs** | The program, and its name where the server starts | Only FFmpeg, and a stereo song |
-| **Speed** | As fast as the tool: minutes a song is usual on a desktop, and these tools aren't for a Raspberry Pi | A few seconds a song on a desktop. Not yet timed on a Raspberry Pi |
-| **Who can ask** | An administrator | Anyone who can play the song |
+| **Needs** | The program | Only FFmpeg, and a stereo song |
 | **Listed as** | `source: "separated"` | `source: "approximate"`, `approximate: true` |
 
 **Your own separator.** One that's installed is found without any of this. To choose the program or its options yourself, tell the server what to run, where it starts, never in Settings: it names a program, and a web session must not be able to choose one. Use `{input}` for the song and `{output}` for an empty folder the parts go in:
@@ -244,11 +244,9 @@ The server does this by itself when someone opens karaoke ([Karaoke versions, ma
 WMS_STEM_SEPARATOR='demucs --two-stems vocals -o {output} {input}'
 ```
 
-or `-stem-separator '…'`, or `"stemSeparator": "…"` in the [config file](CONFIG.md). The line is split into words (quotes keep spaces together) and run without a shell, so a song's name can never be read as a command. Then `POST /api/v1/media/{id}/stems/separate` starts it for one song. When it finishes, the server looks through the output folder, however deep the tool put its files, for audio named `vocals`, `no_vocals` or `accompaniment`, `drums`, `bass` and `other`, checks each really is audio, turns WAV and FLAC parts into AAC so they're quick to send, and keeps them in its own folder. One song may take 45 minutes at most. If the program fails, the task says what it printed.
+or `-stem-separator '…'`, or `"stemSeparator": "…"` in the [config file](CONFIG.md). The line is split into words (quotes keep spaces together) and run without a shell, so a song's name can never be read as a command. When it finishes, the server looks through the output folder, however deep the tool put its files, for audio named `vocals`, `no_vocals` or `accompaniment`, `drums`, `bass` and `other`, checks each really is audio, turns WAV and FLAC parts into AAC so they're quick to send, and keeps them in its own folder. One song may take 45 minutes at most. If the program fails, the task says what it printed.
 
-**The approximate instrumental.** `POST /api/v1/media/{id}/stems/approximate` makes it, and it is kept (as AAC) so it's made once. It gives way to a real `instrumental` as soon as there is one. A mono song has no two channels to take from each other, and the task says so. Apps should tell people what it is: the listing carries a sentence for that in `separation.approximate.note`.
-
-Apps ask one thing, `GET /api/v1/media/{id}/karaoke`, and play what it says: see [the client API](CLIENT-API.md#karaoke-that-sets-itself-up). For the details, `GET /api/v1/media/{id}/stems` says under `separation` which of the two this server can do for a song, why not (`no-ffmpeg`, `not-configured`, `admin-only`, `not-a-song`, `not-a-file`), the task when one is being made, and, when the last try failed, why (`error`).
+Apps ask one thing, `POST /api/v1/media/{id}/karaoke/prepare` when karaoke opens and `GET /api/v1/media/{id}/karaoke` after, and play what it says: see [the client API](CLIENT-API.md#karaoke-that-sets-itself-up). `GET /api/v1/media/{id}/stems` lists the parts a song has.
 
 ### Keys
 

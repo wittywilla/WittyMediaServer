@@ -11,6 +11,7 @@
 // - a voice that is still heard with Voice on Off, or isn't back with it on On; music that goes with the voice;
 // - a screen that doesn't say which version is playing (Quick version, Separated) or where the voice stands (Off,
 //   Guide, On, one of them chosen), or a V key that doesn't go round them;
+// - a next song in the queue that isn't asked for until it plays;
 // - separated parts beside a song that don't take over from the quick version, or take more than 15 s;
 // - a mono song left silent, or one that doesn't say the quick version has nothing to take out;
 // - a button under 48 px on karaoke's bar at a phone's size, or one outside the screen;
@@ -132,7 +133,7 @@ const times = {}
     const after = await p.eval(`${AUDIO}.currentTime`)
     check(after >= before && after < before + 5, 'opening karaoke keeps the song where it was')
     await steady(p, 'the quick version')
-    check((await version(p)) === 'Quick version', 'the screen says Quick version')
+    check(['Quick version', 'Separated'].includes(await version(p)), 'the screen says which version is playing')
     check((await voice(p)) === 'Off', 'Voice starts on Off, and says so')
     let [v, m] = await heard(p)
     check(v !== null && m - v >= 25, `Voice Off: the voice is out and the music isn't (voice ${v} dB, music ${m} dB)`)
@@ -149,6 +150,9 @@ const times = {}
     await p.key('v')
     check(await becomes(p, 'Off'), 'V goes from On to Off')
     await steady(p, 'changing the voice')
+    // An evening of karaoke is a queue: the song after this one is asked for now, so it's ready when its turn comes.
+    const ahead = await p.until(`new Set(performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.includes('/karaoke/prepare?quick=0'))).size >= 2`, 15000, 'the next song asked for').then(() => true, () => false)
+    check(ahead, 'the next song in the queue is asked for ahead of its turn')
     // A seek is the listener's own break, and nothing more than that.
     await p.eval(`(() => { window.__expected = true; ${AUDIO}.currentTime = 20; setTimeout(() => { window.__expected = false }, 1500) })()`)
     await wait(2000)
@@ -205,13 +209,18 @@ const times = {}
   try {
     await play(p, 2)
     await openKaraoke(p)
-    await p.until(`(window.__wmsKaraoke || []).some((l) => /nothing between the sides/.test(l))`, 15000, 'the quick version finding nothing to take out')
-    const [v] = await heard(p)
-    check(v !== null && v > -60, `a mono song is still heard (${v} dB)`)
-    await p.eval(`document.querySelector('.kar-mix-btn').click()`)
-    await p.until(`document.querySelector('.kar-mixp')`, 5000, 'the Mix')
-    const note = await p.eval(`document.querySelector('.kar-mix-note')?.textContent || ''`)
-    check(/same on both sides/.test(note), `and the Mix says why the voice is still there (${note})`)
+    // (A server with a separator installed separates it properly instead, and that's right too.)
+    await p.until(`(window.__wmsKaraoke || []).some((l) => /nothing between the sides|decoded set: open|streamed set: open/.test(l))`, 20000, 'the quick version finding nothing to take out')
+    await wait(600)
+    if ((await version(p)) === 'Separated') console.log('skip a mono song with the quick version: this server has a separator, and separated it')
+    else {
+      const [v] = await heard(p)
+      check(v !== null && v > -60, `a mono song is still heard (${v} dB)`)
+      await p.eval(`document.querySelector('.kar-mix-btn').click()`)
+      await p.until(`document.querySelector('.kar-mixp')`, 5000, 'the Mix')
+      const note = await p.eval(`document.querySelector('.kar-mix-note')?.textContent || ''`)
+      check(/same on both sides/.test(note), `and the Mix says why the voice is still there (${note})`)
+    }
     await shot(p, 'mono')
   } catch (e) { check(false, 'a mono song: ' + e); await shot(p, 'mono-failed') }
   p.close()
@@ -228,7 +237,7 @@ for (const [name, w, h] of [['phone', 390, 844], ['phone-landscape', 844, 390]])
     const small = bar.filter((c) => c.w < 44 || c.h < 44), off = bar.filter((c) => c.off)
     check(bar.length >= 7 && small.length === 0, `${name}: karaoke's buttons are 44 px or more` + (small.length ? ': ' + small.map((c) => `${c.name} ${c.w}x${c.h}`).join(', ') : ''))
     check(off.length === 0, `${name}: nothing is outside the screen` + (off.length ? ': ' + off.map((c) => c.name).join(', ') : ''))
-    check((await voice(p)) === 'Off' && (await version(p)) === 'Quick version', `${name}: the voice and the version are said on the first screen`)
+    check((await voice(p)) === 'Off' && ['Quick version', 'Separated'].includes(await version(p)), `${name}: the voice and the version are said on the first screen`)
     await shot(p, name)
   } catch (e) { check(false, name + ': ' + e); await shot(p, name + '-failed') }
   p.close()

@@ -790,6 +790,23 @@ func RunLow(cmd *exec.Cmd) error {
 	return cmd.Wait()
 }
 
+// StartQuiet starts another program with no window of its own, at a lower priority when low
+// is set, and leaves the waiting to the caller: for a helper that stays running between jobs
+// (the installed stem separator).
+func StartQuiet(cmd *exec.Cmd, low bool) error {
+	hideWindow(cmd)
+	if low {
+		lowPriority(cmd)
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	if low {
+		lowPriorityStarted(cmd)
+	}
+	return nil
+}
+
 // Run runs a short FFmpeg or ffprobe job and waits for it, returning its output
 // and what it said. It leaves a record of how the job ended, tied to the session
 // in ctx (see logging.WithSession); attrs say what it was for.

@@ -181,9 +181,6 @@ func TestKaraokeAutoSeparates(t *testing.T) {
 	if sep := st["separator"].(map[string]any); sep["name"] != "Demucs" || sep["version"] != "4.0.1" || sep["source"] != "found" || st["songs"] != float64(1) {
 		t.Errorf("status: %v", st)
 	}
-	if got := decode[stemsAnswer](t, ts.do(t, "GET", f.url("/api/media/%d/stems", f.song), f.adult, nil)); got.Separation.Best != "separator" || got.Separation.Separator != "Demucs" {
-		t.Errorf("the listing's separation: %+v", got.Separation)
-	}
 
 	// A second song, for the limits.
 	other := ts.item(t, &library.Item{LibraryID: f.song.LibraryID, Kind: "audio", Path: filepath.Join(filepath.Dir(f.song.Path), "02 Other.flac"), Title: "Other"})

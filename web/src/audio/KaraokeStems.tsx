@@ -15,6 +15,8 @@ import { t, tx } from '../i18n'
 // song's separated parts; it makes them if it can, and they take over from the quick version, with a short fade, when
 // they're ready. Nobody has to set anything up or press anything.
 
+// How long a song has been the one playing before the next one's separated version is asked for.
+const AHEAD_MS = 4000
 // Which of the player's two decks, for the log (klog.ts).
 const deckIds = new WeakMap<object, number>()
 let decksSeen = 0
@@ -85,6 +87,15 @@ export function useKaraokeStems(p: PlayerView) {
     ask(true)
     return () => { gone = true; window.clearTimeout(timer) }
   }, [id])
+
+  // The song after this one is asked for now, so its separated version is ready (or well on its way) when its turn
+  // comes: an evening of karaoke is a queue. A few seconds in, so skipping through songs asks for none of them.
+  const nextId = id ? p.queue[p.index + 1]?.id : undefined
+  useEffect(() => {
+    if (!nextId || nextId === id) return
+    const timer = window.setTimeout(() => { api.post(`/media/${nextId}/karaoke/prepare?quick=0`).catch(() => { /* it's asked for again when it plays */ }) }, AHEAD_MS)
+    return () => window.clearTimeout(timer)
+  }, [nextId, id])
 
   // Load the separated parts whenever there's a new set of them, and take over from the quick version.
   const version = answer && separated(answer) ? answer.version : ''
@@ -243,6 +254,7 @@ export function KaraokeStemsControl({ k, hide = [] }: { k: KaraokeStemsState; hi
       </div>
     )
   }
+  const a2 = k.answer
   const pristine = k.sing && MIX.every((r) => levelOf(a, k.levels, r.id) === defaultLevel(a, r.id))
   return (
     <div className="kar-stems kar-mix" role="group" aria-label={t('Mix')}>
@@ -258,6 +270,7 @@ export function KaraokeStemsControl({ k, hide = [] }: { k: KaraokeStemsState; hi
         {k.installable && k.hearing === 'quick' && !k.making.on && (k.admin
           ? <> {t('A separated version, with the voice taken out cleanly, is an optional install:')} <button type="button" className="np-link" onClick={k.toSettings}>{t('Demucs in Settings')}</button>.</>
           : <> {t('A separated version, with the voice taken out cleanly, is an optional install an administrator can add.')}</>)}
+        {a2?.separator === 'unsupported' && k.hearing === 'quick' && a2.separatorNote && <> {tx(a2.separatorNote)}</>}
       </p>
     </div>
   )

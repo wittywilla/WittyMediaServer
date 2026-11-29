@@ -82,7 +82,7 @@ var serverFeatures = []string{
 	"live-tv", "live-tv-stream-tokens", "tv-favourites", "tv-reminders", "recordings",
 	"tv-sets", "tv-guide-paging", "tv-catchup", "tv-channel-health", "tv-duplicates", "tv-dvr-rules-2", "tv-programme-info", "tv-recording-refs",
 	// Karaoke, canvases and intros, with their helpers.
-	"karaoke-stems", "stems-approximate", "stems-separate", "karaoke-auto", "canvas-generate", "intro-detection",
+	"karaoke-stems", "karaoke-auto", "canvas-generate", "intro-detection",
 	// Switches the owner or a profile's limits turn off: peer to peer, remote control, watch parties.
 	"p2p", "p2p-join", "remote-protocol", "syncplay",
 }

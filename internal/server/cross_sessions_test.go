@@ -355,7 +355,7 @@ func TestMediaExtrasFollowEveryKindOfLimit(t *testing.T) {
 				t.Errorf("%s: the owner's markers: %d", kind, res.Code)
 			}
 		}
-		if res := w.do(t, "POST", fmt.Sprintf("/api/media/%d/stems/approximate", hidden.ID), toks[kind], nil); res.Code != 404 {
+		if res := w.do(t, "POST", fmt.Sprintf("/api/media/%d/karaoke/prepare", hidden.ID), toks[kind], nil); res.Code != 404 {
 			t.Errorf("%s: asked for stems of the hidden title: %d %s", kind, res.Code, res.Body)
 		}
 		if res := w.do(t, "GET", fmt.Sprintf("/api/media/%d/markers", w.fine.ID), toks[kind], nil); res.Code != 200 {

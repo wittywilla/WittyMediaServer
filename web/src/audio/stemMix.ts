@@ -21,11 +21,12 @@ export type KaraokeAnswer = {
   version: string
   improving: boolean
   progress: number
-  canImprove?: boolean
   reason?: string
   message?: string
   // 'installable': no separator yet, but an administrator could install one in Settings (a cleaner version).
   separator?: string
+  // Why this machine can't have a separator, when separator is 'unsupported'.
+  separatorNote?: string
   pollSec: number
 }
 
@@ -50,8 +51,6 @@ export const levelOf = (a: Pick<KaraokeAnswer, 'mix' | 'stems'>, levels: Levels,
 
 // What can be hidden from karaoke's bar: the Mix's three sliders, the key, the words' timing and the Voice settings button.
 export const KAR_PARTS: readonly { id: string; label: string }[] = [...MIX, { id: 'key', label: tk('Key') }, { id: 'timing', label: tk('Timing of the words') }, { id: 'fx', label: tk('Voice settings') }]
-
-export function sliders(_a?: Pick<KaraokeAnswer, 'mix' | 'stems'>) { return MIX }
 
 // How loud each stem plays, by stem id, for Voice v, Background Music m and Track t.
 //   - Parts: the voice at v, every other part at m (times the server's own level for it), all of it times t.
@@ -113,7 +112,6 @@ export function decodeLevels(text: string | null | undefined): Levels {
   } catch { return {} }
 }
 
-export const qualityName = (a: KaraokeAnswer, t: Say = english) => (a.quality === 'stems' ? t('Separated') : t('Quick version'))
 const pct = (n: number) => (n >= 0 && n <= 100 ? ` ${Math.round(n)}%` : '')
 
 // The one line that says where things stand, or '' when there's nothing to say.

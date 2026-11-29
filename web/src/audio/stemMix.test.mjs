@@ -3,7 +3,7 @@
 // The karaoke mixing and sync rules, with made-up answers and clocks.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chooseVoice, GUIDE_LEVEL, LIVE, making, narrowSong, nextVoice, separated, voiceChoice, Hush, takeOver, decodeLevels, defaultLevel, drifted, DRIFT, encodeLevels, gainsFor, LEAD, levelsKey, partsAt, playable, pollDelay, qualityName, routesFor, sliders, startPlan, statusLine, streamedParts, streamStep, MAX_SECONDS } from './stemMix.ts'
+import { MIX, chooseVoice, GUIDE_LEVEL, LIVE, making, narrowSong, nextVoice, separated, voiceChoice, Hush, takeOver, decodeLevels, defaultLevel, drifted, DRIFT, encodeLevels, gainsFor, LEAD, levelsKey, partsAt, playable, pollDelay, routesFor, startPlan, statusLine, streamedParts, streamStep, MAX_SECONDS } from './stemMix.ts'
 
 const stem = (id, role, defaultGain = 1) => ({ id, role, label: id[0].toUpperCase() + id.slice(1), url: '/api/media/1/stems/' + id, defaultGain })
 const parts = { state: 'ready', quality: 'stems', mix: 'parts', version: 'a', improving: false, progress: -1, pollSec: 0, stems: [stem('vocals', 'vocals'), stem('drums', 'music'), stem('bass', 'music', 0.8), stem('other', 'music')] }
@@ -15,8 +15,11 @@ test('parts: Voice is the singer, Background Music every other part, Track all o
   assert.deepEqual(gainsFor(parts, { vocals: 0.25, music: 0.5 }, false), { vocals: 0.25, drums: 0.5, bass: 0.4, other: 0.5 })
   const g = gainsFor(parts, { vocals: 1, music: 0.2, track: 0.5 }, false)
   near(g.vocals, 0.5); near(g.drums, 0.1); near(g.bass, 0.08)
-  assert.deepEqual(sliders(parts).map((s) => s.id), ['vocals', 'music', 'track'])
-  assert.deepEqual(sliders(blend).map((s) => s.label), ['Voice', 'Background Music', 'Track'])
+})
+
+test('the three sliders are the same whatever version is playing', () => {
+  assert.deepEqual(MIX.map((s) => s.id), ['vocals', 'music', 'track'])
+  assert.deepEqual(MIX.map((s) => s.label), ['Voice', 'Background Music', 'Track'])
 })
 
 test('the two sends a stem add up to the mix, and the voice chain gets only the voice', () => {
@@ -74,8 +77,6 @@ test('levels are kept by account, and what comes back is checked', () => {
 })
 
 test('what the screen says', () => {
-  assert.equal(qualityName(parts), 'Separated')
-  assert.equal(qualityName(blend), 'Quick version')
   // What's said is about what's heard: the quick version made here, and the separated one on its way or playing.
   assert.equal(statusLine(null, '', undefined, 'quick'), 'Quick version: the voice is turned down, not gone.')
   assert.equal(statusLine({ ...parts, state: 'preparing', stems: [], progress: 12 }, '', undefined, 'quick'), 'Quick version: the voice is turned down, not gone. A separated version is being made… 12%')

@@ -191,6 +191,8 @@ html.tv-mode .picker-x { inline-size: 66px; block-size: 66px; }
    than run under the buttons (#717). */
 @media (max-width: 359px) { .player .ctl.compact .time { font-size: var(--text-xs); line-height: 1.2; overflow-wrap: anywhere; } }
 .player .ctl.compact .ibtn { inline-size: 3rem; block-size: 3rem; }
+/* At 320 wide, live TV's five buttons at 48 px would leave the time no room: 44 px there, as #875 had them. */
+@media (max-width: 359px) { .player .ctl.compact .ctl-right .ibtn { inline-size: 2.75rem; block-size: 2.75rem; } }
 .player .ctl.compact .ctl-mid { position: absolute; inset-inline: 0; inset-block-end: calc(50dvh - 2.5rem); display: flex; align-items: center; justify-content: center; gap: clamp(1.75rem, 12vw, 4rem); pointer-events: none; }
 .player .ctl.compact .ctl-mid > * { pointer-events: auto; }
 /* Not while the controls have faded: the buttons are invisible then, and a tap on the middle of the picture, meant to bring

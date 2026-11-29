@@ -461,4 +461,12 @@ func TestAScanOfAnUnchangedFileKeepsWhatDescribingNamedIt(t *testing.T) {
 		t.Errorf("a changed file: describe calls %+v", f.mod.describe)
 	}
 	named("after the file changed")
+	// A full scan looks everything up from the start: describing is given the scan's own name.
+	f.mod.describe = nil
+	f.s.StartBy(f.lib.ID, ScanFull, tasksBy())
+	waitScan(t, f.s, f.lib.ID)
+	if len(f.mod.describe) != 1 || len(f.mod.describe[0].Items) != 1 || f.mod.describe[0].Items[0].Title != "ucity" {
+		t.Errorf("a full scan: describe calls %+v", f.mod.describe)
+	}
+	named("after a full scan")
 }

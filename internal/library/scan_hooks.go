@@ -261,7 +261,7 @@ func (s *Scanner) scanByModule(ctx context.Context, lib *Library, mod ScanModule
 	task.Phase(phaseListing)
 	task.Item("", "")
 	s.progress(lib.ID, func(p *ScanProgress) { p.Phase, p.Done, p.Total, p.Detail = "listing", 0, 0, "" })
-	changed, kept, refused, err := s.Store.applyScanned(ctx, lib, mod, done.Items)
+	changed, kept, refused, err := s.Store.applyScanned(ctx, lib, mod, done.Items, run.full())
 	if err != nil {
 		return err
 	}
@@ -343,7 +343,7 @@ const maxItemFiles = 64
 // applyScanned keeps the items a module's scan found: each by its first file, with its files
 // in order, and its versions linked to the item they're versions of. It says which items are
 // new or changed (to be described), every path kept, and how many items were refused.
-func (s *Store) applyScanned(ctx context.Context, lib *Library, mod ScanModule, items []wittymodule.ScanItem) (changed []int64, kept map[string]bool, refused int, err error) {
+func (s *Store) applyScanned(ctx context.Context, lib *Library, mod ScanModule, items []wittymodule.ScanItem, full bool) (changed []int64, kept map[string]bool, refused int, err error) {
 	kept = map[string]bool{}
 	byPath := map[string]int64{}
 	facet := mod.Facet
@@ -365,7 +365,7 @@ func (s *Store) applyScanned(ctx context.Context, lib *Library, mod ScanModule, 
 			refused++
 			continue
 		}
-		id, isNew, moved, err := s.keepScanned(ctx, lib, si, paths, facet, mod.Describe)
+		id, isNew, moved, err := s.keepScanned(ctx, lib, si, paths, facet, mod.Describe && !full)
 		if err != nil {
 			return nil, nil, 0, err
 		}
@@ -427,11 +427,12 @@ func cleanItemFiles(files []string, roots []string) ([]string, bool) {
 
 // keepScanned adds or updates one item a module's scan found. A field a person typed stays.
 //
-// described: the module describes what its scan finds (scan.describe), which may give an item a
-// better name, tagline and year than the scan's own, and only new and changed files are described.
-// So for a file found as it was, those three are left as they are: the scan's name for it, usually
-// its file name, would otherwise replace what describing gave, at every scan, until a full one.
-func (s *Store) keepScanned(ctx context.Context, lib *Library, si wittymodule.ScanItem, paths []string, facet string, described bool) (id int64, isNew, moved bool, err error) {
+// keepNames: the module describes what its scan finds (scan.describe), which may give an item a
+// better name, tagline and year than the scan's own, and this scan describes only new and changed
+// files. So for a file found as it was, those three are left as they are: the scan's name for it,
+// usually its file name, would otherwise replace what describing gave, at every scan. A full scan
+// describes everything again, so there each item starts from the scan's own name.
+func (s *Store) keepScanned(ctx context.Context, lib *Library, si wittymodule.ScanItem, paths []string, facet string, keepNames bool) (id int64, isNew, moved bool, err error) {
 	it, err := s.itemByPath(ctx, lib.ID, paths[0])
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -453,7 +454,7 @@ func (s *Store) keepScanned(ctx context.Context, lib *Library, si wittymodule.Sc
 		year                                           int
 	}{it.Kind, it.Title, it.SortTitle, it.Tagline, it.Container, it.Console, derefInt(it.Year)}
 	it.Kind = si.Kind
-	named := isNew || moved || !described // the scan names it: it's new, it changed, or nothing else will
+	named := isNew || moved || !keepNames // the scan names it: it's new, it changed, or it's about to be described again
 	if title := strings.TrimSpace(si.Title); !edited["title"] && named {
 		if title == "" {
 			title = strings.TrimSuffix(filepath.Base(paths[0]), filepath.Ext(paths[0]))

@@ -8,7 +8,7 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **A scan no longer renames games back to their file names.** Every scan after the first gave each game the name its
   file has again ("µCity" became "ucity"), dropping the name, tagline and year its module had found for it, until a
   full scan put them back. A scan now leaves those as they are for a file that hasn't changed; a new or changed
-  file is still named and looked up afresh. This is for libraries a module scans and describes, such as games.
+  file, and every file in a full scan, is still named and looked up afresh. This is for libraries a module scans and describes, such as games.
 - **Backup keeps the tab you chose.** Settings › Backup went back to its first tab, Back up, whenever the page was
   drawn again: on a reload, or when the app drew it anew while the server was busy, which could happen just as you
   started typing a folder under Schedule. The tab is now part of the page's address (`?tab=schedule` or

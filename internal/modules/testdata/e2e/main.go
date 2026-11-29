@@ -42,7 +42,7 @@ import (
 )
 
 const (
-	serverVersion = "0.4.0-alpha"
+	serverVersion = "0.9.0-alpha"
 	id            = "wittyphotos"
 )
 
@@ -149,7 +149,7 @@ func packed(top string, files map[string][]byte) []byte {
 // publish adds a signed release of the fake helper to a repository on the fake GitHub.
 func (f *feed) publish(repoName, ver string, key ed25519.PrivateKey, helper []byte, test ...string) {
 	man := wittymodule.Manifest{ID: id, Name: "WittyPhotos", Version: ver, Repo: "wittywilla/" + repoName, Delivery: wittymodule.DeliveryHelper,
-		Entry: "wittyphotos-module", API: 1, MinServer: serverVersion, MaxServer: "0.5.x"}
+		Entry: "wittyphotos-module", API: 6, MinServer: serverVersion, MaxServer: "0.9.x", Status: wittymodule.StatusStable}
 	if len(test) > 0 {
 		man.Capabilities = map[string][]string{"test": test}
 	}

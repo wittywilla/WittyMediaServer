@@ -29,7 +29,7 @@ import { date, isRtl, language, list, num, onLanguage, relative, useLanguage } f
 // copy. WittyModule's builder (kit/web) writes the other side of this. This file loads only
 // once a bundle is actually going to be used.
 //
-// Web host API 5 (module API 5, docs/MODULES-API5.md) adds the router, the app's API client,
+// Web host API 6 (module API 6; what API 5 added is in docs/MODULES-API5.md) adds the router, the app's API client,
 // its state, its UI kit and icons, the SDUI renderer's contexts and TV input, and hostFor,
 // which gives each module's register(host) a host of its own. WittyModule kit/web/host has
 // the types; a test keeps them and this object the same.
@@ -37,7 +37,7 @@ import { date, isRtl, language, list, num, onLanguage, relative, useLanguage } f
 // Adding here raises the web host API; removing or changing anything breaks bundles
 // already released.
 export const moduleHost = {
-  api: 5,
+  api: 6,
   react: React,
   reactDom: ReactDom,
   jsxRuntime,

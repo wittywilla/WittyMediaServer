@@ -56,7 +56,7 @@ func TestStreamingMode(t *testing.T) {
 		} `json:"playback"`
 	}
 	call(h, "GET", "/api/capabilities", lan, nil).json(t, &caps)
-	if caps.Playback.RemoteStreaming != playback.StreamRobust || len(caps.Playback.Modes) != 2 || !strings.Contains(strings.Join(caps.Features, ","), "robust-streaming") {
+	if caps.Playback.RemoteStreaming != playback.StreamRobust || len(caps.Playback.Modes) != 2 {
 		t.Errorf("capabilities: %+v", caps)
 	}
 }

@@ -57,12 +57,12 @@ The same contract is in machine-readable form in `openapi.json` (OpenAPI 3.1), b
 **Versions.** `/api/v1/...` is the contract. Within v1 changes only add things: new routes, new
 fields, new values in lists. Ignore what you don't recognise; never assume a list of values is
 complete. Removing or changing anything means a new version, with v1 kept alongside. `apiRevision`
-in `/capabilities` counts additions, and `features` names them: look for a feature rather than
-comparing server version numbers. Server 0.8.0-alpha is revision 16 (0.7 was 10): revision 15 for
-the release's first part and 16 for its second (modules' own SDUI, experiences, the theme on
-server-driven pages with each profile's own colours, the editor's merging publish, the artist page
-and the fixes listed under revision 16 in `api_capabilities.go`),
-each part with its own feature name. `/api/...` without a version is the same thing, for the web
+in `/capabilities` counts additions. **Revision 20 is the 0.9 baseline**: everything in this document
+is on every 0.9.0-alpha server unless it names a feature, and apps made for 0.9 (0.7.0 and later)
+need at least 20. `features` names only the optional parts: those that come with a module, the
+hardware or a switch, and that a profile can be kept from (discs, games, live TV, karaoke and intros,
+peer to peer, remote control, watch parties). Look for one of those rather than comparing server
+version numbers. `/api/...` without a version is the same thing, for the web
 interface that ships with each server. Every API answer carries `X-WMS-API-Version`. A version this
 server doesn't have answers 404 with `apiVersions`.
 
@@ -295,13 +295,13 @@ TV                              server                         phone or computer
   most, never as the administrator. The PIN's tries aren't used up by a refused password.
 - An owner can turn code-only pairing off (the `pairRequirePin` setting). `POST /pair/start` then
   answers 426 with `reason: "pin-required"` and `use: "/api/v1/auth/pair"`: start a secure pairing
-  instead. Apps should try `/auth/pair` first wherever the `pair-totp` feature is listed.
+  instead. Apps should try `/auth/pair` first. A server set up from 0.9 has this on from the start.
 - Nothing is stored: a restart of the server means asking for a new code. The new session
   appears as `device`.
 
 ### With a QR code and a PIN (secure pairing)
 
-Servers with the `pair-totp` and `pair-qr` features also offer a stronger version of the
+Every server also offers a stronger version of the
 code shown on the device. The device shows a QR code and a **6-digit PIN that changes every 30 seconds**. The
 person approving scans the QR code, or opens the page, and types the PIN they see. The PIN proves they are
 looking at that screen right now, so a code someone read over a shoulder, or saw in a photo, is useless a minute later.
@@ -1015,7 +1015,7 @@ says why. Ask before playing it. Nothing is decrypted or unscrambled: a clean co
 
 ## Themes and design data
 
-**The resolved theme.** With `theme-engine` in `features`, `GET /theme` is the one answer to "what
+**The resolved theme.** `GET /theme` is the one answer to "what
 colours does this account see": the server's default theme with the owner's colour overrides, or the
 theme the account chose for itself (`theme` in `/me/ui`, which replaces the overrides too), and under
 `modules` the colours for the parts of the interface that belong to a module (a games shelf in the
@@ -1050,10 +1050,10 @@ layer brings the colours worked out from it (`theme-derived`: an accent alone al
 points: `card`, `button`, `field`, `row`, `thumb`, `chip`, `badge`, `image`, `sheet`, `dialog`, `pill`,
 `focusWidth`, `focusOffset`, `focusScale`) and `type` (`display`, `body` and `mono` families, best
 first, and `weights`), and `brand` is the server's name (`parts`, as `brandParts`) with `color`, the
-`brandAccent` token resolved. With `theme-personal`, `GET`, `PUT` and `DELETE /theme/personal` read
+`brandAccent` token resolved. `GET`, `PUT` and `DELETE /theme/personal` read
 and set the signed-in profile's own colours: `{"tokens": {...}, "modules": {"<scope>": {...}}}`. A
 `PUT` that would put text under 4.5:1 on the theme the profile sees is refused (400) with the pairs in
-`contrast`. With `sdui-tokens`, every component and card style in `GET /sdui/catalog` has `tokens`:
+`contrast`. Every component and card style in `GET /sdui/catalog` has `tokens`:
 which colour token each part is drawn in, which text role each text takes, which `shape` token rounds
 each part ([Themes](THEMES.md#sdui-tokens)).
 
@@ -1295,7 +1295,7 @@ rules allow. `GET /modules/wittyplay/gamemeta/status` says how it's going, for a
 
 ## People
 
-Gate on the feature `credits` (and `sdui-credits` for the SDUI side). A title's people come in three
+A title's people come in three
 parts: `GET /items/{id}/credits` for a film or an episode, `GET /shows/{id}/credits` for a show (with
 `season=<n>` for a season's page) answer `{cast, guests, crew}`:
 
@@ -1390,7 +1390,7 @@ Two things that make several clients act as one, both through the server and bot
 - In a watch party, `timeUp: true` in the room means stop the player and show the notice; the seat is kept.
 - When a stream ends with `reason: "signed-out"` or `"feature-off"`, don't reconnect. After switching profile, start again with the new sign-in: announce the device again, join the party again.
 
-A server that does all of this lists `parental-feature-switches` and `session-end-streams` in `features`.
+Every 0.9 server does all of this.
 
 Both use server-sent events for what the server pushes and ordinary requests for the rest, like the activity stream below. Neither carries media: a client told to play something asks for it through [`POST /items/{id}/playback`](#playing-something) with its own sign-in, so every limit there applies as usual. Both refuse a stream token.
 
@@ -1418,8 +1418,8 @@ For anyone adding a feature (a new library, channels, games):
 3. **Schemas come from Go types.** Add the response type to `schemaTypes` in
    `internal/server/contract_test.go`, then run
    `WMS_UPDATE_OPENAPI=1 go test ./internal/server -run TestSchemasMatchGoTypes`.
-4. **Add a name to `serverFeatures`**, so apps can tell a server has it, and raise `apiRevision` (and
-   `info.version` in `openapi.json`, which a test compares).
+4. **Raise `apiRevision`** (and `info.version` in `openapi.json`, which a test compares). Add a name to
+   `serverFeatures` only for an optional part: one that comes with a module, the hardware or a switch.
 5. **Only add.** Don't rename or remove a field or route in v1, or change what a value means. New fields
    must be safe to ignore. Clients are told to ignore what they don't know.
 6. **Media and native players.** Anything a player fetches goes in `streamRoutes`
@@ -1527,7 +1527,7 @@ Paths are relative to `/api/v1`. Full request and response shapes are in `openap
 | `DELETE /module-uploads/{token}` | admin | Forget a held upload. 204. |
 | `DELETE /modules/{id}/pending` | admin | Forget a download held for a go-ahead (a module's `pending`). |
 | `DELETE /modules/{id}/override` | admin | Take an override back, with `password` (and `code`): the module goes back to the version before when that needed none, or off this server; a module this server doesn't know goes altogether. |
-| `GET /modules/audit` | admin | What was done to which modules, newest first: `[{at, user, action, module, detail}]`; `limit` up to 1000. Feature `module-audit`. |
+| `GET /modules/audit` | admin | What was done to which modules, newest first: `[{at, user, action, module, detail}]`; `limit` up to 1000. |
 | `POST /modules/{id}/rollback` | admin | Stop using this version, and go back to the previous one. Takes `{"password": "...", "code": "..."}`, and is answered 403 with `"code": "password-needed"` without them. |
 | `POST /modules/{id}/add` | admin | Install the newest version that fits, and what it's built on. Answers 202, and progress shows in `phase`, `done` and `total`. When the only version is one made for an older server, it answers 409 with `"code": "older-server"` and `older` (each with `module`, `name`, `version`, `madeFor`, `server`, `warning`) until the body says `{"confirmOlder": true}`; see [MODULES.md](MODULES.md#version-ranges-including-the-edges). |
 | `POST /modules/{id}/enable` | admin | Turn it back on, with no restart. |
@@ -1851,10 +1851,9 @@ Finding what a disc is is WittyCD's own (module API 5), under `/modules/wittycd/
 ### Media extras
 
 A song's or title's looping video, a song's separated parts for karaoke, where to skip in a
-video, and where else a title can be watched. Feature names: `canvas`, `karaoke-stems`,
-`skip-markers`, `where-to-watch-xref`, and `canvas-generate`, `stems-approximate`,
-`stems-separate`, `intro-detection` for what the server can make itself, and `karaoke-auto` for karaoke an app
-asks for in one call. `{id}` is an item, as in
+video, and where else a title can be watched. Feature names (optional parts): `karaoke-stems`, and
+`canvas-generate`, `stems-approximate`, `stems-separate`, `intro-detection` for what the server can make
+itself, and `karaoke-auto` for karaoke an app asks for in one call. `{id}` is an item, as in
 `/items/{id}`. The routes that make something answer 202 with `task`: follow it at `/system/tasks`.
 
 | Route | Sign-in | What it does |

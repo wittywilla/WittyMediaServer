@@ -26,56 +26,11 @@ const (
 	// apiRevision counts additions within the version: a client that needs
 	// something new can check for it, or look for a feature name below.
 	//
-	// 15 is everything 0.8.0-alpha adds over 0.7 (revision 10), counted once: server-driven
-	// pages with their data, form factors, diffs and Top Shelf, the catalogue, navigation,
-	// each profile's own arrangement and the editor's routes (sdui-pages, sdui-catalog,
-	// sdui-navigation, sdui-personal, sdui-editor); the theme engine; secure
-	// pairing; canvas, stems, skip markers, intro detection and where-to-watch; WittyRemote
-	// and watch parties; profile switching, parental controls and screen time; standalone
-	// emulators. And what makes them one thing:
-	//   - the profile switches "syncplay" and "remoteControl" in limits and in /me/limits,
-	//     with canJoin in GET /syncplay and canControl in GET /remote-control
-	//     (parental-feature-switches);
-	//   - server-driven pages leave out what a profile is kept from, set the flag
-	//     screenTimeUp, and with screen time over offer nothing to play and say so in the
-	//     document's screenTime; the player is the app's own, and its routes refuse with
-	//     code "screen-time" (sdui-limits);
-	//   - remote control refuses with "screen-time" and "screen-time-there"; a watch
-	//     party's view has timeUp and the member state "time-up";
-	//   - the streams of remote control and watch parties end the moment their sign-in
-	//     does, with "bye" or "closed" and a reason: "signed-out" or "feature-off"
-	//     (session-end-streams).
-	//
-	// 16 is phase 2 of 0.8.0-alpha, counted once:
-	//   - modules carry their own SDUI (module API 4): their pages, rows, components,
-	//     sources, views, menu entries and colours are merged in; GET /sdui/modules,
-	//     /sdui/modules/{module}/images/{name}, /sdui/modules/settings and
-	//     /sdui/modules/{module}/settings[/personal] (sdui-modules, module-settings);
-	//   - experiences: document.layout.shell, the navigation's shell and experiences,
-	//     /sdui/experience and /sdui/config/experience (sdui-experiences); a ListItem from a source
-	//     carries image, progress and badges; library rows take their kind's card style
-	//     and a phone's libraries are chips; a title's page on a phone or TV has no
-	//     personal;
-	//   - catalog.nativeScreens[].menu; command bodies hold {item} in a JSON string, and
-	//     collections and /items/show-<n>/progress take show IDs; the artist page
-	//     (/artist/{library}?name=, page detail-artist, media kind artist); the tracks
-	//     source's album is optional; backdrops at most 2x the window, never a poster;
-	//   - the editor: a draft's baseRevision, publish that merges and answers 409 with
-	//     conflicts (?prefer=draft|published), fromDraft/toDraft in diffs,
-	//     /sdui/validate?target=draft, 404 for deleting a page that isn't there;
-	//   - stems/approximate follows the karaoke setting (403 with reason, 429);
-	//     p2p/invite asks an administrator's password for an administrator (403
-	//     password-required);
-	//   - the theme on SDUI: the catalogue's tokens for every component and card style
-	//     (sdui-tokens), shape, type and brand in /theme (theme-shape-type), derived
-	//     colours for every layer of overrides (theme-derived), and a profile's own colours
-	//     at /theme/personal, refused below AA contrast (theme-personal); PUT /me/ui keeps
-	//     the keys the server owns;
-	//   - data sources for a books library's shelf, rows repeated over its series and authors
-	//     (sdui-book-rows), statistics (sdui-statistics) and likes (sdui-liked); module sources
-	//     offered on Top Shelf (sdui-topshelf-modules); /music/albums and /music/artists answer
-	//     a books library's series and authors (books-series).
-	apiRevision = 16
+	// 20 is the 0.9 baseline: everything every 0.9.0-alpha server has, all of 0.8.x's
+	// additions counted once. An app made for 0.9 (0.7.0 or later) needs at least this
+	// and tests a feature name only for the optional parts (serverFeatures). Later 0.9.x
+	// releases raise it as they add routes.
+	apiRevision = 20
 	apiPrefix   = "/api/v1/"
 )
 
@@ -110,63 +65,29 @@ func (s *Server) versioned(next http.Handler) http.Handler {
 	})
 }
 
-// serverFeatures names what a client can rely on being here, so an app can
-// hide what an older server lacks without knowing its version numbers. A new
-// area adds its name here along with its routes.
+// serverFeatures names the optional parts of a 0.9 server: those that come with a module, the
+// hardware or a switch, and that a profile's own switches can take out of its pages
+// (sdui_limits.go). Everything else every 0.9 server has, and apiRevision 20 says so: an app
+// tests a name here only to hide what may be missing. A new optional area adds its name here
+// along with its routes.
 var serverFeatures = []string{
-	"profiles", "pairing", "pair-invite", "pair-totp", "pair-qr", "server-identity", "lan-discovery", "stream-tokens",
-	"direct-play", "hls", "hls-remux", "hls-fmp4", "transcode", "playback-profiles", "subtitles-webvtt", "subtitles-burn-in",
-	"dvd", "dvd-menus", "bluray", "bluray-menus", "audio-cd", "disc-ranking",
-	"shows", "next-up", "recommendations", "skip-intro",
-	"music", "audiobooks", "podcasts", "books", "annotations", "radio", "radio-directory",
-	"themes", "theme-tokens", "modules", "game-metadata", "system-tasks", "system-metrics", "module-pages",
-	"game-controller-profiles", "game-settings", "custom-game-cores", "library-transcoding",
-	"channels", "live-tv", "live-tv-stream-tokens", "tv-favourites", "tv-reminders", "recordings",
-	"browse", "saved-views", "metadata-editing", "logos", "streaming-listings",
-	"music-home", "music-radio", "lyrics", "min-client-versions", "robust-streaming",
-	"sdui", "sdui-diff", "theme-engine", "theme-module-overrides",
-	"sdui-pages", "sdui-catalog", "sdui-navigation", "sdui-personal", "sdui-editor",
-	"canvas", "karaoke-stems", "skip-markers", "where-to-watch-xref", "module-identity",
-	"remote-protocol", "syncplay",
-	"sdui-data", "sdui-form-factors", "sdui-topshelf", "pair-admin-confirm", "pair-session-info", "theme-variants",
-	"canvas-generate", "stems-approximate", "stems-separate", "intro-detection", "karaoke-auto",
-	"profile-switching", "profile-avatars", "parental-controls", "screen-time",
-	"standalone-emulators",
-	// What 0.8.0's parts do together: see apiRevision 15 above.
-	"parental-feature-switches", "sdui-limits", "session-end-streams",
-	"p2p",
-	// A device away from home shows a code, and someone signed in types it in: POST /api/v1/p2p/join.
-	"p2p-join",
-	// Live TV for long playlists: channel sets, paging and finding channels in the guide, catch-up,
-	// channel health and backups, and fuller series recording.
+	// Discs, with WittyDVD and WittyBluray.
+	"dvd", "dvd-menus", "bluray", "bluray-menus", "disc-ranking",
+	// Games, with WittyPlay and the modules beside it; hidden from a profile without games.
+	"game-metadata", "game-controller-profiles", "game-settings", "custom-game-cores", "standalone-emulators",
+	// Live TV, with a tuner or a playlist; hidden from a profile without it.
+	"live-tv", "live-tv-stream-tokens", "tv-favourites", "tv-reminders", "recordings",
 	"tv-sets", "tv-guide-paging", "tv-catchup", "tv-channel-health", "tv-duplicates", "tv-dvr-rules-2", "tv-programme-info", "tv-recording-refs",
-	// Modules carry their own SDUI (docs/SDUI-MODULES.md): their pages, rows, menu entries,
-	// sources and colours are merged in; their pictures and settings have routes of their own.
-	"sdui-modules", "module-settings",
-	// The theme on SDUI (docs/THEMES.md "SDUI tokens"): the catalogue says which tokens each
-	// component is drawn with, GET /api/v1/theme has shape, type and brand, overrides carry
-	// derived colours; a profile sets its own colours with /api/v1/theme/personal.
-	"theme-shape-type", "sdui-tokens", "theme-derived", "theme-personal",
-	// Experiences: document.layout.shell, the navigation's shell and experiences, /sdui/experience.
-	"sdui-experiences",
-	// More data sources (docs/SDUI.md "Books, statistics and likes"): a books library's shelf with
-	// rows for its series and authors, statistics from the play log, what a profile liked; module
-	// sources on Top Shelf; a books library's series and authors from /music/albums and /artists.
-	"sdui-book-rows", "sdui-statistics", "sdui-liked", "sdui-topshelf-modules", "books-series",
-	// The module store's overrides (docs/MODULE-STORE.md "Overriding a refusal"): installing what
-	// would be refused with a named go-ahead, from a file, and the module audit log; store items
-	// say what kind of module each is, its release status and the pages it adds.
-	"module-overrides", "module-upload", "module-audit", "module-store-kinds",
-	// Cast and crew (docs/METADATA.md "Cast and crew"): a title's credits, a person and their titles
-	// here, people in search and a library filtered by person; the SDUI Credits component, the
-	// credits and filmography sources and the person page (catalogue revision 3).
-	"credits", "people", "sdui-credits",
+	// Karaoke, canvases and intros, with their helpers.
+	"karaoke-stems", "stems-approximate", "stems-separate", "karaoke-auto", "canvas-generate", "intro-detection",
+	// Switches the owner or a profile's limits turn off: peer to peer, remote control, watch parties.
+	"p2p", "p2p-join", "remote-protocol", "syncplay",
 }
 
 // minClientVersions names the oldest version of each app this server still works with, by
 // the kind of app. An app older than this says it needs updating instead of failing in odd
-// ways. Only raised when the API itself leaves an app behind, which within v1 it shouldn't.
-var minClientVersions = map[string]string{"android": "0.1.0", "apple": "0.1.0", "desktop": "0.1.0"}
+// ways. 0.7.0 is the first made for 0.9 (apiRevision 20).
+var minClientVersions = map[string]string{"android": "0.7.0", "apple": "0.7.0", "desktop": "0.7.0"}
 
 // GET /api/capabilities (public): what this server is and can do, the first
 // thing an app asks. Nothing here is private, apart from which version runs, which as in

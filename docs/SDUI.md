@@ -696,7 +696,7 @@ answer 403 with `code: "screen-time"`, as they do for any app. While there is
 time left nothing in a page changes with the clock, so its ETag holds; ask
 `GET /me/screen-time` for the time left.
 
-The feature `sdui-limits` in `/capabilities` says a server does all this.
+Every 0.9 server does all this.
 
 ## How a row chooses its cards
 
@@ -967,10 +967,7 @@ is. The validator refuses a link that is neither.
 
 ## HTTP API
 
-Every route is under `/api/v1/sdui`. `sdui`, `sdui-diff`, `sdui-pages`,
-`sdui-catalog`, `sdui-navigation`, `sdui-personal` and `sdui-editor` in
-`/capabilities` `features` say a server has them, with `sdui-data`,
-`sdui-form-factors`, `sdui-topshelf` and `sdui-limits`. Route by route:
+Every route is under `/api/v1/sdui`, on every 0.9 server. Route by route:
 [CLIENT-API.md](CLIENT-API.md#server-driven-ui) and `docs/openapi.json`.
 
 ### For every app
@@ -1114,14 +1111,11 @@ In the data folder. It holds only what an administrator changed:
 The web app (`web/src/sdui`), which the desktop app shows unchanged in its
 own window, is one of the three renderers.
 
-- **When.** It asks `/capabilities` once per sign-in. With `sdui-pages` it
-  resolves every address through the [Routes](#routes) table
+- **When.** It resolves every address through the [Routes](#routes) table
   (`routes.ts`): an address that is a page is asked for and drawn; anything
-  else is one of the app's own screens. With `sdui-navigation` the side
-  menu, the top bar, a phone's bottom bar and TV mode's top menu are drawn
-  from `GET /sdui/navigation`, in the shell the app always had. Without
-  those features (an older server) it keeps the pages and menu it worked
-  out itself.
+  else is one of the app's own screens. The side menu, the top bar, a
+  phone's bottom bar and TV mode's top menu are drawn from
+  `GET /sdui/navigation`.
 - **What it says it is.** `platform` `web` (or `desktop`
   inside the desktop app), and a form factor from the window: TV mode is
   `tv` (`deviceClass` by the screen), a window under 600 points is `phone`,

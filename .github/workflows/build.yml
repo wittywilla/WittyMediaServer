@@ -4,7 +4,8 @@ name: build
 # tag. Nothing is signed or published: the artifacts are kept a week for looking at.
 on:
   push:
-    branches: [v0.8.0-alpha, master, main]
+    # A release branch too: a pull request runs a light set, and everything runs after the merge.
+    branches: [v0.8.0-alpha, master, main, 'v0.*']
   pull_request:
   workflow_dispatch:
 
@@ -43,6 +44,8 @@ jobs:
   # Pure Go, cross-compiled: the server, the tray app (no CGO off macOS), the uninstaller and
   # the wms forwarder, as scripts/build-release.sh builds them.
   linux:
+    # After the merge or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     needs: web
     runs-on: ubuntu-latest
     permissions:
@@ -99,6 +102,8 @@ jobs:
   # The AppImage, the Flatpak and the snap, made the way release.yml makes them: from the folders
   # scripts/build-release.sh builds, with FFmpeg in them. The amd64 ones are then run.
   linux-packages:
+    # After the merge or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     needs: web
     # 24.04 by name: the snap is built on the machine itself, which has to be its base, core24.
     runs-on: ubuntu-24.04
@@ -243,6 +248,8 @@ jobs:
   # The Mac app needs CGO (Cocoa), so both architectures are built on a Mac, as release.yml's
   # tray-macos does, and the server is also joined into one universal binary.
   macos:
+    # After the merge or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     needs: web
     runs-on: macos-latest
     timeout-minutes: 30
@@ -328,6 +335,8 @@ jobs:
   # Cross-compiled on Linux, then the amd64 server is started in a FreeBSD VM: the only way
   # to see that it runs on FreeBSD at all.
   freebsd:
+    # After the merge or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     needs: web
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -387,6 +396,8 @@ jobs:
   # Dockerfile builds the web client itself (web/dist is in .dockerignore), so this job doesn't
   # need the web job's files; it waits for it so a broken web build fails once, not twice.
   docker:
+    # After the merge or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     needs: web
     runs-on: ubuntu-latest
     permissions:
@@ -435,6 +446,8 @@ jobs:
   # has one) through a test catalogue that only a build with GOTAGS=updatetest trusts, and two real
   # cores each have to send pictures over the server's port. On amd64 and on an arm64 machine.
   docker-games:
+    # After the merge or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     needs: web
     strategy:
       fail-fast: false
@@ -458,7 +471,8 @@ jobs:
           node-version: 24
       - name: A catalogue with WittyPlay
         env:
-          BASE: ${{ github.base_ref }}
+          # As in ci.yml's with-modules: a PR's base, or, on a push or a tag, this release line.
+          BASE: ${{ github.base_ref || 'v0.8.5-alpha' }}
         run: |
           mkdir "$RUNNER_TEMP/repos"
           for r in WittyModule WittyPlay; do

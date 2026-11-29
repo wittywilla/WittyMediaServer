@@ -627,6 +627,18 @@ func (s *Server) StartBackupSchedule(ctx context.Context) {
 	if soonest == 0 {
 		soonest = time.Minute
 	}
+	// What a backup cut off left in the folder chosen for backups: its work folder holds a whole
+	// copy of the database that no password protects, on what is often another drive or a share.
+	// Now, and once more when anything a crash just left is old enough to be told from a backup
+	// the command line is making this minute.
+	logging.Go("backup leftovers", func() {
+		backup.CleanLeftovers(s.backupFolders())
+		select {
+		case <-ctx.Done():
+		case <-time.After(11 * time.Minute):
+			backup.CleanLeftovers(s.backupFolders())
+		}
+	}, "cat", "server")
 	logging.Loop("backup schedule", func() {
 		for {
 			sc := s.loadBackupSchedule(ctx)
@@ -892,6 +904,17 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 
 // DELETE /api/backup/restore/request: takes back a restore waiting for the next start.
 func (s *Server) handleBackupRestoreCancel(w http.ResponseWriter, _ *http.Request) {
+	// Not from under a restore still being unpacked: the unpacking makes its folders as it
+	// goes, so it would carry on into the one just removed and leave part of a backup to be
+	// brought in at the next start.
+	st := &s.backup
+	st.mu.Lock()
+	unpacking := st.job.Running && st.job.Kind == "restore"
+	st.mu.Unlock()
+	if unpacking {
+		writeErr(w, 409, "The backup is still being unpacked. Wait for it to finish, then take the restore back.")
+		return
+	}
 	found, err := backup.Cancel(s.backupFolders())
 	if err != nil {
 		writeErr(w, 500, err.Error())

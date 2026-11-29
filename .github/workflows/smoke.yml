@@ -21,8 +21,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Modules come from their release branch of the same name as this one (v0.8.3-alpha), else main.
-  SMOKE_MODULE_REF: ${{ github.base_ref || github.ref_name }}
+  # Modules come from their branch for this release line: a PR's base, or, on a push or a tag, this
+  # line by name. Their main moves to the 0.9 line (module API 6), which this server doesn't take.
+  SMOKE_MODULE_REF: ${{ github.base_ref || 'v0.8.5-alpha' }}
 
 jobs:
   build:
@@ -135,6 +136,8 @@ jobs:
   # Ten minutes of a live channel on a small NAS (2 CPUs, 2 GB) behind a 5 Mbit/s, 50 ms upload, in the web app:
   # no jumps of its clock and no freezes (0.8.6 froze for a second every few seconds there).
   livewatch:
+    # After the merge or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -175,6 +178,8 @@ jobs:
           retention-days: 14
 
   remote:
+    # After the merge or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -657,6 +657,10 @@ func isCrossDevice(err error) bool {
 	if !errors.As(err, &le) {
 		return false
 	}
+	// By its number: the words are in the operating system's own language.
+	if errors.Is(le.Err, crossDeviceErrno) {
+		return true
+	}
 	s := le.Err.Error()
 	return strings.Contains(s, "cross-device") || strings.Contains(s, "different disk drive")
 }
@@ -964,6 +968,11 @@ func cleanLeftovers(f Folders) {
 		}
 	}
 }
+
+// CleanLeftovers is cleanLeftovers for a running server, which knows the folder chosen for
+// backups (Folders.Store): Apply runs before the database that names it is open, and so only
+// ever cleared the data folder's own.
+func CleanLeftovers(f Folders) { cleanLeftovers(f) }
 
 func pruneSafety(f Folders) {
 	list := SafetyCopies(f)

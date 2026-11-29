@@ -211,7 +211,8 @@ rest = got[2:]
 took, plays = sum(g[2] for g in rest), sum(g[0] for g in rest)
 print(f'segments 3 on: {took:.1f} s to come for {plays:.1f} s of picture')
 if len(got) < 10: print('FAIL: too few segments')
-elif bits / sec > 3600_000: print('FAIL: the stream is over its 3 Mbit/s cap')
+# The cap, past the first two: a programme's start (and the clip starting again) is a burst the cap's buffer allows.
+elif sum(g[1] for g in rest) * 8 / plays > 3600_000: print('FAIL: the stream is over its 3 Mbit/s cap')
 elif took > 0.9 * plays: print('FAIL: the link does not keep up with the stream')
 elif any(g[2] > 2 * g[0] for g in rest): print('FAIL: a segment came more than twice as slow as it plays')
 else: print('OK')

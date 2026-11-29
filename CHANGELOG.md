@@ -3,7 +3,19 @@
 All notable changes to WittyMediaServer. Versions follow [semantic versioning](https://semver.org);
 `-alpha` releases may change settings and APIs between versions.
 
-## Unreleased
+## 0.8.7-alpha
+
+Released 2026-11-29.
+
+A fix release for 0.8.6 with security fixes: **everyone on 0.8.6 or earlier should update.** Sign-in codes and
+invites now end with the account they were made for, a reverse proxy that doesn't say who the visitor is no longer
+passes everyone on as someone at home, a profile kept on its device needs the parents' PIN to sign its other devices
+out, and a backup is never made without its database. Live TV also plays over a home connection's upload without
+stalling. If you reach the server through a reverse proxy you set up by hand, read the entry about proxies
+below before updating.
+
+This version was checked by the automated builds and tests only (Linux, Windows, macOS, FreeBSD and the container
+image, on GitHub's machines). Nobody installed or ran it on a device of their own before it came out.
 
 - **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
   the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the
@@ -19,6 +31,25 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   hand, and jumps only when a real stall has left it 30 s or more out. Measured the same way for 10 minutes: no
   stalls after tune-in and no jumps. The web smoke tests watch a channel for 10 minutes on 2 CPUs and 2 GB behind a
   5 Mbit/s link.
+- **A proxy that doesn't say who the visitor is isn't taken for the visitor.** A reverse proxy that sent headers of
+  its own (`X-Real-IP`, `X-Forwarded-Proto`, `Via` and the like) but no `X-Forwarded-For` passed everyone on as
+  itself: this computer, or a machine at home. Such a visitor is now an unknown one from the internet, from a
+  listed proxy too, and a claim of HTTPS from a proxy that isn't listed counts only when that proxy is at home or
+  on this machine. If your proxy is set up by hand, see that it sends `X-Forwarded-For` and is listed under
+  trusted proxies in Settings, Remote Access; the common ones need nothing.
+- **A profile kept on its device needs the parents' PIN to sign its other devices out**, as it does to sign out
+  or switch profile.
+- **Smaller safeguards.** One part of a module route's address can't hold a slash. A folder on another machine is
+  recognised in one more of the ways Windows writes it. Two values used while signing a device in or joining a
+  watch party are left out of the request log. A module's name is checked before its pictures are served. What
+  an interrupted backup left in a backup folder you chose is cleared at the next start.
+- **A backup is never made without its database.** If the copy of the database couldn't be read, the backup was
+  made anyway with a note among its problems, and a scheduled one then removed the older, whole ones. It now fails.
+  A restore that has to move files to another drive no longer depends on Windows being set to English, and a
+  restore can't be taken back while its backup is still being unpacked.
+- **The Mac installer always installs to Applications.** When macOS knew another copy of the app (one left in
+  Downloads, say), the installer updated that copy instead, said it had worked, and the service then failed to
+  start. The apps in the package are no longer relocatable.
 - **Live TV's automatic quality keeps home and away apart.** The quality step was kept once for the device, so a
   phone that settled low away from home started low at home too, and climbed back with a fresh tune-in each step (and
   the other way round). The step is now kept for each kind of link: the home network (peer to peer across it included,
@@ -61,6 +92,9 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   codec, profile, bit depth, HDR, GOP, frame rate, interlacing, sound and odd streams), made small by FFmpeg, is
   played in normal playback and on a live channel as a programme, joined part way and between programmes in CI;
   `scripts/codec-matrix` plays a running server's own libraries the same way in a real browser.
+- **Removing an account ends the invites made for it.** Account numbers are used again, so an invite link, a TV's
+  code or a Connect a device code made for a profile that was then removed could sign its device in to the next
+  account made, an administrator's included. They now end with the account (#845).
 
 ## 0.8.6-alpha
 

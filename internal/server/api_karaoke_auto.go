@@ -288,10 +288,12 @@ type karaokeAnswer struct {
 	Progress   int  `json:"progress"`
 	CanImprove bool `json:"canImprove"`
 	// Separator is "installable" when there's no separator yet but one could be installed from
-	// Settings (api_separator_install.go), so the player can say so; empty otherwise.
-	Separator string `json:"separator,omitempty"`
-	Reason    string `json:"reason,omitempty"`
-	Message   string `json:"message,omitempty"`
+	// Settings (api_separator_install.go), so the player can say so, and "unsupported" when this
+	// machine can't have one, with SeparatorNote saying why; empty otherwise.
+	Separator     string `json:"separator,omitempty"`
+	SeparatorNote string `json:"separatorNote,omitempty"`
+	Reason        string `json:"reason,omitempty"`
+	Message       string `json:"message,omitempty"`
 	// PollSec: ask again after this many seconds; 0 when nothing will change by itself.
 	PollSec int `json:"pollSec"`
 }
@@ -303,7 +305,7 @@ var karaokeMessages = map[string]string{
 	"not-a-file":   i18n.T("This isn't a file in a library, so there is nothing to make a karaoke version from."),
 	"off":          i18n.T("Making karaoke versions is turned off on this server."),
 	"admin-only":   i18n.T("On this server, an administrator makes karaoke versions. Ask them for this song."),
-	"mono":         i18n.T("This song is mono, so the quick method has nothing to work with. A separator on the server can still do it."),
+	"mono":         i18n.T("This song is mono, so the quick version has nothing to work with. A separator on the server can still do it."),
 	"no-ffmpeg":    i18n.T("This server has neither FFmpeg nor a separator, so it can't make a karaoke version."),
 	"busy":         i18n.T("The server is busy just now. Try again in a little while."),
 	"rate-limited": i18n.T("You've asked for a lot of karaoke versions in the last hour. Try again later."),
@@ -402,8 +404,10 @@ func karaokeVersion(stems []karaokeStem) string {
 func (s *Server) karaokeFor(r *http.Request, it *library.Item, prepare bool) karaokeAnswer {
 	a := s.karaokeAnswerFor(r, it, prepare)
 	if a.Quality != "stems" && s.foundSeparator(r.Context(), false) == nil && (s.Cfg == nil || s.Cfg.StemSeparator == "") {
-		if ok, _ := s.separatorInstallable(); ok {
+		if ok, why := s.separatorInstallable(); ok {
 			a.Separator = "installable"
+		} else if why != "" {
+			a.Separator, a.SeparatorNote = "unsupported", why
 		}
 	}
 	return a

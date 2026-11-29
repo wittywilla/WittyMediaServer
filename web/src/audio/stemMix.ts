@@ -25,6 +25,8 @@ export type KaraokeAnswer = {
   message?: string
   // 'installable': no separator yet, but an administrator could install one in Settings (a cleaner version).
   separator?: string
+  // Why this machine can't have a separator, when separator is 'unsupported'.
+  separatorNote?: string
   pollSec: number
 }
 

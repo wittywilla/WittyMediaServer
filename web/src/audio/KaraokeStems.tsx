@@ -249,6 +249,7 @@ export function KaraokeStemsControl({ k, hide = [] }: { k: KaraokeStemsState; hi
       </div>
     )
   }
+  const a2 = k.answer
   const pristine = k.sing && MIX.every((r) => levelOf(a, k.levels, r.id) === defaultLevel(a, r.id))
   return (
     <div className="kar-stems kar-mix" role="group" aria-label={t('Mix')}>
@@ -264,6 +265,7 @@ export function KaraokeStemsControl({ k, hide = [] }: { k: KaraokeStemsState; hi
         {k.installable && k.hearing === 'quick' && !k.making.on && (k.admin
           ? <> {t('A separated version, with the voice taken out cleanly, is an optional install:')} <button type="button" className="np-link" onClick={k.toSettings}>{t('Demucs in Settings')}</button>.</>
           : <> {t('A separated version, with the voice taken out cleanly, is an optional install an administrator can add.')}</>)}
+        {a2?.separator === 'unsupported' && k.hearing === 'quick' && a2.separatorNote && <> {tx(a2.separatorNote)}</>}
       </p>
     </div>
   )

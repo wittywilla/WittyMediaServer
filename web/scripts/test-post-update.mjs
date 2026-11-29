@@ -93,7 +93,7 @@ const click = (page, text) => page.eval(`(() => { const b = [...document.querySe
 const clickIn = (page, module, text) => page.eval(`(() => { const b = [...document.querySelectorAll('[data-module=${JSON.stringify(module)}] button')].find((x) => x.textContent.trim() === ${JSON.stringify(text)} && !x.disabled); if (!b) return false; b.click(); return true })()`)
 const rows = (page) => page.eval(`document.querySelectorAll('.pu-row').length`)
 const continueOff = (page) => page.eval(`[...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Continue')?.disabled`)
-const text = (page) => page.eval('document.body.innerText')
+const text = (page) => page.eval("document.body ? document.body.innerText : ''")
 
 try {
   // ---- The admin's first update.
@@ -115,7 +115,7 @@ try {
     expect('the one with no version only offers Remove', !(await clickIn(page, 'wittykaraoke', 'Update')) && /data are kept/.test(await text(page)))
     expect('every Remove is named Remove and described by the promise to keep the data', await page.eval(`[...document.querySelectorAll('.pu-row')].every((r) => { const b = [...r.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Remove'); return b && !b.title && !b.getAttribute('aria-label') && /data are kept/.test(document.getElementById(b.getAttribute('aria-describedby'))?.textContent || '') })`))
     expect('Remove', await clickIn(page, 'wittykaraoke', 'Remove'))
-    await page.until(`/All your modules are ready/.test(document.body.innerText)`, 15000, 'every module handled')
+    await page.until(`/All your modules are ready/.test((document.body?.innerText || ''))`, 15000, 'every module handled')
     expect('installs went through the store', st.installs.join() === 'wittyplay,wittyphotos', st.installs)
     expect('remove kept the data (no keepData=0)', st.removes.join() === 'wittykaraoke', st.removes)
     expect('the server was not finished before What\'s new', st.finished === 0)
@@ -143,7 +143,7 @@ try {
     expect('the Modules step runs although What\'s new is off', true)
     expect('one step only', !/Step 1 of 2/.test(await text(page)))
     await clickIn(page, 'wittykaraoke', 'Remove')
-    await page.until(`/All your modules are ready/.test(document.body.innerText)`, 15000, 'removed')
+    await page.until(`/All your modules are ready/.test((document.body?.innerText || ''))`, 15000, 'removed')
     await click(page, 'Done')
     await page.until(`location.pathname === '/' && !document.querySelector('.pu-row')`, 15000, 'finished again')
     expect("finishing skips What's new", st.finished === 2 && !st.pending)
@@ -155,12 +155,12 @@ try {
     const page = await browser.open()
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
     await page.go(base + '/library/1')
-    await page.until(`/An admin needs to finish setting it up/.test(document.body.innerText)`, 15000, 'the waiting page')
+    await page.until(`/An admin needs to finish setting it up/.test((document.body?.innerText || ''))`, 15000, 'the waiting page')
     await shot(page, '3-waiting')
     expect('someone else sees the waiting page', /Riverside Media was just updated/.test(await text(page)))
     expect('with no way past it but signing out', (await page.eval(`[...document.querySelectorAll('[data-standalone-card] button, [data-standalone-card] a')].map((b) => b.textContent.trim()).join('|')`)) === 'Sign in as someone else')
     st.pending = false
-    await page.until(`!/An admin needs to finish setting it up/.test(document.body.innerText)`, 25000, 'carrying on')
+    await page.until(`!/An admin needs to finish setting it up/.test((document.body?.innerText || ''))`, 25000, 'carrying on')
     expect('it carries on by itself once setup is finished, where the person was', await page.eval('location.pathname') === '/library/1')
     page.close()
   }

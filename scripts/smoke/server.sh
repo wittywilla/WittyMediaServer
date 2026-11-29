@@ -84,7 +84,11 @@ api POST /api/v1/modules/wittytuner/setup/tv '{"skip":false}' >>"$LOG"
 tid=$(api GET /api/v1/modules/wittytuner/tuners | json "[t['id'] for t in d if t.get('driver') == 'demo'][0]") || fail "no demo tuner"
 channels() { [ "$(api GET /api/v1/modules/wittytuner/tuners | json "[t.get('clear', 0) for t in d if t['id'] == $tid][0]")" -gt 0 ]; }
 until_ok 60 "the demo tuner's channels" channels || { api GET /api/v1/modules/wittytuner/tuners >>"$LOG"; exit 1; }
-api POST "/api/v1/modules/wittytuner/tuners/$tid/channels/enable" '{"enabled":true}' >>"$LOG"
+# A new demo tuner's channels start on, so the guide has them with nothing more done (#718).
+on() { [ "$(api GET "/api/v1/modules/wittytuner/tuners/$tid/channels" | json "sum(1 for c in d if c.get('enabled'))")" -gt 0 ]; }
+on || { api GET "/api/v1/modules/wittytuner/tuners/$tid/channels" >>"$LOG"; fail "the demo tuner's channels start off"; exit 1; }
+guide() { [ "$(api GET "/api/guide?from=$(date +%s)&hours=1&limit=10" | json "len(d.get('channels') or [])")" -gt 0 ]; }
+until_ok 30 "the demo tuner's channels in the guide" guide || exit 1
 
 if [ "${SMOKE_ALL_MODULES:-}" = 1 ]; then
   step "Install every other module in the catalogue"

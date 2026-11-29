@@ -3,7 +3,7 @@
 // The karaoke mixing and sync rules, with made-up answers and clocks.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Hush, takeOver, decodeLevels, defaultLevel, drifted, DRIFT, encodeLevels, gainsFor, LEAD, levelsKey, partsAt, playable, pollDelay, qualityName, routesFor, sliders, startPlan, statusLine, streamedParts, streamStep, MAX_SECONDS } from './stemMix.ts'
+import { chooseVoice, GUIDE_LEVEL, LIVE, making, narrowSong, nextVoice, separated, voiceChoice, Hush, takeOver, decodeLevels, defaultLevel, drifted, DRIFT, encodeLevels, gainsFor, LEAD, levelsKey, partsAt, playable, pollDelay, qualityName, routesFor, sliders, startPlan, statusLine, streamedParts, streamStep, MAX_SECONDS } from './stemMix.ts'
 
 const stem = (id, role, defaultGain = 1) => ({ id, role, label: id[0].toUpperCase() + id.slice(1), url: '/api/media/1/stems/' + id, defaultGain })
 const parts = { state: 'ready', quality: 'stems', mix: 'parts', version: 'a', improving: false, progress: -1, pollSec: 0, stems: [stem('vocals', 'vocals'), stem('drums', 'music'), stem('bass', 'music', 0.8), stem('other', 'music')] }
@@ -76,12 +76,16 @@ test('levels are kept by account, and what comes back is checked', () => {
 test('what the screen says', () => {
   assert.equal(qualityName(parts), 'Separated')
   assert.equal(qualityName(blend), 'Quick version')
-  assert.equal(statusLine(blend), 'Preparing a better version… 40%')
-  assert.equal(statusLine({ ...blend, progress: -1 }), 'Preparing a better version…')
-  assert.equal(statusLine({ ...parts, state: 'preparing', progress: 12 }), 'Preparing karaoke… 12%')
-  assert.equal(statusLine({ ...parts, state: 'unavailable', reason: 'mono', message: 'This song is mono.' }), 'This song is mono.')
-  assert.equal(statusLine({ ...parts, state: 'unavailable', reason: 'not-made', message: 'x' }), '')
-  assert.equal(statusLine(parts), '')
+  // What's said is about what's heard: the quick version made here, and the separated one on its way or playing.
+  assert.equal(statusLine(null, '', undefined, 'quick'), 'Quick version: the voice is turned down, not gone.')
+  assert.equal(statusLine({ ...parts, state: 'preparing', stems: [], progress: 12 }, '', undefined, 'quick'), 'Quick version: the voice is turned down, not gone. A separated version is being made… 12%')
+  assert.equal(statusLine({ ...blend, progress: -1 }, '', undefined, 'quick'), 'Quick version: the voice is turned down, not gone. A separated version is being made…')
+  assert.equal(statusLine(parts, '', undefined, 'quick'), 'Quick version: the voice is turned down, not gone. The separated version is loading…')
+  assert.equal(statusLine(parts, '', undefined, 'separated'), 'Separated version.')
+  assert.equal(statusLine({ ...parts, state: 'unavailable', stems: [], reason: 'rate-limited', message: 'Try again later.' }, '', undefined, 'quick'), 'Quick version: the voice is turned down, not gone. Try again later.')
+  assert.equal(statusLine({ ...parts, state: 'unavailable', stems: [], reason: 'not-made', message: 'x' }, '', undefined, 'quick'), 'Quick version: the voice is turned down, not gone.')
+  assert.match(statusLine(null, '', undefined, 'quick', true), /same on both sides/)
+  assert.equal(statusLine(parts), 'The separated version is loading…') // nothing is taking the voice out yet
   assert.equal(statusLine(parts, 'The normal track is playing.'), 'The normal track is playing.')
 })
 
@@ -164,4 +168,48 @@ test('while the separated version loads, the quick one playing keeps its levels:
   // From the answer it was opened with, its music is heard.
   const right = routesFor(quick, {}, true)
   assert.ok(right.instrumental.music > 0)
+})
+
+test('only really separated parts take over from the quick version made here', () => {
+  assert.equal(separated(parts), true)
+  assert.equal(separated(blend), false) // a quick version the server made is no better than the one playing
+  assert.equal(separated({ ...blend, quality: 'stems' }), true) // a real instrumental beside the song
+  assert.equal(separated({ ...parts, state: 'preparing' }), false)
+  assert.equal(separated(null), false)
+  assert.deepEqual(making(null), { on: false, percent: -1 })
+  assert.deepEqual(making({ ...parts, state: 'preparing', progress: 37.4 }), { on: true, percent: 37 })
+  assert.deepEqual(making(blend), { on: true, percent: 40 })
+  assert.deepEqual(making({ ...blend, progress: -1 }), { on: true, percent: -1 })
+  assert.deepEqual(making(parts), { on: false, percent: -1 })
+})
+
+test('the quick version mixes as a blend does, and starts with the voice out', () => {
+  assert.equal(playable({ ...blend, ...LIVE }), true)
+  assert.deepEqual(gainsFor(LIVE, {}, true), { full: 0, instrumental: 1 })
+  assert.deepEqual(gainsFor(LIVE, { vocals: 1 }, false), { full: 1, instrumental: 0 })
+})
+
+test('Voice is Off, Guide or On, and V goes round them', () => {
+  assert.equal(voiceChoice(parts, {}, true), 'off')
+  assert.equal(voiceChoice(parts, { vocals: 0 }, false), 'off')
+  assert.equal(voiceChoice(parts, { vocals: GUIDE_LEVEL }, false), 'guide')
+  assert.equal(voiceChoice(parts, { vocals: 0.65 }, false), 'guide') // the slider, anywhere short of full
+  assert.equal(voiceChoice(parts, { vocals: 1 }, false), 'on')
+  assert.equal(voiceChoice(parts, {}, false), 'on')
+  assert.equal(voiceChoice(null, { vocals: 1 }, false), 'off')
+  assert.deepEqual(chooseVoice('off'), { sing: true })
+  assert.deepEqual(chooseVoice('guide'), { sing: false, level: GUIDE_LEVEL })
+  assert.deepEqual(chooseVoice('on'), { sing: false, level: 1 })
+  // Choosing one and reading it back is the same one, for each.
+  for (const c of ['off', 'guide', 'on']) { const to = chooseVoice(c); assert.equal(voiceChoice(parts, to.level === undefined ? {} : { vocals: to.level }, to.sing), c) }
+  assert.deepEqual(['off', 'guide', 'on'].map(nextVoice), ['guide', 'on', 'off'])
+})
+
+test('a recording with no difference between its sides has nothing for the quick version', () => {
+  assert.equal(narrowSong(0, 0.2), true) // mono
+  assert.equal(narrowSong(0.0001, 0.2), true) // as good as
+  assert.equal(narrowSong(0.02, 0.2), false) // an ordinary stereo mix
+  assert.equal(narrowSong(0.2, 0), false) // nothing in the middle: not this
+  assert.equal(narrowSong(0, 0), false) // silence says nothing
+  assert.equal(narrowSong(NaN, 0.2), false)
 })

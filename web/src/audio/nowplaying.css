@@ -546,17 +546,11 @@ button.np-artist:hover { color: var(--np-fg); text-decoration: underline; text-u
 /* The bar's own buttons: an icon and a word, the word dropped where a phone has no room for it. */
 .kar-bar .kar-chip { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .kar-bar .kar-chip svg { fill: currentColor; flex: none; }
-.kar-busy { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: kar-busy 1.2s ease-in-out infinite; }
-@keyframes kar-busy { 50% { opacity: .25; } }
 @media (max-width: 700px) {
   .kar-bar { gap: var(--sp-1); padding-inline: var(--sp-2); }
   .kar-bar .mp-ibtn { width: 46px; height: 46px; }
   .kar-play { width: 58px; height: 58px; }
   .kar-bar .kar-chip { min-height: 46px; padding: 0 var(--sp-3); }
-}
-@media (max-width: 420px) {
-  .kar-bar .kar-guide { padding: 0; width: 46px; justify-content: center; }
-  .kar-bar .kar-guide .kar-bar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
 /* Karaoke's top row and what's behind the words step aside when nothing is touched (idle.ts): only seen, never
@@ -565,9 +559,50 @@ button.np-artist:hover { color: var(--np-fg); text-decoration: underline; text-u
 .kar.kar-idle :is(.kar-top > :not(.kar-song), .kar-choice):not(:focus-within) { opacity: 0; pointer-events: none; }
 @media (hover: hover) { .kar.kar-idle { cursor: none; } .kar.kar-idle :is(.kar-fx, .kar-bar) { cursor: auto; } }
 .kar-choice .np-styles { flex: none; }
-@media (prefers-reduced-motion: reduce) { .kar :is(.kar-top > :not(.kar-song), .kar-choice) { transition: none; } .kar-busy { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .kar :is(.kar-top > :not(.kar-song), .kar-choice) { transition: none; } }
 
 /* Under a finger (#907): on a touch screen the full player's and karaoke's round buttons are 48, whatever the width. */
 @media (pointer: coarse) {
   .np .mp-ibtn, .np .np-top .mp-ibtn, .np .np-transport .mp-ibtn.tall, .np.has-panel .np-transport .mp-ibtn.tall, .kar .mp-ibtn, .kar .kar-bar .mp-ibtn { width: 48px; height: 48px; }
+}
+
+/* The singer, said one way: Voice, then Off, Guide or On. The one chosen is white, as every chosen chip here is, so
+   where the voice stands shows from across the room. On the bar and at the top of the Mix. */
+.kar-voice { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 52px; padding: 3px 3px 3px var(--sp-4); border-radius: var(--r-full); background: var(--np-chip); color: var(--np-white); font-weight: 600; }
+.kar-voice .seg { background: transparent; padding: 0; gap: 2px; border-radius: var(--r-full); }
+.kar-voice .seg button { min-width: 56px; min-height: 46px; padding: 0 var(--sp-3); border-radius: var(--r-full); color: var(--np-white); font-size: var(--text-md); }
+.kar-voice .seg button:hover { background: var(--np-chip); color: var(--np-white); }
+.kar-voice .seg button.active, .kar-voice .seg button.active:hover { background: var(--np-white); color: var(--np-black); }
+.kar-voice.waiting { opacity: .55; }
+.kar-voice .seg button[disabled] { cursor: default; }
+.kar-mixp .kar-voice { align-self: flex-start; }
+/* Which version is playing, just over the bar and always in view: Quick version (and the separated one on its way,
+   with how far along), or Separated. */
+.kar-version { position: relative; z-index: 1; align-self: center; display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); margin: 0 var(--sp-3); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-full); background: var(--np-chip); color: var(--np-fg-2); font-size: var(--text-sm); }
+.kar-version b { color: var(--np-white); font-weight: 700; }
+.kar-version.sep b::before { content: '✓ '; }
+.kar-version-making { display: inline-flex; align-items: center; gap: var(--sp-2); font-variant-numeric: tabular-nums; }
+.kar-version progress { width: 72px; height: 6px; accent-color: var(--np-white); }
+/* Leaving is always in view: the close button stays when the rest of the top row steps aside, a little dimmer. */
+.kar.kar-idle .kar-top > .kar-leave:not(:focus-within) { opacity: .55; pointer-events: auto; }
+@media (max-width: 700px) {
+  /* A phone's bar is two rows: the voice over play and the lines, so each is a full-size target. */
+  .kar-bar { flex-wrap: wrap; row-gap: var(--sp-2); }
+  .kar-bar .kar-voice { order: -1; flex: 0 0 auto; margin: 0 20%; min-height: 48px; }
+  .kar-bar .kar-voice .seg button { min-height: 44px; min-width: 60px; }
+}
+@media (max-width: 700px) and (orientation: landscape) {
+  /* On its side there's width and no height: one row again. */
+  .kar-bar { flex-wrap: nowrap; }
+  .kar-bar .kar-voice { order: 0; margin: 0; }
+  .kar-version { position: absolute; inset-block-end: calc(100% - 44px - env(safe-area-inset-top)); inset-inline-start: 50%; transform: translateX(-50%); }
+}
+@media (forced-colors: active) { .kar-voice { border: 1px solid ButtonText; } .kar-voice .seg button.active { background: Highlight !important; color: HighlightText !important; } }
+/* Under a finger, every one of karaoke's controls is 48 px or more. */
+@media (pointer: coarse) {
+  .kar-voice { min-height: 54px; }
+  .kar-voice .seg button, .kar-bar .kar-voice .seg button { min-height: 48px; }
+  .kar-bar .kar-chip, .kar-mixp-row .kar-chip, .kar .np-chip-pop > button, .kar .kar-show { min-height: 48px; }
+  .kar-bar .mp-ibtn, .kar-stepper button { width: 48px; height: 48px; }
+  .kar-mix-note .np-link { display: inline-block; padding-block: var(--sp-3); }
 }

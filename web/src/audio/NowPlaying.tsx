@@ -207,8 +207,11 @@ export default function NowPlaying({ p }: { p: PlayerView }) {
   // Keys. Over the screen itself (focus on nothing in particular) they control the music;
   // once a remote has moved onto a control, arrows move between controls, so everything can
   // be reached with arrows alone. A press with a mouse puts the focus back on the screen.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+  // One listener while the player is open, calling this draw's keys: put on again at every draw, it was taken off and
+  // put back in the middle of a key press when an earlier listener for the same press had made the screen draw (the
+  // controls coming back from idle do), and that press was lost.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e: KeyboardEvent) => {
       // Anything open on top has its own keys, Escape first of all.
       if (document.querySelector('.wv-dialog-back, .np-fix, .mp-pop-body') || karaoke || e.ctrlKey || e.metaKey || e.altKey) return
       const t = e.target as HTMLElement
@@ -242,10 +245,12 @@ export default function NowPlaying({ p }: { p: PlayerView }) {
         case ',': if (!p.live) { consume(); p.seek(Math.max(0, p.position() - 10)) } return
         case '.': if (!p.live) { consume(); p.seek(p.position() + 10) } return
       }
-    }
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keys.current(e)
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }) // Changes with the time; re-adding a listener is nothing, and it can't go stale.
+  }, [])
 
   const pickStyle = (id: string) => {
     setShown('')

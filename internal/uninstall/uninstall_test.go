@@ -141,14 +141,13 @@ func newWindows(t *testing.T) *winMachine {
 }
 
 // A machine with the most that could have piled up: a per-machine MSI with its service and
-// firewall rule, an old per-user copy from the setup program of 0.5.2, its boot task, shortcuts,
-// startup entries and data folders.
+// firewall rule, a per-user copy as well, shortcuts, startup entries and data folders.
 func (w *winMachine) fill(t *testing.T) {
 	t.Helper()
 	for _, f := range []string{"WittyMediaServer.exe", "Uninstall WittyMediaServer.exe", "package-info.json", "bin/wittymediaserver.exe", "bin/ffmpeg.exe", "bin/ffprobe.exe", "docs/LICENSE", ".update/old-files.txt", "WittyMediaServer.exe.old"} {
 		write(t, filepath.Join(w.programFiles, filepath.FromSlash(f)), "x")
 	}
-	for _, f := range []string{"WittyMediaServer.exe", "wms.exe", "wms-setup.exe", "bin/ffmpeg.exe", "wittyplay-host.exe", "icon.ico", "LICENSE", "README.md"} {
+	for _, f := range []string{"WittyMediaServer.exe", "package-info.json", "bin/wittymediaserver.exe", "bin/ffmpeg.exe"} {
 		write(t, filepath.Join(w.perUser, filepath.FromSlash(f)), "x")
 	}
 	fillData(t, w.local)
@@ -159,8 +158,6 @@ func (w *winMachine) fill(t *testing.T) {
 	w.sys.answers = map[string]string{
 		"sc.exe qc":                      `BINARY_PATH_NAME : "C:\Program Files\WittyMediaServer\bin\wittymediaserver.exe" serve`,
 		"sc.exe":                         "",
-		"schtasks.exe /Query":            "<URI>\\WittyMediaServer</URI>",
-		"schtasks.exe":                   "",
 		"netsh.exe advfirewall firewall": "Rule Name: WittyMediaServer",
 		"msiexec.exe":                    "",
 	}
@@ -187,7 +184,7 @@ func TestWindowsFullCleanLeavesNothing(t *testing.T) {
 	for _, d := range []string{w.programFiles, w.perUser, w.local, w.programData, w.roaming} {
 		dirGone(t, d)
 	}
-	for _, want := range []string{"sc.exe delete WittyMediaServer", "schtasks.exe /Delete /TN WittyMediaServer /F", "msiexec.exe /x {11111111-2222-3333-4444-555555555555} /qn /norestart", "netsh.exe advfirewall firewall delete rule name=WittyMediaServer"} {
+	for _, want := range []string{"sc.exe delete WittyMediaServer", "msiexec.exe /x {11111111-2222-3333-4444-555555555555} /qn /norestart", "netsh.exe advfirewall firewall delete rule name=WittyMediaServer"} {
 		if !w.sys.called(want) {
 			t.Errorf("didn't run %s; ran %v", want, w.sys.calls)
 		}
@@ -343,52 +340,6 @@ func quote(s string) string {
 	return `"` + strings.ReplaceAll(s, `\`, `\\`) + `"`
 }
 
-// Replacing a copy of 0.5.2 clears its parts and keeps its library.
-func TestTakeOverOldCopy(t *testing.T) {
-	w := newWindows(t)
-	for _, f := range []string{"WittyMediaServer.exe", "wms.exe", "wms-setup.exe", "bin/ffmpeg.exe", "wittyplay-host.exe", "icon.ico", "LICENSE", "README.md"} {
-		write(t, filepath.Join(w.perUser, filepath.FromSlash(f)), "x")
-	}
-	fillData(t, w.local)
-	w.sys.answers = map[string]string{"schtasks.exe": "TaskName: WittyMediaServer", "netsh.exe": "Rule Name: WittyMediaServer"}
-	w.sys.reg[`HKCU\`+UninstallKey] = ""
-	w.sys.reg[`HKCU\`+UninstallKey+`\InstallLocation`] = w.perUser
-	w.sys.reg[`HKCU\`+runKey+`\`+winName] = `"` + filepath.Join(w.perUser, "WittyMediaServer.exe") + `"`
-	did := TakeOver(w.env)
-	if len(did) == 0 {
-		t.Fatal("nothing was done")
-	}
-	dirGone(t, w.perUser)
-	if !exists(filepath.Join(w.local, "wms.db")) {
-		t.Error("the library went")
-	}
-	if len(w.sys.reg) != 0 {
-		t.Errorf("registry left: %v", w.sys.reg)
-	}
-	if !w.sys.called("schtasks.exe /Delete") || !w.sys.called("netsh.exe advfirewall firewall delete") {
-		t.Errorf("ran %v", w.sys.calls)
-	}
-}
-
-// The new copy went to the same folder as the old one: only the old parts go.
-func TestTakeOverInTheSameFolder(t *testing.T) {
-	w := newWindows(t)
-	for _, f := range []string{"WittyMediaServer.exe", "wms.exe", "wms-setup.exe", "bin/ffmpeg.exe", "bin/wittymediaserver.exe", "package-info.json"} {
-		write(t, filepath.Join(w.perUser, filepath.FromSlash(f)), "x")
-	}
-	TakeOver(w.env)
-	for _, f := range []string{"WittyMediaServer.exe", "bin/wittymediaserver.exe", "package-info.json"} {
-		if !exists(filepath.Join(w.perUser, filepath.FromSlash(f))) {
-			t.Errorf("%s went", f)
-		}
-	}
-	for _, f := range []string{"wms.exe", "wms-setup.exe"} {
-		if exists(filepath.Join(w.perUser, f)) {
-			t.Errorf("%s stayed", f)
-		}
-	}
-}
-
 func TestServiceDataFolderIsFollowed(t *testing.T) {
 	cases := map[string]string{
 		`"C:\P\bin\wittymediaserver.exe" serve -data "D:\My Data" -listen :9797`: `D:\My Data`,
@@ -415,13 +366,13 @@ func newUnix(t *testing.T) (*Env, *fakeSys, string) {
 	return &Env{GOOS: "linux", Getenv: func(k string) string { return vars[k] }, Home: home, IsAdmin: true, Prefix: root, Sys: sys, Libraries: noFacts}, sys, root
 }
 
-// A copy that install.sh of 0.5.2 put there, with a custom data folder: everything goes.
-func TestLinuxOldInstallShCopy(t *testing.T) {
+// A copy that install.sh put there, with a custom data folder: everything goes.
+func TestLinuxInstallShCopy(t *testing.T) {
 	e, sys, root := newUnix(t)
 	before := tree(t, root)
 	write(t, filepath.Join(root, "etc/systemd/system/wittymediaserver.service"),
-		"[Service]\nEnvironment=WMS_DATA_DIR=/tank/wms\nExecStart=/srv/wms/wms serve\n")
-	for _, f := range []string{"wms", "WittyMediaServer", "bin/ffmpeg", "wittyplay-host", "icon.png", "LICENSE"} {
+		"[Service]\nEnvironment=WMS_DATA_DIR=/tank/wms\nExecStart=/srv/wms/bin/wittymediaserver serve\n")
+	for _, f := range []string{"WittyMediaServer", "install.sh", "package-info.json", "bin/wittymediaserver", "bin/ffmpeg", "share/wittymediaserver.png"} {
 		write(t, filepath.Join(root, "srv/wms", filepath.FromSlash(f)), "x")
 	}
 	fillData(t, filepath.Join(root, "tank/wms"))

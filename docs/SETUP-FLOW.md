@@ -47,10 +47,7 @@ short code and a QR code, with the details further in. Setup doesn't explain pee
 ## The server's names for the steps
 
 `GET /api/setup/state` answers `steps: welcome, account, modules, media, look, ready`; a page is saved as the
-numbered step it's part of. The names 0.8.0 to 0.8.2 used are still taken (`oldSetupSteps` in
-`setup_state.go`): language → welcome; server, name, storage, people → account; libraries, modulesetup, tv,
-games, discs → media; looks, theme, colours, wittytv, tvguide → look; network, remote, extras and its pages →
-ready. In the browser, an old page address, or an advanced page opened in quick setup, opens the page that
+numbered step it's part of. Any other name is refused. In the browser, an old page address, or an advanced page opened in quick setup, opens the page that
 holds its question now (`currentStep` in `plan.ts`).
 
 ## What 0.8.3 removed, merged or reworded (#610)

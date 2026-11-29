@@ -86,11 +86,6 @@ func run(args []string) int {
 				return 1
 			}
 			return 0
-		case "--take-over-old-copy": // run by the Windows installer
-			for _, what := range uninstall.TakeOver(uninstall.Here()) {
-				fmt.Println("cleared:", what)
-			}
-			return 0
 		case "version", "--version", "-v":
 			fmt.Println(layout.ServerCommand, version)
 			return 0

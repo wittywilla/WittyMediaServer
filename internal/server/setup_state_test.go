@@ -64,15 +64,12 @@ func TestFirstRunGatesEveryAppRoute(t *testing.T) {
 	if w := ts.do(t, "PUT", "/api/setup/state", tok, map[string]any{"step": "look", "done": []string{"welcome", "account", "modules", "media"}}); w.Code != 200 {
 		t.Fatalf("saving the step: %d %s", w.Code, w.Body)
 	}
-	// A step name from 0.8.0 to 0.8.2 is still taken, as the step it became.
-	if w := ts.do(t, "PUT", "/api/setup/state", tok, map[string]any{"step": "theme", "done": []string{"language", "welcome", "account", "name", "modules", "libraries", "looks"}}); w.Code != 200 {
-		t.Fatalf("saving an old step name: %d %s", w.Code, w.Body)
-	} else {
-		var got SetupState
-		_ = json.Unmarshal(w.Body.Bytes(), &got)
-		if got.Step != "look" || strings.Join(got.Done, ",") != "welcome,account,modules,media,look" {
-			t.Errorf("old names mapped: step %q done %v", got.Step, got.Done)
-		}
+	// A step name from before 0.8.3 is refused like any other that isn't a step.
+	if w := ts.do(t, "PUT", "/api/setup/state", tok, map[string]any{"step": "theme"}); w.Code != 400 {
+		t.Errorf("an old step name: %d", w.Code)
+	}
+	if w := ts.do(t, "PUT", "/api/setup/state", tok, map[string]any{"step": "look", "done": []string{"language"}}); w.Code != 400 {
+		t.Errorf("an old step name among those done: %d", w.Code)
 	}
 	if w := ts.do(t, "PUT", "/api/setup/state", tok, map[string]any{"step": "elsewhere"}); w.Code != 400 {
 		t.Errorf("a step that isn't one: %d", w.Code)

@@ -25,21 +25,8 @@ import (
 // SetupSteps are the first run's steps, in order (docs/SETUP-FLOW.md).
 var SetupSteps = []string{"welcome", "account", "modules", "media", "look", "ready"}
 
-// oldSetupSteps are the names 0.8.0 to 0.8.2 kept (twelve steps, and the pages in them), still accepted so a
-// setup left half-way carries on: each goes to the step that now holds it, in quick setup or advanced.
-var oldSetupSteps = map[string]string{
-	"language": "welcome", "locale": "welcome",
-	"server": "account", "name": "account", "storage": "account", "people": "account",
-	"libraries": "media", "modulesetup": "media", "livetv": "media", "tv": "media", "games": "media", "discs": "media",
-	"looks": "look", "theme": "look", "colours": "look", "wittytv": "look", "tvguide": "look",
-	"network": "ready", "remote": "ready", "extras": "ready", "details": "ready", "logos": "ready", "music": "ready", "karaoke": "ready", "listings": "ready", "done": "ready",
-}
-
-// setupStepName is a step's name now, the old ones mapped; "" if it isn't one.
+// setupStepName is id if it names a step, and "" if it doesn't.
 func setupStepName(id string) string {
-	if n, ok := oldSetupSteps[id]; ok {
-		return n
-	}
 	if slices.Contains(SetupSteps, id) {
 		return id
 	}

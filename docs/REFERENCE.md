@@ -138,7 +138,7 @@ wittymediaserver --uninstall [--keep-data | --remove-data] [--remove-recordings]
                              [--yes] [--dry-run] [--json] [--report <file>]
 ```
 
-The installers run three more themselves, and there's no reason to use them by hand: `--windows-service`, `--secure-service-data` and `--take-over-old-copy`.
+The installers run two more themselves, and there's no reason to use them by hand: `--windows-service` and `--secure-service-data`.
 
 ## Flags
 
@@ -258,7 +258,6 @@ internal/server        routes, streaming, security, the built-in web app
 | `cmd/wittymediaserver-tray` | The app people open: the tray or menu-bar icon |
 | `cmd/wittymediaserver-uninstall` | The uninstaller with windows and buttons, on Windows and macOS |
 | `cmd/wittyconnect`, `pkg/wittyconnect` | The peer-to-peer connector the apps use to reach a server from away. See [P2P.md](P2P.md) |
-| `wms-forwarder` in `cmd` | Ships as `wms` in the `.zip` and `.tar.gz` only, so a copy of 0.5.2-alpha can update |
 | `internal/server` | The HTTP API, streaming, security middleware and the built-in web app |
 | `internal/modules` | The store, catalogue, signatures, sandboxes, and starting helpers |
 | `internal/dvd`, `internal/bluray`, `internal/cd`, `internal/tuner` | The types those modules answer in, kept as a copy |

@@ -478,9 +478,7 @@ func (c *Config) resolveListen(fs *flag.FlagSet, f *File) error {
 		c.ListenFrom = FromFlag
 	case os.Getenv("WMS_LISTEN") != "":
 		c.Listen, c.ListenFrom = os.Getenv("WMS_LISTEN"), FromEnv
-	// ":9797" is what `config init` wrote before 0.7.0, when that was the only place for the port.
-	// It says nothing settings.ini doesn't, so it doesn't stand in the way of Settings.
-	case f.Listen != "" && f.Listen != ":"+strconv.Itoa(DefaultPort):
+	case f.Listen != "":
 		c.Listen, c.ListenFrom = f.Listen, FromConfig
 	default:
 		if port != 0 {

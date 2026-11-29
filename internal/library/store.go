@@ -942,11 +942,6 @@ func (s *Store) setDisc(ctx context.Context, id int64, d *DiscInfo) error {
 	return err
 }
 
-func (s *Store) retitle(ctx context.Context, id int64, title string) error {
-	_, err := s.DB.ExecContext(ctx, `UPDATE items SET title = ?, sort_title = ?, updated_at = ? WHERE id = ?`, title, SortTitle(title), db.Now(), id)
-	return err
-}
-
 // markMissing hides the items of a library that a scan did not find. Items
 // under a folder that could not be reached at all (offline: a drive or a
 // network share that is away) are left alone: they are not gone.

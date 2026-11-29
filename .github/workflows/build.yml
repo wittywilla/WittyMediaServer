@@ -83,7 +83,6 @@ jobs:
           go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/wittymediaserver" ./cmd/wittymediaserver
           go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/WittyMediaServer" ./cmd/wittymediaserver-tray
           go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/wittymediaserver-uninstall" ./cmd/wittymediaserver-uninstall
-          go build -trimpath -ldflags="$GO_LDFLAGS_BASE" -o "$out/wms" ./cmd/wms-forwarder
           ls -la "$out"
       # The build machine is amd64, so only that one can be run here.
       - name: It runs
@@ -224,8 +223,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$version" -o "$out\Uninstall WittyMediaServer.exe" ./cmd/wittymediaserver-uninstall
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go build -trimpath -ldflags "-s -w" -o "$out\wms.exe" ./cmd/wms-forwarder
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem $out
       - name: It runs
         if: matrix.arch == 'amd64'
@@ -273,7 +270,6 @@ jobs:
             # server's wittymediaserver, so it has a folder of its own, as in release.yml.
             GOARCH=$arch go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/tray/WittyMediaServer" ./cmd/wittymediaserver-tray
             GOARCH=$arch go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/Uninstall WittyMediaServer" ./cmd/wittymediaserver-uninstall
-            GOARCH=$arch go build -trimpath -ldflags="$GO_LDFLAGS_BASE" -o "$out/wms" ./cmd/wms-forwarder
             file "$out"/* "$out"/tray/*
           done
       - name: Universal server binary
@@ -356,7 +352,6 @@ jobs:
             GOARCH=$arch go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/wittymediaserver" ./cmd/wittymediaserver
             GOARCH=$arch go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/WittyMediaServer" ./cmd/wittymediaserver-tray
             GOARCH=$arch go build -trimpath -ldflags="$GO_LDFLAGS_BASE -X main.version=$VERSION" -o "$out/wittymediaserver-uninstall" ./cmd/wittymediaserver-uninstall
-            GOARCH=$arch go build -trimpath -ldflags="$GO_LDFLAGS_BASE" -o "$out/wms" ./cmd/wms-forwarder
             ls -la "$out"
           done
       - name: It runs on FreeBSD

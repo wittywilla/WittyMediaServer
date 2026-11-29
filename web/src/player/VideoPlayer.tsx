@@ -65,8 +65,6 @@ const subKind = (codec?: string) => {
   return c ? t('Text') : undefined
 }
 
-const legacyRemote = () => { try { return localStorage.getItem('wms.remote.video') === '1' } catch { return false } }
-
 // The height of the control bar along the bottom (with the seek bar above it), for a click while it has faded.
 const BAR_ZONE = 96
 
@@ -85,7 +83,7 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
   const [editInfo, setEditInfo] = useState(search.get('wittyinfo') === '1' && editorAllowed())
   const nextHref = `/play/${item.nextId}${listId ? `?collection=${encodeURIComponent(listId)}` : ''}`
   const mini = chrome.mini
-  const view = useViewPrefs(item.id, legacyRemote())
+  const view = useViewPrefs(item.id)
   const prefs = view.prefs
   // A phone or tablet: the picture first, the rest in the Options sheet (Controls' compact bar).
   const compact = useCompactBar(prefs.controls)

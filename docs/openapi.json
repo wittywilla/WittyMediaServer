@@ -9123,9 +9123,6 @@
           "publicUrl": {
             "type": "string"
           },
-          "state": {
-            "type": "string"
-          },
           "subject": {
             "type": "string"
           },
@@ -9142,7 +9139,6 @@
           "home",
           "level",
           "publicUrl",
-          "state",
           "subject",
           "summary"
         ],
@@ -16471,7 +16467,7 @@
       "url": "https://www.gnu.org/licenses/agpl-3.0.html"
     },
     "title": "WittyMediaServer client API",
-    "version": "1.16.0"
+    "version": "1.20.0"
   },
   "openapi": "3.1.0",
   "paths": {

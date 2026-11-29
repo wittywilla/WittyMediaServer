@@ -220,7 +220,7 @@ html.tv-mode .sdui-widgets { gap: var(--space-l); }
 .sdui-row.numbered { padding-inline-start: var(--space-s); }
 .sdui-row-num { flex: none; min-inline-size: 2.5ch; text-align: end; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent-text); font-size: var(--role-title-size); }
 .hub-head[data-heading="band"] { margin-inline: calc(var(--gutter) * -1); padding: var(--space-s) var(--gutter); background: var(--bg-3); border-block: 1px solid var(--border-strong); }
-.hub-head[data-heading="band"] :is(h2, h3) { color: var(--accent); text-transform: uppercase; letter-spacing: var(--tracking-label); font-size: var(--text-md); }
+.hub-head[data-heading="band"] :is(h2, h3) { color: var(--accent-text); text-transform: uppercase; letter-spacing: var(--tracking-label); font-size: var(--text-md); }
 .hub-head[data-heading="underline"] { border-block-end: 2px solid var(--accent); padding-block-end: var(--space-xs); }
 /* A look whose cards are listings (look.shape.cardSet "list" or "row"): each title is a bar, the one under focus is lit. */
 html[data-card-set="list"] .sdui-list li, html[data-card-set="row"] .sdui-list li { box-shadow: none; }

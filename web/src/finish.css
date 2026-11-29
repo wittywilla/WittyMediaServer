@@ -62,8 +62,10 @@ html[data-type="mono"] body { letter-spacing: 0; }
 html[data-scene] :is(.app, .main, .content) { background: transparent; }
 html[data-scene] .topbar { background: transparent; }
 /* ...until the page is scrolled under it: then it gains the page's colour, frosted, so its words read over posters. */
-html[data-scene] .app .topbar.under { background: rgb(var(--bg-rgb) / .86); box-shadow: 0 1px 0 var(--border); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); } /* design-ok: one bar, only once scrolled under */
-@media (prefers-reduced-transparency: reduce) { html[data-scene] .app .topbar.under { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+html[data-scene] .app:not([data-nav-style="bevelBar"]) .topbar.under { background: rgb(var(--bg-rgb) / .86); box-shadow: 0 1px 0 var(--border); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); } /* design-ok: one bar, only once scrolled under */
+/* Not the bevelled bar (Classic Satellite): its words are dark on its own silver, which it keeps (they were black on the
+   page's dark colour, 1.1:1). */
+@media (prefers-reduced-transparency: reduce) { html[data-scene] .app:not([data-nav-style="bevelBar"]) .topbar.under { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 
 /* ---- glass: the bars, menus, dialogs, panels and the Dock take the theme's recipe ---- */
 html[data-fx-glass="subtle"] :is(.sidebar, .topbar, .tabbar, .dock:not(.ctv-dock), .modal, [role=menu], .ui-menu, .popover, .sdui-widget, .ui-card) { background-image: linear-gradient(180deg, color-mix(in srgb, var(--glass-hi) 45%, transparent), transparent 70%); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--glass-edge) 60%, transparent); }
@@ -113,7 +115,10 @@ html[data-focus-style="glow"] .card:focus-visible .poster { outline-color: var(-
 /* ---- texture: paper grain (subtle) and scanlines (full), a film over the page that never takes a click ---- */
 html[data-fx-texture="subtle"] body::after, html[data-fx-texture="full"] body::after { content: ""; position: fixed; inset: 0; z-index: var(--z-scrim); pointer-events: none; }
 html[data-fx-texture="subtle"] body::after { background-image: radial-gradient(color-mix(in srgb, var(--fg) 7%, transparent) 0.6px, transparent 0.9px); background-size: 4px 4px; opacity: .5; }
-html[data-fx-texture="full"] body::after { background-image: repeating-linear-gradient(180deg, transparent 0 2px, color-mix(in srgb, var(--picture-bg) 18%, transparent) 2px 3px); }
+/* The scanlines are the text colour turned inside out, so they always push the page away from its words: darker under
+   a dark theme's light words, lighter under a light theme's dark ones. Dark lines on a light theme (Retro with Aero
+   Sunset) took its muted words down to 3.4:1. A browser without relative colours draws no lines. */
+html[data-fx-texture="full"] body::after { background-image: repeating-linear-gradient(180deg, transparent 0 2px, color-mix(in srgb, rgb(from var(--fg) calc(255 - r) calc(255 - g) calc(255 - b)) 18%, transparent) 2px 3px); }
 @media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce) { html[data-fx-texture="full"] body::after { opacity: .4; } }
 /* The CRT finish: scanlines (above) and a faint phosphor glow on the words. It is off for the high-contrast theme and when more contrast is asked for. */
 html[data-fx-texture="full"] body { text-shadow: 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }

@@ -359,8 +359,21 @@ async function music(albumPath) {
   await page.until(`document.querySelector('.mus-play.big, .track-list button[aria-label^="Play"]')`, 30000, 'the album')
   const audio = `[...document.querySelectorAll('audio')].find((a) => a.src)`
   const at = (sel) => page.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => x.offsetParent); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, l: r.left, w: r.width, h: r.height } })()`)
-  const play = await at('.mus-play.big, .track-list button[aria-label^="Play"]')
-  await tap(play.x, play.y)
+  // The album's page is no wider than the phone, whatever its notes hold (#908).
+  const wide = await page.eval(`document.documentElement.scrollWidth`)
+  check(wide <= W + 1, `music: the album's page is as wide as the phone (${wide} of ${W})`)
+  // A tap anywhere on a song's row plays it: on its words, which are no link under a finger, not only on its number.
+  const row = await page.eval(`(() => { const r = document.querySelector('.mus-tr:not(.head)'); if (!r) return null; const w = (r.querySelector('.mus-tr-sub') || r.querySelector('.mus-tr-title')).getBoundingClientRect(); return { x: w.left + w.width / 2, y: w.top + w.height / 2, title: r.querySelector('.mus-tr-title').textContent, path: location.pathname + location.search } })()`)
+  if (row) {
+    await tap(row.x, row.y)
+    await page.until(`${audio}?.currentTime > 0.3`, 30000, 'the song whose row was tapped').catch(() => {})
+    const got = await page.eval(`({ t: ${audio}?.currentTime || 0, title: navigator.mediaSession?.metadata?.title || '', path: location.pathname + location.search })`)
+    check(got.t > 0.3 && got.title === row.title, `music: a tap on a song's words plays it ("${got.title}", ${got.t.toFixed(1)} s)`)
+    check(got.path === row.path, `music: and doesn't leave the album`)
+  } else {
+    const play = await at('.mus-play.big, .track-list button[aria-label^="Play"]')
+    await tap(play.x, play.y)
+  }
   await page.until(`${audio}?.currentTime > 0.3`, 30000, 'the music')
   const smallIn = (scope) => page.eval(`[...document.querySelectorAll(${JSON.stringify(scope + ' button')})].filter((b) => b.offsetParent).map((b) => { const r = b.getBoundingClientRect(); return { n: (b.getAttribute('aria-label') || b.textContent.trim()).slice(0, 24), w: Math.round(r.width), h: Math.round(r.height) } }).filter((b) => b.w < 48 || b.h < 48)`)
   let small = await smallIn('.audio-bar')

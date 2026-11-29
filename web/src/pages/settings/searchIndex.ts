@@ -72,7 +72,7 @@ export const ENTRIES: Entry[] = [
   { page: 'data-folder', title: tk('Move the data folder'), section: tk('Move it'), words: 'move data folder documents install folder portable custom drive onedrive icloud synced storage location' },
   { page: 'remote', title: tk('Limits for viewers away from home'), section: tk('Limits for viewers away from home'), words: 'bandwidth resolution data' },
   { page: 'remote', title: tk('Sign-in protection'), section: tk('Sign-in protection'), words: 'wrong passwords lockout' },
-  { page: 'remote', title: tk('Peer-to-peer connections'), section: tk('Peer-to-peer connections'), words: 'p2p away from home no port forwarding router nat hole punching relay invite paired devices upnp cgnat libp2p direct connection' },
+  { page: 'remote', title: tk('Private connections'), section: tk('Private connections'), words: 'p2p peer to peer away from home no port forwarding router nat hole punching relay invite paired devices upnp cgnat libp2p direct connection' },
 
   // You
   { page: 'users', title: tk('Kids profiles'), words: 'children parental limits ratings' },

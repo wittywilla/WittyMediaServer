@@ -5,6 +5,25 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **Away from home, said one way in settings, repair and help.** Reaching the server when you're not on its
+  network had been named "from away", "from anywhere" and "peer to peer" in different places. Settings, Check
+  connection, Repair, the log viewer, the help guides, the reasons a device couldn't connect and the server's own
+  messages now say **away from home**, and a connection made that way is a **private connection**. The section of
+  Remote access is **Private connections**, the log area and Follow's choice are named to match, and the status card
+  reads "Reachable away from home: yes". Nothing changes in how it works, in the API or in the settings file.
+  Translations of the sentences that only swapped "from away" keep their place; the ones that named peer to peer
+  show in English until they are translated again.
+- **A code from away reaches the owner's WittyRelay, not a public relay.** A TV or phone that joined by a code knew
+  the server's addresses through every relay it was on, with nothing saying which was the owner's. When an ordinary
+  public relay answered first, the device stayed there, where no page can pass, and said the server could be reached
+  only through a public relay. It now asks the other relays which of them carry whole connections and moves to one
+  (#728). The server also tells the address book about a waiting code in 30 s tries for as long as the code waits,
+  rather than four tries of 90 s, and an address book that found nobody at the start is woken at once rather than
+  two minutes later: in the pairing lab a code typed just after a start was found only after 108 s, or not at all.
+- **Backup keeps the tab you chose.** Settings › Backup went back to its first tab, Back up, whenever the page was
+  drawn again: on a reload, or when the app drew it anew while the server was busy, which could happen just as you
+  started typing a folder under Schedule. The tab is now part of the page's address (`?tab=schedule` or
+  `?tab=restore`), so it stays, and a link can open it.
 - **A scan keeps what it couldn't look at.** A folder inside a library that couldn't be listed once a scan was
   under way (a share that dropped, a change of permissions) had everything in it marked missing, as if deleted.
   Those folders now keep their titles, as a drive that is away does. Search also notices titles going missing and
@@ -45,6 +64,21 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **The installers stop over a copy older than 0.8.0.** 0.9 can't bring data from before 0.8.0 up to date, so the
   Windows installer, the `.deb` and `.rpm`, and the Mac installer now stop before replacing anything when
   WittyMediaServer 0.7 or older is installed, and say to install 0.8.5-alpha once and start it first, with the link.
+- **Pairing from away through your own WittyRelay takes seconds, not 20.** An app with an invite waited 20 s for
+  its own connection before showing the invite through the relay, though a server reached only through your own
+  relay can't let it in until the invite has listed it. With a relay known, the invite now goes through it after
+  3 s, while the app keeps waiting for its own connection. Measured in the network simulator: connected in 9.3 s
+  (was 26.4 s).
+- **Your own WittyRelay is as dependable as the rest, and stays optional.** Each relay is registered with on its own,
+  so one that is down no longer holds up the others, an invite waiting for its device to be listed, or the search for
+  public relays (an unanswering relay used to hold all three for up to 30 s). When a relay restarts, the server hears
+  the connection drop and registers again in seconds, not at the 5-minute renewal, so devices away from home aren't
+  locked out meanwhile. A busy relay is asked again when it says (`retryAfterSec`, WittyRelay 0.3.0), and a wrong
+  access key is no longer sent again on every change to the device list. An invite running out no longer costs a
+  registration of its own (#711).
+- **Account numbers are never reused.** A removed account's number is never given to an account made later. The
+  database rebuilds its accounts table once, on the first start of this version, keeping every account, profile and
+  what belongs to them.
 - **Removing an account ends the invites made for it.** Account numbers are used again, so an invite link, a TV's
   code or a Connect a device code made for a profile that was then removed could sign its device in to the next
   account made, an administrator's included. They now end with the account (#845).
@@ -161,6 +195,34 @@ Developer notes:
   they were, so a player tuning in, or a programme joined part way through, had no frame its decoder could start from.
   Graphics-chip decoders, as most browsers, phones and TVs use, held the picture while the sound played, then showed it
   late. The server now looks at one keyframe of each such file and converts its picture when the keyframe isn't an IDR.
+**Settings keeps its menu, and every page reads from one edge (#763)**
+
+- **Every Settings choice opens inside Settings, with the menu beside it.** Sign in a TV, Connect a device, Your year,
+  Collections and playlists, Fix matches, Controllers, Help and Legal used to open as pages of their own with no menu.
+  They now open beside the menu, under Settings' own title. Libraries opens Settings' own Libraries page. Opened any
+  other way, each is the page it always was.
+- **The menu no longer disappears on a laptop or a tablet.** At 1280 pixels wide and narrower, Settings showed the page
+  alone, without its menu. The menu now stays beside the page down to a tablet's width. On a phone, Settings is the
+  menu, then the page, with Back to the menu.
+- **A module's settings stay in Settings.** Games & emulators threw you into WittyPlay's console. It is now a Settings
+  page with a button that opens the console. A module's own page that the menu opens is drawn inside Settings.
+- **Settings pages no longer shift sideways.** Each page's title and content started 5 pixels to one side or the other,
+  depending on whether the page was long enough to scroll. Every Settings page now starts at the same place.
+- **Module settings for WittyPlay opens again.** A group of settings without a title stopped the page with "This page
+  ran into a problem".
+
+Developer notes:
+
+- `pages/settings/open.ts`: `inSettings()` gives a menu row's address inside Settings (`/settings/open/<address>`, or
+  the web's own Settings page for it). `App.tsx` `PageRoutes` draws `/settings/open/*`, and a module's app route under
+  `/settings/`, inside `SettingsPage`'s frame (its new `page` prop). `InSettings` tells a page it is there: `SpecPage`
+  and Connect a device use `PageHead`.
+- `test-layout.mjs`:
+  - It takes its pages from the links the menu draws, not the raw paths in settingsmenu.json.
+  - A new kind, `no-menu`, fails a settings page without the menu beside it (Back to it on a phone), or one that opens
+    outside Settings. Before, a page that left Settings was skipped.
+  - `align` covers titles a module draws itself and fails a centred title. It also fails a settings page whose title
+    starts somewhere other than the others at the same size.
 - **Music visualizer: an effect hears the music after Bars.** In Chrome, Edge and the desktop app, choosing a
   WittyVisualizer effect while Bars was showing gave an effect that moved but heard only silence, and it stayed silent
   for the next songs: Bars, handing over, switched off the copy of the sound the effect was listening to as well.
@@ -789,7 +851,7 @@ Released 2026-11-16.
 - Changed: signing out, switching profile, signing a device out from another, a new password and removing a profile now end what that sign-in had open at once: its device for playing on, its controller's stream, its seat in a watch party and a game it was running in an emulator. They used to go on for up to 25 seconds as the profile before. The streams say why (`bye` or `closed` with `reason: "signed-out"`, or `"feature-off"`).
 - Added: profiles on a shared screen, and parental controls. **Switch profile** changes who a signed-in device belongs to without signing out, asking for the other profile's password or PIN (`POST /api/v1/profiles/switch`). Each profile can have a picture. Limits gain an age for each kind of media (films, TV, games, music, books) shown in each country's ratings, whole collections and tags to allow or hide, and "only these genres"; switches for games, recording, downloads, share links, comments, use away from home, and changing one's own name and picture; and screen time, with a daily allowance for school days and weekends, bedtimes, and "ask a parent" for more with a parents' PIN. The server counts the time and stops what is playing. A parent can see what a profile watched and what it was refused. See [docs/PROFILES.md](docs/PROFILES.md). Features `profile-switching`, `profile-avatars`, `parental-controls` and `screen-time`.
 - Fixed: recommendations could name a genre ("because you watch…") from titles an account's limits had hidden since it watched them.
-- Added: peer-to-peer connections. An app reaches a server at home with nothing set up on the router, nothing rented and no account with anyone: both are libp2p nodes, the app dials the server's connection ID, and the ordinary API rides inside, encrypted to the server's key on every path. It tries the same network, IPv6 (asking the router for a firewall pinhole), a port mapped on the router (UPnP, NAT-PMP and now PCP, for UDP and TCP), hole punching, and relays, best first, and moves to a better path without stopping what plays. Off until turned on in **Settings → Remote Access**, which first lists who is contacted (the public IPFS network and its relays) and what they see. Only device keys on the server's list may connect; each is shown with when it last connected and can be removed, which cuts it off at once. A device at home adds itself; one away from home takes an invite link or QR code that works once. Requests arriving this way always count as coming from the internet, whatever address the connection has, so every limit and protection for away from home applies. The page shows each layer in plain words (reachable from outside or not, the kind of router, CGNAT, the port mapping, relays) and has a connection test. `wittyconnect` (`cmd/wittyconnect`, `pkg/wittyconnect`) is the app's side, as a helper program for the desktop app and gomobile bindings for phones. Web browsers can't use it; the apps can. It adds about 16 MB to the server program, 1 to 3 MB of memory when off, and 60 to 75 MB when on. [docs/P2P.md](docs/P2P.md), [docs/REMOTE.md](docs/REMOTE.md#peer-to-peer-connections).
+- Added: peer-to-peer connections. An app reaches a server at home with nothing set up on the router, nothing rented and no account with anyone: both are libp2p nodes, the app dials the server's connection ID, and the ordinary API rides inside, encrypted to the server's key on every path. It tries the same network, IPv6 (asking the router for a firewall pinhole), a port mapped on the router (UPnP, NAT-PMP and now PCP, for UDP and TCP), hole punching, and relays, best first, and moves to a better path without stopping what plays. Off until turned on in **Settings → Remote Access**, which first lists who is contacted (the public IPFS network and its relays) and what they see. Only device keys on the server's list may connect; each is shown with when it last connected and can be removed, which cuts it off at once. A device at home adds itself; one away from home takes an invite link or QR code that works once. Requests arriving this way always count as coming from the internet, whatever address the connection has, so every limit and protection for away from home applies. The page shows each layer in plain words (reachable from outside or not, the kind of router, CGNAT, the port mapping, relays) and has a connection test. `wittyconnect` (`cmd/wittyconnect`, `pkg/wittyconnect`) is the app's side, as a helper program for the desktop app and gomobile bindings for phones. Web browsers can't use it; the apps can. It adds about 16 MB to the server program, 1 to 3 MB of memory when off, and 60 to 75 MB when on. [docs/P2P.md](docs/P2P.md), [docs/REMOTE.md](docs/REMOTE.md#private-connections).
 - Feature `p2p`; routes under `/api/v1/p2p`.
 - Added: peer-to-peer connections on Apple TV, and a TV away from home joining by a code. The connector now builds for Apple TV as well as iPhone and iPad (`scripts/build-wittyconnect-mobile.sh apple`, with a pinned gomobile that has the tvOS targets, kept in `.tools/`), and inside an app it keeps its memory under a soft limit the app sets. A TV that has never been at home with its server can't take an invite link in, so it shows a code of eight letters and digits instead and someone signed in types it into **Settings → Remote Access → A TV that shows a code** (`POST /api/v1/p2p/join`, feature `p2p-join`): the server and the TV find each other through the address book under a key made from the code, and each proves to the other that it knows the code before the TV is put on the list and signed in. Works once, for fifteen minutes; signing a TV in as an administrator takes the administrator's password again. [docs/P2P.md](docs/P2P.md#joining-by-a-code) has the design and what a stranger can't do with it.
 - Licence: the server and every Witty module are now AGPL-3.0-or-later (they were Apache-2.0), and the client apps are GPL-3.0-or-later. Code forked or derived from another project keeps its own licence, such as WittyCouch Host's Moonlight-derived parts under the GPL-3.0.

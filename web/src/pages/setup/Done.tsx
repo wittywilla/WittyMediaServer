@@ -95,7 +95,7 @@ export function Done({ facts, onFinish }: { facts: Facts; onFinish: (to?: string
             </div>
           </div>
           {/* The one question about away from home. Who is contacted is said, and agreed to, before it turns on. */}
-          {away && (away.p2p || away.canTurnOn) && <TickRow kind="switch" checked={away.p2p} onChange={(on) => void setAway(on)} title={t('Use this server away from home')} text={t('Your phone and laptop reach it from anywhere, with nothing to set up on your router.')} />}
+          {away && (away.p2p || away.canTurnOn) && <TickRow kind="switch" checked={away.p2p} onChange={(on) => void setAway(on)} title={t('Use this server away from home')} text={t('Your phone and laptop reach it wherever you are, with nothing to set up on your router.')} />}
           <Button size="sm" onClick={() => setConnect(true)}>{t('Connect a device')}</Button>
         </div>
         <div className="oobe-next-card">

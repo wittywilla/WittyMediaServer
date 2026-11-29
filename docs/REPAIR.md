@@ -150,7 +150,7 @@ The name on each row is what `--only` takes.
 
 | Check | Finds | Its fix |
 |---|---|---|
-| `p2p-reach` | Peer to peer on but not running, or devices away from home unable to reach it, with why | You change a setting or the router, with steps |
+| `p2p-reach` | Private connections on but not running, or devices away from home unable to reach it, with why | You change a setting or the router, with steps |
 | `module-overrides` | Each module running under a manual override, with what was skipped and by whom | You remove the override when a good version is out |
 | `separator` | Karaoke allowed, but no vocal separator installed | You install one, with steps |
 

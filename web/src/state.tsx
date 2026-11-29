@@ -8,11 +8,16 @@ import type { StyledPart } from './brandStyle.ts'
 import { loadCatalogue } from './sdui/catalogue'
 import { applyBrand, applyTheme, setStatusBrandParts, clearThemeOverrides, deviceTheme, loadThemeOverrides } from './theme'
 
-type Status = { name: string; version: string; setupRequired: boolean; onboarding: boolean; pickerLocal: boolean; user: User | null; brandName?: string; brandColouring?: string; brandParts?: StyledPart[]; brandLogo?: string; theme?: string; update?: string; legalAck?: boolean; plainConnection?: boolean; uiLanguage?: string }
+type Status = { name: string; version: string; setupRequired: boolean; onboarding: boolean; pickerLocal: boolean; user: User | null; brandName?: string; brandColouring?: string; brandParts?: StyledPart[]; brandLogo?: string; theme?: string; update?: string; legalAck?: boolean; plainConnection?: boolean; uiLanguage?: string; setupState?: string }
 
 type AppState = {
   user: User | null
   setupRequired: boolean
+  // postUpdate: the server was updated across a minor version and an administrator hasn't finished setting it up
+  // (setupState post-update); everyone else waits on PostUpdateWait.
+  postUpdate: boolean
+  // postUpdateServer: the server's own name, as its 503 post_update_required says it.
+  postUpdateServer: string
   libraries: Library[]
   version: string
   refreshLibraries: () => Promise<void>
@@ -60,6 +65,14 @@ export const useApp = () => useContext(Ctx)
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUserState] = useState<User | null>(null)
   const [setupRequired, setSetup] = useState(false)
+  const [postUpdate, setPostUpdate] = useState(false)
+  const [postUpdateServer, setPostUpdateServer] = useState('')
+  // Any answer 503 post_update_required (api.ts) says so too, as for someone who signed in after the page loaded.
+  useEffect(() => {
+    const on = (e: Event) => { setPostUpdate(true); const n = (e as CustomEvent<{ server?: string }>).detail?.server; if (n) setPostUpdateServer(n) }
+    window.addEventListener('wms:post-update', on)
+    return () => window.removeEventListener('wms:post-update', on)
+  }, [])
   const [libraries, setLibraries] = useState<Library[]>([])
   const [version, setVersion] = useState('')
   const [loading, setLoading] = useState(true)
@@ -89,6 +102,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // The server's language for these pages; until one is chosen, this browser's own.
       if (s.uiLanguage) await setLanguage(s.uiLanguage)
       setSetup(s.setupRequired)
+      setPostUpdate(s.setupState === 'post-update')
       setOnboarding(!!s.onboarding)
       setPickerLocal(!!s.pickerLocal)
       setUpdate(s.update || '')
@@ -117,7 +131,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (u) { setSetup(false); refreshLibraries() } else setLibraries([])
   }
 
-  return <Ctx.Provider value={{ user, setupRequired, libraries, version, refreshLibraries, setUser, loading, brandName, brandColouring, brandLogo, setBrandLogo, serverTheme, setBrandName, setServerTheme, onboarding, setOnboarding, pickerLocal, needServer, unreachable, retryStatus, update, setUpdate, legalAck, setLegalAck, plainConnection }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ user, setupRequired, postUpdate, postUpdateServer, libraries, version, refreshLibraries, setUser, loading, brandName, brandColouring, brandLogo, setBrandLogo, serverTheme, setBrandName, setServerTheme, onboarding, setOnboarding, pickerLocal, needServer, unreachable, retryStatus, update, setUpdate, legalAck, setLegalAck, plainConnection }}>{children}</Ctx.Provider>
 }
 
 // Toasts live with the other shared parts; every page imports them from here.

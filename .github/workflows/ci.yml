@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, 'v0.*']
   pull_request:
   workflow_dispatch:
 
@@ -12,9 +12,11 @@ permissions:
 # A newer commit on a pull request replaces that pull request's older runs, queued or running, so
 # the build machines aren't kept busy with commits nobody will merge. Every other run (a push to the
 # main branch, a schedule, one started by hand) has a group of its own and always finishes.
+# A pull request's newer push cancels its older run, and a newer merge into a release branch cancels the full run
+# of the merge before it: the newer run tests everything the older one would have.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 # The jobs run side by side, each well under half an hour (#395). Go's build and module caches are
 # kept per job, and only from a push to the main branch: a pull request reads them and never writes
@@ -24,9 +26,28 @@ concurrency:
 # too; this workflow tests.
 
 jobs:
+  # What the pull request changes (scripts/ci/changes.sh): one that changes only documentation runs the docs job
+  # and the summary below, and every other job here is skipped. Anything else, and every push, runs them all.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+      full: ${{ steps.changes.outputs.full }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: changes
+        env:
+          FULL: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]') }}
+        run: bash scripts/ci/changes.sh
+
   # What a pull request adds to the dependencies: known vulnerabilities at a high level or above.
   dependencies:
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -40,6 +61,8 @@ jobs:
   # its own, so it answers in seconds rather than after the tests. Run through bash, so a check
   # that lost its own bit still says which files.
   executable-bits:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -50,6 +73,8 @@ jobs:
 
   # The web client: types, build, its unit tests, its rules and its packages. No Go.
   web:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -64,7 +89,7 @@ jobs:
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npx tsc --noEmit -p . && npm run build
       - name: Theme contrast, design tokens and design rules
         run: python3 scripts/theme-contrast.py && python3 scripts/design-tokens.py --check && python3 scripts/design-check.py
-      - run: node --experimental-strip-types --test web/src/ui/spatial.test.mjs web/src/pages/setup/address.test.mjs web/src/ui/gamepad.test.mjs web/src/ui/inputModel.test.mjs web/src/ui/zonesModel.test.mjs web/src/ui/density.test.mjs web/src/tvmode/nav.test.mjs web/src/ui/themeMaker.test.mjs web/src/ui/menuPlace.test.mjs web/src/shell/navModel.test.mjs web/src/safeLink.test.mjs web/src/pages/setup/plan.test.mjs web/src/pages/tv/tvThemes.test.mjs web/src/pages/tv/backgroundPlay.test.mjs web/src/pages/tv/guideLogic.test.mjs web/src/pages/tv/timeshift.test.mjs web/src/pages/settings/searchIndex.test.mjs web/src/pages/settings/settingsCss.test.mjs web/src/player/sync.test.mjs web/src/player/stallGuard.test.mjs web/scripts/avmeter.test.mjs web/src/pages/tv/liveAuto.test.mjs web/src/pages/tv/playbackReport.test.mjs web/src/player/viewPrefs.test.mjs web/src/player/remoteKeys.test.mjs web/src/brandName.test.mjs web/src/ui/backEntry.test.mjs web/src/ui/pointerChoose.test.mjs web/src/ui/qr.test.mjs web/src/themeOverrides.test.mjs web/src/player/markers.test.mjs web/src/player/trackOrder.test.mjs web/src/wittyinfo/model.test.mjs web/src/sdui/model.test.mjs web/src/sdui/logic.test.mjs web/src/sdui/markdown.test.mjs web/src/pages/settings/pages/editorModel.test.mjs web/src/audio/stemMix.test.mjs web/src/audio/voiceFx.test.mjs web/src/audio/fxChain.test.mjs web/src/themeColours.test.mjs web/src/profileWords.test.mjs web/src/canvas/rules.test.mjs web/src/components/watchOffers.test.mjs web/src/components/pairing.test.mjs web/src/remote/partyLogic.test.mjs web/src/remote/playerStates.test.mjs web/src/remote/position.test.mjs web/src/remote/queue.test.mjs web/src/remote/capabilities.test.mjs web/src/pages/settings/store/overrides.test.mjs web/src/pages/settings/store/changeNotes.test.mjs web/src/pages/settings/librarySwitches.test.mjs web/src/pages/settings/connectCheckModel.test.mjs web/src/spec/model.test.mjs web/src/spec/specs/filters.test.mjs web/src/spec/specs/specs.test.mjs web/src/spec/specs/groupC.test.mjs web/src/spec/specs/collections.test.mjs web/src/spec/specs/diagnoser.test.mjs web/src/spec/specs/tdarr.test.mjs web/src/spec/specs/logs.test.mjs web/src/spec/specs/installFile.test.mjs web/src/spec/specs/security.test.mjs web/src/spec/specs/profiles.test.mjs web/src/spec/specs/screentime.test.mjs web/src/spec/specs/remoteAccess.test.mjs web/src/spec/specs/peerToPeer.test.mjs web/src/spec/specs/accounts.test.mjs web/src/spec/specs/b2.test.mjs web/src/spec/specs/c1.test.mjs web/src/spec/specs/media.test.mjs web/src/spec/specs/updates.test.mjs web/src/spec/specs/transcode.test.mjs web/src/spec/specs/repair.test.mjs web/src/spec/specs/backup.test.mjs web/src/spec/specs/modules.test.mjs web/src/spec/specs/legal.test.mjs web/src/spec/specs/radio.test.mjs web/src/spec/specs/creators.test.mjs web/src/spec/specs/albums.test.mjs web/src/player/errors.test.mjs web/src/player/pace.test.mjs web/src/player/speed.test.mjs web/src/brandStyle.test.mjs web/src/pages/layoutModel.test.mjs web/src/pages/setup/network.test.mjs web/src/spec/specs/moduleDetail.test.mjs web/src/spec/specs/store.test.mjs web/src/spec/specs/libtranscode.test.mjs web/src/spec/specs/r2.test.mjs web/src/spec/specs/r3.test.mjs web/src/ui/layoutSpecs.test.mjs web/src/sdui/playModel.test.mjs web/src/sdui/regions.test.mjs web/src/sdui/routes.layer.test.mjs web/src/sdui/forms.test.mjs web/src/sdui/render/titles.test.mjs web/src/sdui/refresh.test.mjs web/src/heroScrim.test.mjs web/src/i18n/i18n.test.mjs web/src/tvmode/levels.test.mjs web/src/pages/settings/menu/model.test.mjs web/src/runtime.test.mjs web/src/moduleLoad.test.mjs
+      - run: node --experimental-strip-types --test web/src/ui/spatial.test.mjs web/src/pages/setup/address.test.mjs web/src/ui/gamepad.test.mjs web/src/ui/inputModel.test.mjs web/src/ui/zonesModel.test.mjs web/src/ui/density.test.mjs web/src/tvmode/nav.test.mjs web/src/ui/themeMaker.test.mjs web/src/ui/menuPlace.test.mjs web/src/shell/navModel.test.mjs web/src/safeLink.test.mjs web/src/pages/setup/plan.test.mjs web/src/pages/tv/tvThemes.test.mjs web/src/pages/tv/backgroundPlay.test.mjs web/src/pages/tv/guideLogic.test.mjs web/src/pages/tv/timeshift.test.mjs web/src/pages/settings/searchIndex.test.mjs web/src/pages/settings/settingsCss.test.mjs web/src/player/sync.test.mjs web/src/player/stallGuard.test.mjs web/scripts/avmeter.test.mjs web/src/pages/tv/liveAuto.test.mjs web/src/pages/tv/playbackReport.test.mjs web/src/player/viewPrefs.test.mjs web/src/player/remoteKeys.test.mjs web/src/brandName.test.mjs web/src/ui/backEntry.test.mjs web/src/ui/pointerChoose.test.mjs web/src/ui/qr.test.mjs web/src/themeOverrides.test.mjs web/src/player/markers.test.mjs web/src/player/trackOrder.test.mjs web/src/wittyinfo/model.test.mjs web/src/sdui/model.test.mjs web/src/sdui/logic.test.mjs web/src/sdui/markdown.test.mjs web/src/pages/settings/pages/editorModel.test.mjs web/src/audio/stemMix.test.mjs web/src/audio/voiceFx.test.mjs web/src/audio/fxChain.test.mjs web/src/themeColours.test.mjs web/src/profileWords.test.mjs web/src/canvas/rules.test.mjs web/src/components/watchOffers.test.mjs web/src/components/pairing.test.mjs web/src/remote/partyLogic.test.mjs web/src/remote/playerStates.test.mjs web/src/remote/position.test.mjs web/src/remote/queue.test.mjs web/src/remote/capabilities.test.mjs web/src/pages/settings/store/overrides.test.mjs web/src/pages/settings/store/changeNotes.test.mjs web/src/pages/settings/librarySwitches.test.mjs web/src/pages/settings/connectCheckModel.test.mjs web/src/spec/model.test.mjs web/src/spec/specs/filters.test.mjs web/src/spec/specs/specs.test.mjs web/src/spec/specs/groupC.test.mjs web/src/spec/specs/collections.test.mjs web/src/spec/specs/diagnoser.test.mjs web/src/spec/specs/tdarr.test.mjs web/src/spec/specs/logs.test.mjs web/src/spec/specs/installFile.test.mjs web/src/spec/specs/security.test.mjs web/src/spec/specs/profiles.test.mjs web/src/spec/specs/screentime.test.mjs web/src/spec/specs/remoteAccess.test.mjs web/src/spec/specs/peerToPeer.test.mjs web/src/spec/specs/accounts.test.mjs web/src/spec/specs/b2.test.mjs web/src/spec/specs/c1.test.mjs web/src/spec/specs/media.test.mjs web/src/spec/specs/updates.test.mjs web/src/spec/specs/transcode.test.mjs web/src/spec/specs/repair.test.mjs web/src/spec/specs/backup.test.mjs web/src/spec/specs/modules.test.mjs web/src/spec/specs/legal.test.mjs web/src/spec/specs/radio.test.mjs web/src/spec/specs/creators.test.mjs web/src/spec/specs/albums.test.mjs web/src/player/errors.test.mjs web/src/player/gestures.test.mjs web/src/audio/seekRule.test.mjs web/src/player/backLayers.test.mjs web/src/player/sessionState.test.mjs web/src/player/pace.test.mjs web/src/player/speed.test.mjs web/src/brandStyle.test.mjs web/src/pages/layoutModel.test.mjs web/src/pages/setup/network.test.mjs web/src/spec/specs/moduleDetail.test.mjs web/src/spec/specs/store.test.mjs web/src/spec/specs/libtranscode.test.mjs web/src/spec/specs/r2.test.mjs web/src/spec/specs/r3.test.mjs web/src/ui/layoutSpecs.test.mjs web/src/sdui/playModel.test.mjs web/src/sdui/regions.test.mjs web/src/sdui/routes.layer.test.mjs web/src/sdui/forms.test.mjs web/src/sdui/render/titles.test.mjs web/src/sdui/refresh.test.mjs web/src/heroScrim.test.mjs web/src/i18n/i18n.test.mjs web/src/tvmode/levels.test.mjs web/src/pages/settings/menu/model.test.mjs web/src/runtime.test.mjs web/src/moduleLoad.test.mjs
       - name: Controller presses on a simulated machine
         run: cd web && npm run test:pads
       - name: Module screens are drawn once, inside their card Provider
@@ -79,6 +104,11 @@ jobs:
       # The runner's Chrome, headless, on the build above and a stand-in for the API: no Go, no data folder.
       - name: Standalone pages are one centred card with the server's name, and don't scroll
         run: cd web && WV_BROWSER=$(command -v google-chrome) npm run test:standalone
+      # Post-update setup walked end to end (#741): the admin's Modules and What's new steps, and everyone else's waiting page.
+      - name: Post-update setup, end to end on the web
+        run: cd web && WV_BROWSER=$(command -v google-chrome) npm run test:post-update
+      - name: Post-update setup's words and buttons
+        run: node --experimental-strip-types --test web/src/pages/setup/postUpdateModel.test.mjs
       - name: Every source file has its licence header
         run: python3 scripts/license-headers.py
       - name: Known vulnerabilities in web packages
@@ -87,6 +117,8 @@ jobs:
   # Go's checks that run no tests: formatting, vet, vulnerabilities, what the modules may bring in,
   # and the list of modules the server is built with.
   checks:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -154,6 +186,8 @@ jobs:
 
   # Every Go test, without the race detector (the race job has that).
   test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -207,6 +241,8 @@ jobs:
   # scans' floor in items a second, what the main routes allocate and how many statements they
   # run, and how long a transcode takes to start. docs/PERFORMANCE.md says how to read a failure.
   perf-budget:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -256,6 +292,8 @@ jobs:
   # titles, file names and "2 hr 10 min" keep their order and show their start (web/scripts/test-rtl.mjs). The
   # screenshots are kept.
   rtl:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -301,6 +339,8 @@ jobs:
   # What scripts/build-release.sh puts in a package, for Linux, Windows and FreeBSD, without
   # downloading FFmpeg. build.yml builds every platform's programs; this checks the folders.
   package:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -352,6 +392,8 @@ jobs:
   # took nearly an hour on one, internal/server alone 46 minutes (#395). internal/server and
   # internal/brandart are shared out test by test, the others go whole.
   race:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -398,6 +440,8 @@ jobs:
   # run on Apple silicon only; both build the app and the .pkg, install it, see the service answer,
   # and uninstall it. Nothing here is signed. docs/MACOS.md says what this can't show.
   macos:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -501,6 +545,8 @@ jobs:
   # otherwise. Only the packages whose tests use real modules run here; the test job runs the rest,
   # where these skip. Here none may skip, so a test that needs modules can't pass by skipping.
   with-modules:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -555,3 +601,61 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
+
+  # A pull request that changes only documentation (scripts/ci/changes.sh) runs this instead of the jobs above:
+  # the tests that read the docs, the licence headers, and the web app's build, since in-app Help bundles the guides
+  # and its download budget counts them.
+  docs:
+    needs: changes
+    if: needs.changes.outputs.code == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+          cache: false
+      # The test job's caches: the packages below are a few of the ones it builds.
+      - name: Restore the Go caches
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ runner.arch }}-test-${{ hashFiles('go.sum') }}
+          restore-keys: go-${{ runner.os }}-${{ runner.arch }}-test-
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Web app with the guides, and its download budget
+        run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build && node scripts/bundle-budget.mjs
+      - name: In-app Help reads the guides
+        run: node --experimental-strip-types --test web/src/help/markdown.test.mjs
+      - name: Every test that reads the docs
+        run: |
+          go test -count=1 ./internal/docscheck/ ./internal/legal/ ./internal/remote/ ./internal/mediatypes/ ./internal/uninstall/ ./pkg/wittyinfo/
+          go test -count=1 -run 'TestEveryRouteIsDocumented|TestDocumentedSignInMatchesTheCode|TestDocsNameNoOtherServers|TestLegalWordsNameNoOtherServers' ./internal/server/
+      - name: Every source file has its licence header
+        run: python3 scripts/license-headers.py
+
+  # One result for the whole workflow, whichever jobs ran: what failed, or that everything that ran passed.
+  summary:
+    needs: [changes, docs, dependencies, executable-bits, web, checks, test, perf-budget, rtl, package, race, macos, with-modules]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - name: Results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci/summary.py CI

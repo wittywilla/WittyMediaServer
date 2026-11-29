@@ -20,7 +20,7 @@ Move the pointer or press a key and the controls appear. They hide again after 3
 ![A film playing, with the controls showing along the bottom](images/player.webp)
 *The player. [Sintel](https://durian.blender.org/), Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).*
 
-Click the picture to pause or play. Double-click for full screen.
+Click the picture to pause or play. Double-click for full screen. A finger is different: see [On a phone or tablet](#on-a-phone-or-tablet).
 
 **Along the top:**
 
@@ -28,7 +28,8 @@ Click the picture to pause or play. Double-click for full screen.
 |---|---|
 | Back arrow | Goes back to the page you came from, and keeps playing in the [mini player](#the-mini-player) |
 | The title line | The title, then how it's playing: **Direct play**, **Rewrapped** or **Transcoding** |
-| Info button | Opens [How this is playing](#how-this-is-playing) |
+| **Party** | Starts or shows a [watch party](#watching-together) |
+| **Play on…** | Hands what you're watching to [another device](#playing-on-another-device) |
 | **Next episode** | Goes straight to the next episode, when there is one |
 | Mini player button | Shrinks the player into the corner |
 
@@ -37,18 +38,35 @@ Click the picture to pause or play. Double-click for full screen.
 | Control | What it does |
 |---|---|
 | The timeline | Shows where you are. Click to jump. Small marks are chapters |
+| **−10** and **+30** | Back 10 seconds, forward 30 seconds |
 | Play and pause | Space does this too |
 | Mute and volume | Hidden on narrow screens, where the device's own buttons do this |
+| The size, such as **1080p** | Opens [Quality](#quality-direct-play-and-converting). Q does this too |
 | Speed, such as **1×** | Slower or faster. Voices keep their pitch |
-| **Scenes** | Appears when there's more than one [chapter](#chapters), and lists them |
+| **Chapters** | Appears when there's more than one [chapter](#chapters), and opens **Scenes**, which lists them |
 | **Audio & language** | Appears when there's more than one [sound track](#sound-tracks-and-subtitles) |
 | **Subtitles** | Appears when the title has any |
-| **Remote** | Shows a [remote on screen](#the-remote-on-screen) |
-| Gear | [Viewing settings](#viewing-settings) |
-| **?** | Lists every key |
+| **WittyRemote** | Shows a [remote on screen](#the-remote-on-screen) |
+| **⋯** (More) | [Viewing settings](#viewing-settings), [How this is playing](#how-this-is-playing), **Picture in picture** where the browser has it, and **Keyboard shortcuts**, which lists every key |
 | Full screen | F does this too |
 
 The speeds go from 0.5× up to what the server allows, which is 4× unless an administrator has changed it under [Playback](SETTINGS.md#playback). Above 4×, most browsers mute the sound.
+
+A small server, such as a NAS, can't always convert a video as fast as a high speed plays it. The player then steps the picture down once, and if that isn't enough it plays at the fastest speed the server keeps up with and says so ("This server can't keep up at 4× for this video, so it plays at 1.5×"). The speed menu offers nothing faster for that video. After a change of speed the player lines the sound and picture up again by itself.
+
+## On a phone or tablet
+
+Under a finger the player works as a phone's own players do. It goes by what touched the screen, not by the screen's size, so a laptop with a touch screen and a mouse gets both.
+
+- **A tap on the picture shows the controls**, and a tap while they show hides them. A tap never pauses: the play button does that. The controls stay while the video is paused or a menu is open.
+- **A double tap on the left or right third of the picture** skips back or forward 10 seconds, and each tap after that skips 10 more. A mark over the picture counts them up. The middle has no double tap, and a double tap never goes full screen: use the full screen button.
+- **The bar is simpler.** **−10**, play and **+30** sit large in the middle, with **WittyRemote**, **Options** and full screen. **Options** holds the rest: sound, subtitles, quality, speed, scenes, viewing settings and how this is playing. **Control bar** under [Viewing settings](#viewing-settings) chooses this bar or the full one on any screen.
+- **The timeline** is tall enough for a thumb. Drag along it, and the time and the scene show above your finger.
+- **Back** closes what's open first (a menu, the quality list, **Options**), and only then leaves the player.
+- **The lock screen and a headset's buttons** show the title and its picture, and can play, pause, skip and go to the next episode.
+- A long press on the picture does nothing: no browser menu and no selection.
+
+Live TV follows the same rules: see [Watching a channel](CHANNELS.md#watching-a-channel).
 
 ## Keyboard shortcuts
 
@@ -64,6 +82,7 @@ Press **?** in the player to see these.
 | F | Full screen |
 | R | Show or hide the remote |
 | I | How this is playing |
+| Q | Quality |
 | Esc | Close a window, or shrink the player |
 | ? | The list of keys |
 
@@ -105,7 +124,7 @@ If subtitles can't be loaded, the player says so and carries on playing.
 
 ## Chapters
 
-The player calls chapters **scenes**. They show as small marks on the timeline, and **Scenes** lists them all with their start times. On a disc each one has a picture. Choose one to jump there.
+The player calls chapters **scenes**. They show as small marks on the timeline, and **Chapters** on the bar opens **Scenes**, which lists them all with their start times. On a disc each one has a picture. Choose one to jump there.
 
 ## Skip intro
 
@@ -234,7 +253,7 @@ It costs the server more work than standard streaming, since more videos are con
 
 ### How this is playing
 
-Press the info button, or I, to see this. It says what the file is, what's happening to its picture, sound and subtitles, how much work that is for the server, and why it isn't simpler. Use it first when a film stutters or won't start.
+Choose **How this is playing** in the player's **⋯** menu (**Options** on a phone), or press I, to see this. It says what the file is, what's happening to its picture, sound and subtitles, how much work that is for the server, and why it isn't simpler. Use it first when a film stutters or won't start.
 
 Two choices can appear here:
 
@@ -245,10 +264,12 @@ See [Supported formats](SUPPORTED-FORMATS.md) for what plays and how.
 
 ## Viewing settings
 
-The gear in the player. **Apply to** chooses **This video** or **Everything**. These are saved on this device, not on your profile.
+**Viewing settings** in the player's **⋯** menu, or under **Options** on a phone. **Apply to** chooses **This video** or **Everything**. These are saved on this device, not on your profile.
 
+- **Control bar** is **Automatic**, **Detailed** or **Simple**. Detailed has every button on the bar. Simple puts the picture first, with large buttons and the rest under **Options**. Automatic is Simple on a narrow screen, such as a phone or a tablet held upright, and Detailed on a wider one.
 - **Seek bar** and **Chapter marks** show or hide those.
 - **Remote** and **Remote style** are for the [remote on screen](#the-remote-on-screen).
+- **Pause for scenes** pauses the film while the list of scenes is open: on **Phones and TVs** only, or on **Every screen**.
 - **Hide controls after** is 2, 3.5 or 6 seconds, or **Never**.
 - **Picture** is **Fit**, with black bars if needed, or **Fill screen**, which zooms and crops.
 - **3D video** is for a film stored **Side by side** or **Over-under**. **Show 3D as** gives one eye's view, or red and cyan for glasses.
@@ -258,7 +279,7 @@ On discs there are also **Forced captions**, **Disc restrictions** and **Subtitl
 
 ## The remote on screen
 
-**Remote**, or R, shows a remote you can use with the mouse or by touch. You can drag it by its header, and it remembers where you put it. **In control bar** under Viewing settings shows its buttons in a strip instead. On a phone, it opens as a sheet along the bottom. Keys that only make sense on a disc are greyed out for ordinary videos. A film copied from a DVD or Blu-ray gets that disc's remote, as [The remote](DVD.md#the-remote) explains.
+**WittyRemote** on the bar, or R, shows a remote you can use with the mouse or by touch. You can drag it by its header, and it remembers where you put it. **Remote style** under Viewing settings can show its buttons in a strip instead, **Above the timeline** or **Below the timeline**. On a phone, it opens as a sheet along the bottom. Keys that only make sense on a disc are greyed out for ordinary videos. A film copied from a DVD or Blu-ray gets that disc's remote, as [The remote](DVD.md#the-remote) explains.
 
 ## The mini player
 
@@ -274,7 +295,7 @@ Anything signed in to your server can be played on from anything else: choose a 
 
 - **Play on…** is on every page something can be played from: a film's, a show's (the next episode, with the ones after it queued), a disc's, an album's (the whole album, as a queue), each song's menu, a station's, a book's (**Read on…**), a game's menu, and a picture's bar. It lists your other devices, and offers **Play here** on those that play that kind of thing. A device that doesn't says so.
 - In a player, **Play on another device** in the top bar hands over what you're playing, at the same place with the same sound and subtitles, and stops it here. The video player, the disc player and the full music player have it; music takes its queue along.
-- **Play on another device** in the menu under your name opens the same list from anywhere.
+- **Play on another device** in the menu under your name opens the same list from any page.
 
 ### The remote
 
@@ -363,8 +384,10 @@ It's off by itself on a device set to reduce motion or to save data, and on a ve
 
 | What you see | What to do |
 |---|---|
-| "Playback failed" and a reason | Press **Back** and try again. If it keeps happening, the reason is the thing to look up in [Troubleshooting](TROUBLESHOOTING.md) |
-| "The stream has ended on the server" | The server restarted. Start playing again |
+| "Can't reach the server" | The connection dropped. Check that you're online and press **Try again**: it picks up where you were |
+| "This can't be shown here" or "This file can't play here" | Your device couldn't play the file as it is. Press **Play it converted** |
+| "The stream ended" | The server stopped the stream, for example because it restarted. Press **Try again** |
+| "This can't play right now" | Something else went wrong. Press **Try again**. If it keeps happening, open **What the player said** under the message: that line is the thing to look up in [Troubleshooting](TROUBLESHOOTING.md) |
 | It stops and starts | Open [How this is playing](#how-this-is-playing). If it says **Transcoding**, the server may not be keeping up: see [Transcoding](TRANSCODING.md) |
 | It's fine at home and stutters away | Lower the [limits for viewers away from home](REMOTE.md#limits-for-viewers-away-from-home) |
 

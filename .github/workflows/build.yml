@@ -4,7 +4,7 @@ name: build
 # tag. Nothing is signed or published: the artifacts are kept a week for looking at.
 on:
   push:
-    branches: [v0.8.0-alpha, master, main]
+    branches: [v0.8.0-alpha, master, main, 'v0.*']
   pull_request:
   workflow_dispatch:
 
@@ -12,16 +12,41 @@ on:
 permissions: {}
 
 # A newer commit on a pull request replaces that pull request's older runs.
+# A pull request's newer push cancels its older run, and a newer merge into a release branch cancels the full run
+# of the merge before it: the newer run tests everything the older one would have.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 env:
   GO_LDFLAGS_BASE: -s -w
 
 jobs:
+  # What the pull request changes (scripts/ci/changes.sh): one that changes only documentation skips every build; ci.yml's
+  # docs and summary jobs check it. Anything else, and every push, runs everything.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+      full: ${{ steps.changes.outputs.full }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: scripts/ci
+      - id: changes
+        env:
+          FULL: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]') }}
+        run: bash scripts/ci/changes.sh
+
   # The web client, built once and handed to every server build: the server embeds web/dist.
   web:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -43,7 +68,8 @@ jobs:
   # Pure Go, cross-compiled: the server, the tray app (no CGO off macOS), the uninstaller and
   # the wms forwarder, as scripts/build-release.sh builds them.
   linux:
-    needs: web
+    needs: [changes, web]
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -99,7 +125,8 @@ jobs:
   # The AppImage, the Flatpak and the snap, made the way release.yml makes them: from the folders
   # scripts/build-release.sh builds, with FFmpeg in them. The amd64 ones are then run.
   linux-packages:
-    needs: web
+    needs: [changes, web]
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     # 24.04 by name: the snap is built on the machine itself, which has to be its base, core24.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -183,16 +210,20 @@ jobs:
 
   # Built on Windows itself. The tray (fyne.io/systray) is pure Go on Windows, as
   # scripts/build-release.sh builds it with CGO_ENABLED=0, so arm64 cross-compiles from the
-  # amd64 runner; the amd64 server is run to see that it starts.
+  # amd64 runner; the amd64 server is run to see that it starts. The server goes in bin\, as
+  # in a release: Windows ignores case in file names, so in one folder the app's
+  # WittyMediaServer.exe replaced the server's wittymediaserver.exe, and "It runs" started the
+  # app, which shows nothing, never ends and was left running under the upload.
   windows:
-    needs: web
+    needs: [changes, web]
     runs-on: windows-latest
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64, arm64]
+        # A pull request builds amd64 only; arm64 after the merge, or with full-ci.
+        arch: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["amd64", "arm64"]' || '["amd64"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -217,8 +248,8 @@ jobs:
           $version = $env:GITHUB_REF_NAME -replace '^v', ''
           if ($env:GITHUB_REF_TYPE -ne 'tag') { $version = "dev-$($env:GITHUB_SHA.Substring(0,8))" }
           $out = "dist\windows-$env:ARCH"
-          New-Item -ItemType Directory -Force $out | Out-Null
-          go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$out\wittymediaserver.exe" ./cmd/wittymediaserver
+          New-Item -ItemType Directory -Force "$out\bin" | Out-Null
+          go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$out\bin\wittymediaserver.exe" ./cmd/wittymediaserver
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$version" -o "$out\WittyMediaServer.exe" ./cmd/wittymediaserver-tray
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -226,13 +257,33 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go build -trimpath -ldflags "-s -w" -o "$out\wms.exe" ./cmd/wms-forwarder
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-ChildItem $out
+          Get-ChildItem -Recurse $out
+          foreach ($f in "bin\wittymediaserver.exe", "WittyMediaServer.exe", "Uninstall WittyMediaServer.exe", "wms.exe") {
+            if (-not (Test-Path -LiteralPath "$out\$f" -PathType Leaf)) { Write-Host "::error::$f wasn't built"; exit 1 }
+          }
+      # The server's own words are checked, so a program that starts and says nothing (the app
+      # has no console) can't pass for it. A minute at most, and it is stopped by its own
+      # process, never by name, if it is still there.
       - name: It runs
         if: matrix.arch == 'amd64'
         shell: pwsh
+        timeout-minutes: 5
         run: |
-          & "dist\windows-amd64\wittymediaserver.exe" version
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ErrorActionPreference = 'Stop'
+          $p = Start-Process -FilePath "dist\windows-amd64\bin\wittymediaserver.exe" -ArgumentList version -NoNewWindow -PassThru -RedirectStandardOutput version.txt -RedirectStandardError version-err.txt
+          if (-not $p.WaitForExit(60000)) {
+            Stop-Process -Id $p.Id -Force
+            $p.WaitForExit()
+            Write-Host "::error::wittymediaserver version was still running after a minute"
+            exit 1
+          }
+          $p.WaitForExit() # the output is all written
+          Get-Content version.txt, version-err.txt
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          if (-not (Select-String -Path version.txt -Pattern 'wittymediaserver' -Quiet)) {
+            Write-Host "::error::the server didn't say its name and version"
+            exit 1
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: wittymediaserver-windows-${{ matrix.arch }}
@@ -243,7 +294,8 @@ jobs:
   # The Mac app needs CGO (Cocoa), so both architectures are built on a Mac, as release.yml's
   # tray-macos does, and the server is also joined into one universal binary.
   macos:
-    needs: web
+    needs: [changes, web]
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     permissions:
@@ -328,7 +380,8 @@ jobs:
   # Cross-compiled on Linux, then the amd64 server is started in a FreeBSD VM: the only way
   # to see that it runs on FreeBSD at all.
   freebsd:
-    needs: web
+    needs: [changes, web]
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -387,7 +440,8 @@ jobs:
   # Dockerfile builds the web client itself (web/dist is in .dockerignore), so this job doesn't
   # need the web job's files; it waits for it so a broken web build fails once, not twice.
   docker:
-    needs: web
+    needs: [changes, web]
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -435,7 +489,8 @@ jobs:
   # has one) through a test catalogue that only a build with GOTAGS=updatetest trusts, and two real
   # cores each have to send pictures over the server's port. On amd64 and on an arm64 machine.
   docker-games:
-    needs: web
+    needs: [changes, web]
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -476,8 +531,8 @@ jobs:
 
   # One place to look: what each platform did, and a failure when any did not build.
   summary:
-    needs: [web, linux, linux-packages, windows, macos, freebsd, docker, docker-games]
-    if: always()
+    needs: [changes, web, linux, linux-packages, windows, macos, freebsd, docker, docker-games]
+    if: always() && needs.changes.outputs.code != 'false'
     runs-on: ubuntu-latest
     permissions: {}
     env:

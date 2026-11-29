@@ -1,0 +1,27 @@
+{
+  "version": "0.9",
+  "cards": [
+    {
+      "id": "modules-09",
+      "title": "Modules made for this version",
+      "body": "Every module now has a version built for 0.9. A module made for an older server is turned off, never deleted, until you update or remove it.",
+      "link": "/settings/modules",
+      "linkLabel": "Show me"
+    },
+    {
+      "id": "post-update-setup",
+      "title": "Setup after an update",
+      "body": "After a big update, an admin checks the modules first, so nobody runs into a module that no longer works. Everyone else sees a page saying so until it's done."
+    },
+    {
+      "id": "steadier",
+      "title": "Steadier everywhere",
+      "body": "This version is about steadiness: many fixes to playback, to signing in from your devices and to the web app's pages."
+    },
+    {
+      "id": "apps-07",
+      "title": "Apps 0.7.0 or newer",
+      "body": "The apps need version 0.7.0 or newer to connect to this server. Older apps say so and point to the update."
+    }
+  ]
+}

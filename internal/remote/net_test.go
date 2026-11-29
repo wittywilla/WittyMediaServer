@@ -291,3 +291,40 @@ func TestResolveOtherSignsOfAProxy(t *testing.T) {
 		t.Errorf("through a trusted proxy: %v, unverified %v, secure %v", c.Where, c.Unverified, c.Secure)
 	}
 }
+
+// A browser never sends these itself: one on a request with no X-Forwarded-For means something
+// stands in between that doesn't say who the visitor is, so the visitor isn't taken for the
+// address it stands at (this machine, or one at home).
+func TestResolveAProxyThatOnlySaysHowItWasReached(t *testing.T) {
+	p := &Policy{}
+	for h, v := range map[string]string{"X-Forwarded-Proto": "https", "X-Forwarded-Host": "tv.example.org", "X-Forwarded-Port": "443",
+		"X-Forwarded-Server": "edge", "X-Forwarded-Ssl": "on", "X-Forwarded-Scheme": "https", "Via": "1.1 edge", "Front-End-Https": "on"} {
+		for _, peer := range []string{"127.0.0.1:5000", "192.168.1.9:5000", "[::1]:5000"} {
+			r := httptest.NewRequest("GET", "/api/status", nil)
+			r.RemoteAddr = peer
+			r.Header.Set(h, v)
+			c := p.Resolve(r)
+			if c.Where != Internet || !c.Unverified || c.Secure {
+				t.Errorf("%s from %s: %v, unverified %v, secure %v", h, peer, c.Where, c.Unverified, c.Secure)
+			}
+		}
+	}
+	// A proxy the owner named, saying who with X-Forwarded-For, is believed as before.
+	nets, _ := ParseNets("192.168.1.9/32")
+	tp := &Policy{Trusted: nets}
+	r := httptest.NewRequest("GET", "/api/status", nil)
+	r.RemoteAddr = "192.168.1.9:5000"
+	r.Header.Set("X-Forwarded-For", "192.168.1.20")
+	r.Header.Set("X-Forwarded-Proto", "https")
+	r.Header.Set("Via", "1.1 edge")
+	if c := tp.Resolve(r); c.Where != Home || c.Unverified || !c.Secure {
+		t.Errorf("through a trusted proxy: %v, unverified %v, secure %v", c.Where, c.Unverified, c.Secure)
+	}
+	// And one the owner named that doesn't say who: the visitor can't be told.
+	r = httptest.NewRequest("GET", "/api/status", nil)
+	r.RemoteAddr = "192.168.1.9:5000"
+	r.Header.Set("X-Forwarded-Proto", "https")
+	if c := tp.Resolve(r); c.Where != Internet || !c.Unverified {
+		t.Errorf("a trusted proxy that doesn't say who: %v, unverified %v", c.Where, c.Unverified)
+	}
+}

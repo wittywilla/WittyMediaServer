@@ -206,13 +206,18 @@ func (p *Policy) Resolve(r *http.Request) Client {
 	return c
 }
 
-// proxySigns are headers by which something standing between a visitor and this server says who
-// the visitor is. A proxy set up to send one of these and no X-Forwarded-For (X-Real-IP alone is
-// a common recipe) passed every visitor on as a request from its own address: this machine, or
-// one at home. With any of them present and no X-Forwarded-For, the visitor can't be told and
-// isn't trusted. Headers that say only how the proxy was reached (X-Forwarded-Proto, -Host, -Port,
-// Via) are not among them: a request sent straight from home may carry one, and is still from home.
-var proxySigns = []string{"X-Real-Ip", "X-Original-Forwarded-For", "X-Client-Ip", "Cf-Connecting-Ip", "True-Client-Ip", "Fly-Client-Ip"}
+// proxySigns are headers a browser never sends itself: something standing between a visitor and
+// this server put them there. Some say who the visitor is (X-Real-IP alone is a common recipe),
+// the others only how the proxy was reached. A proxy set up to send any of them and no
+// X-Forwarded-For passed every visitor on as a request from its own address: this machine, or
+// one at home. So with one present and no X-Forwarded-For the visitor can't be told and isn't
+// trusted, from a proxy the owner named too. The way back in is the one Settings gives for any
+// proxy: name it under trusted proxies, and have it send X-Forwarded-For.
+var proxySigns = []string{
+	"X-Real-Ip", "X-Original-Forwarded-For", "X-Client-Ip", "Cf-Connecting-Ip", "True-Client-Ip", "Fly-Client-Ip",
+	"X-Forwarded-Proto", "X-Forwarded-Host", "X-Forwarded-Port", "X-Forwarded-Server", "X-Forwarded-Ssl", "X-Forwarded-Scheme",
+	"X-Forwarded-Prefix", "Front-End-Https", "Via",
+}
 
 func proxySign(h http.Header) bool {
 	for _, name := range proxySigns {

@@ -1022,7 +1022,7 @@ func (s *Server) handleTune(w http.ResponseWriter, r *http.Request) {
 	}
 	ls, err := s.ensureLibraryLive(r, c)
 	if err != nil {
-		liveError(w, err)
+		s.liveError(w, r, err)
 		return
 	}
 	ls.Viewer(viewerName(r))
@@ -1092,13 +1092,30 @@ func (s *Server) handleLiveLeave(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
-func liveError(w http.ResponseWriter, err error) {
+func (s *Server) liveError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, hls.ErrLiveBusy) {
 		writeErr(w, 503, err.Error())
 		return
 	}
+	// What FFmpeg said as a stream failed is for the log and an administrator: its own lines,
+	// often with the file's path in them. A viewer is told in words (as a film's viewer is,
+	// viewerError), and a tuner channel's viewer already was (tuneError).
+	if u := userFrom(r); u == nil || !u.IsAdmin {
+		if text := s.viewerError(r, err); text != err.Error() {
+			writeErr(w, 500, text)
+			return
+		}
+		if strings.HasPrefix(err.Error(), "exit status") || strings.ContainsRune(err.Error(), '\n') {
+			s.Log.WarnContext(r.Context(), "a live stream failed", "cat", "tv", "err", err)
+			writeErr(w, 500, liveFailed)
+			return
+		}
+	}
 	writeErr(w, 500, err.Error())
 }
+
+// liveFailed is what a viewer is told when a channel's stream stopped for a reason of the server's.
+const liveFailed = "This channel couldn't be played just now. Try again in a moment, or try another channel."
 
 func (s *Server) liveQuality(r *http.Request) (ffmpeg.Quality, int, string) {
 	q, h := s.quality(r)
@@ -1410,7 +1427,7 @@ func (s *Server) handleLivePlaylist(w http.ResponseWriter, r *http.Request) {
 				ls, err = s.ensureLibraryLive(r, c)
 			}
 			if err != nil {
-				liveError(w, err)
+				s.liveError(w, r, err)
 				return
 			}
 		}

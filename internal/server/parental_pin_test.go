@@ -255,3 +255,25 @@ func TestNewKidsProfilesStartKidSafe(t *testing.T) {
 		t.Fatalf("an older profile changed: %+v", oa)
 	}
 }
+
+// "Sign out my other devices" is a way off a kept profile too: it ends the profile's session on
+// another device, which can then be signed in to a profile with no password, with no PIN asked.
+func TestAKeptProfileCantSignItsOtherDevicesOut(t *testing.T) {
+	ts, _, kid, _ := pinFixture(t)
+	other, _, err := ts.Auth.Login(context.Background(), "kiddo", "correct-horse-1", "the tablet", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := ts.do(t, "DELETE", "/api/sessions", kid, nil)
+	if w.Code != 403 || codeOf(t, w.Body.Bytes()) != pinNeededCode {
+		t.Errorf("signing its other devices out: %d %s", w.Code, w.Body)
+	}
+	if !stillSignedIn(t, ts, other) {
+		t.Fatal("the kids' profile was signed out of its other device")
+	}
+	// Still kept there: a profile with no password can't be tapped without the PIN.
+	w = ts.do(t, "POST", "/api/login", "", map[string]any{"name": "sib"}, "Cookie", auth.CookieName+"="+other)
+	if w.Code != 403 || codeOf(t, w.Body.Bytes()) != pinNeededCode {
+		t.Errorf("leaving from the other device: %d %s", w.Code, w.Body)
+	}
+}

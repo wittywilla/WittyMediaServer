@@ -38,16 +38,16 @@ func checkP2P(cfg p2pSettings, st p2p.Status, running bool, devices int) []reach
 		out = append(out, reachCheck{ID: id, Title: title, State: state, Detail: detail, Next: next})
 	}
 	if !cfg.Enabled {
-		add("on", i18n.T("Peer-to-peer connections"), "fail", i18n.T("They're off, so no device can reach this server from away this way."),
-			i18n.T("Turn on peer-to-peer connections on this page."))
+		add("on", i18n.T("Private connections"), "fail", i18n.T("They're off, so no device can reach this server away from home this way."),
+			i18n.T("Turn on private connections on this page."))
 		return out
 	}
 	if !running {
-		add("on", i18n.T("Peer-to-peer connections"), "fail", i18n.T("They're on, but haven't started."),
-			i18n.T("Turn them off and on again. If they still don't start, look in the server's log under peer to peer."))
+		add("on", i18n.T("Private connections"), "fail", i18n.T("They're on, but haven't started."),
+			i18n.T("Turn them off and on again. If they still don't start, look in the server's log under Private connections."))
 		return out
 	}
-	add("on", i18n.T("Peer-to-peer connections"), "ok", i18n.F("On, on port {port} (UDP and TCP).", "port", st.Port), "")
+	add("on", i18n.T("Private connections"), "ok", i18n.F("On, on port {port} (UDP and TCP).", "port", st.Port), "")
 
 	// Only paired devices.
 	if cfg.DevicesOnly {

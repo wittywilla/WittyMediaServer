@@ -4,7 +4,7 @@
 //   node --experimental-strip-types --test web/src/pages/setup/postUpdateModel.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { keepsData, leftWords, mainLabel, mainOf, rowWords, safeLink, stepsFor, updatable } from './postUpdateModel.ts'
+import { keepsData, keptWords, leftWords, mainLabel, mainOf, rowWords, safeLink, stepsFor, updatable } from './postUpdateModel.ts'
 
 const play = { id: 'wittyplay', name: 'WittyPlay', version: '0.8.2', situation: 'needs-update', offer: '0.9.0' }
 const karaoke = { id: 'wittykaraoke', name: 'WittyKaraoke', version: '0.8.0', situation: 'not-ready' }
@@ -47,4 +47,9 @@ test("What's new is a step only with cards, and not for an admin who turned it o
 test('a card only links inside the app', () => {
   assert.ok(safeLink('/settings/modules'))
   for (const l of ['https://example.com', '//example.com', 'javascript:alert(1)', '', undefined]) assert.ok(!safeLink(l), String(l))
+})
+
+test('Remove says which libraries it kept, waiting for the module', () => {
+  assert.equal(keptWords('WittyEbook', ['Books']), 'Your library Books is kept. It waits for WittyEbook and carries on once WittyEbook is installed again.')
+  assert.equal(keptWords('WittyEbook', ['Books', 'Manga']), 'Your libraries Books, Manga are kept. They wait for WittyEbook and carry on once WittyEbook is installed again.')
 })

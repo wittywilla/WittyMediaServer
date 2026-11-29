@@ -83,7 +83,7 @@ every library in it, with each license's full text.
 
 When turned on, the feature talks to other people's computers: the public IPFS network's bootstrap nodes
 (`bootstrap.libp2p.io`), its address book, and relays. They are not part of this software and nothing of theirs is
-bundled. [docs/REMOTE.md](docs/REMOTE.md#peer-to-peer-connections) says what they see.
+bundled. [docs/REMOTE.md](docs/REMOTE.md#private-connections) says what they see.
 
 ## Modules
 

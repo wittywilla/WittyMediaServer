@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/libp2p/go-libp2p/core/crypto"
@@ -181,4 +182,91 @@ func EnrolThroughRelay(ctx context.Context, cfg ClientConfig, secret, name, plat
 		c.host.Peerstore().AddAddrs(c.server, parseAddrs(res.Addrs, c.server), peerstore.PermanentAddrTTL)
 	}
 	return res, nil
+}
+
+// EnrolDirectWait is how long EnrolEitherWay waits for the device's own connection before showing the
+// invite through a relay, when it knows none for the server.
+var EnrolDirectWait = 20 * time.Second
+
+// EnrolRelayAfter is how long it waits when it knows a relay. A server whose only way in is the
+// owner's WittyRelay admits the device's own key only once the invite has put it on the list, so
+// waiting the whole EnrolDirectWait first made every first pairing from away take over 20 s
+// (p2p-netsim's invite-relayed).
+var EnrolRelayAfter = 3 * time.Second
+
+// EnrolEitherWay shows an invite as an app does: with the device's own connection (c) if that gets
+// through, else from the invite's enrol key (EnrolThroughRelay, with cfg, what c was made with). With
+// a relay known, both ways run together after EnrolRelayAfter, and the first answer that takes is
+// kept: an invite shown again by the same device is answered again, not spent twice. viaRelay says
+// the answer came the second way.
+func EnrolEitherWay(ctx context.Context, c *Client, cfg ClientConfig, secret, name, platform string) (res EnrolResponse, viaRelay bool, err error) {
+	first := EnrolDirectWait
+	if knowsRelay(cfg) {
+		first = min(EnrolRelayAfter, EnrolDirectWait)
+	}
+	wctx, cancel := context.WithTimeout(ctx, first)
+	connected := c.WaitConnected(wctx)
+	cancel()
+	if connected {
+		res, err = c.Enrol(ctx, secret, name, platform)
+		return res, false, err
+	}
+	type answer struct {
+		res   EnrolResponse
+		err   error
+		relay bool
+	}
+	actx, stop := context.WithCancel(ctx)
+	defer stop()
+	ch := make(chan answer, 2)
+	ways := 1
+	if first < EnrolDirectWait {
+		ways = 2
+		go func() {
+			wctx, cancel := context.WithTimeout(actx, EnrolDirectWait-first)
+			ok := c.WaitConnected(wctx)
+			cancel()
+			if !ok {
+				ch <- answer{err: errors.New("this device's own connection to the server didn't come up")}
+				return
+			}
+			res, err := c.Enrol(actx, secret, name, platform)
+			ch <- answer{res: res, err: err}
+		}()
+	}
+	go func() {
+		res, err := EnrolThroughRelay(actx, cfg, secret, name, platform)
+		ch <- answer{res: res, err: err, relay: true}
+	}()
+	// The first that takes wins. When neither does, the server's own refusal (used, expired…) says
+	// more than a connection that didn't come up, whichever way it came.
+	var got answer
+	for i := range ways {
+		a := <-ch
+		if a.err == nil && a.res.OK {
+			got = a
+			break
+		}
+		if i == 0 || (got.err != nil && a.err == nil) {
+			got = a
+		}
+	}
+	return got.res, got.relay, got.err
+}
+
+// knowsRelay says whether a device was given a relay for its server: one named in the invite, or an
+// address through one among its hints.
+func knowsRelay(cfg ClientConfig) bool {
+	if !cfg.Layers.Relay {
+		return false
+	}
+	if len(cfg.StaticRelays) > 0 {
+		return true
+	}
+	for _, h := range cfg.Hints {
+		if strings.Contains(h, "/p2p-circuit") {
+			return true
+		}
+	}
+	return false
 }

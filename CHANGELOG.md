@@ -5,6 +5,11 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **A scan keeps what it couldn't look at.** A folder inside a library that couldn't be listed once a scan was
+  under way (a share that dropped, a change of permissions) had everything in it marked missing, as if deleted.
+  Those folders now keep their titles, as a drive that is away does. Search also notices titles going missing and
+  coming back (it could keep or lack one until something else in the library changed), and on Windows a library
+  rule's "extra" is attached to the only film in its folder, which never happened.
 - **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
   the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the
   owner's path it stalled 11 s a minute and the player abandoned segments half loaded. Live TV's Auto quality now

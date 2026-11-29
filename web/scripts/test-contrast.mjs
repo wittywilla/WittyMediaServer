@@ -235,7 +235,7 @@ for (const theme of THEMES) {
         try {
           if (name === 'home' || tv) {
             await page.go(server + '/')
-            await settle('.hero .info h1, .hub-head h2, .sdui-head-text h2, .sdui h2, .sdui .card .title', 'Home')
+            await settle('.hero .info h1, .sdui-page-title, .hub-head h2, .sdui-head-text h2, .sdui h2, .sdui .card .title', 'Home')
             if (!detailUrl) detailUrl = await page.eval(`(document.querySelector('.hero .actions a[href*="/item/"], a[href*="/item/"]') || {}).href || ''`)
           } else if (name === 'detail') {
             if (!detailUrl) { await page.go(server + '/'); await settle('a[href*="/item/"]', 'a title on Home'); detailUrl = await page.eval(`document.querySelector('.hero .actions a[href*="/item/"], a[href*="/item/"]').href`) }

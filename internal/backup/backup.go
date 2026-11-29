@@ -16,6 +16,8 @@
 package backup
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -49,6 +51,19 @@ type Folders struct {
 	// Store is a folder an administrator chose for archives, such as a second drive. Empty:
 	// the data folder's own. See ArchiveDir.
 	Store string
+	// Owner marks this server's scheduled backups in their names (see OwnerTag), so that two
+	// servers saving to one folder each prune only their own. Empty: no mark.
+	Owner string
+}
+
+// OwnerTag makes the mark a server's scheduled backups carry from the server's own ID: an "s"
+// and eight letters and digits, which says nothing about the server to someone reading names.
+func OwnerTag(serverID string) string {
+	if serverID == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("backup-owner:" + serverID))
+	return "s" + hex.EncodeToString(sum[:4])
 }
 
 // Dir is the backups folder.
@@ -315,14 +330,45 @@ func Delete(f Folders, name string) error {
 	return os.Remove(p)
 }
 
+// autoOwner reads the mark in a scheduled backup's name: empty for one made before names
+// carried a mark, or by a server that has none.
+func autoOwner(name string) string {
+	rest, ok := strings.CutPrefix(name, autoPrefix)
+	if !ok || len(rest) < 10 || rest[0] != 's' || rest[9] != '-' {
+		return ""
+	}
+	for _, r := range rest[1:9] {
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
+			return ""
+		}
+	}
+	return rest[:9]
+}
+
 // Prune keeps the newest few scheduled backups. Ones someone made by hand are theirs.
+//
+// Only this server's own are counted and removed: the ones whose names carry its mark. A folder
+// can be shared (CheckFolder accepts one another server has marked), and two servers that each
+// took every scheduled backup for their own removed each other's. One with no mark in its
+// name was made before names carried one: it is this server's while nobody else's are in the
+// folder, and nobody's to remove once someone else's are, since it can't be told whose it was.
 func Prune(f Folders, keep int) (removed []string) {
 	if keep < 1 {
 		keep = 1
 	}
+	all := List(f)
+	shared := false
+	for _, b := range all {
+		if o := autoOwner(b.Name); b.Auto && o != "" && o != f.Owner {
+			shared = true
+		}
+	}
 	n := 0
-	for _, b := range List(f) {
+	for _, b := range all {
 		if !b.Auto {
+			continue
+		}
+		if o := autoOwner(b.Name); o != f.Owner && (o != "" || shared) {
 			continue
 		}
 		if n++; n > keep {

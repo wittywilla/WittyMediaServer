@@ -137,7 +137,13 @@ func (s *Server) adminOrFirstRun(h http.HandlerFunc) http.Handler {
 }
 
 func (s *Server) backupFolders() backup.Folders {
-	return backup.Folders{Data: s.Cfg.DataDir, Images: s.Cfg.ImagesDir, Store: s.DB.GetSetting(context.Background(), backupFolderSetting, "")}
+	f := backup.Folders{Data: s.Cfg.DataDir, Images: s.Cfg.ImagesDir, Store: s.DB.GetSetting(context.Background(), backupFolderSetting, "")}
+	// Its scheduled backups carry a mark made from the server's own ID, so another server
+	// saving to the same folder leaves them alone. Without an ID there is no mark, as before.
+	if id, err := s.Identity(); err == nil && id != nil {
+		f.Owner = backup.OwnerTag(id.ID)
+	}
+	return f
 }
 
 // PUT /api/backup/folder {folder, current, code}: where backups are kept. It takes your own

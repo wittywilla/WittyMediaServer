@@ -251,8 +251,10 @@ html.tv-mode :is(button, select, [role=button], [role=tab], [role=option], input
   min-height: max(48px, calc(var(--tvu) * 48)); min-width: max(48px, calc(var(--tvu) * 48));
 }
 html.tv-mode a[href]:not(.card, .sr-only, .skip, p a, li > p a) { min-height: max(48px, calc(var(--tvu) * 48)); }
-/* A link with no box of its own (the links under a sign-in card, a list of episodes) gets one, so the floor applies. */
-html.tv-mode :is(.sa-foot, .legal-foot, footer, nav, li) > a[href]:not(.card), html.tv-mode a.t { display: inline-flex; align-items: center; }
+/* A link with no box of its own (the links under a sign-in card, a list of episodes) gets one, so the floor applies.
+   With no weight (:where), so a link that has a layout of its own keeps it: a module's card in a list (WittyInk's
+   books, a cover over its title) was turned into a row, its cover squeezed out and its title cut mid-word. */
+:where(html.tv-mode :is(.sa-foot, .legal-foot, footer, nav, li) > a[href]:not(.card), html.tv-mode a.t) { display: inline-flex; align-items: center; }
 /* A section's name that is also its link (a music library's "Albums", "Your artists") is a target of its own. */
 html.tv-mode :is(h1, h2, h3, h4) > a[href] { display: inline-flex; align-items: center; }
 /* The live preview's corner handle resizes it by dragging, which a remote can't do: the preview keeps its size. */

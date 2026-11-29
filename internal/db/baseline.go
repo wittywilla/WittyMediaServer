@@ -91,6 +91,21 @@ func BuildAt(ctx context.Context, path string, v Versions) (*sql.DB, error) {
 	// The baseline, then each list's steps from where it starts up to v.
 	step := func(list []string, from, n int, what string) error {
 		for i := from; i < n; i++ {
+			if gs := goSteps[i+1]; gs != nil && what == "main" {
+				// Foreign keys are already off on this connection.
+				tx, err := d.BeginTx(ctx, nil)
+				if err != nil {
+					return err
+				}
+				if err := gs(ctx, tx); err != nil {
+					tx.Rollback()
+					return fmt.Errorf("%s migration %d: %w", what, i+1, err)
+				}
+				if err := tx.Commit(); err != nil {
+					return err
+				}
+				continue
+			}
 			if _, err := d.ExecContext(ctx, list[i-from]); err != nil {
 				return fmt.Errorf("%s migration %d: %w", what, i+1, err)
 			}

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -324,5 +325,74 @@ func TestDataFromBefore080IsRefused(t *testing.T) {
 
 	if _, err := BuildAt(ctx, filepath.Join(t.TempDir(), "b.db"), Versions{Main: 39, TV: 9, Metadata: 14, Music: 2, Games: 9, LibTranscode: 3}); !errors.Is(err, ErrTooOld) {
 		t.Errorf("BuildAt below the baseline: %v", err)
+	}
+}
+
+// An account's number is never given to the next account, on a new database and on one that
+// comes up from 0.8.x, and the rebuild keeps everything that refers to an account.
+func TestAccountNumbersAreNeverReused(t *testing.T) {
+	ctx := context.Background()
+	add := func(d *DB, name string) int64 {
+		t.Helper()
+		r, err := d.ExecContext(ctx, `INSERT INTO users(name, password_hash, created_at) VALUES(?, 'x', 0)`, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := r.LastInsertId()
+		return id
+	}
+	check := func(what string, d *DB) {
+		t.Helper()
+		a, b := add(d, what+"-a"), add(d, what+"-b")
+		if _, err := d.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, b); err != nil {
+			t.Fatal(err)
+		}
+		if c := add(d, what+"-c"); c == b || c < b {
+			t.Errorf("%s: the removed account's number %d went to %d (first %d)", what, b, c, a)
+		}
+	}
+
+	fresh, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("new", fresh)
+	fresh.Close()
+
+	// 0.8.5's database: the main list up to step 42, with an account and its session.
+	dir := t.TempDir()
+	saved := migrations
+	migrations = saved[:2]
+	old, err := Open(dir)
+	migrations = saved
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := add(old, "owner")
+	if _, err := old.ExecContext(ctx, `INSERT INTO sessions(token, user_id, created_at, expires_at) VALUES('t', ?, 0, 0)`, owner); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+	up, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer up.Close()
+	var sessions int
+	if err := up.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions WHERE user_id = ?`, owner).Scan(&sessions); err != nil || sessions != 1 {
+		t.Fatalf("the owner's session after the rebuild: %d %v", sessions, err)
+	}
+	var create string
+	up.QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE name = 'users'`).Scan(&create)
+	if !strings.Contains(create, "AUTOINCREMENT") {
+		t.Fatalf("users after the upgrade: %s", create)
+	}
+	check("upgraded", up)
+	// Removing an account still takes its sessions with it: the references hold.
+	if _, err := up.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := up.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions`).Scan(&sessions); err != nil || sessions != 0 {
+		t.Errorf("sessions left after their account went: %d %v", sessions, err)
 	}
 }

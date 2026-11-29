@@ -87,6 +87,9 @@ var migrations = []string{
 	// because it had accounts. It's written down once, so that is all first run reads.
 	`INSERT INTO settings(key, value) SELECT 'setupDone', '1'
 	   WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key = 'setupDone') AND EXISTS (SELECT 1 FROM users);`,
+	// 44: account numbers are never given out again: users.id becomes AUTOINCREMENT. A table
+	// others refer to is rebuilt in Go with foreign keys off (gosteps.go); this holds its place.
+	`-- autoincrementUsers`,
 }
 
 func (d *DB) migrate(ctx context.Context) error {
@@ -126,6 +129,9 @@ func (d *DB) migrate(ctx context.Context) error {
 // part-way leaves the database as it was, not half changed (ALTER TABLE can't be run twice,
 // so a half-done step would stop every later start).
 func (d *DB) applyMigration(ctx context.Context, i int) error {
+	if step := goSteps[i+1]; step != nil {
+		return d.applyGoStep(ctx, i, step)
+	}
 	tx, err := d.BeginTx(ctx, nil)
 	if err != nil {
 		return err

@@ -25,6 +25,9 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
   it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
   and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.
+- **A code that a newer one ended says so.** Connect a device keeps up to 3 of a person's codes open; past that, the
+  oldest ends. A device typing that one was told this server never made it. It now gets `replaced`: "A newer code was
+  made on the server since this one. Use the newest code." (#712)
 
 ## 0.8.6-alpha
 

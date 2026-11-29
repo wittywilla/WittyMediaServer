@@ -468,7 +468,7 @@ function ModuleDetail({ id, m, checkedAt, nameOf, refused, onReport, kinds, onRe
       {failure && <FailureNotice failure={failure} name={m.name} moduleId={m.id} repairRoute={repairRoute} onRetry={m.latest ? onUpdate : undefined} />}
       {m.withdrawn && <p className="error">{withdrawnWords(m.withdrawn, true)}</p>}
       {m.installed && m.needsUpdate && (
-        <div className="warn-box ms-older" role="note">
+        <div className="warn-box ms-needs-update" role="note">
           <b>{tx(m.needsUpdate.title)}</b>
           <p>{tx(m.needsUpdate.message)}</p>
           <div className="ms-actions">

@@ -100,8 +100,9 @@ if [ "${SMOKE_ALL_MODULES:-}" = 1 ]; then
   for id in $ids; do
     r=$(api POST "/api/modules/$id/add" '{}')
     echo "$r" >>"$LOG"
-    if grep -q '"error"' <<<"$r"; then
-      echo "::warning title=Layout: $id not installed::$(json "d.get('error', '')" <<<"$r" 2>/dev/null)"
+    why=$(json "d.get('error', '') if isinstance(d, dict) else ''" <<<"$r" 2>/dev/null)
+    if [ -n "$why" ]; then
+      echo "::warning title=Layout: $id not installed::$why"
     else
       wanted="$wanted $id"
     fi

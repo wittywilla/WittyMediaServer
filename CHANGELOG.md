@@ -5,10 +5,6 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
-- **Notifications and screen time, three faults.** A notification you cleared could come back: the note of an
-  update returned, and was mailed again, every half hour. More time given to a profile late in the evening ended
-  at midnight, however much of it was left. And the last few seconds of screen time before a restart weren't
-  counted.
 - **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
   the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the
   owner's path it stalled 11 s a minute and the player abandoned segments half loaded. Live TV's Auto quality now

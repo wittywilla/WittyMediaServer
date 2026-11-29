@@ -21,7 +21,7 @@
 //	WittyMediaServer.app/Contents/Resources/package-info.json, modules
 //	WittyMediaServer.app/Contents/Helpers/wittymediaserver, ffmpeg, ffprobe, ...
 //
-// A program built from source, or a package from before 0.6.0, has no package-info.json:
+// A program built from source has no package-info.json:
 // its root and its bin are simply the folder it is in.
 package layout
 
@@ -152,28 +152,6 @@ func (p Package) ProgramDirs() []string {
 		dirs = append(dirs, p.Root)
 	}
 	return append(dirs, filepath.Join(p.Root, "bin"))
-}
-
-// Obsolete lists what packages up to 0.5.2-alpha kept in the root and a package no longer
-// holds. An update leaves files it doesn't replace, so the new server clears these itself.
-// Only ever exact names in the root of a package.
-func Obsolete() []string {
-	return []string{
-		"wms-setup.exe", "install.ps1", "uninstall.ps1", "start-wms.cmd", "icon.ico", "icon.png",
-		"wittymediaserver.desktop", "wittyplay-host", "wittyplay-host.exe",
-		"CHANGELOG.md", "LICENSE", "NOTICE", "README.md", "THIRD_PARTY_LICENSES.md",
-	}
-}
-
-// ClearObsolete removes what Obsolete names, once a package's new parts are in place.
-// Files still in use stay until the next start.
-func (p Package) ClearObsolete() {
-	if p.Kind == KindSource || !fileExists(p.ServerPath()) {
-		return
-	}
-	for _, n := range Obsolete() {
-		_ = os.Remove(filepath.Join(p.Root, n))
-	}
 }
 
 func fileExists(p string) bool {

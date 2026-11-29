@@ -154,7 +154,6 @@ export const settingsPages: Record<string, string> = {
   'Video quality': 'quality',
   'DVDs and Blu-rays': 'discs',
   'Library channels & WittyTV': 'channels',
-  'Channels & tuners': 'channels', // its name before 0.8.3
   'Games & emulators': 'gaming',
   'Consoles & cores': 'gaming',
   'Standalone emulators': 'emulators',
@@ -164,7 +163,6 @@ export const settingsPages: Record<string, string> = {
   Network: 'network',
   'Data folder': 'data-folder',
   'Remote access': 'remote',
-  'Remote Access': 'remote', // its name before 0.8.5
   Profiles: 'users',
   'Sign-in & security': 'security',
   'My game settings': 'games',

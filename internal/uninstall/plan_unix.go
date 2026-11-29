@@ -304,7 +304,7 @@ func execPrefix(unit string) string {
 		}
 		exe, _, _ := strings.Cut(rest, " ")
 		dir := filepath.ToSlash(filepath.Dir(exe))
-		// bin/wittymediaserver, or wms directly in the folder before 0.6.0.
+		// bin/wittymediaserver.
 		if strings.HasSuffix(dir, "/bin") {
 			dir = strings.TrimSuffix(dir, "/bin")
 		}

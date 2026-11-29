@@ -172,7 +172,7 @@ func newEngine(h process, path string, o bluray.NavOptions, log *slog.Logger, re
 
 // fail ends the disc. Call with e.mu held and a helper in use.
 func (e *engine) fail(err error) {
-	e.log.Warn("WittyBluray: the helper failed; this disc has stopped", "cat", "dvd", "err", err)
+	e.log.Warn("WittyBluray: the helper failed; this disc has stopped", "cat", "discs", "err", err)
 	var bad *badAnswer
 	var ce *wittymodule.CallError
 	switch {

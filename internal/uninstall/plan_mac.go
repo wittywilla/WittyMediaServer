@@ -78,7 +78,6 @@ func planMac(e *Env, pl *Plan) {
 	if p := e.p("/usr/local/bin/" + unixName); exists(p) {
 		pl.add(fileItem("command", p, GroupProgram, true))
 	}
-	planProgramFolder(e, pl, e.p("/opt/"+unixName), true) // install.sh, up to 0.5.2-alpha
 
 	if out, err := e.Sys.Run("pkgutil", "--pkgs="+macLabel+".*"); err == nil && out != "" {
 		pl.add(Item{Kind: "installer record", Name: macLabel, Group: GroupProgram, Admin: true, step: stepFiles,

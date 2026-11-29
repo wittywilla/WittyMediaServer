@@ -114,9 +114,9 @@ func releaseChanges(rels []ghRelease, from, to string) []Change {
 	return capChanges(newestFirst(out))
 }
 
-// releaseSummary is what a release's notes say changed. Notes written from 0.7.0 on start with a
-// "What's new" section; older ones start with the table of which file to download, which belongs
-// on GitHub's page and is left out here, with GitHub's own list of pull requests.
+// releaseSummary is what a release's notes say changed: their "What's new" section, or, in notes
+// without one, everything but the table of which file to download (it belongs on GitHub's page)
+// and GitHub's own list of pull requests.
 func releaseSummary(body string) string {
 	sections := splitSections(strings.ReplaceAll(body, "\r\n", "\n"))
 	for _, s := range sections {

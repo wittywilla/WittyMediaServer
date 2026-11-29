@@ -914,7 +914,6 @@ func (s *Scanner) index(ctx context.Context, lib *Library, c candidate) error {
 		}
 	}
 	if k := c.unchanged(); k != nil && k.hasPoster && !k.hasDisc && !k.missing {
-		s.fixParsedTitle(ctx, &Item{ID: k.id, Path: c.path, Title: k.title, Provider: k.provider}, c.kind, lib.Type)
 		return nil
 	}
 	existing, err := s.Store.itemByPath(ctx, lib.ID, c.path)
@@ -930,7 +929,6 @@ func (s *Scanner) index(ctx context.Context, lib *Library, c candidate) error {
 		if existing.Poster == "" {
 			s.findPoster(ctx, existing, c)
 		}
-		s.fixParsedTitle(ctx, existing, c.kind, lib.Type)
 		s.fillDiscContent(ctx, existing, lib.Type)
 		return nil
 	}
@@ -1544,32 +1542,6 @@ func (s *Scanner) frameAt(ctx context.Context, it *Item, prefix string, width in
 		return "", err
 	}
 	return "cache:" + name, nil
-}
-
-// fixParsedTitle corrects the title of an unchanged item that was named from
-// its file by an earlier, faulty parse ("Dr.Story.The.Treeline" became
-// "Dr Story The", and a commercial lost all its name after a second year).
-// Items matched online or retitled by hand keep theirs.
-func (s *Scanner) fixParsedTitle(ctx context.Context, it *Item, kind, libType string) {
-	if it.Provider != "" {
-		return
-	}
-	base := strings.TrimSuffix(filepath.Base(it.Path), filepath.Ext(it.Path))
-	if kind == "dvd-folder" || kind == "bluray-folder" {
-		base = discFolderName(it.Path)
-	}
-	title, _ := ParseName(base)
-	old := legacyTitle(base)
-	if libType == CommercialsType {
-		title, _ = ClipName(stripIDTags(base))
-		old, _ = ParseName(stripIDTags(base))
-	}
-	if title == it.Title || it.Title != old || s.Store.TitleMeta(ctx, TargetItem, it.ID).Locks["title"] {
-		return
-	}
-	if err := s.Store.retitle(ctx, it.ID, title); err != nil {
-		s.Log.WarnContext(ctx, "could not save a corrected title", "file", it.Path, "err", err)
-	}
 }
 
 // guard runs f, turning a panic into an error: files are read by parsers

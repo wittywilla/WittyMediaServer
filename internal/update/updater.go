@@ -445,8 +445,7 @@ func (u *Updater) install(ctx context.Context, rel *Release) error {
 		return fmt.Errorf("unpacking: %w", err)
 	}
 	_ = os.Remove(archive)
-	// Packages up to 0.5.2-alpha had their server in the top folder, so an update to one
-	// of those is refused rather than leaving two servers side by side.
+	// A package without bin/wittymediaserver isn't one of ours.
 	exe := filepath.Join("bin", layout.Exe(layout.ServerCommand))
 	if !fileExists(filepath.Join(newDir, exe)) {
 		return fmt.Errorf("the package has no %s", exe)

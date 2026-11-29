@@ -60,7 +60,7 @@ func isFileExt(ext string) bool {
 }
 
 // ParseName guesses title and year from a file or folder name.
-func ParseName(name string) (title string, year *int) { return parseName(name, true) }
+func ParseName(name string) (title string, year *int) { return parseName(name) }
 
 // ClipName names a commercial from its file. All of the name is the title: in
 // "1999 Toyota 2000 Clearance Sale" the second year is part of what it's
@@ -77,7 +77,7 @@ func ClipName(name string) (title string, year *int) {
 	n = spacersRe.ReplaceAllString(n, " ")
 	n = wsRe.ReplaceAllString(strings.TrimSpace(n), " ")
 	if n == "" {
-		return parseName(name, true)
+		return parseName(name)
 	}
 	return n, year
 }
@@ -93,22 +93,12 @@ func itemName(libType, base string) (string, *int) {
 	return ParseName(base)
 }
 
-// legacyTitle is what ParseName made of a scanned name before it kept dotted
-// last words and dropped catalogue numbers, so titles it got wrong can be
-// recognised and corrected (and titles someone typed are left alone).
-func legacyTitle(base string) string {
-	t, _ := parseName(strings.TrimSuffix(base, filepath.Ext(base)), false)
-	return t
-}
-
-func parseName(name string, catalog bool) (title string, year *int) {
+func parseName(name string) (title string, year *int) {
 	n := name
 	if isFileExt(filepath.Ext(name)) {
 		n = strings.TrimSuffix(name, filepath.Ext(name))
 	}
-	if catalog {
-		n = catalogRe.ReplaceAllString(n, "$1")
-	}
+	n = catalogRe.ReplaceAllString(n, "$1")
 	// A name some tools shortened, with " ... " where the middle was: what follows is the release's tags.
 	for _, cut := range []string{" ... ", "…"} {
 		if i := strings.Index(n, cut); i > 0 {

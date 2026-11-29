@@ -540,3 +540,38 @@ func TestBackupFolderThroughTheRoutes(t *testing.T) {
 		t.Fatalf("still %q", got)
 	}
 }
+
+// Restoring a backup on a server nobody has set up asks for the setup code with every request,
+// and the page asks often (upload, look inside, wait, start). The right code counted as an
+// attempt each time, so the sixth request was "too many wrong setup codes", for up to a quarter
+// of an hour, with nothing wrong typed.
+func TestFirstRunRestoreIsNotLockedOutByTheRightCode(t *testing.T) {
+	ts := newContractServer(t)
+	data := t.TempDir()
+	ts.Cfg.DataDir = data
+	ts.Cfg.ImagesDir = filepath.Join(data, "cache", "images")
+	do := func(remote, code string) int {
+		r := httptest.NewRequest("GET", "/api/backup", nil)
+		r.RemoteAddr, r.Host = remote, "192.168.1.2:9797"
+		r.Header.Set("X-Setup-Code", code)
+		w := httptest.NewRecorder()
+		ts.h.ServeHTTP(w, r)
+		return w.Code
+	}
+	for i := range 12 {
+		if c := do("192.168.1.50:1000", ts.SetupCode()); c != 200 {
+			t.Fatalf("request %d with the right code: %d", i+1, c)
+		}
+	}
+	// Wrong codes still run out, for the address that sent them.
+	last := 0
+	for range 8 {
+		last = do("192.168.1.51:1000", "WRONG")
+	}
+	if last != 429 {
+		t.Errorf("after eight wrong codes: %d", last)
+	}
+	if c := do("192.168.1.51:1000", ts.SetupCode()); c != 429 {
+		t.Errorf("the right code from an address that is waiting: %d", c)
+	}
+}

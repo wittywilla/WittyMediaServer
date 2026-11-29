@@ -28,6 +28,9 @@ clone() {
   local r=$1
   [ -d "$repos/$r/.git" ] || [ -f "$repos/$r/go.mod" ] && return 0
   local b=$ref
+  # WMS_MODULE_BRANCH, when the repository has it, comes first (a server change tested with the
+  # modules' matching branches).
+  if [ -n "${WMS_MODULE_BRANCH:-}" ] && git ls-remote --exit-code --heads "https://github.com/wittywilla/$r" "$WMS_MODULE_BRANCH" >/dev/null 2>&1; then b=$WMS_MODULE_BRANCH; fi
   if [ -n "$b" ] && ! git ls-remote --exit-code --heads "https://github.com/wittywilla/$r" "$b" >/dev/null 2>&1; then b=; fi
   git clone -q --depth 1 ${b:+--branch "$b"} "https://github.com/wittywilla/$r" "$repos/$r"
   # SMOKE_REF_WITTYPLAY=<tag or commit> (any module, by its name in capitals): that version instead,
@@ -39,13 +42,16 @@ clone() {
   fi
   echo "$r: $(git -C "$repos/$r" log --oneline -1)"
 }
+# WittyModule at the version this server's go.mod names, so the catalogue is checked by the module
+# API the server is built with (scripts/test/clone-modules.sh); the modules at SMOKE_MODULE_REF.
+[ -d "$repos/WittyModule" ] || bash "$here/scripts/test/clone-modules.sh" "$repos" WittyModule
 mods=(WittyPlay WittyTuner)
 if [ "${SMOKE_MODULES:-}" = all ]; then
   # Every first-party module (scripts/make-test-catalog.sh's list); WittyDisc is what the disc modules build on.
   mods=(WittyPhotos WittyIntegratedFileBrowser WittyDVD WittyBluray WittyCD WittyTuner WittyPlay WittyCouch WittyCouchHost WittyRigs WittyInk WittyEbook WittyPDF WittyComics WittyVisualizer WittyStats)
   clone WittyDisc
 fi
-for r in WittyModule "${mods[@]}"; do clone "$r"; done
+for r in "${mods[@]}"; do clone "$r"; done
 [ "${SMOKE_ONLY_CATALOG:-}" = 1 ] || clone WittyRelay
 
 if [ "${SMOKE_ONLY_CATALOG:-}" = 1 ]; then
@@ -60,7 +66,7 @@ if [ "${SMOKE_ONLY_CATALOG:-}" != 1 ]; then
 fi
 
 # The catalogue is the slow part (WittyPlay's helpers): built again only when a module changed.
-stamp=$(for r in WittyModule "${mods[@]}"; do git -C "$repos/$r" rev-parse HEAD 2>/dev/null || echo "$r"; done | sha256sum | cut -c1-16)
+stamp=$({ grep "wittywilla/wittymodule " "$here/go.mod"; for r in WittyModule "${mods[@]}"; do git -C "$repos/$r" rev-parse HEAD 2>/dev/null || echo "$r"; done; } | sha256sum | cut -c1-16)
 if [ "$(cat "$out/catalog/.stamp" 2>/dev/null)" != "$stamp" ]; then
   rm -rf "$out/catalog"
   bash "$here/scripts/make-test-catalog.sh" "$out/catalog" "$repos" "${mods[@]}"

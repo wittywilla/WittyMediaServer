@@ -11,6 +11,7 @@
 //
 //   WMS_URL=http://127.0.0.1:19811 WMS_TOKEN=… node scripts/test-avsync.mjs <item id>...
 import { launch } from './cdp.mjs'
+import { median, METER } from './avmeter.mjs'
 
 const url = process.env.WMS_URL
 const token = process.env.WMS_TOKEN
@@ -23,47 +24,6 @@ const LIMIT_MS = 40 // at 1×, and back at 1× after being fast
 const FAST_LIMIT_MS = 80
 const SECONDS_EACH = 9
 
-// Runs in the page: the meter (see the top of this file).
-const METER = `(() => {
-  const v = document.querySelector('video')
-  v.muted = false; v.volume = 1
-  const ctx = new AudioContext(); ctx.resume()
-  const src = ctx.createMediaElementSource(v)
-  const sp = ctx.createScriptProcessor(1024, 2, 2)
-  const g = ctx.createGain(); g.gain.value = 0
-  src.connect(sp); sp.connect(g); g.connect(ctx.destination)
-  const av = window.__av = { beeps: [], flashes: [] }
-  let on = false, quiet = 0
-  sp.onaudioprocess = (e) => {
-    const ch = e.inputBuffer.getChannelData(0)
-    for (let k = 0; k < ch.length; k++) {
-      const a = Math.abs(ch[k])
-      if (!on && a > 0.2) {
-        on = true; quiet = 0
-        const ts = ctx.getOutputTimestamp()
-        av.beeps.push(ts.performanceTime + (e.playbackTime + k / ctx.sampleRate - ts.contextTime) * 1000)
-      } else if (on) { if (a < 0.05) { if (++quiet > 4800) { on = false; quiet = 0 } } else quiet = 0 }
-    }
-  }
-  const c = document.createElement('canvas'); c.width = 16; c.height = 9
-  const cx = c.getContext('2d', { willReadFrequently: true })
-  let lit = false
-  setInterval(() => {
-    if (v.paused || v.readyState < 2) return
-    cx.drawImage(v, 0, 0, 16, 9)
-    const d = cx.getImageData(6, 3, 4, 3).data
-    let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i]; s /= d.length / 4
-    if (s > 180 && !lit) { lit = true; av.flashes.push({ at: performance.now(), rate: v.playbackRate }) } else if (s < 60) lit = false
-  }, 4)
-  window.__avSince = (since) => av.flashes.filter((f) => f.at >= since).map((f) => {
-    let best = null
-    for (const b of av.beeps) { const d = b - f.at; if (Math.abs(d) < 400 && (best == null || Math.abs(d) < Math.abs(best))) best = d }
-    return best
-  }).filter((d) => d != null)
-  return true
-})()`
-
-const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : NaN }
 const wait = (ms) => new Promise((d) => setTimeout(d, ms))
 const browser = await launch({ software: true, args: ['--autoplay-policy=no-user-gesture-required'] })
 let fails = 0
@@ -77,6 +37,7 @@ try {
     await p.go(`${url}/play/${id}`)
     await p.until(`document.querySelector('video') && document.querySelector('video').readyState >= 2`, 60000, 'the video to start')
     await p.eval(METER)
+    await p.eval(`window.__avInstall(document.querySelector('video'))`)
     await p.eval(`(() => { const v = document.querySelector('video'); v.currentTime = 2; v.play(); return true })()`)
     await wait(1500)
     const line = []

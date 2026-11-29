@@ -199,20 +199,24 @@ function AppFrame() {
     if (frame.open) root.setProperty('--rail-open', frame.open + 'px'); else root.removeProperty('--rail-open')
     if (frame.drawerWidth) root.setProperty('--rail-drawer', frame.drawerWidth + 'px'); else root.removeProperty('--rail-drawer')
   }, [frame.sidebar, frame.railWidth, frame.open, frame.drawerWidth])
-  const { version } = useApp()
+  const { version, libraries } = useApp()
   const { prefs } = useNavPrefs()
   const loc = useLocation()
+  // A music library has a column of its own (Home, Search, Your library and the playlists): beside a side menu, the
+  // music had a third of a computer's width. While one is open the side menu folds to its rail, which opens again
+  // on hover or focus, and stays open if pinned (Keep menu open). TV mode and phones don't show this menu (#906).
+  const inMusic = !!musicLibraryFor(loc.pathname, libraries)
   const wide = useMedia('(min-width: 901px)')
   const [folded, setFolded] = useState(getNavCollapsed)
   const [drawer, setDrawer] = useState(false)
   const [tilt] = useUserPref('posterTilt', true)
   useEffect(() => { syncTilt(tilt) }, [tilt])
   useEffect(() => { setDrawer(false) }, [loc.pathname, wide])
-  const open = wide ? side && !folded && !frame.rail : drawer
-  const rail = wide && side && (frame.rail || (folded && prefs.collapse !== 'hide'))
+  const open = wide ? side && !folded && !frame.rail && !inMusic : drawer
+  const rail = wide && side && (frame.rail || inMusic || (folded && prefs.collapse !== 'hide'))
   const toggle = () => {
     // A rail: the button keeps its full menu open, or lets it fold again.
-    if (wide && rail && frame.rail) { window.dispatchEvent(new Event('wms:rail-pin')); return }
+    if (wide && rail && (frame.rail || inMusic)) { window.dispatchEvent(new Event('wms:rail-pin')); return }
     if (wide) { setNavCollapsed(!folded); setFolded(!folded) } else setDrawer((o) => !o)
   }
   return (

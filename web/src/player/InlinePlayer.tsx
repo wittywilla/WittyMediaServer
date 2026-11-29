@@ -7,6 +7,7 @@ import { trackLang } from './trackLang'
 import { IconPlay } from '../icons'
 import { Controls, setSpeed, useVideoState } from './Controls'
 import { toggleFullscreen, useIdle, useSource } from './hooks'
+import { usePictureTaps } from './pictureTaps'
 import './inline.css'
 import { browserCapabilities } from './capabilities'
 
@@ -25,7 +26,7 @@ export default function InlinePlayer({ id, startAt, autoPlay = true, onEnded, du
 }) {
   const own = useRef<HTMLVideoElement | null>(null)
   const video = videoRef || own
-  const root = useIdle(3000, [])
+  const root = useIdle(3000, [], { tapShows: true })
   const [info, setInfo] = useState<PlayInfo | null>(null)
   const [audio, setAudio] = useState(0)
   const [sub, setSub] = useState(-1)
@@ -86,6 +87,7 @@ export default function InlinePlayer({ id, startAt, autoPlay = true, onEnded, du
   const seek = (t: number) => { const v = video.current; if (v) v.currentTime = Math.max(0, Math.min(t, info?.durationSec || v.duration || t)) }
   const switchTrack = (set: (n: number) => void, n: number) => { pendingSeek.current = video.current?.currentTime || 0; set(n) }
   const togglePlay = () => { const v = video.current; if (v && !needClick) v.paused ? v.play().catch(() => {}) : v.pause() }
+  const taps = usePictureTaps(root, video, { togglePlay })
   const onKey = (e: React.KeyboardEvent) => {
     const v = video.current
     const tag = (e.target as HTMLElement).tagName
@@ -98,7 +100,7 @@ export default function InlinePlayer({ id, startAt, autoPlay = true, onEnded, du
   }
   const chapters = info?.chapters?.map((c) => c.start)
   return (
-    <div className={'player inline ' + className + (compact ? ' compact' : '')} ref={root} tabIndex={0} onKeyDown={onKey} onClick={togglePlay} onDoubleClick={() => toggleFullscreen(root.current)}>{/* design-ok: a click on the picture is the mouse's shortcut for Play and Pause */}
+    <div className={'player inline ' + className + (compact ? ' compact' : '')} ref={root} tabIndex={0} onKeyDown={onKey} {...taps} onDoubleClick={() => toggleFullscreen(root.current)}>{/* design-ok: a mouse's click on the picture is its shortcut for Play and Pause; a finger's tap shows the controls */}
       <div className="stage"><video ref={video} playsInline preload="auto" onEnded={onEnded} /></div>
       {st.waiting && !needClick && <div className="center-spinner"><div className="spinner" /></div>}
       {needClick && <div className="big-play"><button aria-label={t('Play')} onClick={(e) => { e.stopPropagation(); setNeedClick(false); video.current?.play() }}><IconPlay /></button></div>}

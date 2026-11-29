@@ -159,7 +159,7 @@ func (m *Manager) inRecordingsFolder(p string) bool {
 
 // Recordings lists every recording, newest first.
 func (m *Manager) Recordings(ctx context.Context) ([]*Recording, error) {
-	rows, err := m.DB.QueryContext(ctx, `SELECT `+recCols+` FROM recordings r ORDER BY r.start DESC LIMIT 2000`)
+	rows, err := m.DB.QueryContext(ctx, `SELECT `+recCols+` FROM recordings r WHERE r.status <> 'cancelled' ORDER BY r.start DESC LIMIT 2000`)
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +342,15 @@ func (m *Manager) CancelRecording(ctx context.Context, id int64, deleteFile bool
 			return fmt.Errorf("the file could not be deleted: %w", err)
 		}
 	}
-	if _, err = m.DB.ExecContext(ctx, `DELETE FROM recordings WHERE id = ?`, id); err != nil {
+	// One airing of a series recording, cancelled before it began: its row stays, as cancelled,
+	// so the rule's next look at the guide doesn't schedule it again. It goes with the rule, or
+	// once the airing is over (applyRules).
+	if r.Status == "scheduled" && r.RuleID != nil {
+		_, err = m.DB.ExecContext(ctx, `UPDATE recordings SET status = 'cancelled' WHERE id = ?`, id)
+	} else {
+		_, err = m.DB.ExecContext(ctx, `DELETE FROM recordings WHERE id = ?`, id)
+	}
+	if err != nil {
 		return err
 	}
 	what := "recording cancelled"
@@ -454,7 +462,7 @@ func (m *Manager) DeleteRule(ctx context.Context, id int64) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	res, err = m.DB.ExecContext(ctx, `DELETE FROM recordings WHERE rule_id = ? AND status = 'scheduled'`, id)
+	res, err = m.DB.ExecContext(ctx, `DELETE FROM recordings WHERE rule_id = ? AND status IN ('scheduled', 'cancelled')`, id)
 	if err != nil {
 		return err
 	}
@@ -473,6 +481,8 @@ func (m *Manager) applyRules(ctx context.Context) {
 		return
 	}
 	now := time.Now()
+	// An airing cancelled by hand is remembered only until it is over.
+	_, _ = m.DB.ExecContext(ctx, `DELETE FROM recordings WHERE status = 'cancelled' AND stop < ?`, now.Unix())
 	added := 0
 	defer func() {
 		if added > 0 {

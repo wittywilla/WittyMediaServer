@@ -350,6 +350,7 @@ func (m *Manager) Guide(ctx context.Context, c *Channel, from, to time.Time) ([]
 	defer rows.Close()
 	out := []Programme{}
 	bKey := broadcastKey(c)
+	lastBroadcast := false // where the last programme kept came from
 	for rows.Next() {
 		var p Programme
 		var ch string
@@ -365,15 +366,23 @@ func (m *Manager) Guide(ctx context.Context, c *Channel, from, to time.Time) ([]
 			v := int(episode.Int64)
 			p.Episode = &v
 		}
-		// Overlaps: the stored guide wins over the broadcast's own data.
+		// Overlaps: the stored guide wins over the broadcast's own data. Two programmes of the
+		// same guide that overlap (one listed a few minutes into the next) are both there: the
+		// earlier one ends where the later one starts.
 		if n := len(out); n > 0 && p.Start < out[n-1].End {
-			if ch == bKey {
+			switch {
+			case ch == bKey && !lastBroadcast:
 				continue
+			case ch != bKey && lastBroadcast:
+				out[n-1] = p
+				lastBroadcast = false
+				continue
+			case p.Start > out[n-1].Start:
+				out[n-1].End = p.Start
 			}
-			out[n-1] = p
-			continue
 		}
 		out = append(out, p)
+		lastBroadcast = ch == bKey
 	}
 	return out, rows.Err()
 }

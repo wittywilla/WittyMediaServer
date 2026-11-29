@@ -16,7 +16,7 @@
 // (882-database-baseline.md). Its first line is its section, one of the words in SECTIONS. A line
 // "Group: <title>" may follow, for entries that belong together under a bold title in their section
 // ("Group: WittyTV on a phone (#160)"). The rest is the entry, one list item as the changelog writes
-// them (CONTRIBUTING.md, Changelog).
+// them (changes/unreleased/README.md).
 import { readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -119,7 +119,7 @@ function main(args) {
   }
   if (args[0] === '--check') {
     if (split(changelog).body.trim() !== PLACEHOLDER) {
-      problems.push('CHANGELOG.md\'s Unreleased section is written into. Put the entry in a file of its own in changes/unreleased/ instead (CONTRIBUTING.md, Changelog), and leave the section as it was')
+      problems.push('CHANGELOG.md\'s Unreleased section is written into. Put the entry in a file of its own in changes/unreleased/ instead (changes/unreleased/README.md), and leave the section as it was')
     }
     if (problems.length) fail(problems)
     console.log(`${entries.length} entries in changes/unreleased/, and CHANGELOG.md's Unreleased section is untouched`)

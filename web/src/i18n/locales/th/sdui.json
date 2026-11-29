@@ -325,6 +325,7 @@
   "Four digits": "ตัวเลขสี่หลัก",
   "Free space, what kind of drive it is, whether the server can read each folder, how fast it reads, and the drive’s health where the system tells. Nothing is changed or repaired.": "พื้นที่ว่าง ประเภทของไดรฟ์ เซิร์ฟเวอร์อ่านแต่ละโฟลเดอร์ได้หรือไม่ อ่านได้เร็วแค่ไหน และสุขภาพของไดรฟ์หากระบบแจ้งให้ทราบ ไม่มีการเปลี่ยนแปลงหรือซ่อมแซมใด ๆ",
   "From": "จาก",
+  "Away from home": "นอกบ้าน",
   "From away": "จากนอกบ้าน",
   "From these kinds of library (none means all)": "จากคลังสื่อประเภทเหล่านี้ (ไม่เลือกหมายถึงทั้งหมด)",
   "From this server’s owner": "จากเจ้าของเซิร์ฟเวอร์นี้",

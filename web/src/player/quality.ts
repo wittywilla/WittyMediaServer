@@ -166,6 +166,7 @@ export function streamLines(decision: string | undefined, out: PlaybackOutput | 
   if (mode) lines.push(mode)
   const work = workLine(out?.work)
   if (work && decision !== 'direct' && decision !== 'remux') lines.push(work)
+  if (out?.work?.hdrLeft) lines.push(t("HDR: sent as it is. This server can't turn it into an ordinary picture in time, so colours may look washed out."))
   return lines
 }
 

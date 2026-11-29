@@ -13,9 +13,13 @@
 export const STALL_SEC = 1
 // A stream gets this many seeks to put it right; after that, it is left as it is.
 export const MAX_FIXES = 3
+// A picture that came this long after its sound's clock set off came late: on a device that doesn't drop
+// pictures to catch up (a phone's hardware decoder), it stays that far behind the sound for the whole
+// programme. One seek when it comes lines them up; a stream gets one, so a slideshow isn't chased.
+export const LATE_SEC = 0.3
 
 export type Sample = { t: number; frames: number; paused: boolean; ready: boolean }
-export type GuardState = { since: number | null; fixes: number; silenced: boolean }
+export type GuardState = { since: number | null; fixes: number; silenced: boolean; lined?: boolean }
 export type GuardStep = { kind: 'none' } | { kind: 'silence' } | { kind: 'seek' } | { kind: 'restore' }
 
 export const freshGuard = (): GuardState => ({ since: null, fixes: 0, silenced: false })
@@ -25,8 +29,13 @@ export const freshGuard = (): GuardState => ({ since: null, fixes: 0, silenced: 
 export function guardStep(prev: Sample | null, now: Sample, st: GuardState): { step: GuardStep; st: GuardState } {
   // A new picture: whatever stood still is over.
   if (prev && now.frames > prev.frames) {
+    // It came late, with the clock already on its way, and no seek has started the two together since:
+    // that seek now. The sound, if it was silenced, comes back with the picture after it.
+    if (st.since != null && !st.lined && !now.paused && now.t - st.since >= LATE_SEC) {
+      return { step: { kind: 'seek' }, st: { since: null, fixes: st.fixes, silenced: st.silenced, lined: true } }
+    }
     const step: GuardStep = st.silenced ? { kind: 'restore' } : { kind: 'none' }
-    return { step, st: { since: null, fixes: st.fixes, silenced: false } }
+    return { step, st: { since: null, fixes: st.fixes, silenced: false, lined: st.lined } }
   }
   // Paused, waiting for data, or the clock not moving: nothing playing to stand still.
   if (!prev || now.paused || !now.ready || now.t <= prev.t) return { step: { kind: 'none' }, st: { ...st, since: null } }

@@ -141,7 +141,7 @@ func DefaultDataDir() string { d, _, _ := resolveDefault(); return d }
 //  3. the pointer that setup or Settings wrote (PointerFile), when there is one
 //  4. a data folder with a database in the install folder (the install folder chosen in setup,
 //     on a copy that was carried to another computer without its pointer)
-//  5. the platform's own folder (LegacyDataDir): where every desktop install kept its data
+//  5. the platform's own folder (PlatformDataDir): where every desktop install kept its data
 //     before setup asked, and where a new one starts until setup moves it
 //
 // The error is for a pointer that can't be read or whose folder isn't there: a drive that isn't
@@ -160,7 +160,7 @@ func resolveDefault() (string, string, error) {
 	}
 	p, err := ReadPointer()
 	if err != nil {
-		return platformDataDir(), DataFromDefault, err
+		return PlatformDataDir(), DataFromDefault, err
 	}
 	if p != nil {
 		if !dirExists(p.DataDir) {
@@ -171,11 +171,13 @@ func resolveDefault() (string, string, error) {
 	if d := InstallDataDir(); exists(filepath.Join(d, "wms.db")) {
 		return d, DataFromInstall, nil
 	}
-	return platformDataDir(), DataFromDefault, nil
+	return PlatformDataDir(), DataFromDefault, nil
 }
 
-// platformDataDir is the platform's own data folder.
-func platformDataDir() string {
+// PlatformDataDir is the platform's own data folder, where every desktop install kept its data
+// before setup asked: %LOCALAPPDATA%\WittyMediaServer, ~/Library/Application Support/WittyMediaServer,
+// ~/.local/share/wittymediaserver. A server on it keeps using it until someone moves it.
+func PlatformDataDir() string {
 	switch runtime.GOOS {
 	case "windows":
 		if v := os.Getenv("LOCALAPPDATA"); v != "" {

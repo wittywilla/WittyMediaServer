@@ -27,8 +27,11 @@ func TestSetupPostUpdateInATerminal(t *testing.T) {
 	if _, err := svc.CreateUser(ctx, "Owner", "a-good-password", true); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.DB.SetSetting(ctx, "lastRunVersion", "0.8.5-alpha"); err != nil {
-		t.Fatal(err)
+	// A server set up and last run on 0.8.5: first-run setup finished (setupDone), as it writes.
+	for k, v := range map[string]string{"lastRunVersion": "0.8.5-alpha", "setupDone": "1"} {
+		if err := svc.DB.SetSetting(ctx, k, v); err != nil {
+			t.Fatal(err)
+		}
 	}
 	saved, savedMgr := version, moduleManagerFor
 	version = "0.9.0-alpha"

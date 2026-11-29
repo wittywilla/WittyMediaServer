@@ -9,6 +9,7 @@ import { announce } from '../../a11y'
 import { IconBack, IconChannels, IconDown, IconHistory, IconPlay, IconRefresh, IconTv, IconUp } from '../../icons'
 import { Controls, useCompactBar } from '../../player/Controls'
 import { haveHls, toggleFullscreen, useIdle } from '../../player/hooks'
+import { usePictureTaps } from '../../player/pictureTaps'
 import Remote, { type RemoteKey } from '../../player/Remote'
 import { Dialog } from '../../ui'
 import { useLogo } from '../../components/BrandLogo'
@@ -69,7 +70,7 @@ export default function TvPlayer() {
   const shifted = fromStart && isLibraryKey(key)
   const video = useRef<HTMLVideoElement | null>(liveVideo())
   const stage = useRef<HTMLDivElement | null>(null)
-  const root = useIdle(4000, [])
+  const root = useIdle(4000, [], { tapShows: true })
   // A phone or tablet gets the simple bar, as films do; the channel keys go into its Options sheet.
   const compact = useCompactBar()
   const live = useLive(liveKey, stage)
@@ -422,6 +423,8 @@ export default function TvPlayer() {
   }
   const remoteEnabled = (k: RemoteKey) => k === 'audio' ? tracks.audio.length > 1 : k === 'subtitle' ? tracks.subtitles.length > 0 : k !== 'angle'
   const togglePlay = () => { const v = video.current; if (v && !needClick) v.paused ? v.play().catch(() => {}) : v.pause() }
+  // A finger's tap brings the controls, and the channel banner with them; it never pauses (player/gestures.ts).
+  const taps = usePictureTaps(root, video, { togglePlay, onShow: showBanner })
   // Another device steering this one (docs/REMOTE-PROTOCOL.md): see remote/tvTarget.ts.
   useTvRemote({ video, now: info?.now, positionSec: info?.positionSec || 0, serverTime: info?.serverTime || 0, ready: picture,
     audio: tracks.audio, subtitles: tracks.subtitles, chooseAudio: tracks.chooseAudio, chooseSubtitle: tracks.chooseSubtitle,
@@ -443,7 +446,7 @@ export default function TvPlayer() {
   const playerRoot = { ...root_, style: { ...root_.style, ...channelVars(info?.accent, look.bg) } }
 
   return (
-    <div className={'player ctv-player'} ref={root} tabIndex={-1} onClick={togglePlay} onDoubleClick={() => toggleFullscreen(root.current)} {...playerRoot}>{/* design-ok: a click on the picture is the mouse's shortcut for Play and Pause */}
+    <div className={'player ctv-player'} ref={root} tabIndex={-1} {...taps} onDoubleClick={() => toggleFullscreen(root.current)} {...playerRoot}>{/* design-ok: a mouse's click on the picture is its shortcut for Play and Pause; a finger's tap shows the controls */}
       <h1 className="sr-only">{info ? t('Channel {number}, {name}', { number: info.number, name: info.name }) : t('Live TV')}</h1>
       <div className="stage" ref={stage} />
       {!picture && !err && !needClick && <div className="center-spinner"><div className="spinner" /></div>}

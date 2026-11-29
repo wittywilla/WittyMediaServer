@@ -3,12 +3,12 @@
 import { useEffect, useRef } from 'react'
 import { api } from '../../api'
 import { useSource } from '../../player/hooks'
-import { clockOffset, liveStep, type ClockSample } from '../../player/sync'
+import { clockOffset, liveMove, stallStands, type ClockSample } from '../../player/sync'
 import { freshGuard, guardStep, type Sample } from '../../player/stallGuard'
 import { lendHls, liveNow, liveVideo, liveViewer, setLive, setLiveCatchUp, useLiveState } from './live'
 import { preflight, type TuneInfo } from './tvApi'
 import { parseCatchupKey } from './guideLogic'
-import { autoStep, LADDER, saveStep, savedStep, startStep, lastVia } from './liveAuto'
+import { autoStep, autoWhy, currentStep, lastLink, saveStep } from './liveAuto'
 import { clearStats, frags, noteAuto, noteFrag, noteStall, stalls } from './liveStats'
 import { deviceChoice } from '../../player/quality'
 import { retune } from './live'
@@ -117,16 +117,16 @@ export default function TvHost() {
     const t = setInterval(() => {
       if (deviceChoice()) return // the viewer's own choice
       const now = performance.now()
-      const step = startStep(savedStep(), lastVia())
+      const step = currentStep()
       const recent = frags.filter((f) => f.at >= changed - t0).slice(-4)
       const look = { frags: recent, stalls: stalls.filter((x) => x.at > now - t0 - 30000).length, sinceChangeSec: (now - changed) / 1000 }
-      const say = autoStep(step, look)
-      if (say === 'keep') return
-      const to = say === 'down' ? Math.min(LADDER.length - 1, step + 1) : Math.max(0, step - 1)
-      noteAuto({ at: Math.round(now - t0), from: step, to, why: say === 'down' ? (look.stalls >= 2 ? 'stalls' : 'the link') : 'room' })
-      saveStep(to)
+      // Within the server's own limits for this viewer: a step it would answer with the same stream is no change.
+      const to = autoStep(step, look, liveNow().info?.quality?.limits)
+      if (to === step) return
+      noteAuto({ at: Math.round(now - t0), from: step, to, why: autoWhy(step, to, look) })
+      saveStep(lastLink(), to)
       changed = now
-      retune()
+      retune(true)
     }, 3000)
     return () => {
       clearInterval(t)
@@ -182,11 +182,10 @@ export default function TvHost() {
         return
       }
       const start = v.seekable.length ? v.seekable.start(0) : v.currentTime
-      // Faster only with more than a segment in hand: catching up mustn't run the buffer dry.
+      // Faster only with more than a segment in hand, and a stall's jump kept until it can be made (liveMove).
       const ahead = v.buffered.length ? v.buffered.end(v.buffered.length - 1) - v.currentTime : 0
-      const short = behind > 0 && (v.currentTime >= nearest - 0.5 || ahead < (details?.targetduration || 4))
-      const step = short ? { rate: 1 } : liveStep(behind, nudging, afterStall)
-      afterStall = false
+      const step = liveMove(behind, nudging, afterStall, ahead, details?.targetduration || 4, v.currentTime >= nearest - 0.5)
+      afterStall = afterStall && stallStands(behind, step)
       if ('seekBy' in step) {
         v.playbackRate = 1
         nudging = false

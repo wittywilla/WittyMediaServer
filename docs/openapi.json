@@ -8479,6 +8479,9 @@
                     ],
                     "type": "object"
                   },
+                  "local": {
+                    "type": "boolean"
+                  },
                   "presets": {
                     "items": {
                       "properties": {
@@ -8532,6 +8535,7 @@
                   "away",
                   "choice",
                   "limits",
+                  "local",
                   "presets",
                   "via",
                   "videoCodecs"
@@ -15653,6 +15657,9 @@
                     ],
                     "type": "object"
                   },
+                  "local": {
+                    "type": "boolean"
+                  },
                   "presets": {
                     "items": {
                       "properties": {
@@ -15706,6 +15713,7 @@
                   "away",
                   "choice",
                   "limits",
+                  "local",
                   "presets",
                   "via",
                   "videoCodecs"

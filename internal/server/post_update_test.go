@@ -272,19 +272,22 @@ func TestWhatsNewToggleIsPerAdmin(t *testing.T) {
 	}
 }
 
-// The module manager's report, as it is before module API 6, read into choices. When API 6 changes how a module
-// made for an older server is reported, this is the test that has to change with it (docs/POST-UPDATE-SETUP.md).
+// The module manager's report read into choices. Since module API 6, a module made for an older server is turned off
+// and says so in NeedsUpdate: "needs-update" with the version to update to, or "not-ready" when there is none, or the
+// one there is can't be used (docs/POST-UPDATE-SETUP.md).
 func TestChoicesFromTheModuleReport(t *testing.T) {
 	older := func(id, ver string) modmgr.Status {
-		return modmgr.Status{ID: id, Name: id, Version: ver, Installed: true, OlderServer: true, MadeFor: "0.8.x", OlderWarning: id + " was made for 0.8"}
+		return modmgr.Status{ID: id, Name: id, Version: ver, Installed: true,
+			NeedsUpdate: &modmgr.NeedsUpdate{Kind: modmgr.FitNotReady, Version: ver, Message: id + " was made for 0.8"}}
 	}
 	withUpdate := older("play", "0.8.2")
-	withUpdate.Latest = &modmgr.Offer{Version: "0.9.0"}
+	withUpdate.NeedsUpdate.Kind, withUpdate.NeedsUpdate.Update = modmgr.FitNeedsUpdate, "0.9.0"
+	// A blocked update is not offered: NeedsUpdate says not-ready.
 	blockedUpdate := older("couch", "0.8.0")
 	blockedUpdate.Latest = &modmgr.Offer{Version: "0.9.0", Blocked: "it failed to start"}
 	withdrawn := modmgr.Status{ID: "photos", Name: "photos", Version: "0.9.0", Installed: true, Withdrawn: &wittymodule.Withdrawn{Version: "0.9.0", Severity: "security", Reason: "a hole"}, Latest: &modmgr.Offer{Version: "0.9.1"}}
 	fine := modmgr.Status{ID: "video", Name: "video", Version: "0.9.0", Installed: true}
-	builtin := modmgr.Status{ID: "audio", Name: "audio", Installed: false, OlderServer: true}
+	builtin := modmgr.Status{ID: "audio", Name: "audio", Installed: false}
 	rep := modmgr.Report{Modules: []modmgr.Status{withUpdate, older("ink", "0.4.1"), blockedUpdate, withdrawn, fine, builtin}}
 	got := map[string]ModuleChoice{}
 	for _, c := range choicesFromReport(rep) {

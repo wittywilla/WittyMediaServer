@@ -26,7 +26,7 @@ import (
 // projects of their own. They are listed in the store with the rest, so someone who
 // only wants music can leave films out, and they update with the server.
 func ServerManifests() [][]byte {
-	const common = `"repo":"wittywilla/WittyMediaServer","delivery":"builtin","version":"0.1.0","api":5,"minServer":"0.1.0","maxServer":"0.x","stays":"All of it: this is part of the server, so a new server brings its new versions."`
+	const common = `"repo":"wittywilla/WittyMediaServer","delivery":"builtin","version":"0.1.0","api":6,"minServer":"0.9.0-alpha","maxServer":"0.9.x","status":"stable","stays":"All of it: this is part of the server, so a new server brings its new versions."`
 	return [][]byte{
 		[]byte(`{"id":"wittyvideo","name":"WittyVideo","group":"watch","summary":"Films, TV shows, anime and home videos, with posters, plots and continue watching.","libraries":["movies","shows","anime","videos","commercials"],` + common + `}`),
 		[]byte(`{"id":"wittychannels","name":"WittyChannels","group":"watch","summary":"Creator videos, music videos and concerts, grouped by who made them.","libraries":["channels","musicvideos"],` + common + `}`),
@@ -254,13 +254,6 @@ func (e *ErrNoVersion) Error() string { return e.Reason }
 // here already, or by installing the newest version that fits, in the background, with no
 // restart. Progress is in the Report.
 func (m *Manager) AddModule(id string) error {
-	return m.AddModuleOlder(id, false)
-}
-
-// AddModuleOlder is AddModule that, when no version made for this server is known, may install
-// the newest made for an older server: only with confirmOlder, and otherwise it is refused with
-// *ErrOlderServer naming it. What it's built on is added the same way.
-func (m *Manager) AddModuleOlder(id string, confirmOlder bool) error {
 	m.mu.Lock()
 	e := m.mods[id]
 	if e == nil {
@@ -275,7 +268,7 @@ func (m *Manager) AddModuleOlder(id string, confirmOlder bool) error {
 		need := o != nil && !o.on() && !o.comesInside()
 		m.mu.Unlock()
 		if need {
-			if err := m.AddModuleOlder(r, confirmOlder); err != nil {
+			if err := m.AddModule(r); err != nil {
 				return fmt.Errorf("%s is built on %s: %w", e.builtin.Name, r, err)
 			}
 		}
@@ -303,14 +296,10 @@ func (m *Manager) AddModuleOlder(id string, confirmOlder bool) error {
 	}
 	m.loadFeed(id, e)
 	m.computeOffers(e)
-	if e.rel == nil && e.olderRel != nil {
-		// Only a version made for an older server: never installed without someone's say.
-		return m.installVersionLocked(id, e, e.olderRel.version, true, confirmOlder, nil)
-	}
 	if e.rel == nil {
 		return &ErrNoVersion{Reason: m.whyNoVersion(e)}
 	}
-	return m.installVersionLocked(id, e, e.rel.version, true, false, nil)
+	return m.installVersionLocked(id, e, e.rel.version, true, nil)
 }
 
 // whyNoVersion puts in words why there's nothing to install. Call with m.mu held.
@@ -449,7 +438,7 @@ func (m *Manager) removeModule(id string, libraries map[string][]string) error {
 		return err
 	}
 	m.resolve(id, e)
-	e.latest, e.tooNew, e.rel, e.older, e.olderRel = nil, nil, nil, nil, nil
+	e.latest, e.tooNew, e.rel = nil, nil, nil
 	m.prune(id, e)
 	return nil
 }
@@ -480,14 +469,9 @@ func (m *Manager) wouldStrand(id string, e *entry, libraries map[string][]string
 // SetInstalled makes the set of modules on this server what someone chose, as during
 // first-run setup. It adds first, so a choice that moves libraries from one module to
 // another isn't refused along the way. Core modules stay whatever the list says.
+// A module with no version made for this server isn't installed: it says why on its status, as a
+// module that couldn't start does.
 func (m *Manager) SetInstalled(ids []string, libraries map[string][]string) error {
-	return m.SetInstalledOlder(ids, libraries, nil)
-}
-
-// SetInstalledOlder is SetInstalled that may install, for the modules named in confirmOlder, a
-// version made for an older server when that is all there is. Any other such module isn't
-// installed: it says why on its status, as a module that couldn't start does.
-func (m *Manager) SetInstalledOlder(ids []string, libraries map[string][]string, confirmOlder []string) error {
 	// What may be removed stops first, before m.mu: its versions' folders are deleted below.
 	m.mu.Lock()
 	var stop []string
@@ -555,7 +539,7 @@ func (m *Manager) SetInstalledOlder(ids []string, libraries map[string][]string,
 		ids := toAdd
 		logging.Go("module add", func() {
 			for _, id := range ids {
-				if err := m.AddModuleOlder(id, slices.Contains(confirmOlder, id)); err != nil {
+				if err := m.AddModule(id); err != nil {
 					m.log.Warn("modules: couldn't add a module that was chosen", "module", id, "err", err)
 					m.mu.Lock()
 					if e := m.mods[id]; e != nil {

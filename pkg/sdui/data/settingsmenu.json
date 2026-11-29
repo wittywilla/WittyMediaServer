@@ -36,7 +36,7 @@
       { "id": "theme", "key": "rowTheme", "title": "Theme", "icon": { "android": "palette", "apple": "paintpalette", "web": "Palette" }, "tint": "#0e7c6f", "native": "theme", "path": "/settings/appearance#theme", "value": "theme" },
       { "id": "topMenu", "key": "rowTopMenu", "title": "Top menu", "icon": { "android": "toolbar", "apple": "menubar.rectangle", "web": "Sidebar" }, "tint": "#bd2f85", "native": "topMenu", "when": ["tv", "app"], "value": "topMenu" },
       { "id": "servers", "key": "rowServers", "title": "Servers on this device", "icon": { "android": "dns", "apple": "server.rack", "web": "Server" }, "tint": "#5d6474", "native": "servers", "when": ["servers"], "value": "servers" },
-      { "id": "away", "key": "rowAway", "title": "From away", "icon": { "android": "settings_input_antenna", "apple": "dot.radiowaves.left.and.right", "web": "Globe" }, "tint": "#0a6fb8", "native": "away", "when": ["fromAway"], "value": "away" },
+      { "id": "away", "key": "rowAway", "title": "Away from home", "icon": { "android": "settings_input_antenna", "apple": "dot.radiowaves.left.and.right", "web": "Globe" }, "tint": "#0a6fb8", "native": "away", "when": ["fromAway"], "value": "away" },
       { "id": "playingHere", "key": "rowPlayingHere", "title": "Playing on this device", "icon": { "android": "smart_display", "apple": "play.rectangle", "web": "Play" }, "tint": "#3e5bd0", "native": "playingHere", "path": "/settings/appearance#player" }
     ] },
     { "id": "server", "key": "groupServer", "title": "Server", "rows": [

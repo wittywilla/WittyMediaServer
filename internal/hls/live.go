@@ -48,6 +48,9 @@ type LiveInput struct {
 	VideoCodec, PixFmt string
 	AudioIndex         int  // ffmpeg a:N; -1 = none, silence is added
 	CopyVideo          bool // H.264 sources pass through without converting
+	// ToneMap: the picture is HDR of this range (as ffmpeg.Stream.Range says: "hdr10" or "hlg"),
+	// mapped to an ordinary picture where this machine can do that in time (liveToneMap).
+	ToneMap string
 	// Realtime: the input already arrives at viewing speed (a tuner, a live
 	// address), so FFmpeg must not be paced.
 	Realtime bool
@@ -109,6 +112,9 @@ type LiveSession struct {
 	fallback atomic.Int32
 	// work is what the latest run uses, for the player's stream information.
 	work liveWork
+	// hdrLeft: the latest run leaves an HDR picture as it is (liveToneMap), said once in the log.
+	hdrLeft     atomic.Bool
+	hdrLeftOnce sync.Once
 
 	m      *Manager
 	log    *slog.Logger
@@ -533,6 +539,37 @@ const (
 	smallLiveSegmentSec = 2
 )
 
+// What a live run does with an HDR picture (LiveInput.ToneMap).
+type liveHDR int
+
+const (
+	hdrNone      liveHDR = iota // not HDR, or not converted (a copy, a slate)
+	hdrOnChip                   // mapped by the graphics chip (libplacebo), at any size
+	hdrProcessor                // mapped by the processor (zscale and tonemap)
+	hdrLeft                     // left as it is: colours look washed out on an ordinary screen
+)
+
+func (h liveHDR) mapped() bool { return h == hdrOnChip || h == hdrProcessor }
+
+// liveToneMap decides how a live run maps HDR to an ordinary picture (#781). A live stream has no
+// store ahead to fall back on: a run that can't keep up is a picture standing still. The graphics chip
+// maps it whenever it can (libplacebo, found working, which software Vulkan never counts as). Without
+// one, a larger machine maps it on the processor; a small one (Manager.small) leaves it as it is, and
+// says so once in the log: on two processors with no chip, a 1080p HDR10 programme converted with
+// ultrafast came at 1.9× real time unmapped, 0.94× mapped with zscale and Hable (can't keep up), and
+// 1.1× even at 720p (no margin for a tune-in or a break).
+func liveToneMap(in *LiveInput, small, onChip bool) liveHDR {
+	switch {
+	case in.ToneMap == "" || in.CopyVideo || in.Slate:
+		return hdrNone
+	case onChip:
+		return hdrOnChip
+	case !small:
+		return hdrProcessor
+	}
+	return hdrLeft
+}
+
 // copyFromKeyframe starts a copied picture that joins a file part way through at the keyframe at
 // or before the place, and plays on that much longer, so the programme still ends where it should.
 // A copy can only start at a keyframe: from anywhere else the picture starts at the one before the
@@ -640,8 +677,22 @@ func (s *LiveSession) liveArgsHW(in *LiveInput, run int, burst bool) ([]string, 
 		preset = smallLivePreset // only libx264 takes it (chooseHW)
 	}
 	hc := s.m.chooseHW(sp.Quality, preset, s.fallback.Load(), hwSource{codec: in.VideoCodec, pixFmt: in.PixFmt, videoFilter: in.VideoFilter,
-		cpuOnly: in.CopyVideo || in.Slate || len(sp.Quality.VideoArgs) > 0})
+		toneMap: in.ToneMap, cpuOnly: in.CopyVideo || in.Slate || len(sp.Quality.VideoArgs) > 0})
 	plan := hc.plan
+	mapOn := liveToneMap(in, small, hc.placebo)
+	s.hdrLeft.Store(mapOn == hdrLeft)
+	if !mapOn.mapped() {
+		hc.placebo = false // the Vulkan device isn't asked for, and the stream information doesn't say so
+	}
+	if mapOn == hdrLeft {
+		s.hdrLeftOnce.Do(func() {
+			s.log.Info("HDR programme left as it is: this machine's processor can't map it to an ordinary picture in time, and it has no graphics chip that can",
+				"range", in.ToneMap)
+		})
+	}
+	if hc.placebo {
+		args = append(args, ffmpeg.VulkanDevice...)
+	}
 	maxHeight := sp.MaxHeight
 	if small && !hc.onGPU && !hardware(plan.Name) && !in.CopyVideo && (maxHeight == 0 || maxHeight > softwareMaxHeight) && in.Height > softwareMaxHeight+8 {
 		maxHeight = softwareMaxHeight // as a film's conversion on a small machine (CapForMachine)
@@ -704,19 +755,44 @@ func (s *LiveSession) liveArgsHW(in *LiveInput, run int, burst bool) ([]string, 
 		args = append(args, "-c:v", "copy")
 	} else {
 		var vf []string
-		if hc.onGPU && hc.pipe.OnChip() {
+		toneMap := func(h int) string {
+			if mapOn == hdrOnChip {
+				tm, _ := ffmpeg.GPUToneMap(in.ToneMap, h)
+				return tm
+			}
+			return ffmpeg.ToneMapTo(in.ToneMap, h)
+		}
+		if hc.onGPU && hc.pipe.OnChip() && !mapOn.mapped() {
 			// Deinterlaced and resized on the chip, and handed to its encoder there.
 			if in.VideoFilter != "" {
 				vf = append(vf, hc.pipe.Deinterlace(in.VideoFilter))
 			}
 			scale, _ := hc.pipe.Scale(maxHeight, "nv12")
 			vf = append(vf, scale, "setsar=1")
+		} else if hc.onGPU && hc.pipe.OnChip() {
+			// Deinterlaced and resized on the chip, then brought back for the HDR mapping (as a film's,
+			// hls.go), kept at 10 bits until it is mapped.
+			if in.VideoFilter != "" {
+				vf = append(vf, hc.pipe.Deinterlace(in.VideoFilter))
+			}
+			pf := "nv12"
+			if tenBit(in.PixFmt) {
+				pf = "p010le"
+			}
+			scale, download := hc.pipe.Scale(maxHeight, pf)
+			vf = append(vf, scale, download, toneMap(0), "setsar=1", "format="+plan.PixFmt)
+			if plan.Upload != "" {
+				vf = append(vf, plan.Upload)
+			}
 		} else {
 			if in.VideoFilter != "" {
 				vf = append(vf, in.VideoFilter)
 			}
 			vf = append(vf, "scale=trunc(iw*sar/2)*2:ih") // H.264 refuses an odd width, and widescreen NTSC comes to 853
-			if maxHeight > 0 {
+			switch {
+			case mapOn.mapped():
+				vf = append(vf, toneMap(maxHeight)) // which also brings it down to size
+			case maxHeight > 0:
 				vf = append(vf, fmt.Sprintf("scale=-2:'min(ih,%d)'", maxHeight))
 			}
 			vf = append(vf, "setsar=1", "format="+plan.PixFmt)
@@ -782,7 +858,9 @@ func nostdinOff(args []string) []string {
 
 func runLiveFFmpeg(ctx context.Context, s *LiveSession, in *LiveInput, run int, burst bool) error {
 	args, hc := s.liveArgsHW(in, run, burst)
-	s.work.set(hc.work(in.CopyVideo || in.Slate))
+	w := hc.work(in.CopyVideo || in.Slate)
+	w.HDRLeft = s.hdrLeft.Load()
+	s.work.set(w)
 	running, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := ffmpeg.Command(running, s.m.tools.FFmpeg, args...)

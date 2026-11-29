@@ -7,6 +7,7 @@ import { HelpLink } from '../components/HelpLink'
 import { profileName, albumsOnce, api, ApiError, backdropUrl, discName, fitWidth, fmtRuntime, isDisc, posterUrl, sized, type Home, type Hub, type Show, type Item, inMainMenus } from '../api'
 import { CardRow, ItemCard, PageSkeleton, ShowCard, Spinner } from '../components/common'
 import { UpdateBanner } from '../components/UpdateBanner'
+import { ModuleChoiceBanner } from '../components/ModuleChoiceBanner'
 import { IconDown, IconGrip, IconInfo, IconPause, IconPlay, IconPlus, IconRefresh, IconRight, IconStar, IconUp, libIcon } from '../icons'
 import { toast, useApp } from '../state'
 import { emptyHomeWords } from '../profileWords'
@@ -103,7 +104,7 @@ export default function HomePage() {
 
   if (err) return <HomeProblem offline={err.offline} message={err.message} retry={() => { refreshLibraries(); load() }} />
   if (!home) return <PageSkeleton shape="home" />
-  if (home.libraries.length === 0) return <><UpdateBanner /><Welcome admin={!!user?.isAdmin} name={user ? profileName(user) : ''} onAdded={refreshLibraries} /></>
+  if (home.libraries.length === 0) return <><UpdateBanner /><ModuleChoiceBanner /><Welcome admin={!!user?.isAdmin} name={user ? profileName(user) : ''} onAdded={refreshLibraries} /></>
   const shown = editing ? ordered : ordered.filter((w) => !layout.hidden.includes(w.id))
   const scanning = libraries.some((l) => l.scanning)
   const empty = home.featured.length === 0 && home.hubs.every((h) => !h.items.length && !(h.shows || []).length)
@@ -117,6 +118,7 @@ export default function HomePage() {
         </div>
       )}
       {!editing && <UpdateBanner />}
+      {!editing && <ModuleChoiceBanner />}
       {!editing && (home.featured.length === 0 || layout.hidden.includes('hero')) && <Greeting name={user ? profileName(user) : ''} />}
       {!editing && empty && (
         <div className="home-card">

@@ -43,6 +43,9 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   way up, as they did on a phone before 0.8.6. Live TV now runs to the edges up to 1180 wide, and on a touch screen
   up to 1366. A TV keeps its overscan margin. The smoke's layout check now fails at tablet sizes too when Live TV
   doesn't reach both sides.
+- **Removing an account ends the invites made for it.** Account numbers are used again, so an invite link, a TV's
+  code or a Connect a device code made for a profile that was then removed could sign its device in to the next
+  account made, an administrator's included. They now end with the account (#845).
 
 ## 0.8.6-alpha
 

@@ -5,6 +5,12 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **A code from away reaches the owner's WittyRelay, not a public relay.** A TV or phone that joined by a code knew
+  the server's addresses through every relay it was on, with nothing saying which was the owner's. When an ordinary
+  public relay answered first, the device stayed there, where no page can pass, and said the server could be reached
+  only through a public relay. It now asks the other relays which of them carry whole connections and moves to one
+  (#728). The server also tells the address book about a waiting code in 30 s tries, rather than one of 90 s that
+  could hang: in the pairing lab a code typed just after a start was found only after 108 s.
 - **A scan keeps what it couldn't look at.** A folder inside a library that couldn't be listed once a scan was
   under way (a share that dropped, a change of permissions) had everything in it marked missing, as if deleted.
   Those folders now keep their titles, as a drive that is away does. Search also notices titles going missing and

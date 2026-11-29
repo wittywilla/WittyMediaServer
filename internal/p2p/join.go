@@ -333,9 +333,12 @@ func (n *Node) OfferJoinKeys(find string, proof []byte, secret string, expires t
 	Spawn("p2p join announce", func() {
 		defer n.wg.Done()
 		// The address book takes a while to be told, and a node that has only
-		// just started may not have found it yet: a few tries, while the code
-		// is still waiting.
-		for try, wait := 0, time.Duration(0); try < 4; try, wait = try+1, 20*time.Second {
+		// just started may not have found it yet. A try that hangs (a lookup
+		// stuck on slow peers saves nothing until it finishes) is cut short and
+		// made again at once: a code typed in a second after a start was found
+		// only after 108 s while one 90 s try hung (#728). Tries go on while the
+		// code is still waiting.
+		for try, wait := 0, time.Duration(0); try < joinProvideTries; try, wait = try+1, joinProvideGap {
 			select {
 			case <-n.ctx.Done():
 				return
@@ -344,7 +347,7 @@ func (n *Node) OfferJoinKeys(find string, proof []byte, secret string, expires t
 			if !n.joinWaiting(name) {
 				return
 			}
-			ctx, cancel := context.WithTimeout(n.ctx, 90*time.Second)
+			ctx, cancel := context.WithTimeout(n.ctx, joinProvideTry)
 			err := n.host.DHT.Provide(ctx, joinCID(keys.find), true)
 			cancel()
 			if err == nil {
@@ -356,6 +359,15 @@ func (n *Node) OfferJoinKeys(find string, proof []byte, secret string, expires t
 	})
 	return nil
 }
+
+// How a waiting code is told to the address book: each try has joinProvideTry,
+// the next starts joinProvideGap after one that failed, and joinProvideTries
+// covers the code's fifteen minutes.
+var (
+	joinProvideTry   = 30 * time.Second
+	joinProvideGap   = 3 * time.Second
+	joinProvideTries = 28
+)
 
 // joinReannounceEvery is how often a waiting code looks whether this server's
 // relayed addresses changed since it was announced.

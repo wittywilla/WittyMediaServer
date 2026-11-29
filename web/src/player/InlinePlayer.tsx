@@ -8,6 +8,8 @@ import { IconPlay } from '../icons'
 import { Controls, setSpeed, useVideoState } from './Controls'
 import { toggleFullscreen, useIdle, useSource } from './hooks'
 import { usePictureTaps } from './pictureTaps'
+import { SKIP_SECONDS } from './gestures'
+import SkipMark from './SkipMark'
 import './inline.css'
 import { browserCapabilities } from './capabilities'
 
@@ -87,7 +89,7 @@ export default function InlinePlayer({ id, startAt, autoPlay = true, onEnded, du
   const seek = (t: number) => { const v = video.current; if (v) v.currentTime = Math.max(0, Math.min(t, info?.durationSec || v.duration || t)) }
   const switchTrack = (set: (n: number) => void, n: number) => { pendingSeek.current = video.current?.currentTime || 0; set(n) }
   const togglePlay = () => { const v = video.current; if (v && !needClick) v.paused ? v.play().catch(() => {}) : v.pause() }
-  const taps = usePictureTaps(root, video, { togglePlay })
+  const taps = usePictureTaps(root, video, { togglePlay, onSkip: (dir) => { const v = video.current; if (v) seek(v.currentTime + dir * SKIP_SECONDS) } })
   const onKey = (e: React.KeyboardEvent) => {
     const v = video.current
     const tag = (e.target as HTMLElement).tagName
@@ -100,9 +102,10 @@ export default function InlinePlayer({ id, startAt, autoPlay = true, onEnded, du
   }
   const chapters = info?.chapters?.map((c) => c.start)
   return (
-    <div className={'player inline ' + className + (compact ? ' compact' : '')} ref={root} tabIndex={0} onKeyDown={onKey} {...taps} onDoubleClick={() => toggleFullscreen(root.current)}>{/* design-ok: a mouse's click on the picture is its shortcut for Play and Pause; a finger's tap shows the controls */}
+    <div className={'player inline ' + className + (compact ? ' compact' : '')} ref={root} tabIndex={0} onKeyDown={onKey} {...taps.root} onDoubleClick={taps.twice(() => toggleFullscreen(root.current))}>{/* design-ok: a mouse's click on the picture is its shortcut for Play and Pause; a finger's tap shows the controls */}
       <div className="stage"><video ref={video} playsInline preload="auto" onEnded={onEnded} /></div>
       {st.waiting && !needClick && <div className="center-spinner"><div className="spinner" /></div>}
+      <SkipMark mark={taps.mark} />
       {needClick && <div className="big-play"><button aria-label={t('Play')} onClick={(e) => { e.stopPropagation(); setNeedClick(false); video.current?.play() }}><IconPlay /></button></div>}
       {err && <div className="overlay-msg"><div className="box">{t('Playback failed: {error}', { error: err })}</div></div>}
       <Controls video={video} duration={info?.durationSec || durationSec} onSeek={seek} onFullscreen={() => toggleFullscreen(root.current)}

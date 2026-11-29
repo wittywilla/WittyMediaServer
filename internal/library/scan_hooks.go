@@ -365,7 +365,7 @@ func (s *Store) applyScanned(ctx context.Context, lib *Library, mod ScanModule, 
 			refused++
 			continue
 		}
-		id, isNew, moved, err := s.keepScanned(ctx, lib, si, paths, facet)
+		id, isNew, moved, err := s.keepScanned(ctx, lib, si, paths, facet, mod.Describe)
 		if err != nil {
 			return nil, nil, 0, err
 		}
@@ -426,7 +426,12 @@ func cleanItemFiles(files []string, roots []string) ([]string, bool) {
 }
 
 // keepScanned adds or updates one item a module's scan found. A field a person typed stays.
-func (s *Store) keepScanned(ctx context.Context, lib *Library, si wittymodule.ScanItem, paths []string, facet string) (id int64, isNew, moved bool, err error) {
+//
+// described: the module describes what its scan finds (scan.describe), which may give an item a
+// better name, tagline and year than the scan's own, and only new and changed files are described.
+// So for a file found as it was, those three are left as they are: the scan's name for it, usually
+// its file name, would otherwise replace what describing gave, at every scan, until a full one.
+func (s *Store) keepScanned(ctx context.Context, lib *Library, si wittymodule.ScanItem, paths []string, facet string, described bool) (id int64, isNew, moved bool, err error) {
 	it, err := s.itemByPath(ctx, lib.ID, paths[0])
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -448,7 +453,8 @@ func (s *Store) keepScanned(ctx context.Context, lib *Library, si wittymodule.Sc
 		year                                           int
 	}{it.Kind, it.Title, it.SortTitle, it.Tagline, it.Container, it.Console, derefInt(it.Year)}
 	it.Kind = si.Kind
-	if title := strings.TrimSpace(si.Title); !edited["title"] {
+	named := isNew || moved || !described // the scan names it: it's new, it changed, or nothing else will
+	if title := strings.TrimSpace(si.Title); !edited["title"] && named {
 		if title == "" {
 			title = strings.TrimSuffix(filepath.Base(paths[0]), filepath.Ext(paths[0]))
 		}
@@ -458,10 +464,10 @@ func (s *Store) keepScanned(ctx context.Context, lib *Library, si wittymodule.Sc
 			it.SortTitle = SortTitle(it.Title)
 		}
 	}
-	if !edited["tagline"] {
+	if !edited["tagline"] && named {
 		it.Tagline = clipText(si.Tagline, 300)
 	}
-	if !edited["year"] && si.Year > 0 && si.Year < 3000 {
+	if !edited["year"] && named && si.Year > 0 && si.Year < 3000 {
 		y := si.Year
 		it.Year = &y
 	}

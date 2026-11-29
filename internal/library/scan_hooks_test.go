@@ -415,3 +415,50 @@ func TestDescribeKeepsWhatAPersonTyped(t *testing.T) {
 		t.Errorf("%q %v %q", it.Overview, it.Genres, it.Poster)
 	}
 }
+
+// A scan that finds a file unchanged leaves the name, tagline and year its module gave it when it
+// was described: the module's scan names a file by its file name, and the file isn't described
+// again, so writing that over the item took every matched title away at each scan. A file that
+// did change starts from the scan's name again, and is described again.
+func TestAScanOfAnUnchangedFileKeepsWhatDescribingNamedIt(t *testing.T) {
+	f := newHookFixture(t, 1)
+	a := f.write(t, "ucity.gbc")
+	size := int64(10)
+	f.mod.done = func([]wittymodule.ScanFile) wittymodule.ScanIdentified {
+		return wittymodule.ScanIdentified{Items: []wittymodule.ScanItem{{Files: []string{a}, Kind: "game", Title: "ucity", Size: size, MTime: 20, Facets: map[string]string{"console": "gb"}}}}
+	}
+	f.mod.described = func(d wittymodule.ScanDescribeArgs) wittymodule.ScanDescribed {
+		var out wittymodule.ScanDescribed
+		for _, it := range d.Items {
+			out.Items = append(out.Items, wittymodule.ItemFields{ID: it.ID, Title: "µCity", Tagline: "World", Year: 2018})
+		}
+		return out
+	}
+	named := func(when string) {
+		t.Helper()
+		if it := f.itemAt(t, a); it.Title != "µCity" || it.Tagline != "World" || it.Year == nil || *it.Year != 2018 {
+			t.Errorf("%s: title %q, tagline %q, year %v; want what describing gave", when, it.Title, it.Tagline, it.Year)
+		}
+	}
+	if err := f.s.scan(f.ctx, f.lib.ID); err != nil {
+		t.Fatal(err)
+	}
+	named("after the first scan")
+	f.mod.describe = nil
+	if err := f.s.scan(f.ctx, f.lib.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.mod.describe) != 0 {
+		t.Errorf("an unchanged file was described again: %+v", f.mod.describe)
+	}
+	named("after a second scan with nothing changed")
+	// The file changes: it's described again, having been given the scan's own name first.
+	size = 11
+	if err := f.s.scan(f.ctx, f.lib.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.mod.describe) != 1 || len(f.mod.describe[0].Items) != 1 || f.mod.describe[0].Items[0].Title != "ucity" {
+		t.Errorf("a changed file: describe calls %+v", f.mod.describe)
+	}
+	named("after the file changed")
+}

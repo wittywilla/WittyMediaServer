@@ -36,6 +36,7 @@ jobs:
       contents: read
     outputs:
       code: ${{ steps.changes.outputs.code }}
+      full: ${{ steps.changes.outputs.full }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -43,6 +44,8 @@ jobs:
           fetch-depth: 2
           sparse-checkout: scripts/ci
       - id: changes
+        env:
+          FULL: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]') }}
         run: bash scripts/ci/changes.sh
 
   build:
@@ -148,7 +151,7 @@ jobs:
   # modules add, and the CSS every module bundle loads into the whole app, are checked with all of them in.
   catalog-all:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -261,7 +264,8 @@ jobs:
   # Ten minutes of a live channel on a small NAS (2 CPUs, 2 GB) behind a 5 Mbit/s, 50 ms upload, in the web app:
   # no jumps of its clock and no freezes (0.8.6 froze for a second every few seconds there).
   livewatch:
-    needs: build
+    needs: [changes, build]
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -301,7 +305,8 @@ jobs:
           retention-days: 14
 
   remote:
-    needs: build
+    needs: [changes, build]
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -342,3 +347,20 @@ jobs:
             ${{ runner.temp }}/smoke-out/c-*
             ${{ runner.temp }}/smoke-out/data/logs
           retention-days: 14
+
+  # One result for the whole workflow, whichever jobs ran; after a merge it fails and names the job that broke.
+  summary:
+    needs: [changes, build, web, catalog-all, layout, livewatch, remote]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - name: Results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci/summary.py Smoke

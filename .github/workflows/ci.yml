@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, 'v0.*']
   pull_request:
   workflow_dispatch:
 
@@ -12,9 +12,11 @@ permissions:
 # A newer commit on a pull request replaces that pull request's older runs, queued or running, so
 # the build machines aren't kept busy with commits nobody will merge. Every other run (a push to the
 # main branch, a schedule, one started by hand) has a group of its own and always finishes.
+# A pull request's newer push cancels its older run, and a newer merge into a release branch cancels the full run
+# of the merge before it: the newer run tests everything the older one would have.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 # The jobs run side by side, each well under half an hour (#395). Go's build and module caches are
 # kept per job, and only from a push to the main branch: a pull request reads them and never writes
@@ -31,12 +33,15 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ steps.changes.outputs.code }}
+      full: ${{ steps.changes.outputs.full }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: 2
       - id: changes
+        env:
+          FULL: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]') }}
         run: bash scripts/ci/changes.sh
 
   # What a pull request adds to the dependencies: known vulnerabilities at a high level or above.
@@ -237,7 +242,7 @@ jobs:
   # run, and how long a transcode takes to start. docs/PERFORMANCE.md says how to read a failure.
   perf-budget:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -288,7 +293,7 @@ jobs:
   # screenshots are kept.
   rtl:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -335,7 +340,7 @@ jobs:
   # downloading FFmpeg. build.yml builds every platform's programs; this checks the folders.
   package:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -388,7 +393,7 @@ jobs:
   # internal/brandart are shared out test by test, the others go whole.
   race:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -436,7 +441,7 @@ jobs:
   # and uninstall it. Nothing here is signed. docs/MACOS.md says what this can't show.
   macos:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -541,7 +546,7 @@ jobs:
   # where these skip. Here none may skip, so a test that needs modules can't pass by skipping.
   with-modules:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

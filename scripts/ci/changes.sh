@@ -6,7 +6,7 @@
 #
 #   scripts/ci/changes.sh      (in a checkout of the pull request's merge commit, two commits deep)
 #
-# Writes code=true or code=false to $GITHUB_OUTPUT (or prints it). Anything that isn't a pull request, or a
+# Writes code=true or code=false, and full=true or false, to $GITHUB_OUTPUT (or prints them). Anything that isn't a pull request, or a
 # list it can't make, is code=true, so a doubt runs everything.
 #
 # Documentation is: Markdown and pictures under docs/, docs/LICENSE, and Markdown anywhere else outside the code's
@@ -14,6 +14,8 @@
 # docs/media-types.json, docs/whatsnew/ and docs/brand/, which the server builds from or tests against.
 set -uo pipefail
 out=${GITHUB_OUTPUT:-/dev/stdout}
+# full: the whole matrix (the workflow works it out: not a pull request, or one labelled full-ci or titled [full-ci]).
+echo "full=${FULL:-true}" >>"$out"; echo "full=${FULL:-true}"
 say() { echo "code=$1" >>"$out"; echo "code=$1${2:+ ($2)}"; exit 0; }
 
 [ "${GITHUB_EVENT_NAME:-pull_request}" = pull_request ] || say true "not a pull request"

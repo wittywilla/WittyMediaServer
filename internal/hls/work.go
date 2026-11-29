@@ -17,6 +17,10 @@ type Work struct {
 	GPUEncode  bool `json:"gpuEncode"`
 	GPUDecode  bool `json:"gpuDecode"`
 	GPUToneMap bool `json:"gpuToneMap"`
+	// HDRLeft: a live stream's HDR programme is sent as it is, not mapped to an ordinary picture,
+	// because this machine can't do that in time (live.go, liveToneMap). Its colours look washed out
+	// on an ordinary screen.
+	HDRLeft bool `json:"hdrLeft,omitempty"`
 	// Running: a job is converting now. Otherwise this is what the next one would use.
 	Running bool `json:"running"`
 }

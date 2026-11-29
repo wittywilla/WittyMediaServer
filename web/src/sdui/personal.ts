@@ -100,14 +100,3 @@ export function fromOldHome(old: unknown): Personal | null {
   return { ...(order.length ? { order } : {}), ...(hidden.length ? { hidden } : {}) }
 }
 
-// fromOldNav: the main menu's order and hidden entries from the web app's own `nav`
-// choice, in the navigation's IDs ("lib:3" was a library; it is "lib-3" now).
-export function fromOldNav(old: unknown): Personal | null {
-  if (!old || typeof old !== 'object') return null
-  const o = old as { order?: unknown; hidden?: unknown }
-  const id = (s: string) => (s.startsWith('lib:') ? 'lib-' + s.slice(4) : s === 'tv' ? 'livetv' : s)
-  const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').map(id) : [])
-  const order = ids(o.order), hidden = ids(o.hidden).filter((h) => h !== 'settings')
-  if (!order.length && !hidden.length) return null
-  return { ...(order.length ? { order } : {}), ...(hidden.length ? { hidden } : {}) }
-}

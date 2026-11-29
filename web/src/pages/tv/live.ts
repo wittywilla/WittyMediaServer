@@ -5,6 +5,7 @@ import type Hls from 'hls.js'
 import { BACKGROUND_KEY, STILL_HERE_MS, keepsPlaying, letGo, readChoice, resumeOnShow, sayStillHere, type Choice } from './backgroundPlay'
 import { leaveChannel, makeViewer, preflight, tune, type TuneInfo } from './tvApi'
 import { deviceChoice } from '../../player/quality'
+import { autoChoice, linkOf, noteLink } from './liveAuto'
 
 // One player for the whole TV section: one <video>, one stream, for as long as someone stays
 // on a channel. The guide's preview and the watch view are only places to draw it (slots), so
@@ -32,8 +33,10 @@ export type Live = {
   ready: boolean; playing: boolean
   // The viewer paused or went back, so live sync leaves this player be until Back to live.
   away: boolean
+  // The channel is being tuned again at another quality step for the connection (liveAuto.ts), not zapped to.
+  changing: boolean
 }
-const IDLE: Live = { key: '', info: null, url: null, err: '', ready: false, playing: false, away: false }
+const IDLE: Live = { key: '', info: null, url: null, err: '', ready: false, playing: false, away: false, changing: false }
 
 let live = IDLE
 const viewer = makeViewer()
@@ -68,7 +71,14 @@ export function liveVideo(): HTMLVideoElement {
   video = document.createElement('video')
   video.playsInline = true
   video.preload = 'auto'
-  video.addEventListener('playing', () => { if (!live.playing) setLive({ playing: true }) })
+  // Playing once a picture is shown, not when the element says so: it may say so with the sound running and
+  // the picture still to come, and "Tuning…" would give way to a frame standing still.
+  video.addEventListener('playing', () => {
+    if (live.playing) return
+    const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => { if (!live.playing) setLive({ playing: true }) })
+    else setLive({ playing: true })
+  })
   parking = document.createElement('div')
   parking.setAttribute('aria-hidden', 'true')
   parking.style.cssText = 'position:fixed;right:0;bottom:0;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none;z-index:-1'
@@ -201,16 +211,24 @@ function settle(leaveNow = false) {
 // The quality choice the channel was tuned with (player/quality.ts): leaving names it.
 let tunedQuality = ''
 
-function start(key: string) {
+function start(key: string, again = false, changing = false) {
   if (live.key) leaveChannel(live.key, viewer, tunedQuality)
-  tunedQuality = deviceChoice()
+  tunedQuality = deviceChoice() || autoChoice()
   ac?.abort()
   const a = (ac = new AbortController())
-  setLive({ ...IDLE, key })
+  setLive({ ...IDLE, key, changing })
   tune(key, viewer, a.signal)
     .then(async (i) => {
       if (a.signal.aborted) return
       noteBackgroundDefault(i.backgroundPlay)
+      // Auto keeps a step for each way this device reaches the server, and which way it is now is only
+      // known once the server says. When it isn't the way it came last time (a new device, or home and now
+      // away), the step asked for was the other link's: it asks again, once, with this link's.
+      noteLink(linkOf(i.quality?.via || '', !!i.quality?.away, !!i.quality?.local))
+      if (!again && !deviceChoice() && autoChoice() !== tunedQuality) {
+        start(key, true, changing)
+        return
+      }
       setLive({ info: i })
       const u = i.url + (i.url.includes('?') ? '&' : '?') + 'viewer=' + viewer
       await preflight(u, a.signal)
@@ -228,8 +246,9 @@ function stop() {
   setLive(IDLE)
 }
 
-// retune asks for the channel again: after a new quality choice, whose stream is another.
-export function retune() { if (live.key) start(live.key) }
+// retune asks for the channel again: after a new quality choice, whose stream is another. `auto`: the
+// choice was Auto's, for the connection, so the page can say so rather than look like a channel that broke.
+export function retune(auto = false) { if (live.key) start(live.key, false, auto) }
 
 // A page's place for the picture. `key` is the channel it wants, or '' for none yet; `slot`
 // is the element the video goes in while this is the page that wants it.

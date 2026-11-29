@@ -1022,7 +1022,7 @@ func (s *Server) handleTune(w http.ResponseWriter, r *http.Request) {
 	}
 	ls, err := s.ensureLibraryLive(r, c)
 	if err != nil {
-		liveError(w, err)
+		s.liveError(w, r, err)
 		return
 	}
 	ls.Viewer(viewerName(r))
@@ -1092,13 +1092,30 @@ func (s *Server) handleLiveLeave(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
-func liveError(w http.ResponseWriter, err error) {
+func (s *Server) liveError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, hls.ErrLiveBusy) {
 		writeErr(w, 503, err.Error())
 		return
 	}
+	// What FFmpeg said as a stream failed is for the log and an administrator: its own lines,
+	// often with the file's path in them. A viewer is told in words (as a film's viewer is,
+	// viewerError), and a tuner channel's viewer already was (tuneError).
+	if u := userFrom(r); u == nil || !u.IsAdmin {
+		if text := s.viewerError(r, err); text != err.Error() {
+			writeErr(w, 500, text)
+			return
+		}
+		if strings.HasPrefix(err.Error(), "exit status") || strings.ContainsRune(err.Error(), '\n') {
+			s.Log.WarnContext(r.Context(), "a live stream failed", "cat", "tv", "err", err)
+			writeErr(w, 500, liveFailed)
+			return
+		}
+	}
 	writeErr(w, 500, err.Error())
 }
+
+// liveFailed is what a viewer is told when a channel's stream stopped for a reason of the server's.
+const liveFailed = "This channel couldn't be played just now. Try again in a moment, or try another channel."
 
 func (s *Server) liveQuality(r *http.Request) (ffmpeg.Quality, int, string) {
 	q, h := s.quality(r)
@@ -1258,8 +1275,16 @@ func (s *Server) itemLiveInput(ctx context.Context, p *channels.Programme, off, 
 			in.VideoFilter = "bwdif=mode=send_frame:parity=auto:deint=interlaced"
 		}
 		in.CopyVideo = copyOK && !interlaced && canCopy(v, maxHeight) && !s.openGOP(pctx, it.Path, seek, pr.Duration())
+		in.ToneMap = liveToneMapRange(v.Range(), s.Tools.ToneMapFilter)
 	} else {
 		return nil, errors.New("no video in the file")
+	}
+	// A copy goes out at the file's own rate. Over a cap (a viewer away, or one whose link is thin: the
+	// player's quality choice, live TV's automatic one included), it is converted down to the cap instead.
+	if in.CopyVideo {
+		if limit := ffmpeg.ParseRate(q.MaxRate); limit > 0 && sourceBitrate(pr) > limit {
+			in.CopyVideo = false
+		}
 	}
 	return in, nil
 }
@@ -1290,8 +1315,33 @@ func (s *Server) openGOP(ctx context.Context, path string, seek, duration float6
 	return open
 }
 
+// sourceBitrate is a file's picture rate in bits a second, or its whole rate where the picture's isn't
+// recorded (as in most Matroska files); 0 when neither is.
+func sourceBitrate(pr *ffmpeg.Probe) int64 {
+	if v := pr.Video(); v != nil {
+		if b, err := strconv.ParseInt(v.BitRate, 10, 64); err == nil && b > 0 {
+			return b
+		}
+	}
+	if b, err := strconv.ParseInt(pr.Format.BitRate, 10, 64); err == nil && b > 0 {
+		return b
+	}
+	return 0
+}
+
 // canCopy: 8-bit H.264 every browser can play as it is. Anything else is
 // converted.
+// liveToneMapRange is the HDR range a live run maps to an ordinary picture (hls.LiveInput.ToneMap): HDR10
+// and HLG, as a film's are, when this FFmpeg has the filters (filter is Tools.ToneMapFilter). Whether
+// the machine maps it in time is the live run's to decide (hls liveToneMap). Dolby Vision without a base
+// layer (dv5) is left alone here as in films: its colours need a Dolby Vision decoder.
+func liveToneMapRange(rng string, filter func(string) string) string {
+	if (rng == "hdr10" || rng == "hlg") && filter(rng) != "" {
+		return rng
+	}
+	return ""
+}
+
 func canCopy(v *ffmpeg.Stream, maxHeight int) bool {
 	if v.CodecName != "h264" || (maxHeight > 0 && v.Height > maxHeight) {
 		return false
@@ -1339,7 +1389,8 @@ func (s *Server) discLiveInput(ctx context.Context, it *library.Item, ttn int, s
 	if vod == nil {
 		return nil, errors.New("the disc's stream did not start")
 	}
-	return &hls.LiveInput{InputArgs: vod.Spec.InputArgs, Seek: seek, Duration: remain, VideoFilter: vod.Spec.VideoFilter, AudioIndex: vod.Spec.AudioIndex, Total: vod.Spec.Duration}, nil
+	return &hls.LiveInput{InputArgs: vod.Spec.InputArgs, Seek: seek, Duration: remain, VideoFilter: vod.Spec.VideoFilter, AudioIndex: vod.Spec.AudioIndex, Total: vod.Spec.Duration,
+		ToneMap: vod.Spec.ToneMap}, nil
 }
 
 // canWatchLive: every request for a stream checks the channel again.
@@ -1376,7 +1427,7 @@ func (s *Server) handleLivePlaylist(w http.ResponseWriter, r *http.Request) {
 				ls, err = s.ensureLibraryLive(r, c)
 			}
 			if err != nil {
-				liveError(w, err)
+				s.liveError(w, r, err)
 				return
 			}
 		}

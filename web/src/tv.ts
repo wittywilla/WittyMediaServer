@@ -211,7 +211,11 @@ function move(dir: Dir): boolean {
     // A group that says where it's entered is entered there, from wherever: TV mode's top bar, on the chosen tab.
     const entry = into ? group.getAttribute('data-nav-entry') : null
     const at = entry ? group!.querySelector<HTMLElement>(entry) : null
-    if (at && boxes.has(at) && can(at)) best = at
+    if (at && boxes.has(at) && can(at)) best = at    // A group of choices (ui/Choice.tsx) is one stop, entered on its current choice: an option with tabindex -1 is
+    // reached only by the group's own arrows. Landing on one left it as a stop Tab and the arrows' map never had (#722).
+    const choices = best.matches('[role=radio][tabindex="-1"]') ? best.closest('[role=radiogroup]') : null
+    const stop = choices && !choices.contains(cur) ? choices.querySelector<HTMLElement>('[role=radio][tabindex="0"], [role=radio][aria-checked=true]') : null
+    if (stop && boxes.has(stop) && can(stop)) best = stop
   }
   if (!best) {
     // Leaving the player's controls upwards hands the arrows back to the player.

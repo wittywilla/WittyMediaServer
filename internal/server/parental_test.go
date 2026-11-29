@@ -888,3 +888,32 @@ type discardWriter struct {
 func (c *discardWriter) Header() http.Header         { return c.h }
 func (c *discardWriter) Write(b []byte) (int, error) { c.n += len(b); return len(b), nil }
 func (c *discardWriter) WriteHeader(int)             {}
+
+// More time given late in the evening runs past midnight when it was given for that long: it was
+// kept with the day it was given on, and at midnight the new day knew nothing of it, so what was
+// playing stopped with a quarter of an hour still promised.
+func TestExtraTimeRunsPastMidnight(t *testing.T) {
+	ts := newTestServer(t)
+	film := playableFilm(t, ts, "G")
+	_, admin := ts.user(t, "boss", "adult", true, "")
+	kidUser, kid := ts.user(t, "kid", "kids", false, `{"maxAge":7,"time":{"from":"07:00","schoolNightUntil":"20:00","weekendUntil":"21:30"}}`)
+	clock := parentalClock(ts, 2, "23:45")
+	file := fmt.Sprintf("/api/items/%d/file", film.ID)
+	if w := ts.do(t, "GET", file, kid, nil); w.Code != 403 {
+		t.Fatalf("after bedtime: %d", w.Code)
+	}
+	if w := ts.do(t, "POST", fmt.Sprintf("/api/users/%d/screen-time/extra", kidUser.ID), admin, map[string]any{"minutes": 30}); w.Code != 200 {
+		t.Fatalf("half an hour more: %d %s", w.Code, w.Body)
+	}
+	if w := ts.do(t, "GET", file, kid, nil); w.Code != 200 {
+		t.Fatalf("with half an hour more: %d %s", w.Code, w.Body)
+	}
+	clock.set(3, "00:05")
+	if w := ts.do(t, "GET", file, kid, nil); w.Code != 200 {
+		t.Errorf("five past midnight, ten minutes still to go: %d %s", w.Code, w.Body)
+	}
+	clock.set(3, "00:20")
+	if w := ts.do(t, "GET", file, kid, nil); w.Code != 403 {
+		t.Errorf("once the half hour is over: %d", w.Code)
+	}
+}

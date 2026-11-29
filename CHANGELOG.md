@@ -5,6 +5,30 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **Recordings and the guide.** A recording whose title and sub-title made a file name too long for the disk
+  looked for a free name for ever, holding its tuner; one whose file couldn't be written (folder gone, disk full)
+  opened the channel again every few seconds to the end and was then marked done. A guide refresh that failed
+  part way took most of the guide already there with it. Cancelling one airing of a series recording didn't last:
+  it was scheduled again within minutes. Two guide entries that overlapped by a few minutes showed as one. While
+  WittyTuner was restarting, each playing channel asked it about its stream hundreds of times a second. On
+  Windows, "cancel and delete" of a running recording failed and left it marked done.
+- **Live TV.** A tuner is no longer left taken when a channel is started twice at the same moment (the channel
+  later said every tuner was in use until a restart). A channel's stream folder left by a crash or a power cut is
+  cleared at the next start; it stayed for good, a time-shift buffer's worth each. A viewer is told in words when
+  a library channel or a start-over stream fails, not sent FFmpeg's own lines with the file's path in them.
+- **Undoing a restore can no longer lose what the restore replaced.** After the data folder had moved, Undo put
+  nothing back, said it had, and deleted the copy of what was there before. A restore cut off by a power cut at
+  the wrong moment did the same at the next start. Undo now follows a data folder that has moved, a restore cut
+  off is put back by what is on the disk, and a safety copy that still holds anything is never deleted.
+- **Backups.** A schedule catches up before its first backup too: on a machine never on at the chosen hour, a new
+  schedule never made one at all. Restoring a backup during first-time setup from another device no longer says
+  "too many wrong setup codes" after five requests with the right one. A database being repaired or restored
+  loses its rows without a parent in every table, not only most of them.
+- **Notifications and screen time.** A notification you cleared could come back: the note of an update returned,
+  and was mailed again, every half hour. Restarting the server during a scan no longer reports "the scan failed".
+  More time given to a profile late in the evening ended at midnight, however much of it was left, and the last
+  few seconds of screen time before a restart weren't counted.
+- **Changing your password keeps you signed in on the device you changed it on**, whatever else that device sends.
 - **A scan keeps what it couldn't look at.** A folder inside a library that couldn't be listed once a scan was
   under way (a share that dropped, a change of permissions) had everything in it marked missing, as if deleted.
   Those folders now keep their titles, as a drive that is away does. Search also notices titles going missing and

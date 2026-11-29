@@ -5556,9 +5556,6 @@
           "blocked": {
             "type": "string"
           },
-          "madeFor": {
-            "type": "string"
-          },
           "maxServer": {
             "type": "string"
           },
@@ -5567,9 +5564,6 @@
           },
           "notes": {
             "type": "string"
-          },
-          "olderServer": {
-            "type": "boolean"
           },
           "prerelease": {
             "type": "boolean"
@@ -5739,6 +5733,28 @@
           },
           "autoUpdate": {
             "type": "boolean"
+          },
+          "blocked": {
+            "anyOf": [
+              {
+                "properties": {
+                  "version": {
+                    "type": "string"
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "version",
+                  "why"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "builtinVersion": {
             "type": "string"
@@ -5913,9 +5929,6 @@
           "license": {
             "type": "string"
           },
-          "madeFor": {
-            "type": "string"
-          },
           "maxServer": {
             "type": "string"
           },
@@ -5934,26 +5947,55 @@
               "null"
             ]
           },
-          "noFork": {
-            "type": "string"
-          },
-          "notice": {
-            "type": "string"
-          },
-          "olderOffer": {
+          "needsUpdate": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ModuleOffer"
+                "properties": {
+                  "action": {
+                    "type": "string"
+                  },
+                  "askAdmin": {
+                    "type": "string"
+                  },
+                  "button": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "update": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "action",
+                  "askAdmin",
+                  "button",
+                  "kind",
+                  "message",
+                  "title",
+                  "version"
+                ],
+                "type": "object"
               },
               {
                 "type": "null"
               }
             ]
           },
-          "olderServer": {
-            "type": "boolean"
+          "noFork": {
+            "type": "string"
           },
-          "olderWarning": {
+          "notice": {
             "type": "string"
           },
           "override": {
@@ -6306,9 +6348,6 @@
           "license": {
             "type": "string"
           },
-          "madeFor": {
-            "type": "string"
-          },
           "maxServer": {
             "type": "string"
           },
@@ -6319,9 +6358,6 @@
             "type": "string"
           },
           "older": {
-            "type": "boolean"
-          },
-          "olderServer": {
             "type": "boolean"
           },
           "permissions": {
@@ -15879,6 +15915,81 @@
       },
       "UpdateStatus": {
         "properties": {
+          "beforeYouUpdate": {
+            "anyOf": [
+              {
+                "properties": {
+                  "allReady": {
+                    "type": "boolean"
+                  },
+                  "button": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "modules": {
+                    "items": {
+                      "properties": {
+                        "from": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "line": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "ready": {
+                          "type": "boolean"
+                        },
+                        "to": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "id",
+                        "line",
+                        "name",
+                        "ready"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "next": {
+                    "type": "string"
+                  },
+                  "notNow": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "allReady",
+                  "button",
+                  "message",
+                  "modules",
+                  "next",
+                  "notNow",
+                  "title"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "canApply": {
             "type": "boolean"
           },
@@ -31653,12 +31764,6 @@
             "application/json": {
               "schema": {
                 "properties": {
-                  "confirmOlder": {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
                   "installed": {
                     "items": {
                       "type": "string"
@@ -31859,11 +31964,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "properties": {
-                  "confirmOlder": {
-                    "type": "boolean"
-                  }
-                },
+                "properties": {},
                 "type": "object"
               }
             }
@@ -32144,9 +32245,6 @@
                   "confirm": {
                     "type": "boolean"
                   },
-                  "confirmOlder": {
-                    "type": "boolean"
-                  },
                   "version": {
                     "type": "string"
                   }
@@ -32177,7 +32275,7 @@
             "bearer": []
           }
         ],
-        "summary": "Download, verify and install a version with no restart: the newest the last check found, or the one named in the body. A choice with a warning is answered 409 with code confirm until the body says confirm. A version made for an older server is never chosen by itself: it is answered 409 with code older-server, naming it in older, until the body says confirmOlder. 202; follow it with GET /modules.",
+        "summary": "Download, verify and install a version with no restart: the newest the last check found, or the one named in the body. A choice with a warning is answered 409 with code confirm until the body says confirm. A version made for an older server is refused. 202; follow it with GET /modules.",
         "tags": [
           "Server"
         ],
@@ -32893,9 +32991,6 @@
                   "confirm": {
                     "type": "boolean"
                   },
-                  "confirmOlder": {
-                    "type": "boolean"
-                  },
                   "id": {
                     "type": "string"
                   }
@@ -32929,7 +33024,7 @@
             "bearer": []
           }
         ],
-        "summary": "Install a module and what it is built on. A version made for an older server in the plan is answered 409 with code older-server, naming each in older, until the body says confirmOlder.",
+        "summary": "Install a module and what it is built on. A version made for an older server is never installed.",
         "tags": [
           "Server"
         ],

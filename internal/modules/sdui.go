@@ -15,17 +15,19 @@ import (
 	"github.com/wittywilla/wittymodule"
 )
 
-// The module API this server speaks: 5, and only 5 (docs/MODULES-API5.md). The numbers are the
-// server's own: it decides what it takes, and the published wittymodule a server is built with
-// may be older than the contract here (a test keeps wittymodule's from getting ahead of these).
+// The module API this server speaks: 6, and only 6, made for 0.9 (docs/MODULES-API5.md has what
+// API 5 added, which API 6 keeps). The numbers are the server's own: it decides what it takes, and
+// the published wittymodule a server is built with may be older than the contract here (a test
+// keeps wittymodule's from getting ahead of these). A module built for an older server is turned
+// off, its data kept, until it's updated.
 //
-// A module of API 5 owns its whole feature: a version carries sdui.json, checked against the
+// A module of API 5 and later owns its whole feature: a version carries sdui.json, checked against the
 // catalogue before it is used, and integration.json, read by integration.go, saying which routes
 // it answers, what its web bundle adds, its data and its lifecycle. A version built for another
 // API isn't taken.
 const (
-	API    = 5
-	MinAPI = 5
+	API    = 6
+	MinAPI = 6
 )
 
 // Methods a helper answers for its SDUI.

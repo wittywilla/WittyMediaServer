@@ -667,7 +667,7 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
             <div className="box play-error" onClick={(e) => e.stopPropagation()}>
               <h2>{tx(pe.title)}</h2>
               <p>{tx(pe.text)}</p>
-              {pe.kind !== 'other' && err !== pe.text && <details><summary>{t('What the player said')}</summary><p>{err}</p></details>}
+              {err !== pe.text && <details><summary>{t('What the player said')}</summary><p>{err}</p></details>}
               <div className="play-error-actions">
                 {pe.again && <button className="btn primary" onClick={() => { setErr(''); errCode.current = undefined; ask(pe.convert && info?.decision !== 'transcode' ? { convert: true } : { reopen: (want.reopen || 0) + 1 }) }}>{pe.convert ? t('Play it converted') : t('Try again')}</button>}
                 {!pe.again && <button className="btn primary" onClick={() => { setErr(''); setPicker('subtitle') }}>{t('Choose subtitles')}</button>}

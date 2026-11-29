@@ -501,7 +501,7 @@ func (s *Server) hostImage(w http.ResponseWriter, r *http.Request, module string
 // handleModuleImage serves a picture a module kept.
 func (s *Server) handleModuleImage(w http.ResponseWriter, r *http.Request) {
 	module, name := r.PathValue("module"), r.PathValue("name")
-	if !validSecretName(module) || !validSecretName(name) || strings.Count(name, ".") != 1 {
+	if !validModuleName(module) || !validSecretName(name) || strings.Count(name, ".") != 1 {
 		writeErr(w, 404, "not found")
 		return
 	}
@@ -666,4 +666,10 @@ func (s *Server) hostAudit(w http.ResponseWriter, r *http.Request, module string
 func (s *Server) hostAuditLog(w http.ResponseWriter, r *http.Request, module string) {
 	limit := min(max(qIntOf(r.URL.Query().Get("limit"), 100), 1), 500)
 	writeJSON(w, 200, map[string]any{"rows": s.coreAudit(r.Context(), module, limit)})
+}
+
+// validModuleName: a module's id, as the folder its pictures are kept in. A name of nothing but
+// full stops is no module: "." and ".." are folders of the server's own.
+func validModuleName(n string) bool {
+	return validSecretName(n) && strings.Trim(n, ".") != ""
 }

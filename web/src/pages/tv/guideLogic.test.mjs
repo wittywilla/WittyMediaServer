@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import {
   addAll, edgeLanding, windowStepSlots, canCatchup, catchupKey, channelOf, chooseSet, dialOutcome, filterChannels, moveItem, pageCount, pageLabel, pageStartOf,
   parseCatchupKey, prefsKey, readGuidePrefs, readPageSize, removeAll, rowsOnPage, sectionsOf, stepPage, stepSet, toggleIn, widerLookup, editableSets,
-  tvRows,
+  tvRows, lineupFresh, LINEUP_MS, LINEUP_EMPTY_MS,
 } from './guideLogic.ts'
 
 const SETS = [
@@ -168,4 +168,14 @@ test('a TV guide shows whole rows, at least five', () => {
     const { n, rowH } = tvRows(room, base)
     assert.ok(n * rowH <= room, `${n} rows of ${rowH} fit ${room}`)
   }
+})
+
+test('a lineup is kept a minute, an empty one a few seconds (#718)', () => {
+  assert.equal(lineupFresh(0, null), true) // still being asked for: the same request
+  assert.equal(lineupFresh(59000, 120), true)
+  assert.equal(lineupFresh(LINEUP_MS + 1, 120), false)
+  assert.equal(lineupFresh(4000, 0), true)
+  assert.equal(lineupFresh(LINEUP_EMPTY_MS + 1, 0), false) // the demo tuner's channels show within seconds
+  assert.equal(lineupFresh(-5, 3), false) // a clock set back
+  assert.ok(LINEUP_EMPTY_MS < LINEUP_MS)
 })

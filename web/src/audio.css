@@ -192,3 +192,16 @@ html.tv-mode .app:has(~ .audio-bar:not(.collapsed)) .content { padding-bottom: c
 .pod-empty h2 { margin: 0; }
 .pod-folder { margin: 0 0 8px; font-size: var(--text-md); line-height: 1.45; }
 .pod-folder .muted { font-size: var(--text-sm); }
+
+/* The position bar (controls.tsx, Seek): the bar itself, and the time above the knob while it's held. */
+.mp-seek { position: relative; display: block; flex: 1; min-inline-size: 0; inline-size: 100%; }
+.mp-seek .range { display: block; inline-size: 100%; touch-action: none; }
+.mp-seek-tip { position: absolute; bottom: calc(100% + 6px); translate: -50% 0; padding: 2px 8px; border-radius: var(--r-md); background: var(--bg-3); border: 1px solid var(--border-strong); color: var(--fg); font-size: var(--text-sm); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; z-index: 2; box-shadow: var(--e-3); }
+/* Under a finger (#907): the music players' buttons are 48 or more, and the position bar is tall enough to catch. */
+@media (pointer: coarse) {
+  .audio-bar .mp-ibtn, .audio-bar .ab-ctl .mp-ibtn.big { width: 48px; height: 48px; }
+  .np :is(.np-chip, .np-artist, .seg button) { min-height: 48px; }
+  .np .mp-seek .range { height: 44px; }
+  .ab-progress .range { height: 24px; }
+  .ab-progress { bottom: -6px; }
+}

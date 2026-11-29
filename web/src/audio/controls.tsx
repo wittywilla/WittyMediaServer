@@ -9,6 +9,7 @@ import { toast } from '../state'
 import { IconAddList, IconHeart, IconHeartOn } from './icons'
 import type { PlayerView } from './types'
 import { t } from '../i18n'
+import { scrubEnd, scrubInput, scrubShown, scrubStart, type Scrub } from './seekRule'
 
 // Pieces the bar and the full player share.
 
@@ -134,12 +135,30 @@ export function PlaylistPicker({ items, onDone }: { items: Item[]; onDone: () =>
   )
 }
 
-// The position, with a name for screen readers that says it as time.
+// The position, with a name for screen readers that says it as time. Held by a finger or a mouse, the knob and a
+// time above it follow, and the place is asked for once, on release (seekRule.ts).
 export function Seek({ p, slim }: { p: PlayerView; slim?: boolean }) {
   const { time, duration: dur } = p
-  const pct = dur > 0 ? Math.min(100, (time / dur) * 100) : 0
+  const [scrub, setScrub] = useState<Scrub>({ held: false, at: null })
+  const ref = useRef(scrub)
+  ref.current = scrub
+  const seek = useRef(p.seek)
+  seek.current = p.seek
+  useEffect(() => {
+    if (!scrub.held) return
+    const end = () => { const r = scrubEnd(ref.current); setScrub(r.scrub); if (r.seek != null) seek.current(r.seek) }
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+    return () => { window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end) }
+  }, [scrub.held])
+  const shown = Math.min(scrubShown(scrub, time), dur)
+  const pct = dur > 0 ? Math.min(100, (shown / dur) * 100) : 0
   return (
-    <input className={'range' + (slim ? ' mp-seek-slim' : '')} type="range" min={0} max={Math.max(1, dur)} step={1} value={Math.min(time, dur)} aria-label={t('Position')} aria-valuetext={t('{time} of {total}', { time: fmtTime(time), total: fmtTime(dur) })}
-      style={{ '--pct': pct + '%' } as React.CSSProperties} onChange={(e) => p.seek(Number(e.target.value))} />
+    <span className={'mp-seek' + (scrub.held ? ' held' : '')}>
+      <input className={'range' + (slim ? ' mp-seek-slim' : '')} type="range" min={0} max={Math.max(1, dur)} step={1} value={shown} aria-label={t('Position')} aria-valuetext={t('{time} of {total}', { time: fmtTime(shown), total: fmtTime(dur) })}
+        style={{ '--pct': pct + '%' } as React.CSSProperties} onPointerDown={() => setScrub(scrubStart())}
+        onChange={(e) => { const r = scrubInput(ref.current, Number(e.target.value)); setScrub(r.scrub); if (r.seek != null) p.seek(r.seek) }} />
+      {scrub.held && scrub.at != null && <output className="mp-seek-tip" style={{ left: pct + '%' }} aria-hidden="true">{fmtTime(scrub.at)}</output>}
+    </span>
   )
 }

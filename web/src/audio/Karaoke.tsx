@@ -8,6 +8,7 @@ import { IconSliders } from './icons'
 import { useMedia } from '../shell/useNav'
 import { useTvMode } from '../tvmode/mode'
 import { useIdleHide } from './idle'
+import { useBackCloses } from '../ui/Overlay'
 import { lineAt, ownTiming, useLineIndex, wordTimes, type LyricLine, type useLyrics } from './lyrics'
 import { KaraokeStemsControl, useKaraokeStems } from './KaraokeStems'
 import { Pop } from './controls'
@@ -71,6 +72,8 @@ export default function Karaoke({ p, ly, onClose, behind, choice, styles, cover 
   const coarse = useMedia('(pointer: coarse)')
   const tv = useTvMode()
   // Before karaoke's own keys, so a TV's first press can be only "show the controls".
+  // A phone's Back leaves karaoke for the full player, as Esc does, rather than closing both at once.
+  useBackCloses(true, onClose, 'wmsKaraoke')
   const idle = useIdleHide(root, true, {
     startHidden: phone || tv, tap: phone || coarse, firstKey: tv, controls: '.kar-top, .kar-choice',
     busy: () => !!document.querySelector('.mp-pop-body') || !!root.current?.querySelector(':is(.kar-top, .kar-choice):hover'),

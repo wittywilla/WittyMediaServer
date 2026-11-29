@@ -81,7 +81,9 @@ api POST /api/v1/modules/wittytuner/setup/tv '{"skip":false}' >>"$LOG"
 tid=$(api GET /api/v1/modules/wittytuner/tuners | json "[t['id'] for t in d if t.get('driver') == 'demo'][0]") || fail "no demo tuner"
 channels() { [ "$(api GET /api/v1/modules/wittytuner/tuners | json "[t.get('clear', 0) for t in d if t['id'] == $tid][0]")" -gt 0 ]; }
 until_ok 60 "the demo tuner's channels" channels || { api GET /api/v1/modules/wittytuner/tuners >>"$LOG"; exit 1; }
-api POST "/api/v1/modules/wittytuner/tuners/$tid/channels/enable" '{"enabled":true}' >>"$LOG"
+# They start enabled (#718): the guide lists them with nothing else done, as Live TV shows them.
+in_guide() { [ "$(api GET '/api/guide?list=1&lite=1&limit=500' | json "len([c for c in d.get('channels') or [] if str(c.get('key', '')).startswith('tun-')])")" -gt 0 ]; }
+until_ok 20 "the demo tuner's channels in the guide, enabled as they come" in_guide || { api GET '/api/guide?list=1&lite=1&limit=50' >>"$LOG"; exit 1; }
 
 ok
 echo "server ready: $WMS_URL (data $data)"

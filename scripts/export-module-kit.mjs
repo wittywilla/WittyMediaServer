@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// Writes what WittyModule's web kit takes from this server's web app (module API 5):
+// Writes what WittyModule's web kit takes from this server's web app (module API 6):
 // kit/web/app-exports.json, what each of the app's parts a bundle may use (web/src/moduleApp.ts)
 // exports as values, for the builder's stand-ins of @wms/app/<path>; and
 // kit/web/tokens.json, the design tokens (the CSS custom properties on :root in
@@ -13,7 +13,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const args = process.argv.slice(2)
@@ -21,11 +21,19 @@ const check = args[0] === '--check'
 if (check) args.shift()
 const kit = resolve(args[0] || [join(here, '../../WittyModule'), join(here, '../../../WittyModule')].find((d) => existsSync(join(d, 'kit'))) || '')
 
+// From module API 6 a bundle reads --bar-space (the room the app's bar takes, which the bar
+// measures) and --sub-bar (a page's own bar under it), never --topbar-h: the kit lists those in its
+// place, with the values they start at.
+export const BAR_TOKENS = { '--bar-space': '64px', '--sub-bar': '0px' }
+
 export function tokens(css) {
   const root = /:root\s*\{([\s\S]*?)\n\}/.exec(css)
   if (!root) throw new Error('styles.css has no :root block')
   const out = {}
-  for (const m of root[1].matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) out[m[1]] = m[2].trim().replace(/\s+/g, ' ')
+  for (const m of root[1].matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
+    if (m[1] === '--topbar-h') Object.assign(out, BAR_TOKENS)
+    else out[m[1]] = m[2].trim().replace(/\s+/g, ' ')
+  }
   return out
 }
 
@@ -38,7 +46,7 @@ const doc = JSON.stringify({
 // The value exports of each shared part, as the bundler sees them: everything a part imports is
 // left out, so only its own exports and re-exports count, and types leave nothing behind.
 async function appExports() {
-  const { build } = await import(createRequire(join(here, '../web/package.json')).resolve('vite'))
+  const { build } = await import(pathToFileURL(createRequire(join(here, '../web/package.json')).resolve('vite')).href)
   const src = join(here, '../web/src')
   const shared = [...readFileSync(join(src, 'moduleApp.ts'), 'utf8').matchAll(/^ {2}'([^']+)': m\d+,$/gm)].map((m) => m[1])
   const input = Object.fromEntries(shared.map((p) => [p.replace(/\//g, '__'), ['.tsx', '.ts'].map((e) => join(src, p + e)).find(existsSync)]))

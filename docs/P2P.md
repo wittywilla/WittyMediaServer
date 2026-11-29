@@ -228,7 +228,7 @@ Settings: `ownRelays` (`[{addr, key}]`, at most 4; the key is never sent back, `
 
 ## The answer in one line
 
-`verdict` in `GET /api/v1/p2p/settings`, `/status` and the connection test is the page's headline, worked out from the status without asking the network (`verdictP2P`): *Direct connection works* (reached from outside, or a router hole punching works with), *Connections will go through your relay*, *Your network blocks direct connections; we'll use a relay when WittyRelay is available* (a symmetric NAT, or a shared address with no hole punching), *This server can't reach the internet for private connections*, or *Still finding out*, each with what to do.
+`verdict` in `GET /api/v1/p2p/settings`, `/status` and the connection test is the page's headline, worked out from the status without asking the network (`verdictP2P`): *Direct connection works* (reached from outside, or a router hole punching works with), *Connections will go through your relay*, *Your network blocks direct connections; away from home, devices need your own WittyRelay* (a symmetric NAT, or a shared address with no hole punching), *This server can't reach the internet for private connections*, or *Still finding out*, each with what to do.
 
 ## Simulated networks
 

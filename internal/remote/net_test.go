@@ -255,3 +255,39 @@ func TestFindVPNs(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+// A proxy says who a visitor is by more than X-Forwarded-For. One on this machine that adds only
+// X-Real-IP (or a CDN's own header for the same) sent every visitor on as a request from this
+// machine itself: no gate, no HTTPS asked for, profiles with no password open to them. Any of
+// those headers means someone stands in between, and who is behind them can't be told.
+func TestResolveOtherSignsOfAProxy(t *testing.T) {
+	p := &Policy{}
+	for _, h := range []string{"X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "Fly-Client-IP", "X-Client-IP", "X-Original-Forwarded-For"} {
+		for _, peer := range []string{"127.0.0.1:5000", "192.168.1.9:5000", "[::1]:5000"} {
+			r := httptest.NewRequest("GET", "/api/status", nil)
+			r.RemoteAddr = peer
+			r.Header.Set(h, "8.8.8.8")
+			c := p.Resolve(r)
+			if c.Where != Internet || !c.Unverified {
+				t.Errorf("%s from %s: %v, unverified %v", h, peer, c.Where, c.Unverified)
+			}
+		}
+	}
+	// With none of them, an address is what it is.
+	r := httptest.NewRequest("GET", "/api/status", nil)
+	r.RemoteAddr = "127.0.0.1:5000"
+	if c := p.Resolve(r); c.Where != Machine || c.Unverified {
+		t.Errorf("this machine, nothing in between: %v", c.Where)
+	}
+	// A trusted proxy that says who with X-Forwarded-For is still believed.
+	nets, _ := ParseNets("127.0.0.1/32")
+	tp := &Policy{Trusted: nets}
+	r = httptest.NewRequest("GET", "/api/status", nil)
+	r.RemoteAddr = "127.0.0.1:5000"
+	r.Header.Set("X-Forwarded-For", "192.168.1.20")
+	r.Header.Set("X-Real-IP", "192.168.1.20")
+	r.Header.Set("X-Forwarded-Proto", "https")
+	if c := tp.Resolve(r); c.Where != Home || c.Unverified || !c.Secure {
+		t.Errorf("through a trusted proxy: %v, unverified %v, secure %v", c.Where, c.Unverified, c.Secure)
+	}
+}

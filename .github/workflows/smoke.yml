@@ -100,6 +100,10 @@ jobs:
           WMS_SERVER="$WMS_URL" WMS_USER="$WMS_NAME" WMS_PASSWORD="$WMS_PASS" node web/scripts/test-connect.mjs "$SMOKE_OUT/connect" 2>&1 | tee "$SMOKE_OUT/30-connect-a-device.log"
           [ "${PIPESTATUS[0]}" = 0 ] || { code=1; echo "::error title=Smoke: Connect a device::see 30-connect-a-device.log and connect/*.png"; }
           # The layout checks run in the layout job, sharded, with every first-party module installed.
+          # The players under a finger, with real touch events at a phone's size: a tap shows or hides the controls and never
+          # pauses, the Play button pauses, a mouse click still does (web/scripts/test-touch.mjs, #894).
+          WMS_SERVER="$WMS_URL" WMS_USER="$WMS_NAME" WMS_PASSWORD="$WMS_PASS" node web/scripts/test-touch.mjs "$SMOKE_OUT/touch" 2>&1 | tee "$SMOKE_OUT/34-touch.log"
+          [ "${PIPESTATUS[0]}" = 0 ] || { code=1; echo "::error title=Smoke: Touch::see 34-touch.log and touch/*.png"; }
           exit $code
       - name: Stop the server
         if: always()

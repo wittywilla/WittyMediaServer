@@ -42,6 +42,7 @@ import * as m31 from './player/ViewSettings'
 import * as m32 from './player/chrome'
 import * as m33 from './player/hooks'
 import * as m34 from './player/remoteKeys'
+import * as m66 from './player/pictureTaps'
 import * as m35 from './player/speed'
 import * as m36 from './player/viewPrefs'
 import * as m37 from './remote/PlayOnButton'
@@ -109,6 +110,7 @@ export const appModules: Record<string, unknown> = {
   'player/ViewSettings': m31,
   'player/chrome': m32,
   'player/hooks': m33,
+  'player/pictureTaps': m66,
   'player/remoteKeys': m34,
   'player/speed': m35,
   'player/viewPrefs': m36,

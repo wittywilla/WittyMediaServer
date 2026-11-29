@@ -33,11 +33,17 @@ const THEMES = process.env.WMS_THEMES ? process.env.WMS_THEMES.split(',') : ['mo
 // The least room above the first line of a TV page, and to either side of it. A TV crops up to
 // about 5% off each edge, so across the room it has to clear that.
 const SIZES = {
-  phone: { w: 390, h: 844, mobile: true, top: 16, side: 12 },
+  // A phone, a tablet and a small window give Live TV the whole width, with 12 at its edges (tv.css, #765).
+  phone: { w: 390, h: 844, mobile: true, top: 12, side: 12 },
   desktop: { w: 1440, h: 900, top: 22, side: 16 },
-  small: { w: 1024, h: 640, top: 20, side: 16 },
+  small: { w: 1024, h: 640, top: 12, side: 12 },
   tv: { w: 1920, h: 1080, ten: true, top: 54, side: 90 },
 }
+// In TV mode the guide sits in TV mode's frame, under its own top bar (.ctv-page.tvm): the 5% a TV crops is then
+// measured from the top of the screen, and inside the page it keeps TV mode's page room (--ctv-top, max(12px, 1.6vh)).
+const TVM_PAGE_TOP = 16
+// Every theme leaves the same room above its first line, give or take this much (a theme's own type and borders).
+const SAME_ROOM = 4
 
 const results = []
 const expect = (what, ok, detail = '') => { const line = `${ok ? 'ok  ' : 'FAIL'} ${what}${ok ? '' : ' ' + JSON.stringify(detail)}`; results.push(line); console.log(line); if (!ok) process.exitCode = 1 }
@@ -113,7 +119,7 @@ const measure = `(() => {
     left = Math.min(left, b.left); right = Math.max(right, edge)
   }
   const prev = document.querySelector('.ctv-preview')?.getBoundingClientRect()
-  return { top: Math.round(top - pr.top), first, left: Math.round(left - pr.left), right: Math.round(pr.right - right), sideways: document.documentElement.scrollWidth - innerWidth, inner: page.scrollWidth - page.clientWidth, preview: prev ? Math.round(prev.width) : 0, previewTop: prev ? Math.round(prev.top - pr.top) : 0, pageH: Math.round(pr.height) }
+  return { tvm: page.classList.contains('tvm'), screenTop: Math.round(top), screenPreviewTop: prev ? Math.round(prev.top) : 0, top: Math.round(top - pr.top), first, left: Math.round(left - pr.left), right: Math.round(pr.right - right), sideways: document.documentElement.scrollWidth - innerWidth, inner: page.scrollWidth - page.clientWidth, preview: prev ? Math.round(prev.width) : 0, previewTop: prev ? Math.round(prev.top - pr.top) : 0, pageH: Math.round(pr.height) }
 })()`
 
 // ---------------------------------------- every theme at every size
@@ -122,19 +128,31 @@ const wantedSize = ([n]) => !process.env.WMS_SIZES || process.env.WMS_SIZES.spli
 for (const [name, s] of only === 'audit' || only === 'live' ? [] : Object.entries(SIZES).filter(wantedSize)) {
   await size(s)
   await openGuide(s.ten)
+  const rooms = []
   for (const theme of THEMES) {
     await setLook({ theme })
     await wait(1300)
     const m = await page.eval(measure)
     const say = `${name} ${theme}`
-    expect(`${say}: room above the first text (${m.top}px, "${m.first}")`, m.top >= s.top, m)
-    expect(`${say}: room above the preview`, m.previewTop >= s.top, m)
+    if (m.tvm) {
+      expect(`${say}: room above the first text (${m.screenTop}px from the screen's top, ${m.top}px in the page, "${m.first}")`, m.screenTop >= s.top && m.top >= TVM_PAGE_TOP, m)
+      expect(`${say}: room above the preview`, m.screenPreviewTop >= s.top && m.previewTop >= TVM_PAGE_TOP, m)
+    } else {
+      expect(`${say}: room above the first text (${m.top}px, "${m.first}")`, m.top >= s.top, m)
+      expect(`${say}: room above the preview`, m.previewTop >= s.top, m)
+    }
+    // Teletext's first line is its page header (P100 WITTYTV GUIDE), drawn for the eye and hidden from screen readers,
+    // so the measure starts below it.
+    if (theme !== 'teletext') rooms.push([theme, m.top])
     expect(`${say}: room to the left and right`, m.left >= s.side && m.right >= s.side, m)
     expect(`${say}: nothing scrolls sideways`, m.sideways <= 0 && m.inner <= 0, m)
     if (theme === 'compact') expect(`${say}: the preview fits its theme`, m.preview >= 180, m)
-    else expect(`${say}: the preview starts big (${m.preview}px)`, m.preview > 320 || (name === 'small' && m.preview >= 250), m)
+    else expect(`${say}: the preview starts big (${m.preview}px)`, m.preview > 320 || (name === 'small' && m.preview >= 250) || (name === 'phone' && m.preview >= 140), m) // a phone's little TV sits beside the programme's words, above the list of what's on (#903)
     await shot(`${name}-${theme}`)
   }
+  const least = Math.min(...rooms.map(([, t]) => t)), most = Math.max(...rooms.map(([, t]) => t))
+  // On a TV (#736). Elsewhere a theme's own head (Teletext's page header, Big picture's clock) comes first by design.
+  if (s.ten) expect(`${name}: every theme leaves the same room above its first text (${least} to ${most}px)`, most - least <= SAME_ROOM, Object.fromEntries(rooms))
 }
 
 if (only !== 'audit' && only !== 'live') {
@@ -211,7 +229,9 @@ for (const theme of THEMES) {
 // ---------------------------------------- every other TV page
 for (const theme of ['teletext', 'listings', 'modern']) {
   await setLook({ theme })
-  for (const [name, path, ready] of [['recordings', '/tv/recordings', '.ctv-list-head h1'], ['help', '/tv/encrypted', '.ctv-list-head h1']]) {
+  // The encrypted channels' help (/tv/encrypted) is WittyTuner's own page since module API 5, drawn as a help page
+  // (.tvs-help) rather than in the guide's theme, so only Recordings is checked here.
+  for (const [name, path, ready] of [['recordings', '/tv/recordings', '.ctv-list-head h1']]) {
     await page.go(server + path); await page.until(`document.querySelector('${ready}')`, 10000, name); await wait(500)
     expect(`${name} follow ${theme}`, (await root('tvtheme')) === theme)
     const gap = await page.eval(`Math.round(document.querySelector('${ready}').getBoundingClientRect().top - document.querySelector('.ctv-page').getBoundingClientRect().top)`)

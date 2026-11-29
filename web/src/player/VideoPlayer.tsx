@@ -17,6 +17,11 @@ import { useApp } from '../state'
 import { Controls, useCompactBar, useVideoState } from './Controls'
 import { useMedia } from '../shell/useNav'
 import { haveHls, toggleFullscreen, useIdle, useSource, type NetNote } from './hooks'
+import { SKIP_SECONDS, cueLift } from './gestures'
+import { usePictureTaps } from './pictureTaps'
+import SkipMark from './SkipMark'
+import { useBackLayer } from './useBackLayer'
+import { useMediaSession } from './mediaSession'
 import { deviceStreaming, mayBeRobust, measureSpeed, rememberSpeed, setDeviceStreaming, type DeviceStreaming } from './streaming'
 import Hls from 'hls.js'
 import Remote, { RemoteBar, RemoteSheet, useSheetLayout, type RemoteKey } from './Remote'
@@ -65,11 +70,6 @@ const subKind = (codec?: string) => {
   return c ? t('Text') : undefined
 }
 
-const legacyRemote = () => { try { return localStorage.getItem('wms.remote.video') === '1' } catch { return false } }
-
-// The height of the control bar along the bottom (with the seek bar above it), for a click while it has faded.
-const BAR_ZONE = 96
-
 export default function VideoPlayer({ item, startAt }: { item: Item; startAt: number | null }) {
   const nav = useNavigate()
   const chrome = usePlayerChrome()
@@ -85,7 +85,7 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
   const [editInfo, setEditInfo] = useState(search.get('wittyinfo') === '1' && editorAllowed())
   const nextHref = `/play/${item.nextId}${listId ? `?collection=${encodeURIComponent(listId)}` : ''}`
   const mini = chrome.mini
-  const view = useViewPrefs(item.id, legacyRemote())
+  const view = useViewPrefs(item.id)
   const prefs = view.prefs
   // A phone or tablet: the picture first, the rest in the Options sheet (Controls' compact bar).
   const compact = useCompactBar(prefs.controls)
@@ -98,7 +98,7 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
   const windowTitle = mini ? '' : item.showTitle ? `${item.showTitle} · ${item.title}` : item.title
   useEffect(() => { ownPageTitle(windowTitle); return () => ownPageTitle('') }, [windowTitle])
   const video = useRef<HTMLVideoElement | null>(null)
-  const root = useIdle(prefs.hideAfter * 1000, [mini])
+  const root = useIdle(prefs.hideAfter * 1000, [mini], { tapShows: true })
   const [info, setInfo] = useState<PlaybackAnswer | null>(null)
   const [infoOpen, setInfoOpen] = useState(false)
   const [qualityOpen, setQualityOpen] = useState(false)
@@ -251,6 +251,8 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
     let stopped = false
     let track: HTMLTrackElement | null = null
     let local = ''
+    let watch: MutationObserver | null = null
+    let unwatch = () => {}
     fetch(mediaUrl(subUrl)).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.text() }).then((vtt) => {
       if (stopped) return
       local = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }))
@@ -262,12 +264,26 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
       track.default = true
       v.appendChild(track)
       track.track.mode = 'showing'
-      // Clear of the controls, which sit over the bottom of the picture.
+      // Clear of the controls, which sit over the bottom of the picture: three lines up, and higher while a phone's
+      // taller bar shows (gestures.ts, cueLift). Only cues that left their place to the player are moved.
       const tr = track
-      tr.addEventListener('load', () => { for (const c of Array.from(tr.track.cues || [])) { const cue = c as VTTCue; if (cue.line === 'auto') cue.line = -3 } })
+      const ours = new Set<VTTCue>()
+      const place = () => {
+        const el = root.current
+        const bar = el?.querySelector<HTMLElement>('.bottom')
+        const linePx = Math.min(36, Math.max(16, window.innerHeight * 0.032)) * 1.3
+        const lift = cueLift(!!el && !el.classList.contains('controls-hidden') && !mini, bar?.offsetHeight || 0, linePx, v.clientHeight)
+        for (const cue of ours) if (cue.line !== -lift) cue.line = -lift
+      }
+      tr.addEventListener('load', () => { for (const c of Array.from(tr.track.cues || [])) { const cue = c as VTTCue; if (cue.line === 'auto') ours.add(cue) } place() })
+      watch = new MutationObserver(place)
+      if (root.current) watch.observe(root.current, { attributes: true, attributeFilter: ['class'] })
+      window.addEventListener('resize', place)
+      unwatch = () => { watch?.disconnect(); window.removeEventListener('resize', place) }
     }).catch(() => toast(t('These subtitles couldn’t be loaded.')))
     return () => {
       stopped = true
+      unwatch()
       if (track) { track.track.mode = 'disabled'; track.remove() }
       if (local) URL.revokeObjectURL(local)
     }
@@ -568,33 +584,26 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
   }) : []
   const trackLabel = (tr: { language: string; title?: string }) => [trackLang(tr.language), tr.title].filter(Boolean).map(bidi).join(' · ')
   const togglePlay = () => { const v = video.current; if (v && !needClick) v.paused ? v.play().catch(() => {}) : v.pause() }
-  // A finger's tap on the picture shows the controls, or hides them if they're up, as on any phone's player: the play
-  // button pauses. A mouse click still plays and pauses. A double tap on the left or right third skips back or on.
-  // A click where the control bar sits, while it has faded, is someone reaching for the seek bar a moment too late:
-  // it brings the controls back instead of pausing (#634).
-  const touch = useRef<{ touch: boolean; hidden: boolean; onBar: boolean }>({ touch: false, hidden: false, onBar: false })
-  const onPicturePointer = (e: React.PointerEvent) => {
-    const r = root.current?.getBoundingClientRect()
-    touch.current = { touch: e.pointerType === 'touch', hidden: !!root.current?.classList.contains('controls-hidden'), onBar: !!r && !mini && r.bottom - e.clientY < BAR_ZONE }
-  }
-  const onPicture = () => {
-    if (!touch.current.touch) {
-      if (touch.current.hidden && touch.current.onBar) { root.current?.classList.remove('controls-hidden', 'hide-cursor'); root.current?.dispatchEvent(new MouseEvent('mousemove')); return }
-      togglePlay(); return
-    }
-    const v = video.current
-    if (!touch.current.hidden && v && !v.paused) root.current?.classList.add('controls-hidden', 'hide-cursor')
-  }
+  // What a press on the picture does is one rule for every player (gestures.ts): a finger's tap shows the controls, or
+  // hides them if they're up, and never pauses; a mouse click plays and pauses. A finger's double tap on the left or
+  // right third skips back or on and leaves a mark; a mouse's double click is full screen.
+  const taps = usePictureTaps(root, video, { togglePlay, bar: !mini, onSkip: mini ? undefined : (dir) => { const v = video.current; if (v) seek(v.currentTime + offset + dir * SKIP_SECONDS) } })
   const onPictureTwice = (e: React.MouseEvent) => {
     if (mini) { chrome.expand(); return }
-    const r = root.current?.getBoundingClientRect()
-    const v = video.current
-    if (touch.current.touch && r && v) {
-      const f = (e.clientX - r.left) / r.width
-      if (f < 1 / 3 || f > 2 / 3) { seek(v.currentTime + offset + (f < 1 / 3 ? -10 : 10)); return }
-    }
-    toggleFullscreen(root.current)
+    taps.twice(() => toggleFullscreen(root.current))(e)
   }
+  // Back closes what is open over the picture before it leaves the player (backLayers.ts).
+  useBackLayer(!mini && (qualityOpen || !!picker || settingsOpen || infoOpen), () => {
+    if (picker) setPicker(null); else if (qualityOpen) setQualityOpen(false); else if (infoOpen) setInfoOpen(false); else setSettingsOpen(false)
+  })
+  // The lock screen and a headset's buttons: the title and its picture, play and pause, the skips, the next episode.
+  useMediaSession(video, {
+    title: item.title, line: subtitle || (item.year ? String(item.year) : ''),
+    artwork: item.poster ? [256, 512].map((w) => ({ src: sized(posterUrl(item), w), size: w })) : [],
+    position: () => (video.current?.currentTime || 0) + offset, duration, seekTo: seek,
+    seekBy: (sec) => { const v = video.current; if (v) seek(v.currentTime + offset + sec) },
+    next: hasNext && (!party.active || party.room?.canControl) ? () => goNext(true) : null,
+  })
 
   // Another device controlling this one (docs/REMOTE-PROTOCOL.md): what it may ask of this
   // player, and what this player says it is doing. Track ids are the playback answer's own.
@@ -652,12 +661,13 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
   const openOver = (what: 'device' | 'party') => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setSendTo(what) }
   return (
     <>
-    <div className={'player' + (mini ? ' mini' : '')} ref={root} tabIndex={-1} onPointerDownCapture={onPicturePointer} onClick={onPicture}
+    <div className={'player' + (mini ? ' mini' : '')} ref={root} tabIndex={-1} {...taps.root}
       onDoubleClick={onPictureTwice}>
       <div className="stage">
         <video ref={video} playsInline preload="auto" style={{ objectFit: prefs.picture === 'fill' ? 'cover' : 'contain' }} />
       </div>
       {st.waiting && !needClick && <div className="center-spinner"><div className="spinner" /></div>}
+      <SkipMark mark={taps.mark} />
       {note && !mini && <div className={'net-note' + (note.kind === 'lost' ? ' lost' : '')} role="status" aria-live="polite">{tx(note.text)}</div>}
       {needClick && <div className="big-play"><button aria-label={t('Play')} onClick={(e) => { e.stopPropagation(); setNeedClick(false); video.current?.play() }}><IconPlay /></button></div>}
       <PartyNote itemId={item.id} video={video} close={chrome.close} quiet={mini} />
@@ -669,7 +679,7 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
             <div className="box play-error" onClick={(e) => e.stopPropagation()}>
               <h2>{tx(pe.title)}</h2>
               <p>{tx(pe.text)}</p>
-              {pe.kind !== 'other' && err !== pe.text && <details><summary>{t('What the player said')}</summary><p>{err}</p></details>}
+              {err !== pe.text && <details><summary>{t('What the player said')}</summary><p>{err}</p></details>}
               <div className="play-error-actions">
                 {pe.again && <button className="btn primary" onClick={() => { setErr(''); errCode.current = undefined; ask(pe.convert && info?.decision !== 'transcode' ? { convert: true } : { reopen: (want.reopen || 0) + 1 }) }}>{pe.convert ? t('Play it converted') : t('Try again')}</button>}
                 {!pe.again && <button className="btn primary" onClick={() => { setErr(''); setPicker('subtitle') }}>{t('Choose subtitles')}</button>}

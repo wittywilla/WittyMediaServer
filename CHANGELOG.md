@@ -5,6 +5,20 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **Backup keeps the tab you chose.** Settings › Backup went back to its first tab, Back up, whenever the page was
+  drawn again: on a reload, or when the app drew it anew while the server was busy, which could happen just as you
+  started typing a folder under Schedule. The tab is now part of the page's address (`?tab=schedule` or
+  `?tab=restore`), so it stays, and a link can open it.
+- **A scan keeps what it couldn't look at.** A folder inside a library that couldn't be listed once a scan was
+  under way (a share that dropped, a change of permissions) had everything in it marked missing, as if deleted.
+  Those folders now keep their titles, as a drive that is away does. Search also notices titles going missing and
+  coming back (it could keep or lack one until something else in the library changed), and on Windows a library
+  rule's "extra" is attached to the only film in its folder, which never happened.
+- **HDR programmes on a channel are no longer washed out.** A live channel converted an HDR10 or HLG film to an
+  ordinary picture without mapping its colours, as the film player does. Now the graphics chip maps them wherever
+  it can, and a larger machine's processor does otherwise. A small server with no graphics chip still sends them
+  as they are, because its processor can't map them in time (measured on 2 CPUs: 0.94× real time at 1080p), and
+  the player's stream information says so.
 - **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
   the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the
   owner's path it stalled 11 s a minute and the player abandoned segments half loaded. Live TV's Auto quality now
@@ -22,6 +36,13 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **The Mac installer always installs to Applications.** When macOS knew another copy of the app (one left in
   Downloads, say), the installer updated that copy instead, said it had worked, and the service then failed to
   start. The apps in the package are no longer relocatable.
+- **Live TV's automatic quality keeps home and away apart.** The quality step was kept once for the device, so a
+  phone that settled low away from home started low at home too, and climbed back with a fresh tune-in each step (and
+  the other way round). The step is now kept for each kind of link: the home network (peer to peer across it included,
+  which the server now tells the player), peer to peer from away, through a relay, and away some other way. A change
+  goes straight to the step that fits rather than one tune-in at a time, never to a step the server's own limit would
+  answer with the same stream, and the player says "Changing the quality to suit your connection…" while it does.
+  The jump back to live after a long stall, which a thin buffer always cancelled, is made.
 - **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
   it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
   and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.
@@ -29,9 +50,34 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   instead of replaying every change since the first version. A data folder or a backup made before 0.8.0 isn't
   touched: the server says "This data was made by WittyMediaServer before 0.8.0. Install 0.8.5-alpha once and start
   it, so it brings everything up to date, then install 0.9." Data from 0.8.0 and later carries on as before.
+- **Your own WittyRelay is as dependable as the rest, and stays optional.** Each relay is registered with on its own,
+  so one that is down no longer holds up the others, an invite waiting for its device to be listed, or the search for
+  public relays (an unanswering relay used to hold all three for up to 30 s). When a relay restarts, the server hears
+  the connection drop and registers again in seconds, not at the 5-minute renewal, so devices away from home aren't
+  locked out meanwhile. A busy relay is asked again when it says (`retryAfterSec`, WittyRelay 0.3.0), and a wrong
+  access key is no longer sent again on every change to the device list. An invite running out no longer costs a
+  registration of its own (#711).
 - **Account numbers are never reused.** A removed account's number is never given to an account made later. The
   database rebuilds its accounts table once, on the first start of this version, keeping every account, profile and
   what belongs to them.
+- **Removing an account ends the invites made for it.** Account numbers are used again, so an invite link, a TV's
+  code or a Connect a device code made for a profile that was then removed could sign its device in to the next
+  account made, an administrator's included. They now end with the account (#845).
+- **The web app no longer carries code for an older server.** It always comes with its own server, so the menu
+  worked out in the browser, the hand-drawn pages an older server got instead of server-driven ones, and the
+  notes about what an older server lacks are gone. The menu arrangement saved in the browser before menus were
+  server-driven is no longer moved over. Player choices saved by versions before 0.9 (3D kept for everything, the
+  old remote switch) are brought up to date once, the first time a player opens.
+- **Apps 0.7.0 or newer.** The app contract is reset for 0.9: `apiRevision` is 20, the baseline every 0.9 server
+  has, and `features` lists only the optional parts (discs, games, live TV, karaoke and intros, peer to peer, remote
+  control, watch parties). Apps older than 0.7.0 say "This server needs a newer version of the app". `GET
+  /api/remote` no longer sends `state` (read `level`), and a new server name sent without its colouring is refused
+  instead of being re-split. A server set up from 0.9 signs devices in with a PIN from the start; servers set up
+  before keep their choice.
+- **A device that never connected doesn't stay on the list.** A join that failed on the way left a device an invite
+  added on the Remote access list for good, and on your WittyRelay's list too. It is still shown as invited and not
+  yet connected, and now it is taken off an hour after it was added if it never made a request (#713). A device
+  added while signed in at home stays, as it may not connect from away until its owner is away.
 
 ## 0.8.6-alpha
 
@@ -130,6 +176,34 @@ Developer notes:
   they were, so a player tuning in, or a programme joined part way through, had no frame its decoder could start from.
   Graphics-chip decoders, as most browsers, phones and TVs use, held the picture while the sound played, then showed it
   late. The server now looks at one keyframe of each such file and converts its picture when the keyframe isn't an IDR.
+**Settings keeps its menu, and every page reads from one edge (#763)**
+
+- **Every Settings choice opens inside Settings, with the menu beside it.** Sign in a TV, Connect a device, Your year,
+  Collections and playlists, Fix matches, Controllers, Help and Legal used to open as pages of their own with no menu.
+  They now open beside the menu, under Settings' own title. Libraries opens Settings' own Libraries page. Opened any
+  other way, each is the page it always was.
+- **The menu no longer disappears on a laptop or a tablet.** At 1280 pixels wide and narrower, Settings showed the page
+  alone, without its menu. The menu now stays beside the page down to a tablet's width. On a phone, Settings is the
+  menu, then the page, with Back to the menu.
+- **A module's settings stay in Settings.** Games & emulators threw you into WittyPlay's console. It is now a Settings
+  page with a button that opens the console. A module's own page that the menu opens is drawn inside Settings.
+- **Settings pages no longer shift sideways.** Each page's title and content started 5 pixels to one side or the other,
+  depending on whether the page was long enough to scroll. Every Settings page now starts at the same place.
+- **Module settings for WittyPlay opens again.** A group of settings without a title stopped the page with "This page
+  ran into a problem".
+
+Developer notes:
+
+- `pages/settings/open.ts`: `inSettings()` gives a menu row's address inside Settings (`/settings/open/<address>`, or
+  the web's own Settings page for it). `App.tsx` `PageRoutes` draws `/settings/open/*`, and a module's app route under
+  `/settings/`, inside `SettingsPage`'s frame (its new `page` prop). `InSettings` tells a page it is there: `SpecPage`
+  and Connect a device use `PageHead`.
+- `test-layout.mjs`:
+  - It takes its pages from the links the menu draws, not the raw paths in settingsmenu.json.
+  - A new kind, `no-menu`, fails a settings page without the menu beside it (Back to it on a phone), or one that opens
+    outside Settings. Before, a page that left Settings was skipped.
+  - `align` covers titles a module draws itself and fails a centred title. It also fails a settings page whose title
+    starts somewhere other than the others at the same size.
 - **Music visualizer: an effect hears the music after Bars.** In Chrome, Edge and the desktop app, choosing a
   WittyVisualizer effect while Bars was showing gave an effect that moved but heard only silence, and it stayed silent
   for the next songs: Bars, handing over, switched off the copy of the sound the effect was listening to as well.

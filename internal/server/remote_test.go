@@ -146,7 +146,7 @@ func TestEverythingIsOffUntilTurnedOn(t *testing.T) {
 	r := call(h, "GET", "/api/remote", lan, nil, "Authorization: Bearer "+tok)
 	var v remoteView
 	r.json(t, &v)
-	if v.State != "off" || v.Settings.Enabled || v.Settings.PortMapping || v.Settings.HTTPSMode != "off" {
+	if v.Subject != remote.SubjectHomeOnly || v.Settings.Enabled || v.Settings.PortMapping || v.Settings.HTTPSMode != "off" {
 		t.Errorf("defaults: %+v", v)
 	}
 }
@@ -422,6 +422,7 @@ func TestPasswordFreeProfilesOnlyAtHome(t *testing.T) {
 func TestStatusHidesVersionFromTheInternet(t *testing.T) {
 	s, h := remoteServer(t, nil)
 	s.Version = "9.9.9"
+	_ = s.DB.SetSetting(context.Background(), settingLastRunVersion, s.Version) // it ran this version before: no post-update setup
 	tok := adminToken(t, s, h)
 	putRemote(t, h, tok, map[string]any{"enabled": true})
 	var st struct {
@@ -539,8 +540,8 @@ func TestReachTest(t *testing.T) {
 		t.Errorf("from outside: %d %s", r.code, r.body)
 	}
 	call(h, "GET", "/api/remote", lan, nil, hdr).json(t, &v)
-	if v.Test.Hit == nil || !v.Test.Hit.Proof || v.Test.Hit.Where != "internet" || v.LastProof == nil || v.State != "ok" {
-		t.Errorf("after the outside test: %+v %+v state=%s", v.Test, v.LastProof, v.State)
+	if v.Test.Hit == nil || !v.Test.Hit.Proof || v.Test.Hit.Where != "internet" || v.LastProof == nil || v.Subject != remote.SubjectYes {
+		t.Errorf("after the outside test: %+v %+v subject=%s", v.Test, v.LastProof, v.Subject)
 	}
 	// Starting a new test ends the old address.
 	call(h, "POST", "/api/remote/test", lan, map[string]string{"address": "https://media.example.com"}, hdr)
@@ -736,21 +737,21 @@ func TestOnlyRealConnectionsCountAsEvidence(t *testing.T) {
 	s, h := remoteServer(t, nil)
 	tok := adminToken(t, s, h)
 	v := putRemote(t, h, tok, map[string]any{"enabled": true, "publicUrl": "https://media.example.com"})
-	if v.State != "waiting" {
-		t.Fatalf("nothing seen yet: %s", v.State)
+	if v.Level != "waiting" {
+		t.Fatalf("nothing seen yet: %s", v.Level)
 	}
 	// Someone at home forging headers, and plain requests from the internet.
 	call(h, "GET", "/api/status", lan, nil, "X-Forwarded-For: "+public, "X-Forwarded-Proto: https")
 	call(h, "GET", "/api/status", public, nil)
 	var got remoteView
 	call(h, "GET", "/api/remote", lan, nil, "Authorization: Bearer "+tok).json(t, &got)
-	if got.State != "waiting" {
-		t.Errorf("forged or plain requests must not say it works: %s", got.State)
+	if got.Level != "waiting" {
+		t.Errorf("forged or plain requests must not say it works: %s", got.Level)
 	}
 	call(h, "GET", "/api/status", public, nil, "TLS: yes")
 	call(h, "GET", "/api/remote", lan, nil, "Authorization: Bearer "+tok).json(t, &got)
-	if got.State != "ok" {
-		t.Errorf("a real encrypted visit from the internet: %s", got.State)
+	if got.Subject != remote.SubjectYes {
+		t.Errorf("a real encrypted visit from the internet: %s", got.Subject)
 	}
 }
 
@@ -846,7 +847,7 @@ func TestRemoteStatusForAppsAndTheTray(t *testing.T) {
 		t.Fatalf("the tray on this computer: %d %s", r.code, r.body)
 	}
 	r.json(t, &v)
-	if v.Subject != remote.SubjectHomeOnly || v.Level != "good" || !strings.Contains(v.Away, "by your choice") || v.State != "off" {
+	if v.Subject != remote.SubjectHomeOnly || v.Level != "good" || !strings.Contains(v.Away, "by your choice") {
 		t.Errorf("home network only is working as chosen: %+v", v)
 	}
 	putRemote(t, h, tok, map[string]any{"enabled": true, "method": "proxy", "publicUrl": "https://media.example.com"})

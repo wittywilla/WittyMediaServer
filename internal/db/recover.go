@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -270,7 +271,15 @@ func removeOrphans(ctx context.Context, conn *sql.Conn) (int64, error) {
 		table string
 		rowid sql.NullInt64
 	}
+	// A table made WITHOUT ROWID has no row to name: the check gives NULL for it, and such rows
+	// are removed by what they lack instead, once for each of the table's links found broken.
+	type link struct {
+		table  string
+		parent string
+		fk     int64
+	}
 	var list []orphan
+	var links []link
 	for rows.Next() {
 		var o orphan
 		var parent string
@@ -278,6 +287,12 @@ func removeOrphans(ctx context.Context, conn *sql.Conn) (int64, error) {
 		if err := rows.Scan(&o.table, &o.rowid, &parent, &fk); err != nil {
 			rows.Close()
 			return 0, err
+		}
+		if !o.rowid.Valid {
+			if l := (link{o.table, parent, fk}); !slices.Contains(links, l) {
+				links = append(links, l)
+			}
+			continue
 		}
 		list = append(list, o)
 	}
@@ -287,9 +302,6 @@ func removeOrphans(ctx context.Context, conn *sql.Conn) (int64, error) {
 	}
 	var n int64
 	for _, o := range list {
-		if !o.rowid.Valid {
-			continue
-		}
 		r, err := conn.ExecContext(ctx, `DELETE FROM `+QuoteIdent(o.table)+` WHERE rowid = ?`, o.rowid.Int64)
 		if err != nil {
 			return n, err
@@ -297,5 +309,75 @@ func removeOrphans(ctx context.Context, conn *sql.Conn) (int64, error) {
 		c, _ := r.RowsAffected()
 		n += c
 	}
+	for _, l := range links {
+		c, err := removeParentless(ctx, conn, l.table, l.parent, l.fk)
+		if err != nil {
+			return n, err
+		}
+		n += c
+	}
 	return n, nil
+}
+
+// removeParentless deletes a table's rows that one of its foreign keys (by its number in
+// PRAGMA foreign_key_list) finds no parent for. A row with NULL in the key points at nothing
+// and stays, as the check itself has it.
+func removeParentless(ctx context.Context, conn *sql.Conn, table, parent string, fk int64) (int64, error) {
+	rows, err := conn.QueryContext(ctx, `SELECT "from", "to" FROM pragma_foreign_key_list(?) WHERE id = ? ORDER BY seq`, table, fk)
+	if err != nil {
+		return 0, err
+	}
+	var from []string
+	var to []sql.NullString
+	for rows.Next() {
+		var f string
+		var t sql.NullString
+		if err := rows.Scan(&f, &t); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		from, to = append(from, f), append(to, t)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || len(from) == 0 {
+		return 0, err
+	}
+	// A key that names no column of its parent means the parent's primary key, in order.
+	var pk []string
+	prows, err := conn.QueryContext(ctx, `SELECT name FROM pragma_table_info(?) WHERE pk > 0 ORDER BY pk`, parent)
+	if err != nil {
+		return 0, err
+	}
+	for prows.Next() {
+		var name string
+		if err := prows.Scan(&name); err != nil {
+			prows.Close()
+			return 0, err
+		}
+		pk = append(pk, name)
+	}
+	prows.Close()
+	if err := prows.Err(); err != nil {
+		return 0, err
+	}
+	var same, set []string
+	for i, f := range from {
+		col := ""
+		switch {
+		case to[i].Valid && to[i].String != "":
+			col = to[i].String
+		case i < len(pk):
+			col = pk[i]
+		default:
+			return 0, nil // a key this can't read: nothing is removed on a guess
+		}
+		same = append(same, "p."+QuoteIdent(col)+" = c."+QuoteIdent(f))
+		set = append(set, "c."+QuoteIdent(f)+" IS NOT NULL")
+	}
+	r, err := conn.ExecContext(ctx, `DELETE FROM `+QuoteIdent(table)+` AS c WHERE `+strings.Join(set, " AND ")+
+		` AND NOT EXISTS (SELECT 1 FROM `+QuoteIdent(parent)+` AS p WHERE `+strings.Join(same, " AND ")+`)`)
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
 }

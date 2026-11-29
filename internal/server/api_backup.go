@@ -38,6 +38,7 @@ const (
 	backupKeySetting      = "backupKey"
 	backupScheduleSetting = "backupSchedule"
 	backupLastSetting     = "backupLast"
+	backupSinceSetting    = "backupSince" // when the schedule was set or changed
 	backupLastErrSetting  = "backupLastError"
 	backupFolderSetting   = "backupFolder"
 	backupLinkLife        = 10 * time.Minute
@@ -116,12 +117,16 @@ func (s *Server) adminOrFirstRun(h http.HandlerFunc) http.Handler {
 		}
 		// A restore brings its own administrators, so it asks what setting up asks.
 		if s.setupNeedsCode(r) {
-			if d := s.logins.begin("setup|"+addressKey(r), freeTriesPerName); d > 0 {
+			// Only a wrong code counts: the restore page sends the right one with every request
+			// it makes, and counting those had its sixth refused as too many wrong codes.
+			k := "setup|" + addressKey(r)
+			if d := s.logins.wait(k); d > 0 {
 				w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
 				writeErr(w, 429, "Too many wrong setup codes. Try again later.")
 				return
 			}
 			if !s.setupCodeOK(r.Header.Get("X-Setup-Code")) {
+				s.logins.begin(k, freeTriesPerName)
 				s.Log.WarnContext(r.Context(), "restore refused: wrong setup code", "cat", "auth", "from", addressKey(r))
 				writeErr(w, 403, "Restoring from another device takes the setup code. It's on the server's console (for Docker, in docker logs), and in setup-code.txt in its data folder.")
 				return
@@ -215,19 +220,22 @@ type backupView struct {
 	Folder string        `json:"folder"`
 	// Chosen is the folder an administrator typed, if any, and FolderProblem why a backup
 	// can't be made there now (a drive that isn't plugged in).
-	Chosen        string              `json:"chosenFolder,omitempty"`
-	DefaultFolder string              `json:"defaultFolder,omitempty"`
-	FolderProblem string              `json:"folderProblem,omitempty"`
-	Schedule      backupSchedule      `json:"schedule"`
-	LastAuto      int64               `json:"lastAuto,omitempty"`
-	LastErr       string              `json:"lastError,omitempty"`
-	Job           backupJob           `json:"job"`
-	Pending       *backup.Request     `json:"pending,omitempty"`
-	Last          *backup.Result      `json:"last,omitempty"`
-	Safety        []backup.SafetyCopy `json:"safety"`
-	CanRestart    bool                `json:"canRestart"`
-	TwoFactor     bool                `json:"twoFactor"`
-	FirstRun      bool                `json:"firstRun"`
+	Chosen        string         `json:"chosenFolder,omitempty"`
+	DefaultFolder string         `json:"defaultFolder,omitempty"`
+	FolderProblem string         `json:"folderProblem,omitempty"`
+	Schedule      backupSchedule `json:"schedule"`
+	LastAuto      int64          `json:"lastAuto,omitempty"`
+	LastErr       string         `json:"lastError,omitempty"`
+	Job           backupJob      `json:"job"`
+	// P2PKeyNote: while connections from away are on, a backup made without a password can't keep the
+	// server's connection ID, and the screen says so (p2p_key_notice.go).
+	P2PKeyNote string              `json:"p2pKeyNote,omitempty"`
+	Pending    *backup.Request     `json:"pending,omitempty"`
+	Last       *backup.Result      `json:"last,omitempty"`
+	Safety     []backup.SafetyCopy `json:"safety"`
+	CanRestart bool                `json:"canRestart"`
+	TwoFactor  bool                `json:"twoFactor"`
+	FirstRun   bool                `json:"firstRun"`
 }
 
 // GET /api/backup: what's kept, what's scheduled and what's going on.
@@ -239,6 +247,7 @@ func (s *Server) handleBackupView(w http.ResponseWriter, r *http.Request) {
 	job := st.job
 	st.mu.Unlock()
 	v := backupView{Parts: backup.Parts(), Files: backup.List(f), Folder: f.ArchiveDir(), Chosen: f.Store, DefaultFolder: f.Dir(), Job: job, Pending: backup.Pending(f), Last: backup.Last(f), Safety: backup.SafetyCopies(f), CanRestart: s.Restart != nil}
+	v.P2PKeyNote = s.p2pBackupKeyNote(r.Context())
 	if u := userFrom(r); u != nil {
 		v.TwoFactor = u.TwoFactor
 		v.Schedule = s.loadBackupSchedule(ctx)
@@ -577,6 +586,15 @@ func (s *Server) handleBackupSchedule(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// When it was set, or its times changed: what the first backup is counted from, so one
+	// missed while the machine was off is caught up on (see StartBackupSchedule).
+	if prev := s.loadBackupSchedule(ctx); b.Frequency != "off" && (prev.Frequency != b.Frequency || prev.Hour != b.Hour || prev.Weekday != b.Weekday ||
+		s.DB.GetSetting(ctx, backupSinceSetting, "") == "") {
+		if err := s.DB.SetSetting(ctx, backupSinceSetting, strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+	}
 	if err := s.DB.SetSetting(ctx, backupScheduleSetting, string(js)); err != nil {
 		writeErr(w, 500, err.Error())
 		return
@@ -627,12 +645,35 @@ func (s *Server) StartBackupSchedule(ctx context.Context) {
 	if soonest == 0 {
 		soonest = time.Minute
 	}
+	// What a backup cut off left in the folder chosen for backups: its work folder holds a whole
+	// copy of the database that no password protects, on what is often another drive or a share.
+	// Now, and once more when anything a crash just left is old enough to be told from a backup
+	// the command line is making this minute.
+	logging.Go("backup leftovers", func() {
+		backup.CleanLeftovers(s.backupFolders())
+		select {
+		case <-ctx.Done():
+		case <-time.After(11 * time.Minute):
+			backup.CleanLeftovers(s.backupFolders())
+		}
+	}, "cat", "server")
 	logging.Loop("backup schedule", func() {
 		for {
 			sc := s.loadBackupSchedule(ctx)
 			var last time.Time
 			if n, err := strconv.ParseInt(s.DB.GetSetting(ctx, backupLastSetting, "0"), 10, 64); err == nil && n > 0 {
 				last = time.Unix(n, 0)
+			}
+			// Before its first backup a schedule is counted from when it was set, not from now:
+			// counted from now, every start put the first one off to the next time round, and a
+			// machine never on at that hour never made one. A schedule from before this was
+			// kept is counted from the first look at it.
+			if on := sc.Frequency == "daily" || sc.Frequency == "weekly"; on && last.IsZero() {
+				if n, err := strconv.ParseInt(s.DB.GetSetting(ctx, backupSinceSetting, "0"), 10, 64); err == nil && n > 0 {
+					last = time.Unix(n, 0)
+				} else {
+					s.setBackupSetting(backupSinceSetting, strconv.FormatInt(time.Now().Unix(), 10))
+				}
 			}
 			due, on := nextBackup(sc, last, time.Now())
 			var wait <-chan time.Time

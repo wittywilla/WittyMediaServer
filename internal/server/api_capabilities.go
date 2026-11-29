@@ -71,8 +71,11 @@ func (s *Server) versioned(next http.Handler) http.Handler {
 // tests a name here only to hide what may be missing. A new optional area adds its name here
 // along with its routes.
 var serverFeatures = []string{
-	// Discs, with WittyDVD and WittyBluray.
-	"dvd", "dvd-menus", "bluray", "bluray-menus", "disc-ranking",
+	// Discs, with WittyDVD and WittyBluray, and audio CDs.
+	"dvd", "dvd-menus", "bluray", "bluray-menus", "disc-ranking", "audio-cd",
+	// What comes from services on the internet, which an owner can leave unset or turn off:
+	// the radio directory, streaming listings, where else a title can be watched, lyrics.
+	"radio-directory", "streaming-listings", "where-to-watch-xref", "lyrics",
 	// Games, with WittyPlay and the modules beside it; hidden from a profile without games.
 	"game-metadata", "game-controller-profiles", "game-settings", "custom-game-cores", "standalone-emulators",
 	// Live TV, with a tuner or a playlist; hidden from a profile without it.

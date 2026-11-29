@@ -60,8 +60,8 @@ complete. Removing or changing anything means a new version, with v1 kept alongs
 in `/capabilities` counts additions. **Revision 20 is the 0.9 baseline**: everything in this document
 is on every 0.9.0-alpha server unless it names a feature, and apps made for 0.9 (0.7.0 and later)
 need at least 20. `features` names only the optional parts: those that come with a module, the
-hardware or a switch, and that a profile can be kept from (discs, games, live TV, karaoke and intros,
-peer to peer, remote control, watch parties). Look for one of those rather than comparing server
+hardware, a service on the internet or a switch (discs and audio CDs, games, live TV, karaoke and intros,
+the radio directory, streaming listings, where to watch, lyrics, peer to peer, remote control, watch parties). Look for one of those rather than comparing server
 version numbers. `/api/...` without a version is the same thing, for the web
 interface that ships with each server. Every API answer carries `X-WMS-API-Version`. A version this
 server doesn't have answers 404 with `apiVersions`.

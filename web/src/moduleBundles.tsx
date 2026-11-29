@@ -18,10 +18,10 @@ export type ReaderFormat = string
 // The reader kit every reader is built on and shares: the app's copy of @wittywilla/wittyink, as
 // the builder's stand-in reads it (moduleHost.wittyink), is WittyInk's bundle.
 const READER_KIT = 'wittyink'
-// The module API whose bundles this host loads: 5, the only one a server takes. A bundle is
-// given web host API 5 (moduleHost.ts: the router, the app's client, state, UI kit and contexts)
+// The module API whose bundles this host loads: 6, the only one a server takes. A bundle is
+// given web host API 6 (moduleHost.ts: the router, the app's client, state, UI kit and contexts)
 // and hands over register(host) (moduleRegistry.tsx).
-const HOST_API = 5
+const HOST_API = 6
 
 type Page = { id: string; title: string; where: 'main' | 'settings'; icon?: string }
 export type Bundle = { id: string; version: string; entry: string; style?: string; base: string; api: number; pages?: Page[]; views?: string[]; integration?: { readers?: { format: string }[] } }

@@ -72,7 +72,7 @@ export type ModuleWeb = { module: string; version: string; part: WebPart }
 // ---------------------------------------------------------------- what the server says is in use
 
 const CACHE = 'wms.moduleWeb.v1'
-const HOST_API = 5
+const HOST_API = 6
 
 function readCache(): ModuleWeb[] {
   try {

@@ -122,7 +122,8 @@ While watching, a box that's busy says **all of this device's tuners are in use*
 - **Fallbacks.** When a channel won't open, its other addresses from the playlist are tried, then its backups (the same channel from another tuner or playlist, see Duplicates in [Channels and live TV](CHANNELS.md#tuners-and-iptv)).
 - **When a stream drops while people watch**, the server tries again at once, then after 1, 2, 4 and 8 seconds, before telling viewers it stopped. Encrypted is final.
 - **Remux or convert.** With **Pass H.264 through** on (live TV's options), H.264 that needs no work passes through unconverted; otherwise it's converted to the height set there. Interlaced broadcasts are deinterlaced.
-- **Sound and subtitles.** The first sound track plays. Sound that this server's FFmpeg can't decode (AC-4 on some ATSC 3.0 stations) plays without sound, with a notice. Choosing another sound or subtitle track on live TV isn't offered yet.
+- **Sound and subtitles.** When a channel's stream carries more than one sound track, or captions, the player's **Audio** and **Subtitles** buttons choose between them: see [Watching a channel](CHANNELS.md#watching-a-channel). Sound that this server's FFmpeg can't decode (AC-4 on some ATSC 3.0 stations) plays without sound, with a notice.
+- **Quality.** On **Auto**, the player picks a rate the viewer's connection carries, and starts lower away from home: see [Watching a channel](CHANNELS.md#watching-a-channel).
 
 ## Recording
 
@@ -146,6 +147,9 @@ Errors are said in words, with what to try:
 | **All of this device's tuners are in use** | Every tuner, or the provider's stream limit, is taken |
 | **Encrypted: can't be played here** | The broadcaster protects it. It's never decrypted, and nothing is wrong with your setup |
 | **The guide's address could not be reached** | On a guide source: check its address |
+| **This channel couldn't be played just now** | The server couldn't make the stream. Try again in a moment, or try another channel. An administrator sees the detail |
+
+In the player, a channel that fails offers **Try again**, **Back to the guide** and **Next channel**.
 
 The full detail of every failure is in the server's log, never shown on a page, as an address can hold a login.
 

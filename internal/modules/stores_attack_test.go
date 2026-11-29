@@ -209,7 +209,9 @@ func TestPrivateStoreCantReachLinkLocalInDisguise(t *testing.T) {
 
 // A name made to pass for one of this project's modules.
 func TestLookalikeNamesAreCaught(t *testing.T) {
-	for _, name := range []string{"WittyComics", "wittycomics", "Witty Comics", "Witty-Comics", "WіttyComics" /* Cyrillic i */, "ＷittyComics" /* full width */, "WittyCоmics" /* Cyrillic o */, "Witty​Comics"} {
+	// (A name with hidden characters, such as a zero-width space, never gets this far: the whole
+	// catalogue is refused for it, TestStoreWordsAreCleaned.)
+	for _, name := range []string{"WittyComics", "wittycomics", "Witty Comics", "Witty-Comics", "WіttyComics" /* Cyrillic i */, "ＷittyComics" /* full width */, "WittyCоmics" /* Cyrillic o */} {
 		w := newStoresWorld(t, listedModule("wittycomics", "WittyComics"))
 		pub, key := testKey(t)
 		publishStore(w.net, key, pub, 1, listedModule("sneaky", name))
@@ -278,7 +280,7 @@ func TestAManifestCantNameAProgramOutsideItsFolder(t *testing.T) {
 			case `"webEntry"`:
 				extra = `,"webEntry":` + value
 			}
-			raw := `{"id":"wittycomics","name":"X","version":"0.9.0","repo":"a/b","delivery":"helper",` + entry + `,"api":` + fmt.Sprint(MinAPI) + `,"minServer":"0.6.0-alpha","maxServer":"0.6.x","license":"MIT"` + extra + `}`
+			raw := `{"id":"wittycomics","name":"X","version":"0.9.0","repo":"a/b","delivery":"helper",` + entry + `,"api":` + fmt.Sprint(MinAPI) + `,"minServer":"0.9.0-alpha","maxServer":"0.9.x","license":"MIT"` + extra + `}`
 			if _, err := wittymodule.ParseManifest([]byte(raw)); err == nil {
 				t.Errorf("%s of %q was taken", field, bad)
 			}

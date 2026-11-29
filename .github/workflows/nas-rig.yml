@@ -39,6 +39,8 @@ concurrency:
 
 jobs:
   rig:
+    # After the merge, nightly or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -78,6 +80,8 @@ jobs:
           retention-days: 30
 
   live:
+    # After the merge, nightly or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

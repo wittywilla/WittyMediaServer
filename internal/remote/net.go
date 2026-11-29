@@ -158,7 +158,7 @@ func (p *Policy) Resolve(r *http.Request) Client {
 	peer := peerAddr(r.RemoteAddr)
 	c := Client{IP: peer, Peer: peer, Secure: r.TLS != nil}
 	xff := r.Header.Values("X-Forwarded-For")
-	forwarded := len(xff) > 0 || r.Header.Get("Forwarded") != ""
+	forwarded := len(xff) > 0 || r.Header.Get("Forwarded") != "" || proxySign(r.Header)
 	if !p.trusts(peer) {
 		if forwarded {
 			c.Unverified = true
@@ -204,6 +204,28 @@ func (p *Policy) Resolve(r *http.Request) Client {
 	c.Secure = c.Secure || lastValue(r.Header.Get("X-Forwarded-Proto")) == "https"
 	c.ForwardedHost = lastValue(r.Header.Get("X-Forwarded-Host"))
 	return c
+}
+
+// proxySigns are headers a browser never sends itself: something standing between a visitor and
+// this server put them there. Some say who the visitor is (X-Real-IP alone is a common recipe),
+// the others only how the proxy was reached. A proxy set up to send any of them and no
+// X-Forwarded-For passed every visitor on as a request from its own address: this machine, or
+// one at home. So with one present and no X-Forwarded-For the visitor can't be told and isn't
+// trusted, from a proxy the owner named too. The way back in is the one Settings gives for any
+// proxy: name it under trusted proxies, and have it send X-Forwarded-For.
+var proxySigns = []string{
+	"X-Real-Ip", "X-Original-Forwarded-For", "X-Client-Ip", "Cf-Connecting-Ip", "True-Client-Ip", "Fly-Client-Ip",
+	"X-Forwarded-Proto", "X-Forwarded-Host", "X-Forwarded-Port", "X-Forwarded-Server", "X-Forwarded-Ssl", "X-Forwarded-Scheme",
+	"X-Forwarded-Prefix", "Front-End-Https", "Via",
+}
+
+func proxySign(h http.Header) bool {
+	for _, name := range proxySigns {
+		if len(h[name]) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // forwardedAddr reads one entry of X-Forwarded-For. Some proxies add a port or brackets.

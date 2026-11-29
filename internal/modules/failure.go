@@ -17,18 +17,19 @@ import (
 
 // Kinds of failure.
 const (
-	FailSignature = "signature"   // not signed with the expected key, or changed since it was
-	FailKey       = "key-changed" // a store's signing key isn't the one that was agreed to
-	FailNetwork   = "network"
-	FailDisk      = "disk"
-	FailTooOld    = "too-old"   // built for an older server than this one
-	FailTooNew    = "too-new"   // needs a newer server than this one
-	FailCrash     = "crash"     // its program wouldn't start, or kept stopping
-	FailCorrupt   = "corrupt"   // its package is damaged
-	FailMismatch  = "mismatch"  // the catalogue and the release disagree
-	FailWithdrawn = "withdrawn" // its publisher took it back
-	FailMissing   = "missing"   // nothing was found to install
-	FailOther     = "other"
+	FailSignature  = "signature"   // not signed with the expected key, or changed since it was
+	FailKey        = "key-changed" // a store's signing key isn't the one that was agreed to
+	FailNetwork    = "network"
+	FailDisk       = "disk"
+	FailTooOld     = "too-old"    // built for an older server than this one
+	FailTooNew     = "too-new"    // needs a newer server than this one
+	FailCrash      = "crash"      // its program wouldn't start, or kept stopping
+	FailCorrupt    = "corrupt"    // its package is damaged
+	FailMismatch   = "mismatch"   // the catalogue and the release disagree
+	FailWithdrawn  = "withdrawn"  // its publisher took it back
+	FailMissing    = "missing"    // nothing was found to install
+	FailUnreadable = "unreadable" // a catalogue that isn't in a form this server can read
+	FailOther      = "other"
 )
 
 // Failure is one thing that went wrong, for a person.
@@ -41,10 +42,11 @@ type Failure struct {
 	Repair  bool     `json:"repair,omitempty"` // the repair tools may help
 }
 
-// PolicyWords is the module compatibility policy, the same everywhere it is shown.
-var PolicyWords = i18n.F("Modules start with {version}: one built for an older server can't run, and those older alpha versions won't be fixed or updated. A later server may keep running a module built for {version} or after, if the module says it fits. That's a limited courtesy and it's unofficial: nothing is promised until the beta, which is when proper versioning for modules begins.", "version", MinModuleServer)
+// PolicyWords is the module policy, the same everywhere it is shown.
+var PolicyWords = policyWords(MinModuleServer)
 
-// MinModuleServer is the oldest server a module may have been built for.
+// MinModuleServer is the oldest server a module may have been built for: the first of this
+// server's series. One built for an older server is turned off until it's updated.
 const MinModuleServer = wittymodule.FirstServer
 
 // containsAny looks for any of these words, ignoring case.
@@ -88,14 +90,18 @@ func Explain(name, detail string) *Failure {
 		f = Failure{Kind: FailSignature, Title: "The signature doesn't check out", Repair: true,
 			Message: i18n.F("The files of {name} aren't exactly what its publisher signed, so this server refused to use them. A damaged download can do this, and so can someone tampering with them.", "name", name),
 			Try:     []string{i18n.T("Try it again: a damaged download usually goes away."), i18n.T("If it keeps happening, tell whoever publishes the module. Don't look for another copy of it elsewhere.")}}
+	case containsAny(low, "unreadable catalogue", "catalogue was ignored: catalogue:", "invalid character", "cannot unmarshal", "unexpected end of json"):
+		f = Failure{Kind: FailUnreadable, Title: "The list couldn't be read",
+			Message: i18n.F("{name} has something in it that this server can't read, so it was set aside. Nothing changed: everything installed keeps working, and the last list this server could read is still used.", "name", name),
+			Try:     []string{i18n.T("Check again later: whoever publishes it may already have put it right."), i18n.T("If it keeps happening, update this server, or tell whoever runs that store.")}}
 	case containsAny(low, "unpacking", "the package has no", "differs from the release", "gzip", "unexpected eof", "archive", "not a valid zip", "invalid header", "larger than the release says"):
 		f = Failure{Kind: FailCorrupt, Title: "The package is damaged", Repair: true,
 			Message: i18n.F("The package of {name} couldn't be unpacked or wasn't complete. Nothing changed, and what was running before still is.", "name", name),
 			Try:     []string{i18n.T("Try it again: this is usually a download that went wrong."), i18n.T("If it keeps happening, tell whoever publishes the module.")}}
 	case containsAny(low, "too old for this server", "supports wittymediaserver up to", "built for an older server"):
-		f = Failure{Kind: FailTooOld, Title: "Built for an older server",
-			Message: name + " was built for an older server than this one, so it can't run here. " + PolicyWords,
-			Try:     []string{i18n.T("Install the current version from the store, if there is one."), i18n.T("If there isn't one yet, its publisher hasn't made one for this server.")}}
+		f = Failure{Kind: FailTooOld, Title: i18n.F("{name} needs an update", "name", name),
+			Message: i18n.F("This version of {name} was made for an older WittyMediaServer, so it's turned off. Nothing you've saved in it is lost.", "name", name),
+			Try:     []string{i18n.F("Update {name} in Settings, Modules.", "name", name), i18n.T("If there's no version for this server yet, it will be back as soon as there is: you'll get a notification.")}}
 	case containsAny(low, "needs a newer server", "or newer, and this server is", "newer server can read"):
 		f = Failure{Kind: FailTooNew, Title: "Needs a newer server",
 			Message: i18n.F("This version of {name} needs a newer server than this one.", "name", name),

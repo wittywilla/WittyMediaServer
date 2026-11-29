@@ -49,6 +49,8 @@
 .ms-latest { display: grid; gap: 2px; padding: var(--sp-3); border-radius: var(--r-md); background: var(--accent-soft); border: 1px solid var(--accent-line); font-size: var(--text-sm); }
 .ms-bad { margin: 0; color: var(--danger); font-size: var(--text-sm); font-weight: 600; }
 .ms-why { margin: 0; color: var(--fg-2); font-size: var(--text-sm); }
+/* A module made for an older server: turned off until it's updated (needsUpdate on its status). */
+.ms-needs-update p { margin: var(--sp-1) 0 var(--sp-2); }
 .ms-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .ms-more summary { display: flex; align-items: center; gap: var(--sp-2); min-height: 2rem; border-radius: var(--r-sm); color: var(--fg-2); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
 .ms-more summary::before { content: ''; flex: none; width: 0; height: 0; border-left: 5px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform var(--dur-2); }

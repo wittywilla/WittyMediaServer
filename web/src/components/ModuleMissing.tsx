@@ -4,15 +4,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, ApiError } from '../api'
 import { useApp } from '../state'
 import SpecPage from '../spec/SpecPage'
-import { INSTALL, moduleMissingSpec, stillMissing } from '../spec/specs/moduleMissing'
-import { olderOf } from '../pages/settings/store/olderServer'
-import { useOlderAsk } from '../pages/settings/store/OlderServerDialog'
-import { list, t } from '../i18n'
+import { CHECK, INSTALL, UPDATE, moduleMissingSpec, stillMissing, type NeedsUpdate } from '../spec/specs/moduleMissing'
+import { t } from '../i18n'
 
 // What a page shows when the module behind it isn't on this server: what's missing and what it
-// would add, and for an admin a button that installs it, with no restart. Never a broken screen.
+// would add, and for an admin a button that installs it, with no restart. Never a broken screen. A
+// module made for an older server says it needs an update, with Update for an admin.
 
-type Status = { id: string; name: string; summary?: string; unavailable?: string; installed?: boolean; enabled?: boolean; phase?: string; done?: number; total?: number; error?: string }
+type Status = { id: string; name: string; summary?: string; unavailable?: string; installed?: boolean; enabled?: boolean; phase?: string; done?: number; total?: number; error?: string; needsUpdate?: NeedsUpdate }
 type Report = { modules: Status[]; catalog?: { error?: string } }
 
 const POLL_MS = 1500
@@ -35,7 +34,7 @@ export function ModuleMissing({ ids, what, onReady }: { ids: string[]; what?: st
   const [mods, setMods] = useState<Status[] | null>(null)
   const [err, setErr] = useState('')
   const [adding, setAdding] = useState(false)
-  const older = useOlderAsk()
+  const [round, setRound] = useState(0)
 
   useEffect(() => {
     if (!admin) return
@@ -53,30 +52,25 @@ export function ModuleMissing({ ids, what, onReady }: { ids: string[]; what?: st
     }).catch(() => {})
     look()
     return () => { live = false; clearTimeout(timer) }
-  }, [admin, adding, ids.join()]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [admin, adding, round, ids.join()]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A module whose only version was made for an older server asks first, in a pop-up; only
-  // Install anyway sends confirmOlder.
-  const add = async (id: string) => {
+  // Install, Update (a module made for an older server) or Check again (none for this server yet).
+  const act = async (path: string, failed: string) => {
     setErr('')
     setAdding(true)
     try {
-      await api.post(`/modules/${id}/add`)
+      await api.post(path)
     } catch (e) {
-      const old = olderOf(e)
-      if (old) {
-        const yes = await older.ask(old)
-        if (old.every((o) => yes.includes(o.module))) {
-          try { await api.post(`/modules/${id}/add`, { confirmOlder: true }) } catch (x) { setErr(x instanceof ApiError ? x.message : t('That module couldn’t be installed.')) }
-        } else setErr(t('Not installed: no version of {names} for this server is published yet.', { names: list(old.map((o) => o.name)) }))
-      } else setErr(e instanceof ApiError ? e.message : t('That module couldn’t be installed.'))
-    } finally { setAdding(false) }
+      setErr(e instanceof ApiError ? e.message : failed)
+    } finally { setAdding(false); setRound((n) => n + 1) }
+  }
+  const onAction = (id: string) => {
+    if (id.startsWith(INSTALL)) void act(`/modules/${id.slice(INSTALL.length)}/add`, t('That module couldn’t be installed.'))
+    else if (id.startsWith(UPDATE)) void act(`/modules/${id.slice(UPDATE.length)}/install`, t('That module couldn’t be updated.'))
+    else if (id === CHECK) void act('/modules/check', t('This server couldn’t look for updates just now.'))
   }
 
   const spec = useMemo(() => moduleMissingSpec({ ids, what, admin, mods, adding, error: err }), [ids.join(), what, admin, mods, adding, err]) // eslint-disable-line react-hooks/exhaustive-deps
   const handled = useMemo(() => new Set(spec.actions.map((a) => a.id || '')), [spec])
-  return <>
-    <SpecPage page={spec} handled={handled} onAction={(id) => { if (id.startsWith(INSTALL)) add(id.slice(INSTALL.length)) }} />
-    {older.dialog}
-  </>
+  return <SpecPage page={spec} handled={handled} onAction={onAction} />
 }

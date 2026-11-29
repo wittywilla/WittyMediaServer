@@ -23,12 +23,11 @@ ref=${SMOKE_MODULE_REF:-}
 clone() {
   local r=$1
   [ -d "$repos/$r/.git" ] || [ -f "$repos/$r/go.mod" ] && return 0
-  # A module's release line (0.8, for v0.8.5-alpha) is where its fixes for this server land; failing that, its branch
-  # of the same name as this one; failing that, its default branch.
-  local b= c
-  for c in $(sed -nE 's/^v([0-9]+\.[0-9]+)\..*/\1/p' <<<"$ref") $ref; do
-    if git ls-remote --exit-code --heads "https://github.com/wittywilla/$r" "$c" >/dev/null 2>&1; then b=$c; break; fi
-  done
+  local b=$ref
+  # WMS_MODULE_BRANCH, when the repository has it, comes first (a server change tested with the
+  # modules' matching branches).
+  if [ -n "${WMS_MODULE_BRANCH:-}" ] && git ls-remote --exit-code --heads "https://github.com/wittywilla/$r" "$WMS_MODULE_BRANCH" >/dev/null 2>&1; then b=$WMS_MODULE_BRANCH; fi
+  if [ -n "$b" ] && ! git ls-remote --exit-code --heads "https://github.com/wittywilla/$r" "$b" >/dev/null 2>&1; then b=; fi
   git clone -q --depth 1 ${b:+--branch "$b"} "https://github.com/wittywilla/$r" "$repos/$r"
   # SMOKE_REF_WITTYPLAY=<tag or commit> (any module, by its name in capitals): that version instead,
   # to show what a test makes of an older one.
@@ -39,7 +38,10 @@ clone() {
   fi
   echo "$r: $(git -C "$repos/$r" log --oneline -1)"
 }
-for r in WittyModule WittyPlay WittyTuner WittyRelay; do clone "$r"; done
+# WittyModule at the version this server's go.mod names, so the catalogue is checked by the module
+# API the server is built with (scripts/test/clone-modules.sh); the modules at SMOKE_MODULE_REF.
+[ -d "$repos/WittyModule" ] || bash "$here/scripts/test/clone-modules.sh" "$repos" WittyModule
+for r in WittyPlay WittyTuner WittyRelay; do clone "$r"; done
 
 if [ "${SMOKE_SKIP_WEB:-}" != 1 ]; then
   (cd "$here/web" && { [ -d node_modules ] || npm ci --ignore-scripts --no-audit --no-fund; } && npm run build)
@@ -49,7 +51,7 @@ fi
 (cd "$repos/WittyRelay" && GOWORK=off go build -o "$out/bin/wittyrelay" ./cmd/wittyrelay)
 
 # The catalogue is the slow part (WittyPlay's helpers): built again only when a module changed.
-stamp=$(for r in WittyModule WittyPlay WittyTuner; do git -C "$repos/$r" rev-parse HEAD 2>/dev/null || echo "$r"; done | sha256sum | cut -c1-16)
+stamp=$({ grep "wittywilla/wittymodule " "$here/go.mod"; for r in WittyModule WittyPlay WittyTuner; do git -C "$repos/$r" rev-parse HEAD 2>/dev/null || echo "$r"; done; } | sha256sum | cut -c1-16)
 if [ "$(cat "$out/catalog/.stamp" 2>/dev/null)" != "$stamp" ]; then
   rm -rf "$out/catalog"
   bash "$here/scripts/make-test-catalog.sh" "$out/catalog" "$repos" WittyPlay WittyTuner

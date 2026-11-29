@@ -98,6 +98,12 @@ try {
     if (n > largest.bytes) largest = { file: v.file, bytes: n }
   }
   out.largestChunk = largest
+  // Help's changelog: the newest releases only (scripts/changelog.mjs, forHelp), so it stays small
+  // however long the history grows.
+  const log = Object.entries(m).find(([k]) => k.split('?')[0].endsWith('CHANGELOG.md'))
+  if (!log) throw new Error("the changelog isn't in the build: Help's guides moved?")
+  out.changelog = { file: log[1].file, bytes: size(log[1].file) }
+  if (out.changelog.bytes > budget.changelogMax) over.push(`Help's changelog, ${out.changelog.file}, is ${kb(out.changelog.bytes)}, over its budget of ${kb(budget.changelogMax)}: it should carry only the newest releases`)
   if (largest.bytes > budget.chunkMax) over.push(`${largest.file} is ${kb(largest.bytes)}, over the ${kb(budget.chunkMax)} any one script may be (pdf.js and hls.js are exempt in chunkExempt)`)
 
   if (asJSON) console.log(JSON.stringify(out, null, 2))
@@ -107,6 +113,7 @@ try {
     console.log('|---|---|---|---|---|---|')
     for (const [route, w] of Object.entries(out.routes)) console.log(`| ${route} | ${kb(w.js)} | ${kb(budget.routes[route].js)} | ${kb(w.css)} | ${kb(budget.routes[route].css)} | ${w.chunks} |`)
     console.log(`Largest script fetched anywhere (pdf.js and hls.js aside): ${largest.file} ${kb(largest.bytes)} (budget ${kb(budget.chunkMax)})`)
+    console.log(`Help's changelog: ${out.changelog.file} ${kb(out.changelog.bytes)} (budget ${kb(budget.changelogMax)})`)
   }
   if (over.length) {
     console.error('\nOVER THE WEB BUDGET (web/bundle-budget.json):')

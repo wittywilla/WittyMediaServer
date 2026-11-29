@@ -74,6 +74,9 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   codec, profile, bit depth, HDR, GOP, frame rate, interlacing, sound and odd streams), made small by FFmpeg, is
   played in normal playback and on a live channel as a programme, joined part way and between programmes in CI;
   `scripts/codec-matrix` plays a running server's own libraries the same way in a real browser.
+- **Account numbers are never reused.** A removed account's number is never given to an account made later. The
+  database rebuilds its accounts table once, on the first start of this version, keeping every account, profile and
+  what belongs to them.
 - **Removing an account ends the invites made for it.** Account numbers are used again, so an invite link, a TV's
   code or a Connect a device code made for a profile that was then removed could sign its device in to the next
   account made, an administrator's included. They now end with the account (#845).

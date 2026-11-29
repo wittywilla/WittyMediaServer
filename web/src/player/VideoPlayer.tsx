@@ -18,6 +18,8 @@ import { useApp } from '../state'
 import { Controls, useCompactBar, useVideoState } from './Controls'
 import { useMedia } from '../shell/useNav'
 import { haveHls, toggleFullscreen, useIdle, useSource, type NetNote } from './hooks'
+import { isFinger } from './gestures'
+import { usePictureTaps } from './pictureTaps'
 import { deviceStreaming, mayBeRobust, measureSpeed, rememberSpeed, setDeviceStreaming, type DeviceStreaming } from './streaming'
 import Hls from 'hls.js'
 import Remote, { RemoteBar, RemoteSheet, useSheetLayout, type RemoteKey } from './Remote'
@@ -66,9 +68,6 @@ const subKind = (codec?: string) => {
   return c ? t('Text') : undefined
 }
 
-// The height of the control bar along the bottom (with the seek bar above it), for a click while it has faded.
-const BAR_ZONE = 96
-
 export default function VideoPlayer({ item, startAt }: { item: Item; startAt: number | null }) {
   const nav = useNavigate()
   const chrome = usePlayerChrome()
@@ -97,7 +96,7 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
   const windowTitle = mini ? '' : item.showTitle ? `${item.showTitle} · ${item.title}` : item.title
   useEffect(() => { ownPageTitle(windowTitle); return () => ownPageTitle('') }, [windowTitle])
   const video = useRef<HTMLVideoElement | null>(null)
-  const root = useIdle(prefs.hideAfter * 1000, [mini])
+  const root = useIdle(prefs.hideAfter * 1000, [mini], { tapShows: true })
   const [info, setInfo] = useState<PlaybackAnswer | null>(null)
   const [infoOpen, setInfoOpen] = useState(false)
   const [qualityOpen, setQualityOpen] = useState(false)
@@ -615,28 +614,16 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
   }) : []
   const trackLabel = (tr: { language: string; title?: string }) => [trackLang(tr.language), tr.title].filter(Boolean).map(bidi).join(' · ')
   const togglePlay = () => { const v = video.current; if (v && !needClick) v.paused ? v.play().catch(() => {}) : v.pause() }
-  // A finger's tap on the picture shows the controls, or hides them if they're up, as on any phone's player: the play
-  // button pauses. A mouse click still plays and pauses. A double tap on the left or right third skips back or on.
-  // A click where the control bar sits, while it has faded, is someone reaching for the seek bar a moment too late:
-  // it brings the controls back instead of pausing (#634).
-  const touch = useRef<{ touch: boolean; hidden: boolean; onBar: boolean }>({ touch: false, hidden: false, onBar: false })
-  const onPicturePointer = (e: React.PointerEvent) => {
-    const r = root.current?.getBoundingClientRect()
-    touch.current = { touch: e.pointerType === 'touch', hidden: !!root.current?.classList.contains('controls-hidden'), onBar: !!r && !mini && r.bottom - e.clientY < BAR_ZONE }
-  }
-  const onPicture = () => {
-    if (!touch.current.touch) {
-      if (touch.current.hidden && touch.current.onBar) { root.current?.classList.remove('controls-hidden', 'hide-cursor'); root.current?.dispatchEvent(new MouseEvent('mousemove')); return }
-      togglePlay(); return
-    }
-    const v = video.current
-    if (!touch.current.hidden && v && !v.paused) root.current?.classList.add('controls-hidden', 'hide-cursor')
-  }
+  // What a press on the picture does is one rule for every player (gestures.ts): a finger's tap shows the controls, or
+  // hides them if they're up, and never pauses; a mouse click plays and pauses. A double tap on the left or right third
+  // skips back or on.
+  const taps = usePictureTaps(root, video, { togglePlay, bar: !mini })
+  const lastPointer = useRef('')
   const onPictureTwice = (e: React.MouseEvent) => {
     if (mini) { chrome.expand(); return }
     const r = root.current?.getBoundingClientRect()
     const v = video.current
-    if (touch.current.touch && r && v) {
+    if (isFinger(lastPointer.current) && r && v) {
       const f = (e.clientX - r.left) / r.width
       if (f < 1 / 3 || f > 2 / 3) { seek(v.currentTime + offset + (f < 1 / 3 ? -10 : 10)); return }
     }
@@ -699,7 +686,7 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
   const openOver = (what: 'device' | 'party') => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setSendTo(what) }
   return (
     <>
-    <div className={'player' + (mini ? ' mini' : '')} ref={root} tabIndex={-1} onPointerDownCapture={onPicturePointer} onClick={onPicture}
+    <div className={'player' + (mini ? ' mini' : '')} ref={root} tabIndex={-1} onPointerDownCapture={(e) => { lastPointer.current = e.pointerType; taps.onPointerDownCapture(e) }} onClick={taps.onClick}
       onDoubleClick={onPictureTwice}>
       <div className="stage">
         <video ref={video} playsInline preload="auto" style={{ objectFit: prefs.picture === 'fill' ? 'cover' : 'contain' }} />

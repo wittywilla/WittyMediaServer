@@ -338,7 +338,12 @@ func (n *Node) OfferJoinKeys(find string, proof []byte, secret string, expires t
 		// made again at once: a code typed in a second after a start was found
 		// only after 108 s while one 90 s try hung (#728). Tries go on while the
 		// code is still waiting.
-		for try, wait := 0, time.Duration(0); try < joinProvideTries; try, wait = try+1, joinProvideGap {
+		// A node that hasn't found the address book yet fails a try at once
+		// ("failed to find any peer in table"), so the gap grows rather than
+		// spending the tries in a minute: the code is told for as long as it
+		// waits. The log hears of the first failure and then one a minute.
+		var saidAt time.Time
+		for wait := time.Duration(0); ; wait = min(max(2*wait, joinProvideGap), joinProvideGapMax) {
 			select {
 			case <-n.ctx.Done():
 				return
@@ -354,19 +359,22 @@ func (n *Node) OfferJoinKeys(find string, proof []byte, secret string, expires t
 				n.keepJoinAnnounced(name, keys)
 				return
 			}
-			n.log.Info("could not tell the address book about a code that is waiting; trying again", "err", err)
+			if time.Since(saidAt) >= time.Minute {
+				saidAt = time.Now()
+				n.log.Info("could not tell the address book about a code that is waiting; trying again", "err", err)
+			}
 		}
 	})
 	return nil
 }
 
 // How a waiting code is told to the address book: each try has joinProvideTry,
-// the next starts joinProvideGap after one that failed, and joinProvideTries
-// covers the code's fifteen minutes.
+// and the next starts joinProvideGap after one that failed, doubling up to
+// joinProvideGapMax, until the code is no longer waiting.
 var (
-	joinProvideTry   = 30 * time.Second
-	joinProvideGap   = 3 * time.Second
-	joinProvideTries = 28
+	joinProvideTry    = 30 * time.Second
+	joinProvideGap    = 3 * time.Second
+	joinProvideGapMax = 15 * time.Second
 )
 
 // joinReannounceEvery is how often a waiting code looks whether this server's

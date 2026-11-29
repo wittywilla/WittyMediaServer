@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api, fitWidth, fmtTime, posterUrl, sized, type Album, type Artist, type Item } from '../../api'
 import { useAudio } from '../../audio/player'
+import { isFinger } from '../../player/gestures'
 import { IconHeart, IconHeartOn } from '../../audio/icons'
 import { Placeholder } from '../../components/common'
 import { IconLeft, IconPause, IconPlay, IconRight } from '../../icons'
@@ -171,6 +172,8 @@ export function TrackTable({ items, onPlay, showAlbum, showArt, numbers = 'track
         const artist = tr.artist || tr.albumArtist || ''
         return (
           <div key={tr.id + '-' + i} role="listitem" data-row={i} className={'mus-tr' + (on ? ' on' : '') + (on && playing ? ' playing' : '')} onDoubleClick={() => onPlay(i)}
+            // Under a finger the whole row plays the song, as a list of songs does on any phone; its own buttons keep their jobs.
+            onClick={(e) => { if (isFinger((e.nativeEvent as PointerEvent).pointerType) && !(e.target as Element).closest('button, a, input, [role="menu"]')) onPlay(i) }}
             data-disc={newDisc ? t('Disc {n}', { n: tr.discNo || 1 }) : undefined} aria-current={on ? 'true' : undefined}>
             <button type="button" className="mus-tr-play" onKeyDown={(e) => move(e, i)} onClick={() => (on ? toggle() : onPlay(i))}
               aria-label={on && playing ? t('Pause {title}', { title: tr.title }) : artist ? t('Play {title}, by {artist}', { title: tr.title, artist }) : t('Play {title}', { title: tr.title })}>

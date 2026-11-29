@@ -74,6 +74,8 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const SearchPage = lazy(() => import('./pages/SearchPage'))
 const YouPage = lazy(() => import('./pages/YouPage'))
 const SetupWizard = lazy(() => import('./pages/SetupWizard'))
+const PostUpdate = lazy(() => import('./pages/setup/PostUpdate'))
+const PostUpdateWait = lazy(() => import('./components/PostUpdateWait'))
 // TV is its own part of the app, loaded when someone goes there.
 const GuidePage = lazy(() => import('./pages/tv/GuidePage'))
 const RecordingsPage = lazy(() => import('./pages/tv/RecordingsPage'))
@@ -104,7 +106,7 @@ export default function App() {
 }
 
 function Shell() {
-  const { user, loading, setupRequired, onboarding, needServer, unreachable, libraries } = useApp()
+  const { user, loading, setupRequired, postUpdate, onboarding, needServer, unreachable, libraries } = useApp()
   const loc = useLocation()
   const tvMode = useTvMode()
   // Screens modules of API 5 draw themselves (moduleRegistry.tsx): a full-window one takes the
@@ -129,6 +131,13 @@ function Shell() {
   if (loading) return <div className="center"><div className="spinner" /></div>
   if (needServer) return <ConnectServer />
   if (!user) return setupRequired ? <Suspense fallback={<Spinner />}><SetupWizard /></Suspense> : <Suspense fallback={<Spinner />}><AuthPage /></Suspense>
+  // Updated across a minor version: an administrator finishes setting it up at /setup/update before anyone can use it;
+  // everyone else waits (docs/POST-UPDATE-SETUP.md). A module that broke later opens the same Modules step at /setup/modules.
+  if (postUpdate && user.isAdmin && loc.pathname !== '/setup/update') return <Navigate to="/setup/update" replace />
+  if (postUpdate && user.isAdmin) return <Suspense fallback={<Spinner />}><PostUpdate /></Suspense>
+  if (postUpdate) return <Suspense fallback={<Spinner />}><PostUpdateWait /></Suspense>
+  if (loc.pathname === '/setup/update') return <Navigate to="/" replace /> // already finished
+  if (loc.pathname === '/setup/modules' && user.isAdmin) return <Suspense fallback={<Spinner />}><PostUpdate alone /></Suspense>
   if (onboarding && user.isAdmin) return <Suspense fallback={<Spinner />}><SetupWizard /></Suspense>
   // The player lives outside the page routes (see PlayerDock) so it can keep
   // playing as a mini player while the viewer browses.

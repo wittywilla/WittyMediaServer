@@ -19,7 +19,9 @@
 // - no title for the lock screen (Media Session);
 // - WittyTV's guide on a phone that isn't a list of what's on, cuts a programme's name short, has rows under 48 px,
 //   starts below the first screen, scrolls in a box inside the page, or shows keyboard keys; a channel that takes
-//   more than two taps to start; a watch view whose banner sits on the bar, or with no channel buttons to hand.
+//   more than two taps to start; a watch view whose banner sits on the bar, or with no channel buttons to hand;
+// - with WMS_ALBUM: a music player with buttons under 48 px, a position bar that seeks while it is dragged or shows
+//   no time above the finger, or Back that closes karaoke and the full player at once.
 // It saves a picture of each state.
 //
 //   WMS_SERVER=http://touch.localhost:19894 WMS_TOKEN_FILE=token node scripts/test-touch.mjs out-folder
@@ -348,13 +350,82 @@ async function guide() {
   check((await state()).path !== was, `watch: one tap on Channel up changes the channel`)
 }
 
-// TOUCH_PARTS=film,live,guide picks the parts to run; all of them when it isn't set.
-const parts = (process.env.TOUCH_PARTS || 'film,live,guide').split(',')
+// The music player under a finger. WMS_ALBUM is an album page's path (/album/<library>?artist=…&album=…); without it
+// this part is skipped, as the script can't know what music a server has.
+async function music(albumPath) {
+  // Held at the phone's width: a page wider than the screen would otherwise be laid out wider (#908).
+  await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: false })
+  await page.go(server + albumPath)
+  await page.until(`document.querySelector('.mus-play.big, .track-list button[aria-label^="Play"]')`, 30000, 'the album')
+  const audio = `[...document.querySelectorAll('audio')].find((a) => a.src)`
+  const at = (sel) => page.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((x) => x.offsetParent); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, l: r.left, w: r.width, h: r.height } })()`)
+  // The album's page is no wider than the phone, whatever its notes hold (#908).
+  const wide = await page.eval(`document.documentElement.scrollWidth`)
+  check(wide <= W + 1, `music: the album's page is as wide as the phone (${wide} of ${W})`)
+  // A tap anywhere on a song's row plays it: on its words, which are no link under a finger, not only on its number.
+  const row = await page.eval(`(() => { const r = document.querySelector('.mus-tr:not(.head)'); if (!r) return null; const w = (r.querySelector('.mus-tr-sub') || r.querySelector('.mus-tr-title')).getBoundingClientRect(); return { x: w.left + w.width / 2, y: w.top + w.height / 2, title: r.querySelector('.mus-tr-title').textContent, path: location.pathname + location.search } })()`)
+  if (row) {
+    await tap(row.x, row.y)
+    await page.until(`${audio}?.currentTime > 0.3`, 30000, 'the song whose row was tapped').catch(() => {})
+    const got = await page.eval(`({ t: ${audio}?.currentTime || 0, title: navigator.mediaSession?.metadata?.title || '', path: location.pathname + location.search })`)
+    check(got.t > 0.3 && got.title === row.title, `music: a tap on a song's words plays it ("${got.title}", ${got.t.toFixed(1)} s)`)
+    check(got.path === row.path, `music: and doesn't leave the album`)
+  } else {
+    const play = await at('.mus-play.big, .track-list button[aria-label^="Play"]')
+    await tap(play.x, play.y)
+  }
+  await page.until(`${audio}?.currentTime > 0.3`, 30000, 'the music')
+  const smallIn = (scope) => page.eval(`[...document.querySelectorAll(${JSON.stringify(scope + ' button')})].filter((b) => b.offsetParent).map((b) => { const r = b.getBoundingClientRect(); return { n: (b.getAttribute('aria-label') || b.textContent.trim()).slice(0, 24), w: Math.round(r.width), h: Math.round(r.height) } }).filter((b) => b.w < 48 || b.h < 48)`)
+  let small = await smallIn('.audio-bar')
+  check(small.length === 0, `music: every button on the mini player is 48 px or more ${JSON.stringify(small)}`)
+  const open = await at('.audio-bar .phone-only, .audio-bar .ab-expand')
+  await tap(open.x, open.y)
+  await page.until(`document.querySelector('.np .mp-seek input')`, 8000, 'the full player')
+  await wait(900)
+  small = await smallIn('.np')
+  check(small.length === 0, `music: every button on the full player is 48 px or more ${JSON.stringify(small)}`)
+  const bar = await at('.np .mp-seek input')
+  check(bar.h >= 44, `music: the position bar is ${Math.round(bar.h)} px tall under a thumb`)
+  await shot('touch-music-1-full.png')
+  // A drag: the song plays on where it was, a time follows the finger, and it seeks once, on release.
+  const dur = await page.eval(`${audio}.duration`)
+  const before = await page.eval(`${audio}.currentTime`)
+  await page.eval(`window.__seeks = 0; ${audio}.addEventListener('seeking', () => { window.__seeks++ }); true`)
+  await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: bar.l + bar.w * 0.2, y: bar.y }] })
+  for (let i = 1; i <= 8; i++) { await wait(60); await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: bar.l + bar.w * (0.2 + 0.4 * i / 8), y: bar.y }] }) }
+  await wait(1500)
+  const mid = await page.eval(`({ t: ${audio}.currentTime, seeks: window.__seeks, tip: document.querySelector('.mp-seek-tip')?.textContent || '' })`)
+  await shot('touch-music-2-dragging.png')
+  check(mid.seeks === 0 && mid.t - before < 6, `music: dragging the position bar doesn't seek before the finger lifts (${mid.seeks} seeks)`)
+  check(/\d:\d\d/.test(mid.tip), `music: the time shows above the finger while dragging ("${mid.tip}")`)
+  await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await wait(1200)
+  const after = await page.eval(`({ t: ${audio}.currentTime, seeks: window.__seeks, tip: !!document.querySelector('.mp-seek-tip') })`)
+  check(after.seeks >= 1 && Math.abs(after.t - dur * 0.6) < dur * 0.08 + 4 && !after.tip, `music: it seeks once, to where the finger let go (${after.t.toFixed(0)} of ${dur.toFixed(0)} s)`)
+  // Karaoke: Back leaves it for the full player, and Back again leaves the full player.
+  const k = await page.eval(`(() => { const b = [...document.querySelectorAll('.np-chip')].find((x) => /Karaoke/.test(x.textContent)); if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`)
+  if (k) {
+    await tap(k.x, k.y)
+    await page.until(`document.querySelector('.kar')`, 8000, 'karaoke')
+    await wait(600)
+    await page.eval(`history.back()`); await wait(900)
+    check(!(await page.eval(`!!document.querySelector('.kar')`)) && (await page.eval(`!!document.querySelector('.np')`)), `music: Back leaves karaoke for the full player`)
+  } else console.log('     music: no Karaoke on this song')
+  await page.eval(`history.back()`); await wait(900)
+  check(!(await page.eval(`!!document.querySelector('.np')`)), `music: Back again closes the full player`)
+  const ms = await page.eval(`({ title: navigator.mediaSession?.metadata?.title || '', artist: navigator.mediaSession?.metadata?.artist || '' })`)
+  check(!!ms.title, `music: the lock screen is told what plays ${JSON.stringify(ms)}`)
+  await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: true })
+}
+
+// TOUCH_PARTS=film,live,guide,music picks the parts to run; all of them when it isn't set.
+const parts = (process.env.TOUCH_PARTS || 'film,live,guide,music').split(',')
 try {
   if (parts.includes('film')) { await finger('film', `${server}/play/${item}`); await more('film', `${server}/play/${item}`, true) }
   if (!channel) console.log('skip live TV and the guide: no channel on this server (set WMS_CHANNEL)')
   if (channel && parts.includes('live')) { await finger('live', `${server}/tv/watch/${channel}`); await more('live', `${server}/tv/watch/${channel}`, false) }
   if (channel && parts.includes('guide')) await guide()
+  if (parts.includes('music')) { if (process.env.WMS_ALBUM) await music(process.env.WMS_ALBUM); else console.log('skip the music player: set WMS_ALBUM to an album page') }
 } catch (e) {
   check(false, String(e.message || e))
   await shot('touch-failed.png').catch(() => {})

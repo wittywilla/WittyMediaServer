@@ -259,6 +259,8 @@ async function send(method: string, path: string, body?: unknown, signal?: Abort
   }
   // First run isn't over: the web is the only place it happens, so go there (the setup routes still answer).
   if (res.status === 503 && data?.error === 'setup_required' && !location.pathname.startsWith('/setup')) location.assign('/setup')
+  // Updated, and an administrator hasn't finished setting it up: the app shows the waiting page (state.tsx).
+  if (res.status === 503 && data?.code === 'post_update_required') window.dispatchEvent(new CustomEvent('wms:post-update', { detail: data }))
   if (res.status === 404) {
     const m = /^\/modules\/([a-z0-9-]+)\//.exec(path)
     if (m && m[1] !== 'web') outdated = { id: m[1], at: Date.now() }

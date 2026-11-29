@@ -60,6 +60,8 @@ func run(args []string) int {
 			return cmdReset2FA(args[1:])
 		case "reset-password":
 			return cmdResetPassword(args[1:])
+		case "setup":
+			return cmdSetup(args[1:])
 		case "reset":
 			return cmdReset(args[1:])
 		case "logs":
@@ -124,6 +126,9 @@ usage:
                              write a starter wms.json (next to the program with --portable)
   wittymediaserver config port [<port>]
                              show the port and where it comes from, or save one in settings.ini
+  wittymediaserver setup --post-update [-data <dir>] [--update <m>] [--remove <m>] [--remove-all] [--finish]
+                             setup after an update, in a terminal: update or remove the modules made for
+                             the older version, then finish, with the server stopped
   wittymediaserver reset-password [-data <dir>] [--generate] <name>
                              a new password for an account that can't sign in; --list shows the usernames
   wittymediaserver reset-2fa [-data <dir>] <name>

@@ -388,6 +388,7 @@ func (c *Client) connectStages(ctx context.Context) error {
 		return nil
 	}
 	if c.host.DHT != nil && ctx.Err() == nil {
+		c.host.WakeDHT(ctx)
 		fctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 		ai, err := c.host.DHT.FindPeer(fctx, c.server)
 		cancel()

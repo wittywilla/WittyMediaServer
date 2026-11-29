@@ -352,6 +352,7 @@ func (n *Node) OfferJoinKeys(find string, proof []byte, secret string, expires t
 			if !n.joinWaiting(name) {
 				return
 			}
+			n.host.WakeDHT(n.ctx)
 			ctx, cancel := context.WithTimeout(n.ctx, joinProvideTry)
 			err := n.host.DHT.Provide(ctx, joinCID(keys.find), true)
 			cancel()
@@ -606,6 +607,7 @@ func Join(ctx context.Context, cfg JoinConfig) (JoinResult, error) {
 	// the code is not asked twice.
 	liars := map[peer.ID]bool{h.ID(): true}
 	for {
+		h.WakeDHT(ctx) // a TV that has only just started knows nobody yet either
 		fctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		for found := range h.DHT.FindProvidersAsync(fctx, key, 8) {
 			if liars[found.ID] {

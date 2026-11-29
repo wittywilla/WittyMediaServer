@@ -229,7 +229,9 @@ for (const theme of THEMES) {
 // ---------------------------------------- every other TV page
 for (const theme of ['teletext', 'listings', 'modern']) {
   await setLook({ theme })
-  for (const [name, path, ready] of [['recordings', '/tv/recordings', '.ctv-list-head h1'], ['help', '/tv/encrypted', '.ctv-list-head h1']]) {
+  // The encrypted channels' help (/tv/encrypted) is WittyTuner's own page since module API 5, drawn as a help page
+  // (.tvs-help) rather than in the guide's theme, so only Recordings is checked here.
+  for (const [name, path, ready] of [['recordings', '/tv/recordings', '.ctv-list-head h1']]) {
     await page.go(server + path); await page.until(`document.querySelector('${ready}')`, 10000, name); await wait(500)
     expect(`${name} follow ${theme}`, (await root('tvtheme')) === theme)
     const gap = await page.eval(`Math.round(document.querySelector('${ready}').getBoundingClientRect().top - document.querySelector('.ctv-page').getBoundingClientRect().top)`)

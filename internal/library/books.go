@@ -65,7 +65,7 @@ func discoverBooks(root string, step walkStep) ([]candidate, error) {
 			return err
 		}
 		if err != nil {
-			bad.note(err)
+			bad.note(p, err)
 			return nil
 		}
 		name := d.Name()

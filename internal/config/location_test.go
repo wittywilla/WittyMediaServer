@@ -35,9 +35,9 @@ func isolate(t *testing.T) string {
 
 func TestDataFolderResolutionOrder(t *testing.T) {
 	home := isolate(t)
-	legacy := LegacyDataDir()
-	if !strings.HasPrefix(legacy, home) {
-		t.Fatalf("the platform folder %s isn't in the test's home %s", legacy, home)
+	platform := PlatformDataDir()
+	if !strings.HasPrefix(platform, home) {
+		t.Fatalf("the platform folder %s isn't in the test's home %s", platform, home)
 	}
 
 	// Nothing chosen: the platform's own folder.
@@ -45,18 +45,18 @@ func TestDataFolderResolutionOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.DataDir != legacy || c.DataFrom != DataFromDefault {
-		t.Fatalf("nothing chosen: %s from %s, want %s from default", c.DataDir, c.DataFrom, legacy)
+	if c.DataDir != platform || c.DataFrom != DataFromDefault {
+		t.Fatalf("nothing chosen: %s from %s, want %s from default", c.DataDir, c.DataFrom, platform)
 	}
 
 	// An install from before setup asked: its data is still found where it was.
-	if err := os.MkdirAll(legacy, 0o750); err != nil {
+	if err := os.MkdirAll(platform, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(legacy, "wms.db"), []byte("db"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(platform, "wms.db"), []byte("db"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if c, _ = ParseOnly(nil); c.DataDir != legacy || c.DataFrom != DataFromDefault {
+	if c, _ = ParseOnly(nil); c.DataDir != platform || c.DataFrom != DataFromDefault {
 		t.Fatalf("an upgraded install: %s from %s, want its old folder", c.DataDir, c.DataFrom)
 	}
 

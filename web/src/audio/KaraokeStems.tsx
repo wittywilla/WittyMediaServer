@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from '../api'
 import { useApp } from '../state'
-import { Segmented } from '../ui/Choice'
 import { decodeLevels, defaultLevel, takeOver, encodeLevels, levelOf, routesFor, levelsKey, chooseVoice, LIVE, making, MIX, nextVoice, pollDelay, separated, statusLine, VOICE_CHOICES, voiceChoice, type Hearing, type KaraokeAnswer, type Levels, type VoiceChoice } from './stemMix'
 import { LiveCut, StemSet, SWAP_FADE, type StemPlayer } from './stems'
 import { decodeFx, encodeFx, FX_OFF, fxKey, type Fx } from './voiceFx'
@@ -198,12 +197,18 @@ function Level({ label, value, onChange, disabled }: { label: string; value: num
 const noop = () => {}
 
 // Voice: Off, Guide or On. The same control on karaoke's bar and at the top of the Mix, so the singer is one thing with
-// one name, and where they stand shows at a glance. Arrows move along it for a remote.
+// one name, and where they stand shows at a glance. Each choice is a button of its own that OK or a press chooses:
+// with the arrows choosing as they moved (as a group of radio buttons does), a remote on its way along the bar to
+// Mix changed the voice as it passed.
 export function VoiceChoiceControl({ k }: { k: KaraokeStemsState }) {
   return (
     <div className={'kar-voice' + (k.active ? '' : ' waiting')} title={t('The singer’s voice: taken out, kept quietly as a guide, or left in (V)')}>
       <span className="kar-voice-l" aria-hidden="true">{t('Voice')}</span>
-      <Segmented label={t('Voice')} value={k.voice} onChange={k.setVoice} options={VOICE_CHOICES.map((c) => ({ value: c.value, label: tx(c.label), disabled: !k.active }))} />
+      <div className="seg" role="radiogroup" aria-label={t('Voice')}>
+        {VOICE_CHOICES.map((c) => (
+          <button key={c.value} type="button" role="radio" aria-checked={k.voice === c.value} className={k.voice === c.value ? 'active' : ''} disabled={!k.active} onClick={() => k.setVoice(c.value)}>{tx(c.label)}</button>
+        ))}
+      </div>
     </div>
   )
 }

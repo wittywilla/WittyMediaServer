@@ -14,7 +14,7 @@ import NavCustomize from '../shell/NavCustomize'
 import { useMenu } from '../shell/useNav'
 import { bump } from '../sdui/client'
 import { query } from '../sdui/device'
-import { useDevice, useFeatures } from '../sdui/useSdui'
+import { useDevice } from '../sdui/useSdui'
 import { announce } from '../a11y'
 import { globalView, setGlobalView, type ViewPrefs } from '../player/viewPrefs'
 import { Button } from '../ui/Button'
@@ -120,7 +120,6 @@ export default function AppearanceSettings() {
   const admin = !!user?.isAdmin
   const tuner = useModuleWeb().some((m) => m.module === 'wittytuner')
   // A profile's own colours, where the server keeps them (feature theme-personal).
-  const personalColours = !!useFeatures()?.has('theme-personal')
   const fallback = currentThemeId(serverTheme)
   const active = currentLook()?.requiredTheme?.value || mine || fallback
   // An administrator can require a theme: it shows locked and nothing here changes it.
@@ -238,7 +237,7 @@ export default function AppearanceSettings() {
       {/* WittyTV's look belongs to WittyTuner: hidden until it is installed, and asked for once after a fresh install. */}
       {tuner && <Suspense fallback={null}><WittyTvLookSection /><TvLookSettings /></Suspense>}
       {admin && <TvPart id="appearance.engine-colours"><Suspense fallback={null}><EngineColours /></Suspense></TvPart>}
-      {personalColours && <TvPart id="appearance.personal-colours"><Suspense fallback={null}><PersonalColours /></Suspense></TvPart>}
+      <TvPart id="appearance.personal-colours"><Suspense fallback={null}><PersonalColours /></Suspense></TvPart>
       <PlayerSection />
       {/* A profile's own choice. An administrator has it under Playback, a page the others don't get. */}
       {!admin && <AutoSkipSection />}

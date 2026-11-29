@@ -143,7 +143,7 @@ export const deviceChoice = () => load()[here()]
 
 // Requests that start a stream, which carry the choice as a header: a disc, a channel, catch-up.
 // /playback carries it in its body.
-const STARTS = /^\/items\/\d+\/dvd$|^\/tv\/[^/]+\/(tune|catchup)(\?|$)/
+const STARTS = /^\/items\/\d+\/dvd$|^\/tv\/[^/]+\/(tune|catchup|startover)(\?|$)/
 export const startsStream = (method: string, path: string) => (method === 'POST' || method === 'GET') && STARTS.test(path)
 
 const subs = new Set<() => void>()
@@ -166,6 +166,7 @@ export function streamLines(decision: string | undefined, out: PlaybackOutput | 
   if (mode) lines.push(mode)
   const work = workLine(out?.work)
   if (work && decision !== 'direct' && decision !== 'remux') lines.push(work)
+  if (out?.work?.hdrLeft) lines.push(t("HDR: sent as it is. This server can't turn it into an ordinary picture in time, so colours may look washed out."))
   return lines
 }
 

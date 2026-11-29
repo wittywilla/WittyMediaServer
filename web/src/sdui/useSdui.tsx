@@ -77,28 +77,24 @@ export function useFeatures(): Set<string> | null {
   return f
 }
 
-export const hasSduiPages = (f: Set<string> | null) => !!f && f.has('sdui-pages')
-
 // usePreviewChanges: draw again when an administrator starts or stops looking at the draft.
 export function usePreviewChanges() {
   const [, setN] = useState(0)
   useEffect(() => onPreview(() => setN((n) => n + 1)), [])
 }
 
-// SduiRoute: the page at this address. Server-driven where the server has such pages and
-// the address is one of theirs; otherwise the page the app has always had (`fallback`).
+// SduiRoute: the page at this address. Server-driven where the address is one of the server's
+// pages; otherwise the app's own (`fallback`).
 let pageCode = false
 const SduiPageCode = () => import('./SduiPage').then((m) => { pageCode = true; return m })
 
 export function SduiRoute({ fallback, loading }: { fallback: ReactNode; loading?: ReactNode }) {
-  const features = useFeatures()
   const device = useDevice()
   const { libraries } = useApp()
   const loc = useLocation()
   usePreviewChanges()
-  if (features === null) return <>{loading ?? <div className="loading-box" role="status" aria-label={t('Loading')}><div className="spinner" /></div>}</>
   const at = resolve(loc.pathname, loc.search)
-  if (!features.has('sdui-pages') || !at || at.kind !== 'page' || !at.page) return <>{fallback}</>
+  if (!at || at.kind !== 'page' || !at.page) return <>{fallback}</>
   // A tab only the app's own page has (a music library's Songs, Playlists): that page.
   if (at.page === 'library' && ownLibraryTab(at.params, libraries)) return <>{fallback}</>
   if (!pageCode) prefetchPage(at.page, device, at.params)

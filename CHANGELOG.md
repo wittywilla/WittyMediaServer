@@ -49,6 +49,11 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **A code that a newer one ended says so.** Connect a device keeps up to 3 of a person's codes open; past that, the
   oldest ends. A device typing that one was told this server never made it. It now gets `replaced`: "A newer code was
   made on the server since this one. Use the newest code." (#712)
+- **Pairing from away through your own WittyRelay takes seconds, not 20.** An app with an invite waited 20 s for
+  its own connection before showing the invite through the relay, though a server reached only through your own
+  relay can't let it in until the invite has listed it. With a relay known, the invite now goes through it after
+  3 s, while the app keeps waiting for its own connection. Measured in the network simulator: connected in 9.3 s
+  (was 26.4 s).
 - **Your own WittyRelay is as dependable as the rest, and stays optional.** Each relay is registered with on its own,
   so one that is down no longer holds up the others, an invite waiting for its device to be listed, or the search for
   public relays (an unanswering relay used to hold all three for up to 30 s). When a relay restarts, the server hears

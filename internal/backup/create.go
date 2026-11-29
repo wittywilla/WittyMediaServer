@@ -196,6 +196,11 @@ func (z *zipSink) addFile(ctx context.Context, part, name, src string) error {
 	}
 	f, err := os.Open(src)
 	if err != nil {
+		if name == dbEntry {
+			// Anything else can be left out and said. Without this it isn't a backup, and a
+			// scheduled one that "worked" would go on to prune the whole ones before it.
+			return fmt.Errorf("the copy of the database couldn't be read: %s", plainFSError(err))
+		}
 		if z.opts.Problem != nil {
 			z.opts.Problem(name, "it couldn't be read, so it was left out: "+plainFSError(err))
 		}
@@ -232,6 +237,9 @@ func (z *zipSink) addFile(ctx context.Context, part, name, src string) error {
 			break
 		}
 		if rerr != nil {
+			if name == dbEntry {
+				return fmt.Errorf("the copy of the database stopped being readable part way: %s", plainFSError(rerr))
+			}
 			// The entry has started, and all that's left is to say it's short.
 			if z.opts.Problem != nil {
 				z.opts.Problem(name, "it stopped being readable part way: "+plainFSError(rerr))

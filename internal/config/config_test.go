@@ -92,3 +92,32 @@ func TestP2PPort(t *testing.T) {
 		t.Error("a port below 1024")
 	}
 }
+
+// A relative -data is the folder it names from where the server started, written out in full,
+// so a helper that starts somewhere else still finds it (#721).
+func TestRelativeDataFolderIsMadeFull(t *testing.T) {
+	root := t.TempDir()
+	start := filepath.Join(root, "bin")
+	if err := os.MkdirAll(start, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(start)
+	for _, k := range []string{"WMS_CONFIG", "WMS_DATA_DIR", "WMS_TRANSCODE_DIR", "WMS_CACHE_DIR", "WMS_METADATA_DIR", "WMS_LOG_DIR"} {
+		t.Setenv(k, "")
+	}
+	c, err := ParseOnly([]string{"-data", filepath.Join("..", "data"), "-log-dir", "logs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(root, "data")
+	got, _ := filepath.EvalSymlinks(filepath.Dir(c.DataDir))
+	wantDir, _ := filepath.EvalSymlinks(root)
+	if !filepath.IsAbs(c.DataDir) || filepath.Base(c.DataDir) != "data" || got != wantDir {
+		t.Errorf("data folder %q, want %q", c.DataDir, want)
+	}
+	for name, p := range map[string]string{"transcode": c.TranscodeDir, "cache": c.CacheDir, "images": c.ImagesDir, "logs": c.LogDir} {
+		if !filepath.IsAbs(p) {
+			t.Errorf("%s folder %q isn't a full path", name, p)
+		}
+	}
+}

@@ -243,6 +243,8 @@ type p2pState struct {
 	relayCheckOpts []libp2p.Option
 	// pending is what is saved of invites and codes for a restart (p2p_pending.go).
 	pending p2pPendingStore
+	// sweepOnce starts the loop that takes devices that never connected off the list (p2p_waiting.go).
+	sweepOnce sync.Once
 }
 
 // p2pPairAllowed counts a try at making an invite or typing in a code, and
@@ -376,6 +378,7 @@ func (s *Server) applyP2P(ctx context.Context) error {
 		s.stopP2PLocked()
 		return nil
 	}
+	s.p2pStartWaitingSweep()
 	// A port set on the machine (WMS_P2P_PORT: the one a container publishes) wins over the one chosen here, which
 	// nobody could have published in advance. It isn't saved, so taking it away brings the chosen one back.
 	if s.Cfg.P2PPort > 0 {

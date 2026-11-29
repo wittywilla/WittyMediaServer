@@ -28,6 +28,10 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **The installers stop over a copy older than 0.8.0.** 0.9 can't bring data from before 0.8.0 up to date, so the
   Windows installer, the `.deb` and `.rpm`, and the Mac installer now stop before replacing anything when
   WittyMediaServer 0.7 or older is installed, and say to install 0.8.5-alpha once and start it first, with the link.
+- **A device that never connected doesn't stay on the list.** A join that failed on the way left a device an invite
+  added on the Remote access list for good, and on your WittyRelay's list too. It is still shown as invited and not
+  yet connected, and now it is taken off an hour after it was added if it never made a request (#713). A device
+  added while signed in at home stays, as it may not connect from away until its owner is away.
 
 ## 0.8.6-alpha
 

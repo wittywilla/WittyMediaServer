@@ -170,8 +170,9 @@ func (s *Store) PeopleDocs(ctx context.Context) ([]search.Doc, error) {
 }
 
 // SearchStamp is what changes when a library's titles do: how many rows it has and
-// when the last changed, for its shows too. People are library 0.
-type SearchStamp struct{ Rows, Changed int64 }
+// when the last changed, for its shows too, and which of them are missing (a title that goes
+// missing, or comes back as it was, is neither a new row nor a changed one). People are library 0.
+type SearchStamp struct{ Rows, Changed, Missing int64 }
 
 // SearchStamps reads every library's stamp in one pass over the items' and shows' indexes.
 func (s *Store) SearchStamps(ctx context.Context) (map[int64]SearchStamp, error) {
@@ -180,6 +181,10 @@ func (s *Store) SearchStamps(ctx context.Context) (map[int64]SearchStamp, error)
 		`SELECT library_id, COUNT(*), MAX(updated_at) FROM items GROUP BY library_id`,
 		`SELECT library_id, COUNT(*), MAX(updated_at) FROM shows GROUP BY library_id`,
 		`SELECT 0, COUNT(*), IFNULL(MAX(updated_at), 0) FROM people`,
+		// Which are missing, as how many and the sum of their ids: one going as another comes
+		// back changes it too. Read from the (library, missing) index alone.
+		`SELECT library_id, -COUNT(*), SUM(id) FROM items WHERE missing = 1 GROUP BY library_id`,
+		`SELECT library_id, -COUNT(*), SUM(id) FROM shows WHERE missing = 1 GROUP BY library_id`,
 	} {
 		rows, err := s.DB.QueryContext(ctx, q)
 		if err != nil {
@@ -194,8 +199,12 @@ func (s *Store) SearchStamps(ctx context.Context) (map[int64]SearchStamp, error)
 				return nil, err
 			}
 			o := out[lib]
-			o.Rows += st.Rows
-			o.Changed = max(o.Changed, changed.Int64)
+			if st.Rows < 0 { // the missing ones: how many, and which
+				o.Missing += -st.Rows<<32 ^ changed.Int64
+			} else {
+				o.Rows += st.Rows
+				o.Changed = max(o.Changed, changed.Int64)
+			}
 			out[lib] = o
 		}
 		rows.Close()

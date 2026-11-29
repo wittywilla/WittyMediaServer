@@ -61,6 +61,13 @@ func (s *Store) markRuleExtra(ctx context.Context, it *Item, extra string) {
 
 // likeFolder is a LIKE pattern for files in the same folder as path.
 func likeFolder(path string) string {
-	dir := filepath.Dir(path)
-	return strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(dir) + string(filepath.Separator) + "%"
+	return likeUnder(filepath.Dir(path), string(filepath.Separator))
+}
+
+// likeUnder is a LIKE pattern (ESCAPE '\') for what is under a folder, whose parts sep divides.
+func likeUnder(dir, sep string) string {
+	// The separator too: on Windows it is the pattern's own escape character, and left as it was
+	// it made the "%" after it a plain per cent sign that no file's path has there.
+	esc := strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
+	return esc.Replace(dir) + esc.Replace(sep) + "%"
 }

@@ -107,7 +107,7 @@ func walkForModule(ctx context.Context, root string) ([]wittymodule.ScanFile, er
 			return ctx.Err()
 		}
 		if err != nil {
-			bad.note(err)
+			bad.note(p, err)
 			if d != nil && d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -124,7 +124,7 @@ func walkForModule(ctx context.Context, root string) ([]wittymodule.ScanFile, er
 		}
 		info, err := d.Info()
 		if err != nil {
-			bad.note(err)
+			bad.note(p, err)
 			return nil
 		}
 		out = append(out, wittymodule.ScanFile{Path: p, Root: root, Size: info.Size(), MTime: info.ModTime().Unix()})

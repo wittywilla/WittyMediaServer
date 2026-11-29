@@ -15,7 +15,8 @@
 // - separated parts beside a song that don't take over from the quick version, or take more than 15 s;
 // - a mono song left silent, or one that doesn't say the quick version has nothing to take out;
 // - a button under 48 px on karaoke's bar at a phone's size, or one outside the screen;
-// - no way out in view once the controls have stepped aside.
+// - no way out in view once the controls have stepped aside;
+// - in TV mode, arrows that change the voice as they pass along the bar, or can't reach Mix.
 // The separator itself (Demucs, about 3 GB with PyTorch, wanting a graphics card) can't run here, so the time it takes
 // to make the separated version isn't measured here: the script says so.
 //
@@ -239,6 +240,32 @@ for (const [name, w, h] of [['phone', 390, 844], ['phone-landscape', 844, 390]])
     check((await voice(p)) === 'Off' && ['Quick version', 'Separated'].includes(await version(p)), `${name}: the voice and the version are said on the first screen`)
     await shot(p, name)
   } catch (e) { check(false, name + ': ' + e); await shot(p, name + '-failed') }
+  p.close()
+}
+
+// ---- with a remote only (TV mode): the arrows go along the bar to Mix without changing the voice on the way
+{
+  const p = await open(1920, 1080, false)
+  try {
+    await p.go(album + '&tv=1')
+    await p.until(`document.querySelectorAll('.mus-tr-play').length >= 3`, 40000, 'the album')
+    await p.eval(`document.querySelectorAll('.mus-tr-play')[0].click()`)
+    await p.until(`${AUDIO}?.currentTime > 1`, 40000, 'the music')
+    await p.eval(`(document.querySelector('.ab-info') || document.querySelector('.ab-art')).click()`)
+    await p.until(`document.querySelector('.np')`, 15000, 'the full player')
+    await openKaraoke(p)
+    await wait(800)
+    const seen = []
+    for (const key of ['ArrowDown', 'ArrowDown', ...Array(7).fill('ArrowRight')]) {
+      await p.key(key)
+      await wait(300)
+      seen.push(await p.eval(`(document.activeElement.getAttribute('aria-label') || document.activeElement.textContent || '').trim().slice(0, 24)`))
+    }
+    check(seen.includes('Guide') && seen.includes('Mix'), `a remote's arrows reach each Voice choice and Mix (${seen.join(' > ')})`)
+    check((await voice(p)) === 'Off', 'and passing over the Voice choices changes nothing')
+    await p.eval(`document.querySelector('.kar-leave').focus()`)
+    check(await p.eval(`getComputedStyle(document.querySelector('.kar-leave')).opacity === '1'`), 'the close button can be reached and shows when it is')
+  } catch (e) { check(false, 'TV mode: ' + e); await shot(p, 'tv-failed') }
   p.close()
 }
 

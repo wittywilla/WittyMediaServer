@@ -12,6 +12,10 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   and the server starts nothing for a stream its viewer left. A film started at 1× and then played at 1.5× or more
   on a small server also kept its slower setting, as the stream counted as at its fastest already, so at 3× the
   player waited for every segment; it now goes on with the faster setting as soon as it falls behind.
+- **What you type is no longer lost a few seconds after a page opens.** With WittyPlay installed, the web app drew
+  every page again from scratch once WittyPlay's part of it arrived, which on a busy server came seconds after the
+  page opened: a folder being typed under Backup's Schedule, a search, an open menu were all lost. The page now
+  stays as it is and only the game cards change.
 - **Modules have to be made for 0.9.** The server takes module API 6 only, built with WittyModule 0.6.0 for
   0.9.0-alpha or later (`maxServer: 0.9.x`), and the server now calls itself 0.9.0-alpha. Nothing widens a module's range any more: "Made for an older server",
   its pop-up, "Install anyway" and `confirmOlder` are gone. An installed module made for an older server is turned

@@ -42,8 +42,8 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   screen was black for 7 to 10 seconds while it started (measured on 1080p HEVC 10-bit at 2 processors). Now a small
   server converts with the faster setting from the start, as WittyTV already did there; a step down to a smaller
   picture keeps the last picture on the screen until the new one comes; and the stream it stepped down from stops at
-  once, so a viewer never has two conversions of one film going. Closing the tab stops its conversion straight away
-  too, rather than a couple of minutes later.
+  once, so a viewer never has two conversions of one film going. Closing the tab stops its conversion within a few
+  seconds too, rather than a couple of minutes later; reloading the page, or opening the same film again, keeps it.
 - **4K on a small server is converted to 720p.** Decoding 4K HEVC 10-bit alone takes most of two processors, so at
   1080p even the fastest setting made only 0.9 seconds of film a second, in normal playback and on WittyTV; at 720p
   it keeps up. A graphics chip passed to the container (`/dev/dri`) still converts 4K at 1080p.

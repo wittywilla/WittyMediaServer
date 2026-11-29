@@ -505,10 +505,15 @@ func (s *Server) handleHLSSegment(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(counted, r, p)
 }
 
-// DELETE /api/hls/{id}: this viewer is done (another device may still watch).
+// DELETE /api/hls/{id}: this viewer is done (another device may still watch). ?gone=1 comes from a
+// page as it goes away, and waits a moment for a next page of the same viewer to take the stream on.
 func (s *Server) handleHLSStop(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	s.HLS.Leave(id, auth.TokenFrom(r))
+	if r.URL.Query().Get("gone") == "1" {
+		s.HLS.LeaveSoon(id, auth.TokenFrom(r))
+	} else {
+		s.HLS.Leave(id, auth.TokenFrom(r))
+	}
 	s.Log.InfoContext(r.Context(), "viewer left a stream", "cat", "playback", "session", id)
 	writeJSON(w, 200, map[string]any{"ok": true})
 }

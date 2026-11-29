@@ -181,6 +181,8 @@ type Session struct {
 	// lastAsked is the newest segment a viewer asked for; FFmpeg rests once it
 	// is far ahead of this.
 	lastAsked atomic.Int64
+	// asking counts segment requests waiting on this stream now, for LeaveSoon.
+	asking atomic.Int32
 	// starts numbers the requests that needed FFmpeg started somewhere else; the newest wins
 	// (see startFor).
 	starts    atomic.Int64
@@ -535,6 +537,28 @@ func (m *Manager) LeaveOthers(viewer, prefix, keep string) {
 	}
 }
 
+// goneGrace is how long a page that went away waits before its stream stops (LeaveSoon).
+var goneGrace = 3 * time.Second
+
+// LeaveSoon is Leave for a page that is going away (the tab closed, reloaded, or went to another
+// address): the request saying so can reach the server after the next page has already opened the same
+// stream (a reload, or the same film again), and stopping it then cut that page's conversion off part
+// way. So it waits a moment, and leaves only if nothing has asked for the stream since and no request
+// is still waiting on it.
+func (m *Manager) LeaveSoon(id, viewer string) {
+	s := m.Get(id)
+	if s == nil {
+		return
+	}
+	at := time.Now().UnixNano()
+	time.AfterFunc(goneGrace, func() {
+		if m.Get(id) != s || s.used.Load() > at || s.asking.Load() > 0 {
+			return
+		}
+		m.Leave(id, viewer)
+	})
+}
+
 // Leave says one viewer (any string that tells devices apart) is done with a
 // stream; it stops when nobody else has used it lately.
 func (m *Manager) Leave(id, viewer string) {
@@ -869,6 +893,8 @@ func (s *Session) waitFile(ctx context.Context, p string) (string, error) {
 // needed and waiting until the file is complete.
 func (s *Session) Segment(ctx context.Context, n int) (string, error) {
 	s.touch()
+	s.asking.Add(1)
+	defer s.asking.Add(-1)
 	if s.Spec.Growing {
 		if n < 0 {
 			return "", errors.New("segment out of range")

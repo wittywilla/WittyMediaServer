@@ -330,6 +330,11 @@ func (s *Server) handlePairRedeem(w http.ResponseWriter, r *http.Request) {
 	if device == "" {
 		device = "TV app"
 	}
+	if !s.stillForThem(r.Context(), in.by, in.userID) {
+		s.Log.WarnContext(r.Context(), "code sign-in failed", "cat", "auth", "from", ipOf(r), "why", "the profile it was for is no longer one its maker may sign a device in as")
+		redeemFailed(w, redeemExpired, 0)
+		return
+	}
 	tok, u, err := s.Auth.IssueSession(r.Context(), in.userID, device)
 	if err != nil { // the account was deleted in the meantime
 		redeemFailed(w, redeemExpired, 0)
@@ -352,6 +357,42 @@ func (s *Server) pairTarget(r *http.Request, me *auth.User, id int64) (*auth.Use
 		return nil, false
 	}
 	return t, true
+}
+
+// stillForThem says whether a sign-in made ready for a profile (a code, an approved pairing)
+// may still be handed over: the profile is its maker's own, or still not an administrator's.
+// It was checked when the code was made, but an account's number is its only name here, and a
+// number is given again once its account is removed: a code for a Kids profile since removed
+// mustn't sign a device in as the administrator who was made next. (forgetUser drops such
+// codes as the account goes; this is for whatever that misses.)
+func (s *Server) stillForThem(ctx context.Context, by, userID int64) bool {
+	if by == userID {
+		return true
+	}
+	t, err := s.Auth.User(ctx, userID)
+	return err == nil && t != nil && !t.IsAdmin
+}
+
+// forgetUser drops every code made by or for an account, and every pairing it approved or was
+// approved for, as the account is removed.
+func (ps *pairings) forgetUser(id int64) {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	for code, in := range ps.invites {
+		if in.by == id || in.userID == id {
+			delete(ps.invites, code)
+		}
+	}
+	for _, p := range ps.byCode {
+		if p.userID == id || p.approver == id {
+			ps.forgetLocked(p)
+		}
+	}
+	for _, p := range ps.byID {
+		if p.userID == id || p.approver == id {
+			ps.forgetLocked(p)
+		}
+	}
 }
 
 var errPairBusy = errors.New("too many sign-in codes were asked for from this device; wait a few minutes")
@@ -675,6 +716,11 @@ func (s *Server) writePoll(w http.ResponseWriter, r *http.Request, state int, p 
 	case pollApproved:
 		if !s.stillSignedIn(r.Context(), p.session, p.approver) {
 			s.Log.InfoContext(r.Context(), "pairing not finished: whoever approved it has signed out", "cat", "auth", "session", p.id, "device", p.device)
+			writeJSON(w, 410, map[string]any{"status": "expired", "error": "this code has expired or was already used; ask for a new one"})
+			return
+		}
+		if !s.stillForThem(r.Context(), p.approver, p.userID) {
+			s.Log.WarnContext(r.Context(), "pairing not finished: the profile it was approved for is no longer one its approver may sign a device in as", "cat", "auth", "session", p.id, "device", p.device)
 			writeJSON(w, 410, map[string]any{"status": "expired", "error": "this code has expired or was already used; ask for a new one"})
 			return
 		}

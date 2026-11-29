@@ -165,6 +165,8 @@ func (s *Server) signInsEnded(e auth.SessionEnd) {
 func (s *Server) accountGone(userID int64) {
 	s.syncEngine().Uninvite(userID)
 	s.p2pAccountGone(userID) // invites, codes and offers made by or for it (api_p2p.go)
+	// And the codes typed on a device, and pairings approved and not yet collected (api_pair.go).
+	s.pair.forgetUser(userID)
 }
 
 // limitsChanged is called when an account's limits were just saved, or it was given more

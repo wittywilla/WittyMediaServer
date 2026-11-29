@@ -726,6 +726,7 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	s.pair.forgetUser(id) // before it goes, and again after (accountGone) for one made meanwhile
 	if err := s.Auth.DeleteUser(r.Context(), id); err != nil {
 		writeErr(w, 500, err.Error())
 		return

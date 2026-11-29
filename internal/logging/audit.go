@@ -64,7 +64,7 @@ var SessionKinds = []SessionKind{
 	{"game", "A game", "game", []string{"games", "emulators"}},
 	{"party", i18n.T("A watch party"), "party", nil},
 	{"rc", i18n.T("A remote-control command"), "rc", nil},
-	{"p2p", i18n.T("A peer-to-peer connection"), "p2p", []string{"p2p"}},
+	{"p2p", i18n.T("A private connection"), "p2p", []string{"p2p"}},
 	{"sep", i18n.T("A karaoke separation"), "sep", []string{"extras"}},
 	{"audit", "Audit records", "", nil},
 }

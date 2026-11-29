@@ -7,6 +7,95 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 Changes since the last release are kept one to a file in `changes/unreleased/` until the
 release brings them here. `node scripts/changelog.mjs` shows them as they will read.
+- **Away from home, said one way in settings, repair and help.** Reaching the server when you're not on its
+  network had been named "from away", "from anywhere" and "peer to peer" in different places. Settings, Check
+  connection, Repair, the log viewer, the help guides, the reasons a device couldn't connect and the server's own
+  messages now say **away from home**, and a connection made that way is a **private connection**. The section of
+  Remote access is **Private connections**, the log area and Follow's choice are named to match, and the status card
+  reads "Reachable away from home: yes". Nothing changes in how it works, in the API or in the settings file.
+  Translations of the sentences that only swapped "from away" keep their place; the ones that named peer to peer
+  show in English until they are translated again.
+- **A code from away reaches the owner's WittyRelay, not a public relay.** A TV or phone that joined by a code knew
+  the server's addresses through every relay it was on, with nothing saying which was the owner's. When an ordinary
+  public relay answered first, the device stayed there, where no page can pass, and said the server could be reached
+  only through a public relay. It now asks the other relays which of them carry whole connections and moves to one
+  (#728). The server also tells the address book about a waiting code in 30 s tries for as long as the code waits,
+  rather than four tries of 90 s, and an address book that found nobody at the start is woken at once rather than
+  two minutes later: in the pairing lab a code typed just after a start was found only after 108 s, or not at all.
+- **Backup keeps the tab you chose.** Settings › Backup went back to its first tab, Back up, whenever the page was
+  drawn again: on a reload, or when the app drew it anew while the server was busy, which could happen just as you
+  started typing a folder under Schedule. The tab is now part of the page's address (`?tab=schedule` or
+  `?tab=restore`), so it stays, and a link can open it.
+- **A scan keeps what it couldn't look at.** A folder inside a library that couldn't be listed once a scan was
+  under way (a share that dropped, a change of permissions) had everything in it marked missing, as if deleted.
+  Those folders now keep their titles, as a drive that is away does. Search also notices titles going missing and
+  coming back (it could keep or lack one until something else in the library changed), and on Windows a library
+  rule's "extra" is attached to the only film in its folder, which never happened.
+- **HDR programmes on a channel are no longer washed out.** A live channel converted an HDR10 or HLG film to an
+  ordinary picture without mapping its colours, as the film player does. Now the graphics chip maps them wherever
+  it can, and a larger machine's processor does otherwise. A small server with no graphics chip still sends them
+  as they are, because its processor can't map them in time (measured on 2 CPUs: 0.94× real time at 1080p), and
+  the player's stream information says so.
+- **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
+  the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the
+  owner's path it stalled 11 s a minute and the player abandoned segments half loaded. Live TV's Auto quality now
+  starts a device reached peer to peer at 720p and 3 Mbit/s, steps down when the stream needs more than the link gives
+  or keeps stalling, up again once there's room, and remembers the step on the device. A copied channel over the cap
+  is converted to it. Measured at 5 Mbit/s and 50 ms through the connector: no stalls in 76 s (was 11 s in 60 s).
+  The remote smoke test checks it through a 5 Mbit/s upload and WittyRelay.
+- **Live TV no longer freezes for a second with the sound behind.** To keep everyone at the same moment, the player
+  jumped ahead whenever it was 3 s behind. On a slow link that landed past what it had loaded, so it dropped the
+  segment on its way, stalled, fell behind and jumped again: at 5 Mbit/s and 50 ms, 49 freezes and 125 s frozen in
+  5 minutes. Live TV now only catches up by playing 3 to 5% faster or slower, never faster with under a segment in
+  hand, and jumps only when a real stall has left it 30 s or more out. Measured the same way for 10 minutes: no
+  stalls after tune-in and no jumps. The web smoke tests watch a channel for 10 minutes on 2 CPUs and 2 GB behind a
+  5 Mbit/s link.
+- **The Mac installer always installs to Applications.** When macOS knew another copy of the app (one left in
+  Downloads, say), the installer updated that copy instead, said it had worked, and the service then failed to
+  start. The apps in the package are no longer relocatable.
+- **Live TV's automatic quality keeps home and away apart.** The quality step was kept once for the device, so a
+  phone that settled low away from home started low at home too, and climbed back with a fresh tune-in each step (and
+  the other way round). The step is now kept for each kind of link: the home network (peer to peer across it included,
+  which the server now tells the player), peer to peer from away, through a relay, and away some other way. A change
+  goes straight to the step that fits rather than one tune-in at a time, never to a step the server's own limit would
+  answer with the same stream, and the player says "Changing the quality to suit your connection…" while it does.
+  The jump back to live after a long stall, which a thin buffer always cancelled, is made.
+- **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
+  it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
+  and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.
+- **Pairing from away through your own WittyRelay takes seconds, not 20.** An app with an invite waited 20 s for
+  its own connection before showing the invite through the relay, though a server reached only through your own
+  relay can't let it in until the invite has listed it. With a relay known, the invite now goes through it after
+  3 s, while the app keeps waiting for its own connection. Measured in the network simulator: connected in 9.3 s
+  (was 26.4 s).
+- **Your own WittyRelay is as dependable as the rest, and stays optional.** Each relay is registered with on its own,
+  so one that is down no longer holds up the others, an invite waiting for its device to be listed, or the search for
+  public relays (an unanswering relay used to hold all three for up to 30 s). When a relay restarts, the server hears
+  the connection drop and registers again in seconds, not at the 5-minute renewal, so devices away from home aren't
+  locked out meanwhile. A busy relay is asked again when it says (`retryAfterSec`, WittyRelay 0.3.0), and a wrong
+  access key is no longer sent again on every change to the device list. An invite running out no longer costs a
+  registration of its own (#711).
+- **Account numbers are never reused.** A removed account's number is never given to an account made later. The
+  database rebuilds its accounts table once, on the first start of this version, keeping every account, profile and
+  what belongs to them.
+- **Removing an account ends the invites made for it.** Account numbers are used again, so an invite link, a TV's
+  code or a Connect a device code made for a profile that was then removed could sign its device in to the next
+  account made, an administrator's included. They now end with the account (#845).
+- **The web app no longer carries code for an older server.** It always comes with its own server, so the menu
+  worked out in the browser, the hand-drawn pages an older server got instead of server-driven ones, and the
+  notes about what an older server lacks are gone. The menu arrangement saved in the browser before menus were
+  server-driven is no longer moved over. Player choices saved by versions before 0.9 (3D kept for everything, the
+  old remote switch) are brought up to date once, the first time a player opens.
+- **Apps 0.7.0 or newer.** The app contract is reset for 0.9: `apiRevision` is 20, the baseline every 0.9 server
+  has, and `features` lists only the optional parts (discs, games, live TV, karaoke and intros, peer to peer, remote
+  control, watch parties). Apps older than 0.7.0 say "This server needs a newer version of the app". `GET
+  /api/remote` no longer sends `state` (read `level`), and a new server name sent without its colouring is refused
+  instead of being re-split. A server set up from 0.9 signs devices in with a PIN from the start; servers set up
+  before keep their choice.
+- **A device that never connected doesn't stay on the list.** A join that failed on the way left a device an invite
+  added on the Remote access list for good, and on your WittyRelay's list too. It is still shown as invited and not
+  yet connected, and now it is taken off an hour after it was added if it never made a request (#713). A device
+  added while signed in at home stays, as it may not connect from away until its owner is away.
 
 ## 0.8.6-alpha
 
@@ -761,7 +850,7 @@ Released 2026-11-16.
 - Changed: signing out, switching profile, signing a device out from another, a new password and removing a profile now end what that sign-in had open at once: its device for playing on, its controller's stream, its seat in a watch party and a game it was running in an emulator. They used to go on for up to 25 seconds as the profile before. The streams say why (`bye` or `closed` with `reason: "signed-out"`, or `"feature-off"`).
 - Added: profiles on a shared screen, and parental controls. **Switch profile** changes who a signed-in device belongs to without signing out, asking for the other profile's password or PIN (`POST /api/v1/profiles/switch`). Each profile can have a picture. Limits gain an age for each kind of media (films, TV, games, music, books) shown in each country's ratings, whole collections and tags to allow or hide, and "only these genres"; switches for games, recording, downloads, share links, comments, use away from home, and changing one's own name and picture; and screen time, with a daily allowance for school days and weekends, bedtimes, and "ask a parent" for more with a parents' PIN. The server counts the time and stops what is playing. A parent can see what a profile watched and what it was refused. See [docs/PROFILES.md](docs/PROFILES.md). Features `profile-switching`, `profile-avatars`, `parental-controls` and `screen-time`.
 - Fixed: recommendations could name a genre ("because you watch…") from titles an account's limits had hidden since it watched them.
-- Added: peer-to-peer connections. An app reaches a server at home with nothing set up on the router, nothing rented and no account with anyone: both are libp2p nodes, the app dials the server's connection ID, and the ordinary API rides inside, encrypted to the server's key on every path. It tries the same network, IPv6 (asking the router for a firewall pinhole), a port mapped on the router (UPnP, NAT-PMP and now PCP, for UDP and TCP), hole punching, and relays, best first, and moves to a better path without stopping what plays. Off until turned on in **Settings → Remote Access**, which first lists who is contacted (the public IPFS network and its relays) and what they see. Only device keys on the server's list may connect; each is shown with when it last connected and can be removed, which cuts it off at once. A device at home adds itself; one away from home takes an invite link or QR code that works once. Requests arriving this way always count as coming from the internet, whatever address the connection has, so every limit and protection for away from home applies. The page shows each layer in plain words (reachable from outside or not, the kind of router, CGNAT, the port mapping, relays) and has a connection test. `wittyconnect` (`cmd/wittyconnect`, `pkg/wittyconnect`) is the app's side, as a helper program for the desktop app and gomobile bindings for phones. Web browsers can't use it; the apps can. It adds about 16 MB to the server program, 1 to 3 MB of memory when off, and 60 to 75 MB when on. [docs/P2P.md](docs/P2P.md), [docs/REMOTE.md](docs/REMOTE.md#peer-to-peer-connections).
+- Added: peer-to-peer connections. An app reaches a server at home with nothing set up on the router, nothing rented and no account with anyone: both are libp2p nodes, the app dials the server's connection ID, and the ordinary API rides inside, encrypted to the server's key on every path. It tries the same network, IPv6 (asking the router for a firewall pinhole), a port mapped on the router (UPnP, NAT-PMP and now PCP, for UDP and TCP), hole punching, and relays, best first, and moves to a better path without stopping what plays. Off until turned on in **Settings → Remote Access**, which first lists who is contacted (the public IPFS network and its relays) and what they see. Only device keys on the server's list may connect; each is shown with when it last connected and can be removed, which cuts it off at once. A device at home adds itself; one away from home takes an invite link or QR code that works once. Requests arriving this way always count as coming from the internet, whatever address the connection has, so every limit and protection for away from home applies. The page shows each layer in plain words (reachable from outside or not, the kind of router, CGNAT, the port mapping, relays) and has a connection test. `wittyconnect` (`cmd/wittyconnect`, `pkg/wittyconnect`) is the app's side, as a helper program for the desktop app and gomobile bindings for phones. Web browsers can't use it; the apps can. It adds about 16 MB to the server program, 1 to 3 MB of memory when off, and 60 to 75 MB when on. [docs/P2P.md](docs/P2P.md), [docs/REMOTE.md](docs/REMOTE.md#private-connections).
 - Feature `p2p`; routes under `/api/v1/p2p`.
 - Added: peer-to-peer connections on Apple TV, and a TV away from home joining by a code. The connector now builds for Apple TV as well as iPhone and iPad (`scripts/build-wittyconnect-mobile.sh apple`, with a pinned gomobile that has the tvOS targets, kept in `.tools/`), and inside an app it keeps its memory under a soft limit the app sets. A TV that has never been at home with its server can't take an invite link in, so it shows a code of eight letters and digits instead and someone signed in types it into **Settings → Remote Access → A TV that shows a code** (`POST /api/v1/p2p/join`, feature `p2p-join`): the server and the TV find each other through the address book under a key made from the code, and each proves to the other that it knows the code before the TV is put on the list and signed in. Works once, for fifteen minutes; signing a TV in as an administrator takes the administrator's password again. [docs/P2P.md](docs/P2P.md#joining-by-a-code) has the design and what a stranger can't do with it.
 - Licence: the server and every Witty module are now AGPL-3.0-or-later (they were Apache-2.0), and the client apps are GPL-3.0-or-later. Code forked or derived from another project keeps its own licence, such as WittyCouch Host's Moonlight-derived parts under the GPL-3.0.

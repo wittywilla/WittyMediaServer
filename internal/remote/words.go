@@ -33,9 +33,9 @@ type Standing struct {
 // The subjects. docs/REMOTE.md lists each one, which a test checks.
 const (
 	SubjectHomeOnly = "Home network only"
-	SubjectYes      = "Reachable from away: yes"
-	SubjectNotYet   = "Reachable from away: not yet"
-	SubjectNo       = "Reachable from away: no"
+	SubjectYes      = "Reachable away from home: yes"
+	SubjectNotYet   = "Reachable away from home: not yet"
+	SubjectNo       = "Reachable away from home: no"
 )
 
 // Subjects are all of them, for the docs test.
@@ -43,7 +43,7 @@ var Subjects = []string{SubjectHomeOnly, SubjectYes, SubjectNotYet, SubjectNo}
 
 // PlainAwayWarning is said wherever it matters while unencrypted connections
 // from away are allowed: the status card, the dashboard and the apps.
-const PlainAwayWarning = "Unencrypted connections from away are allowed. Anyone between a device and this server can read or change passwords, sign-ins and what you watch. Use this only on networks you trust, or behind your own VPN or tunnel."
+const PlainAwayWarning = "Unencrypted connections away from home are allowed. Anyone between a device and this server can read or change passwords, sign-ins and what you watch. Use this only on networks you trust, or behind your own VPN or tunnel."
 
 // Way is one way in from away, as the status found it.
 type Way struct {
@@ -149,10 +149,10 @@ func Describe(f Facts) Standing {
 	case !f.Proof.IsZero():
 		s.Checked = i18n.F("Checked from outside with your phone, {ago}.", "ago", Ago(f.Proof, f.Now))
 		if last.After(f.Proof) {
-			s.Checked += " Last connection from away: " + Ago(last, f.Now) + "."
+			s.Checked += " Last connection from a device away from home: " + Ago(last, f.Now) + "."
 		}
 	case !last.IsZero():
-		s.Checked = i18n.F("Last connection from away: {ago}. Not checked with your phone yet.", "ago", Ago(last, f.Now))
+		s.Checked = i18n.F("Last connection from a device away from home: {ago}. Not checked with your phone yet.", "ago", Ago(last, f.Now))
 	default:
 		s.Checked = i18n.T("Not checked from outside yet.")
 	}

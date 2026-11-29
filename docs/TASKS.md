@@ -79,7 +79,7 @@ The **History** tab lists what has finished, newest first, with how long it took
 - Anything that failed says what happened and what to do. **Technical details** has the error as it came.
 - **Try again**, or **Scan again** on a scan, starts it again, where that's possible.
 - The bin button removes one task from the list, and **Clear history** removes them all. **Settings → WittyLog** keeps its own record either way.
-- Work that was running when the server stopped shows as failed, saying so.
+- Work that was running when the server stopped shows as failed, saying so. A library scan cut short this way carries on at the next start, and administrators get no failed-scan [notification](NOTIFICATIONS.md) for it.
 
 Under **Settings → Activity**, **Keep at most** (10 to 5,000 tasks, 500 by default) and **For no longer than** (1 to 365 days, 30 by default) limit how much is kept. When either limit is reached, the oldest goes first.
 

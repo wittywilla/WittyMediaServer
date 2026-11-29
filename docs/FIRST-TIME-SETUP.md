@@ -16,7 +16,7 @@ There are two ways through:
 | 3 | [Modules](#3-modules) | What else the server does | When a module has a new version |
 | 4 | [Your media](#4-your-media) | Your folders, and Live TV or Games if you added them | Discs, posters and details, logos, lyrics, karaoke, streaming lists |
 | 5 | [Look](#5-look) | The layout | Colours, the TV guide |
-| 6 | [Finish](#6-finish) | Other devices, the family, this screen | Home network, away from home |
+| 6 | [Finish](#6-finish) | Other devices and whether they work away from home, the family, this screen | Home network, away from home |
 
 Why the steps are in this order is in [The setup flow](SETUP-FLOW.md). The pictures show quick setup unless they say otherwise; the page itself wears the look you're trying, so its colours may differ.
 
@@ -118,7 +118,8 @@ Pick how everyone's Home starts out. The preview shows it on a TV, a computer, a
 
 Your libraries are being scanned. From here:
 
-- **Connect a device:** a short code and a QR code for a phone, TV or computer, at home or away. The same screen as **Settings → Remote Access**. See [Remote access](REMOTE.md).
+- **Use this server away from home:** the one question setup asks about being away. It's off to begin with. Turn it on and the page says which computers outside your home the server talks to, and what each can see, before you agree. Your phone and laptop then reach the server with nothing to set up on your router. The same switch is in **Settings → Remote access**. See [Remote access](REMOTE.md).
+- **Connect a device:** for a phone, TV or computer. With away from home on, it shows a QR code first, which works at home and away from home. Otherwise it shows a short code to type on a device at home. The same screen as **Settings → Remote access**.
 - **Add a profile** or **Add a Kids profile.** A Kids profile only shows titles for their age.
 - **Use this screen as a TV:** laid out for a remote or a controller, on this device only. See [TV mode](TV-MODE.md).
 
@@ -149,7 +150,7 @@ Advanced setup asks everything quick setup leaves in **Customize**, on pages of 
 | | Streaming lists | Sort your titles by which streaming service lists them | Settings → Metadata agents → Streaming listings |
 | Look | Look, Colours, TV guide | The layout, a theme for all looks, and with WittyTuner the TV guide's look | Settings → Appearance |
 | Finish | Home network | Found automatically, its address, and its port | Settings → Network |
-| | Away from home | Connect a device, and whether it works away from home | Settings → Remote Access |
+| | Away from home | Connect a device, and whether it works away from home | Settings → Remote access |
 
 ![Advanced setup: the server's name, with its colours and mark](images/setup-22-advanced-name.webp)
 *Advanced setup: the server's name, colours and mark.*

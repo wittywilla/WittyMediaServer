@@ -5,6 +5,9 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **A viewer is no longer shown FFmpeg's own words when a library channel or a start-over stream fails.** The
+  raw lines, often with the file's path in them, went to whoever was watching. They are in the log and shown to
+  an administrator; a viewer is told in words.
 - **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
   the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the
   owner's path it stalled 11 s a minute and the player abandoned segments half loaded. Live TV's Auto quality now

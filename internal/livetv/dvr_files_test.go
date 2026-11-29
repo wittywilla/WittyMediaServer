@@ -5,7 +5,10 @@ package livetv
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -97,5 +100,57 @@ func TestRecordingThatCantWriteItsFileFails(t *testing.T) {
 	}
 	if ctx.Err() != nil {
 		t.Error("it went on to the end of the recording")
+	}
+}
+
+// "Cancel and delete" of a recording that is running: the recorder still has the file open when
+// it is told to stop, and on Windows an open file can't be removed. The delete failed, the row
+// stayed, and the recording then ended as done. The recorder is waited for first.
+func TestCancelAndDeleteARunningRecording(t *testing.T) {
+	m, f := testManager(t)
+	// A stream that goes on for as long as anyone listens.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for r.Context().Err() == nil {
+			if _, err := w.Write(tsData(50, false)); err != nil {
+				return
+			}
+			w.(http.Flusher).Flush()
+			time.Sleep(10 * time.Millisecond)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	ch := f.add(1, Channel{Number: "9", Name: "Endless", Driver: "iptv"}, srv.URL+"/live.ts")
+	folder := t.TempDir()
+	m.Folder = func() string { return folder }
+	ctx := context.Background()
+	now := time.Now().Unix()
+	r, err := m.Schedule(ctx, ch.ID, 1, "Endless", "", now, now+60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.startDue(ctx)
+	path := ""
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if got, err := m.recording(ctx, r.ID); err == nil && got.Path != "" {
+			if st, err := os.Stat(got.Path); err == nil && st.Size() > 0 {
+				path = got.Path
+				break
+			}
+		}
+	}
+	if path == "" {
+		t.Fatal("the recording never wrote anything")
+	}
+	if err := m.CancelRecording(ctx, r.ID, true); err != nil {
+		t.Fatalf("cancel and delete: %v", err)
+	}
+	if _, err := os.Stat(path); err == nil {
+		t.Error("the file is still there")
+	}
+	if _, err := m.recording(ctx, r.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("the recording is still listed: %v", err)
+	}
+	if n := f.used(1); n != 0 {
+		t.Errorf("%d tuners still taken", n)
 	}
 }

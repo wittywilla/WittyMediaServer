@@ -331,9 +331,18 @@ func (m *Manager) CancelRecording(ctx context.Context, id int64, deleteFile bool
 	}
 	m.mu.Lock()
 	cancel := m.running()[id]
+	if cancel != nil {
+		if m.recordingDropped == nil {
+			m.recordingDropped = map[int64]bool{}
+		}
+		m.recordingDropped[id] = true
+	}
 	m.mu.Unlock()
 	if cancel != nil {
 		cancel()
+		// Until the recorder has let go of the file: Windows won't remove one that is open,
+		// so deleting it straight away failed there, and the recording then ended as done.
+		m.waitStopped(ctx, id)
 	}
 	log := m.recLog(id)
 	if deleteFile && m.inRecordingsFolder(r.Path) {
@@ -673,6 +682,29 @@ func (m *Manager) running() map[int64]context.CancelFunc {
 	return m.recordingCancels
 }
 
+// waitStopped waits, for a while, for a running recording that was told to stop to have let go
+// of its file and its tuner.
+func (m *Manager) waitStopped(ctx context.Context, id int64) {
+	t := time.NewTicker(20 * time.Millisecond)
+	defer t.Stop()
+	give := time.After(15 * time.Second)
+	for {
+		m.mu.Lock()
+		_, still := m.running()[id]
+		m.mu.Unlock()
+		if !still {
+			return
+		}
+		select {
+		case <-t.C:
+		case <-give:
+			return
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
 // stoppedReason is why a recording the server's stopping cut short failed: said as it stops, or
 // at the next start if it couldn't say then.
 const stoppedReason = "the server stopped during this recording"
@@ -825,6 +857,7 @@ func (m *Manager) record(r *Recording) {
 	defer func() {
 		m.mu.Lock()
 		delete(m.running(), r.ID)
+		delete(m.recordingDropped, r.ID)
 		m.mu.Unlock()
 	}()
 	if c, err := m.Channel(ctx, r.ChannelID); err == nil && !c.Enabled {
@@ -883,6 +916,12 @@ func (m *Manager) record(r *Recording) {
 	var gaps int
 	opened, gaps, err = m.writeAll(writing, log, opened, r.ChannelID, path)
 	stopLooking()
+	m.mu.Lock()
+	dropped := m.recordingDropped[r.ID]
+	m.mu.Unlock()
+	if dropped {
+		return // cancelled by hand (CancelRecording): its file and its row are that call's
+	}
 	if outOfRoom.Load() {
 		m.finish(r.ID, "failed", diskFullReason, path)
 		done = path

@@ -137,6 +137,9 @@ type Manager struct {
 	mu               sync.Mutex
 	viewers          map[int64]func() // live sessions by channel, for stopping one when a recording needs its tuner
 	recordingCancels map[int64]context.CancelFunc
+	// recordingDropped: recordings cancelled by hand while running. Each ends without a word
+	// (no "done", no library scan of its file): what becomes of it is the canceller's to say.
+	recordingDropped map[int64]bool
 	dvrOnce          sync.Once
 	epgOnce          sync.Once
 	// WittyTuner's channels, kept for a moment: the guide asks for them on every page.

@@ -132,7 +132,7 @@ for (const [name, s] of only === 'audit' || only === 'live' ? [] : Object.entrie
     expect(`${say}: room to the left and right`, m.left >= s.side && m.right >= s.side, m)
     expect(`${say}: nothing scrolls sideways`, m.sideways <= 0 && m.inner <= 0, m)
     if (theme === 'compact') expect(`${say}: the preview fits its theme`, m.preview >= 180, m)
-    else expect(`${say}: the preview starts big (${m.preview}px)`, m.preview > 320 || (name === 'small' && m.preview >= 250), m)
+    else expect(`${say}: the preview starts big (${m.preview}px)`, m.preview > 320 || (name === 'small' && m.preview >= 250) || (name === 'phone' && m.preview >= 140), m) // a phone's little TV sits beside the programme's words, above the list of what's on (#903)
     await shot(`${name}-${theme}`)
   }
 }

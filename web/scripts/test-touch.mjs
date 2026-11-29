@@ -16,7 +16,10 @@
 // - an Options sheet that isn't at the bottom edge, that a tap outside or Back doesn't close, or that takes the
 //   quality list with it; Back that leaves the player while something is open;
 // - a turn of the phone that stops the film or loses the place; a long press that pauses or selects;
-// - no title for the lock screen (Media Session).
+// - no title for the lock screen (Media Session);
+// - WittyTV's guide on a phone that isn't a list of what's on, cuts a programme's name short, has rows under 48 px,
+//   starts below the first screen, scrolls in a box inside the page, or shows keyboard keys; a channel that takes
+//   more than two taps to start; a watch view whose banner sits on the bar, or with no channel buttons to hand.
 // It saves a picture of each state.
 //
 //   WMS_SERVER=http://touch.localhost:19894 WMS_TOKEN_FILE=token node scripts/test-touch.mjs out-folder
@@ -281,11 +284,77 @@ async function more(name, url, film) {
   await wait(800)
 }
 
+// WittyTV on a phone: the guide is a list a thumb can use, and two taps start a channel.
+async function guide() {
+  await page.go(`${server}/tv`)
+  await page.until(`document.querySelector('.ctv-grid .ctv-cell')`, 60000, 'the guide with its channels')
+  await wait(1500)
+  const g = await page.eval(`(() => {
+    const cells = [...document.querySelectorAll('.ctv-grid .ctv-cell')]
+    const cut = cells.filter((c) => { const b = c.querySelector('b'); return b && (b.scrollHeight > b.clientHeight + 2 || b.scrollWidth > b.clientWidth + 2) }).map((c) => c.querySelector('b').textContent)
+    const rows = [...document.querySelectorAll('.ctv-row')].map((r) => Math.round(r.getBoundingClientRect().height))
+    const first = document.querySelector('.ctv-row')?.getBoundingClientRect()
+    const nav = document.querySelector('nav.tabbar, .tabbar, [class*="tabbar"]')?.getBoundingClientRect()
+    return { list: !!document.querySelector('.ctv-grid.list'), head: document.querySelector('.ctv-now-head')?.textContent || '', n: cells.length, cut, rows, firstBottom: Math.round(first?.bottom || 0), floor: Math.round(nav?.top || innerHeight),
+      inner: getComputedStyle(document.querySelector('.ctv-rows')).overflowY, wide: document.documentElement.scrollWidth > innerWidth + 1, kbd: [...document.querySelectorAll('.ctv-dock kbd')].filter((k) => k.offsetParent).length }
+  })()`)
+  check(g.list && /On now/.test(g.head), `guide: on a phone it is a list of what's on now ("${g.head}")`)
+  check(g.n > 0 && g.cut.length === 0, `guide: no programme's name is cut short ${JSON.stringify(g.cut)}`)
+  check(g.rows.length > 0 && g.rows.every((h) => h >= 48), `guide: every row is a thumb high (${g.rows[0]} px)`)
+  check(g.firstBottom > 0 && g.firstBottom <= g.floor, `guide: the first channel is on the first screen (its row ends at ${g.firstBottom} of ${g.floor})`)
+  check(g.inner === 'visible' && !g.wide, `guide: the list scrolls with the page, not in a box, and nothing runs off the side`)
+  check(g.kbd === 0, `guide: no keyboard keys shown on a touch screen`)
+  await shot('touch-guide-1-list.png')
+  // Half an hour later: the list says when it is about.
+  const later = await centreOf('[aria-label="Half an hour later"]')
+  await page.eval(`document.querySelector('[aria-label="Half an hour later"]').scrollIntoView({ block: 'center' })`)
+  const l2 = await centreOf('[aria-label="Half an hour later"]')
+  await tap(l2.x, l2.y)
+  await wait(800)
+  const head2 = await page.eval(`document.querySelector('.ctv-now-head')?.textContent || ''`)
+  check(/On at/.test(head2), `guide: half an hour later, the list says the time it shows ("${head2}")`)
+  const nowBtn = await page.eval(`(() => { const b = [...document.querySelectorAll('.ctv-bar-time button')].find((x) => x.textContent.trim() === 'Now'); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`)
+  await tap(nowBtn.x, nowBtn.y)
+  await wait(800)
+  // Two taps start a channel: the first picks it, the second watches it.
+  await page.eval(`document.querySelectorAll('.ctv-row')[1].scrollIntoView({ block: 'center' })`)
+  await wait(400)
+  const second = await page.eval(`(() => { const c = document.querySelectorAll('.ctv-row')[1].querySelector('.ctv-cell'); const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`)
+  await tap(second.x, second.y)
+  await wait(500)
+  let at = await page.eval(`({ path: location.pathname, picked: document.querySelectorAll('.ctv-row')[1].querySelector('.ctv-cell').getAttribute('aria-selected') })`)
+  check(at.path === '/tv' && at.picked === 'true', `guide: a tap picks the channel and stays in the guide`)
+  const again = await page.eval(`(() => { const c = document.querySelectorAll('.ctv-row')[1].querySelector('.ctv-cell'); const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`)
+  await tap(again.x, again.y)
+  await page.until(`location.pathname.startsWith('/tv/watch/')`, 8000, 'the channel opening on the second tap').catch(() => {})
+  at = await page.eval(`({ path: location.pathname })`)
+  check(at.path.startsWith('/tv/watch/'), `guide: a second tap watches it (${at.path})`)
+  // The watch view: banner above the bar, channel buttons a thumb can reach, no key hints.
+  await page.until(playing, 90000, 'the channel playing')
+  if ((await state()).hidden) { await tap(W / 2, H * 0.2); await wait(500) }
+  const w = await page.eval(`(() => {
+    const r = (s) => { const e = document.querySelector(s); if (!e || !e.offsetParent) return null; const b = e.getBoundingClientRect(); return { t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) } }
+    return { banner: r('.ctv-banner'), row: r('.player .ctl.compact .ctl-right'), up: r('.ctv-zap [aria-label="Channel up"]'), down: r('.ctv-zap [aria-label="Channel down"]'), kbd: [...document.querySelectorAll('.ctv-banner kbd')].filter((k) => k.offsetParent).length,
+      title: Math.round(parseFloat(getComputedStyle(document.querySelector('.player .top h2')).fontSize)) }
+  })()`)
+  check(!w.banner || (w.row && w.banner.b <= w.row.t), `watch: the channel banner sits above the bar's buttons ${JSON.stringify({ banner: w.banner?.b, row: w.row?.t })}`)
+  check(!!w.up && !!w.down && w.up.w >= 48 && w.up.h >= 48 && w.down.h >= 48, `watch: channel up and down are on the picture, 48 px each`)
+  check(w.kbd === 0 && w.title <= 22, `watch: no keyboard key on the banner, and the title is the player's size (${w.title} px)`)
+  await shot('touch-guide-2-watch.png')
+  const was = (await state()).path
+  const up = await centreOf('.ctv-zap [aria-label="Channel up"]')
+  await tap(up.x, up.y)
+  await page.until(`location.pathname.startsWith('/tv/watch/') && location.pathname !== ${JSON.stringify(was)}`, 8000, 'the next channel').catch(() => {})
+  check((await state()).path !== was, `watch: one tap on Channel up changes the channel`)
+}
+
+// TOUCH_PARTS=film,live,guide picks the parts to run; all of them when it isn't set.
+const parts = (process.env.TOUCH_PARTS || 'film,live,guide').split(',')
 try {
-  await finger('film', `${server}/play/${item}`)
-  await more('film', `${server}/play/${item}`, true)
-  if (channel) { await finger('live', `${server}/tv/watch/${channel}`); await more('live', `${server}/tv/watch/${channel}`, false) }
-  else console.log('skip live TV: no channel on this server (set WMS_CHANNEL)')
+  if (parts.includes('film')) { await finger('film', `${server}/play/${item}`); await more('film', `${server}/play/${item}`, true) }
+  if (!channel) console.log('skip live TV and the guide: no channel on this server (set WMS_CHANNEL)')
+  if (channel && parts.includes('live')) { await finger('live', `${server}/tv/watch/${channel}`); await more('live', `${server}/tv/watch/${channel}`, false) }
+  if (channel && parts.includes('guide')) await guide()
 } catch (e) {
   check(false, String(e.message || e))
   await shot('touch-failed.png').catch(() => {})

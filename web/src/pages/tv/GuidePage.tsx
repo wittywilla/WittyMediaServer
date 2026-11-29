@@ -56,6 +56,12 @@ const DAY_NAMES = 15
 // A cell narrower than this on screen can't show anything: several in a row are
 // drawn as one, which says how many.
 const TINY_PX = 14
+// A phone, upright (or a window as narrow): the guide is a list of what's on, one channel to a row a thumb can hit,
+// with the programme's whole name, its times and what follows. A grid of half-hours squeezed to that width showed
+// "Late Edit…" in every cell. Past this many channels on one page the list scrolls in a box of its own, so only
+// the rows on screen are drawn.
+const LIST_ROW = 76
+const LIST_WHOLE = 80
 
 type Focus = { row: number; at: number }
 
@@ -189,7 +195,8 @@ export default function GuidePage() {
   // The room from the top of the rows to the foot of the screen, less the legal line (and the Shortcuts bar when open).
   const [tvAvail, setTvAvail] = useState(0)
   const tvFit = tvMode && tvAvail > 0 ? tvRows(tvAvail, baseRowH) : null
-  const rowH = tvFit ? tvFit.rowH : baseRowH
+  const list = !tvMode && pageSizeBox.w < 760
+  const rowH = list ? LIST_ROW : tvFit ? tvFit.rowH : baseRowH
   // TV mode: the Dock's shortcuts are behind a Shortcuts button (closed at first, remembered on this device), and the
   // keys and the legal words are in Help.
   const [shortcuts, setShortcutsState] = useState(() => { try { return localStorage.getItem(SHORTCUTS_KEY) === '1' } catch { return false } })
@@ -203,7 +210,8 @@ export default function GuidePage() {
   const closeShortcuts = () => { setShortcuts(false); requestAnimationFrame(() => shortcutsBtn.current?.focus()) }
   const to = from + slots * SLOT
   const fetchFrom = Math.floor(from / FETCH_SPAN) * FETCH_SPAN
-  const pxPerSec = trackW ? trackW / (to - from) : 0
+  // The list has no widths to fit programmes to, so none are too narrow to show.
+  const pxPerSec = list ? 0 : trackW ? trackW / (to - from) : 0
   const reminders = useReminders()
 
   // Which set: the one this device chose while the server has it, else all channels.
@@ -305,8 +313,13 @@ export default function GuidePage() {
   // Which page is shown follows the highlight: moving past its last row is the next page.
   const pageStart = pageStartOf(focus.row, pageSize)
   const pageRows = pageSize ? rowsOnPage(pageStart, pageSize, total ?? 0) : total ?? 0
-  const firstRow = pageStart + Math.max(0, Math.floor(scrollTop / rowH) - 3)
-  const lastRow = total == null ? pageStart + (pageSize || PAGE) - 1 : Math.min(pageStart + pageRows - 1, pageStart + Math.ceil((scrollTop + viewH) / rowH) + 3)
+  // The phone's list is part of the page, which scrolls as a whole: every row of the page of channels is drawn,
+  // unless there are a great many.
+  const listWhole = list && pageRows <= LIST_WHOLE
+  const firstRow = listWhole ? pageStart : pageStart + Math.max(0, Math.floor(scrollTop / rowH) - 3)
+  const lastRow = total == null ? pageStart + (pageSize || PAGE) - 1 : listWhole ? pageStart + pageRows - 1 : Math.min(pageStart + pageRows - 1, pageStart + Math.ceil((scrollTop + viewH) / rowH) + 3)
+  // The moment the list is about: now, while the guide is at now; otherwise the half-hour it was moved to.
+  const listAt = now >= from && now < from + SLOT ? now : from
   const loadRows = useCallback(async (offset: number, limit: number) => {
     const fk = filterKeyRef.current
     const key = `${fetchFrom}|${fk}|${offset}|${limit}`
@@ -725,20 +738,23 @@ export default function GuidePage() {
       {err && <div className="ctv-err" role="alert">{err}</div>}
       {dial && <div className="ctv-dial" role="status">{t('CH {number}', { number: dial })}<span className="ctv-blink">_</span></div>}
 
-      <div className={'ctv-grid' + (tvFit && tvFit.rowH < 64 ? ' tight' : '')} ref={grid} role="grid" aria-label={curSet ? t('TV guide, {day}, {set}', { day: fmtDay(from), set: curSet.name }) : t('TV guide, {day}', { day: fmtDay(from) })} aria-rowcount={totalRows + 1} aria-colcount={slots + 1} onKeyDown={onKey}
+      <div className={'ctv-grid' + (tvFit && tvFit.rowH < 64 ? ' tight' : '') + (list ? ' list' : '') + (list && !listWhole ? ' long' : '')} ref={grid} role="grid" aria-label={curSet ? t('TV guide, {day}, {set}', { day: fmtDay(from), set: curSet.name }) : t('TV guide, {day}', { day: fmtDay(from) })} aria-rowcount={totalRows + 1} aria-colcount={slots + 1} onKeyDown={onKey}
         onFocus={() => { gridHadFocus.current = true }} onBlur={(e) => { if (e.relatedTarget) gridHadFocus.current = false }}
         style={{ '--ctv-row': rowH + 'px', '--ctv-gutter': gutter + 'px' } as React.CSSProperties}>
         <div className="ctv-times" role="row" aria-rowindex={1}>
           <div className="ctv-corner" role="columnheader" aria-colindex={1}><b>{dayWord(from, now)}</b> <span className="hide-narrow">{fmtClock(from)}</span></div>
           <div className="ctv-time-track">
-            {timeHeads.map((t, i) => <div key={t} role="columnheader" aria-colindex={i + 2} className="ctv-time" style={{ left: pct(t) + '%', width: 100 / slots + '%' }}>{fmtClock(t)}</div>)}
+            {/* The half-hour that has just begun: the now line's own time sits where its heading would, so the heading
+                steps aside rather than show through it ("11:33 PM" over "11:30 PM"). */}
+            {timeHeads.map((t, i) => <div key={t} role="columnheader" aria-colindex={i + 2} className={'ctv-time' + (look.nowLine && now >= t && now - t < SLOT * 0.45 ? ' under-now' : '')} style={{ left: pct(t) + '%', width: 100 / slots + '%' }}>{fmtClock(t)}</div>)}
           </div>
         </div>
-        {look.nowLine && <NowLine from={from} to={to} />}
+        {list && <div className="ctv-now-head" aria-hidden="true"><b>{listAt === now ? t('On now') : t('On at {time}', { time: fmtClock(listAt) })}</b><span>{listAt === now ? fmtClock(now) : dayWord(from, now)}</span></div>}
+        {look.nowLine && !list && <NowLine from={from} to={to} />}
         <div className="ctv-rows" ref={scroller} style={tvFit ? { flex: 'none', height: tvFit.n * tvFit.rowH } : undefined} onScroll={(e) => setScrollTop((e.target as HTMLElement).scrollTop)} role="presentation">
           <div style={{ height: pageRows * rowH, position: 'relative' }} role="presentation">
             {drawnRows.map((r) => (
-              <GuideRow key={r} r={r} ch={rowsRef.current.get(r)} top={(r - pageStart) * rowH} rowH={rowH} from={from} to={to} pxPerSec={pxPerSec} now={now} focusAt={r === focus.row ? focus.at : null} look={look}
+              <GuideRow key={r} r={r} ch={rowsRef.current.get(r)} top={(r - pageStart) * rowH} rowH={rowH} from={from} to={to} pxPerSec={pxPerSec} now={now} focusAt={r === focus.row ? focus.at : null} look={look} listAt={list ? listAt : null}
                 onFocus={(row, at) => setFocus({ row, at })} onActivate={activate} wantFocus={wantFocus} />
             ))}
           </div>
@@ -823,11 +839,13 @@ const programmeLabel = (ch: GuideChannel, p: Programme, now: number) => {
 type RowProps = {
   r: number; ch?: GuideChannel; top: number; rowH: number; from: number; to: number; pxPerSec: number; now: number; focusAt: number | null; look: Look
   onFocus: (row: number, at: number) => void; onActivate: (ch: GuideChannel, p: Programme) => void; wantFocus: React.RefObject<boolean>
+  // The phone's list: the moment each row shows the programme of. null: the grid.
+  listAt?: number | null
 }
 
 // One channel's row. Only rows that changed draw again, which is what keeps
 // moving around the guide quick on a cheap box.
-const GuideRow = memo(function GuideRow({ r, ch, top, rowH, from, to, pxPerSec, now, focusAt, look, onFocus, onActivate, wantFocus }: RowProps) {
+const GuideRow = memo(function GuideRow({ r, ch, top, rowH, from, to, pxPerSec, now, focusAt, look, onFocus, onActivate, wantFocus, listAt = null }: RowProps) {
   const span = to - from
   const pct = (u: number) => ((u - from) / span) * 100
   const cells = cellsFor(ch, from, to, pxPerSec)
@@ -837,6 +855,9 @@ const GuideRow = memo(function GuideRow({ r, ch, top, rowH, from, to, pxPerSec, 
   const accent = ch?.accent ? channelVars(ch.accent, look.bg) : undefined
   // With a highlighted tile the logo needs the version that shows up on it.
   const on = surfaceOf(look, focusAt != null)
+  // The list's one programme: what is on at the list's moment, and the one after it.
+  const listed = listAt == null ? null : cells.find((c) => c.start <= listAt && c.end > listAt) || cells.find((c) => c.end > listAt) || cells[0] || null
+  const after = listed ? cells.find((c) => c.start >= listed.end && c.kind !== 'none') : undefined
   return (
     <div className={'ctv-row' + (focusAt != null ? ' current' : '')} role="row" aria-rowindex={r + 2} style={{ top, height: rowH, ...accent }}>
       {ch ? (
@@ -849,9 +870,9 @@ const GuideRow = memo(function GuideRow({ r, ch, top, rowH, from, to, pxPerSec, 
         </div>
       ) : <div className="ctv-ch" role="rowheader" aria-colindex={1}><span className="ctv-name">…</span></div>}
       <div className="ctv-track">
-        {ch && cells.map((p) => {
+        {ch && (listed ? [listed] : listAt == null ? cells : []).map((p) => {
           const start = Math.max(p.start, from), end = Math.min(p.end, to)
-          const focused = p === focusedCell
+          const focused = listed ? focusAt != null : p === focusedCell
           const colStart = Math.floor((start - from) / SLOT)
           const colSpan = Math.max(1, Math.ceil((end - from) / SLOT) - colStart)
           const live = p.start <= now && p.end > now
@@ -863,21 +884,24 @@ const GuideRow = memo(function GuideRow({ r, ch, top, rowH, from, to, pxPerSec, 
             <button key={p.start + '-' + p.end} type="button" role="gridcell" aria-colindex={colStart + 2} aria-colspan={colSpan}
               aria-label={programmeLabel(ch, p, now)} aria-selected={focused} tabIndex={focused ? 0 : -1} data-focused={focused ? '1' : undefined} data-nav-skip={focused ? undefined : ''}
               className={'ctv-cell' + (focused ? ' focus' : '') + (live ? ' live' : '') + (p.kind === 'none' || p.kind === 'slate' ? ' dim' : '') + (ch.encrypted ? ' locked' : '') + (p.end <= now ? ' past' : '') + (tiny ? ' tiny' : small ? ' small' : '') + (p.kind === 'group' ? ' group' : '')}
-              style={{ left: pct(start) + '%', width: pct(end) - pct(start) + '%' }}
+              style={listed ? undefined : { left: pct(start) + '%', width: pct(end) - pct(start) + '%' }}
               onPointerDown={() => { pressedHighlighted.current = focused }}
               onFocus={() => { if (!focused) onFocus(r, Math.max(p.start, from)) }}
               onClick={(e) => { if (focused && (e.detail === 0 || pressedHighlighted.current)) onActivate(ch, p); else { onFocus(r, Math.max(p.start, from)); wantFocus.current = true } }}
               onDoubleClick={() => onActivate(ch, p)}>
               {look.progress && live && p.kind !== 'none' && <i className="ctv-fill" aria-hidden="true" style={{ width: ((now - start) / Math.max(1, end - start)) * 100 + '%' }} />}
-              {!tiny && p.start < from && <span className="ctv-more" aria-hidden="true">◄</span>}
+              {!tiny && !listed && p.start < from && <span className="ctv-more" aria-hidden="true">◄</span>}
               {tiny ? (p.kind === 'group' ? <span className="ctv-count" aria-hidden="true">{p.group?.length}</span> : null) : (
                 <span className="ctv-cell-text">
                   <b>{p.title}</b>
-                  {look.subtitles && SHAPES[look.shape].details && details && <small>{details}</small>}
-                  {look.subtitles && !SHAPES[look.shape].details && p.sub && <small>{p.sub}</small>}
+                  {listed && p.kind !== 'none' && <small className="ctv-list-when">{fmtSpan(p)}{p.genre ? ' · ' + p.genre : ''}</small>}
+                  {listed && after && <small className="ctv-list-next">{t('Next: {title}', { title: after.title })} · {fmtClock(after.start)}</small>}
+                  {!listed && look.subtitles && SHAPES[look.shape].details && details && <small>{details}</small>}
+                  {!listed && look.subtitles && !SHAPES[look.shape].details && p.sub && <small>{p.sub}</small>}
                 </span>
               )}
-              {!tiny && p.end > to && <span className="ctv-more" aria-hidden="true">►</span>}
+              {!tiny && !listed && p.end > to && <span className="ctv-more" aria-hidden="true">►</span>}
+              {listed && <span className="ctv-list-go" aria-hidden="true">›</span>}
             </button>
           )
         })}

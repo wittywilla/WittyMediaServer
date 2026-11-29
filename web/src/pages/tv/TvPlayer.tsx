@@ -460,6 +460,13 @@ export default function TvPlayer() {
       <div className="stage" ref={stage} />
       {!picture && !err && !needClick && <div className="center-spinner"><div className="spinner" /></div>}
       <SkipMark mark={taps.mark} />
+      {/* A phone or tablet: channel up and down beside the picture while the controls show, one press each. */}
+      {compact && !tv && (
+        <div className="ctv-zap" role="group" aria-label={t('Channels')} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <button type="button" className="ibtn" onClick={() => void step(1)} aria-label={t('Channel up')}><IconUp /></button>
+          <button type="button" className="ibtn" onClick={() => void step(-1)} aria-label={t('Channel down')}><IconDown /></button>
+        </div>
+      )}
       {needClick && <div className="big-play"><button aria-label={t('Play')} onClick={(e) => { e.stopPropagation(); setNeedClick(false); video.current?.play() }}><IconPlay /></button></div>}
       {err && (
         <div className="overlay-msg" role="alert">

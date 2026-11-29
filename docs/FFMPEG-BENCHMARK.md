@@ -30,7 +30,7 @@ Each case looks through the media folders for the first file that fits: the righ
 
 ## Running it
 
-It reads `D:\WittyDemoMedia` and `D:\ServerMedia` on Windows, and `/mnt/d/WittyDemoMedia` and `/mnt/d/ServerMedia` elsewhere, unless told otherwise. From the repository's folder:
+It reads `D:\WittyDemoMedia` on Windows and `/mnt/d/WittyDemoMedia` elsewhere, with the other test folder its source names (`internal/server/ffbench_real_test.go`) if that exists, unless told otherwise. From the repository's folder:
 
 On Windows, in Git Bash:
 
@@ -96,7 +96,7 @@ Things that mislead:
 
 ### 0.8.1-alpha: the graphics chip by default (#437)
 
-The same laptop, now also with its RTX 3070 Laptop and Iris Xe in use, FFmpeg N-128142, the owner's media on `E:\ServerMedia`, with nothing else running. Two runs of each case; default settings each time, so before is libx264 and after is whatever the hardware test found (NVENC, with the picture decoded, resized and HDR-mapped on the chip).
+The same laptop, now also with its RTX 3070 Laptop and Iris Xe in use, FFmpeg N-128142, a large private test library, with nothing else running. Two runs of each case; default settings each time, so before is libx264 and after is whatever the hardware test found (NVENC, with the picture decoded, resized and HDR-mapped on the chip).
 
 | Case | First segment ms | Speed × | CPU s per min | Peak MB | Seek ms |
 |---|---|---|---|---|---|

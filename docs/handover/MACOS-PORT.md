@@ -38,7 +38,7 @@ Some things are private on purpose and never go in a repository. The owner copie
 | The list of names that must never appear | `D:\projects\forbidden-names.txt` | `~/projects/forbidden-names.txt` | `scripts/publish-all.sh` searches every repository for them before a release, and a chat greps for them before each commit |
 | Claude's memory for this project | `C:\Users\WittyWilla\.claude\projects\D--projects-WittyMediaServer\memory` | `~/.claude/projects/<the Mac's folder for ~/projects/WittyMediaServer>/memory` (Claude Code makes the folder the first time it runs there; its name is the path with `/` turned into `-`) | The standing rules and facts below in full. Paths in it are Windows paths: the Mac chat should correct them as it goes |
 | The private legal review | `D:\projects\WittyMediaServer-private` | A folder of its own outside any repository, such as `~/projects/WittyMediaServer-private` | Never in a repository, never linked, never repeated publicly |
-| Test media, if the owner wants the same | `D:\ServerMedia` | An external drive, or `~/Movies` and similar (not Desktop, Documents or Downloads, which the background service can't read) | Real discs and libraries to test against. Read-only: never write into it, and turn off saving metadata next to media while testing |
+| Test media, if the same is wanted | A folder of your own test media | An external drive, or `~/Movies` and similar (not Desktop, Documents or Downloads, which the background service can't read) | Real discs and libraries to test against. Read-only: never write into it, and turn off saving metadata next to media while testing |
 
 ## Where every repository stands on macOS
 

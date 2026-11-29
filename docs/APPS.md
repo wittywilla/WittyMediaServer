@@ -40,7 +40,7 @@ A browser can't search your network for servers, so you need the address. A brow
 
 ## WittyMediaClient
 
-The app for your server, on every platform: Windows, macOS, Linux, FreeBSD, Plasma Bigscreen, Android phones, tablets and TVs, iPhone, iPad and Apple TV. It finds your server at home by itself, signs in with a code, and connects away from home with nothing set up on your router.
+The app for your server, on every platform: Windows, macOS, Linux, FreeBSD, Plasma Bigscreen, Android phones, tablets and TVs, iPhone, iPad and Apple TV. It finds your server at home by itself, connects by scanning a QR code or typing a code, and connects away from home with nothing set up on your router.
 
 ![WittyMediaClient on Android TV: Home, with the menu along the top and a film to play](images/app-tv-home.webp)
 *WittyMediaClient 0.6.2 on Android TV, signed in to a test server as a made-up profile. Openly licensed and public-domain media, credited in [the list](images/CREDITS.md).*
@@ -50,7 +50,7 @@ The app for your server, on every platform: Windows, macOS, Linux, FreeBSD, Plas
 
 Every app draws the same pages, which the server describes. New pages and modules arrive with the server, with no app update. The desktop app is a window around the server's own web app, so it has everything a browser has. If the Android or Apple app can't play something yet, it says so: use a browser on that device for it.
 
-Get it from the [WittyMediaClient releases page](https://github.com/wittywilla/WittyMediaClient/releases). Nothing is in an app store yet.
+Get it from the [WittyMediaClient releases page](https://github.com/wittywilla/WittyMediaClient/releases). Nothing is in an app store yet. This server needs WittyMediaClient 0.7.0 or newer: an older app says it needs a newer version.
 
 | You have | Download |
 |---|---|
@@ -64,7 +64,7 @@ Get it from the [WittyMediaClient releases page](https://github.com/wittywilla/W
 | Any other Linux | `wittymediaclient-<version>-linux-amd64.AppImage` |
 | FreeBSD, amd64 | `wittymediaclient-<version>-freebsd-amd64.pkg`. It uses FreeBSD's own Electron, which `pkg` installs with it |
 | Plasma Bigscreen | The `.deb`, `.rpm`, `.pacman` or `.flatpak` for its distribution |
-| Android phone, tablet or TV | `wittymediaclient-<version>-android-universal.apk`, or the smaller one for its processor |
+| Android phone, tablet or TV | `wittymediaclient-<version>-android-universal.apk`, or the smaller one for its processor (ARM or x86) |
 | iPhone or iPad | `wittymediaclient-<version>-ios.ipa`, installed with AltStore, SideStore or Sideloadly |
 | Apple TV | `wittymediaclient-<version>-tvos.ipa`, installed with Sideloadly, or Xcode on a Mac |
 
@@ -143,14 +143,17 @@ For an address on the internet, the app insists on `https://`, because your pass
 
 ## Away from home
 
-Away from home, the app makes a **private connection** to your server, with nothing set up on your router and no account with anyone. An administrator turns it on first, in **Settings → Remote Access**, with **Use this server away from home**. [Remote access](REMOTE.md#private-connections) says what that exposes, and how to test it.
+Away from home, the app makes a **private connection** to your server, with nothing set up on your router and no account with anyone. An administrator turns it on first, in **Settings → Remote access**, with **Use this server away from home**. [Remote access](REMOTE.md#private-connections) says what that exposes, and how to test it.
 
 ### Connect a device
 
-One way, the same everywhere. On the server, open **Settings → Remote Access** (or **Connect a device** under **You**) and press **Show a code**. It shows a short code like `K7QM-2XHD` and a QR code.
+One way, the same everywhere. On the server, open **Settings → Remote access** (or **Connect a device** under **You**) and press **Show a code**. It shows a QR code, and a short code like `K7QM-2XHD`.
 
-- **On your home network:** in the app, choose **Add a server**, then **Enter a code**, and type the code. The app asks the servers it finds on the network, and the one that made the code proves it before the app says anything more.
-- **Away from home:** scan the QR code with the device's camera, or send the device the link under **More options** and choose **Add a server → Paste a link**. This needs **Use this server away from home** on; the page offers to turn it on.
+1. On the other device, open WittyMediaClient.
+2. Scan the QR code with it. That works at home and away from home.
+3. No camera? **At home,** choose **Add a server**, then **Enter a code**, and type the code. The app asks the servers it finds on the network, and the one that made the code proves it before the app says anything more. **Away from home,** send the device the link under **More options**, and choose **Add a server → Paste a link** there.
+
+The QR code and the link need **Use this server away from home** on; the page offers to turn it on. Until it's on, the page shows the code alone, which works on your home network.
 
 The code and the link are one way in: they work once, for fifteen minutes, and whichever is used first ends the other. Signing a device in as an administrator asks for the administrator's password again.
 

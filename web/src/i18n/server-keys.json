@@ -1134,7 +1134,7 @@
   "Relay reservation",
   "Relays are off, so a device can only connect if this server can be reached straight from the internet.",
   "Relays are turned off, so hole punching is too. Devices away from home can only connect if your router forwards a port or lets IPv6 in.",
-  "Remote Access stays off after a restore until you turn it on again from home.",
+  "Remote access stays off after a restore until you turn it on again from home.",
   "Remote control and watch parties",
   "Remote control is turned off on this server.",
   "Remove downloaded details",

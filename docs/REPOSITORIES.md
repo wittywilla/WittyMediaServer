@@ -13,6 +13,7 @@ Every one in this list is on GitHub under its final name, with its history, so n
 | Repository | What it's for |
 |---|---|
 | WittyMediaServer | The server |
+| WittyMediaServer.com | The project's website, wittymediaserver.com, as plain files. Published from `main`; work for a release goes to its release branch |
 | WittyModule | The shared tools and manifest format modules are built with, the kit that writes a module's workflows, and the SDUI kit (`sdui/` for Go, `kit/sdui/` for web bundles) that writes and checks the `sdui.json` every module carries |
 | WittyModuleCatalog | The signed list of modules and versions that a server's store reads. Holds no module code |
 | WittyDisc | Reading disc images, used by the disc engines |
@@ -22,7 +23,7 @@ Every one in this list is on GitHub under its final name, with its history, so n
 | WittyPlay | Console games streamed from the server |
 | WittyCouch | A client in the page for playing on a game PC: its relay, protocol code and player. **AGPL-3.0-or-later** |
 | WittyCouchHost | The separate program built on Moonlight's own code, which speaks to the PC. **AGPL-3.0-or-later**, with Moonlight-derived parts **GPL-3.0** and source offered beside each release |
-| WittyRigs | An advanced option: hosting demanding games on the server's own hardware, using a separately installed Sunshine. **AGPL-3.0-or-later** |
+| WittyRigs | Gaming PCs running Sunshine as games libraries of a server, and an advanced option: hosting demanding games on the server's own hardware, using a separately installed Sunshine. **AGPL-3.0-or-later** |
 | WittyIntegratedFileBrowser | The built-in file browser |
 | WittyPhotos | Photo processing |
 | WittyTuner | TV tuners and IPTV |
@@ -35,7 +36,7 @@ Every one in this list is on GitHub under its final name, with its history, so n
 | WittyReader | The standalone reader app |
 | WittyMediaPlayer | The standalone desktop player |
 | WittyMediaClient | The client apps for desktop, Android, Apple and others |
-| WittyRelay | An optional relay for private connections away from home that anyone can run in Docker, for networks where a device and its server can't connect directly. It carries end-to-end encrypted connections it can't read, and is the base of the planned hosted relay, which is to be free. Images are published only for a version tag. **AGPL-3.0-or-later**. Design in [P2P.md](P2P.md#wittyrelay-and-what-relays-allow) |
+| WittyRelay | An optional, free relay for private connections away from home that anyone can run in Docker. A server works away from home without one; a relay helps on networks where a device and its server can't connect directly. It carries end-to-end encrypted connections it can't read, and is the base of the planned hosted relay, which is to be free. Images are published only for a version tag. **AGPL-3.0-or-later**. Design in [P2P.md](P2P.md#wittyrelay-and-what-relays-allow) |
 | WittyMediaRemoteMedia | A small program for a NAS (native or Docker) that would give a server read-only access to its media folders. Not built, on purpose: the repository holds the decision and the design (README, docs/DESIGN.md), because the server must first read media through a file-system seam instead of local paths. It is not a module. Until then, mount the share (SMB/NFS) on the server's computer, or run the server on the NAS |
 
 ### To make
@@ -44,7 +45,6 @@ The owner makes these, as below. A chat never creates a repository.
 
 | Repository | What it's for |
 |---|---|
-| wittymediaserver.com | The project's website as plain files, built and kept at `D:\projects\wittymediaserver.com` with local commits only. See [the website plan](plans/WEBSITE.md) |
 | .github | Issue forms and settings GitHub uses for every repository that has none of its own. Steps are in [#114](https://github.com/wittywilla/WittyMediaServer/issues/114) |
 | WittyBroadcast | Reading MPEG transport streams and XMLTV guides, including the check that refuses scrambled channels. Built with by WittyTuner and the server. **AGPL-3.0-or-later**. A core library from [Modules that stand on their own](plans/module-isolation.md#core-libraries); steps in [#105](https://github.com/wittywilla/WittyMediaServer/issues/105) |
 | WittyGameCore | What a game file is, the region order, reading game archives safely, game metadata sources, and the sandbox a game runner puts itself in. Used by WittyPlay; the server has no game code of its own. **AGPL-3.0-or-later**. A core library, as above; steps in [#105](https://github.com/wittywilla/WittyMediaServer/issues/105) |

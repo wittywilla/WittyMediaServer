@@ -917,3 +917,26 @@ func TestExtraTimeRunsPastMidnight(t *testing.T) {
 		t.Errorf("once the half hour is over: %d", w.Code)
 	}
 }
+
+// Screen time is written down every few seconds of play, and what is held in between is written
+// as the server stops: a restart handed back up to five seconds each time, to each profile.
+func TestScreenTimeHeldIsWrittenAsTheServerStops(t *testing.T) {
+	ts := newTestServer(t)
+	film := playableFilm(t, ts, "G")
+	kidUser, kid := ts.user(t, "kid", "kids", false, `{"maxAge":7,"time":{"schoolDayMinutes":60,"weekendMinutes":60}}`)
+	at := time.Date(2026, 11, 2, 16, 0, 0, 0, time.Local)
+	ts.parental.now = func() time.Time { return at }
+	file := fmt.Sprintf("/api/items/%d/file", film.ID)
+	for range 2 {
+		if w := ts.do(t, "GET", file, kid, nil); w.Code != 200 {
+			t.Fatalf("playing: %d %s", w.Code, w.Body)
+		}
+		at = at.Add(4 * time.Second)
+	}
+	ts.Close()
+	var written int
+	_ = ts.DB.QueryRow(`SELECT seconds FROM screen_time WHERE user_id = ?`, kidUser.ID).Scan(&written)
+	if written != 4 {
+		t.Errorf("%d seconds written down of the 4 played", written)
+	}
+}

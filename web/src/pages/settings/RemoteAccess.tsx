@@ -138,7 +138,7 @@ export default function RemoteAccess() {
       <ConnectDevice />
       {/* Everything else is for people who want to know how, or to set up a way in of their own. */}
       <details className="rem-tech" open={techOpen} onToggle={(e) => setTechOpen((e.target as HTMLDetailsElement).open)}>
-        <summary><h2>{t('Technical details and other ways in')}</h2><span className="muted">{t('Peer-to-peer settings, devices that connect from away, private networks, your router, HTTPS, limits and sign-in protection.')}</span></summary>
+        <summary><h2>{t('Advanced and other ways in')}</h2><span className="muted">{t('Peer-to-peer settings, devices that connect away from home, private networks, your router, HTTPS, limits and sign-in protection.')}</span></summary>
         <StatusCard st={st} save={save} busy={busy} />
         <PeerToPeer />
         <Chooser st={st} choice={choice} save={save} busy={busy} />
@@ -241,9 +241,6 @@ function Chooser({ st, choice, save, busy }: { st: Status; choice: Choice; save:
   return (
     <Section title={tk('Who can connect')} desc={t('Choose one. You can change your mind at any time, and only what your choice needs is shown below it.')}>
       <SpecPage embedded page={page} handled={handled} onAction={(id) => void choose(id.slice(7) as Choice)} />
-      <div className="rem-method disabled" role="note">
-        <span><b>{t('Home and away, through WittyRelay')}<span className="set-badge">{t('Coming later')}</span></b><small>{t('A hosted relay that would connect you without any setup. It doesn’t exist yet: it’s planned as a free service, and nothing on this server uses it.')} {t('You can run a WittyRelay of your own now, in Docker: Peer-to-peer connections, Your own WittyRelay.')}</small></span>
-      </div>
       {choice === 'home' && <HomeOnly />}
       {choice === 'private' && <PrivateSteps st={st} save={save} busy={busy} />}
       {choice === 'internet' && <InternetSteps st={st} save={save} busy={busy} />}

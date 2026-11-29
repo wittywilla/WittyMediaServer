@@ -21,8 +21,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Modules come from their release branch of the same name as this one (v0.8.3-alpha), else main.
-  SMOKE_MODULE_REF: ${{ github.base_ref || github.ref_name }}
+  # Modules come from their branch for this release line: a PR's base, or, on a push or a tag, this
+  # line by name. Their main moves to the 0.9 line (module API 6), which this server doesn't take.
+  SMOKE_MODULE_REF: ${{ github.base_ref || 'v0.8.5-alpha' }}
 
 jobs:
   build:

@@ -107,7 +107,7 @@ One GitHub Project (owned by the `wittywilla` account) shows every open issue fr
   - **How it was tested**, with the commands and the result, and the SKIP count for tests that skip without real modules
   - **What wasn't tried** (platforms, devices, real hardware), plainly, which then gets `not-run` issues
   - Screenshots for UI, light and dark
-  - Version bumps and changelog line
+  - Version bumps, and its changelog entry as a file of its own in `changes/unreleased/` (never a line written into `CHANGELOG.md`, which would put every other open pull request into conflict: `CONTRIBUTING.md`, Changelog)
   - The standing rules it touches (encryption boundary, licences, security)
 - **Review:** a code review pass on every pull request before asking the owner (the `/code-review` skill, at a level that fits the change). The owner approves merges, unless they've said to keep merging for that release.
 - **CI must be green.** No merging over red. A flaky test gets an issue, not a re-run until green.
@@ -128,7 +128,7 @@ Owner steps, most already listed after 0.6.0's security audit:
 
 1. The release issue's checklist is worked through.
 2. Every issue in the milestone is closed, or moved to the next milestone with a comment saying why.
-3. The changelog entry links the issues (`#412`) and is written for users.
+3. The changelog entries link the issues (`#412`) and are written for users. `node scripts/changelog.mjs --release <version>` folds `changes/unreleased/` into the version's section.
 4. The GitHub release's notes come from the changelog, with a "Not tried for real" section from the milestone's `not-run` issues.
 5. The milestone is closed when the release is published and its workflows have finished green.
 

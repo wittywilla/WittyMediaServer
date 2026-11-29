@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, downloadFile, fmtDateTime } from '../../api'
-import { forgetUpdateStatus, loadUpdateStatus, type Installer, type UpdateInfo, type UpdateStatus } from '../../components/UpdateBanner'
+import { forgetUpdateStatus, loadUpdateStatus, type BeforeUpdate, type Installer, type UpdateInfo, type UpdateStatus } from '../../components/UpdateBanner'
 import { WebLink } from '../../components/WebLink'
 import { copyText, GuideBody } from '../../help/GuideBody'
 import { parse, type Block } from '../../help/markdown'
@@ -78,7 +78,9 @@ export function Updates() {
     } catch (e: any) { toast(e.message) } finally { setChecking(false) }
   }
   const apply = async () => {
-    if (!st?.latest || !await ask({ title: t('Install WittyMediaServer {version}?', { version: st.latest.version }), body: t('The server restarts, which pauses anything playing for a moment. Your library and settings are kept.'), confirm: t('Install and restart') })) return
+    const before = st?.beforeYouUpdate
+    const body = t('The server restarts, which pauses anything playing for a moment. Your library and settings are kept.') + (before ? ` ${tx(before.message)} ${before.modules.map((m) => tx(m.line)).join(' · ')}` : '')
+    if (!st?.latest || !await ask({ title: t('Install WittyMediaServer {version}?', { version: st.latest.version }), body, confirm: before ? tx(before.button) : t('Install and restart') })) return
     try { from.current = st.current; setSt(await api.post<UpdateStatus>('/update/apply')) } catch (e: any) { toast(e.message) }
   }
   const fetchInstaller = async () => {
@@ -134,11 +136,24 @@ export function Updates() {
             {st.method !== 'apply' && st.reason && <p className="upd-msg">{tx(st.reason)}</p>}
             {st.method === 'installer' && st.installer && <InstallerSteps st={st} installer={st.installer} retry={fetchInstaller} />}
             {st.method === 'docker' && <DockerSteps image={st.image || 'ghcr.io/wittywilla/wittymediaserver:alpha'} />}
+            {st.beforeYouUpdate && <BeforeYouUpdate before={st.beforeYouUpdate} />}
             <WhatsNew info={l} />
             <WebLink href={l.url || st.page}>{t('Release page on GitHub ›')}</WebLink>
           </div>
         ) } : {}),
       }} />
+  )
+}
+
+// The modules the newer server turns off until they're updated, and whether each update is ready:
+// the one place an admin learns of a missing module before it's too late.
+function BeforeYouUpdate({ before }: { before: BeforeUpdate }) {
+  return (
+    <section className="upd-before" aria-labelledby="upd-before-h">
+      <h3 id="upd-before-h">{tx(before.title)}</h3>
+      <p>{tx(before.message)}</p>
+      <ul>{before.modules.map((m) => <li key={m.id} className={m.ready ? '' : 'warn'}>{tx(m.line)}</li>)}</ul>
+    </section>
   )
 }
 

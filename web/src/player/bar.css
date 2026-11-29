@@ -186,7 +186,10 @@ html.tv-mode .picker-x { inline-size: 66px; block-size: 66px; }
 .player .bottom:has(.ctl.compact) { padding: var(--sp-10) max(var(--space-m), env(safe-area-inset-right)) max(var(--space-s), env(safe-area-inset-bottom)) max(var(--space-m), env(safe-area-inset-left)); gap: 0; }
 .player .ctl.compact { display: flex; align-items: center; gap: var(--space-xs); order: -1; position: static; }
 .player .ctl.compact .time { position: static; flex: 1; min-inline-size: 0; margin: 0; font-size: var(--text-sm); font-weight: 600; }
-.player .ctl.compact .ctl-right { display: flex; gap: var(--space-xs); flex-wrap: nowrap; }
+.player .ctl.compact .ctl-right { display: flex; gap: 2px; flex-wrap: nowrap; }
+/* A narrow phone (320) with live TV's Start over and Back to live on the bar too: the time takes two lines rather
+   than run under the buttons (#717). */
+@media (max-width: 359px) { .player .ctl.compact .time { font-size: var(--text-xs); line-height: 1.2; overflow-wrap: anywhere; } }
 .player .ctl.compact .ibtn { inline-size: 3rem; block-size: 3rem; }
 .player .ctl.compact .ctl-mid { position: absolute; inset-inline: 0; inset-block-end: calc(50dvh - 2.5rem); display: flex; align-items: center; justify-content: center; gap: clamp(1.75rem, 12vw, 4rem); pointer-events: none; }
 .player .ctl.compact .ctl-mid > * { pointer-events: auto; }

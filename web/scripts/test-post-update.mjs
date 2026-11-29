@@ -178,7 +178,7 @@ try {
     await page.until(`location.pathname === '/setup/modules' && document.querySelectorAll('.pu-row').length === 1`, 15000, '/setup/modules')
     expect('Choose opens the Modules step on its own', /Modules that need your choice/.test(await text(page)) && !/Step 1 of/.test(await text(page)))
     await clickIn(page, 'wittyphotos', 'Switch to 0.9.1')
-    await page.until(`/All your modules are ready/.test(document.body.innerText)`, 15000, 'switched')
+    await page.until(`/All your modules are ready/.test((document.body ? document.body.innerText : ''))`, 15000, 'switched')
     await page.until(`location.pathname === '/'`, 15000, 'back home')
     expect('it goes back by itself, without finishing anything on the server', st.finished === 2)
     page.close()

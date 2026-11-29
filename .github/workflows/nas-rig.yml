@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+# The A/V sync and stall rig on a small NAS's 2 processors and 2 GB (#716), every night and on pull requests that
+# change playback: every decision at 1×, 1.5×, 2× and 3× (scripts/test/nas-rig.sh), and half an hour of a live
+# channel behind a 5 Mbit/s upload with sound and picture measured (scripts/smoke/livewatch.sh). The numbers go
+# to the run's summary and an artifact (results.jsonl, livewatch.json), so a slow drift shows from night to night.
+# A schedule runs only from the default branch's copy of this file.
+name: nas-rig
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      live_seconds:
+        description: How long to watch the live channel
+        default: "1800"
+        required: true
+  pull_request:
+    paths:
+      - "internal/hls/**"
+      - "internal/playback/**"
+      - "internal/pace/**"
+      - "web/src/player/**"
+      - "web/src/pages/tv/**"
+      - "web/scripts/avmeter.mjs"
+      - "web/scripts/test-avsync.mjs"
+      - "scripts/nasplay/**"
+      - "scripts/test/nas-*.sh"
+      - "scripts/smoke/livewatch.*"
+      - ".github/workflows/nas-rig.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  rig:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build the image (amd64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: wittymediaserver:rig
+          build-args: VERSION=${{ github.sha }}
+          cache-from: type=gha
+      - name: Every decision at 1x to 3x on 2 CPUs and 2 GB
+        env:
+          WV_BROWSER: /usr/bin/google-chrome
+        run: scripts/test/nas-rig.sh wittymediaserver:rig 2 2g "$RUNNER_TEMP/nas-rig"
+      - name: Summary
+        if: always()
+        run: cat "$RUNNER_TEMP/nas-rig/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: nas-rig
+          path: |
+            ${{ runner.temp }}/nas-rig/results.jsonl
+            ${{ runner.temp }}/nas-rig/avsync.txt
+            ${{ runner.temp }}/nas-rig/summary.md
+            ${{ runner.temp }}/nas-rig/server.log
+          retention-days: 30
+
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/smoke-ffmpeg
+          key: smoke-ffmpeg-${{ hashFiles('scripts/ffmpeg.lock') }}
+      - name: FFmpeg
+        timeout-minutes: 8
+        run: bash scripts/smoke/ffmpeg.sh "$RUNNER_TEMP/smoke-ffmpeg"
+      - name: Build the server
+        run: |
+          (cd web && npm ci --no-audit --no-fund && npm run build)
+          mkdir -p "$RUNNER_TEMP/lw-build/bin"
+          go build -o "$RUNNER_TEMP/lw-build/bin/wittymediaserver" ./cmd/wittymediaserver
+      - name: A live channel on 2 CPUs and 2 GB behind a 5 Mbit/s upload
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/lw-out
+          WV_BROWSER: /usr/bin/google-chrome
+          SECS: ${{ github.event_name == 'pull_request' && '600' || inputs.live_seconds || '1800' }}
+        run: sudo env "PATH=$PATH" "SMOKE_OUT=$SMOKE_OUT" "WV_BROWSER=$WV_BROWSER" LW_AV_GATE=1 bash scripts/smoke/livewatch.sh "$RUNNER_TEMP/lw-build" "$SECS"
+      - name: Summary
+        if: always()
+        run: |
+          { echo '## Live channel, 2 CPUs, 2 GB, 5 Mbit/s and 50 ms'; echo; echo '```'; cat "$RUNNER_TEMP/lw-out/livewatch.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: nas-rig-live
+          path: |
+            ${{ runner.temp }}/lw-out/*.log
+            ${{ runner.temp }}/lw-out/*.txt
+            ${{ runner.temp }}/lw-out/livewatch
+          retention-days: 30

@@ -34,6 +34,11 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   Those folders now keep their titles, as a drive that is away does. Search also notices titles going missing and
   coming back (it could keep or lack one until something else in the library changed), and on Windows a library
   rule's "extra" is attached to the only film in its folder, which never happened.
+- **HDR programmes on a channel are no longer washed out.** A live channel converted an HDR10 or HLG film to an
+  ordinary picture without mapping its colours, as the film player does. Now the graphics chip maps them wherever
+  it can, and a larger machine's processor does otherwise. A small server with no graphics chip still sends them
+  as they are, because its processor can't map them in time (measured on 2 CPUs: 0.94× real time at 1080p), and
+  the player's stream information says so.
 - **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
   the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the
   owner's path it stalled 11 s a minute and the player abandoned segments half loaded. Live TV's Auto quality now
@@ -51,9 +56,31 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **The Mac installer always installs to Applications.** When macOS knew another copy of the app (one left in
   Downloads, say), the installer updated that copy instead, said it had worked, and the service then failed to
   start. The apps in the package are no longer relocatable.
+- **Live TV's automatic quality keeps home and away apart.** The quality step was kept once for the device, so a
+  phone that settled low away from home started low at home too, and climbed back with a fresh tune-in each step (and
+  the other way round). The step is now kept for each kind of link: the home network (peer to peer across it included,
+  which the server now tells the player), peer to peer from away, through a relay, and away some other way. A change
+  goes straight to the step that fits rather than one tune-in at a time, never to a step the server's own limit would
+  answer with the same stream, and the player says "Changing the quality to suit your connection…" while it does.
+  The jump back to live after a long stall, which a thin buffer always cancelled, is made.
 - **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
   it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
   and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.
+- **The web app no longer carries code for an older server.** It always comes with its own server, so the menu
+  worked out in the browser, the hand-drawn pages an older server got instead of server-driven ones, and the
+  notes about what an older server lacks are gone. The menu arrangement saved in the browser before menus were
+  server-driven is no longer moved over. Player choices saved by versions before 0.9 (3D kept for everything, the
+  old remote switch) are brought up to date once, the first time a player opens.
+- **Apps 0.7.0 or newer.** The app contract is reset for 0.9: `apiRevision` is 20, the baseline every 0.9 server
+  has, and `features` lists only the optional parts (discs, games, live TV, karaoke and intros, peer to peer, remote
+  control, watch parties). Apps older than 0.7.0 say "This server needs a newer version of the app". `GET
+  /api/remote` no longer sends `state` (read `level`), and a new server name sent without its colouring is refused
+  instead of being re-split. A server set up from 0.9 signs devices in with a PIN from the start; servers set up
+  before keep their choice.
+- **A device that never connected doesn't stay on the list.** A join that failed on the way left a device an invite
+  added on the Remote access list for good, and on your WittyRelay's list too. It is still shown as invited and not
+  yet connected, and now it is taken off an hour after it was added if it never made a request (#713). A device
+  added while signed in at home stays, as it may not connect from away until its owner is away.
 
 ## 0.8.6-alpha
 

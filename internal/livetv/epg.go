@@ -85,7 +85,6 @@ var (
 
 const (
 	guideMaxTime = 10 * time.Minute
-	guideBatch   = 500
 )
 
 // ingesting holds a lock for each guide source being read.
@@ -125,6 +124,13 @@ func (m *Manager) Ingest(ctx context.Context, id int64, r io.Reader) (int, map[i
 	return n, matched, err
 }
 
+// comingChannel goes before the channel of a programme from a guide still being read: no
+// channel's guide id starts with it, so nothing shows such a programme.
+const comingChannel = "coming"
+
+// guideBatchSize is how many programmes of a guide being read go in at a time.
+var guideBatchSize = 500
+
 func (m *Manager) fetch(ctx context.Context, cancel context.CancelFunc, id int64, r io.Reader, list []*Channel) (int, map[int64]string, error) {
 	// Whatever is reading the guide is stopped with it: a body that stops sending holds a read.
 	if c, ok := r.(io.Closer); ok {
@@ -154,7 +160,10 @@ func (m *Manager) fetch(ctx context.Context, cancel context.CancelFunc, id int64
 	from, to := now.Add(-12*time.Hour), now.AddDate(0, 0, epgKeepDays)
 	src := fmt.Sprintf("xmltv:%d", id)
 	// Programmes go in a few at a time under a name of their own, and take the source's name when
-	// the guide has been read to its end, so a guide cut short changes nothing.
+	// the guide has been read to its end, so a guide cut short changes nothing. A row is one
+	// channel's programme at one start, whatever its source: until then they are kept under a
+	// channel name of their own too (comingChannel), or each would take the place of the
+	// programme already there, and throwing a half-read guide away would throw that away with it.
 	coming := src + ":coming"
 	discard := func() {
 		_, _ = m.DB.ExecContext(context.WithoutCancel(ctx), `DELETE FROM epg_programmes WHERE source = ?`, coming)
@@ -176,7 +185,7 @@ func (m *Manager) fetch(ctx context.Context, cancel context.CancelFunc, id int64
 		defer tx.Rollback()
 		for _, p := range batch {
 			if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO epg_programmes(channel, start, stop, title, sub, descr, category, rating, season, episode, source, extra)
-				VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, p.Channel, p.Start.Unix(), p.Stop.Unix(), clip(p.Title, 300), clip(p.Sub, 300), clip(p.Desc, 2000), clip(p.Category, 80), clip(p.Rating, 30), p.Season, p.Episode, coming, detailsJSON(p.Details)); err != nil {
+				VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, comingChannel+p.Channel, p.Start.Unix(), p.Stop.Unix(), clip(p.Title, 300), clip(p.Sub, 300), clip(p.Desc, 2000), clip(p.Category, 80), clip(p.Rating, 30), p.Season, p.Episode, coming, detailsJSON(p.Details)); err != nil {
 				return err
 			}
 		}
@@ -196,7 +205,7 @@ func (m *Manager) fetch(ctx context.Context, cancel context.CancelFunc, id int64
 			moved.Start, moved.Stop = p.Start.Add(time.Duration(sh)*time.Minute), p.Stop.Add(time.Duration(sh)*time.Minute)
 			batch = append(batch, &moved)
 		}
-		if len(batch) >= guideBatch {
+		if len(batch) >= guideBatchSize {
 			return flush()
 		}
 		return nil
@@ -272,7 +281,7 @@ func (m *Manager) fetch(ctx context.Context, cancel context.CancelFunc, id int64
 	if _, err := tx.ExecContext(ctx, `DELETE FROM epg_programmes WHERE source = ?`, src); err != nil {
 		return 0, nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE epg_programmes SET source = ? WHERE source = ?`, src, coming); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE OR REPLACE epg_programmes SET source = ?, channel = substr(channel, ?) WHERE source = ?`, src, len(comingChannel)+1, coming); err != nil {
 		return 0, nil, err
 	}
 	return count, matched, tx.Commit()
@@ -341,6 +350,7 @@ func (m *Manager) Guide(ctx context.Context, c *Channel, from, to time.Time) ([]
 	defer rows.Close()
 	out := []Programme{}
 	bKey := broadcastKey(c)
+	lastBroadcast := false // where the last programme kept came from
 	for rows.Next() {
 		var p Programme
 		var ch string
@@ -356,15 +366,23 @@ func (m *Manager) Guide(ctx context.Context, c *Channel, from, to time.Time) ([]
 			v := int(episode.Int64)
 			p.Episode = &v
 		}
-		// Overlaps: the stored guide wins over the broadcast's own data.
+		// Overlaps: the stored guide wins over the broadcast's own data. Two programmes of the
+		// same guide that overlap (one listed a few minutes into the next) are both there: the
+		// earlier one ends where the later one starts.
 		if n := len(out); n > 0 && p.Start < out[n-1].End {
-			if ch == bKey {
+			switch {
+			case ch == bKey && !lastBroadcast:
 				continue
+			case ch != bKey && lastBroadcast:
+				out[n-1] = p
+				lastBroadcast = false
+				continue
+			case p.Start > out[n-1].Start:
+				out[n-1].End = p.Start
 			}
-			out[n-1] = p
-			continue
 		}
 		out = append(out, p)
+		lastBroadcast = ch == bKey
 	}
 	return out, rows.Err()
 }

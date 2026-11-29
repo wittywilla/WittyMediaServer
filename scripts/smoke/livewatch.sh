@@ -4,8 +4,9 @@
 # Live TV for ten minutes on a small NAS behind a home upload: the server held to 2 CPUs and 2 GB, in its own
 # network with a 5 Mbit/s, 50 ms link to the browser, and a channel made from a 1080p clip. The web app watches it
 # at 720p and 3 Mbit/s (what live TV's Auto quality asks for peer to peer, web/src/pages/tv/liveAuto.ts), and
-# scripts/smoke/livewatch.mjs counts the jumps of its clock and its freezes. 0.8.6 froze 49 times in 5 minutes
-# here; it must be none.
+# scripts/smoke/livewatch.mjs counts the jumps of its clock, its freezes, a picture standing still while the sound
+# goes on, and how far apart sound and picture are (the clip flashes and beeps together). 0.8.6 froze 49 times in
+# 5 minutes here; it must be none.
 #
 #   sudo -E scripts/smoke/livewatch.sh <build folder> [seconds]     (needs root: a network namespace, tc, a CPU cap)
 set -uo pipefail
@@ -49,7 +50,11 @@ TOK=$(sapi POST /api/setup "{\"name\":\"owner\",\"password\":\"$PW\",\"setupCode
 sapi POST /api/setup/complete '{}' >>"$LOG"
 
 step "A channel from a 1080p clip"
-ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=1920x1080:rate=25 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 180 \
+# The middle of the picture flashes white and a 1 kHz tone beeps at the same instant every 2 s, for the A/V meter
+# (web/scripts/avmeter.mjs); the busy test card around it keeps the rate near 8 Mbit/s.
+ffmpeg -hide_banner -loglevel error -y \
+  -f lavfi -i "testsrc2=size=1920x1080:rate=25,drawbox=x=480:y=270:w=960:h=540:color=black:t=fill,drawbox=x=480:y=270:w=960:h=540:color=white:t=fill:enable='lt(mod(t,2),0.1)'" \
+  -f lavfi -i "aevalsrc='if(lt(mod(t,2),0.05),0.8*sin(2*PI*1000*t),0)':s=48000:c=stereo" -t 180 \
   -c:v libx264 -preset ultrafast -b:v 8M -maxrate 8M -bufsize 4M -pix_fmt yuv420p -g 50 -c:a aac -shortest "$SMOKE_OUT/lw-tv/Smoke clip (2026).mp4" \
   || fail "making the channel's clip"
 chown -R "$RUNAS" "$SMOKE_OUT/lw-tv"
@@ -60,8 +65,8 @@ item=$(sapi GET "/api/items?library=$lib&limit=5" | json "(d.get('items') if isi
 ch=$(sapi POST /api/channels "{\"name\":\"Smoke TV\",\"number\":\"9\",\"definition\":{\"mode\":\"simple\",\"rules\":{\"items\":[$item]},\"alignMin\":0,\"filler\":{}}}" | json "d['id']") \
   || fail "the channel"
 
-step "Ten minutes of the channel: no jumps, no freezes"
-sudo -u "$RUNAS" env "PATH=$PATH" WMS_URL="$S" WMS_TOKEN="$TOK" SMOKE_TMP="${SMOKE_TMP:-}" WV_BROWSER="${WV_BROWSER:-}" \
+step "Ten minutes of the channel: no jumps, no freezes, sound and picture together"
+sudo -u "$RUNAS" env "PATH=$PATH" WMS_URL="$S" WMS_TOKEN="$TOK" SMOKE_TMP="${SMOKE_TMP:-}" WV_BROWSER="${WV_BROWSER:-}" LW_AV_GATE="${LW_AV_GATE:-}" \
   node "$here/scripts/smoke/livewatch.mjs" "$SMOKE_OUT/livewatch" "/tv/watch/lib-$ch" "$secs" h720-b3000 >"$SMOKE_OUT/livewatch.txt" 2>&1
 cat "$SMOKE_OUT/livewatch.txt" >>"$LOG"
 grep -q '^OK' "$SMOKE_OUT/livewatch.txt" || fail "live TV on a small NAS at 5 Mbit/s: $(grep -m1 '^FAIL' "$SMOKE_OUT/livewatch.txt" | cut -c1-300)"

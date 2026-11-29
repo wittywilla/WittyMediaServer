@@ -28,9 +28,11 @@ func writePathErr(w http.ResponseWriter, status int, err error) {
 }
 
 // otherMachine: a path Windows takes to another machine or a device: \\host\share, //host/share,
-// \\?\UNC\..., \\.\pipe\.
+// \\?\UNC\..., \\.\pipe\, and the NT spelling of the same, \??\UNC\host\share (which Go and
+// Windows both take for a rooted path).
 func otherMachine(p string) bool {
-	return strings.HasPrefix(strings.ReplaceAll(strings.TrimSpace(p), `\`, "/"), "//")
+	p = strings.ReplaceAll(strings.TrimSpace(p), `\`, "/")
+	return strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/??/")
 }
 
 // checkAdminPaths refuses paths on another machine, leaving out those already in use.

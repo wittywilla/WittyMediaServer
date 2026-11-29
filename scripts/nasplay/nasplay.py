@@ -109,8 +109,10 @@ def play(a):
     out = {"title": it["title"], "client": a.client, "rate": a.rate, "profile": a.profile, "decision": pb.get('decision'), "protocol": pb.get('protocol'),
            "encoder": (pb.get('output') or {}).get('encoder'), "duration": pb.get('durationSec'), "buffer": a.buffer}
     log = (lambda *x: print(f"[{time.time()-t0:6.1f}]", *x, file=sys.stderr)) if a.verbose else (lambda *x: None)
+    if a.expect and out['decision'] != a.expect:
+        print(json.dumps(out)); sys.exit(f"FAIL: the server chose {out['decision']}, not {a.expect}")
     if pb['protocol'] == 'file':
-        out.update(play_file(api, pb, a, log)); print(json.dumps(out)); return
+        out.update(play_file(api, pb, a, log)); print(json.dumps(out)); failed(a, out); return
     url = urllib.request.urljoin(st['url'] + '/', pb['url'].lstrip('/'))
     text = api.req('GET', url, raw=True).decode()
     if '#EXT-X-STREAM-INF' in text:
@@ -122,6 +124,7 @@ def play(a):
     lead = Lead(a.container, sid, pb.get('streaming', {}).get('segmentSec') or 4); lead.start()
     if init: api.req('GET', init, raw=True, timeout=120)
     duration = float(pb.get('durationSec') or sum(d for _, d in segs))
+    if a.until: duration = min(duration, a.until)
     # the player
     pos, buf_end, nxt, started = 0.0, 0.0, 0, False
     stalls, stall_time, in_stall, waits, errors, leads = 0, 0.0, None, [], [], []
@@ -190,6 +193,8 @@ def play(a):
                 in_stall = now; stalls += 1; log('STALL at', round(pos, 1))
         if not growing and nxt >= len(segs) and pos >= buf_end - 0.01:
             end_reason = 'end'; break
+        if a.until and pos >= duration - 0.01:
+            end_reason = 'end'; break
         if tick % 10 == 0 and lead.newest >= 0:
             leads.append(round(seg_starts[min(lead.newest + 1, len(segs))] - pos, 1))
         if now - t0 > a.timeout: end_reason = 'timeout'; break
@@ -198,30 +203,41 @@ def play(a):
     lead.stop = True
     if in_stall is not None: stall_time += time.time() - in_stall
     wall = time.time() - t0
-    out.update({"result": end_reason, "reached": round(pos, 1), "of": round(seg_starts[-1], 1), "stalls": stalls, "stallSec": round(stall_time, 1),
+    out.update({"result": end_reason, "reached": round(pos, 1), "of": round(min(seg_starts[-1], a.until or seg_starts[-1]), 1), "stalls": stalls, "stallSec": round(stall_time, 1),
                 "wall": round(wall, 1), "segments": len(segs), "waitMax": max(waits or [0]), "waitAvg": round(sum(waits) / max(len(waits), 1), 2),
                 "reopens": reopens["n"], "leadMin": min(leads or [0]), "leadAvg": round(sum(leads) / max(len(leads), 1), 1), "errors": errors[:10]})
     try: api.req('DELETE', f"/api/hls/{sid}")
     except Exception: pass
     print(json.dumps(out))
-    if a.fail_on_stall and (end_reason != 'end' or stalls or out["reached"] < out["of"] - 1):
-        sys.exit(f"FAIL: {end_reason}, {stalls} stalls ({out['stallSec']} s), reached {out['reached']} of {out['of']}")
+    failed(a, out)
+
+def failed(a, out):
+    """--fail-on-stall: exit 1 on any stall after the start, an end before the end, or one that never came."""
+    if a.fail_on_stall and (out["result"] != 'end' or out["stalls"] or out["reached"] < out["of"] - 1):
+        sys.exit(f"FAIL: {out['result']}, {out['stalls']} stalls ({out['stallSec']} s), reached {out['reached']} of {out['of']}")
 
 def play_file(api, pb, a, log):
     """Direct play: read the file in 2 MB ranges at the pace of a player at this rate."""
     u = urllib.request.urljoin(api.url + '/', pb['url'].lstrip('/'))
     dur = float(pb.get('durationSec') or 1)
+    whole = dur
+    if a.until: dur = min(dur, a.until)
     r = urllib.request.Request(u, method='HEAD'); r.add_header('Authorization', 'Bearer ' + api.token)
     size = int(urllib.request.urlopen(r).headers['Content-Length'])
-    bps = size / dur  # bytes per media second
+    bps = size / whole  # bytes per media second
     got, pos, t0, last, stalls, stall_t, ins = 0, 0.0, time.time(), time.time(), 0, 0.0, None
+    started = False
     while pos < dur - 0.3:
-        if (got / bps) - pos < a.buffer and got < size:
+        if time.time() - t0 > a.timeout:
+            return {"result": "timeout", "reached": round(pos, 1), "of": dur, "stalls": stalls, "stallSec": round(stall_t, 1), "wall": round(time.time() - t0, 1)}
+        if (got / bps) - pos < min(a.buffer * max(1, a.rate), 300) and got < size:  # a browser reads further ahead when fast
             rq = urllib.request.Request(u); rq.add_header('Authorization', 'Bearer ' + api.token)
             rq.add_header('Range', f'bytes={got}-{min(size, got + 2_000_000) - 1}')
             got += len(urllib.request.urlopen(rq, timeout=60).read())
         now = time.time(); dt = now - last; last = now
-        if pos < got / bps:
+        if not started and got / bps >= min(4, dur): started = True  # the start isn't a stall, as above
+        if not started: pass
+        elif pos < got / bps:
             if ins: stall_t += now - ins; ins = None
             pos = min(got / bps, pos + dt * a.rate)
         elif ins is None: ins = now; stalls += 1
@@ -238,6 +254,8 @@ if __name__ == '__main__':
     p.add_argument('--client', default='hlsjs', choices=['hlsjs', 'exo', 'exo-new']); p.add_argument('--exo-timeout', type=float, default=8)
     p.add_argument('--no-rate', action='store_true', help='say nothing of the rate, as players before 0.8.5')
     p.add_argument('--fail-on-stall', action='store_true', help='exit 1 on any stall after the start, or an early end')
+    p.add_argument('--until', type=float, default=0, help='stop after this many seconds of the film (0: play to the end)')
+    p.add_argument('--expect', choices=['direct', 'remux', 'transcode'], help="exit 1 if the server's decision is another")
     p.add_argument('-v', '--verbose', action='store_true')
     a = p.parse_args()
     if a.cmd == 'play' and not a.no_rate: RATE[0] = a.rate

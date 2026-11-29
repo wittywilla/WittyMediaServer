@@ -65,7 +65,7 @@ export default function TvFrame({ pages }: { pages: ReactNode }) {
   const menu = useMenu()
   const tabs = useMemo(() => tabsFromMenu(menu.all), [menu.all])
   // The layout the server gives a television: its top menu, or a menu down the side.
-  const sideMenu = !!menu.server && menu.shell?.nav === 'tvSideMenu'
+  const sideMenu = menu.shell?.nav === 'tvSideMenu'
   const tabsNow = useRef(tabs)
   tabsNow.current = tabs
   const tab = tabRootOf(loc.pathname, tabs)

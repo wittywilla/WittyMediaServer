@@ -5,20 +5,13 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
-- **Karaoke takes the voice out at once.** Opening karaoke on a song for the first time left the voice in for most of
-  a minute on a busy server (50 to 68 s measured for songs of 2 to 4 minutes), and for about 3 s every time after,
-  while a "quick version" was made by the server and downloaded whole. The quick version is now made in the browser
-  as the song plays, so the voice drops as karaoke opens (about a quarter of a second) for every song, of any length
-  and at any speed, and the song never stops, restarts or loses its place. The server's separated version takes over
-  with a short fade when it's ready. A mono recording, which has nothing the quick version can take out, says so
-  instead of staying silent on the matter.
-- **One Voice control in karaoke.** The singer was a Guide voice toggle on the bar, a Voice off button and a second
-  Guide voice in the Mix, and a slider. It is now **Voice: Off, Guide or On**, on the bar and at the top of the Mix,
-  with the one in use lit, and V goes round them. A label over the bar says which version is playing (**Quick
-  version** or **Separated**) and, while the separated one is being made, how far along it is. The close button stays
-  in view when the rest of the top row steps aside, and karaoke's buttons are 48 px under a finger.
-- **The first key after the player's controls fade is no longer lost.** In the full music player and in karaoke, the
-  first key pressed after the controls had stepped aside did nothing.
+- **Karaoke takes the voice out at once.** The first karaoke of a song left the voice in for most of a minute on a busy
+  server (50 to 68 s measured), and about 3 s every time after, while the server made a quick version. The browser now
+  makes it as the song plays: the voice drops as karaoke opens, and the song never stops or loses its place. The
+  separated version takes over with a short fade when it's ready. A mono recording says there's nothing to take out.
+- **One Voice control in karaoke: Off, Guide or On,** on the bar and in the Mix, in place of three buttons with two
+  names; V goes round them. A label over the bar says which version is playing and how far along the separated one
+  is. The close button stays in view, and the first key after the controls fade is no longer lost.
 - **Backup keeps the tab you chose.** Settings › Backup went back to its first tab, Back up, whenever the page was
   drawn again: on a reload, or when the app drew it anew while the server was busy, which could happen just as you
   started typing a folder under Schedule. The tab is now part of the page's address (`?tab=schedule` or

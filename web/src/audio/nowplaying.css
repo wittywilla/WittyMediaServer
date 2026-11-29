@@ -568,7 +568,7 @@ button.np-artist:hover { color: var(--np-fg); text-decoration: underline; text-u
 
 /* The singer, said one way: Voice, then Off, Guide or On. The one chosen is white, as every chosen chip here is, so
    where the voice stands shows from across the room. On the bar and at the top of the Mix. */
-.kar-voice { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 52px; padding: 3px 3px 3px 16px; border-radius: var(--r-full); background: var(--np-chip); color: var(--np-white); font-weight: 600; }
+.kar-voice { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 52px; padding: 3px 3px 3px var(--sp-4); border-radius: var(--r-full); background: var(--np-chip); color: var(--np-white); font-weight: 600; }
 .kar-voice .seg { background: transparent; padding: 0; gap: 2px; border-radius: var(--r-full); }
 .kar-voice .seg button { min-width: 56px; min-height: 46px; padding: 0 var(--sp-3); border-radius: var(--r-full); color: var(--np-white); font-size: var(--text-md); }
 .kar-voice .seg button:hover { background: var(--np-chip); color: var(--np-white); }
@@ -578,7 +578,7 @@ button.np-artist:hover { color: var(--np-fg); text-decoration: underline; text-u
 .kar-mixp .kar-voice { align-self: flex-start; }
 /* Which version is playing, just over the bar and always in view: Quick version (and the separated one on its way,
    with how far along), or Separated. */
-.kar-version { position: relative; z-index: 1; align-self: center; display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); margin: 0 var(--sp-3); padding: 4px 14px; border-radius: var(--r-full); background: var(--np-chip); color: var(--np-fg-2); font-size: var(--text-sm); }
+.kar-version { position: relative; z-index: 1; align-self: center; display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); margin: 0 var(--sp-3); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-full); background: var(--np-chip); color: var(--np-fg-2); font-size: var(--text-sm); }
 .kar-version b { color: var(--np-white); font-weight: 700; }
 .kar-version.sep b::before { content: '✓ '; }
 .kar-version-making { display: inline-flex; align-items: center; gap: var(--sp-2); font-variant-numeric: tabular-nums; }
@@ -604,5 +604,5 @@ button.np-artist:hover { color: var(--np-fg); text-decoration: underline; text-u
   .kar-voice .seg button, .kar-bar .kar-voice .seg button { min-height: 48px; }
   .kar-bar .kar-chip, .kar-mixp-row .kar-chip, .kar .np-chip-pop > button, .kar .kar-show { min-height: 48px; }
   .kar-bar .mp-ibtn, .kar-stepper button { width: 48px; height: 48px; }
-  .kar-mix-note .np-link { display: inline-block; padding-block: 14px; }
+  .kar-mix-note .np-link { display: inline-block; padding-block: var(--sp-3); }
 }

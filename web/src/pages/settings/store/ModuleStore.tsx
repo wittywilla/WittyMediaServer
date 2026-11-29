@@ -10,8 +10,7 @@ import { handledIds } from '../../../spec/model'
 import { storeSearchSpec } from '../../../spec/specs/store'
 import { ItemCard } from './ItemCard'
 import { FailureNotice, type StoreViewState } from './parts'
-import { itemModuleKind, MODULE_KINDS, moduleKindTitle, passesExtra, readFilters, STATUSES, statusTitle } from './overrides'
-import { useFeatures } from '../../../sdui/useSdui'
+import { MODULE_KINDS, moduleKindTitle, passesExtra, readFilters, STATUSES, statusTitle } from './overrides'
 import { t, tn } from '../../../i18n'
 import { CATEGORIES, categoryOf, categoryTitle, matches, platformName, rank, type StoreItem } from './storeApi'
 import { compat } from './compat'
@@ -40,7 +39,6 @@ export default function ModuleStore({ store }: { store: StoreViewState }) {
   const extra = readFilters(params)
   const { moduleKind, status } = extra
   const filtered = !!(q || cat || publisher || platform || moduleKind || status)
-  const features = useFeatures()
 
   const items = view?.items
   const server = view?.server || ''
@@ -54,7 +52,6 @@ export default function ModuleStore({ store }: { store: StoreViewState }) {
     passesExtra(i, { moduleKind, status })
   ).sort((a, b) => rank(a, q) - rank(b, q) || a.name.localeCompare(b.name)), [items, server, q, cat, publisher, platform, moduleKind, status])
   // Kinds are offered when the server says what each module is; a status, whenever any isn't stable.
-  const kindsHere = useMemo(() => MODULE_KINDS.filter((k) => (items || []).some((i) => itemModuleKind(i) === k)), [items])
 
   const publishers = useMemo(() => [...new Set((items || []).map((i) => i.publisher?.name).filter(Boolean) as string[])].sort(), [items])
   const platforms = useMemo(() => [...new Set((items || []).flatMap((i) => i.platforms || []).filter((p) => p !== 'all'))].sort(), [items])
@@ -79,7 +76,7 @@ export default function ModuleStore({ store }: { store: StoreViewState }) {
   const searchPage = storeSearchSpec({
     q, cats: categories.map((c) => ({ id: c.id, title: c.title, n: c.n })), cat,
     publishers, publisher, platforms: platforms.map((p) => ({ value: p, label: p === view.platform ? t('{platform} (this server)', { platform: platformName(p) }) : platformName(p) })), platform,
-    kinds: features?.has('module-store-kinds') || kindsHere.length > 0 ? MODULE_KINDS.map((k) => ({ value: k, label: moduleKindTitle(k) })) : [],
+    kinds: MODULE_KINDS.map((k) => ({ value: k, label: moduleKindTitle(k) })),
     moduleKind, statuses: STATUSES.map((st) => ({ value: st, label: statusTitle(st) })), status,
   })
   const searchHandled = handledIds(searchPage)

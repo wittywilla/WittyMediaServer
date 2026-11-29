@@ -222,7 +222,7 @@ async function measureClock() {
     try {
       const r = await api.get<{ now: number }>('/time')
       samples.push({ sent, server: r.now, got: Date.now() })
-    } catch { /* an older server: keep this device's clock */ }
+    } catch { /* not answered: keep this device's clock */ }
   }
   if (samples.length) clock.offset = clockOffset(samples)
 }

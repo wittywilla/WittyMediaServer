@@ -38,7 +38,6 @@ import { ForgetMetadataDialog } from './settings/ForgetMetadata'
 import { Segmented } from '../ui/Choice'
 import { UpdateBanner } from '../components/UpdateBanner'
 import { Updates } from './settings/Updates'
-import { useFeatures } from '../sdui/useSdui'
 import { useTvMode } from '../tvmode/mode'
 import { t, tk, tn, tx } from '../i18n'
 import StoreBoundary from './settings/store/StoreBoundary'
@@ -143,13 +142,11 @@ export default function SettingsPage() {
   const modulePages = useModulePages().filter((p) => p.where === 'settings')
   const features = useMyLimits()?.features
   // Module settings are for a server that has them (feature module-settings).
-  const serverCan = useFeatures()
-  const moduleSettings = !!serverCan?.has('module-settings')
   // Sections modules of API 5 draw (moduleRegistry.tsx): one with a built-in section's id takes
   // its place, one after a built-in section goes there, any other under From modules.
   const moduleTabs = useModuleSettingsTabs().filter((t) => !t.admin || user?.isAdmin)
   const tabsKey = moduleTabs.map((t) => `${t.module}/${t.id}/${t.label}/${t.after || ''}`).join('|')
-  const groups = useMemo(() => withModuleTabs(GROUPS, moduleTabs).map((g) => ({ ...g, pages: g.pages.filter((p) => (!p.admin || user?.isAdmin) && !settingsPageHidden(p.to, user, features) && (p.to !== 'module-settings' || moduleSettings)) })).filter((g) => g.pages.length), [user?.isAdmin, user?.kind, features, moduleSettings, tabsKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const groups = useMemo(() => withModuleTabs(GROUPS, moduleTabs).map((g) => ({ ...g, pages: g.pages.filter((p) => (!p.admin || user?.isAdmin) && !settingsPageHidden(p.to, user, features)) })).filter((g) => g.pages.length), [user?.isAdmin, user?.kind, features, tabsKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const moduleTab = moduleTabs.find((t) => t.id === loc.pathname.split('/')[2])
   const pages = useMemo(() => groups.flatMap((g) => g.pages), [groups])
   const moduleKey = modulePages.map((p) => `${p.module}/${p.id}/${p.title}`).join('|')
@@ -510,7 +507,7 @@ function SignInScreen() {
       <Row label={t('Show profiles outside your home')} desc={t('Off by default: anyone who can reach the server would see everyone\'s names. Passwords are always required.')} dim={!profiles}>
         <Switch label={t('Show profiles outside your home')} disabled={!profiles} checked={on('profilesRemote', '0')} onChange={(v) => set('profilesRemote', v ? '1' : '0')} />
       </Row>
-      <Row label={t('Only sign devices in with a PIN')} desc={t('A TV or app then has to show a PIN that changes every 30 seconds, typed where you approve it. Off by default, because older apps can only show a code; with this on they are told to update.')}>
+      <Row label={t('Only sign devices in with a PIN')} desc={t('A TV or app then has to show a PIN that changes every 30 seconds, typed where you approve it. On for a server set up from 0.9.')}>
         <Switch label={t('Only sign devices in with a PIN')} checked={on('pairRequirePin', '0')} onChange={(v) => set('pairRequirePin', v ? '1' : '0')} />
       </Row>
       <Row label={t('Let apps find this server')} desc={t('Apps on your home network can see this server\'s name, version and a random ID. They still need a code or a password to connect, and can always connect by typing its address.')}>

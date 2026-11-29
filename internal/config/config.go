@@ -445,6 +445,10 @@ func ParseOnly(args []string) (*Config, error) {
 		}
 		c.DataFrom = dataFrom
 	}
+	// A relative folder (-data ..\data) is taken from where the server was started, once: helpers
+	// and modules start in folders of their own, where the same words would name somewhere else.
+	c.DataDir = absPath(c.DataDir)
+	c.LogDir = absPath(c.LogDir)
 	if err := c.resolveListen(fs, f); err != nil {
 		return nil, err
 	}
@@ -457,11 +461,22 @@ func ParseOnly(args []string) (*Config, error) {
 	if c.P2PPort != 0 && (c.P2PPort < 1024 || c.P2PPort > 65535) {
 		return nil, errors.New("p2p-port must be between 1024 and 65535")
 	}
-	c.TranscodeDir = env("WMS_TRANSCODE_DIR", or(rel(f.TranscodeDir), filepath.Join(c.DataDir, "transcode")))
-	c.CacheDir = env("WMS_CACHE_DIR", or(rel(f.CacheDir), filepath.Join(c.DataDir, "cache")))
-	c.ImagesDir = env("WMS_METADATA_DIR", or(rel(f.MetadataDir), filepath.Join(c.CacheDir, "images")))
+	c.TranscodeDir = absPath(env("WMS_TRANSCODE_DIR", or(rel(f.TranscodeDir), filepath.Join(c.DataDir, "transcode"))))
+	c.CacheDir = absPath(env("WMS_CACHE_DIR", or(rel(f.CacheDir), filepath.Join(c.DataDir, "cache"))))
+	c.ImagesDir = absPath(env("WMS_METADATA_DIR", or(rel(f.MetadataDir), filepath.Join(c.CacheDir, "images"))))
 	c.LogDir = or(c.LogDir, filepath.Join(c.DataDir, "logs"))
 	return c, nil
+}
+
+// absPath is p as a full path, from the folder the server started in; "" stays "".
+func absPath(p string) string {
+	if p == "" || filepath.IsAbs(p) {
+		return p
+	}
+	if a, err := filepath.Abs(p); err == nil {
+		return a
+	}
+	return p
 }
 
 // resolveListen settles the address: -listen, WMS_LISTEN, "listen" in the config file, the port

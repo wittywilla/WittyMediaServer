@@ -5,6 +5,20 @@
     <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
     <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
     <os-version min="11.0"/>
+    <installation-check script="checkOldCopy()"/>
+    <script><![CDATA[
+// 0.9 can't bring data from before 0.8.0 up to date (the server refuses it at start). A copy
+// older than 0.8.0 in Applications means such data: stop before anything is replaced.
+function checkOldCopy() {
+    var app = system.files.bundleAtPath('/Applications/WittyMediaServer.app');
+    if (!app || !app.CFBundleVersion) return true;
+    if (system.compareVersions(app.CFBundleVersion, '0.8.0') >= 0) return true;
+    my.result.type = 'Fatal';
+    my.result.title = 'Install 0.8.5-alpha first';
+    my.result.message = "WittyMediaServer " + app.CFBundleVersion + " is installed here, and its data was made before 0.8.0, which this version can't bring up to date. Install 0.8.5-alpha once and start it, so it brings everything up to date, then install this one. 0.8.5-alpha: https://github.com/wittywilla/WittyMediaServer/releases/tag/v0.8.5-alpha";
+    return false;
+}
+]]></script>
     <background file="background.png" alignment="bottomleft" scaling="proportional"/>
     <background-darkAqua file="background.png" alignment="bottomleft" scaling="proportional"/>
     <welcome mime-type="text/plain"><![CDATA[WittyMediaServer is your own media server. This installs the app in Applications, and sets it to run in the background.

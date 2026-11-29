@@ -41,6 +41,14 @@
                   DowngradeErrorMessage="A newer version of WittyMediaServer is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
+    <!-- 0.9 can't bring data from before 0.8.0 up to date (the server refuses it at start). A copy
+         older than 0.8.0 installed here means such data: stop before anything is replaced, and say
+         how to get through. FindRelatedProducts sets BEFORE080; LaunchConditions comes after it. -->
+    <Upgrade Id="6f3c2a9e-58d1-4b77-9c1e-2d7a40b5e8c3">
+      <UpgradeVersion Minimum="0.0.0" Maximum="0.8.0" IncludeMinimum="yes" IncludeMaximum="no" OnlyDetect="yes" Property="BEFORE080" />
+    </Upgrade>
+    <Launch Condition="NOT BEFORE080 OR REMOVE" Message="WittyMediaServer older than 0.8.0 is installed here, and its data was made before 0.8.0, which this version can't bring up to date. Install 0.8.5-alpha once and start it, so it brings everything up to date, then install this one. 0.8.5-alpha: https://github.com/wittywilla/WittyMediaServer/releases/tag/v0.8.5-alpha" />
+
     <Icon Id="app.ico" SourceFile="!(bindpath.res)\icon.ico" />
 
     <!-- Hides the MSI's own line in Installed apps: see the note at the top. -->

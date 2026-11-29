@@ -930,7 +930,7 @@
   "A module's screens": "המסכים של מודול",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "מה מודול מוסיף לכל אפליקציה כנתונים: הדפים, השורות, פריטי התפריט, ההגדרות והצבעים שלו.",
   "A module that owns its feature": "מודול שאחראי לתכונה שלו",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 5: הנתיבים, המסכים, הנתונים וההגדרה של המודול עצמו, משולבים בשרת כך שהוא מתעדכן מהחנות.",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 6: הנתיבים, המסכים, הנתונים וההגדרה של המודול עצמו, משולבים בשרת כך שהוא מתעדכן מהחנות.",
   "Who may call what": "מי רשאי לקרוא למה",
   "Every route and the role it needs.": "כל נתיב והתפקיד שהוא דורש.",
   "Games API": "API למשחקים",

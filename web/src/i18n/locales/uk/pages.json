@@ -960,7 +960,7 @@
   "A module's screens": "Екрани модуля",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "Що модуль додає в кожен застосунок у вигляді даних: сторінки, рядки, пункти меню, налаштування й кольори.",
   "A module that owns its feature": "Модуль, що сам відповідає за свою функцію",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 5: власні маршрути, екрани, дані й налаштування модуля, вбудовані в сервер, щоб оновлюватися з крамниці.",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 6: власні маршрути, екрани, дані й налаштування модуля, вбудовані в сервер, щоб оновлюватися з крамниці.",
   "Who may call what": "Хто що може викликати",
   "Every route and the role it needs.": "Усі маршрути та потрібні для них ролі.",
   "Games API": "API ігор",

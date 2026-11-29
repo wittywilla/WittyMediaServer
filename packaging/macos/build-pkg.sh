@@ -36,8 +36,18 @@ chmod +x "$root/Applications/WittyMediaServer.app/Contents/Helpers/"* "$root/App
 # without APPLE_APP_IDENTITY, which Local Network privacy still needs.
 packaging/macos/sign-app.sh "$root/Applications" "${APPLE_APP_IDENTITY:--}"
 
+# The apps always go to /Applications. A bundle pkgbuild finds is relocatable by default: when
+# macOS knows another copy with the same ID (one in Downloads, or the build folder), the installer
+# updates that copy instead, says it worked, and the service then finds nothing where it looks.
+pkgbuild --analyze --root "$root" "$work/components.plist" >/dev/null
+i=0
+while plutil -extract "$i" xml1 -o /dev/null "$work/components.plist" 2>/dev/null; do
+  plutil -replace "$i.BundleIsRelocatable" -bool NO "$work/components.plist"
+  i=$((i + 1))
+done
+[ "$i" -ge 2 ] || { echo "pkgbuild found $i apps to install, not 2" >&2; exit 1; }
 # Two parts, so the service can be left out from the installer's Customize button.
-pkgbuild --root "$root" --identifier com.wittywilla.wittymediaserver.app --version "$NUMERIC" \
+pkgbuild --root "$root" --component-plist "$work/components.plist" --identifier com.wittywilla.wittymediaserver.app --version "$NUMERIC" \
   --install-location / --scripts packaging/macos/scripts/app "$work/app.pkg"
 pkgbuild --nopayload --identifier com.wittywilla.wittymediaserver.service --version "$NUMERIC" \
   --scripts packaging/macos/scripts/service "$work/service.pkg"

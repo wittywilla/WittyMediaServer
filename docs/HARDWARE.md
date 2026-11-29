@@ -25,6 +25,11 @@ What costs the most is **converting video while someone watches** (transcoding).
 | One film converted to 720p, for a slow connection | About 450 MB more | Three quarters of a core for each viewer |
 | 4K HDR converted to an ordinary picture | Over 2 GB more | Far more than a home computer has to spare (15 cores' worth). Use hardware encoding, or keep a 1080p copy |
 
+**On a small server** (up to four processors or 4 GB, a container's limits included) with no graphics chip, the
+server converts with x264's fastest setting from the start, and 4K at 720p: at two processors 1080p HEVC 10-bit made
+1.7 to 3.3 seconds of film a second that way (1.1 to 1.4 with the slower setting), and 4K HEVC 10-bit 1.1 to 1.3 at
+720p (0.9 at 1080p, too slow to watch).
+
 **To need less:** play files the devices can play as they are ([Supported formats](SUPPORTED-FORMATS.md) and [Playing](PLAYING.md) say which), let the server convert a library ahead of time while nobody is watching ([Library transcoding](LIBRARY-TRANSCODING.md)), or turn on a hardware encoder ([Transcoding](TRANSCODING.md#hardware-encoders)).
 
 ## The server on its own

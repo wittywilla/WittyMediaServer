@@ -176,6 +176,15 @@ export type DvdAction = { type: string; button?: number; key?: string; ttn?: num
 const TOKEN_KEY = 'wms.token'
 const SERVER_KEY = 'wms.server'
 export const getToken = () => localStorage.getItem(TOKEN_KEY) || ''
+
+// leaveStream tells the server this viewer is done with a stream while the page goes away (closing the tab
+// or the window): a request that outlives the page, so the conversion stops now.
+export function leaveStream(id: string) {
+  const tok = getToken()
+  try {
+    void fetch(serverBase() + '/api/hls/' + encodeURIComponent(id), { method: 'DELETE', keepalive: true, credentials: 'same-origin', headers: tok ? { Authorization: 'Bearer ' + tok } : {} }).catch(() => {})
+  } catch { /* the page is going anyway */ }
+}
 export const setToken = (t: string) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY))
 
 // Native shells (Capacitor/Electron loading the UI from local files) point the

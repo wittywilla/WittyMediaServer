@@ -5,10 +5,6 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
-- **A scan no longer renames games back to their file names.** Every scan after the first gave each game the name its
-  file has again ("µCity" became "ucity"), dropping the name, tagline and year its module had found for it, until a
-  full scan put them back. A scan now leaves those as they are for a file that hasn't changed; a new or changed
-  file, and every file in a full scan, is still named and looked up afresh. This is for libraries a module scans and describes, such as games.
 - **Away from home, said one way in settings, repair and help.** Reaching the server when you're not on its
   network had been named "from away", "from anywhere" and "peer to peer" in different places. Settings, Check
   connection, Repair, the log viewer, the help guides, the reasons a device couldn't connect and the server's own

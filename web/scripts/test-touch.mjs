@@ -6,7 +6,17 @@
 //   where the phone's Play button sits once the controls are up, and the top corner, where Back sits;
 // - a tap on a faded picture that doesn't bring the controls, or a tap with the controls up that doesn't put them away;
 // - a tap on the Play button that doesn't pause, or controls that fade while the picture is paused;
-// - a mouse click on the picture that doesn't pause and play, as it always has.
+// - a mouse click on the picture that doesn't pause and play, as it always has;
+// - a double tap on a side that doesn't skip ten seconds and leave a mark, or that also toggles the controls, goes full
+//   screen, pauses, or (in the top corner) presses the Back button the first tap revealed; a third tap that doesn't add;
+// - a bar that stays up for good after one of its buttons was pressed;
+// - a drag along the timeline that seeks before the finger lifts, shows no time above the finger, lets the controls
+//   fade under it, or doesn't land where it was let go;
+// - a button under 48 px on the phone's bars, or anything outside the screen with the phone on its side;
+// - an Options sheet that isn't at the bottom edge, that a tap outside or Back doesn't close, or that takes the
+//   quality list with it; Back that leaves the player while something is open;
+// - a turn of the phone that stops the film or loses the place; a long press that pauses or selects;
+// - no title for the lock screen (Media Session).
 // It saves a picture of each state.
 //
 //   WMS_SERVER=http://touch.localhost:19894 WMS_TOKEN_FILE=token node scripts/test-touch.mjs out-folder
@@ -120,9 +130,161 @@ async function finger(name, url) {
   check(!(await state()).paused, `${name}: and another plays`)
 }
 
+const drag = async (from, to, holdMs = 0) => {
+  await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] })
+  for (let i = 1; i <= 8; i++) { await wait(30); await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x + (to.x - from.x) * i / 8, y: from.y + (to.y - from.y) * i / 8 }] }) }
+  await wait(holdMs)
+}
+const lift = async () => { await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await wait(400) }
+const taps = async (x, y, n) => { for (let i = 0; i < n; i++) { await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await wait(30); await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await wait(110) } await wait(250) }
+const clock = () => page.eval(`document.querySelector('.player video').currentTime`)
+const has = (sel) => page.eval(`!!document.querySelector(${JSON.stringify(sel)})`)
+const showControls = async () => { if ((await state()).hidden) { await tap(W / 2, H * 0.3); await wait(400) } }
+
+// What a phone's player owes a finger beyond the single tap. film: a file with a length, so the timeline is tested too.
+async function more(name, url, film) {
+  await page.go(url)
+  await page.until(playing, 90000, name + ' playing')
+  await page.eval(`document.querySelector('.player video').loop = true`)
+  const path = (await state()).path
+  if (film) { await page.eval(`document.querySelector('.player video').currentTime = 120`); await wait(1500); await page.until(playing, 30000, name + ' playing at two minutes') }
+
+  // A double tap on the right, with the controls faded.
+  await page.until(faded, 15000, name + ': the controls fading')
+  let before = await clock()
+  await taps(W * 0.85, H * 0.3, 2)
+  let mark = await page.eval(`document.querySelector('.skip-mark')?.textContent || ''`)
+  await wait(1200)
+  let s = await state(), after = await clock()
+  if (film) check(after - before > 7 && after - before < 16, `${name}: a double tap on the right skips on ten seconds (${(after - before).toFixed(1)})`)
+  check(/\+10/.test(mark), `${name}: the double tap leaves a mark that says +10 ("${mark}")`)
+  check(s.hidden, `${name}: the controls are still faded after it`)
+  check(!s.paused && s.path === path && !(await page.eval('!!document.fullscreenElement')), `${name}: it doesn't pause, leave or go full screen`)
+
+  // On the left with the controls up, three taps: twenty seconds back, controls still up.
+  await showControls()
+  await wait(500)
+  before = await clock()
+  await taps(W * 0.12, H * 0.3, 3)
+  mark = await page.eval(`document.querySelector('.skip-mark')?.textContent || ''`)
+  if (film) await shot(`touch-${name}-4-double-tap.png`)
+  await wait(1200)
+  s = await state(); after = await clock()
+  if (film) check(before - after > 14 && before - after < 24, `${name}: three taps on the left go back twenty seconds (${(before - after).toFixed(1)})`)
+  check(/[−-]20/.test(mark), `${name}: the mark counts up to −20 ("${mark}")`)
+  check(!s.hidden && !s.paused, `${name}: the controls are still up after it, and it plays on`)
+
+  // A double tap in the top corner, faded: the first tap reveals Back, the second must not press it.
+  await page.until(faded, 15000, name + ': the controls fading again')
+  await taps(28, 28, 2)
+  await wait(600)
+  check((await state()).path === path, `${name}: a double tap in the top corner doesn't press Back`)
+
+  // The bar fades again after one of its buttons was pressed.
+  await showControls()
+  const back10 = await centreOf('.player .ctl .step')
+  await tap(back10.x, back10.y)
+  await page.until(faded, 15000, name + ': fading after a press on the bar').catch(() => {})
+  await wait(500)
+  const op = await page.eval(`getComputedStyle(document.querySelector('.player .bottom')).opacity`)
+  check(op === '0', `${name}: the bar fades again after one of its buttons was pressed (opacity ${op})`)
+
+  // Sizes, upright.
+  await showControls()
+  const small = await page.eval(`[...document.querySelectorAll('.player .top button, .player .bottom button')].filter((b) => b.offsetParent && !b.closest('.popover, .psheet')).map((b) => { const r = b.getBoundingClientRect(); return { n: b.getAttribute('aria-label') || b.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height) } }).filter((b) => b.w < 48 || b.h < 48)`)
+  check(small.length === 0, `${name}: every button on the bars is 48 px or more ${JSON.stringify(small)}`)
+  const seekH = await page.eval(`Math.round(document.querySelector('.player .seek')?.getBoundingClientRect().height || 0)`)
+  check(seekH >= 44, `${name}: the timeline is ${seekH} px tall under a thumb`)
+
+  if (film) {
+    // The timeline: nothing moves until the finger lifts.
+    await showControls()
+    const r = await page.eval(`(() => { const r = document.querySelector('.player .seek').getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2, w: r.width } })()`)
+    const dur = await page.eval(`document.querySelector('.player video').duration`)
+    before = await clock()
+    await drag({ x: r.x + r.w * 0.2, y: r.y }, { x: r.x + r.w * 0.7, y: r.y }, 5000)
+    const mid = await clock()
+    const tip = await page.eval(`document.querySelector('.player .seek-tip-time')?.textContent || ''`)
+    s = await state()
+    await shot(`touch-${name}-5-scrubbing.png`)
+    check(Math.abs(mid - before) < 12, `${name}: dragging along the timeline doesn't seek before the finger lifts`)
+    check(/\d:\d\d/.test(tip), `${name}: the time shows above the finger while dragging ("${tip}")`)
+    check(!s.hidden, `${name}: the controls stay up through a five-second drag`)
+    await lift()
+    await wait(1200)
+    after = await clock()
+    check(Math.abs(after - dur * 0.7) < dur * 0.04 + 6, `${name}: it lands where the finger let go (${after.toFixed(0)} of ${dur.toFixed(0)} s)`)
+  }
+
+  // The Options sheet: from the bottom, closed by a tap outside, and by Back, without leaving the player.
+  const openSheet = async () => { await showControls(); const o = await centreOf('.player .ctl-right [aria-haspopup="dialog"]'); await tap(o.x, o.y); await page.until(`document.querySelector('.psheet')`, 5000, name + ': the Options sheet'); await wait(400) }
+  const rowOf = (word) => page.eval(`(() => { const b = [...document.querySelectorAll('.psheet-row')].find((r) => r.textContent.includes(${JSON.stringify(word)})); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`)
+  await openSheet()
+  const sheet = await page.eval(`(() => { const r = document.querySelector('.psheet').getBoundingClientRect(); return { bottom: Math.round(r.bottom), top: Math.round(r.top) } })()`)
+  check(Math.abs(sheet.bottom - H) <= 1 && sheet.top > 0, `${name}: the Options sheet sits at the bottom edge, inside the screen`)
+  await shot(`touch-${name}-6-options.png`)
+  await tap(W / 2, Math.max(20, sheet.top / 3))
+  s = await state()
+  check(!(await has('.psheet')) && !s.paused && s.path === path, `${name}: a tap outside closes the sheet and does nothing else`)
+  await openSheet()
+  await page.eval(`history.back()`)
+  await wait(700)
+  s = await state()
+  check(!(await has('.psheet')) && s.path === path, `${name}: Back closes the sheet and stays in the player`)
+  // The sheet hands over to the quality list, which Back closes too.
+  await openSheet()
+  const q = await rowOf('Quality')
+  if (q) {
+    await tap(q.x, q.y)
+    await wait(900)
+    check(await has('.qmenu'), `${name}: Quality opens from the sheet, and stays open`)
+    const qr = await page.eval(`(() => { const r = document.querySelector('.qmenu')?.getBoundingClientRect(); return r ? { bottom: Math.round(r.bottom), top: Math.round(r.top) } : null })()`)
+    check(!!qr && Math.abs(qr.bottom - H) <= 1 && qr.top >= 0, `${name}: the quality list is a sheet at the bottom edge`)
+    await page.eval(`history.back()`)
+    await wait(700)
+    s = await state()
+    check(!(await has('.qmenu')) && s.path === path, `${name}: Back closes the quality list and stays in the player`)
+    await openSheet()
+    const q2 = await rowOf('Quality')
+    await tap(q2.x, q2.y)
+    await wait(900)
+    const top = await page.eval(`Math.round(document.querySelector('.qmenu')?.getBoundingClientRect().top || 200)`)
+    await tap(W / 2, Math.max(20, top / 3))
+    s = await state()
+    check(!(await has('.qmenu')) && !s.paused && s.path === path, `${name}: a tap outside closes the quality list and does nothing else`)
+  } else { await page.eval(`history.back()`); await wait(500); console.log(`     ${name}: no Quality row in the sheet`) }
+
+  // A long press: nothing pauses, nothing is selected, no browser menu.
+  await page.eval(`window.__ctx = null; window.addEventListener('contextmenu', (e) => { window.__ctx = e.defaultPrevented }, { once: true }); true`)
+  await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: W / 2, y: H * 0.3 }] })
+  await wait(1100)
+  await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await wait(300)
+  const lp = await page.eval(`({ sel: String(getSelection()), ctx: window.__ctx, us: getComputedStyle(document.querySelector('.player')).userSelect })`)
+  check(!(await state()).paused && lp.sel === '' && lp.us === 'none' && lp.ctx !== false, `${name}: a long press pauses nothing, selects nothing, brings no browser menu ${JSON.stringify(lp)}`)
+
+  // The lock screen has a title.
+  const ms = await page.eval(`({ title: navigator.mediaSession?.metadata?.title || '', line: navigator.mediaSession?.metadata?.artist || '', art: navigator.mediaSession?.metadata?.artwork?.length || 0, state: navigator.mediaSession?.playbackState })`)
+  check(!!ms.title && ms.state === 'playing', `${name}: the lock screen is told what plays ${JSON.stringify(ms)}`)
+
+  // Turned on its side: it plays on, at the same place, with everything inside the screen.
+  before = await clock()
+  await page.send('Emulation.setDeviceMetricsOverride', { width: H, height: W, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } })
+  await wait(1500)
+  s = await state(); after = await clock()
+  check(!s.paused && after >= before && after - before < 8 && s.path === path, `${name}: turning the phone keeps it playing at the same place`)
+  if (s.hidden) { await tap(H / 2, W * 0.25); await wait(500) }
+  const out = await page.eval(`[...document.querySelectorAll('.player .top button, .player .bottom button, .player .seek, .player .time')].filter((b) => b.offsetParent).map((b) => { const r = b.getBoundingClientRect(); return { n: b.getAttribute('aria-label') || b.className, l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom) } }).filter((b) => b.l < 0 || b.t < 0 || b.r > innerWidth || b.b > innerHeight)`)
+  check(out.length === 0, `${name}: on its side, every control is inside the screen ${JSON.stringify(out)}`)
+  await shot(`touch-${name}-7-on-its-side.png`)
+  await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: true })
+  await wait(800)
+}
+
 try {
   await finger('film', `${server}/play/${item}`)
-  if (channel) await finger('live', `${server}/tv/watch/${channel}`)
+  await more('film', `${server}/play/${item}`, true)
+  if (channel) { await finger('live', `${server}/tv/watch/${channel}`); await more('live', `${server}/tv/watch/${channel}`, false) }
   else console.log('skip live TV: no channel on this server (set WMS_CHANNEL)')
 } catch (e) {
   check(false, String(e.message || e))

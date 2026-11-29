@@ -10,6 +10,7 @@ import { SPEEDS, isRealigning, setSpeed, speedCap } from './speed'
 import { useMedia } from '../shell/useNav'
 import { IconAngle, IconAudio, IconBolt, IconChapters, IconCheck, IconTune, IconBack, IconClose, IconFull, IconMute, IconInfo, IconMini, IconMore, IconNext, IconPause, IconPlay, IconPrev, IconRemote, IconSettings, IconSubs, IconVolume } from '../icons'
 import { t, tk, tn, tx } from '../i18n'
+import { useBackLayer } from './useBackLayer'
 
 export type TrackOpt = { id: number; label: string; active: boolean }
 
@@ -119,6 +120,9 @@ export function Controls({ video, duration, chapters = [], chapterNames, chapter
   const barRef = useRef<HTMLDivElement | null>(null)
   const [sheet, setSheet] = useState<SheetPage | null>(null)
   useEffect(() => { if (!compact) setSheet(null) }, [compact])
+  // Back closes the sheet or the menu before it leaves the player (backLayers.ts): a page of the sheet goes back to
+  // its first page.
+  useBackLayer(!!sheet || !!pop, () => { if (sheet && sheet !== 'main') setSheet('main'); else if (sheet) setSheet(null); else setPop(null) })
   // A menu closed by Esc or Back hands focus back to the button that opened it, so the remote isn't lost.
   const closePop = (refocus: boolean) => {
     const opener = barRef.current?.querySelector<HTMLElement>('.ctl [aria-expanded="true"]')

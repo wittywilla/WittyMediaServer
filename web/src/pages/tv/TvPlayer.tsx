@@ -10,6 +10,10 @@ import { IconBack, IconChannels, IconDown, IconHistory, IconPlay, IconRefresh, I
 import { Controls, useCompactBar } from '../../player/Controls'
 import { haveHls, toggleFullscreen, useIdle } from '../../player/hooks'
 import { usePictureTaps } from '../../player/pictureTaps'
+import { SKIP_SECONDS } from '../../player/gestures'
+import SkipMark from '../../player/SkipMark'
+import { useBackLayer } from '../../player/useBackLayer'
+import { useMediaSession } from '../../player/mediaSession'
 import Remote, { type RemoteKey } from '../../player/Remote'
 import { Dialog } from '../../ui'
 import { useLogo } from '../../components/BrandLogo'
@@ -424,7 +428,12 @@ export default function TvPlayer() {
   const remoteEnabled = (k: RemoteKey) => k === 'audio' ? tracks.audio.length > 1 : k === 'subtitle' ? tracks.subtitles.length > 0 : k !== 'angle'
   const togglePlay = () => { const v = video.current; if (v && !needClick) v.paused ? v.play().catch(() => {}) : v.pause() }
   // A finger's tap brings the controls, and the channel banner with them; it never pauses (player/gestures.ts).
-  const taps = usePictureTaps(root, video, { togglePlay, onShow: showBanner })
+  // A double tap on a side goes back or on ten seconds within what the channel has kept (never past live).
+  const taps = usePictureTaps(root, video, { togglePlay, onShow: showBanner, onSkip: (dir) => { const v = video.current; if (v) seekTo(v.currentTime + dir * SKIP_SECONDS) } })
+  // Back closes what is open over the picture before it goes back to the guide (player/backLayers.ts).
+  useBackLayer(qualityOpen || mini || more, () => { if (qualityOpen) setQualityOpen(false); else if (more) setMore(false); else setMini(false) })
+  // The lock screen and a headset's buttons: the programme and the channel, play and pause, channel up and down.
+  useMediaSession(video, info ? { title: info.now?.title || info.name, line: `${info.number} ${info.name}`, next: () => void step(1), previous: () => void step(-1) } : null)
   // Another device steering this one (docs/REMOTE-PROTOCOL.md): see remote/tvTarget.ts.
   useTvRemote({ video, now: info?.now, positionSec: info?.positionSec || 0, serverTime: info?.serverTime || 0, ready: picture,
     audio: tracks.audio, subtitles: tracks.subtitles, chooseAudio: tracks.chooseAudio, chooseSubtitle: tracks.chooseSubtitle,
@@ -446,10 +455,11 @@ export default function TvPlayer() {
   const playerRoot = { ...root_, style: { ...root_.style, ...channelVars(info?.accent, look.bg) } }
 
   return (
-    <div className={'player ctv-player'} ref={root} tabIndex={-1} {...taps} onDoubleClick={() => toggleFullscreen(root.current)} {...playerRoot}>{/* design-ok: a mouse's click on the picture is its shortcut for Play and Pause; a finger's tap shows the controls */}
+    <div className={'player ctv-player'} ref={root} tabIndex={-1} {...taps.root} onDoubleClick={taps.twice(() => toggleFullscreen(root.current))} {...playerRoot}>{/* design-ok: a mouse's click on the picture is its shortcut for Play and Pause; a finger's tap shows the controls */}
       <h1 className="sr-only">{info ? t('Channel {number}, {name}', { number: info.number, name: info.name }) : t('Live TV')}</h1>
       <div className="stage" ref={stage} />
       {!picture && !err && !needClick && <div className="center-spinner"><div className="spinner" /></div>}
+      <SkipMark mark={taps.mark} />
       {needClick && <div className="big-play"><button aria-label={t('Play')} onClick={(e) => { e.stopPropagation(); setNeedClick(false); video.current?.play() }}><IconPlay /></button></div>}
       {err && (
         <div className="overlay-msg" role="alert">
@@ -458,6 +468,7 @@ export default function TvPlayer() {
             <div className="ctv-msg-actions" onClick={(e) => e.stopPropagation()}>
               {alt && <button className="btn primary" onClick={() => nav(`/tv/watch/${alt.key}`, { replace: true })}>{t('Watch {number} {name} instead', { number: alt.number, name: alt.name })}</button>}
               {err.includes('Encrypted:') && <button className="btn" onClick={() => nav('/tv/encrypted')}>{t('What can I do?')}</button>}
+              {!err.includes('Encrypted:') && <button className={'btn' + (alt || fromStart ? '' : ' primary')} onClick={() => retune()}>{t('Try again')}</button>}
               {fromStart && <button className="btn primary" onClick={goLive}>{t('Watch the channel live')}</button>}
               <button className="btn" onClick={guide}>{t('Back to the guide')}</button>
               {!fromStart && <button className="btn" onClick={() => void step(1)}>{t('Next channel')}</button>}

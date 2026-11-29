@@ -278,6 +278,12 @@ func TestKaraokeAutoUpgradesFromApproximate(t *testing.T) {
 	song := ts.item(t, &library.Item{LibraryID: music, Kind: "audio", Path: songPath, Title: "Song"})
 	monoSong := ts.item(t, &library.Item{LibraryID: music, Kind: "audio", Path: monoPath, Title: "Mono"})
 
+	// An app that makes its own quick version as the song plays asks for none: nothing is made
+	// without a separator, and the answer says there's nothing yet.
+	if a := decode[karaokeAnswer](t, ts.do(t, "POST", fmt.Sprintf("/api/media/%d/karaoke/prepare?quick=0", song.ID), adult, nil)); a.State != "unavailable" || a.Reason != "not-made" || ts.mediaJobTask(fmt.Sprintf("stems-approx:%d", song.ID)) != "" {
+		t.Fatalf("quick=0 with no separator: %+v", a)
+	}
+
 	// No separator: a mono song has nothing for the quick method, and that's remembered.
 	monoURL := fmt.Sprintf("/api/media/%d/karaoke", monoSong.ID)
 	if a := decode[karaokeAnswer](t, ts.do(t, "POST", monoURL+"/prepare", adult, nil)); a.State != "preparing" {

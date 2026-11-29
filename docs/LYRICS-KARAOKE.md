@@ -74,7 +74,13 @@ It needs timed lyrics. Without times it shows the words and says so. Use a timed
 
 ### The first screen
 
-Karaoke opens on the words, with play and the previous and next line under them, **Guide voice**, **Mix**, **Voice settings** and **Controls**. It always starts with the singer's voice out, in the quick version and the separated one alike, whatever was used last time: **Guide voice** (or V) brings them back quietly, and takes them out again.
+Karaoke opens on the words, with play and the previous and next line under them, **Voice**, **Mix**, **Voice settings** and **Controls**.
+
+**Voice** is the singer: **Off**, **Guide** or **On**, with the one in use lit. Karaoke always starts on **Off**, whatever was used last time, and the voice drops out the moment karaoke opens: the song doesn't stop, restart or lose its place. **Guide** keeps the singer quietly, to follow; **On** puts them back. V goes round the three.
+
+Just over the bar, a small label says which version you're hearing: **Quick version**, or **Separated**. While the server is making the separated one it says **Separating** and how far along it is, and the sound changes over by itself, with a short fade, when it's done ([Karaoke versions, made for you](#karaoke-versions-made-for-you)).
+
+The close button at the top right (or Esc, or Back on a phone or a remote) leaves karaoke for the player. It stays in view when the rest of the top row steps aside.
 
 **Behind the words** chooses what fills the screen behind them: the album art, its Canvas video, or the visualizer. With the visualizer, its styles (**Bars**, **Waves**, **Drift** and **More**) are beside it: the same choice as in Now playing, so changing it in one changes it in the other.
 
@@ -87,7 +93,7 @@ The top row and **Behind the words** step aside when nothing is being done, so t
 ![Karaoke with the Mix panel open at the side: Voice, Background Music and Track sliders, Key, the timing of the words and Album art beside the words](images/karaoke-mix.webp)
 *Mix. "Take Me Out to the Ball Game", 1908, public domain.*
 
-**The levels** are three sliders: **Voice** turns the singer down, **Background Music** turns everything else down so the voice stands out, and **Track** turns the whole song down. **Voice off** takes the singer out in one press, **Guide voice** keeps them quietly, and **Reset** puts the sliders back, with the singer out. It plays the server's karaoke version of the song ([below](#karaoke-versions-made-for-you)). While that's being made, the Mix is there but still, and says how far along it is.
+**The levels** start with the same **Voice** choice as the bar (**Off**, **Guide**, **On**), then three sliders: **Voice** sets the singer to any level between, **Background Music** turns everything else down so the voice stands out, and **Track** turns the whole song down. **Reset** puts the sliders back, with the singer out. The line under them says which version is playing and, while the separated one is being made, how far along it is ([below](#karaoke-versions-made-for-you)).
 
 **Album art beside the words**, in Mix, puts the album's cover at the side of the lyrics: at their left on a computer or a TV, and above them, smaller, on a phone held upright. It's off until you choose it, it's kept for your account with the music player's other settings, and a song without a cover shows the words alone. **Behind the words** still chooses what fills the screen behind them.
 
@@ -120,20 +126,21 @@ The key goes back to normal when you leave karaoke, and doesn't carry over to th
 
 ### Karaoke versions, made for you
 
-You don't have to set anything up. The first time someone opens **Karaoke** on a song, the server makes a karaoke version of it by itself, and the Mix plays it:
+You don't have to set anything up. There are two versions, and karaoke uses the best one there is:
+
+- **Quick version.** Made in your browser as the song plays, so it's there at once for every song, with nothing to wait for. It takes out what the left and right channels share, which is where the singer nearly always is, and keeps the bass. That turns the singer down but can't remove them: echoes of the voice remain, songs that spread the voice wide keep more of it, and anything else in the middle (often a snare or a solo) goes down with it. A recording that's the same on both sides (mono, as most very old recordings are) has nothing to take out, and karaoke says so and plays the song as it is.
+- **Separated.** Made by the server, if it has a separator ([Getting the separated version](#getting-the-better-version)): the voice taken out cleanly, as a part of its own. The first time someone opens karaoke on a song the server starts making it, the label over the bar says **Separating** with how far along it is, and the sound changes over by itself, with a short fade, when it's done. What was made is kept, so next time the song opens straight into it.
+
+The Mix works the same on both:
 
 - **Voice:** how loud the singer is, from 0 to 100%.
 - **Background Music:** how loud everything but the singer is, every other part together (the music, or drums, bass and the rest for a separated song).
 - **Track:** how loud the whole song is.
-- **Voice off** takes the singer out in one press, and puts them back; **Guide voice** keeps them quietly; **Reset** puts every slider back. The line under them says which version is playing: **Quick version** or **Separated**. Karaoke starts with the singer out each time.
+- **Reset** puts every slider back. Karaoke starts with the singer out each time.
 
-Where the sliders were is remembered for your account on that device. Lyrics, seeking, pausing and **Key** carry on working. If the parts can't be played, the normal track plays and Mix says why.
+Where the sliders were is remembered for your account on that device. Lyrics, seeking, pausing, skipping and **Key** carry on working, and the song never stops or moves when the version changes. If the voice can't be taken out here (the browser has no audio engine, or the server is on a different address from the page), the normal track plays and Mix says why.
 
-#### What happens by itself
-
-1. **A quick version, in a few seconds.** FFmpeg, which the server already has, removes what the left and right channels share. That turns the singer down but can't remove them: echoes of the voice remain, songs that spread the voice wide keep more of it, anything else in the middle (often a snare or a solo) goes down with it, and a recording that's close to mono has nothing to separate. It plays as soon as it's ready.
-2. **A properly separated version, if the server has a separator.** It's made behind the quick one, the screen says **Preparing a better version…** with how far along it is, and the sound changes over by itself when it's done. This takes minutes a song.
-3. **Next time, it's there.** What was made is kept, so the song opens straight into karaoke.
+The phone and TV apps play a quick version the server makes with FFmpeg instead, which takes a little while the first time a song is sung.
 
 Stems you put beside a song yourself ([below](#stems-the-real-vocal-track)) are always used first, and nothing is made for that song.
 
@@ -250,7 +257,7 @@ Apps ask one thing, `GET /api/v1/media/{id}/karaoke`, and play what it says: see
 | Esc | Leave karaoke |
 | Space | Play or pause |
 | ← → | Previous or next line |
-| V | Guide voice on or off |
+| V | Voice: Off, Guide, On |
 | M | Open or close Mix |
 | − + | Lower or raise the key |
 | `[` `]` | Words sooner or later |

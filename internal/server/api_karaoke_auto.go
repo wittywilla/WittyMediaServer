@@ -41,6 +41,7 @@ import (
 //
 //     GET  /api/media/{id}/karaoke           what there is to play now, and what is being made
 //     POST /api/media/{id}/karaoke/prepare   the same answer, after starting what is missing
+//     (with ?quick=0, only the separated version)
 //     GET  /api/karaoke/status               for Settings: what was found on this machine
 func init() {
 	settingKeys = append(settingKeys, "karaokeAuto", "karaokeCacheMB")
@@ -430,8 +431,10 @@ func (s *Server) karaokeAnswerFor(r *http.Request, it *library.Item, prepare boo
 	wantReal := isFile && quality != "stems" && words != nil && !tiny && s.karaoke.failure("real", it.ID) == ""
 	why := ""
 	if prepare && may && isFile {
-		// The quick version first, so there is something to sing to while the real one is made.
-		if quality == "" && hasFFmpeg && s.karaoke.failure("approx", it.ID) == "" && s.mediaJobTask(approxKey) == "" {
+		// The quick version first, so there is something to sing to while the real one is made. An app
+		// that makes its own as the song plays (the web player does) asks with quick=0, and only the
+		// real one is made.
+		if quality == "" && hasFFmpeg && r.URL.Query().Get("quick") != "0" && s.karaoke.failure("approx", it.ID) == "" && s.mediaJobTask(approxKey) == "" {
 			if !s.karaoke.allow("approx", who.ID, karaokeApproxPerHour) {
 				why = "rate-limited"
 			} else if err := s.startKaraokeApprox(r, it); err != nil && !errors.Is(err, errJobQueued) {

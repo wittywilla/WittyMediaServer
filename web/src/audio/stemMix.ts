@@ -117,13 +117,61 @@ export const qualityName = (a: KaraokeAnswer, t: Say = english) => (a.quality ==
 const pct = (n: number) => (n >= 0 && n <= 100 ? ` ${Math.round(n)}%` : '')
 
 // The one line that says where things stand, or '' when there's nothing to say.
-export function statusLine(a: KaraokeAnswer | null, fallback = '', t: Say = english): string {
+// The singer, said one way everywhere: Off (taken out), Guide (kept quietly, to follow) or On. The Voice slider sets
+// any level between; anything short of full reads as Guide.
+export type VoiceChoice = 'off' | 'guide' | 'on'
+export const GUIDE_LEVEL = 0.2
+export const VOICE_CHOICES: readonly { value: VoiceChoice; label: string }[] = [{ value: 'off', label: tk('Off') }, { value: 'guide', label: tk('Guide') }, { value: 'on', label: tk('On') }]
+export function voiceChoice(a: Pick<KaraokeAnswer, 'mix' | 'stems'> | null, levels: Levels, sing: boolean): VoiceChoice {
+  if (sing || !a) return 'off'
+  const v = levelOf(a, levels, 'vocals')
+  return v <= 0 ? 'off' : v >= 1 ? 'on' : 'guide'
+}
+// What choosing one does: `sing` takes the voice out whatever the slider says; the others set the slider.
+export function chooseVoice(c: VoiceChoice): { sing: boolean; level?: number } {
+  return c === 'off' ? { sing: true } : { sing: false, level: c === 'on' ? 1 : GUIDE_LEVEL }
+}
+// V goes round them: Off, Guide, On.
+export const nextVoice = (c: VoiceChoice): VoiceChoice => (c === 'off' ? 'guide' : c === 'guide' ? 'on' : 'off')
+
+// What is being heard: the song as it is, the quick version made here as it plays, or the server's separated parts.
+export type Hearing = 'song' | 'quick' | 'separated'
+
+// The quick version as an answer, so the same rules mix it: it plays as a blend does (stems.ts, LiveCut).
+export const LIVE: Pick<KaraokeAnswer, 'mix' | 'stems' | 'quality'> = {
+  quality: 'approximate', mix: 'blend',
+  stems: [{ id: 'full', label: 'Original', role: 'full', url: '', defaultGain: 1 }, { id: 'instrumental', label: 'Music', role: 'music', url: '', defaultGain: 1 }],
+}
+
+// Whether the server's answer takes over from the quick version: only really separated parts do. A quick version the
+// server made (for an app that can't make its own) is no better than the one already playing.
+export function separated(a: KaraokeAnswer | null): boolean { return playable(a) && a.quality === 'stems' }
+
+// Whether the server is making the separated version now, and how far along it is (-1 when it doesn't say).
+export function making(a: KaraokeAnswer | null): { on: boolean; percent: number } {
+  const on = !!a && (a.state === 'preparing' || a.improving)
+  return { on, percent: on && a.progress >= 0 && a.progress <= 100 ? Math.round(a.progress) : -1 }
+}
+
+// A recording whose two sides hardly differ has nothing the quick version can take out: `side` and `mid` are the
+// power of the difference between the channels and of their sum, over the same stretch of sound.
+export const NARROW = 0.002
+export function narrowSong(side: number, mid: number): boolean {
+  if (!(mid > 0) || !(side >= 0)) return false
+  return side / mid < NARROW
+}
+
+// The one line that says where things stand. `hearing` is what's playing; `narrow` that the quick version found
+// nothing to take out; `fallback` why the parts couldn't be played at all.
+export function statusLine(a: KaraokeAnswer | null, fallback = '', t: Say = english, hearing: Hearing = 'song', narrow = false): string {
   if (fallback) return fallback
-  if (!a) return ''
-  if (a.state === 'preparing') return t('Preparing karaoke…{percent}', { percent: pct(a.progress) })
-  if (a.state === 'unavailable') return a.reason === 'not-made' ? '' : a.message || t('There\'s no karaoke version of this song.')
-  if (a.improving) return t('Preparing a better version…{percent}', { percent: pct(a.progress) })
-  return ''
+  if (hearing === 'separated') return t('Separated version.')
+  const m = making(a)
+  const coming = m.on ? ' ' + t('A separated version is being made…{percent}', { percent: pct(m.percent) })
+    : separated(a) ? ' ' + t('The separated version is loading…')
+    : a && a.state === 'unavailable' && a.reason && a.reason !== 'not-made' && a.message ? ' ' + a.message : ''
+  if (hearing === 'quick') return (narrow ? t('This recording is the same on both sides, so the quick version can’t take the voice out.') : t('Quick version: the voice is turned down, not gone.')) + coming
+  return coming.trim()
 }
 
 // When to ask the server again, in milliseconds; 0 for never. A failed ask backs off.

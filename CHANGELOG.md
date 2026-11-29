@@ -5,6 +5,25 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **What you type is no longer lost a few seconds after a page opens.** With WittyPlay installed, the web app drew
+  every page again from scratch once WittyPlay's part of it arrived, which on a busy server came seconds after the
+  page opened: a folder being typed under Backup's Schedule, a search, an open menu were all lost. The page now
+  stays as it is and only the game cards change.
+- **Modules have to be made for 0.9.** The server takes module API 6 only, built with WittyModule 0.6.0 for
+  0.9.0-alpha or later (`maxServer: 0.9.x`), and the server now calls itself 0.9.0-alpha. Nothing widens a module's range any more: "Made for an older server",
+  its pop-up, "Install anyway" and `confirmOlder` are gone. An installed module made for an older server is turned
+  off, never deleted, and says **WittyPlay needs an update**, with **Update WittyPlay**, or **isn't ready for this
+  server yet**, with **Check again**, in Settings, the store and on its own pages (`needsUpdate` on its status). Every
+  store card carries one `fit.kind`, sentence and `fit.action`; the kinds `needs-update`, `not-ready` and `blocked`
+  are new and `older-server` is gone. The server's own parts say the 0.9 series. The kit's tokens have `--bar-space`
+  and `--sub-bar` in place of `--topbar-h`.
+- **Before you update.** Settings, About and the update banner list the modules a newer server would turn off
+  until they're updated, and whether each one's update is ready ("WittyPlay 0.7.20 → 0.8.0", or "not ready yet"),
+  so nothing goes missing by surprise. The install question says it too, and its button reads Update everything, or
+  Update anyway when some aren't ready (`beforeYouUpdate` on `GET /api/update`).
+- **The module store, Installed, Browse and Updates on one page** (#698): plain words for every state, and a store
+  or entry that can't be read never takes the page down.
+
 - **Away from home, said one way in settings, repair and help.** Reaching the server when you're not on its
   network had been named "from away", "from anywhere" and "peer to peer" in different places. Settings, Check
   connection, Repair, the log viewer, the help guides, the reasons a device couldn't connect and the server's own

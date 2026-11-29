@@ -14,7 +14,8 @@
 # docs/media-types.json, docs/whatsnew/ and docs/brand/, which the server builds from or tests against.
 set -uo pipefail
 out=${GITHUB_OUTPUT:-/dev/stdout}
-# full: the whole matrix (the workflow works it out: not a pull request, or one labelled full-ci or titled [full-ci]).
+# full: the whole matrix (the workflow works it out: a run by hand or on a schedule, or a pull request labelled full-ci
+# or titled [full-ci]; a push after a merge runs the light set while the runners are short).
 echo "full=${FULL:-true}" >>"$out"; echo "full=${FULL:-true}"
 say() { echo "code=$1" >>"$out"; echo "code=$1${2:+ ($2)}"; exit 0; }
 

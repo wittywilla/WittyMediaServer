@@ -40,7 +40,7 @@ jobs:
           sparse-checkout: scripts/ci
       - id: changes
         env:
-          FULL: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]') }}
+          FULL: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]') }}
         run: bash scripts/ci/changes.sh
 
   # The web client, built once and handed to every server build: the server embeds web/dist.
@@ -509,13 +509,15 @@ jobs:
       - name: A catalogue with WittyPlay
         env:
           BASE: ${{ github.base_ref }}
+          # Until the modules' 0.9 lines are merged: their made-for-0.9 branches (module API 6).
+          WMS_MODULE_BRANCH: w1/made-for-0.9
         run: |
           scripts/test/clone-modules.sh "$RUNNER_TEMP/repos" WittyModule WittyPlay
           (cd "$RUNNER_TEMP/repos/WittyPlay" && npm ci --ignore-scripts --no-audit --no-fund)
           scripts/make-test-catalog.sh "$RUNNER_TEMP/catalog" "$RUNNER_TEMP/repos" WittyPlay
       - name: The image, as a test build
         run: |
-          version="$(sed -n 's/^## \([0-9][^ ]*\).*/\1/p' CHANGELOG.md | head -1)"
+          version="$(sed -n 's/^var version = "\(.*\)"/\1/p' cmd/wittymediaserver/main.go)"
           docker build -t wittymediaserver:games --build-arg GOTAGS=updatetest --build-arg VERSION="$version" .
       - name: Play two games in it
         run: scripts/test/docker-games.sh wittymediaserver:games "$RUNNER_TEMP/catalog"
@@ -527,7 +529,7 @@ jobs:
   # One place to look: what each platform did, and a failure when any did not build.
   summary:
     needs: [changes, web, linux, linux-packages, windows, macos, freebsd, docker, docker-games]
-    if: always() && needs.changes.outputs.code != 'false'
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     permissions: {}
     env:

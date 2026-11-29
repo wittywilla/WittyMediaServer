@@ -22,12 +22,23 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **The Mac installer always installs to Applications.** When macOS knew another copy of the app (one left in
   Downloads, say), the installer updated that copy instead, said it had worked, and the service then failed to
   start. The apps in the package are no longer relocatable.
+- **Live TV's automatic quality keeps home and away apart.** The quality step was kept once for the device, so a
+  phone that settled low away from home started low at home too, and climbed back with a fresh tune-in each step (and
+  the other way round). The step is now kept for each kind of link: the home network (peer to peer across it included,
+  which the server now tells the player), peer to peer from away, through a relay, and away some other way. A change
+  goes straight to the step that fits rather than one tune-in at a time, never to a step the server's own limit would
+  answer with the same stream, and the player says "Changing the quality to suit your connection…" while it does.
+  The jump back to live after a long stall, which a thin buffer always cancelled, is made.
 - **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
   it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
   and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.
 - **Removing an account ends the invites made for it.** Account numbers are used again, so an invite link, a TV's
   code or a Connect a device code made for a profile that was then removed could sign its device in to the next
   account made, an administrator's included. They now end with the account (#845).
+- **A device that never connected doesn't stay on the list.** A join that failed on the way left a device an invite
+  added on the Remote access list for good, and on your WittyRelay's list too. It is still shown as invited and not
+  yet connected, and now it is taken off an hour after it was added if it never made a request (#713). A device
+  added while signed in at home stays, as it may not connect from away until its owner is away.
 
 ## 0.8.6-alpha
 

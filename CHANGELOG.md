@@ -46,6 +46,9 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   portable copy, a test server, a new data location) has another connection ID under the same name, and devices
   paired with one can't reach the other; the line "peer-to-peer connections are on" now says which ID and folder.
   Invites and Connect a device codes carry `idEnding`, the ID's last 8 characters (#710).
+- **Removing an account ends the invites made for it.** Account numbers are used again, so an invite link, a TV's
+  code or a Connect a device code made for a profile that was then removed could sign its device in to the next
+  account made, an administrator's included. They now end with the account (#845).
 - **The web app no longer carries code for an older server.** It always comes with its own server, so the menu
   worked out in the browser, the hand-drawn pages an older server got instead of server-driven ones, and the
   notes about what an older server lacks are gone. The menu arrangement saved in the browser before menus were

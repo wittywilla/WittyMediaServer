@@ -535,15 +535,7 @@ jobs:
         env:
           BASE: ${{ github.base_ref }}
         run: |
-          mkdir "$RUNNER_TEMP/repos"
-          for r in WittyModule WittyPhotos WittyIntegratedFileBrowser WittyDVD WittyBluray WittyCD WittyTuner WittyPlay WittyCouch WittyCouchHost WittyRigs WittyInk WittyEbook WittyPDF WittyComics WittyVisualizer WittyStats; do
-            url="https://github.com/wittywilla/$r"
-            if [ -n "$BASE" ] && git ls-remote --exit-code --heads "$url" "$BASE" >/dev/null; then
-              echo "$r: $BASE"; git clone -q --depth 1 --branch "$BASE" "$url" "$RUNNER_TEMP/repos/$r"
-            else
-              echo "$r: its main branch"; git clone -q --depth 1 "$url" "$RUNNER_TEMP/repos/$r"
-            fi
-          done
+          scripts/test/clone-modules.sh "$RUNNER_TEMP/repos" WittyModule WittyPhotos WittyIntegratedFileBrowser WittyDVD WittyBluray WittyCD WittyTuner WittyPlay WittyCouch WittyCouchHost WittyRigs WittyInk WittyEbook WittyPDF WittyComics WittyVisualizer WittyStats
           scripts/make-test-catalog.sh "$RUNNER_TEMP/catalog" "$RUNNER_TEMP/repos"
       - name: Tests, with them
         env:

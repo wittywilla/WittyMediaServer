@@ -239,6 +239,25 @@ func TestModuleRouteBodyLimit(t *testing.T) {
 	}
 }
 
+// A module's routes have one address, /api/modules/<id>/...: none is answered at a path of the
+// server's own, as the aliases of module API 5's first days did (removed 2026-11-13; #706).
+func TestModuleRoutesHaveNoOtherAddress(t *testing.T) {
+	ts := newTestServer(t)
+	got := withModule(t, ts, playIntegration())
+	_, admin := ts.user(t, "boss", "adult", true, "")
+	if w := ts.do(t, "GET", "/api/modules/wittyplay/echo", admin, nil); w.Code != 200 || len(*got) != 1 {
+		t.Fatalf("its own address: %d, heard %d", w.Code, len(*got))
+	}
+	for _, p := range []string{"/api/echo", "/api/v1/echo", "/api/games/echo", "/api/wittyplay/echo"} {
+		if w := ts.do(t, "GET", p, admin, nil); w.Code == 200 {
+			t.Errorf("%s answered %d", p, w.Code)
+		}
+	}
+	if len(*got) != 1 {
+		t.Fatalf("the module heard a request at another address: %+v", *got)
+	}
+}
+
 // A value for one part of a route's path is one part: an encoded "/" in it would have the module
 // answer a different route from the one the server checked (a person's route standing in for an
 // administrator's, or for one that names an item).

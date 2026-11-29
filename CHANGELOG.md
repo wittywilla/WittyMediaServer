@@ -30,6 +30,10 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   notes about what an older server lacks are gone. The menu arrangement saved in the browser before menus were
   server-driven is no longer moved over. Player choices saved by versions before 0.9 (3D kept for everything, the
   old remote switch) are brought up to date once, the first time a player opens.
+- **A device that never connected doesn't stay on the list.** A join that failed on the way left a device an invite
+  added on the Remote access list for good, and on your WittyRelay's list too. It is still shown as invited and not
+  yet connected, and now it is taken off an hour after it was added if it never made a request (#713). A device
+  added while signed in at home stays, as it may not connect from away until its owner is away.
 
 ## 0.8.6-alpha
 

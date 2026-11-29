@@ -12,12 +12,16 @@ import { t, tn } from '../i18n'
 
 export type Change = { version: string; notes: string }
 export type UpdateInfo = { version: string; title: string; notes: string; url: string; published?: number; prerelease: boolean; signed: boolean; size: number; changes?: Change[] }
+// The modules the newer server turns off until they're updated, in the server's words (MODULE-API-0.9.md, 3).
+export type UpdateImpact = { id: string; name: string; from: string; to?: string; ready: boolean; line: string }
+export type BeforeUpdate = { next: string; title: string; message: string; modules: UpdateImpact[]; allReady: boolean; button: string; notNow: string }
 export type Installer = { name: string; size: number; phase?: 'downloading' | 'verifying' | 'ready' | 'failed'; done?: number; error?: string; path?: string; command?: string }
 export type UpdateStatus = {
   current: string; latest?: UpdateInfo; checkedAt?: number; checkError?: string; withdrawn?: string
   phase: 'idle' | 'downloading' | 'verifying' | 'installing' | 'restarting' | 'failed'
   done?: number; total?: number; error?: string; canApply: boolean; reason?: string; page: string
   method?: 'apply' | 'installer' | 'docker'; installer?: Installer; image?: string
+  beforeYouUpdate?: BeforeUpdate
 }
 
 // The banner and the card ask for the same thing; one answer does for both for a minute.
@@ -74,6 +78,7 @@ export function UpdateBanner() {
         </div>
       }>
         {st && <span>{h.first ? (h.more ? tn('{first}, and {count} more change.', '{first}, and {count} more changes.', h.more, { first: h.first }) : `${h.first}.`) : t('A newer version of the server is ready to install.')}</span>}
+        {st?.beforeYouUpdate && <span> {tn('{count} module will be turned off until it’s updated: see Before you update.', '{count} modules will be turned off until they’re updated: see Before you update.', st.beforeYouUpdate.modules.length)}</span>}
       </Notice>
     </div>
   )

@@ -2475,6 +2475,7 @@
   "the checksum list is too large",
   "the configuration isn't valid JSON",
   "the configuration isn't valid JSON with a key",
+  "the connection to it dropped; registering again",
   "the current password is not right",
   "the dictionary did not answer",
   "the directory doesn't know this address",

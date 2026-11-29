@@ -3,7 +3,19 @@
 All notable changes to WittyMediaServer. Versions follow [semantic versioning](https://semver.org);
 `-alpha` releases may change settings and APIs between versions.
 
-## Unreleased
+## 0.8.7-alpha
+
+Released 2026-11-29.
+
+A fix release for 0.8.6 with security fixes: **everyone on 0.8.6 or earlier should update.** Sign-in codes and
+invites now end with the account they were made for, a reverse proxy that doesn't say who the visitor is no longer
+passes everyone on as someone at home, a profile kept on its device needs the parents' PIN to sign its other devices
+out, and a backup is never made without its database. Live TV also plays over a home connection's upload without
+stalling. If you reach the server through a reverse proxy you set up by hand, read the entry about proxies
+below before updating.
+
+This version was checked by the automated builds and tests only (Linux, Windows, macOS, FreeBSD and the container
+image, on GitHub's machines). Nobody installed or ran it on a device of their own before it came out.
 
 - **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
   the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the

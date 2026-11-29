@@ -200,17 +200,16 @@ await step('Back up to a folder of your own', async (log) => {
     return r.json()
   }
   try {
-    // The page draws again once the server's answer is in, which can take the field away just after it appeared
-    // ("Cannot read properties of null (reading 'focus')"): wait for it to settle, and open it again if it went.
+    // The tab is in the address (?tab=schedule), so it stays when the page draws again once the server's answers
+    // are in; the field can still be drawn anew just after it appeared ("Cannot read properties of null (reading
+    // 'focus')"), so it is typed into only once it has stayed for a moment.
+    await p.go(server + '/settings/backup?tab=schedule')
     for (let tries = 1; ; tries++) {
-      await p.go(server + '/settings/backup')
-      await p.until(`/Schedule/.test(document.querySelector('main')?.innerText || '') && !document.querySelector('main .spinner, main [aria-busy=true]')`, 20000, 'the backup page')
-      await click('^\\s*Schedule\\s*$')
-      await p.until(`document.querySelector('.bk-folder input')`, 15000, 'the folder field')
-      await wait(600)
-      if (await p.eval(`!!document.querySelector('.bk-folder input')`)) break
-      if (tries === 3) throw new Error('the folder field kept going away')
-      log('the folder field went away as the page drew again; opening it again')
+      await p.until(`document.querySelector('.bk-folder input')`, 20000, 'the folder field')
+      await wait(800)
+      if (await p.eval(`!!document.querySelector('.bk-folder input') && /[?&]tab=schedule/.test(location.search)`)) break
+      if (tries === 5) throw new Error('the folder field kept going away')
+      log('the page drew again; waiting for the folder field once more')
     }
     await type('.bk-folder input', dir)
     await p.until(`document.querySelector('.bk-folder input[type=password]')`, 5000, 'the password field')

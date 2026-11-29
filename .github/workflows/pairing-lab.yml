@@ -68,6 +68,8 @@ concurrency:
 
 jobs:
   plan:
+    # After the merge, nightly or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -96,6 +98,8 @@ jobs:
           echo "::notice title=Pairing lab::$set at $ref"
 
   lab:
+    # After the merge, nightly or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 120

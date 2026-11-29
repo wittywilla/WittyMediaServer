@@ -69,8 +69,9 @@ var separatorDiscover = func(ctx context.Context) *separator.Found {
 var karaokeBusy = pace.Busy
 
 const (
-	// Real separations one account may start in an hour, and quick versions.
-	karaokeRealPerHour   = 6
+	// Real separations one account may start in an hour, and quick versions. A song and the one
+	// after it in the queue are asked for as each plays, so an hour of singing is about twenty.
+	karaokeRealPerHour   = 30
 	karaokeApproxPerHour = 40
 	// How long a song whose separation failed isn't tried again by itself.
 	karaokeFailedFor = 6 * time.Hour
@@ -547,40 +548,68 @@ func (s *Server) startKaraokeReal(r *http.Request, it *library.Item, words []str
 
 // compactStems turns the WAV and FLAC files a separator wrote under dir into AAC, when
 // FFmpeg is there to do it, before they are kept. A file that can't be converted stays as
-// it is.
+// it is. The parts are converted side by side (a song has four, and one after another they
+// took longer than the graphics card took to separate them), two at a time on a small machine.
 func (s *Server) compactStems(ctx context.Context, dir string, depth int) {
-	if s.Tools == nil || s.Tools.FFmpeg == "" || depth > 4 {
+	if s.Tools == nil || s.Tools.FFmpeg == "" {
 		return
+	}
+	at := compactAtOnce
+	if pace.Machine() != pace.Roomy {
+		at = 2
+	}
+	turn := make(chan struct{}, at)
+	var wg sync.WaitGroup
+	for _, src := range stemsToCompact(dir, depth) {
+		if pace.Yield(ctx) != nil {
+			break
+		}
+		turn <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer func() { <-turn; wg.Done() }()
+			out := strings.TrimSuffix(src, filepath.Ext(src)) + ".m4a"
+			args := append([]string{"-v", "error", "-nostdin", "-y", "-threads", "1"}, ffmpeg.FileInput(src)...)
+			args = append(args, mediaextras.CompactArgs(out)...)
+			cctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+			_, _, err := ffmpeg.Run(cctx, s.Tools.FFmpeg, args, "for", "compacting a stem")
+			cancel()
+			if fi, serr := os.Stat(out); err != nil || serr != nil || fi.Size() == 0 {
+				os.Remove(out)
+				return
+			}
+			os.Remove(src)
+		}()
+	}
+	wg.Wait()
+}
+
+// compactAtOnce is how many parts are converted at the same time on a machine with room.
+const compactAtOnce = 4
+
+// stemsToCompact lists the WAV and FLAC files under dir, a few folders deep, as a separator
+// leaves them.
+func stemsToCompact(dir string, depth int) []string {
+	if depth > 4 {
+		return nil
 	}
 	entries, _ := os.ReadDir(dir)
 	if len(entries) > 200 {
 		entries = entries[:200]
 	}
+	var out []string
 	for _, e := range entries {
 		src := filepath.Join(dir, e.Name())
 		if e.IsDir() {
-			s.compactStems(ctx, src, depth+1)
+			out = append(out, stemsToCompact(src, depth+1)...)
 			continue
 		}
 		ext := strings.ToLower(filepath.Ext(src))
-		if (ext != ".wav" && ext != ".flac") || !e.Type().IsRegular() {
-			continue
+		if (ext == ".wav" || ext == ".flac") && e.Type().IsRegular() {
+			out = append(out, src)
 		}
-		if pace.Yield(ctx) != nil {
-			return
-		}
-		out := strings.TrimSuffix(src, filepath.Ext(src)) + ".m4a"
-		args := append([]string{"-v", "error", "-nostdin", "-y", "-threads", "1"}, ffmpeg.FileInput(src)...)
-		args = append(args, mediaextras.CompactArgs(out)...)
-		cctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-		_, _, err := ffmpeg.Run(cctx, s.Tools.FFmpeg, args, "for", "compacting a stem")
-		cancel()
-		if fi, serr := os.Stat(out); err != nil || serr != nil || fi.Size() == 0 {
-			os.Remove(out)
-			continue
-		}
-		os.Remove(src)
 	}
+	return out
 }
 
 func (s *Server) karaokeSong(w http.ResponseWriter, r *http.Request) *library.Item {

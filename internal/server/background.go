@@ -42,6 +42,7 @@ func (s *Server) Close() {
 	}
 	s.bgMu.Unlock()
 	s.bgWork.Wait()
+	s.sepWorker.Stop() // the installed Demucs, if it was kept running between songs
 	// Screen time played and not yet written down (parental.Tracker holds a few seconds of it).
 	if t := s.parental.tracker; t != nil {
 		t.Flush(context.Background())

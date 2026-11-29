@@ -39,7 +39,7 @@ A dual-core or quad-core Intel or AMD from the last ten years, 4 GB or more: an 
 
 - **Works well:** everything a Pi does, quicker; first scans of a few thousand titles in minutes.
 - **Converting video:** one 1080p film converted on the processor takes a bit over one core for as long as it plays. A dual-core manages one viewer; a quad-core two. **A processor with Intel Quick Sync** (almost every Intel since 2012, including Celeron, Pentium and N100) or an AMD with a graphics part converts in hardware instead, several streams at once, and the server uses it by itself when it's there ([Transcoding](TRANSCODING.md#hardware-encoders)).
-- **Karaoke separation** on the processor took 65 seconds for a four-minute song on the 14-core laptop, so expect a few minutes a song on a dual or quad core; the quick version is ready in seconds.
+- **Karaoke separation** on the processor took 65 seconds for a four-minute song on the 14-core laptop, so expect a few minutes a song on a dual or quad core; the quick version needs nothing from the server: the web player makes it as the song plays.
 - **Games:** older consoles, Nintendo 64 and PSP are drawn by the processor; GameCube and Wii too on a Linux server, at a heavy cost; PlayStation 2, Dreamcast and 3DS need a graphics card ([Gaming](GAMING.md#without-a-graphics-card)).
 
 ## A NAS

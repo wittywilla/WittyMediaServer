@@ -219,6 +219,7 @@ func (s *Server) handleSeparatorRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	j.failed = ""
 	j.mu.Unlock()
+	s.sepWorker.Stop() // it holds the folder's files open while it runs
 	if err := separator.Remove(s.separatorDir()); err != nil {
 		writeErr(w, 500, "it couldn't be removed: "+err.Error())
 		return

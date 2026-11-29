@@ -14,6 +14,10 @@ import (
 // and at bcrypt's real cost hashing is most of the package's time, many times more under the race
 // detector. internal/auth's own tests keep the real cost (cost_test.go).
 func TestMain(m *testing.M) {
+	if os.Getenv(fakeDemucsEnv) != "" {
+		fakeDemucsWorker() // this program, started as the installed Demucs by a test (karaoke_worker_test.go)
+		return
+	}
 	auth.QuickHashesForTests()
 	os.Exit(m.Run())
 }

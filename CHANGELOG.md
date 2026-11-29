@@ -5,6 +5,11 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **Karaoke's separated version in seconds, not minutes.** With Demucs on a graphics card, a song's first separated
+  version took 78 to 164 s to be heard on a busy server, of which the card's own work was 8 s: Python and the model
+  were started again for every song, at low priority, and the four parts were converted one at a time. Demucs now
+  stays running between songs (and leaves after ten minutes idle), the parts are converted side by side, and the
+  next song in the queue is made ahead: 34 s for the first song of a sitting, 12 s for the next.
 - **Karaoke takes the voice out at once.** The first karaoke of a song left the voice in for most of a minute on a busy
   server (50 to 68 s measured), and about 3 s every time after, while the server made a quick version. The browser now
   makes it as the song plays: the voice drops as karaoke opens, and the song never stops or loses its place. The

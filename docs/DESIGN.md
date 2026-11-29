@@ -105,7 +105,9 @@ A 4px grid: `--sp-1` 4, `--sp-2` 8, `--sp-3` 12, `--sp-4` 16, `--sp-5` 20, `--sp
 |---|---|
 | `--gutter` | the page's side margin (16 to 40, by width) |
 | `--section-gap` | between sections of a page |
-| `--topbar-h`, `--tabbar-h`, `--rail`, `--sidebar` | the frame's sizes, for anything placed against it |
+| `--bar-space` | the room the top bar really takes (measured by TopBar.tsx, margins and a floating bar included): anything that starts or sticks below the bar uses this |
+| `--topbar-h` | the bar's nominal height. Only the bar's own rules and TV mode (`tvmode.css`) use it; the design check fails it anywhere else |
+| `--tabbar-h`, `--rail`, `--sidebar` | the frame's sizes, for anything placed against it |
 | `--dock-space`, `--tabbar-space` | room to keep clear at the bottom. They're `0` unless the audio bar, mini player or phone bar is there |
 
 Anything floating at the foot of the page: `bottom: calc(var(--sp-5) + var(--dock-space) + var(--tabbar-space))`.

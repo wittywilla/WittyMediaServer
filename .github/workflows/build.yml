@@ -467,7 +467,7 @@ jobs:
           scripts/make-test-catalog.sh "$RUNNER_TEMP/catalog" "$RUNNER_TEMP/repos" WittyPlay
       - name: The image, as a test build
         run: |
-          version="$(sed -n 's/^## \([0-9][^ ]*\).*/\1/p' CHANGELOG.md | head -1)"
+          version="$(sed -n 's/^var version = "\(.*\)"/\1/p' cmd/wittymediaserver/main.go)"
           docker build -t wittymediaserver:games --build-arg GOTAGS=updatetest --build-arg VERSION="$version" .
       - name: Play two games in it
         run: scripts/test/docker-games.sh wittymediaserver:games "$RUNNER_TEMP/catalog"

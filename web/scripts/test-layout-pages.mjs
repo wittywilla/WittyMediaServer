@@ -211,14 +211,23 @@ const ANCHORS = `(async () => {
 })()`
 
 // Tab through the first stops: each must draw a focus ring (an outline, a ring of shadow, or a change of border).
-const FOCUS = `(() => {
+const FOCUS = `(async () => {
   const e = document.activeElement
   if (!e || e === document.body) return null
+  // A focus that fades in (a fill's background, a ring's colour) is measured once it has arrived, at most 1 s on.
+  await Promise.race([Promise.all(e.getAnimations().map((x) => x.finished.catch(() => {}))), new Promise((d) => setTimeout(d, 1000))])
   const s = getComputedStyle(e), a = getComputedStyle(e, '::after'), b = getComputedStyle(e, '::before')
   const ring = (st) => (st.outlineStyle !== 'none' && parseFloat(st.outlineWidth) > 0) || (st.boxShadow && st.boxShadow !== 'none')
   // A card draws its ring round its picture, not round itself (styles.css, .card:focus-visible .poster).
   const inner = [...e.querySelectorAll(':scope > *, :scope > * > *')].slice(0, 12).some((c) => { const cs = getComputedStyle(c); return ring(cs) || (cs.transform !== 'none' && c.getBoundingClientRect().width > 8) })
-  const ok = ring(s) || ring(a) || ring(b) || s.transform !== 'none' || inner
+  // A look whose focus is a fill (finish.css, data-focus-style="fill": a cable box's highlight) shows it by filling the
+  // control with the accent, not with a ring. That counts only where the fill is the focus's: a tab already filled
+  // because it's the page you're on must show a ring as well.
+  const probe = document.createElement('i'); probe.style.background = 'var(--accent)'; document.body.append(probe)
+  const accent = getComputedStyle(probe).backgroundColor; probe.remove()
+  // (A list of rows, data-card-set="row", fills its rows the same way in any focus style.)
+  const filled = s.backgroundColor === accent && !e.matches('.active, .primary, [aria-current="page"], [aria-selected="true"]')
+  const ok = ring(s) || ring(a) || ring(b) || s.transform !== 'none' || inner || filled
   const r = e.getBoundingClientRect()
   return { ok, where: (e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\\s+/).slice(0, 2).join('.') : '')).slice(0, 60), text: (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 40), seen: r.width > 0 && r.height > 0 }
 })()`

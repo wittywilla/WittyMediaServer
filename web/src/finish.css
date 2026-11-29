@@ -123,6 +123,8 @@ html[data-theme="contrast"][data-fx-texture="full"] body { text-shadow: none; }
 
 /* ---- focus by look: ring (the default), ring-lift (the ring and a small rise), fill (the thing is the highlight) ---- */
 html[data-focus-style="fill"] :is(.btn, .dock-btn, .nav-link, .topnav-link, .sdui-row, .spec-row, [role=tab], [role=menuitem], .tab):focus-visible { background: var(--accent); color: var(--accent-fg); outline: none; box-shadow: none; }
+/* What is already filled (the tab of the page you're on) can't show focus by filling: it gets the ring as well. */
+html[data-focus-style="fill"] :is(.active, [aria-current="page"], [aria-selected="true"]):is(.btn, .dock-btn, .nav-link, .topnav-link, .sdui-row, .spec-row, [role=tab], [role=menuitem], .tab):focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
 html[data-focus-style="fill"] :is(.sdui-row, .spec-row):focus-visible :is(.muted, .spec-row-sub, .spec-row-value, .sdui-row-go) { color: inherit; }
 html[data-focus-style="fill"] .card:focus-visible .poster { outline-width: calc(var(--focus-width) + 1px); }
 html[data-focus-style="ring-lift"] :is(.card, .sdui-item):focus-visible .poster { transform: translateY(-4px) scale(var(--focus-scale)); }

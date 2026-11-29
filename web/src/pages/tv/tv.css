@@ -513,3 +513,15 @@ html:not(.ten-foot, .tv-mode) .ctv-page.narrow :is(.ctv-step, .ctv-day) { displa
 @media (pointer: coarse) { .ctv-dock .dock-btn kbd { display: none; } }
 /* A phone on its side: the banner under the top bar, where it covers neither the buttons over the middle nor the bar. */
 @media (max-height: 500px) { .player.ctv-player:has(.ctl.compact) .ctv-banner { bottom: auto; top: calc(3.75rem + env(safe-area-inset-top, 0px)); } }
+/* A phone on its side (#932): the highlighted programme is a strip, its words on one side and its buttons on the
+   other, with no preview, description, clock or second row of buttons, and no masthead from the theme, so the guide's
+   bar and the top of its channels are on the first screen. The whole programme is one press on, in More about this
+   programme. (.ctv.ctv-page: a theme's own rules for the title and the panel's padding would otherwise win.) */
+.ctv.ctv-page.short .ctv-hero :is(.ctv-info-desc, .ctv-hero-meta, .ctv-hero-next, .ctv-clock, .ctv-step, .ctv-day, .ctv-preview-on) { display: none; }
+.ctv.ctv-page.short .ctv-hero, .ctv.ctv-page.short .ctv-hero.side-left { grid-template-columns: minmax(0, 1fr); padding-block: var(--sp-2); }
+.ctv.ctv-page.short .ctv-hero::before { display: none; }
+.ctv.ctv-page.short .ctv-hero-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--sp-3); }
+.ctv.ctv-page.short .ctv-hero-main > * { grid-column: 1; }
+.ctv.ctv-page.short .ctv-hero-actions { grid-column: 2; grid-row: 1 / span 4; margin: 0; flex-wrap: nowrap; }
+.ctv.ctv-page.short .ctv-hero-title { display: block; margin: 0; font-size: var(--text-lg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: none; }
+.ctv.ctv-page.short .ctv-hero-when { flex-wrap: nowrap; margin-top: 2px; }

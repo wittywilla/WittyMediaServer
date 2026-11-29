@@ -357,6 +357,17 @@ async function guide() {
     check(!m.keys, `${what}: no keyboard keys in its words on a phone ${m.keys ? '("' + m.keys + '")' : ''}`)
     await shot(`touch-${what.toLowerCase()}.png`)
   }
+  // A phone on its side (#932): the guide's bar and the top of its first channel are on the first screen, not a
+  // screen down under the highlighted programme.
+  await page.send('Emulation.setDeviceMetricsOverride', { width: H, height: W, deviceScaleFactor: 2, mobile: true })
+  await page.go(server + '/tv')
+  await page.until(`document.querySelector('.ctv-rows .ctv-row, .ctv-rows [role=row]')`, 20000, 'the guide on its side')
+  await wait(1200)
+  const side = await page.eval(`(() => { const b = (s) => document.querySelector(s)?.getBoundingClientRect(); const pg = b('.ctv-page'), bar = b('.ctv-bar'), row = b('.ctv-rows .ctv-row, .ctv-rows [role=row]'), hero = b('.ctv-hero'); return { page: Math.round(pg.bottom), bar: Math.round(bar.bottom), row: Math.round(row.top), hero: Math.round(hero.height), preview: !!document.querySelector('.ctv-hero .ctv-preview'), watch: !!document.querySelector('.ctv-hero-actions [data-tv-first], .ctv-hero-actions .ctv-btn.on') } })()`)
+  check(side.bar <= side.page && side.row < side.page, `guide on its side: its bar and first channel are on the first screen ${JSON.stringify(side)}`)
+  check(side.watch && !side.preview, `guide on its side: the programme keeps its Watch button, and no preview is tuned`)
+  await shot('touch-guide-3-side.png')
+  await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: true })
 }
 
 // TOUCH_PARTS=film,live,guide picks the parts to run; all of them when it isn't set.

@@ -42,7 +42,7 @@ func listedVersion(id, delivery string) wittymodule.CatalogModule {
 	if delivery != wittymodule.DeliveryWeb {
 		platform = thisPlatform()
 	}
-	m.Versions = []wittymodule.CatalogVersion{{Version: "1.0.0", Delivery: delivery, API: API, MinServer: MinModuleServer, MaxServer: "0.6.x", License: "MIT", Released: "2026-11-01",
+	m.Versions = []wittymodule.CatalogVersion{{Version: "1.0.0", Delivery: delivery, API: API, Status: wittymodule.StatusStable, MinServer: MinModuleServer, MaxServer: "0.9.x", License: "MIT", Released: "2026-11-01",
 		Sums: id + ".sums", Sig: id + ".sums.sig", Manifest: id + ".json",
 		Platforms: map[string]wittymodule.CatalogFile{platform: {URL: id + ".tar.gz", Size: 10, SHA256: strings.Repeat("a", 64)}}}}
 	return m
@@ -121,7 +121,8 @@ func TestCatalogueExtrasAreRead(t *testing.T) {
 	if in == nil || in.Routes != 12 || !slices.Equal(in.Screens, []string{"/clock", "/clock/:id"}) || in.RouteKinds != nil || in.Setup != nil {
 		t.Errorf("integration %+v", in)
 	}
-	if status, note, ui, in := extrasOf(t, raw, "quiet"); status != "" || note != "" || ui != nil || in != nil {
+	// Module API 6 requires a status, so the quietest version says stable.
+	if status, note, ui, in := extrasOf(t, raw, "quiet"); status != StatusStable || note != "" || ui != nil || in != nil {
 		t.Errorf("a version that says nothing: %q %q %+v %+v", status, note, ui, in)
 	}
 	// A status no server knows makes the whole catalogue unreadable, so it never looks finished.

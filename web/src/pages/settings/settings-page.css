@@ -202,6 +202,12 @@ a.mod-row:hover { background: var(--hover); }
 .upd-notes > :last-child { margin-bottom: 0; }
 .upd-new > *, .upd-steps > *, .upd-steps li { min-width: 0; }
 .upd-new .upd-msg { overflow-wrap: anywhere; }
+/* Before you update: the modules the newer server turns off until they're updated. */
+.upd-before { display: grid; gap: var(--sp-1); }
+.upd-before h3 { margin: 0; font-size: var(--text-md); }
+.upd-before p, .upd-before ul { margin: 0; }
+.upd-before ul { padding-inline-start: var(--sp-5); }
+.upd-before li.warn { font-weight: 600; }
 .upd-steps { display: grid; gap: var(--sp-2); font-size: var(--text-md); overflow-wrap: anywhere; }
 .upd-steps p, .upd-steps .help-code { margin: 0; }
 .upd-steps ol { margin: 0; padding-left: var(--sp-6); display: grid; gap: var(--sp-2); }

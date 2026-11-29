@@ -35,8 +35,6 @@ $res = Join-Path $work "resources"
 New-Item -ItemType Directory -Force $pkg, $res | Out-Null
 try {
   Copy-Item -Recurse -Force (Join-Path $PackageDir "*") $pkg
-  # The forwarder is only for an update from 0.5.2-alpha inside an unpacked folder.
-  Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $pkg "wms.exe")
   # So the server knows who installed it.
   [IO.File]::WriteAllText((Join-Path $pkg "package-info.json"), '{"product":"WittyMediaServer","kind":"msi"}' + "`n")
 
@@ -46,7 +44,7 @@ try {
     go run ./scripts/genicon (Join-Path $res "icon.ico")
     go run ./scripts/genicon -bitmaps $res
     if ($LASTEXITCODE -ne 0) { throw "making the installer's pictures failed" }
-    # A package from before 0.7.0 has no settings.ini beside the program.
+    # A folder built without settings.ini beside the program (CI's build job) gets one.
     if (-not (Test-Path (Join-Path $pkg "settings.ini"))) {
       go run ./scripts/settingsini -crlf (Join-Path $pkg "settings.ini")
       if ($LASTEXITCODE -ne 0) { throw "writing settings.ini failed" }

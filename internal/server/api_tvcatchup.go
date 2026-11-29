@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/hls"
@@ -175,17 +176,19 @@ func (s *Server) ensureCatchup(r *http.Request, id, start, end int64) (*hls.Live
 	minutes := s.tvSettingInt(r.Context(), "tvTunerBufferMin")
 	session := logging.NewID("tv")
 	octx, ocancel := context.WithCancel(logging.WithSession(context.Background(), session))
-	first, err := s.TV.OpenArchive(octx, id, start, end)
+	opened, err := s.TV.OpenArchive(octx, id, start, end)
 	if err != nil {
 		ocancel()
 		return nil, err
 	}
+	// As in ensureTunerLiveAs: held until the stream takes it, and let go by whoever has it.
+	var first atomic.Pointer[livetv.Opened]
+	first.Store(opened)
 	began := time.Now()
 	spec := hls.LiveSpec{
 		ID: sid, LogSession: session, Quality: q, MaxHeight: h, Preset: preset, WindowSec: float64(minutes * 60),
 		Feed: func(ctx context.Context, at time.Time) (*hls.LiveInput, error) {
-			o := first
-			first = nil
+			o := first.Swap(nil)
 			if o == nil {
 				from := start + int64(at.Sub(began).Seconds())
 				if end != 0 && from >= end-5 {
@@ -198,15 +201,20 @@ func (s *Server) ensureCatchup(r *http.Request, id, start, end int64) (*hls.Live
 			}
 			return s.tunerInput(ctx, o, copyOK), nil
 		},
-		OnStop: ocancel,
+		OnStop: func() {
+			if o := first.Swap(nil); o != nil {
+				o.Release()
+			}
+			ocancel()
+		},
 	}
-	ls, err := s.HLS.EnsureLive(spec)
-	if err != nil {
-		if first != nil {
-			first.Release()
+	ls, made, err := s.HLS.EnsureLiveMade(spec)
+	if err != nil || !made {
+		if o := first.Swap(nil); o != nil {
+			o.Release()
 		}
 		ocancel()
-		return nil, err
+		return ls, err
 	}
 	return ls, nil
 }

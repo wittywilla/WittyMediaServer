@@ -48,7 +48,7 @@ function Start({ item, onDone }: { item?: PartyItem; onDone: () => void }) {
   if (failed) return <Notice tone="warn">{failed}</Notice>
   if (!info) return <Spinner />
   if (!info.enabled) return <Notice tone="info" title={t('Watch parties are turned off')}>{t('An administrator can turn them on under Settings, Sharing & photos.')}</Notice>
-  if (info.canJoin === false) return <Notice tone="info" title={t('Watch parties are turned off for this profile')}>{t('Whoever manages this profile can turn them on under Settings, Profiles, Limits.')}</Notice>
+  if (!info.canJoin) return <Notice tone="info" title={t('Watch parties are turned off for this profile')}>{t('Whoever manages this profile can turn them on under Settings, Profiles, Limits.')}</Notice>
   const kind = item ? partyKind(item.kind) : 'none'
   const start = async () => {
     if (!item) return

@@ -12,5 +12,10 @@ test('the player says what went wrong, and what can be done', () => {
   assert.equal(classifyPlayError('The stream has ended on the server. Start playback again.').kind, 'ended')
   assert.equal(classifyPlayError('Subtitles failed to load').again, false)
   const other = classifyPlayError('odd')
-  assert.equal(other.kind, 'other'); assert.equal(other.text, 'odd')
+  assert.equal(other.kind, 'other'); assert.notEqual(other.text, 'odd')
+  // No raw player text as the sentence, whatever it is (#868).
+  for (const raw of ['bufferStalledError', 'levelEmptyError', 'NotAllowedError: play() failed because the user did not interact', '']) {
+    const e = classifyPlayError(raw)
+    assert.equal(e.kind, 'other'); assert.equal(e.text, 'Something went wrong while playing. Try again: it picks up where you were.'); assert.ok(e.again)
+  }
 })

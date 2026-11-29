@@ -510,7 +510,13 @@ export default function TvPlayer() {
         quality={info?.quality ? sizeName(video.current?.videoHeight || 0, video.current?.videoWidth || 0) || describe(info.quality.asked, info.quality.presets) : undefined}
         onQualityMenu={info?.quality ? () => setQualityOpen((o) => !o) : undefined} qualityMenuOpen={qualityOpen}
         audio={tracks.audio} subtitles={tracks.subtitles} onAudio={tracks.chooseAudio} onSubtitle={tracks.chooseSubtitle}
-        live liveAhead={shifted ? shiftBehind : win.behind} compact={compact} sheetItems={[
+        live liveAhead={shifted ? shiftBehind : win.behind} compact={compact}
+        // On a phone, Start over and the way back to live stay on the bar itself, not only in Options (#717).
+        compactActions={<>
+          {(fromStart || isBehind) && <button className="ibtn" onClick={goLive} aria-label={t('Back to live')} title={t('Back to live')}><IconTv /></button>}
+          {canStartOver && <button className="ibtn" onClick={startOver} aria-label={t('Start this programme over')} title={t('Start over')}><IconRefresh /></button>}
+        </>}
+        sheetItems={[
           ...(fromStart || isBehind ? [{ key: 'live', icon: <IconTv />, label: t('Back to live'), onClick: goLive }] : []),
           // The compact bar shows only this sheet, so Start over is here too (#648).
           ...(canStartOver ? [{ key: 'startover', icon: <IconRefresh />, label: t('Start over'), onClick: startOver }] : []),

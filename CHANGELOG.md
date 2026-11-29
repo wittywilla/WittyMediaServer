@@ -13,6 +13,10 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   store card carries one `fit.kind`, sentence and `fit.action`; the kinds `needs-update`, `not-ready` and `blocked`
   are new and `older-server` is gone. The server's own parts say the 0.9 series. The kit's tokens have `--bar-space`
   and `--sub-bar` in place of `--topbar-h`.
+- **Before you update.** Settings, About and the update banner list the modules a newer server would turn off
+  until they're updated, and whether each one's update is ready ("WittyPlay 0.7.20 → 0.8.0", or "not ready yet"),
+  so nothing goes missing by surprise. The install question says it too, and its button reads Update everything, or
+  Update anyway when some aren't ready (`beforeYouUpdate` on `GET /api/update`).
 - **The module store, Installed, Browse and Updates on one page** (#698): plain words for every state, and a store
   or entry that can't be read never takes the page down.
 

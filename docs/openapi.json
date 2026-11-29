@@ -15908,6 +15908,81 @@
       },
       "UpdateStatus": {
         "properties": {
+          "beforeYouUpdate": {
+            "anyOf": [
+              {
+                "properties": {
+                  "allReady": {
+                    "type": "boolean"
+                  },
+                  "button": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "modules": {
+                    "items": {
+                      "properties": {
+                        "from": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "line": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "ready": {
+                          "type": "boolean"
+                        },
+                        "to": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "id",
+                        "line",
+                        "name",
+                        "ready"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "next": {
+                    "type": "string"
+                  },
+                  "notNow": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "allReady",
+                  "button",
+                  "message",
+                  "modules",
+                  "next",
+                  "notNow",
+                  "title"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "canApply": {
             "type": "boolean"
           },

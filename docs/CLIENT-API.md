@@ -1513,7 +1513,7 @@ Paths are relative to `/api/v1`. Full request and response shapes are in `openap
 | `POST /network/check` | admin | `{port}`: whether the server could move there, `{port, ok, current, problems, warnings}`. In range, not a port browsers refuse, not Remote Access's HTTPS port, and free here, tried by listening for a moment. Saves nothing. |
 | `PUT /network` | admin | `{port}`: save it in settings.ini for the next start, after the same checks; 400 with the first problem. 409 when `-listen`, `WMS_LISTEN`, `wms.json` or Docker set the port. Answers as `GET /network`. |
 | `POST /network/restart` | admin | Restart, on the saved port. 202, then nothing answers until it's back, at the new port. 409 when it can't restart itself. |
-| `GET /update` | admin | What is installed and what is available (404 in builds that can't update themselves). |
+| `GET /update` | admin | What is installed and what is available (404 in builds that can't update themselves). With a newer version, `beforeYouUpdate` lists the modules it would turn off until they're updated (`modules`: `id`, `name`, `from`, `to`, `ready`, `line`), with the words to show (`title`, `message`, `button`: "Update everything", or "Update anyway" when some have no version for it yet, `notNow`); absent when there are none. `POST /update/check` and `/update/apply` answer the same. |
 | `POST /update/check` | admin | Look for a new version now. |
 | `POST /update/apply` | admin | Download, verify and install the newest release, then restart. |
 | `POST /update/installer` | admin | Download the installer for this system, checked against the release's signed checksums, for a copy that can't replace its own files. |

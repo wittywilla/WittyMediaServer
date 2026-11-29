@@ -45,13 +45,13 @@ const (
 	moduleRouteTime   = time.Minute
 )
 
-// moduleRouting is what the modules in use answer, made once for each set of versions in use.
+// moduleRouting is what the modules in use answer, made once for each set of versions in use. A
+// module's routes are only ever at /api/modules/<id>: none is answered at a path the server used to
+// answer itself (no aliases, since 2026-11-13; TestModuleRoutesHaveNoOtherAddress).
 type moduleRouting struct {
 	gen    uint64
-	direct map[string]*http.ServeMux            // module → its own routes
-	alias  map[string]map[string]moduleRouteRef // module → "METHOD /api/..." of the server's copy → the route
-	routes map[string]map[string]moduleRouteRef // module → "METHOD /api/modules/<id><path>" → the route
-	names  map[string]*wittymodule.Integration  // module → its integration
+	direct map[string]*http.ServeMux           // module → its own routes
+	names  map[string]*wittymodule.Integration // module → its integration
 }
 
 type moduleRouteRef struct {

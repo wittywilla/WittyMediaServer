@@ -597,3 +597,15 @@ func TestTheAddressBookIsOnUnlessTurnedOff(t *testing.T) {
 		t.Errorf("Settings for a server that never chose: %d %s", w.Code, w.Body)
 	}
 }
+
+// The tests' nodes listen on this machine only, and the port they are given is tried there too.
+// Tried on every network card, it made Windows ask about the test program at each run.
+func TestThePortForTestNodesIsTriedOnThisMachineOnly(t *testing.T) {
+	if p2pProbeHost != "127.0.0.1" {
+		t.Fatalf("the port probe listens on %q in tests, want 127.0.0.1 (see TestMain)", p2pProbeHost)
+	}
+	port, err := freeP2PPort()
+	if err != nil || port < 20000 || port >= 60000 {
+		t.Fatalf("port %d, %v", port, err)
+	}
+}

@@ -148,6 +148,9 @@ func newName(f Folders, auto bool, at time.Time) string {
 	prefix := namePrefix
 	if auto {
 		prefix = autoPrefix
+		if f.Owner != "" {
+			prefix += f.Owner + "-" // whose it is, for Prune
+		}
 	}
 	name := prefix + at.Format(stampForm) + nameSuffix
 	for i := 2; ; i++ {
@@ -628,6 +631,9 @@ func dropTriggers(ctx context.Context, d *sql.DB) error {
 		}
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	for _, n := range names {
 		if _, err := d.ExecContext(ctx, `DROP TRIGGER "`+strings.ReplaceAll(n, `"`, `""`)+`"`); err != nil {
 			return err
@@ -671,6 +677,9 @@ func stripSecrets(ctx context.Context, d *sql.DB, secret []string, scrub map[str
 		}
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	for _, x := range drop {
 		if _, err := d.ExecContext(ctx, `DELETE FROM settings WHERE key = ?`, x.k); err != nil {
 			return err
@@ -730,6 +739,9 @@ func scrubColumn(ctx context.Context, d *sql.DB, table, id, col string) error {
 		}
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	for _, r := range change {
 		if _, err := d.ExecContext(ctx, `UPDATE `+table+` SET `+col+` = ? WHERE `+id+` = ?`, r.v, r.id); err != nil {
 			return err

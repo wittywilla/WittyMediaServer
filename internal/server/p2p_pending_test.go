@@ -252,6 +252,8 @@ func TestARemovedAccountsInvitesEndWithIt(t *testing.T) {
 	}
 	next, _ := ts.user(t, "eve", "adult", true, "")
 	t.Logf("the removed profile was %d, the next account is %d", kid.ID, next.ID)
+	// Nor does it come back from what is saved for a restart.
+	restartPairing(t, ts)
 
 	if r := ts.p2pEnrol(context.Background(), testP2PID(t, 21), p2p.EnrolRequest{V: 1, Secret: inv.Secret}, testFrom); r.OK {
 		t.Fatalf("a removed account's invite still put a device on the list: %+v", r)

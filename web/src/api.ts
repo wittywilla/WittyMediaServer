@@ -178,11 +178,13 @@ const SERVER_KEY = 'wms.server'
 export const getToken = () => localStorage.getItem(TOKEN_KEY) || ''
 
 // leaveStream tells the server this viewer is done with a stream while the page goes away (closing the tab
-// or the window): a request that outlives the page, so the conversion stops now.
+// or the window): a request that outlives the page, so the conversion stops now. It says the page is
+// gone (gone=1): it can arrive after a reload or the next page has opened the same stream, which the
+// server then leaves running.
 export function leaveStream(id: string) {
   const tok = getToken()
   try {
-    void fetch(serverBase() + '/api/hls/' + encodeURIComponent(id), { method: 'DELETE', keepalive: true, credentials: 'same-origin', headers: tok ? { Authorization: 'Bearer ' + tok } : {} }).catch(() => {})
+    void fetch(serverBase() + '/api/hls/' + encodeURIComponent(id) + '?gone=1', { method: 'DELETE', keepalive: true, credentials: 'same-origin', headers: tok ? { Authorization: 'Bearer ' + tok } : {} }).catch(() => {})
   } catch { /* the page is going anyway */ }
 }
 export const setToken = (t: string) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY))

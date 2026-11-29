@@ -349,27 +349,20 @@ func (c *Connector) KnownAddrs() []string { return c.client.KnownAddrs() }
 // NetworkChanged tells the connector the device moved to another network.
 func (c *Connector) NetworkChanged() { c.client.NetworkChanged() }
 
-// enrolDirectWait is how long Enrol waits for this device's own connection
-// before showing the invite another way.
-var enrolDirectWait = 20 * time.Second
-
 // Enrol shows the server an invite's secret, which puts this device on its
 // list. The answer may hold a sign-in code to redeem over the local address.
 // When this device's own key can't reach the server (its only way in is its
 // own WittyRelay, which admits only keys it lists), the invite is shown from
 // the invite's own enrol key instead, which the server lists with its relay
-// while the invite is open (p2p.EnrolThroughRelay); this connection then gets
-// through once the server has listed this device.
+// while the invite is open; with a relay known, after a few seconds rather
+// than twenty (p2p.EnrolEitherWay). This connection then gets through once the
+// server has listed this device.
 func (c *Connector) Enrol(ctx context.Context, secret, name, platform string) (p2p.EnrolResponse, error) {
-	wctx, cancel := context.WithTimeout(ctx, enrolDirectWait)
-	connected := c.client.WaitConnected(wctx)
-	cancel()
-	if connected {
-		return c.client.Enrol(ctx, secret, name, platform)
+	res, viaRelay, err := p2p.EnrolEitherWay(ctx, c.client, c.cc, secret, name, platform)
+	if viaRelay {
+		c.log.Info("peer-to-peer: the invite was shown through the server's relay", "ok", err == nil && res.OK)
 	}
-	c.log.Info("peer-to-peer: not connected yet, so the invite is shown through the server's relay")
-	res, err := p2p.EnrolThroughRelay(ctx, c.cc, secret, name, platform)
-	if err == nil && res.OK {
+	if err == nil && res.OK && viaRelay {
 		// Where the server is now, from its answer, and a look at once: this device is listed with the relay
 		// (res.RelayReady), so a try still searching the address book is given up for one that gets through.
 		c.client.AddHints(res.Addrs)

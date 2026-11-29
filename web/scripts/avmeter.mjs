@@ -63,6 +63,16 @@ export const median = (a) => {
   return s.length ? s[Math.floor(s.length / 2)] : NaN
 }
 
+// fastOffset is how far a reading made at a speed is from 1×: against the nearest of the 1× controls (the first
+// 1× and a fresh start at 1× later in the same run). The meter's own delay moves with the machine's load: on the
+// 2-CPU rig a fresh 1× read +88 ms against the first one once the server was converting ahead, while the player
+// was in step with both within 10 ms. A player really out at a speed is out against every control.
+export function fastOffset(m, controls) {
+  const ok = controls.filter((c) => Number.isFinite(c))
+  if (!Number.isFinite(m) || !ok.length) return NaN
+  return ok.map((c) => m - c).reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a))
+}
+
 // liveSync reads a live watch's pairs ([{ at, d }], at in ms from when the channel started playing). The steady
 // offset is the median from `steadyFromMs` on, when tune-in is long over; each pair after it is held to within
 // `limit` ms of it. The tune-in offset is the median of the pairs in the first `tuneInMs`, against the steady

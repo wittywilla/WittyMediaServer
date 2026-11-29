@@ -3,7 +3,7 @@
 // The rules that read the A/V meter's measurements (avmeter.mjs), fed with made-up pairs and samples.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { liveSync, liveSyncFails, median, stills } from './avmeter.mjs'
+import { fastOffset, liveSync, liveSyncFails, median, stills } from './avmeter.mjs'
 
 // A pair every 2 s for `secs`, offset by the meter's own delay plus what `f` says at that moment.
 const pairs = (secs, f = () => 0, delay = 70) => Array.from({ length: secs / 2 }, (_, i) => ({ at: i * 2000 + 500, d: delay + f(i * 2000 + 500) }))
@@ -71,4 +71,17 @@ test('a picture standing still while the clock moves on', () => {
     short.push({ at, t: at / 1000, f, p: false })
   }
   assert.deepEqual(stills(short), [])
+})
+
+test('a reading at a speed is judged against the nearest 1× control', () => {
+  // The rig's case: first 1× at -11 ms, a fresh 1× later at +77 (-11 + 88); a reading at +86 is 9 ms from the latter.
+  assert.equal(fastOffset(86, [-11, 77]), 9)
+  assert.equal(fastOffset(20, [-11, 77]), 31)
+  // Out against both: out.
+  assert.equal(fastOffset(200, [-11, 77]), 123)
+  assert.equal(fastOffset(-150, [-11, 77]), -139)
+  // No control, or no reading: can't tell (the caller fails it).
+  assert.ok(Number.isNaN(fastOffset(10, [NaN])))
+  assert.ok(Number.isNaN(fastOffset(NaN, [0])))
+  assert.equal(fastOffset(30, [NaN, 0]), 30)
 })

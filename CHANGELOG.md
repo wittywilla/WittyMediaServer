@@ -32,6 +32,10 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   `.zip` and `.tar.gz` no longer carry the `wms` forwarder for one: uninstall 0.5.x before installing. **If `wms.json`
   says `"listen": ":9797"`** (written by `config init` before 0.7.0), delete that line, or Settings can't change the
   port.
+- **A device that never connected doesn't stay on the list.** A join that failed on the way left a device an invite
+  added on the Remote access list for good, and on your WittyRelay's list too. It is still shown as invited and not
+  yet connected, and now it is taken off an hour after it was added if it never made a request (#713). A device
+  added while signed in at home stays, as it may not connect from away until its owner is away.
 
 ## 0.8.6-alpha
 

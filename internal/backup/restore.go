@@ -965,6 +965,11 @@ func cleanLeftovers(f Folders) {
 	}
 }
 
+// CleanLeftovers is cleanLeftovers for a running server, which knows the folder chosen for
+// backups (Folders.Store): Apply runs before the database that names it is open, and so only
+// ever cleared the data folder's own.
+func CleanLeftovers(f Folders) { cleanLeftovers(f) }
+
 func pruneSafety(f Folders) {
 	list := SafetyCopies(f)
 	for i, c := range list {

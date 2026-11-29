@@ -5,6 +5,10 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **Undoing a restore can no longer lose what the restore replaced.** After the data folder had moved, Undo put
+  nothing back, said it had, and deleted the copy of what was there before. A restore cut off by a power cut at
+  the wrong moment did the same at the next start. Undo now follows a data folder that has moved, a restore cut
+  off is put back by what is on the disk, and a safety copy that still holds anything is never deleted.
 - **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
   the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the
   owner's path it stalled 11 s a minute and the player abandoned segments half loaded. Live TV's Auto quality now

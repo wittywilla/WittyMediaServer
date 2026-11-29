@@ -34,9 +34,10 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: "1.27.x"
-      # Two MSIs from this branch, an older and a newer version of the same programs. Published
-      # releases come and go (0.8.0-alpha starts with none), so the test doesn't depend on them.
-      - name: This branch's programs, packaged as 0.0.1 and 0.0.2
+      # MSIs from this branch, older and newer versions of the same programs. Published releases
+      # come and go (0.8.0-alpha starts with none), so the test doesn't depend on them. The older one
+      # is 0.8.0, the oldest this version upgrades; a third, 0.7.9, has to be refused.
+      - name: This branch's programs, packaged as 0.8.0, 0.8.1 and 0.7.9
         shell: bash
         env:
           SKIP_WEB: "1"
@@ -47,27 +48,36 @@ jobs:
           # web app doesn't matter for that: a page stands in for it.
           mkdir -p web/dist
           [ -f web/dist/index.html ] || echo '<!doctype html>' > web/dist/index.html
-          scripts/build-release.sh 0.0.2-alpha windows/amd64
-      - name: Build the two MSIs
+          scripts/build-release.sh 0.8.1-alpha windows/amd64
+      - name: Build the three MSIs
         shell: pwsh
         run: |
           dotnet tool install --tool-path "$env:RUNNER_TEMP\wix" wix --version 6.0.2
           $env:WIX_EXE = "$env:RUNNER_TEMP\wix\wix.exe"
           & $env:WIX_EXE extension add -g WixToolset.UI.wixext/6.0.2 WixToolset.Firewall.wixext/6.0.2 WixToolset.Util.wixext/6.0.2
-          packaging\windows\build-msi.ps1 -Version 0.0.1-alpha -PackageDir dist\wittymediaserver-0.0.2-alpha-windows-amd64 -Arch amd64 -OutDir old
-          packaging\windows\build-msi.ps1 -Version 0.0.2-alpha -PackageDir dist\wittymediaserver-0.0.2-alpha-windows-amd64 -Arch amd64 -OutDir new
+          packaging\windows\build-msi.ps1 -Version 0.8.0-alpha -PackageDir dist\wittymediaserver-0.8.1-alpha-windows-amd64 -Arch amd64 -OutDir old
+          packaging\windows\build-msi.ps1 -Version 0.8.1-alpha -PackageDir dist\wittymediaserver-0.8.1-alpha-windows-amd64 -Arch amd64 -OutDir new
+          packaging\windows\build-msi.ps1 -Version 0.7.9-alpha -PackageDir dist\wittymediaserver-0.8.1-alpha-windows-amd64 -Arch amd64 -OutDir before080
+      # First, on a clean machine. Data from before 0.8.0 can't be brought up to date by this
+      # version: the install stops before anything changes, and says to install 0.8.5-alpha first.
+      - name: Refused over a copy older than 0.8.0
+        shell: pwsh
+        run: |
+          packaging\windows\test-upgrade.ps1 -OldMsi before080\wittymediaserver-0.7.9-alpha-windows-amd64.msi -NewMsi new\wittymediaserver-0.8.1-alpha-windows-amd64.msi -Scope machine -ExpectFail -LogDir logs\before080
+          $log = Get-Content logs\before080\machine-2-new.log -Raw -Encoding Unicode
+          if ($log -notmatch 'older than 0\.8\.0 is installed here' -or $log -notmatch '0\.8\.5-alpha') { throw "the refusal doesn't say to install 0.8.5-alpha first" }
       - name: Upgrade for everyone, with the server running
         shell: pwsh
-        run: packaging\windows\test-upgrade.ps1 -OldMsi old\wittymediaserver-0.0.1-alpha-windows-amd64.msi -NewMsi new\wittymediaserver-0.0.2-alpha-windows-amd64.msi -Scope machine -LogDir logs\machine
+        run: packaging\windows\test-upgrade.ps1 -OldMsi old\wittymediaserver-0.8.0-alpha-windows-amd64.msi -NewMsi new\wittymediaserver-0.8.1-alpha-windows-amd64.msi -Scope machine -LogDir logs\machine
       - name: Upgrade just for this account, with the server running
         shell: pwsh
-        run: packaging\windows\test-upgrade.ps1 -OldMsi old\wittymediaserver-0.0.1-alpha-windows-amd64.msi -NewMsi new\wittymediaserver-0.0.2-alpha-windows-amd64.msi -Scope user -LogDir logs\user
+        run: packaging\windows\test-upgrade.ps1 -OldMsi old\wittymediaserver-0.8.0-alpha-windows-amd64.msi -NewMsi new\wittymediaserver-0.8.1-alpha-windows-amd64.msi -Scope user -LogDir logs\user
       - name: Upgrade with the background service
         shell: pwsh
-        run: packaging\windows\test-upgrade.ps1 -OldMsi old\wittymediaserver-0.0.1-alpha-windows-amd64.msi -NewMsi new\wittymediaserver-0.0.2-alpha-windows-amd64.msi -Scope machine -Service -LogDir logs\service
+        run: packaging\windows\test-upgrade.ps1 -OldMsi old\wittymediaserver-0.8.0-alpha-windows-amd64.msi -NewMsi new\wittymediaserver-0.8.1-alpha-windows-amd64.msi -Scope machine -Service -LogDir logs\service
       - name: Upgrade a service on a port of its own, which carries over
         shell: pwsh
-        run: packaging\windows\test-upgrade.ps1 -OldMsi old\wittymediaserver-0.0.1-alpha-windows-amd64.msi -NewMsi new\wittymediaserver-0.0.2-alpha-windows-amd64.msi -Scope machine -Service -Port 8181 -LogDir logs\service-port
+        run: packaging\windows\test-upgrade.ps1 -OldMsi old\wittymediaserver-0.8.0-alpha-windows-amd64.msi -NewMsi new\wittymediaserver-0.8.1-alpha-windows-amd64.msi -Scope machine -Service -Port 8181 -LogDir logs\service-port
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

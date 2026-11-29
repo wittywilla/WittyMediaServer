@@ -21,6 +21,7 @@ import { list, t, tn } from '../../i18n'
 
 // The same screen as Settings, Remote Access: one short code and a QR code for each device, details further in.
 const ConnectDevice = lazy(() => import('../../components/ConnectDevice'))
+const TurnOnAway = lazy(() => import('../../components/ConnectDevice').then((m) => ({ default: m.TurnOnAway })))
 
 // The last page says what's really so, from the server, rather than what was pressed along the way.
 async function readOutcome(): Promise<Outcome> {
@@ -45,6 +46,15 @@ export function Done({ facts, onFinish }: { facts: Facts; onFinish: (to?: string
   const [connect, setConnect] = useState(false)
   const [busy, setBusy] = useState(false)
   const tv = useTvMode()
+  // Away from home: whether it's on, and whether this person may turn it on (GET /connect, as Connect a device reads it).
+  const [away, setAwayState] = useState<{ p2p: boolean; canTurnOn: boolean } | null>(null)
+  const [askAway, setAskAway] = useState(false)
+  const loadAway = () => { api.get<{ p2p: boolean; canTurnOn: boolean }>('/connect').then(setAwayState).catch(() => {}) }
+  useEffect(loadAway, [])
+  const setAway = async (on: boolean) => {
+    if (on) { setAskAway(true); return }
+    try { await api.put('/p2p/settings', { enabled: false }); loadAway() } catch (e) { toast((e as Error).message) }
+  }
   const [home, setHome] = useState<HomeAddresses | null>(null)
   useEffect(() => {
     void readOutcome().then(setOutcome)
@@ -75,7 +85,7 @@ export function Done({ facts, onFinish }: { facts: Facts; onFinish: (to?: string
         <div className="oobe-next-card">
           <IconDevices size={22} />
           <b>{t('Watch on your other devices')}</b>
-          <span>{t('Phones, TVs and computers connect with a short code, at home or away.')}</span>
+          <span>{away?.p2p ? t('Phones, TVs and computers connect with a QR code or a short code, at home or away from home.') : t('Phones, TVs and computers connect with a short code, at home.')}</span>
           <div className="su-address">
             <div className="su-address-text">
               <code className="su-address-url" title={addr.url}>{addr.url}</code>
@@ -84,6 +94,8 @@ export function Done({ facts, onFinish }: { facts: Facts; onFinish: (to?: string
               {addr.also && <small className="muted">{t('It also answers at {url}.', { url: addr.also })}</small>}
             </div>
           </div>
+          {/* The one question about away from home. Who is contacted is said, and agreed to, before it turns on. */}
+          {away && (away.p2p || away.canTurnOn) && <TickRow kind="switch" checked={away.p2p} onChange={(on) => void setAway(on)} title={t('Use this server away from home')} text={t('Your phone and laptop reach it from anywhere, with nothing to set up on your router.')} />}
           <Button size="sm" onClick={() => setConnect(true)}>{t('Connect a device')}</Button>
         </div>
         <div className="oobe-next-card">
@@ -102,6 +114,7 @@ export function Done({ facts, onFinish }: { facts: Facts; onFinish: (to?: string
         </div>
       </div>
       {add && <AddProfile admin initialKind={add} onClose={() => setAdd('')} onDone={() => { setAdd(''); setAdded((n) => n + 1) }} />}
+      {askAway && <Suspense fallback={null}><TurnOnAway onClose={() => setAskAway(false)} onDone={() => { setAskAway(false); loadAway() }} /></Suspense>}
       {connect && (
         <Dialog title={t('Connect a device')} size="wide" className="su-connect" onClose={() => setConnect(false)}>
           <Suspense fallback={<Spinner />}><ConnectDevice /></Suspense>

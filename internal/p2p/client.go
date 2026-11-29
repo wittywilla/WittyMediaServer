@@ -371,7 +371,13 @@ func (c *Client) connectStages(ctx context.Context) error {
 		}
 		return true
 	}
-	if try(nil, 20*time.Second) {
+	// A relay this device knows (a WittyRelay of the owner's, named in the invite or learned from the
+	// server) is tried along with the remembered addresses, not after everything else has run out: the
+	// stages below can take a minute and a half, and an app gives up before that. libp2p dials direct
+	// addresses first and a relay's a moment later, so a direct path still wins where there is one, and a
+	// relayed one is traded for a direct one afterwards (upgrade).
+	via := c.relayCircuits()
+	if try(via, 20*time.Second) {
 		return nil
 	}
 	if c.host.DHT != nil && ctx.Err() == nil {
@@ -385,23 +391,30 @@ func (c *Client) connectStages(ctx context.Context) error {
 			last = fmt.Errorf("the server wasn't found in the public address book: %w", err)
 		}
 	}
-	if c.cfg.Layers.Relay && ctx.Err() == nil {
-		var via []ma.Multiaddr
-		for _, r := range c.host.StaticRelayInfos() {
-			for _, a := range r.Addrs {
-				if circuit, err := ma.NewMultiaddr(a.String() + "/p2p/" + r.ID.String() + "/p2p-circuit"); err == nil {
-					via = append(via, circuit)
-				}
-			}
-		}
-		if len(via) > 0 && try(via, 30*time.Second) {
-			return nil
-		}
+	// Once more through the relays, for one that was only slow the first time.
+	if len(via) > 0 && ctx.Err() == nil && try(via, 30*time.Second) {
+		return nil
 	}
 	if last == nil {
 		return errors.New("no address is known for the server yet")
 	}
 	return plainDialError(last)
+}
+
+// relayCircuits is the server's address through each relay this device knows, when relays are in use.
+func (c *Client) relayCircuits() []ma.Multiaddr {
+	if !c.cfg.Layers.Relay {
+		return nil
+	}
+	var via []ma.Multiaddr
+	for _, r := range c.host.StaticRelayInfos() {
+		for _, a := range r.Addrs {
+			if circuit, err := ma.NewMultiaddr(a.String() + "/p2p/" + r.ID.String() + "/p2p-circuit"); err == nil {
+				via = append(via, circuit)
+			}
+		}
+	}
+	return via
 }
 
 // clearDialBackoff forgets libp2p's record of failed dials to the server.

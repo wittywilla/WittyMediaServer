@@ -471,7 +471,8 @@ jobs:
           node-version: 24
       - name: A catalogue with WittyPlay
         env:
-          BASE: ${{ github.base_ref }}
+          # As in ci.yml's with-modules: a PR's base, or, on a push or a tag, this release line.
+          BASE: ${{ github.base_ref || 'v0.8.5-alpha' }}
         run: |
           mkdir "$RUNNER_TEMP/repos"
           for r in WittyModule WittyPlay; do

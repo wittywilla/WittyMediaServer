@@ -546,7 +546,9 @@ jobs:
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
       - name: A catalogue from every module's own repository
         env:
-          BASE: ${{ github.base_ref }}
+          # The modules' branch for this release line: a PR's base, or, on a push or a tag, this line by
+          # name. Their main moves to the 0.9 line (module API 6), which this server doesn't take.
+          BASE: ${{ github.base_ref || 'v0.8.5-alpha' }}
         run: |
           mkdir "$RUNNER_TEMP/repos"
           for r in WittyModule WittyPhotos WittyIntegratedFileBrowser WittyDVD WittyBluray WittyCD WittyTuner WittyPlay WittyCouch WittyCouchHost WittyRigs WittyInk WittyEbook WittyPDF WittyComics WittyVisualizer WittyStats; do

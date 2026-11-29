@@ -45,6 +45,9 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **A code that a newer one ended says so.** Connect a device keeps up to 3 of a person's codes open; past that, the
   oldest ends. A device typing that one was told this server never made it. It now gets `replaced`: "A newer code was
   made on the server since this one. Use the newest code." (#712)
+- **Account numbers are never reused.** A removed account's number is never given to an account made later. The
+  database rebuilds its accounts table once, on the first start of this version, keeping every account, profile and
+  what belongs to them.
 - **Removing an account ends the invites made for it.** Account numbers are used again, so an invite link, a TV's
   code or a Connect a device code made for a profile that was then removed could sign its device in to the next
   account made, an administrator's included. They now end with the account (#845).

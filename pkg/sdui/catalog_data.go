@@ -696,6 +696,7 @@ func buildComponents() []ComponentSpec {
 			Props: []PropSpec{
 				req(pEnum("view", "View", "", "", "guide|TV guide grid", "photoTimeline|Photo timeline", "photoMap|Photo map", "coverFlow|Album cover flow")),
 				pOf(PropLibrary, "library", "Library", "The library the view shows, where it shows one."),
+				rev8(pBool("ownHeading", "Draws its own heading", "The view draws the page's heading itself, so the page's title is only named to assistive technology, never drawn twice.", false)),
 			},
 			Renders: map[string]string{"all": "The app's own view fills the rest of the page; nothing may follow a NativeView in a page."},
 			A11y:    "Whatever the app's own view provides.",

@@ -5,6 +5,8 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **A module's own view can draw the page heading.** The SDUI catalogue lists `ownHeading` on NativeView, which the
+  web app already reads, so a module page such as WittyStats's no longer shows its title twice while it loads (#959).
 - **Backup keeps the tab you chose.** Settings › Backup went back to its first tab, Back up, whenever the page was
   drawn again: on a reload, or when the app drew it anew while the server was busy, which could happen just as you
   started typing a folder under Schedule. The tab is now part of the page's address (`?tab=schedule` or

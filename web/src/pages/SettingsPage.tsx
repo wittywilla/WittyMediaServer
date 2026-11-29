@@ -37,6 +37,7 @@ import { ask, Dialog } from '../ui/Overlay'
 import { ForgetMetadataDialog } from './settings/ForgetMetadata'
 import { Segmented } from '../ui/Choice'
 import { UpdateBanner } from '../components/UpdateBanner'
+import { ModuleChoiceBanner } from '../components/ModuleChoiceBanner'
 import { Updates } from './settings/Updates'
 import { WhatsNewPref } from './settings/WhatsNewPref'
 import { useFeatures } from '../sdui/useSdui'
@@ -212,6 +213,7 @@ export default function SettingsPage() {
           </div>
         )}
         {slug !== 'about' && <UpdateBanner />}
+        <ModuleChoiceBanner />
         {moduleTab?.launch ? <Navigate to={moduleTab.launch} replace /> : moduleTab ? <ModuleSettingsView tab={moduleTab} /> : <Routes>
           {/* On a television the menu is the page: its first choice may be one a computer changes (TV mode's guide). */}
           <Route path="libraries" element={<Libraries />} />

@@ -2171,6 +2171,7 @@
   "administrators only",
   "all of this device's tuners are in use",
   "already set up",
+  "an admin at the server's computer",
   "an audit row needs an action",
   "another administrator's two-factor sign-in can only be reset on the server itself: wittymediaserver reset-2fa",
   "at most 200 names at a time",

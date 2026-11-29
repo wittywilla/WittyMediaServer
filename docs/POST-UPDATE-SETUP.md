@@ -45,7 +45,22 @@ someone else** is there so an administrator can sign in on the same device. The 
 ## A module that breaks later
 
 After setup, a module that stops fitting (a later withdrawal, an old version installed from a file) doesn't lock
-anyone out again: an administrator can open the same Modules step on its own at `/setup/modules`.
+anyone out again. Administrators see a banner on Home and in Settings, "1 module needs your choice", whose **Choose**
+opens the same Modules step on its own at `/setup/modules`. Nobody else sees it.
+
+## In a terminal
+
+An admin who can't reach the web page can do the same on the machine that runs the server, with the server stopped:
+
+```
+wittymediaserver setup --post-update                 says whether setup waits, and lists every module that needs a choice
+wittymediaserver setup --post-update --update <module>   installs the version made for this server (goes online)
+wittymediaserver setup --post-update --remove <module>   removes it, keeping its settings and saved data
+wittymediaserver setup --post-update --remove-all        removes every module that needs a choice, keeping their data
+wittymediaserver setup --post-update --finish            finishes once no module needs a choice
+```
+
+`-data <dir>` names another data folder. The audit entry says it was finished by "an admin at the server's computer".
 
 ## Which modules need a choice
 
@@ -56,10 +71,12 @@ module manager's report: a module made for an older server, or one whose version
 
 ## Tests
 
+- `cmd/wittymediaserver/setup_cmd_test.go`: the terminal command looks, then finishes.
 - `internal/server/post_update_test.go`: a minor update waits and a patch doesn't, the 503 and what still answers,
   finishing needs every module, the What's new switch is each admin's own, an offline server finishes by removing.
 - `web/src/pages/setup/postUpdateModel.test.mjs`: the words and the buttons for each situation.
-- `web/scripts/test-post-update.mjs`: the whole flow in a headless browser, against a stand-in for the server.
+- `web/scripts/test-post-update.mjs`: the whole flow in a headless browser, against a stand-in for the server, and the
+  admins' banner for a module that breaks later.
 - `web/scripts/test-standalone.mjs`: the setup page and the waiting page are one centred card at every size and in TV mode.
 
 ---

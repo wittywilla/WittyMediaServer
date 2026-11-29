@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { announce } from '../../a11y'
 import { StandaloneCard } from '../../components/StandaloneCard'
+import { forgetModuleChoices } from '../../components/ModuleChoiceBanner'
 import { IconPlug } from '../../icons'
 import { Button, LoadError, Spinner, Switch } from '../../ui'
 import { type Failure } from '../settings/store/storeApi'
@@ -55,7 +56,7 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
 
   // to: where to go once it's finished ("Show me" on a card opens its page).
   const finish = useCallback(async (to = '/') => {
-    if (alone) { nav(to, { replace: true }); return }
+    if (alone) { forgetModuleChoices(); nav(to, { replace: true }); return }
     setFinishing(true); setFinishErr('')
     try {
       await finishPostUpdate()

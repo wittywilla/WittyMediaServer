@@ -164,6 +164,33 @@ try {
     expect('it carries on by itself once setup is finished, where the person was', await page.eval('location.pathname') === '/library/1')
     page.close()
   }
+  // ---- After setup, a module that breaks later: a banner for admins only, opening the Modules step on its own.
+  {
+    st.pending = false; st.modules = fresh().slice(1, 2); st.user = ADMIN; st.run = null
+    const page = await browser.open()
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
+    await page.go(base + '/settings/libraries')
+    await page.until(`document.querySelector('[data-module-choice-banner]')`, 15000, 'the banner')
+    await shot(page, '4-banner')
+    expect('an admin sees "1 module needs your choice"', /1 module needs your choice/.test(await text(page)))
+    expect('nobody is locked out', !/was just updated/.test(await text(page)))
+    await click(page, 'Choose')
+    await page.until(`location.pathname === '/setup/modules' && document.querySelectorAll('.pu-row').length === 1`, 15000, '/setup/modules')
+    expect('Choose opens the Modules step on its own', /Modules that need your choice/.test(await text(page)) && !/Step 1 of/.test(await text(page)))
+    await clickIn(page, 'wittyphotos', 'Switch to 0.9.1')
+    await page.until(`/All your modules are ready/.test(document.body.innerText)`, 15000, 'switched')
+    await page.until(`location.pathname === '/'`, 15000, 'back home')
+    expect('it goes back by itself, without finishing anything on the server', st.finished === 2)
+    page.close()
+  }
+  {
+    st.modules = fresh().slice(0, 1); st.user = SAM
+    const page = await browser.open()
+    await page.go(base + '/settings/libraries')
+    await new Promise((d) => setTimeout(d, 2500))
+    expect('someone else sees no banner', !(await page.eval(`!!document.querySelector('[data-module-choice-banner]')`)))
+    page.close()
+  }
 } catch (e) {
   expect('the walk', false, e.message)
 } finally {

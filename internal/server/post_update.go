@@ -6,11 +6,13 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/wittywilla/wittymediaserver/docs/whatsnew"
+	"github.com/wittywilla/wittymediaserver/internal/auth"
 	"github.com/wittywilla/wittymediaserver/internal/i18n"
 	modmgr "github.com/wittywilla/wittymediaserver/internal/modules"
 	"github.com/wittywilla/wittymediaserver/internal/notify"
@@ -98,8 +100,10 @@ func (s *Server) moduleFit() moduleFit {
 // state of its own, or NeedingChoice on the manager), and this is what changes.
 type reportFit struct{ m *modmgr.Manager }
 
-func (f reportFit) NeedingChoice() []ModuleChoice {
-	rep := f.m.Report()
+func (f reportFit) NeedingChoice() []ModuleChoice { return choicesFromReport(f.m.Report()) }
+
+// choicesFromReport is the modules in a manager's report that need a choice, and what each can do.
+func choicesFromReport(rep modmgr.Report) []ModuleChoice {
 	out := []ModuleChoice{}
 	for _, st := range rep.Modules {
 		if !st.Installed || st.Version == "" {
@@ -317,12 +321,11 @@ func (s *Server) handlePostUpdate(w http.ResponseWriter, r *http.Request) {
 // POST /api/setup/post-update/finish (administrators): every module that needed a choice has
 // had one; the server is ready for everyone. 409 with how many are left otherwise.
 func (s *Server) handlePostUpdateFinish(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	if !s.postUpdatePending(ctx) {
-		writeJSON(w, 200, s.postUpdateView(r))
+	left, err := s.FinishPostUpdate(r.Context(), userFrom(r))
+	if err != nil {
+		writeErr(w, 500, err.Error())
 		return
 	}
-	left := s.moduleChoices()
 	if len(left) > 0 {
 		writeJSON(w, 409, map[string]any{
 			"error": i18n.N("{count} module still needs a choice", "{count} modules still need a choice", len(left)),
@@ -330,26 +333,75 @@ func (s *Server) handlePostUpdateFinish(w http.ResponseWriter, r *http.Request) 
 		})
 		return
 	}
+	writeJSON(w, 200, s.postUpdateView(r))
+}
+
+// FinishPostUpdate ends post-update setup for by (nil: someone at the server's own terminal), when no
+// module still needs a choice, and answers the ones left otherwise. Finishing records the version,
+// writes one audit entry and tells every administrator. Nothing waiting: nothing to do.
+// `wittymediaserver setup --post-update` calls it too, with the server stopped.
+func (s *Server) FinishPostUpdate(ctx context.Context, by *auth.User) (left []ModuleChoice, err error) {
+	if !s.postUpdatePending(ctx) {
+		return nil, nil
+	}
+	if left = s.moduleChoices(); len(left) > 0 {
+		return left, nil
+	}
 	updated, removed := s.postUpdateSummary(ctx)
 	s.postUpdateMu.Lock()
-	_ = s.DB.SetSetting(ctx, settingLastRunVersion, s.Version)
-	_ = s.DB.SetSetting(ctx, settingPostUpdateFrom, "")
+	err = s.DB.SetSetting(ctx, settingLastRunVersion, s.Version)
+	if err == nil {
+		err = s.DB.SetSetting(ctx, settingPostUpdateFrom, "")
+	}
+	if err != nil {
+		s.postUpdateMu.Unlock()
+		return nil, err
+	}
 	_ = s.DB.SetSetting(ctx, settingPostUpdateModules, "")
 	s.postUpdate.Store(postUpdateNone)
 	s.postUpdateMu.Unlock()
 
-	u := userFrom(r)
-	by := adminName(r)
-	detail := i18n.F("Post-update setup finished by {admin}: updated {updated}, removed {removed}", "admin", by,
+	name := i18n.T("an admin at the server's computer")
+	if by != nil {
+		name = by.Name
+	}
+	detail := i18n.F("Post-update setup finished by {admin}: updated {updated}, removed {removed}", "admin", name,
 		"updated", i18n.N("{count} module", "{count} modules", updated), "removed", strconv.Itoa(removed))
-	s.writeAudit(ctx, u, "module", "", "post-update setup finished", "", detail)
+	s.writeAudit(ctx, by, "module", "", "post-update setup finished", "", detail)
 	s.wireNotify()
-	name := s.ServerName(ctx)
+	server := s.ServerName(ctx)
 	s.notes.Send(ctx, s.noteAdmins(ctx), notify.Note{Kind: notify.Server,
-		Title: i18n.F("{server} is ready on {version}", "server", name, "version", s.Version),
-		Body:  i18n.F("{admin} finished setting it up after the update. Everyone can use it again.", "admin", by), Link: "/"},
+		Title: i18n.F("{server} is ready on {version}", "server", server, "version", s.Version),
+		Body:  i18n.F("{admin} finished setting it up after the update. Everyone can use it again.", "admin", name), Link: "/"},
 		"post-update:"+s.Version)
-	writeJSON(w, 200, s.postUpdateView(r))
+	return nil, nil
+}
+
+// PostUpdateState is what post-update setup waits on: whether it does, the version it came from, and
+// every module that needs a choice. For `wittymediaserver setup --post-update`.
+func (s *Server) PostUpdateState(ctx context.Context) (pending bool, from string, modules []ModuleChoice) {
+	pending = s.postUpdatePending(ctx)
+	if pending {
+		from = s.DB.GetSetting(ctx, settingPostUpdateFrom, "")
+	}
+	modules = s.moduleChoices()
+	if pending {
+		s.keepPostUpdateModules(ctx, modules)
+	}
+	return pending, from, modules
+}
+
+// RemoveModuleKeepingData takes a module off the server as Remove in setup does: its settings and
+// saved data stay for a later install. For `wittymediaserver setup --post-update`, with the server stopped.
+func (s *Server) RemoveModuleKeepingData(ctx context.Context, id string) error {
+	if s.Modules == nil {
+		return errors.New("modules can't be changed in this build")
+	}
+	libs, err := s.librariesByType(ctx)
+	if err != nil {
+		return err
+	}
+	return s.Modules.RemoveModule(id, libs)
 }
 
 // postUpdateSummary counts how the modules setup first listed were dealt with.

@@ -9,6 +9,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/wittywilla/wittymodule"
+
+	modmgr "github.com/wittywilla/wittymediaserver/internal/modules"
 )
 
 // fakeFit stands in for the module loader: the modules that need a choice, and what is installed.
@@ -263,5 +267,40 @@ func TestWhatsNewToggleIsPerAdmin(t *testing.T) {
 	}
 	if b := ts.do(t, "GET", "/api/me/whatsnew", adminTok, nil).Body.String(); !strings.Contains(b, `"hidden":true`) {
 		t.Errorf("the setting read back: %s", b)
+	}
+}
+
+// The module manager's report, as it is before module API 6, read into choices. When API 6 changes how a module
+// made for an older server is reported, this is the test that has to change with it (docs/POST-UPDATE-SETUP.md).
+func TestChoicesFromTheModuleReport(t *testing.T) {
+	older := func(id, ver string) modmgr.Status {
+		return modmgr.Status{ID: id, Name: id, Version: ver, Installed: true, OlderServer: true, MadeFor: "0.8.x", OlderWarning: id + " was made for 0.8"}
+	}
+	withUpdate := older("play", "0.8.2")
+	withUpdate.Latest = &modmgr.Offer{Version: "0.9.0"}
+	blockedUpdate := older("couch", "0.8.0")
+	blockedUpdate.Latest = &modmgr.Offer{Version: "0.9.0", Blocked: "it failed to start"}
+	withdrawn := modmgr.Status{ID: "photos", Name: "photos", Version: "0.9.0", Installed: true, Withdrawn: &wittymodule.Withdrawn{Version: "0.9.0", Severity: "security", Reason: "a hole"}, Latest: &modmgr.Offer{Version: "0.9.1"}}
+	fine := modmgr.Status{ID: "video", Name: "video", Version: "0.9.0", Installed: true}
+	builtin := modmgr.Status{ID: "audio", Name: "audio", Installed: false, OlderServer: true}
+	rep := modmgr.Report{Modules: []modmgr.Status{withUpdate, older("ink", "0.4.1"), blockedUpdate, withdrawn, fine, builtin}}
+	got := map[string]ModuleChoice{}
+	for _, c := range choicesFromReport(rep) {
+		got[c.ID] = c
+	}
+	want := map[string][2]string{"play": {ChoiceNeedsUpdate, "0.9.0"}, "ink": {ChoiceNotReady, ""}, "couch": {ChoiceNotReady, ""}, "photos": {ChoiceWithdrawn, "0.9.1"}}
+	if len(got) != len(want) {
+		t.Errorf("choices: %+v", got)
+	}
+	for id, w := range want {
+		if c := got[id]; c.Situation != w[0] || c.Offer != w[1] {
+			t.Errorf("%s: %+v, want %v", id, c, w)
+		}
+	}
+	rep.CheckError = "no internet"
+	for _, c := range choicesFromReport(rep) {
+		if c.ID == "ink" && c.Situation != ChoiceOffline {
+			t.Errorf("offline, a module with no update: %+v", c)
+		}
 	}
 }

@@ -46,7 +46,8 @@ Checklist for **{{VERSION}}**, from `.github/release-checklist.md`. To change th
 ### Changelog
 
 - [ ] `scripts/bump-server.sh {{VERSION}}` has been run
-- [ ] `CHANGELOG.md` has a `## {{VERSION}}` section, with everything in it
+- [ ] `node scripts/changelog.mjs --release {{VERSION}}` has been run: `CHANGELOG.md` has a `## {{VERSION}}` section, and `changes/unreleased/` has no entries left
+- [ ] The section has its opening paragraph, and reads well
 
 ### Module catalogue ranges
 

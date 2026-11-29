@@ -127,7 +127,7 @@ func TestPreviewDrawsAnyExperienceBeforeSignIn(t *testing.T) {
 	}
 }
 
-// A server reads only setupDone: accounts alone don't make first run over (database step 43
+// A server reads only setupDone: accounts alone don't make first run over (database step 44
 // wrote setupDone on servers set up before first run had steps).
 func TestOnlySetupDoneEndsFirstRun(t *testing.T) {
 	setupDoneByAccounts = false

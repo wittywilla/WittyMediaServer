@@ -47,7 +47,7 @@ func setupStepName(id string) string {
 }
 
 // The settings: setupDone is "0" while first run goes on and "1" once it is over (database
-// step 43 wrote it on servers set up before first run had steps); the step and the steps
+// step 44 wrote it on servers set up before first run had steps); the step and the steps
 // done are kept beside it.
 const (
 	settingSetupFlag  = "setupDone"

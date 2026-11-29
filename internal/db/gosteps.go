@@ -16,7 +16,7 @@ import (
 // they run on a connection of their own with foreign keys off, and every reference is checked
 // before the step is kept. The step's place in the main list holds its comment only.
 var goSteps = map[int]func(ctx context.Context, tx *sql.Tx) error{
-	44: autoincrementUsers,
+	43: autoincrementUsers,
 }
 
 // autoincrementUsers gives users.id AUTOINCREMENT: an account's number is never given to another
@@ -131,7 +131,7 @@ func (d *DB) applyGoStep(ctx context.Context, i int, step func(context.Context, 
 		return err
 	}
 	if after > before {
-		return fmt.Errorf("the step would leave %d rows referring to nothing", after-before)
+		return fmt.Errorf("the step would leave %d rows that refer to nothing, so nothing was changed; it is tried again at the next start", after-before)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM schema`); err != nil {
 		return err

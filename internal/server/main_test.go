@@ -16,7 +16,7 @@ import (
 // directly count as set up (setupDoneByAccounts).
 func TestMain(m *testing.M) {
 	auth.QuickHashesForTests()
-	// Accounts made without going through setup count as set up, as before database step 43.
+	// Accounts made without going through setup count as set up, as before database step 44.
 	setupDoneByAccounts = true
 	os.Exit(m.Run())
 }

@@ -247,13 +247,13 @@ func TestUpgradeFrom080(t *testing.T) {
 	if err := d.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE name IN ('notifications', 'wittyinfo')`).Scan(&n); err != nil || n != 2 {
 		t.Fatalf("the later tables: %d %v", n, err)
 	}
-	// Set up before first run had steps: step 43 says so.
+	// Set up before first run had steps: step 44 says so.
 	if got := d.GetSetting(ctx, "setupDone", ""); got != "1" {
 		t.Errorf("setupDone %q", got)
 	}
 }
 
-// A new database doesn't count as set up: step 43 only marks one that has accounts.
+// A new database doesn't count as set up: step 44 only marks one that has accounts.
 func TestNewDatabaseIsNotSetUp(t *testing.T) {
 	d, err := Open(t.TempDir())
 	if err != nil {
@@ -394,5 +394,46 @@ func TestAccountNumbersAreNeverReused(t *testing.T) {
 	}
 	if err := up.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions`).Scan(&sessions); err != nil || sessions != 0 {
 		t.Errorf("sessions left after their account went: %d %v", sessions, err)
+	}
+}
+
+// A rebuild that would leave a row referring to nothing isn't kept: the database stays as it
+// was, Open says why, and the next start tries again.
+func TestAccountRebuildThatBreaksReferencesIsNotKept(t *testing.T) {
+	dir := t.TempDir()
+	saved, savedStep := migrations, goSteps[43]
+	migrations = saved[:2]
+	d, err := Open(dir)
+	migrations = saved
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := d.ExecContext(ctx, `INSERT INTO users(id, name, password_hash, created_at) VALUES(1, 'owner', 'x', 0); INSERT INTO sessions(token, user_id, created_at, expires_at) VALUES('t', 1, 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	// A rebuild that loses a row.
+	goSteps[43] = func(ctx context.Context, tx *sql.Tx) error {
+		if err := autoincrementUsers(ctx, tx); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM users`)
+		return err
+	}
+	_, err = Open(dir)
+	goSteps[43] = savedStep
+	if err == nil || !strings.Contains(err.Error(), "refer to nothing") {
+		t.Fatalf("a rebuild that broke references: %v", err)
+	}
+	d, err = Open(dir)
+	if err != nil {
+		t.Fatalf("the next start: %v", err)
+	}
+	defer d.Close()
+	var users, sessions int
+	d.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM sessions)`).Scan(&users, &sessions)
+	if users != 1 || sessions != 1 {
+		t.Errorf("after the refused rebuild and the next start: %d users, %d sessions", users, sessions)
 	}
 }

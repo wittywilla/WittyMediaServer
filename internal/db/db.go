@@ -83,13 +83,13 @@ var migrations = []string{
 	   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
 	   email_on INTEGER NOT NULL DEFAULT 0, email_to TEXT NOT NULL DEFAULT '',
 	   webhook_on INTEGER NOT NULL DEFAULT 0, webhook_url TEXT NOT NULL DEFAULT '', webhook_secret TEXT NOT NULL DEFAULT '');`,
-	// 43: a server set up before first run had steps never wrote setupDone, and counted as set up
+	// 43: account numbers are never given out again: users.id becomes AUTOINCREMENT. A table
+	// others refer to is rebuilt in Go with foreign keys off (gosteps.go); this holds its place.
+	`-- autoincrementUsers`,
+	// 44: a server set up before first run had steps never wrote setupDone, and counted as set up
 	// because it had accounts. It's written down once, so that is all first run reads.
 	`INSERT INTO settings(key, value) SELECT 'setupDone', '1'
 	   WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key = 'setupDone') AND EXISTS (SELECT 1 FROM users);`,
-	// 44: account numbers are never given out again: users.id becomes AUTOINCREMENT. A table
-	// others refer to is rebuilt in Go with foreign keys off (gosteps.go); this holds its place.
-	`-- autoincrementUsers`,
 }
 
 func (d *DB) migrate(ctx context.Context) error {

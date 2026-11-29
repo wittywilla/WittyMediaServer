@@ -5,6 +5,11 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **HDR programmes on a channel are no longer washed out.** A live channel converted an HDR10 or HLG film to an
+  ordinary picture without mapping its colours, as the film player does. Now the graphics chip maps them wherever
+  it can, and a larger machine's processor does otherwise. A small server with no graphics chip still sends them
+  as they are, because its processor can't map them in time (measured on 2 CPUs: 0.94× real time at 1080p), and
+  the player's stream information says so.
 - **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
   the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the
   owner's path it stalled 11 s a minute and the player abandoned segments half loaded. Live TV's Auto quality now

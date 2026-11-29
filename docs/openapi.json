@@ -8410,6 +8410,9 @@
                           "gpuToneMap": {
                             "type": "boolean"
                           },
+                          "hdrLeft": {
+                            "type": "boolean"
+                          },
                           "running": {
                             "type": "boolean"
                           }

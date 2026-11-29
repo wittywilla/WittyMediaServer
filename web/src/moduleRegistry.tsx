@@ -253,7 +253,7 @@ export class Guarded extends Component<{ module: string; children: ReactNode; in
  * a few seconds after it opened on a busy server and lost whatever was being typed (a folder under Backup's Schedule).
  * A module's Provider is drawn beside the frame instead, around a probe that hands up the card contexts it sets (all a
  * card Provider sets, per CardParts). A frame whose screens start something when they mount is given `hold`: the
- * bundle loads at once and the fallback stands until it has. */
+ * bundle loads at once, the fallback stands until it has, and then the Provider is its parent from the first render. */
 export function ModuleCards({ children, hold, fallback = null }: { children: ReactNode; hold?: boolean; fallback?: ReactNode }) {
   const list = useModuleWeb()
   const owner = list.find((m) => (m.part.cards || []).some((c) => c.mediaKind === 'game'))?.module
@@ -282,6 +282,8 @@ export function ModuleCards({ children, hold, fallback = null }: { children: Rea
   const Provider = parts?.Provider
   useEffect(() => { if (!Provider) setGiven(null) }, [Provider])
   if (hold && owner && reg === undefined) return <>{fallback}</>
+  // A held frame draws nothing before the bundle, so the Provider can be its parent from its first render.
+  if (hold && Provider) return <Provider>{children}</Provider>
   const art = Provider ? (given ? given.art : outerArt) : own || outerArt
   const route = Provider ? (given ? given.route : outerRoute) : parts?.link || outerRoute
   return (

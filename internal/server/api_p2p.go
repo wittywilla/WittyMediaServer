@@ -410,7 +410,7 @@ func (s *Server) applyP2P(ctx context.Context) error {
 		Devices: &s.p2p.devices, Enrol: s.p2pEnrol, Handler: s.p2p.handler,
 		Log: s.Log.With("cat", "p2p"),
 		ConnInfo: func(ctx context.Context, a *p2p.Addr) context.Context {
-			return remote.WithP2P(ctx, remote.P2PConn{Addr: a.IP, Device: a.Peer, Relayed: a.Relayed, Relay: a.Relay, Known: a.Known})
+			return remote.WithP2P(ctx, remote.P2PConn{Addr: a.IP, Device: a.Peer, Relayed: a.Relayed, Relay: a.Relay, Known: a.Known, Local: a.Local})
 		},
 	}
 	if s.Logs != nil {

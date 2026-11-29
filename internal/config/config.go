@@ -141,7 +141,7 @@ func DefaultDataDir() string { d, _, _ := resolveDefault(); return d }
 //  3. the pointer that setup or Settings wrote (PointerFile), when there is one
 //  4. a data folder with a database in the install folder (the install folder chosen in setup,
 //     on a copy that was carried to another computer without its pointer)
-//  5. the platform's own folder (LegacyDataDir): where every desktop install kept its data
+//  5. the platform's own folder (PlatformDataDir): where every desktop install kept its data
 //     before setup asked, and where a new one starts until setup moves it
 //
 // The error is for a pointer that can't be read or whose folder isn't there: a drive that isn't
@@ -160,7 +160,7 @@ func resolveDefault() (string, string, error) {
 	}
 	p, err := ReadPointer()
 	if err != nil {
-		return platformDataDir(), DataFromDefault, err
+		return PlatformDataDir(), DataFromDefault, err
 	}
 	if p != nil {
 		if !dirExists(p.DataDir) {
@@ -171,11 +171,13 @@ func resolveDefault() (string, string, error) {
 	if d := InstallDataDir(); exists(filepath.Join(d, "wms.db")) {
 		return d, DataFromInstall, nil
 	}
-	return platformDataDir(), DataFromDefault, nil
+	return PlatformDataDir(), DataFromDefault, nil
 }
 
-// platformDataDir is the platform's own data folder.
-func platformDataDir() string {
+// PlatformDataDir is the platform's own data folder, where every desktop install kept its data
+// before setup asked: %LOCALAPPDATA%\WittyMediaServer, ~/Library/Application Support/WittyMediaServer,
+// ~/.local/share/wittymediaserver. A server on it keeps using it until someone moves it.
+func PlatformDataDir() string {
 	switch runtime.GOOS {
 	case "windows":
 		if v := os.Getenv("LOCALAPPDATA"); v != "" {
@@ -443,6 +445,10 @@ func ParseOnly(args []string) (*Config, error) {
 		}
 		c.DataFrom = dataFrom
 	}
+	// A relative folder (-data ..\data) is taken from where the server was started, once: helpers
+	// and modules start in folders of their own, where the same words would name somewhere else.
+	c.DataDir = absPath(c.DataDir)
+	c.LogDir = absPath(c.LogDir)
 	if err := c.resolveListen(fs, f); err != nil {
 		return nil, err
 	}
@@ -455,11 +461,22 @@ func ParseOnly(args []string) (*Config, error) {
 	if c.P2PPort != 0 && (c.P2PPort < 1024 || c.P2PPort > 65535) {
 		return nil, errors.New("p2p-port must be between 1024 and 65535")
 	}
-	c.TranscodeDir = env("WMS_TRANSCODE_DIR", or(rel(f.TranscodeDir), filepath.Join(c.DataDir, "transcode")))
-	c.CacheDir = env("WMS_CACHE_DIR", or(rel(f.CacheDir), filepath.Join(c.DataDir, "cache")))
-	c.ImagesDir = env("WMS_METADATA_DIR", or(rel(f.MetadataDir), filepath.Join(c.CacheDir, "images")))
+	c.TranscodeDir = absPath(env("WMS_TRANSCODE_DIR", or(rel(f.TranscodeDir), filepath.Join(c.DataDir, "transcode"))))
+	c.CacheDir = absPath(env("WMS_CACHE_DIR", or(rel(f.CacheDir), filepath.Join(c.DataDir, "cache"))))
+	c.ImagesDir = absPath(env("WMS_METADATA_DIR", or(rel(f.MetadataDir), filepath.Join(c.CacheDir, "images"))))
 	c.LogDir = or(c.LogDir, filepath.Join(c.DataDir, "logs"))
 	return c, nil
+}
+
+// absPath is p as a full path, from the folder the server started in; "" stays "".
+func absPath(p string) string {
+	if p == "" || filepath.IsAbs(p) {
+		return p
+	}
+	if a, err := filepath.Abs(p); err == nil {
+		return a
+	}
+	return p
 }
 
 // resolveListen settles the address: -listen, WMS_LISTEN, "listen" in the config file, the port

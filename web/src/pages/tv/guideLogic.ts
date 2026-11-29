@@ -207,3 +207,13 @@ export function tvRows(room: number, base: number): { n: number; rowH: number } 
   const n = Math.max(5, Math.floor(room / base))
   return { n, rowH: Math.max(40, Math.floor(room / n)) }
 }
+
+// ------------------------------------------------------------------ the lineup kept
+
+// How long a lineup (every channel's number, for dialling and CH+/CH-) is kept before it's asked for again: a
+// minute, as the list hardly changes, but an empty one only LINEUP_EMPTY_MS. A tuner or playlist is added in
+// WittyTuner's own pages, which can't tell this page, so an empty list kept for a minute was a minute of "No
+// channels yet" after the demo tuner had made its channels (#718).
+export const LINEUP_MS = 60000
+export const LINEUP_EMPTY_MS = 5000
+export const lineupFresh = (ageMs: number, count: number | null): boolean => ageMs >= 0 && ageMs <= (count === 0 ? LINEUP_EMPTY_MS : LINEUP_MS)

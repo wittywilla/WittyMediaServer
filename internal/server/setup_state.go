@@ -60,6 +60,10 @@ func (s *Server) setupComplete(ctx context.Context) bool {
 func (s *Server) markSetupStarted(ctx context.Context) {
 	if s.DB.GetSetting(ctx, settingSetupFlag, "") == "" {
 		_ = s.DB.SetSetting(ctx, settingSetupFlag, "0")
+		// Apps made for 0.9 all show a PIN, so a new server signs devices in with one.
+		if s.DB.GetSetting(ctx, "pairRequirePin", "") == "" {
+			_ = s.DB.SetSetting(ctx, "pairRequirePin", "1")
+		}
 	}
 }
 

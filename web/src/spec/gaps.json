@@ -4792,7 +4792,7 @@
   "key": "shared",
   "eyebrow": "Shared page",
   "title": "Harbour at dawn",
-  "lead": "Shared by Willow. No menus.",
+  "lead": "Shared by Morgan. No menus.",
   "sections": [
    {
     "kind": "rows",
@@ -4816,7 +4816,7 @@
  {
   "key": "partyinvite",
   "eyebrow": "Watch party",
-  "title": "Willow invited you",
+  "title": "Morgan invited you",
   "lead": "Harbour Lights · code HARB-2210",
   "sections": [
    {
@@ -4844,7 +4844,7 @@
     "h": "Panel",
     "items": [
      {
-      "title": "Willow (host)",
+      "title": "Morgan (host)",
       "value": "Ready",
       "on": true
      },
@@ -5724,7 +5724,7 @@
       "on": true
      },
      {
-      "title": "Willow invited you to a watch party",
+      "title": "Morgan invited you to a watch party",
       "value": "Accept",
       "on": false
      },

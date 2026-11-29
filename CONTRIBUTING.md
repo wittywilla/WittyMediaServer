@@ -113,7 +113,6 @@ The last runs every web unit test: each `*.test.mjs` under `web/src` and `web/sc
 | `cmd/wittymediaserver` | The server and its command line |
 | `cmd/wittymediaserver-tray` | The app people open: the tray or menu-bar icon |
 | `cmd/wittymediaserver-uninstall` | The uninstaller with windows and buttons, on Windows and macOS |
-| `cmd/wms-forwarder` | Ships as `wms` in archives only, so a copy of 0.5.2-alpha can update |
 | `cmd/wittyconnect`, `pkg/wittyconnect` | Peer-to-peer connections, for reaching a server from away: [P2P](docs/P2P.md) |
 | `internal/server` | The HTTP API |
 | `internal/library` | Libraries, the scanner, TV parsing, metadata agents, NFO reading and writing |

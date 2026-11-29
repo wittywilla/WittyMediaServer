@@ -55,25 +55,25 @@ Four kinds of process, each doing one job:
 | What it is | Our own small libretro frontend, built and in use | A fork of RetroArch with a mode that speaks the protocol. **Not built** |
 | Licence | AGPL-3.0-or-later | GPLv3, a separate program |
 | Software-rendered cores | Yes | Would |
-| Hardware-rendered cores | Yes, with OpenGL, on Windows and Linux | Would |
+| Hardware-rendered cores | Yes, with OpenGL, on Windows, Linux and macOS | Would |
 | Size and upkeep | A few thousand lines of Go, cross-compiled from one machine | A large C codebase to build per platform and merge from upstream |
 
-No console needs the fork. The server would use it if it found a program named `wittyretroarch` (`gameRunner` in `internal/server/api_games.go`), and **Game runner** in Settings, Games & emulators, Consoles & cores can choose. See [WittyRetroArch](WITTYRETROARCH.md).
+No console needs the fork. The server would use it if it found a program named `wittyretroarch` (`Runner` in WittyPlay's `api/decide.go`), and **Game runner** in Settings, Games & emulators, Consoles & cores can choose. See [WittyRetroArch](WITTYRETROARCH.md).
 
 Cores are the same files RetroArch uses, and a RetroArch install's cores are found.
 
 ### Standalone emulators (optional)
 
-WittyPlay can also run a standalone emulator (PCSX2, PPSSPP, Flycast, melonDS and others), downloaded from its own project, in a hardened Docker container or a bubblewrap sandbox, one per game, and stream it over WebRTC. It's off until an administrator turns it on in **Settings, Games & emulators, Standalone emulators**; cores are untouched, and a game goes to an emulator only when someone picks **Play with …** on its page. Nothing is bundled: no emulator, game, BIOS or key.
+WittyPlay can also run a standalone emulator (PCSX2, PPSSPP, Flycast, melonDS and others), downloaded from its own project, on the server's own desktop in its system's sandbox (macOS, Windows), in a bubblewrap sandbox (Linux) or in a hardened Docker container, one per game, and stream it over WebRTC. It's off until an administrator turns it on in **Settings, Games & emulators, Standalone emulators**; cores are untouched, and a game goes to an emulator only when someone picks **Play with …** on its page. Nothing is bundled: no emulator, game, BIOS or key.
 
 What the server does, and WittyPlay doesn't:
 
-- **It decides who may play what.** `GET /api/v1/games/{id}/emulators` and `POST /api/v1/games/{id}/play/emulator` load the game the way every other route does, so an account's libraries and ratings apply, and a game they hide is "not found". The server finds the game's file (unpacking an archive, as for a core) and gives WittyPlay that file, the account and the emulator's name. A browser never names a file.
+- **It decides who may play what.** `GET /api/v1/modules/wittyplay/games/{id}/emulators` and `POST /api/v1/modules/wittyplay/games/{id}/play/emulator` are WittyPlay's routes, and the server loads the game the way it does for every other route before passing them on, so an account's libraries and ratings apply, and a game they hide is "not found". WittyPlay finds the file of the game the server checked (unpacking an archive, as for a core). A browser never names a file.
 - **It passes the rest through** under `/api/v1/modules/wittyplay/docker/…`, as the person signed in, checking administrators' routes itself as well. See [MODULES.md](MODULES.md#who-is-asking).
 - **It keeps an emulator's desktop off its own origin.** The few emulators shown as a desktop (KasmVNC) are served from inside a container, so their page is sandboxed and reached by a per-session ticket.
 - A game in an emulator shows in Activity like any other, and its time counts toward "Continue playing".
 
-Where they differ from a core's game: no save states, rewind, cheats, core options or seats; pads become keys, each of four players their own, with no analogue or rumble; and remote players need the same UDP port and public address a core's game does (no STUN server unless you set one, and no TURN relay).
+Where they differ from a core's game: no save states, rewind, cheats, core options or seats; pads become keys, each of four players their own, with no analogue or rumble; and players away from home need the same UDP port and public address a core's game does (no STUN server unless you set one, and no TURN relay).
 
 **Reaching a Docker daemon that runs as root is as good as being root on the machine.** The settings page says so beside the switch, Diagnostics says whether the daemon is rootless, and a rootless Docker, Podman or the local sandbox are the ways round it. The design, the security model, setup, the emulators and their licences, the delay budget, and a plain list of what hasn't yet been run on a real Docker host are in WittyPlay's [docs/DOCKER-BACKEND.md](https://github.com/wittywilla/WittyPlay/blob/master/docs/DOCKER-BACKEND.md).
 
@@ -102,7 +102,7 @@ Nintendo 64, PlayStation 2, PSP, Dreamcast, 3DS and the faster PlayStation cores
 
 **What it costs.** [Where the time goes](#where-the-time-goes) has the numbers for each console. At 1280x960 on an RTX 3070, NVENC takes about 5 ms a frame. PlayStation 2 on an 8-core laptop runs at 45 to 60 frames a second in a race, with VU1 on a thread of its own (the core's database still turns that off for games known to hang with it) and without waiting on the graphics card at every read-back. Both are in `traits.go`.
 
-**The read-back** (WittyPlay 0.7.4): a frame drawn on the card is copied into one of two pixel buffers and handed over once the card has finished it, checked without waiting straight after the core's frame, or in the time before the next frame is due. It used to be waited on straight after the frame, which held the game thread for all of the card's drawing and spun a processor thread in NVIDIA's driver. On an idle i7-12700H with an RTX 3070 that took a game's runner from 66% of a thread to 16% (PSP), 35% to 16% (PlayStation 2) and 40% to 13% (Nintendo 64), at full speed before and after; with the machine kept busy by other work, Banjo-Kazooie went from 25 to 60 frames a second. Frames nobody will see (skipped, or run ahead) aren't read back.
+**The read-back:** a frame drawn on the card is copied into one of two pixel buffers and handed over once the card has finished it, checked without waiting straight after the core's frame, or in the time before the next frame is due. It used to be waited on straight after the frame, which held the game thread for all of the card's drawing and spun a processor thread in NVIDIA's driver. On an idle i7-12700H with an RTX 3070 that took a game's runner from 66% of a thread to 16% (PSP), 35% to 16% (PlayStation 2) and 40% to 13% (Nintendo 64), at full speed before and after; with the machine kept busy by other work, Banjo-Kazooie went from 25 to 60 frames a second. Frames nobody will see (skipped, or run ahead) aren't read back.
 
 **Dolphin's fast memory** (`dolphin_fastmem` and its arena) is on for Windows and Linux, as the core has it by default: without it, the emulated processor takes the slow path for every memory access. Cars (GameCube) went from 36 to 60 frames a second on the same laptop, its emulation thread from a whole core to a fifth of one, and the same in WSL. It stays off on macOS, untested there.
 
@@ -110,7 +110,7 @@ Nintendo 64, PlayStation 2, PSP, Dreamcast, 3DS and the faster PlayStation cores
 
 ### Without a graphics card
 
-The runner's answer to "which card would you draw with?" (`stream.ProbeGPU`, asked once in the background) decides it, and until it's in, a Mac or FreeBSD server is taken to have none (`gpuMissingFrom` in `internal/server/games_gpu.go`). A PlayStation 2 game with no BIOS for LRPS2 says it needs one, rather than that it can't play here. Then `pickCore` chooses, for the game page (`GET /games/{id}/check`), the console list, Prepare and Play alike:
+The runner's answer to "which card would you draw with?" (`stream.ProbeGPU`, asked once in the background) decides it, and until it's in, a FreeBSD server is taken to have none (`gpuMissingFrom` in WittyPlay's `api/gpu.go`). A PlayStation 2 game with no BIOS for LRPS2 says it needs one, rather than that it can't play here. Then `pickCore` chooses, for the game page (`GET /games/{id}/check`), the console list, Prepare and Play alike:
 
 1. A core that needs no card plays as it always does.
 2. A card's core that can have the processor draw starts that way (`cpuDrawing`): its options for that are laid over everything else, it gets no `-gpu` room in the sandbox and doesn't count against the card's limit, and the game page, the console list and the session's `notices` carry a speed caveat.
@@ -130,12 +130,12 @@ Measured in the runner alone, with no sandbox or encoder. Mupen64Plus-Next and P
 
 Not built, and why:
 
-- **Dreamcast, 3DS, Play! and the faster PlayStation cores** have no software path. On a Mac without a card, PlayStation plays on PCSX ReARMed instead, and PlayStation 2 needs LRPS2 and a BIOS.
+- **Flycast (Dreamcast), Panda3DS, Play! and the faster PlayStation cores** have no software path. On a server without a card, PlayStation plays on PCSX ReARMed instead, and PlayStation 2 needs LRPS2 and a BIOS.
 - **Vulkan through MoltenVK** would cover LRPS2's Vulkan and paraLLEl-GS renderers, PPSSPP's Vulkan backend and paraLLEl-RDP: the runner would have to offer cores a Vulkan context, and ship MoltenVK. The largest of these.
 
 ### A Mac's graphics card
 
-WittyPlay's runner can make an OpenGL context on a Mac (CGL, OpenGL 4.1: the `mac-opengl` work, not yet in a release). The runner then names the card, such as "Apple M3 Pro", and the server uses it. Measured in the runner alone on an Apple M3 Pro with the owner's own games, 30 to 60 seconds each, on a Mac that was busy with other work:
+WittyPlay's runner can make an OpenGL context on a Mac (CGL, OpenGL 4.1). The runner then names the card, such as "Apple M3 Pro", and the server uses it. Measured in the runner alone on an Apple M3 Pro with the owner's own games, 30 to 60 seconds each, on a Mac that was busy with other work:
 
 | Console and game | Core, and how it drew | Frames a second | Processor |
 |---|---|---|---|
@@ -150,7 +150,7 @@ WittyPlay's runner can make an OpenGL context on a Mac (CGL, OpenGL 4.1: the `ma
 | Nintendo 64, Super Mario 64 | ParaLLEl N64, Glide64 | no pictures at all | |
 | PlayStation 2, Crash Bandicoot and Final Fantasy X | LRPS2, OpenGL | no picture: it needs `GL_ARB_shading_language_420pack`, which a Mac doesn't have | |
 
-So on a Mac with a card, Mupen64Plus-Next, ParaLLEl N64 and LRPS2 are still drawn by the processor (`cardFaults` in `internal/server/games_gpu.go`), which draws Nintendo 64 at full speed on about one core. Where nobody chose a core, PlayStation 2 plays on Play!, on the card, rather than on LRPS2, which comes first but can't use the card (`rightOnTheCard`); a game Play! can't open, such as a `.bin`, still goes on to LRPS2. The game page, the console list and the session say why, and Settings shows them as drawn by the processor. Everything else uses the card. Dreamcast and 3DS weren't measured: the owner's games have no Dreamcast disc, and their only 3DS game is an encrypted eShop package, which no core opens. The Nintendo DS needs no card: melonDS draws Zelda: Phantom Hourglass at 60 frames a second on 0.22 of a core.
+So on a Mac with a card, Mupen64Plus-Next, ParaLLEl N64, LRPS2 and Azahar are still drawn by the processor (`cardFaults` in WittyPlay's `api/gpu.go`), which draws Nintendo 64 at full speed on about one core. Where nobody chose a core, PlayStation 2 plays on Play!, on the card, rather than on LRPS2, which comes first but can't use the card (`rightOnTheCard`); a game Play! can't open, such as a `.bin`, still goes on to LRPS2. The game page, the console list and the session say why, and Settings shows them as drawn by the processor. Everything else uses the card. Dreamcast and 3DS weren't measured: the owner's games have no Dreamcast disc, and their only 3DS game is an encrypted eShop package, which no core opens. The Nintendo DS needs no card: melonDS draws Zelda: Phantom Hourglass at 60 frames a second on 0.22 of a core.
 
 ### Two graphics cards
 
@@ -323,7 +323,7 @@ On Windows, use `-loopback`, or Windows Firewall will stop to ask. `scripts/buil
 
 ### Encoding
 
-- **Encoder order:** the hardware encoders the transcoder has already test-encoded with (NVENC, Quick Sync, VideoToolbox, AMF, VAAPI), then `libx264`, then `libopenh264`, then `libvpx`. A failed start falls through to the next one.
+- **Encoder order:** the hardware encoders the transcoder has already test-encoded with (NVENC, Quick Sync, VideoToolbox, AMF, VAAPI) and that are switched on in the server's `hwEncoders` setting (`auto`, as it comes, is all of them), then `libx264`, then `libopenh264`, then `libvpx`. A failed start falls through to the next one.
 - **Settings:** no B-frames, no lookahead, a keyframe every second so a lost packet heals quickly, and the fastest preset of each encoder. `libx264` uses sliced threads, because frame threads hold back a frame per thread: about 250 ms on a machine with many cores.
 - **Colours:** frames are converted to BT.709 and marked as that (VP8, which has only BT.601, is converted to that). Browsers show an unmarked H.264 stream as BT.709 and not all of them read the mark, so what's sent has to be what they assume. The probe measures this on every run.
 - **Sharp pixels:** retro games are small and 4:2:0 chroma smears pixel art, so frames up to 400 pixels wide are doubled with nearest-neighbour before encoding. On a server with fewer than four CPU threads and no hardware encoder they are not doubled.
@@ -446,7 +446,7 @@ Changing it scans the games libraries again. A file someone chose stays. So does
 
 ## Settings
 
-Settings are described once, as data, in `settings.go` in WittyPlay: a key, a kind, a range, a default, a label and any caution. The server checks values against that, and every client draws its controls from it (`GET /api/games/settings/schema`). A new setting is a line in that table, plus whatever uses it.
+Settings are described once, as data, in `settings.go` in WittyPlay: a key, a kind, a range, a default, a label and any caution. The server checks values against that, and every client draws its controls from it (`GET /api/v1/modules/wittyplay/games/settings/schema`). A new setting is a line in that table, plus whatever uses it.
 
 ### Levels
 
@@ -538,7 +538,7 @@ A runner tells the server what a core offers as it starts: labels, allowed value
 
 ## Adding your own core
 
-[Games](GAMES.md#your-own-core) has the steps for a person adding one. This is what's behind them (`internal/server/api_games_custom.go`, `web/src/pages/settings/GamingCustom.tsx`, `cores/custom.go`).
+[Games](GAMES.md#your-own-core) has the steps for a person adding one. This is what's behind them (in WittyPlay: `api/custom.go`, `web/app/pages/settings/GamingCustom.tsx`, `cores/custom.go`).
 
 | Guard | How |
 |---|---|
@@ -810,7 +810,7 @@ In a browser, on the real server, with pictures looked at: WebRTC with NES, SNES
 
 - **Delay figures** are headless on one machine, and not from glass to glass. PlayStation 2 is the slowest, at about 49 ms from a press to the screen. Firefox, Safari, phones, TVs and real networks haven't been run. Nor has a real controller or TV remote.
 - **3DS and Dreamcast** aren't tested with a real game.
-- **Graphics-card consoles** run on Windows and Linux only, and with OpenGL only. melonDS's own OpenGL mode produces no frames here, so DS games draw in software at native resolution.
+- **Graphics-card consoles** run on Windows, Linux and macOS only, and with OpenGL only. melonDS's own OpenGL mode produces no frames here, so DS games draw in software at native resolution.
 - **PlayStation 2 on Linux:** a real game boots under the sandbox, on a software renderer here. A real save hasn't been tried under it, and nor has a graphics card.
 - **Play!** reads a whole PlayStation 2 disc before its first frame, which on a slow disk or network share can look stuck for a minute or more. It stops with an error on a raw `.bin` with no `.cue`. LRPS2 plays those.
 - **Deflate64 and LZMA inside a `.zip`** aren't read, and say so. Deflate, bzip2 and Zstandard are.
@@ -822,9 +822,9 @@ In a browser, on the real server, with pictures looked at: WebRTC with NES, SNES
 - **A blank picture isn't noticed.** If a core won't load a game, the next is tried. If it loads and draws one colour, it stays there. 4 NES games on fceumm and 7 SNES games on Supafaust do this and play on another core, which an admin can pick.
 - **Few games on some consoles.** Only NES and SNES have been tried with many real games. See [What has been tried](#what-has-been-tried).
 - **Container image:** cores from the build server need Debian's C library rather than Alpine's, which makes the image larger.
-- **No netplay.** Several players means several controllers on one device.
+- **No netplay between servers.** Several players share one device, or join a game on this server from their own with a code ([Seats](GAMING-API.md#seats)).
 - **Plain http on a home network:** browsers limit some features to secure pages. Firefox hides gamepads, and WebCodecs is unavailable, which leaves WebRTC or JPEG. Reaching the server over https or `localhost` removes both limits.
-- **Containers:** WebRTC needs UDP. Publish a fixed port set in Settings, Games & emulators, Consoles & cores, and fill in the public address, or use host networking.
+- **Containers:** WebRTC needs UDP. Publish the fixed port set in Settings, Games & emulators, Consoles & cores, or use host networking. WittyPlay offers the address the device reached the server by; a server reached by a name needs the public address filled in, or it keeps to the WebSocket ([Docker](DOCKER.md#games)).
 
 ---
 

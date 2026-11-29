@@ -76,7 +76,7 @@ everywhere it is written and lists the modules whose `maxServer` no longer cover
 | `cmd/wittymediaserver/main.go` | `var version = "0.8.0-alpha"`; release builds overwrite it with `-X main.version=<tag without v>` (`.github/workflows/build.yml`, from `GITHUB_REF_NAME`), so a tag build says the tag |
 | `web/package.json` and `web/package-lock.json` (twice) | `"version"` |
 | `README.md` | the version badge (`version-0.8.0--alpha`) and the footer line |
-| `CHANGELOG.md` | rename `## Unreleased` content into the version's section, leave an empty `## Unreleased` above it |
+| `CHANGELOG.md` | never by hand: `node scripts/changelog.mjs --release <version>` folds the entries in `changes/unreleased/` into the version's section |
 | `internal/server/api_capabilities.go` | `apiRevision` (16): raise it only when a client can need something new; the comments name what each revision added |
 | `packaging/linux/flatpak/*.metainfo.xml` | filled in at build time by `metainfo.sh <version>` (a `-` becomes `~`; a suffix is a development release): nothing to edit |
 

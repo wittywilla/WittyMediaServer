@@ -7,7 +7,7 @@ The web player uses exactly these routes and has no private ones. Conventions (s
 
 The server runs the game. A client shows a video stream, plays an audio stream and sends controller
 states, so there is no emulator or game logic to write. Playing, saves, settings, cores and consoles, and a game's details, matching, review and pictures, are the WittyPlay
-module's own routes (module API 5), under `/modules/wittyplay/` (`/api/v1/modules/wittyplay/...`): WittyPlay's `api`
+module's own routes (module API 6), under `/modules/wittyplay/` (`/api/v1/modules/wittyplay/...`): WittyPlay's `api`
 package answers them, and the server checks sign-in, the game and screen time before passing them on. A server without
 WittyPlay answers them `424`. A games library is scanned through WittyPlay too ([scan hooks](MODULES-API5.md#scan-hooks)):
 the server keeps the games as items. [The design](GAMING.md) explains it.
@@ -114,7 +114,7 @@ Starting a game can answer:
 ### Games this server can't draw
 
 Nintendo 64, PlayStation 2, PSP, Dreamcast, 3DS and the faster PlayStation cores draw on a graphics card. A server
-without one it can use (a Mac, FreeBSD, or a PC whose only OpenGL is drawn by its processor) says so before anyone
+without one it can use (FreeBSD, or a PC whose only OpenGL is drawn by its processor) says so before anyone
 presses Play, in the same words everywhere, and refuses to start such a game rather than letting the emulator crash:
 
 | Field | In | Meaning |
@@ -130,8 +130,8 @@ presses Play, in the same words everywhere, and refuses to start such a game rat
 | `biosMissing` | consoles | When the core it wants can't start for want of a BIOS: a file it would take |
 
 On a server with a card, none of these appear except `needsGpu`. A console whose cores can't draw without a card
-(Dreamcast, 3DS) shows `reason: "gpu"` even with no core installed, since installing one wouldn't help. Nintendo 64,
-PSP and PlayStation 2 have cores that can have the processor draw, so with none installed they say `reason: "core"`.
+(Dreamcast) shows `reason: "gpu"` even with no core installed, since installing one wouldn't help. Nintendo 64,
+PSP, PlayStation 2 and 3DS have cores that can have the processor draw, so with none installed they say `reason: "core"`.
 With `reason: "gpu"`, `runsOn` lists the server platforms its games would play on (see below).
 
 ### Which platforms a core runs on
@@ -158,7 +158,7 @@ Where it shows: Settings → Games & emulators → Consoles & cores, for each co
 | `alternative` | `reason: "core"` | `{id, name, console}`: a core that would play it on this server, once installed |
 | `noBuild: true` | `reason: "core"` | Not one of its console's cores is published for this server's platform, so installing can't help: show it as not on this server, with `runsOn` |
 
-**Downloads.** `internal/server/corebuilds.txt` says which platforms each core is published for, from libretro's build
+**Downloads.** `api/corebuilds.txt` in WittyPlay says which platforms each core is published for, from libretro's build
 server; CI checks every listed download weekly (`scripts/corebuilds`). `POST /modules/wittyplay/gaming/cores/{id}/install` for a core
 with no build for this server answers 409 `{error, noBuild: true, platform, alternative}`, where `platform` is like
 `macos/arm64` and `alternative` is `{id, name, console}`: a core that plays the same console here. If the download
@@ -196,8 +196,7 @@ Each choice is `{id, name, license, installed, source, canInstall, recommended, 
 To choose a core that isn't installed: `POST /modules/wittyplay/gaming/cores/{id}/install`, then the `PUT` beside the `GET` with
 `{core}`, which only takes an installed core. While the install runs, `GET /modules/wittyplay/gaming/cores/{id}/install` answers
 `{installing, received, total}` in bytes (`total` 0 when the download server gave no size; a core with support files,
-such as PPSSPP, counts again from 0 for those). The website asks about four times a second. An older WittyPlay module
-always answers `installing: false`; show the install as under way without a size.
+such as PPSSPP, counts again from 0 for those). The website asks about four times a second.
 
 A save state is made by one core and only loads in that core; in-game saves (battery saves and memory cards) stay with
 the game. `GET /modules/wittyplay/games/{id}/saves` says which core made each state (`core`, its name).
@@ -453,7 +452,7 @@ JSON text on the `events` data channel or the WebSocket. Ignore types you don't 
     "remote": { "8": "Enter" },
     "touch": { "landscape": { "dpad": { "x": 0.13, "y": 0.62, "size": 0.36, "opacity": 0.55 } }, "portrait": {} }
   },
-  "saved": { "gamepad": { "Some Pad Model": { "8": { "b": 5 } } }, "keyboard": null, "touch": {}, "layouts": {} }
+  "saved": { "keyboard": null, "touch": {}, "layouts": {} }
 }
 ```
 
@@ -464,7 +463,8 @@ draw `Y` on a Super Nintendo and `□` on a PlayStation from the same data.
   The numbers are those of the [W3C standard gamepad](https://www.w3.org/TR/gamepad/#remapping), which is laid out by
   position, so translate from your platform's names. Bottom face button is 0, right 1, left 2, top 3, L1 4, R1 5,
   L2 6, R2 7, View/Select 8, Menu/Start 9, stick clicks 10 and 11, D-pad up, down, left, right 12 to 15. With no
-  saved layout, the left stick steers the D-pad as well. Saved layouts are filed under the pad's model name.
+  profile, the left stick steers the D-pad as well. A gamepad's own buttons are only ever kept in a
+  [controller profile](#controller-profiles): `saved` has none.
 - **Keyboards** map to `KeyboardEvent.code` names, such as `KeyX`.
 - **Remotes** map to `KeyboardEvent.key` names. Translate from your platform:
 
@@ -506,18 +506,17 @@ a button or a button can push a stick: 16 left stick left, 17 right, 18 up, 19 d
 23 down. On a console whose stick is how games steer (`pad.stickFirst`: the Nintendo 64), the arrow keys and on-screen D-pad
 push the stick. Its C buttons are the right stick, as the emulators have them.
 
-**Saving:** `PUT /modules/wittyplay/consoles/{console}/controls` with one of these. `"data": null` goes back to the default. This is the simple
-way, with one layout per model per console. Profiles, below, do more, and win when both exist.
+**Saving:** `PUT /modules/wittyplay/consoles/{console}/controls` with one of these. `"data": null` goes back to the default. A gamepad's
+buttons aren't saved here: `"kind": "gamepad"` answers 400, and they go in a profile, below.
 
 ```json
-{ "kind": "gamepad", "key": "Some Pad Model", "data": { "8": { "b": 5 } } }
 { "kind": "keyboard", "data": { "8": "KeyK" } }
 { "kind": "touch", "key": "my-device-id", "orientation": "landscape", "data": { "dpad": { "x": 0.2, "y": 0.6, "size": 0.3, "opacity": 0.6 } } }
 { "kind": "layout", "key": "phone-landscape", "data": { "controls": { "dpad": { "x": 0.13, "y": 0.66, "size": 0.32, "opacity": 0.55 } }, "menu": { "x": 0.96, "y": 0.06 }, "screens": [{ "x": 0.5, "y": 0.5, "size": 1 }] } }
 ```
 
 Bad data answers 400 and saves nothing. Layouts follow the account to every device, except touch layouts, which
-belong to the `device` that saved them. A `layout` is checked by the server, whatever version of WittyPlay is installed.
+belong to the `device` that saved them. A `layout` is checked before it's kept.
 `"data": null` for a layout is Reset to default. A device id is yours to choose: up to 64 letters, digits, `.`, `_` or `-`.
 
 ## Controller profiles
@@ -542,7 +541,7 @@ A profile is a named mapping that belongs to one account, and follows it to ever
 - **`map`** says what changes: a target left out keeps its default, and `null` means nothing presses it. A value is `{"b": n}` (a
   button), `{"a": n, "d": 1 or -1}` (a direction of an axis, with `"r": -1 or 1` for a trigger that rests at that end), or
   `{"h": n, "d": 1 to 4}` (a D-pad reported as one axis: up, right, down, left). Numbers are W3C standard ones. Translate
-  from your platform as for `saved.gamepad` above, and never set `raw`, which is for browsers that can't tell a pad's order.
+  from your platform as for gamepads above, and never set `raw`, which is for browsers that can't tell a pad's order.
 - **`options`:** `deadzone` up to 0.6 is how far a stick moves before it counts, measured as a circle. `threshold`, 0.1 to 0.9,
   is how far an analog input goes to press a button. `stickDpad` lets the left stick steer the D-pad as well. `turbo` lists buttons
   that repeat while held, `turboHz` times a second, from 2 to 30. `noRumble` turns rumble off. `calibration` is per axis,

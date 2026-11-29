@@ -251,7 +251,6 @@ You only ever need to open the first one.
 | `bin/ffmpeg`, `bin/ffprobe` | FFmpeg: converts video when a device needs it, and reads what's in a file |
 | `modules` | Signed modules for offline use, in a package that came with any. Otherwise modules arrive from the store, into the data folder, with their own programs such as `wittyplay-game-runner` |
 | `package-info.json` | Says how this copy was installed, which decides how it updates |
-| `wms` | Only in the `.zip` and `.tar.gz`, so a copy of 0.5.2-alpha can update to this one. It starts `bin/wittymediaserver`, and is safe to delete otherwise |
 
 On Windows each says what it is in its **Properties**, and in Task Manager's **Details**. On a Mac the same programs are inside the app, under `Contents/MacOS` and `Contents/Helpers`, and `modules` under `Contents/Resources`.
 
@@ -297,8 +296,6 @@ The server looks for new versions twice a day while **Check for updates automati
 | Docker | `docker compose pull`, then `docker compose up -d`. With `docker run`: `docker pull`, then remove and recreate the container. Your `/config` volume stays |
 
 **From 0.8 to 0.9.** Any 0.8 version updates straight to 0.9.0, in whichever way the table gives for your install. The first time the server starts on 0.9, an administrator finishes a short [post-update setup](POST-UPDATE-SETUP.md): each module made for the older server is updated or removed, then the page shows what's new. Until that's done, everyone else sees a page saying the server was just updated, which carries on by itself afterwards. If you can't open the web page, `wittymediaserver setup --post-update` does the same on the server's computer, with the server stopped. An update within 0.9, such as 0.9.0 to 0.9.1, doesn't ask.
-
-A copy of 0.5.2-alpha or older takes the update as well, from a folder it can write. The server moves to `bin/` at the same time, and a small `wms` stays where the old server was, so whatever started it still can. Scripts of yours that call `wms` should change to `wittymediaserver`. In Docker that name has already gone.
 
 ## At home and away
 

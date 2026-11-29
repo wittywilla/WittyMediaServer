@@ -6,6 +6,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -305,5 +307,54 @@ func TestChoicesFromTheModuleReport(t *testing.T) {
 		if c.ID == "ink" && c.Situation != ChoiceOffline {
 			t.Errorf("offline, a module with no update: %+v", c)
 		}
+	}
+}
+
+// Remove on the Modules step never leaves an admin stuck behind a library: the module goes, keeping its data, and the
+// library that needs it stays, waiting for it (before, the step said "Remove that library first", and an admin in
+// post-update setup can't reach Libraries). A module the step doesn't list isn't removed this way.
+func TestPostUpdateRemoveKeepsTheLibrary(t *testing.T) {
+	ts, fit, admin, user := updatedServer(t)
+	// Two modules that each play the one kind of library, as WittyDVD and WittyBluray do.
+	man := func(id, name string) []byte {
+		return []byte(`{"id":"` + id + `","name":"` + name + `","version":"0.1.0","repo":"wittywilla/WittyMediaServer","delivery":"builtin","api":5,"minServer":"0.1.0","maxServer":"0.x","libraries":["discs"]}`)
+	}
+	m := modmgr.New(modmgr.Config{Dir: filepath.Join(t.TempDir(), "modules"), Server: "0.4.0", Builtins: [][]byte{man("wittydvd", "WittyDVD"), man("wittybluray", "WittyBluray")}, Log: slog.New(slog.DiscardHandler)})
+	t.Cleanup(m.Close)
+	ts.Modules = m
+	ctx := context.Background()
+	if _, err := ts.Store.CreateLibrary(ctx, "Discs", "discs", []string{t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	// WittyBluray can play the library, so WittyDVD goes by the usual route; then WittyBluray is all it has left.
+	if w := ts.do(t, "POST", "/api/modules/wittydvd/remove", admin, nil); w.Code != 200 {
+		t.Fatalf("wittydvd: %d %s", w.Code, w.Body)
+	}
+	if w := ts.do(t, "POST", "/api/modules/wittybluray/remove", admin, nil); w.Code != 409 || !strings.Contains(w.Body.String(), "Discs") {
+		t.Fatalf("the usual route should still refuse: %d %s", w.Code, w.Body)
+	}
+	fit.mu.Lock()
+	fit.choices = append(fit.choices, ModuleChoice{ID: "wittybluray", Name: "WittyBluray", Version: "0.8.0", Situation: ChoiceNotReady})
+	fit.mu.Unlock()
+
+	if w := ts.do(t, "POST", "/api/setup/post-update/modules/wittybluray/remove", user, nil); w.Code != 403 && w.Code != 401 {
+		t.Errorf("not an admin: %d", w.Code)
+	}
+	if w := ts.do(t, "POST", "/api/setup/post-update/modules/wittyvideo/remove", admin, nil); w.Code != 409 {
+		t.Errorf("a module the step doesn't list: %d %s", w.Code, w.Body)
+	}
+	w := ts.do(t, "POST", "/api/setup/post-update/modules/wittybluray/remove", admin, nil)
+	var got struct {
+		Kept []string `json:"kept"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &got)
+	if w.Code != 200 || len(got.Kept) != 1 || got.Kept[0] != "Discs" {
+		t.Fatalf("remove on the step: %d %s", w.Code, w.Body)
+	}
+	if m.Installed("wittybluray") {
+		t.Error("still installed")
+	}
+	if ls, _ := ts.Store.Libraries(ctx); len(ls) != 1 || ls[0].Name != "Discs" {
+		t.Errorf("the library should be kept: %+v", ls)
 	}
 }

@@ -66,7 +66,7 @@ A watch party never lets anyone see more than their own account may.
 - You can only start a party for something your account can open.
 - Someone whose account isn't allowed to see what's playing can't join, and isn't told what it is. They're told only that it's something they can't watch.
 - If a party moves on to something a member isn't allowed to see, they keep their place, see no title, and can't control anything until it moves on again.
-- Each person's video comes to them the usual way. Quality limits for people watching from away, and each account's own limits, apply to each person exactly as when they watch alone.
+- Each person's video comes to them the usual way. Quality limits for people watching away from home, and each account's own limits, apply to each person exactly as when they watch alone.
 - Every kind of limit a profile can have counts here: libraries, ages, genres, tags, collections and single titles. If someone's limits change during a party, the party follows at once.
 - **Watch parties can be turned off for a profile** ([Limits → What they can do](PROFILES.md#what-a-profile-can-do)). That profile can then neither start nor join one, and a seat it had goes at once.
 - **Screen time.** Nobody starts or joins a party when their screen time is over. If a member's time runs out during a party, their own video stops as it would alone, and they sit out: the party doesn't wait for them, and they can't control it. They keep their place, and are back the moment a parent gives more time.

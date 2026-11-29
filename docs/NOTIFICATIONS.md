@@ -9,9 +9,9 @@ weren't looking. Each profile has its own bell and its own list.
 |---|---|---|
 | New episodes | Everyone who can open the show | A scan finds episodes that weren't there before. Several of one show come as one notification |
 | Recordings | Whoever set the recording up (administrators, for a recording nobody owns now) | A recording finishes, or fails |
-| Failed scans | Administrators | A library scan stops on an error |
+| Failed scans | Administrators | A library scan stops on an error. A scan cut short because the server was stopping isn't one: it carries on at the next start |
 | Module updates | Administrators | The module store has new versions of modules you have |
-| Server updates | Administrators | A new version of WittyMediaServer is out |
+| Server updates | Administrators | A new version of WittyMediaServer is out. Also when [post-update setup](POST-UPDATE-SETUP.md) is finished, and when a restored backup means devices that connect away from home must be invited again ([Backup and restore](BACKUP.md#what-happens-to-sign-ins-keys-and-modules)) |
 
 The first scan of a new library finds everything, so it tells nobody anything. Guest profiles get no
 notifications: they're for anyone passing through.
@@ -22,7 +22,8 @@ Kids' profiles and profiles with limits are only told about shows they're allowe
 
 The number on the bell is how many you haven't read. Open it to see the list, newest first. Choosing a
 notification marks it read and takes you to what it's about. **Mark all read** clears the number;
-**Clear** forgets them. The server keeps the newest 200 for each profile, for 90 days at most.
+**Clear** forgets them, and a cleared one isn't sent again: the note of an update you cleared doesn't come
+back, in the bell or by email. The server keeps the newest 200 for each profile, for 90 days at most.
 
 ![The bell open beside Activity, with its list of notifications, here none yet](images/notifications.webp)
 *The bell, on a test server with nothing new yet.*

@@ -38859,7 +38859,7 @@
                 }
               }
             },
-            "description": "How remote access stands, in the words Settings → Remote Access uses. `level` is good (working as chosen, green), waiting (asked for, not working yet, amber) or fault (red). `subject` names what it's about with the short answer, such as \"Home network only\" or \"Reachable from away: yes\"; `summary` is the whole answer. Show them as they are: never a bare on or off."
+            "description": "How remote access stands, in the words Settings → Remote Access uses. `level` is good (working as chosen, green), waiting (asked for, not working yet, amber) or fault (red). `subject` names what it's about with the short answer, such as \"Home network only\" or \"Reachable away from home: yes\"; `summary` is the whole answer. Show them as they are: never a bare on or off."
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -42888,6 +42888,47 @@
         ],
         "x-wms-auth": "admin",
         "description": "409 while any module still needs a choice."
+      }
+    },
+    "/setup/post-update/modules/{id}/remove": {
+      "post": {
+        "operationId": "postSetupPostUpdateModulesIdRemove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove a module on the post-update Modules step",
+        "tags": [
+          "Setup"
+        ],
+        "x-wms-auth": "admin",
+        "description": "Keeps its data, and the libraries that need it, which wait for it. Answers kept: the libraries' names. 409 for a module the step doesn't list."
       }
     },
     "/setup/state": {

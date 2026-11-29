@@ -38,6 +38,7 @@ import { ForgetMetadataDialog } from './settings/ForgetMetadata'
 import { Segmented } from '../ui/Choice'
 import { UpdateBanner } from '../components/UpdateBanner'
 import { Updates } from './settings/Updates'
+import { WhatsNewPref } from './settings/WhatsNewPref'
 import { useFeatures } from '../sdui/useSdui'
 import { useTvMode } from '../tvmode/mode'
 import { t, tk, tn, tx } from '../i18n'
@@ -564,6 +565,7 @@ function About() {
         </div>
       </Section>
       {user?.isAdmin && <Updates />}
+      {user?.isAdmin && <WhatsNewPref />}
       {sys && (
         <Section title={tk('This server')}>
           <dl className="set-facts">

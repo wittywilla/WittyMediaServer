@@ -1,6 +1,8 @@
-# Module API 5: a module owns its whole feature
+# Module API 6: a module owns its whole feature
 
-For developers of modules and of the server: what module API 5 adds to a module, what the server does with it, and how a module's feature reaches the apps unchanged. The plan this comes from, with the order modules move in, is [plans/MODULAR-MODULES.md](plans/MODULAR-MODULES.md). The rest of the module contract is [MODULES.md](MODULES.md) and [SDUI-MODULES.md](SDUI-MODULES.md).
+This file keeps its old name, `MODULES-API5.md`, so that links to it keep working. It describes module API 6, the only one a server takes.
+
+For developers of modules and of the server: what a module of API 6 carries, what the server does with it, and how a module's feature reaches the apps unchanged. The plan this comes from, with the order modules move in, is [plans/MODULAR-MODULES.md](plans/MODULAR-MODULES.md). The rest of the module contract is [MODULES.md](MODULES.md) and [SDUI-MODULES.md](SDUI-MODULES.md).
 
 - [In short](#in-short)
 - [integration.json](#integrationjson)
@@ -18,7 +20,7 @@ For developers of modules and of the server: what module API 5 adds to a module,
 
 ## In short
 
-| A module of API 5 has | Where | What the server does with it |
+| A module has | Where | What the server does with it |
 |---|---|---|
 | `integration.json` | beside `module.json` and `sdui.json`, in every archive | Reads it strictly at install and at every start; refuses a version whose file doesn't pass; applies it while the version is in use |
 | HTTP routes | its service, under `/http` | Mounts each at `/api/modules/<id><path>`, checks who may call it, passes the request on; apps call it there |
@@ -27,7 +29,9 @@ For developers of modules and of the server: what module API 5 adds to a module,
 | [Scan hooks](#scan-hooks) | its service (`service.Config.Scan`) | Scans the libraries of the kinds it names through it, and applies what it answers |
 | Lifecycle calls | its service, on the helper protocol | Calls them at a version's first start and before the module is taken off |
 
-`wittymodule.API` and the server's `API` and `MinAPI` are 5. A server takes API 5 only: no other module API is supported (the owner, 2026-11-13: no backwards compatibility). A version built for another API isn't installed, even with an override, and isn't used; the store says why. Every helper, program or web bundle carries `sdui.json` and `integration.json` (`wittymodule check` and `catalog-add` refuse one without them). The kinds of media that are part of the server (WittyVideo, WittyChannels, WittyShorts, WittyAudio, WittyPodcasts) are listed with the modules as builtin modules of API 5: they carry neither file, as nothing of theirs is installed.
+`wittymodule.API` and the server's `API` and `MinAPI` are 6 (WittyModule 0.6.0, whose `FirstServer` is `0.9.0-alpha`). A server takes API 6 only, made for its own series of servers: no other module API is supported, and there is no backwards compatibility. A version built for another API, or made for an older server, isn't installed, even with an override, and isn't used. One that's already installed is turned off, with its data kept, until it's updated: the store says "Needs an update", or "Not ready yet" when no version for this server is out ([Version ranges](MODULES.md#version-ranges-including-the-edges)). Every helper, program or web bundle carries `sdui.json` and `integration.json` (`wittymodule check` and `catalog-add` refuse one without them). The kinds of media that are part of the server (WittyVideo, WittyChannels, WittyShorts, WittyAudio, WittyPodcasts) are listed with the modules as builtin modules: they carry neither file, as nothing of theirs is installed.
+
+**What API 6 changed.** API 5 brought everything on this page, and API 6 keeps it. API 6 is the same contract made for WittyMediaServer 0.9: every server a module runs on has the [host API](#the-host-api), so a service can count on it (`host.ErrNoHost` is gone from WittyModule); every version says its `status` in `module.json`; `maxServer` is one series such as `0.9.x`, never a whole `0.x`; and a web part's stylesheet reads `--bar-space` and `--sub-bar` where it read `--topbar-h`. A module moves from API 5 by building with WittyModule 0.6.0 and saying `"api": 6`, `"minServer": "0.9.0-alpha"`, `"maxServer": "0.9.x"` and a `status`. Its `integration.json` and `sdui.json` stay as they are.
 
 ## integration.json
 
@@ -172,7 +176,7 @@ A library of a kind a module's `scan` lists, with that module installed and on, 
    It also carries `problems` and `result` (the words the scan ends with). The server adds or updates items by their first file, keeps each item's files in order (table `item_files`; `X-Witty-Item` and the host's `Item` list them as `files`), links versions (`item_links`, link `version`, with the label), and marks missing what isn't listed, unless it was under an offline folder. The task shows the scan's phases and progress. A stopped scan sends no `done` call.
 3. **`scan.describe`.** For the items that are new or whose files changed, in batches of 50. Each item comes with `edited`: the fields a person typed in the item editor (`PUT /api/items/{id}` keeps them for every item, in table `item_edits`). The answer is `ItemFields` for each item: `title`, `sortTitle`, `tagline`, `overview`, `year`, `genres`, `rating`, `contentRating`, `studio`, `poster` and `backdrop` (addresses `PutImage` gave), `provider`, `providerId`, `titles` (`native`, `english`) and `clear` (fields to empty). The server applies it, except the fields a person typed.
 
-**No time limit; progress; stuck scans.** A scan, and each of its calls, runs until it is done or a person stops it: on a big library the last `scan.identify` call can take a long time, and a service answering one isn't stopped as idle meanwhile. What stops one by itself is nothing moving for 10 minutes: the walk, each call answered, and the module's own reports of how far a call has got all count. While it answers a scan call (any batch of `scan.identify`, the `done` call, `scan.describe`), a module reports its progress with the host's `Task` call named `scan-<library>`, `{done, total}`: during identify and the `done` call in files, during describe in that call's items. It may add `title`: what it's working on now, in a few words that are a name rather than a sentence (WittyPlay sends the console it's sorting), shown beside the count ("Sorting Nintendo 64: 1,200 of 12,709"); a server before 0.8.1-alpha ignores it. Report as the work moves (at most a few times a second), not on a timer: a report is what tells the server the call isn't stuck. The scan's task shows it ("Putting what was found together: 12,400 of 16,780 files"); a report when the module isn't scanning that library is dropped. A stuck scan fails, saying what it was waiting for.
+**No time limit; progress; stuck scans.** A scan, and each of its calls, runs until it is done or a person stops it: on a big library the last `scan.identify` call can take a long time, and a service answering one isn't stopped as idle meanwhile. What stops one by itself is nothing moving for 10 minutes: the walk, each call answered, and the module's own reports of how far a call has got all count. While it answers a scan call (any batch of `scan.identify`, the `done` call, `scan.describe`), a module reports its progress with the host's `Task` call named `scan-<library>`, `{done, total}`: during identify and the `done` call in files, during describe in that call's items. It may add `title`: what it's working on now, in a few words that are a name rather than a sentence (WittyPlay sends the console it's sorting), shown beside the count ("Sorting Nintendo 64: 1,200 of 12,709"). Report as the work moves (at most a few times a second), not on a timer: a report is what tells the server the call isn't stuck. The scan's task shows it ("Putting what was found together: 12,400 of 16,780 files"); a report when the module isn't scanning that library is dropped. A stuck scan fails, saying what it was waiting for.
 
 **Scan for changes and Full rescan.** A scan for changes (the usual one, and the one every 6 hours) describes what's new or changed. A Full rescan (`POST /api/libraries/{id}/scan` `{"mode": "full"}`) reads everything again from scratch: the host's `Libraries` says `scan: {mode: "full", since}` for that library while it runs, so the module works out every file again rather than trusting what it kept (once per `since`), and every item is sent to `scan.describe` with `refresh: true`.
 
@@ -190,7 +194,7 @@ Calls on the helper protocol's pipe, to the service (`service.Config.Lifecycle`)
 
 | Call | When | Args |
 |---|---|---|
-| `lifecycle.install` | The first start of the module's first version of API 5 on this server | `to` |
+| `lifecycle.install` | The first start of the first version of the module set up on this server | `to` |
 | `lifecycle.upgrade` | The first start of a version after another was set up | `from`, `to` |
 | `lifecycle.uninstall` | Before the module is taken off (`POST /api/modules/{id}/remove`, `?keepData=0` to remove its data; kept otherwise) | `keepData` |
 
@@ -267,7 +271,6 @@ These are designed in the plan and come with the module that needs them:
 - A module's own new setup steps placed in the web wizard by `after`/`before` (the "Finish setting up" notice and page work: `POST /setup/{id}`), and menu folding from the web part.
 - The readers hook in the catalogue's summary of a version, so a missing reader can be named by its format.
 - `itemMenu` and `audioEngines` as integration.json fields: today they come with a `players` claim, from `register` alone.
-- Doctor checks from modules.
 - Module databases in backups.
 - `/capabilities` features from what modules are in use (today they are the server's fixed list; changing that is agreed with the apps first).
 - `wittymodule web preview`: a module's screens without a server.

@@ -19,7 +19,7 @@ If **Books & comics** is listed under **Add a module to use these**, press the b
 
 ### What needs a module
 
-Each reader is a module an admin can add or remove in **Settings → Modules**. A book whose reader isn't on the server says so when you open it, and an admin can add it from there, with no restart.
+Each reader is a module an admin can add or remove in **Settings → Module store**. A book whose reader isn't on the server says so when you open it, and an admin can add it from there, with no restart.
 
 | Module | What it reads |
 |---|---|

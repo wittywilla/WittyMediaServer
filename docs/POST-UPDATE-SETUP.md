@@ -68,10 +68,11 @@ wittymediaserver setup --post-update --finish            finishes once no module
 
 ## Which modules need a choice
 
-The module loader decides which modules the server won't run (module API 6, built in `internal/modules`). Post-update
-setup only asks it through a small interface in `internal/server/post_update.go` (`moduleFit`): the modules that
-need a choice, and the version of a module that is installed. Until the loader says so itself, the server reads the
-module manager's report: a module made for an older server, or one whose version in use was withdrawn.
+The module loader decides which modules the server won't run (`internal/modules`): it takes module API 6 only, made
+for this server's series. Post-update setup only asks it through a small interface in
+`internal/server/post_update.go` (`moduleFit`): the modules that need a choice, and the version of a module that is
+installed. It reads them from the module manager's report: a module the loader turned off because it was made for an
+older server (its status carries `needsUpdate`), or one whose version in use was withdrawn.
 
 ## Tests
 

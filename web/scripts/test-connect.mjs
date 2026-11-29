@@ -43,7 +43,7 @@ await page.until(`document.querySelector('.cd h2') && document.querySelector('.c
 let words = await text()
 expect('it says devices at home can connect', words.includes('Devices on your home network can connect.'))
 expect('it says devices away can’t, yet', words.includes('Devices away from home can’t connect yet.'))
-expect('it offers to let them', words.includes('Let devices connect from away…'))
+expect('it offers to let them', words.includes('Use this server away from home…'))
 expect('the technical details are folded away', await page.eval(`!document.querySelector('details.rem-tech').open`))
 expect('no jargon on the main screen', !/peer|DHT|relay|NAT|hole punch|multiaddr|12D3KooW/i.test(await page.eval(`document.querySelector('.cd').innerText`)), await page.eval(`document.querySelector('.cd').innerText`))
 await shot('1-home-only')
@@ -80,8 +80,8 @@ expect('once', (await post('/connect/hello', { v: 1, find, nonce: dn.toString('b
 await click('Done')
 
 // 4. Connections from away: what is contacted is said first, and agreed to.
-await page.until(`Array.from(document.querySelectorAll('button')).some((b) => b.textContent.trim() === 'Let devices connect from away…')`, 10000, 'the offer to turn it on')
-await click('Let devices connect from away…')
+await page.until(`Array.from(document.querySelectorAll('button')).some((b) => b.textContent.trim() === 'Use this server away from home…')`, 10000, 'the offer to turn it on')
+await click('Use this server away from home…')
 await page.until(`document.querySelector('.cd-parties li')`, 10000, 'who is contacted')
 expect('who is contacted is listed before', (await page.eval(`document.querySelectorAll('.cd-parties li').length`)) >= 3)
 expect('turning it on waits for the box to be ticked', await page.eval(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Turn it on').disabled`))
@@ -102,7 +102,7 @@ await page.until(`document.querySelector('.cd-code') && document.querySelector('
 const code2 = await page.eval(`document.querySelector('.cd-code').textContent`)
 expect('a new code', code2 !== code && /^[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(code2), code2)
 expect('a QR code beside it', await page.eval(`document.querySelector('.cd-qr svg').getAttribute('aria-label') === 'QR code to connect a device'`))
-expect('the steps say which way where', /On your home network: choose Enter a code[\s\S]*Away from home: scan the QR code/.test(await text()))
+expect('the steps say which way where', /Scan the QR code with it\. That works at home and away from home\.[\s\S]*No camera\? At home, choose Enter a code/.test(await text()))
 await shot('6-code-and-qr')
 await page.eval(`document.querySelector('details.cd-more').open = true`)
 const link = await page.eval(`(document.querySelector('.cd-link') || {}).textContent || ''`)

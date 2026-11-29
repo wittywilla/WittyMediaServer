@@ -736,6 +736,74 @@ func undoSwaps(j *journal) []string {
 	return trouble
 }
 
+// reconcile brings a journal's marks into line with the disk, for one found half done. Each move
+// is made and then noted, so the note can be missing for the last one made:
+//   - what was at Target is in Aside (it's there) though Moved isn't marked;
+//   - Source has come to Target (Source has gone, Target is there, and the old Target is aside)
+//     though In isn't marked.
+//
+// Anything it can't tell for certain is left as the journal has it.
+func reconcile(j *journal) {
+	exists := func(p string) bool {
+		if p == "" {
+			return false
+		}
+		_, err := os.Lstat(p)
+		return err == nil
+	}
+	for i := range j.Swaps {
+		s := &j.Swaps[i]
+		if !s.Moved && exists(s.Aside) {
+			s.Moved = true
+		}
+		if !s.In && s.Moved && s.Source != "" && !exists(s.Source) && exists(s.Target) && exists(s.Aside) {
+			s.In = true
+		}
+	}
+}
+
+// removeEmptied removes a safety folder once nothing is left in it but its journal and empty
+// folders, and says whether it went. One that still holds a file is someone's only copy of it.
+func removeEmptied(dir string) bool {
+	holds := false
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			holds = true // can't be looked at: not known to be empty
+			return nil
+		}
+		if !d.IsDir() && !(filepath.Dir(p) == dir && (d.Name() == journalName || d.Name() == journalName+".tmp")) {
+			holds = true
+		}
+		return nil
+	})
+	if holds {
+		return false
+	}
+	return os.RemoveAll(dir) == nil
+}
+
+// rehome gives a safety copy's file and where it goes back to as they are now, for a journal
+// written when the data folder was somewhere else: the copy is found by its name in the path,
+// and what was under the old data folder is under this one. Anything else is as written.
+func rehome(f Folders, copyName, aside, target string) (string, string) {
+	mark := "/" + DirName + "/" + copyName + "/"
+	n := strings.ReplaceAll(aside, `\`, "/")
+	i := strings.Index(n, mark)
+	if i < 0 {
+		return aside, target
+	}
+	oldData := n[:i]
+	if normalizePath(oldData) == normalizePath(f.Data) {
+		return aside, target
+	}
+	aside = filepath.Join(f.Dir(), copyName, filepath.FromSlash(n[i+len(mark):]))
+	t := strings.ReplaceAll(target, `\`, "/")
+	if under(t, []string{normalizePath(oldData)}) && len(t) > len(oldData) {
+		target = filepath.Join(f.Data, filepath.FromSlash(strings.TrimLeft(t[len(oldData):], "/")))
+	}
+	return aside, target
+}
+
 // checkRestoredDB opens what was put in place, the way the server is about to.
 func checkRestoredDB(data string) error {
 	if _, err := os.Stat(filepath.Join(data, "wms.db")); err != nil {
@@ -784,12 +852,17 @@ func recoverInterrupted(f Folders) (string, error) {
 		if json.Unmarshal(b, &j) != nil || j.State != "applying" {
 			continue
 		}
+		// The list is written after each move, so a power cut can leave it one move behind:
+		// what is on the disk decides.
+		reconcile(&j)
 		if trouble := undoSwaps(&j); len(trouble) > 0 {
 			return c.Name, errors.New(strings.Join(trouble, "; "))
 		}
 		j.State = "rolled-back"
 		_ = saveJournal(dir, &j)
-		_ = os.RemoveAll(dir)
+		if !removeEmptied(dir) {
+			return c.Name, errors.New("some of what was moved aside couldn't be matched to where it came from")
+		}
 		return c.Name, nil
 	}
 	return "", nil
@@ -869,7 +942,9 @@ func Apply(f Folders) *Result {
 			if s.Aside == "" {
 				continue
 			}
-			src := s.Aside
+			// The list names places as they were when the restore ran. The data folder may have
+			// moved since, with this copy in it: what was under the old one is under this one.
+			src, target := rehome(f, req.Copy, s.Aside, s.Target)
 			if !under(src, []string{normalizePath(old)}) {
 				continue // a journal can only speak for its own folder
 			}
@@ -877,7 +952,13 @@ func Apply(f Folders) *Result {
 			if err != nil {
 				continue
 			}
-			j.Swaps = append(j.Swaps, swap{Target: s.Target, Source: src, Aside: filepath.Join(safety, rel)})
+			j.Swaps = append(j.Swaps, swap{Target: target, Source: src, Aside: filepath.Join(safety, rel)})
+		}
+		// Nothing to put back isn't "done": saying so, and then removing the copy, lost what
+		// the restore had replaced.
+		if len(j.Swaps) == 0 {
+			_ = os.Remove(safety)
+			return finish(errors.New("that safety copy lists nothing that can be put back here, so nothing was changed and the copy is kept"))
 		}
 		if !targetsAllowed(f, j.Swaps) {
 			_ = os.Remove(safety)
@@ -901,7 +982,9 @@ func Apply(f Folders) *Result {
 		if len(trouble) == 0 {
 			j.State = "rolled-back"
 			_ = saveJournal(safety, j)
-			_ = os.RemoveAll(safety)
+			if !removeEmptied(safety) {
+				return finish(fmt.Errorf("%w. What could be put back was, and the rest of what was there is in %s", err, name))
+			}
 			return finish(fmt.Errorf("%w. Everything was put back as it was", err))
 		}
 		_ = saveJournal(safety, j)
@@ -913,7 +996,8 @@ func Apply(f Folders) *Result {
 	}
 	res.Safety = name
 	if req.Mode == "undo" {
-		_ = os.RemoveAll(filepath.Join(f.Dir(), req.Copy))
+		// The copy is spent once everything in it has gone back; anything still in it stays.
+		removeEmptied(filepath.Join(f.Dir(), req.Copy))
 		res.Notes = append(res.Notes, i18n.T("What the restore replaced is back, and what it brought is kept as a safety copy."))
 	}
 	pruneSafety(f)
@@ -964,6 +1048,11 @@ func cleanLeftovers(f Folders) {
 		}
 	}
 }
+
+// CleanLeftovers is cleanLeftovers for a running server, which knows the folder chosen for
+// backups (Folders.Store): Apply runs before the database that names it is open, and so only
+// ever cleared the data folder's own.
+func CleanLeftovers(f Folders) { cleanLeftovers(f) }
 
 func pruneSafety(f Folders) {
 	list := SafetyCopies(f)

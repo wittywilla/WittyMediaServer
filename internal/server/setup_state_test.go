@@ -64,6 +64,10 @@ func TestFirstRunGatesEveryAppRoute(t *testing.T) {
 	if w := ts.do(t, "PUT", "/api/setup/state", tok, map[string]any{"step": "look", "done": []string{"welcome", "account", "modules", "media"}}); w.Code != 200 {
 		t.Fatalf("saving the step: %d %s", w.Code, w.Body)
 	}
+	// A server set up from 0.9 signs devices in with a PIN.
+	if got := ts.DB.GetSetting(t.Context(), "pairRequirePin", ""); got != "1" {
+		t.Errorf("pairRequirePin on a new server: %q", got)
+	}
 	// A step name from 0.8.0 to 0.8.2 is still taken, as the step it became.
 	if w := ts.do(t, "PUT", "/api/setup/state", tok, map[string]any{"step": "theme", "done": []string{"language", "welcome", "account", "name", "modules", "libraries", "looks"}}); w.Code != 200 {
 		t.Fatalf("saving an old step name: %d %s", w.Code, w.Body)

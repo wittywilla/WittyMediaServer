@@ -42,6 +42,9 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
   it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
   and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.
+- **Removing an account ends the invites made for it.** Account numbers are used again, so an invite link, a TV's
+  code or a Connect a device code made for a profile that was then removed could sign its device in to the next
+  account made, an administrator's included. They now end with the account (#845).
 - **The web app no longer carries code for an older server.** It always comes with its own server, so the menu
   worked out in the browser, the hand-drawn pages an older server got instead of server-driven ones, and the
   notes about what an older server lacks are gone. The menu arrangement saved in the browser before menus were

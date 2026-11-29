@@ -114,37 +114,16 @@ func releaseChanges(rels []ghRelease, from, to string) []Change {
 	return capChanges(newestFirst(out))
 }
 
-// releaseSummary is what a release's notes say changed. Notes written from 0.7.0 on start with a
-// "What's new" section; older ones start with the table of which file to download, which belongs
-// on GitHub's page and is left out here, with GitHub's own list of pull requests.
+// releaseSummary is a release's "What's new" section, which the notes of every release since
+// 0.7.0 start with; the rest (which file to download) belongs on GitHub's page. Notes without
+// one say nothing here.
 func releaseSummary(body string) string {
-	sections := splitSections(strings.ReplaceAll(body, "\r\n", "\n"))
-	for _, s := range sections {
-		if strings.HasPrefix(strings.ToLower(s.title), "what's new") || strings.HasPrefix(strings.ToLower(s.title), "what’s new") {
+	for _, s := range splitSections(strings.ReplaceAll(body, "\r\n", "\n")) {
+		if t := strings.ToLower(s.title); strings.HasPrefix(t, "what's new") || strings.HasPrefix(t, "what’s new") {
 			return strings.TrimSpace(s.body)
 		}
 	}
-	var keep []string
-	for _, s := range sections {
-		switch t := strings.ToLower(s.title); {
-		case strings.HasPrefix(t, "which file to download"), strings.HasPrefix(t, "what's changed"), strings.HasPrefix(t, "new contributors"):
-			continue
-		}
-		var lines []string
-		for _, l := range strings.Split(s.body, "\n") {
-			if !strings.HasPrefix(strings.TrimSpace(l), "**Full Changelog**") {
-				lines = append(lines, l)
-			}
-		}
-		text := strings.TrimSpace(strings.Join(lines, "\n"))
-		if s.title != "" && text != "" {
-			text = "### " + s.title + "\n\n" + text
-		}
-		if text != "" {
-			keep = append(keep, text)
-		}
-	}
-	return strings.TrimSpace(strings.Join(keep, "\n\n"))
+	return ""
 }
 
 type section struct{ title, body string }

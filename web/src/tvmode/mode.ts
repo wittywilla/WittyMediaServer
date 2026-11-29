@@ -6,19 +6,15 @@ import { tvClientOf, type TvClient } from './levels'
 // TV mode: the website laid out and driven like the Apple TV and Android TV apps (docs/plans/TV-MODE.md).
 // It's per device, kept in this browser. `?tv=1` in the address turns it on and `?tv=0` off, for a TV
 // browser with no easy way to reach Settings; the desktop app's --tv and Plasma Bigscreen send `?tv=1`.
-// It took the place of Big screen mode, so someone who had that on finds this on.
 
 const KEY = 'wms.tvmode'
-const OLD_KEY = 'wms.tenfoot'
 
 let on = false
 const listeners = new Set<() => void>()
 
 function stored(): boolean {
   try {
-    const v = localStorage.getItem(KEY)
-    if (v !== null) return v === '1'
-    return localStorage.getItem(OLD_KEY) === '1'
+    return localStorage.getItem(KEY) === '1'
   } catch { return false }
 }
 
@@ -36,7 +32,7 @@ function apply(next: boolean) {
 export const getTvMode = (): boolean => on
 
 export function setTvMode(next: boolean) {
-  try { localStorage.setItem(KEY, next ? '1' : '0'); localStorage.removeItem(OLD_KEY) } catch { /* for this visit only */ }
+  try { localStorage.setItem(KEY, next ? '1' : '0') } catch { /* for this visit only */ }
   apply(next)
 }
 

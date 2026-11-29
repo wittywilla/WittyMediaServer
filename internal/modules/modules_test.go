@@ -119,6 +119,9 @@ const builtinVersion = "0.1.0"
 func manifestJSON(ver, min, max string, api int, test ...string) []byte {
 	m := wittymodule.Manifest{ID: "wittyphotos", Name: "WittyPhotos", Version: ver, Repo: "wittywilla/WittyPhotos", Delivery: wittymodule.DeliveryHelper,
 		Entry: "wittyphotos-module", API: api, MinServer: min, MaxServer: max}
+	if api >= 6 {
+		m.Status = wittymodule.StatusStable
+	}
 	if len(test) > 0 {
 		m.Capabilities = map[string][]string{"test": test}
 	}
@@ -228,7 +231,7 @@ func newWorld(t *testing.T) *world {
 
 func (w *world) manager() *Manager {
 	exe, _ := os.Executable() // this test program is the launcher too: see TestMain
-	builtin := manifestJSON(builtinVersion, "0.1.0", "0.x", MinAPI)
+	builtin := manifestJSON(builtinVersion, "0.1.0", "0.9.x", MinAPI)
 	if w.builtinProgram {
 		builtin = bytes.Replace(builtin, []byte(`"delivery":"helper"`), []byte(`"delivery":"program"`), 1)
 	}
@@ -460,18 +463,16 @@ func TestOutOfRangeIsNotOfferedOrInstallable(t *testing.T) {
 	usesBuiltin(t, m)
 }
 
-// Modules start with this release: one built for less is refused, and the words say so.
+// A version built for an older module API is never offered, not even as "doesn't fit": it was made
+// for an older server, and the module needs an update.
 func TestOlderAPIIsRefused(t *testing.T) {
 	w := newWorld(t)
 	w.publish("0.2.0", manifestJSON("0.2.0", "0.4.0", "0.5.x", MinAPI-1))
 	m := w.manager()
 	defer m.Close()
 	s := check(t, m)
-	if s.Latest != nil {
-		t.Fatalf("offered: %+v", s.Latest)
-	}
-	if s.TooNew == nil || !strings.Contains(s.TooNew.Reason, "too old") {
-		t.Fatalf("no plain reason: %+v", s.TooNew)
+	if s.Latest != nil || s.TooNew != nil {
+		t.Fatalf("offered: %+v %+v", s.Latest, s.TooNew)
 	}
 	if err := m.Install("wittyphotos"); err == nil {
 		t.Fatal("installed anyway")
@@ -549,7 +550,7 @@ func TestNewerBuiltinWins(t *testing.T) {
 	check(t, m)
 	installWait(t, m)
 	m.Close()
-	m2 := New(Config{Dir: w.dir, Server: w.server, Builtins: [][]byte{manifestJSON("0.3.0", "0.1.0", "0.x", MinAPI)}, Keys: []ed25519.PublicKey{w.pub},
+	m2 := New(Config{Dir: w.dir, Server: w.server, Builtins: [][]byte{manifestJSON("0.3.0", "0.1.0", "0.9.x", MinAPI)}, Keys: []ed25519.PublicKey{w.pub},
 		Fetch: &update.Fetcher{UserAgent: "test", Transport: w.gh}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	defer m2.Close()
 	if s := one(t, m2); s.Version != "0.3.0" || s.Latest != nil {
@@ -928,7 +929,7 @@ func TestNothingPhonesHomeWithoutPermission(t *testing.T) {
 	}
 	run := func(want string) {
 		t.Helper()
-		m := New(Config{Dir: w.dir, Server: w.server, Builtins: [][]byte{manifestJSON(builtinVersion, "0.1.0", "0.x", MinAPI)}, Keys: []ed25519.PublicKey{w.pub},
+		m := New(Config{Dir: w.dir, Server: w.server, Builtins: [][]byte{manifestJSON(builtinVersion, "0.1.0", "0.9.x", MinAPI)}, Keys: []ed25519.PublicKey{w.pub},
 			Fetch: &update.Fetcher{UserAgent: "test", Transport: w.gh}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), CheckEnabled: get(&allowCheck), AutoInstall: get(&allowInstall)})
 		defer m.Close()
 		ctx, cancel := context.WithCancel(context.Background())
@@ -1005,7 +1006,7 @@ func TestStateFileProblemsAreNotFatal(t *testing.T) {
 
 func TestBuiltinModulesCantBeInstalled(t *testing.T) {
 	w := newWorld(t)
-	m := New(Config{Dir: w.dir, Server: w.server, Builtins: [][]byte{[]byte(`{"id":"wittydvd","name":"WittyDVD","version":"0.1.0","repo":"wittywilla/WittyDVD","delivery":"builtin","api":5,"minServer":"0.4.0","maxServer":"0.5.x"}`)},
+	m := New(Config{Dir: w.dir, Server: w.server, Builtins: [][]byte{[]byte(`{"id":"wittydvd","name":"WittyDVD","version":"0.1.0","repo":"wittywilla/WittyDVD","delivery":"builtin","api":6,"status":"stable","minServer":"0.4.0","maxServer":"0.5.x"}`)},
 		Keys: []ed25519.PublicKey{w.pub}, Fetch: &update.Fetcher{UserAgent: "test", Transport: w.gh}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	defer m.Close()
 	m.Check(context.Background(), 0)

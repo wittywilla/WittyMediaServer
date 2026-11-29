@@ -10,6 +10,7 @@ import { SPEEDS, isRealigning, setSpeed, speedCap } from './speed'
 import { useMedia } from '../shell/useNav'
 import { IconAngle, IconAudio, IconBolt, IconChapters, IconCheck, IconTune, IconBack, IconClose, IconFull, IconMute, IconInfo, IconMini, IconMore, IconNext, IconPause, IconPlay, IconPrev, IconRemote, IconSettings, IconSubs, IconVolume } from '../icons'
 import { t, tk, tn, tx } from '../i18n'
+import { useBackLayer } from './useBackLayer'
 
 export type TrackOpt = { id: number; label: string; active: boolean }
 
@@ -52,6 +53,8 @@ type Props = {
   // A phone (or a phone on its side): the picture first. Play and the skips sit big in the middle of the picture, the
   // time, Options and Full screen along the bottom over the seek bar, and everything else in the Options sheet.
   compact?: boolean
+  // A press or two the compact bar keeps beside Options, because they matter most where they are (live TV's Start over).
+  compactActions?: React.ReactNode
   // pauseForScenes: the film waits while the scenes panel is open, and plays on when it closes (ViewSettings, Pause for
   // scenes: phones, tablets and TVs by default, every screen if chosen).
   pauseForScenes?: boolean
@@ -102,7 +105,7 @@ export function useVideoState(video: React.RefObject<HTMLVideoElement | null>) {
 }
 
 export function Controls({ video, duration, chapters = [], chapterNames, chapterThumb, onSeek, onPrev, onNext, audio, subtitles, onAudio, onSubtitle, onPick, angles = 1,
-  onFullscreen, onSettings, onEditInfo, remoteOn, onRemote, showSeek = true, showChapterMarks = true, extra, offset = 0, disc = false, copy = false, quality, onQuality, onQualityMenu, qualityMenuOpen, compact = false, sheetItems = [], live = false, liveAhead = 0, pauseForScenes = false }: Props) {
+  onFullscreen, onSettings, onEditInfo, remoteOn, onRemote, showSeek = true, showChapterMarks = true, extra, offset = 0, disc = false, copy = false, quality, onQuality, onQualityMenu, qualityMenuOpen, compact = false, compactActions, sheetItems = [], live = false, liveAhead = 0, pauseForScenes = false }: Props) {
   const st = useVideoState(video)
   const [pop, setPop] = useState<'audio' | 'subs' | 'chapters' | 'speed' | 'more' | null>(null)
   const resumeAfterScenes = useRef(false)
@@ -119,6 +122,9 @@ export function Controls({ video, duration, chapters = [], chapterNames, chapter
   const barRef = useRef<HTMLDivElement | null>(null)
   const [sheet, setSheet] = useState<SheetPage | null>(null)
   useEffect(() => { if (!compact) setSheet(null) }, [compact])
+  // Back closes the sheet or the menu before it leaves the player (backLayers.ts): a page of the sheet goes back to
+  // its first page.
+  useBackLayer(!!sheet || !!pop, () => { if (sheet && sheet !== 'main') setSheet('main'); else if (sheet) setSheet(null); else setPop(null) })
   // A menu closed by Esc or Back hands focus back to the button that opened it, so the remote isn't lost.
   const closePop = (refocus: boolean) => {
     const opener = barRef.current?.querySelector<HTMLElement>('.ctl [aria-expanded="true"]')
@@ -252,6 +258,7 @@ export function Controls({ video, duration, chapters = [], chapterNames, chapter
             <button className="pbig step" onClick={forward} disabled={atEdge} aria-label={t('Forward 30 seconds')}><span aria-hidden="true">+30</span></button>
           </div>
           <div className="ctl-right">
+            {compactActions}
             {onRemote && <button className={'ibtn remote-toggle' + (remoteOn ? ' on' : '')} onClick={onRemote} aria-label="WittyRemote" aria-pressed={!!remoteOn} title={t('Show or hide WittyRemote (R)')}><IconRemote /></button>}
             <button className="ibtn" onClick={() => setSheet('main')} aria-label={t('Options')} title={t('Options')} aria-haspopup="dialog" aria-expanded={!!sheet}><IconSettings /></button>
             <button className="ibtn" onClick={onFullscreen} aria-label={t('Full screen')} title={t('Full screen')}><IconFull /></button>

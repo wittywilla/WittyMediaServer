@@ -112,17 +112,17 @@ export default function Hero({ ch, p, next, look, now, previewKey, previewName, 
           {ch?.alternative && <button className="ctv-btn on" onClick={() => onWatch(ch.alternative!.key)}>{t('Watch {number} {name} instead', { number: ch.alternative.number, name: ch.alternative.name })}</button>}
           {ch && !ch.encrypted && (later
             ? <button className={'ctv-btn' + (reminded ? '' : ' on')} aria-pressed={reminded} onClick={() => p && void reminders.toggle(ch.key, p)}>{reminded ? t('✓ Reminder set') : t('Remind me')}</button>
-            : <button className="ctv-btn on" data-tv-first onClick={() => onWatch(ch.key)}><IconFull size={16} /> <span>{t('Watch full screen')}</span></button>)}
+            : <button className="ctv-btn on" data-tv-first onClick={() => onWatch(ch.key)}><IconFull size={16} /> <span className="hide-narrow">{t('Watch full screen')}</span><span className="only-narrow">{t('Watch')}</span></button>)}
           {ch && !ch.encrypted && later && <button className="ctv-btn" aria-label={t('Watch channel')} onClick={() => onWatch(ch.key)}><IconFull size={16} /> <span>{t('Watch channel')}</span></button>}
           {onFromStart && ch && p && canCatchup(ch, p, now) && <button className="ctv-btn" onClick={() => onFromStart(ch, p)} title={t('Watch this programme from its start')}><IconPrev size={16} /> <span>{t('Watch from the start')}</span></button>}
           {isTitle && p && <button className="ctv-btn" onClick={() => nav(`/play/${p.itemId}?mode=title&start=${p.clip?.start ? Math.floor(p.clip.start) : 0}${p.clip ? `&ttn=${p.clip.title}` : ''}`)} title={t('Play it from the beginning, on your own')}><IconPrev size={16} /> <span>{t('Start over')}</span></button>}
           {isTitle && p && <Link className="ctv-btn" aria-label={isFilm ? t('Open the film') : t('Open the show')} to={p.showId ? `/show/${p.showId}` : `/item/${p.itemId}`}><IconFilm size={16} /> <span>{isFilm ? t('Open the film') : t('Open the show')}</span></Link>}
           {canOfferRecord(ch, p, now) && <button className="ctv-btn" onClick={onRecord}><span aria-hidden="true">●</span> {t('Record')}</button>}
           {ch && <button className={'ctv-btn icon' + (ch.favourite ? ' fav' : '')} aria-pressed={!!ch.favourite} onClick={onFav} aria-label={t('Favourite channel')} title={t('Favourite channel (F)')}><IconStar size={17} /></button>}
-          <button className="ctv-btn icon" onClick={onDown} aria-label={t('Channel down')} title={t('Channel down')}><IconDown size={18} /></button>
-          <button className="ctv-btn icon" onClick={onUp} aria-label={t('Channel up')} title={t('Channel up')}><IconUp size={18} /></button>
+          <button className="ctv-btn icon ctv-step" onClick={onDown} aria-label={t('Channel down')} title={t('Channel down')}><IconDown size={18} /></button>
+          <button className="ctv-btn icon ctv-step" onClick={onUp} aria-label={t('Channel up')} title={t('Channel up')}><IconUp size={18} /></button>
           <button className="ctv-btn icon" onClick={onDetails} aria-haspopup="dialog" aria-label={t('More about this programme')} title={t('More (I)')}><IconInfo size={18} /></button>
-          <button className="ctv-btn sm" onClick={onDay} aria-haspopup="dialog" aria-label={t('The whole day on this channel')} title={t('The whole day on this channel (D)')}>{t('Day')}</button>
+          <button className="ctv-btn sm ctv-day" onClick={onDay} aria-haspopup="dialog" aria-label={t('The whole day on this channel')} title={t('The whole day on this channel (D)')}>{t('Day')}</button>
           {look.preview === 'off' && <button className="ctv-btn sm" onClick={() => setLook({ preview: 'highlight' })}>{t('Show preview')}</button>}
         </div>
       </div>

@@ -10,6 +10,7 @@ import { keepInStep } from './speed'
 import { bufferFor } from './pace'
 import { rememberSpeed } from './streaming'
 import { t, tk } from '../i18n'
+import { OVER_PICTURE } from './pictureTaps'
 
 type HlsClass = typeof Hls
 let loaded: HlsClass | null = null
@@ -299,7 +300,10 @@ function fileWatch(v: HTMLVideoElement, opts: Opts) {
 // keyboard and controller input all count as activity. While the video is
 // paused they stay, so a still picture always says it's paused; a disc's menu
 // is the exception, as the controls would cover its buttons.
-export function useIdle(ms = 3000, deps: unknown[] = []) {
+// tapShows: the player's own tap rule brings faded controls back (usePictureTaps), so the start of a touch doesn't.
+// Otherwise the controls would be up, and pressable, before the tap that only meant to show them had landed: a tap
+// in the middle of the picture then fell on the Play button it had just revealed, and paused the film.
+export function useIdle(ms = 3000, deps: unknown[] = [], opts: { tapShows?: boolean } = {}) {
   const ref = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     const el = ref.current
@@ -308,8 +312,9 @@ export function useIdle(ms = 3000, deps: unknown[] = []) {
     const hide = () => {
       const v = el.querySelector('video')
       if (v?.paused && !el.classList.contains('menu-mode')) return
-      // Not while a menu or panel is open over the picture: it would fade away under the pointer or the remote.
-      if (el.querySelector('.popover, .qmenu, .scene-panel, .view-settings, .picker-backdrop, .psheet-backdrop')) { t = setTimeout(hide, ms); return }
+      // Not while a menu or panel is open over the picture: it would fade away under the pointer or the remote. Nor
+      // while a finger is dragging along the timeline, however long it takes to find the place.
+      if (el.querySelector(OVER_PICTURE + ', .seek.scrubbing')) { t = setTimeout(hide, ms); return }
       el.classList.add('controls-hidden', 'hide-cursor')
     }
     const show = () => {
@@ -318,13 +323,21 @@ export function useIdle(ms = 3000, deps: unknown[] = []) {
       if (ms > 0) t = setTimeout(hide, ms)
     }
     show()
-    el.addEventListener('mousemove', show)
-    el.addEventListener('touchstart', show, { passive: true })
+    // A touch while the controls are up keeps them up; while they've faded, it is left to the tap rule. So is the
+    // mouse move a browser makes up after a tap, which arrives before the tap's click: showing the controls on it
+    // would put a button under that click.
+    let touchedAt = -1e9
+    const faded = () => !!opts.tapShows && el.classList.contains('controls-hidden')
+    const touched = () => { touchedAt = performance.now(); if (!faded()) show() }
+    const moved = (e: Event) => { if (e.isTrusted && faded() && performance.now() - touchedAt < 1000) return; show() }
+    el.addEventListener('mousemove', moved)
+    el.addEventListener('touchstart', touched, { passive: true })
+    el.addEventListener('touchend', touched, { passive: true })
     window.addEventListener('keydown', show)
     // A video's play and pause don't bubble, so they're caught on the way down.
     el.addEventListener('pause', show, true)
     el.addEventListener('play', show, true)
-    return () => { clearTimeout(t); el.removeEventListener('mousemove', show); el.removeEventListener('touchstart', show); window.removeEventListener('keydown', show); el.removeEventListener('pause', show, true); el.removeEventListener('play', show, true) }
+    return () => { clearTimeout(t); el.removeEventListener('mousemove', moved); el.removeEventListener('touchstart', touched); el.removeEventListener('touchend', touched); window.removeEventListener('keydown', show); el.removeEventListener('pause', show, true); el.removeEventListener('play', show, true) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ms, ...deps])
   return ref

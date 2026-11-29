@@ -309,7 +309,7 @@ func (c *Connector) proxyError(w http.ResponseWriter, r *http.Request, err error
 	reason := ""
 	if errors.Is(err, p2p.ErrNoDirectPath) {
 		reason = "public-relay-only"
-		msg = i18n.T("Your server can be reached only through a public relay, which can't carry video. Publish its peer-to-peer port (9796 in Docker) or set up your own WittyRelay.")
+		msg = i18n.T("Your server can be reached only through a public relay, which can't carry video. Publish its private connection port (9796 in Docker) or set up your own WittyRelay.")
 	}
 	msg = strings.ToUpper(msg[:1]) + msg[1:]
 	w.Header().Set("Cache-Control", "no-store")

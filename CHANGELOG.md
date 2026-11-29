@@ -5,11 +5,6 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
-- **Four smaller faults.** A live channel's stream folder left by a crash or a power cut is cleared at the next
-  start (it stayed for good, a time-shift buffer's worth each). Restoring a backup during first-time setup from
-  another device no longer says "too many wrong setup codes" after five requests with the right one. Changing
-  your password keeps you signed in on the device you changed it on, whatever else that device sends. And a
-  database being repaired or restored loses its rows without a parent in every table, not only most of them.
 - **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
   the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the
   owner's path it stalled 11 s a minute and the player abandoned segments half loaded. Live TV's Auto quality now

@@ -412,7 +412,7 @@ Your proxy handles HTTPS and passes requests to the server's home port. In **Set
 
 > **List only the exact address of your own proxy.** Never list a whole network you don't fully control. A trusted machine can claim any visitor address, including a home address, and **someone claiming to be at home can see profile names and use password-free profiles.**
 
-The proxy must set `X-Forwarded-For` and `X-Forwarded-Proto`, as all the common ones do. If it doesn't send `X-Forwarded-For`, everyone looks like the proxy itself, so don't list a proxy that doesn't. The `Forwarded` header is never used.
+The proxy must set `X-Forwarded-For` and `X-Forwarded-Proto`, as all the common ones do. A proxy that sends other headers of its own (`X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Real-IP`, `Via` and the like) but no `X-Forwarded-For` doesn't say who the visitor is, so everyone behind it counts as an unknown visitor from the internet, listed or not: add `X-Forwarded-For` to it. A proxy that adds no header at all can't be told from a visitor at its own address, so everyone behind it looks like the proxy itself (this machine, or one at home): never put one of those in front of the server. The `Forwarded` header is never used.
 
 **Caddy** gets its own certificate, and sets the headers:
 

@@ -13,6 +13,13 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   reads "Reachable away from home: yes". Nothing changes in how it works, in the API or in the settings file.
   Translations of the sentences that only swapped "from away" keep their place; the ones that named peer to peer
   show in English until they are translated again.
+- **A code from away reaches the owner's WittyRelay, not a public relay.** A TV or phone that joined by a code knew
+  the server's addresses through every relay it was on, with nothing saying which was the owner's. When an ordinary
+  public relay answered first, the device stayed there, where no page can pass, and said the server could be reached
+  only through a public relay. It now asks the other relays which of them carry whole connections and moves to one
+  (#728). The server also tells the address book about a waiting code in 30 s tries for as long as the code waits,
+  rather than four tries of 90 s, and an address book that found nobody at the start is woken at once rather than
+  two minutes later: in the pairing lab a code typed just after a start was found only after 108 s, or not at all.
 - **Backup keeps the tab you chose.** Settings › Backup went back to its first tab, Back up, whenever the page was
   drawn again: on a reload, or when the app drew it anew while the server was busy, which could happen just as you
   started typing a folder under Schedule. The tab is now part of the page's address (`?tab=schedule` or
@@ -54,6 +61,18 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
   it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
   and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.
+- **Pairing from away through your own WittyRelay takes seconds, not 20.** An app with an invite waited 20 s for
+  its own connection before showing the invite through the relay, though a server reached only through your own
+  relay can't let it in until the invite has listed it. With a relay known, the invite now goes through it after
+  3 s, while the app keeps waiting for its own connection. Measured in the network simulator: connected in 9.3 s
+  (was 26.4 s).
+- **Your own WittyRelay is as dependable as the rest, and stays optional.** Each relay is registered with on its own,
+  so one that is down no longer holds up the others, an invite waiting for its device to be listed, or the search for
+  public relays (an unanswering relay used to hold all three for up to 30 s). When a relay restarts, the server hears
+  the connection drop and registers again in seconds, not at the 5-minute renewal, so devices away from home aren't
+  locked out meanwhile. A busy relay is asked again when it says (`retryAfterSec`, WittyRelay 0.3.0), and a wrong
+  access key is no longer sent again on every change to the device list. An invite running out no longer costs a
+  registration of its own (#711).
 - **Account numbers are never reused.** A removed account's number is never given to an account made later. The
   database rebuilds its accounts table once, on the first start of this version, keeping every account, profile and
   what belongs to them.

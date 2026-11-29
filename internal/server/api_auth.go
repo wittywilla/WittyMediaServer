@@ -74,6 +74,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"name":             "WittyMediaServer",
 		"version":          version,
 		"setupRequired":    setupRequired,
+		"setupState":       s.setupStateOf(ctx),
 		// Setting up from another device takes the code the server wrote down.
 		"setupCodeRequired": setupRequired && s.setupNeedsCode(r),
 		"user":              u,

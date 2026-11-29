@@ -53,6 +53,7 @@
       "serverId": "string",
       "serverName": "string",
       "setupRequired": "bool",
+      "setupState": "string",
       "setupURL": "string",
       "version": "string"
     }

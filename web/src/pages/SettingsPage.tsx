@@ -38,7 +38,9 @@ import { ask, Dialog } from '../ui/Overlay'
 import { ForgetMetadataDialog } from './settings/ForgetMetadata'
 import { Segmented } from '../ui/Choice'
 import { UpdateBanner } from '../components/UpdateBanner'
+import { ModuleChoiceBanner } from '../components/ModuleChoiceBanner'
 import { Updates } from './settings/Updates'
+import { WhatsNewPref } from './settings/WhatsNewPref'
 import { useTvMode } from '../tvmode/mode'
 import { t, tk, tn, tx } from '../i18n'
 import { SettingsHome, SettingsRows, useSettingsMenu, type SettingsMenuState } from './settings/menu/SettingsMenu'
@@ -213,6 +215,7 @@ export default function SettingsPage({ page }: { page?: React.ReactNode } = {}) 
           </div>
         )}
         {slug !== 'about' && <UpdateBanner />}
+        <ModuleChoiceBanner />
         {page ? <InSettings.Provider value={true}><div className="set-opened">{page}</div></InSettings.Provider> : moduleTab?.launch ? <ModuleLaunch tab={moduleTab} /> : moduleTab ? <ModuleSettingsView tab={moduleTab} /> : <Routes>
           {/* On a television the menu is the page: its first choice may be one a computer changes (TV mode's guide). */}
           <Route path="libraries" element={<Libraries />} />
@@ -566,6 +569,7 @@ function About() {
         </div>
       </Section>
       {user?.isAdmin && <Updates />}
+      {user?.isAdmin && <WhatsNewPref />}
       {sys && (
         <Section title={tk('This server')}>
           <dl className="set-facts">

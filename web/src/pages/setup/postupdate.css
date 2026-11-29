@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* Post-update setup (PostUpdate.tsx): a standalone card; its module list and its cards scroll inside the card when
+   there are many, so the page itself never does. Tokens only, as the rest of the standalone pages. */
+.pu-head { display: flex; flex-direction: column; gap: var(--sp-2); }
+.pu-ready { margin: 0; padding: var(--sp-4); border-radius: var(--r-lg); background: var(--bg-3, var(--bg)); text-align: center; font-weight: 600; }
+.pu-all { display: flex; justify-content: flex-end; }
+.pu-list, .pu-cards { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; max-height: min(42vh, 26rem); max-height: min(42dvh, 26rem); overflow-y: auto; overscroll-behavior: contain; }
+.pu-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg); }
+.pu-icon, .pu-glyph { width: 36px; height: 36px; border-radius: var(--r-md); object-fit: contain; }
+.pu-glyph { display: grid; place-items: center; background: var(--bg-3, var(--bg-2)); color: var(--fg-2); }
+.pu-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pu-name { overflow-wrap: anywhere; }
+.pu-words { color: var(--fg-2); font-size: var(--text-sm); }
+.pu-keeps { color: var(--fg-3); font-size: var(--text-xs); }
+.pu-fail { color: var(--danger, var(--fg)); }
+.pu-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }
+.pu-kept { margin: 0; padding: 0; list-style: none; color: var(--fg-2); font-size: var(--text-sm); text-align: center; }
+.pu-left { margin: 0; color: var(--fg-2); font-size: var(--text-sm); text-align: center; }
+.pu-new { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg); }
+.pu-new h2 { margin: 0 0 var(--sp-1); font-size: var(--text-md); }
+.pu-new p { margin: 0; color: var(--fg-2); font-size: var(--text-sm); line-height: var(--leading-snug, 1.45); }
+.pu-new img { display: block; width: 100%; max-height: 8rem; margin-bottom: var(--sp-2); border-radius: var(--r-md); object-fit: cover; }
+.pu-new .sa-text-btn { display: inline-flex; align-items: center; margin-top: var(--sp-1); padding: 0; text-decoration: none; }
+.pu-toggle { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--text-sm); }
+.pu-wait-spin { display: flex; justify-content: center; }
+/* A phone: the buttons go under the words. */
+@media (max-width: 560px) {
+  .pu-row { grid-template-columns: auto minmax(0, 1fr); }
+  .pu-actions { grid-column: 1 / -1; justify-content: stretch; }
+  .pu-actions .btn { flex: 1; justify-content: center; }
+}

@@ -34,6 +34,7 @@ export const GROUPS: GuideGroup[] = [
   { title: tk('Start here'), guides: [
     { file: 'GETTING_STARTED', title: tk('Getting started'), about: tk('From installing to your first film playing.') },
     { file: 'FIRST-TIME-SETUP', title: tk('First-time setup, step by step'), about: tk('Every page of setup, with a picture of each.') },
+    { file: 'POST-UPDATE-SETUP', title: tk('Setup after an update'), about: tk('Updating or removing the modules made for an older version, and what everyone else sees meanwhile.') },
     { file: 'LIBRARIES', title: tk('Libraries'), about: tk('Adding your folders, and how to name what’s in them.') },
     { file: 'ACCOUNTS', title: tk('Accounts and profiles'), about: tk('People, kids and guests, passwords and two-factor sign-in.') },
     { file: 'PROFILES', title: tk('Profiles and parental controls'), about: tk('Switching on a shared screen, limits by age and kind, screen time and reports.') },

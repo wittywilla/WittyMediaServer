@@ -274,7 +274,9 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   const closeFull = () => { if (history.state?.wmsAudioFull) history.back(); else setFull(false) }
   useEffect(() => {
     if (!full) return
-    const pop = () => setFull(false)
+    // Only when this screen's own entry has gone: something open over it (karaoke) has an entry of its own, and Back
+    // takes that one first.
+    const pop = () => { if (!history.state?.wmsAudioFull) setFull(false) }
     window.addEventListener('popstate', pop)
     // What's behind can't be reached with Tab or read out while this covers it.
     const app = document.querySelector('.app')

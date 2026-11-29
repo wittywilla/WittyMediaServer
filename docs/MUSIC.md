@@ -62,7 +62,11 @@ When it's on, your server sends Wikipedia an artist's name when someone views th
 
 ## Finding your music
 
-A music library opens on **Home**: a row of covers to flip through, with what you've played most at the front, then **Artists**, **Albums**, **Songs** and **Played lately**. Colours behind them come from the artwork. **Play my music** shuffles up to 500 songs from the library.
+A music library opens on **Home**: a greeting with **Shuffle my music**, which shuffles up to 500 songs from the library, then tiles for **Liked songs** and the albums you played lately. Below are shelves: **Recently played**, **Made for you** (**Liked songs**, **Most played**, **Played lately** and **Newest**, each ready to play), **New in your library**, **Your artists**, **Albums** and **Genres**.
+
+Music has a column of its own beside the page: **Home**, **Search** and **Your library**, which lists your playlists, artists and albums. **Playlists**, **Artists** and **Albums** narrow that list, and **Find in your library** searches it. On a phone these are three tabs along the top: **Home**, **Search** and **Your library**.
+
+With a layout that has its menu at the side, such as Classic, the app's menu folds to its narrow rail while a music library is open, so the music has the room. Point at the rail or move focus to it and it opens. **Keep menu open**, or the menu button, pins it open, and that's remembered on this device. Phones and TV mode don't have this menu.
 
 ![A page of artists](images/music-artists.webp)
 *Artists. Credited in [the list](images/CREDITS.md).*
@@ -70,20 +74,21 @@ A music library opens on **Home**: a row of covers to flip through, with what yo
 ![A wall of album covers](images/music-albums.webp)
 *Albums. Credited in [the list](images/CREDITS.md).*
 
-![A Music library: album covers you can flip through, and a row of artists](images/music-home.webp)
+![A Music library: Music's own column on the left, then a greeting, quick tiles and shelves of albums and artists](images/music-home.webp)
 *A Music library. Albums from CC netlabels, credited in [the list](images/CREDITS.md).*
 
-| Tab | What you can do |
+| Where | What you can do |
 |---|---|
-| **Albums** | Sort by title, artist, year, recently added or most played, either way round. Filter by genre |
-| **Artists** | Sort by name or most albums, and find one by name |
-| **Songs** | Choose **All songs**, **Liked**, **Most played**, **Played lately** or **Newest**. Search, sort, filter by genre, and press **Play** or **Shuffle** |
-| **Music videos** | The videos of every **Music videos & concerts** library you can see, by artist, with the album of the song each is tied to. Only there when the server has such a library. See [Music videos](#music-videos) |
-| **Playlists** | The same four lists ready to play, and your own playlists |
+| **Search** | Type a song, an artist or an album. Before you type, **Browse all** lists the genres |
+| **Your library → Albums** | Sort by title, artist, newest, recently added or most played |
+| **Your library → Artists** | Sort by name or most albums |
+| **Your library → Playlists** | **Liked songs**, **All songs** and your own playlists |
+| A list of songs | **Play** or **Shuffle** it, search it with **Find in this list**, and sort it |
+| **Music videos**, at the foot of Home | The videos of every **Music videos & concerts** library you can see, by artist, with the album of the song each is tied to. Only there when the server has such a library. See [Music videos](#music-videos) |
 
-**An album's page** has **Play**, **Shuffle**, **Station**, **Play next**, **Add to queue** and **Like all**. An album on more than one disc is divided by disc. Below the tracks are **Other versions** of it, such as a deluxe or remastered release, and **More by** that artist.
+**An album's page** has **Play**, **Shuffle** and **Like all**, and its **⋯** menu has **Play next**, **Add to the queue**, **Start a station from this** and **Go to artist**. An album on more than one disc is divided by disc. On a phone or tablet, a tap anywhere on a song's row plays it. Below the tracks are **Other versions** of it, such as a deluxe or remastered release, and **More by** that artist.
 
-**An artist's page** has their most played songs, their **Discography** newest first or by title, and **Singles and EPs** apart, meaning anything with fewer than seven tracks.
+**An artist's page** has **Play**, **Shuffle** and **Station**, the songs of theirs you play most under **Popular with you**, their **Albums**, and **Singles and EPs** apart, meaning anything with fewer than seven tracks.
 
 **Any song's** menu has **Play next**, **Add to the queue**, **Like**, **Start a station from this**, **Add to a playlist…**, **Go to artist** and **Go to album**.
 
@@ -102,6 +107,8 @@ The bar floats along the bottom while you browse, and the page leaves room for i
 - **Repeat** goes from off, to all, to this song.
 - Lock screens, headphone buttons and keyboard media keys control playback, with artwork and a progress bar on the lock screen.
 - A video or game takes over the speakers, so it pauses the music.
+- **The position bar** seeks when you let go. While you hold it, with a finger or a mouse, the song plays on and the time shows above the knob. The arrow keys on it seek at once.
+- On a phone, **Back** closes the full player.
 
 **The queue** opens from its button in the bar or the full player, or with **Q**. It can change as it plays:
 
@@ -236,7 +243,7 @@ Names are compared without case, accents, "feat." and what video titles add, suc
 
 When the two are the same length, give or take two seconds, they're taken to line up, so playback can go from one to the other at the same place.
 
-Codes in tags are read when a file is scanned, so files scanned before 0.7.0-alpha are matched by name until they change or the library is scanned again from scratch.
+Codes in tags are read when a file is scanned.
 
 ### Tying and untying by hand
 
@@ -252,7 +259,7 @@ A link only ever shows what a profile may see: a Kids profile that can't watch a
 
 ## Visualizer
 
-The visualizer draws moving shapes from the music behind the artwork in the full-screen player. It's on by default there, and **Visualizer** or **V** turns it off. It's part of the **WittyVisualizer** module: if its buttons aren't there, an admin can add it in **Settings → Modules**. **V** also opens it from anywhere the bar is showing.
+The visualizer draws moving shapes from the music behind the artwork in the full-screen player. It's on by default there, and **Visualizer** or **V** turns it off. **Bars**, **Waves** and **Drift** are the player's own. **More** and its effects come from the **WittyVisualizer** module: if **More** isn't there, an admin can add the module in **Settings → Modules**. **V** also opens it from anywhere the bar is showing.
 
 ![A faint green aurora filling the screen behind the player](images/music-visualizer-3.webp)
 *A WittyVisualizer effect. [Collide](https://archive.org/details/SRS08807), Aryll Fae, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
@@ -266,6 +273,7 @@ The visualizer draws moving shapes from the music behind the artwork in the full
 - **Bars, Waves and Drift** are soft shapes in the artwork's colour. They don't flash, so they come with no warning.
 - **More** has every other effect WittyVisualizer offers. A notice about flashing comes first, once, with the choice of calm mode. Choose **Not now** and it goes back to Bars.
 - **Effect settings and your own effects…**, at the end of **More**, opens the full view, with its settings.
+- **Bars stand in** when an effect can't be shown: on a server without WittyVisualizer, where an effect you chose elsewhere would draw nothing, and for the few seconds an effect takes to load the first time.
 - **Slow** is a slower, gentler pace for whichever one is showing. Devices set to reduce motion start that way.
 - **It never changes by itself unless you ask.** To have it change, press the shuffle button beside **Slow** and choose how often, from every 15 seconds to every 10 minutes. Then choose **Bars, Waves and Drift** or **Every effect**. Every effect only includes the others once you've read the notice, and with **Slow** on it keeps to the gentle ones.
 

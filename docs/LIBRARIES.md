@@ -190,10 +190,10 @@ A scan looks through a library's folders for new, changed and missing files, the
 
 - when you add a library or save changes to one;
 - every 6 hours for every library, while the server is running;
-- when you press **Scan now** under **Settings → Libraries**, or **Scan** on a library's page;
+- when you press **Scan for changes** under **Settings → Libraries**, or on a library's page;
 - when a module that a library was waiting for arrives.
 
-The server doesn't watch your folders for changes as they happen, so a file you add waits for the next scan. Press **Scan now** if you don't want to wait. Photos and vertical videos uploaded through the app appear at once.
+The server doesn't watch your folders for changes as they happen, so a file you add waits for the next scan. Press **Scan for changes** if you don't want to wait. Photos and vertical videos uploaded through the app appear at once.
 
 One library scans at a time and the others wait their turn, to go easy on a small machine. Files it has already seen and that haven't changed take almost no time.
 
@@ -209,8 +209,9 @@ The activity button at the top of the screen shows each scan's progress and any 
 | Put a deleted file back in the same place | It returns, with its progress |
 | Moved or renamed a file | The old one leaves the lists and the new one is added as a new title |
 | A whole folder is empty or can't be reached | Nothing is removed, and the activity button says so |
+| A folder inside a library can't be listed part-way through a scan | Its titles are kept |
 
-That last row is on purpose. A drive that's unplugged or a share that's offline looks like an empty folder, and that's not the same as you having deleted everything.
+The last two rows are on purpose. A drive that's unplugged, a share that drops or a change of permissions looks like an empty folder, and that's not the same as you having deleted everything.
 
 **Moved a whole drive?** Don't scan and hope. Use **Settings → Repair → Moved a drive?**, which keeps watch progress, matches and your edits. See [Repair](REPAIR.md#moved-a-drive).
 
@@ -223,8 +224,10 @@ Each library has a card under **Settings → Libraries**:
 ![The Libraries page in Settings, with one row for each library](images/settings-libraries.webp)
 *Settings, Libraries.*
 
-- **Scan now** looks through its folders again.
+- **Scan for changes** looks through its folders for new, changed and removed files. The arrow beside it has **Full rescan…**, which reads every file and its details again from scratch.
 - **Edit** changes its name, its kind and its folders, and for games, its console. **Save and scan** starts a scan.
+- **Remove downloaded details…** removes what was downloaded for the library, to try matching and downloading again.
+- **Delete metadata files…** deletes every `.nfo` and `.metadata.json` file in its folders, and scans it again.
 - The bin removes the library. Your files stay where they are, and the server forgets them.
 
 For a **Commercials** library, the card also has **Show in the main menus and on Home**.

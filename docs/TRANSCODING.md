@@ -25,9 +25,9 @@ Your player tells the server what it can do, and the server takes the simplest w
 3. **Sound converted.** Only the sound is the trouble, such as DTS or TrueHD in MKV. The sound alone is converted to AAC, and the picture is copied.
 4. **Converted.** Nothing simpler would play, so the picture is converted to H.264 too.
 
-The **How this is playing** button in the player, or the **I** key, says which of these is happening, and why.
+**How this is playing**, in the player's **⋯** menu, or the **I** key, says which of these is happening, and why.
 
-**HDR.** A screen that shows HDR, on a player that can decode it, gets it as it is. Anything else gets the picture mapped to fit an ordinary screen. That needs FFmpeg's `zscale` and `tonemap` filters. Without them the picture plays unmapped: flat and dim, but watchable.
+**HDR.** A screen that shows HDR, on a player that can decode it, gets it as it is. Anything else gets the picture mapped to fit an ordinary screen: by the graphics chip where it can, and otherwise by the processor, which needs FFmpeg's `zscale` and `tonemap` filters. Without them the picture plays unmapped: flat and dim, but watchable.
 
 **Subtitles.** Text subtitles are shown by your player. Subtitles stored as pictures, from discs, are drawn into the picture, which means converting it.
 
@@ -76,7 +76,7 @@ Each is tested when the server starts, and the page says what it found:
 | **Not included in this FFmpeg build** | Your FFmpeg wasn't built with it |
 | **Not supported on this operating system** | Such as VideoToolbox on Linux |
 
-On Linux and FreeBSD, **Graphics devices found** below the list shows each device in `/dev/dri` (and NVIDIA's `/dev/nvidia0`), who owns it, and whether the server can open it. An encoder with no device it could use isn't test-run at all, which saves a few seconds of work on a small machine. The log says the same at each start, under `transcode`: `graphics device found` or `graphics device can't be used`, with the fix.
+On Linux and FreeBSD, **Graphics devices found** below the list shows each device in `/dev/dri` (and NVIDIA's `/dev/nvidia0`), who owns it, and whether the server can open it. An encoder with no device it could use isn't test-run at all, which saves a few seconds of work on a small machine. **Graphics**, above it, says what the machine's drivers can do for video encoding and for games. A driver that only draws on the processor is shown as **Software (no graphics chip)**, never as a yes, and converting video doesn't use it. The log says the same at each start, under `transcode`: `graphics device found` or `graphics device can't be used`, with the fix.
 
 The same check from the command line, with the server running or not:
 

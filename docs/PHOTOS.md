@@ -120,7 +120,7 @@ The server keeps only a fingerprint of a link, so **a link is shown once**. Copy
 - End one with **End link** in **Settings → Sharing & photos**, under **Your links**.
 - Turn **Allow links** off to stop every link at once.
 - A link stops working if the person who made it can no longer see what it shows.
-- A link works wherever your server can be reached: only on your home network until you set up [remote access](REMOTE.md).
+- A link works wherever your server can be reached: only on your home network until you use your server away from home. See [Remote access](REMOTE.md).
 
 ## Profiles
 

@@ -19,6 +19,9 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   hand, and jumps only when a real stall has left it 30 s or more out. Measured the same way for 10 minutes: no
   stalls after tune-in and no jumps. The web smoke tests watch a channel for 10 minutes on 2 CPUs and 2 GB behind a
   5 Mbit/s link.
+- **The Mac installer always installs to Applications.** When macOS knew another copy of the app (one left in
+  Downloads, say), the installer updated that copy instead, said it had worked, and the service then failed to
+  start. The apps in the package are no longer relocatable.
 - **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
   it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
   and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.

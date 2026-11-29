@@ -1771,7 +1771,7 @@ func verdictP2P(st p2p.Status) p2pVerdict {
 			Detail: i18n.F("Your network blocks direct connections from outside, so devices away from home connect through your relay. It can't see what it carries: that's encrypted between the device and this server.{relayWords}", "relayWords", relayWords()),
 			Todo:   []string{i18n.T("For direct connections as well, turn on UPnP or NAT-PMP in your router's settings, then test again.")}}
 	case strict:
-		v = p2pVerdict{State: "warn", Title: "Your network blocks direct connections; we'll use a relay when WittyRelay is available",
+		v = p2pVerdict{State: "warn", Title: "Your network blocks direct connections; away from home, devices need your own WittyRelay",
 			Detail: "Your router (or your internet provider, if it shares one address between customers) stops devices outside from connecting straight in, and hole punching can't get through it. The public relays only introduce devices; they don't carry films.",
 			Todo: []string{
 				i18n.T("Look for UPnP or NAT-PMP in your router's settings and turn it on, then test again."),

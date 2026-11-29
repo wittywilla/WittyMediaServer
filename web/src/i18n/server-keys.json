@@ -2134,7 +2134,7 @@
   "Your films, shuffled, starting on the half hour",
   "Your libraries, and everything known about what's in them: titles, matches, edits, locks and history. The media files themselves are never in a backup.",
   "Your network blocks direct connections from outside, so devices away from home connect through your relay. It can't see what it carries: that's encrypted between the device and this server.{relayWords}",
-  "Your network blocks direct connections; we'll use a relay when WittyRelay is available",
+  "Your network blocks direct connections; away from home, devices need your own WittyRelay",
   "Your own agent answered",
   "Your own router, on your home network",
   "Your reverse proxy",

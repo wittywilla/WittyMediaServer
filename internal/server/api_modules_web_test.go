@@ -71,7 +71,7 @@ func installedBundleWith(t *testing.T, script, style string, api int, extra map[
 		t.Fatal(err)
 	}
 	const id, ver = "wittycomics", "0.2.0"
-	raw, _ := json.Marshal(wittymodule.Manifest{ID: id, Name: "WittyComics", Version: ver, Repo: "wittywilla/WittyComics", Delivery: wittymodule.DeliveryWeb, Entry: "index.js", Style: "style.css", API: api, MinServer: "0.4.0", MaxServer: "0.5.x"})
+	raw, _ := json.Marshal(wittymodule.Manifest{ID: id, Name: "WittyComics", Version: ver, Repo: "wittywilla/WittyComics", Delivery: wittymodule.DeliveryWeb, Entry: "index.js", Style: "style.css", API: api, Status: wittymodule.StatusStable, MinServer: "0.4.0", MaxServer: "0.5.x"})
 	top := wittymodule.WebTopFolder(id, ver)
 	files := map[string][]byte{wittymodule.ManifestFile: raw, "index.js": []byte(script), "style.css": []byte(style)}
 	for n, b := range extra {
@@ -102,7 +102,7 @@ func installedBundleWith(t *testing.T, script, style string, api int, extra map[
 		rel.Assets = append(rel.Assets, update.GHAsset{Name: n, Size: int64(len(b)), URL: "https://github.com" + base + n})
 	}
 	feed.rels = []update.GHRelease{rel}
-	builtin, _ := json.Marshal(wittymodule.Manifest{ID: id, Name: "WittyComics", Version: "0.1.0", Repo: "wittywilla/WittyComics", Delivery: wittymodule.DeliveryWeb, API: modmgr.MinAPI, MinServer: "0.1.0", MaxServer: "0.x"})
+	builtin, _ := json.Marshal(wittymodule.Manifest{ID: id, Name: "WittyComics", Version: "0.1.0", Repo: "wittywilla/WittyComics", Delivery: wittymodule.DeliveryWeb, API: modmgr.MinAPI, Status: wittymodule.StatusStable, MinServer: "0.1.0", MaxServer: "0.9.x"})
 	m := modmgr.New(modmgr.Config{Dir: filepath.Join(t.TempDir(), "modules"), Server: "0.4.0", Builtins: [][]byte{builtin}, Keys: []ed25519.PublicKey{pub}, UIChecks: UIChecks(),
 		Fetch: &update.Fetcher{UserAgent: "test", Transport: feed}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	t.Cleanup(m.Close)

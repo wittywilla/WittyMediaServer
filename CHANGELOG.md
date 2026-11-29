@@ -25,6 +25,11 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
   it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
   and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.
+- **The web app no longer carries code for an older server.** It always comes with its own server, so the menu
+  worked out in the browser, the hand-drawn pages an older server got instead of server-driven ones, and the
+  notes about what an older server lacks are gone. The menu arrangement saved in the browser before menus were
+  server-driven is no longer moved over. Player choices saved by versions before 0.9 (3D kept for everything, the
+  old remote switch) are brought up to date once, the first time a player opens.
 
 ## 0.8.6-alpha
 

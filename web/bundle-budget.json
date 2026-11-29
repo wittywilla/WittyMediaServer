@@ -63,6 +63,8 @@
     }
   },
   "chunkMax": 112640,
+  "_changelogMax": "Help's changelog chunk: the two newest releases, which have come to at most 33 KB compressed (0.8.1 with 0.8.0).",
+  "changelogMax": 49152,
   "chunkExempt": [
     "pdf.worker",
     "pdf-",

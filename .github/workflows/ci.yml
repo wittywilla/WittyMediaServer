@@ -109,6 +109,8 @@ jobs:
         run: cd web && WV_BROWSER=$(command -v google-chrome) npm run test:post-update
       - name: Post-update setup's words and buttons
         run: node --experimental-strip-types --test web/src/pages/setup/postUpdateModel.test.mjs
+      - name: Changelog entries are one to a file, and nothing is written into CHANGELOG.md's Unreleased section
+        run: node scripts/changelog.mjs --check && node --test scripts/changelog.test.mjs
       - name: Every source file has its licence header
         run: python3 scripts/license-headers.py
       - name: Known vulnerabilities in web packages
@@ -643,6 +645,10 @@ jobs:
         run: |
           go test -count=1 ./internal/docscheck/ ./internal/legal/ ./internal/remote/ ./internal/mediatypes/ ./internal/uninstall/ ./pkg/wittyinfo/
           go test -count=1 -run 'TestEveryRouteIsDocumented|TestDocumentedSignInMatchesTheCode|TestDocsNameNoOtherServers|TestLegalWordsNameNoOtherServers' ./internal/server/
+      # Here as well as in web: a pull request that only adds a changelog entry, or writes into CHANGELOG.md, is
+      # documentation, and the web job doesn't run for it.
+      - name: Changelog entries are one to a file, and nothing is written into CHANGELOG.md's Unreleased section
+        run: node scripts/changelog.mjs --check && node --test scripts/changelog.test.mjs
       - name: Every source file has its licence header
         run: python3 scripts/license-headers.py
 

@@ -456,6 +456,14 @@ if should_run "$SERVER"; then
   fi
   v=""
   [ $server_tag = 1 ] && v=$(sed -n 's/^var version = "\(.*\)"/\1/p' "$dir/cmd/wittymediaserver/main.go" | tr -d '\r')
+  if [ -n "$v" ]; then
+    # The changelog's entries wait one to a file until they're folded into the version's section,
+    # which the release's notes are made from (docs/PUBLISHING.md).
+    entries=$(find "$dir/changes/unreleased" -name '*.md' ! -name README.md 2>/dev/null | wc -l | tr -d ' ')
+    [ "$entries" = 0 ] || die "changes/unreleased/ still has $entries changelog entries: run node scripts/changelog.mjs --release $v on $server_branch first"
+    grep -qx "## $v" "$dir/CHANGELOG.md" || die "CHANGELOG.md has no section for $v: run node scripts/changelog.mjs --release $v on $server_branch first"
+    note "the changelog has its $v section, and no entries are left waiting"
+  fi
   push_and_tag "$SERVER" "$v"
   [ -n "$v" ] && wait_release "$SERVER" "$v" 1
 fi

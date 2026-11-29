@@ -506,7 +506,9 @@ html[data-fx-glass] .modal.over-picture { background: var(--bg-2); background-im
 kbd { display: inline-block; padding: 1px var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--border-strong); border-bottom-width: 2px; background: var(--bg-3); font-weight: 600; font-size: var(--text-xs); color: var(--fg); white-space: nowrap; }
 @media (max-width: 520px) { .kbd-list > div { grid-template-columns: 1fr; gap: 4px; } }
 /* Controls stay visible while keyboard focus is on them. */
-.player.controls-hidden .top:focus-within, .player.controls-hidden .bottom:focus-within { opacity: 1; pointer-events: auto; }
+/* Only a keyboard's or a remote's focus (one that shows a ring): a button pressed with a finger or a mouse keeps the
+   focus too, and the bar would then never fade again after its first press. */
+.player.controls-hidden .top:has(:focus-visible), .player.controls-hidden .bottom:has(:focus-visible) { opacity: 1; pointer-events: auto; }
 .swatch-auto { background: linear-gradient(135deg, #14161d 50%, #f4f5f8 50%); } /* design-ok: a picture of a dark and a light theme */
 
 /* How this is playing */

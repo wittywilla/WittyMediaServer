@@ -183,26 +183,28 @@ html.tv-mode .picker-x { inline-size: 66px; block-size: 66px; }
    The picture first. Back, the title and Cast along the top; Play and the skips large in the middle of the picture,
    where a thumb is; the time, Options and Full screen just above a thick seek bar; everything else in the Options
    sheet. The bar is a size container, so what sits over the middle of the screen is placed from the bar's foot. */
-.player .bottom:has(.ctl.compact) { padding: var(--sp-10) var(--space-m) max(var(--space-s), env(safe-area-inset-bottom)); gap: 0; }
+.player .bottom:has(.ctl.compact) { padding: var(--sp-10) max(var(--space-m), env(safe-area-inset-right)) max(var(--space-s), env(safe-area-inset-bottom)) max(var(--space-m), env(safe-area-inset-left)); gap: 0; }
 .player .ctl.compact { display: flex; align-items: center; gap: var(--space-xs); order: -1; position: static; }
 .player .ctl.compact .time { position: static; flex: 1; min-inline-size: 0; margin: 0; font-size: var(--text-sm); font-weight: 600; }
 .player .ctl.compact .ctl-right { display: flex; gap: 2px; flex-wrap: nowrap; }
 /* A narrow phone (320) with live TV's Start over and Back to live on the bar too: the time takes two lines rather
    than run under the buttons (#717). */
 @media (max-width: 359px) { .player .ctl.compact .time { font-size: var(--text-xs); line-height: 1.2; overflow-wrap: anywhere; } }
-.player .ctl.compact .ibtn { inline-size: 2.75rem; block-size: 2.75rem; }
+.player .ctl.compact .ibtn { inline-size: 3rem; block-size: 3rem; }
+/* At 320 wide, live TV's five buttons at 48 px would leave the time no room: 44 px there, as #875 had them. */
+@media (max-width: 359px) { .player .ctl.compact .ctl-right .ibtn { inline-size: 2.75rem; block-size: 2.75rem; } }
 .player .ctl.compact .ctl-mid { position: absolute; inset-inline: 0; inset-block-end: calc(50dvh - 2.5rem); display: flex; align-items: center; justify-content: center; gap: clamp(1.75rem, 12vw, 4rem); pointer-events: none; }
 .player .ctl.compact .ctl-mid > * { pointer-events: auto; }
 /* Not while the controls have faded: the buttons are invisible then, and a tap on the middle of the picture, meant to bring
    the controls back, pressed Play instead and paused the film (#894). The bar's own exceptions stay (player.css): a
    remote's focus inside it, and the scenes panel. */
-.player.controls-hidden .bottom:not(:focus-within):not(:has(.scene-panel)) .ctl.compact .ctl-mid > * { pointer-events: none; }
+.player.controls-hidden .bottom:not(:has(:focus-visible)):not(:has(.scene-panel)) .ctl.compact .ctl-mid > * { pointer-events: none; }
 .player .ctl.compact .ctl-mid .ibtn.play { inline-size: 5rem; block-size: 5rem; box-shadow: var(--e-3); }
 .player .ctl.compact .ctl-mid .ibtn.play svg { inline-size: 2.5rem; block-size: 2.5rem; }
 .player .ctl.compact .pbig { display: grid; place-items: center; inline-size: 3.5rem; block-size: 3.5rem; border-radius: 50%; border: 0; background: color-mix(in srgb, var(--picture-bg) 55%, transparent); color: var(--on-image); font: inherit; font-size: var(--text-md); font-weight: 700; font-variant-numeric: tabular-nums; }
 .player .ctl.compact .pbig:active { transform: scale(.94); }
 /* A seek bar a finger can catch, its knob always showing where it is. */
-.player .bottom:has(.ctl.compact) .seek { block-size: 2.25rem; }
+.player .bottom:has(.ctl.compact) .seek { block-size: 3rem; }
 .player .bottom:has(.ctl.compact) .seek .knob { opacity: 1; transform: translateX(-50%) scale(.85); }
 .player .bottom:has(.ctl.compact) .seek.scrubbing .knob { transform: translateX(-50%) scale(1.25); }
 /* While the controls show, a soft shade over the picture keeps the middle buttons readable on a bright frame. */
@@ -216,7 +218,7 @@ html.tv-mode .picker-x { inline-size: 66px; block-size: 66px; }
 .psheet { inline-size: 100%; max-inline-size: 34rem; max-block-size: 88dvh; overflow-y: auto; overscroll-behavior: contain; background: var(--bg-2); color: var(--fg); border-radius: var(--r-xl) var(--r-xl) 0 0; padding: 0 var(--space-s) max(var(--space-m), env(safe-area-inset-bottom)); box-shadow: var(--e-3); animation: psheet-in var(--dur-3) var(--ease-out); }
 @keyframes psheet-in { from { transform: translateY(2rem); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .psheet, .psheet-backdrop { animation: none; } }
-.psheet-head { position: sticky; inset-block-start: 0; z-index: 1; display: grid; grid-template-columns: 2.75rem 1fr 2.75rem; align-items: center; padding-block: var(--space-xs); background: var(--bg-2); }
+.psheet-head { position: sticky; inset-block-start: 0; z-index: 1; display: grid; grid-template-columns: 3rem 1fr 3rem; align-items: center; padding-block: var(--space-xs); background: var(--bg-2); }
 .psheet-head h3 { margin: 0; text-align: center; font-size: var(--text-md); font-weight: 700; }
 .psheet-head .ibtn { color: var(--fg); }
 .psheet-grip { justify-self: start; inline-size: 2.5rem; block-size: 4px; border-radius: var(--r-xs); background: var(--border-strong); visibility: hidden; }
@@ -259,3 +261,30 @@ html.tv-mode .picker-x { inline-size: 66px; block-size: 66px; }
 .player .ctl-right .btn.sm.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 @container pbar (max-width: 1499px) { .player .ctl-right .btn.sm.hide-narrow { display: none; } }
 html.tv-mode .player .ctl-right .btn.sm { min-block-size: 66px; padding-inline: var(--space-l); font-size: var(--text-xl); border-radius: var(--r-lg); }
+
+/* Under a finger (#901). A phone or tablet's player: every target is 48 or more with room between; nothing sits under
+   the notch, the rounded corners or the home bar, upright or on its side; a long press on the picture selects nothing
+   and brings no browser menu; and the timeline is the finger's alone (no page scroll or pull-to-refresh from it). */
+.player { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: contain; }
+.player :is(input, textarea, .overlay-msg, .play-error, .stream-info) { -webkit-user-select: text; user-select: text; }
+.player:has(.ctl.compact) .top { padding: max(var(--space-s), env(safe-area-inset-top)) max(var(--space-s), env(safe-area-inset-right)) var(--space-l) max(var(--space-s), env(safe-area-inset-left)); gap: var(--space-s); }
+.player:has(.ctl.compact) .top .ibtn { inline-size: 3rem; block-size: 3rem; }
+.player:has(.ctl.compact) .top .cbtn { min-block-size: 3rem; min-inline-size: 3rem; }
+.psheet-head .ibtn { inline-size: 3rem; block-size: 3rem; }
+.player:has(.ctl.compact) :is(.qmenu, .view-settings) .ibtn { inline-size: 3rem; block-size: 3rem; }
+/* A finger's reveal: for the length of a double tap the controls it brought take no presses (pictureTaps.ts). */
+.player.tap-guard :is(.top, .bottom), .player.tap-guard .ctl.compact .ctl-mid > * { pointer-events: none; }
+/* The phone's timeline sits under its row of buttons, so the time and scene above the finger go above that row. */
+.player .bottom:has(.ctl.compact) .seek-tip { bottom: calc(100% + 3.5rem); }
+/* While a finger drags along the timeline, the buttons in the middle of the picture step aside so the scene's picture shows. */
+.player .bottom:has(.seek.scrubbing) .ctl.compact .ctl-mid { opacity: 0; pointer-events: none; }
+
+/* The mark a double tap leaves: which way, and how far, on the side that was tapped. */
+/* Above the middle of its third, clear of the phone's -10 and +30 buttons; left and right as the picture runs, in any language. */
+.skip-mark { position: absolute; top: 28%; translate: -50% -50%; inline-size: 7rem; block-size: 7rem; border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: 2px; z-index: 4; pointer-events: none; color: var(--on-image); background: color-mix(in srgb, var(--picture-bg) 62%, transparent); animation: skip-mark .7s ease-out both; }
+.skip-mark.back { left: 17%; }
+.skip-mark.on { left: 83%; }
+.skip-mark-arrows { font-size: var(--text-xl); letter-spacing: -.2em; }
+.skip-mark-n { font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+@keyframes skip-mark { from { opacity: 0; } 20%, 70% { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .skip-mark { animation: none; } }

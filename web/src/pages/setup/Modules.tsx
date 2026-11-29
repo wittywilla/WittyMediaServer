@@ -8,8 +8,6 @@ import { LIB_TYPES } from '../../components/AddLibrary'
 import { Button, LoadError, Notice, Progress, Spinner } from '../../ui'
 import { CATEGORIES, checkAll, isBusy, mb, PHASE, storeView, type Failure, type Run, type StoreItem, type StoreView } from '../settings/store/storeApi'
 import { installAndWait } from './install'
-import { notInstalledWords, olderFromStore, series } from '../settings/store/olderServer'
-import { useOlderAsk } from '../settings/store/OlderServerDialog'
 import { ChoiceCards, Customize, StepActions, StepHead, TickRow, type StepProps } from './parts'
 import { ADVANCED, offerable, PLAIN_WORDS, RECOMMENDED, updateChoiceFrom, updateSettings, type UpdateChoice } from './plan'
 import { list, t, tn, tx } from '../../i18n'
@@ -31,7 +29,7 @@ function ModulePicture({ m }: { m: StoreItem }) {
 const icon = (m: StoreItem) => <ModulePicture m={m} />
 const ready = (m: StoreItem) => !!m.status?.installed
 
-// skipped: its only version was made for an older server, and Install anyway wasn't chosen.
+// skipped: it wasn't installed, and nothing failed.
 type Going = { id: string; name: string; state: 'waiting' | 'working' | 'done' | 'failed' | 'skipped'; failure?: Failure }
 
 export function Modules({ facts, refresh, next, back }: StepProps) {
@@ -43,7 +41,6 @@ export function Modules({ facts, refresh, next, back }: StepProps) {
   const [running, setRunning] = useState(false)
   const [live, setLive] = useState<Run | null>(null)
   const [checkErr, setCheckErr] = useState('')
-  const older = useOlderAsk()
   const load = () => { setFailed(false); return storeView().then((v) => { setView(v); return v }).catch(() => { setFailed(true); return null }) }
   useEffect(() => {
     void load()
@@ -53,9 +50,7 @@ export function Modules({ facts, refresh, next, back }: StepProps) {
   const offered = useMemo(() => offerable(view?.items || []), [view])
   // A module that can't run on this computer says so in place of being offered. Everything else
   // is only waiting for the list to be read, and that's what the button does.
-  // One whose only version was made for an older server can be chosen, and asks before it installs.
-  const cantRun = (m: StoreItem) => !ready(m) && !m.fit.ok && m.fit.kind !== 'no-version' && m.fit.kind !== 'older-server'
-  const onlyOlder = (m: StoreItem) => !ready(m) && m.fit.kind === 'older-server'
+  const cantRun = (m: StoreItem) => !ready(m) && !m.fit.ok && m.fit.kind !== 'no-version'
   const shelves = useMemo(() => {
     const usual = offered.filter((m) => !ADVANCED.includes(m.id) && !RECOMMENDED.includes(m.id))
     const known = CATEGORIES.map((c) => ({ ...c, modules: usual.filter((m) => m.group === c.id) }))
@@ -68,7 +63,7 @@ export function Modules({ facts, refresh, next, back }: StepProps) {
   useEffect(() => {
     if (!view || ticked.current) return
     ticked.current = true
-    setChosen(new Set(offered.filter((m) => RECOMMENDED.includes(m.id) && !ready(m) && !cantRun(m) && !onlyOlder(m)).map((m) => m.id)))
+    setChosen(new Set(offered.filter((m) => RECOMMENDED.includes(m.id) && !ready(m) && !cantRun(m)).map((m) => m.id)))
   }, [view, offered]) // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (id: string) => setChosen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const picks = offered.filter((m) => chosen.has(m.id) && !ready(m))
@@ -76,8 +71,6 @@ export function Modules({ facts, refresh, next, back }: StepProps) {
     const words = tx(PLAIN_WORDS[m.id]) || m.summary
     if (ready(m)) return <TickRow key={m.id} checked disabled icon={icon(m)} title={m.name} text={words} note={t('Already on this server')} />
     if (cantRun(m)) return <TickRow key={m.id} checked={false} disabled icon={icon(m)} title={m.name} text={words} note={tx(m.fit.why)} />
-    if (onlyOlder(m)) return <TickRow key={m.id} checked={chosen.has(m.id)} onChange={() => toggle(m.id)} icon={icon(m)} title={m.name} text={words}
-      note={t('No version for this server is published yet. {name} {version} was made for WittyMediaServer {series}, and you’ll be asked before it’s installed.', { name: m.name, version: m.version, series: series(m.madeFor || '') })} />
     return <TickRow key={m.id} checked={chosen.has(m.id)} onChange={() => toggle(m.id)} icon={icon(m)} title={m.name} text={words}
       note={m.libraries?.length ? t('Lets you add: {kinds}', { kinds: list(m.libraries.map(kindName)) }) : undefined} />
   }
@@ -98,27 +91,16 @@ export function Modules({ facts, refresh, next, back }: StepProps) {
     }
     setView(seen)
     if (seen.checkError) { setCheckErr(seen.checkError); setRunning(false); setGoing(null); return }
-    // Versions made for an older server are never installed without someone's say: one pop-up for
-    // all of them, a choice for each, and Don't install unless they choose otherwise.
-    const olderOnes = olderFromStore(seen.items, list.map((m) => m.id), seen.server)
-    const yes = olderOnes.length ? await older.ask(olderOnes) : []
     for (const m of list) {
       const it = seen.items.find((i) => i.id === m.id && i.official)
-      const o = olderOnes.find((x) => x.module === m.id)
-      const anyway = !!o && yes.includes(m.id)
-      if (o && !anyway) {
-        setGoing((g) => g!.map((x) => x.id === m.id ? { ...x, state: 'skipped', failure: { kind: 'older-server', title: t('Not installed'), message: notInstalledWords(o), try: [t('Add it later from the module store, once a version made for this server is published.')] } } : x))
-        announce(t('{name} wasn’t installed', { name: m.name }))
-        continue
-      }
-      if (it && !it.fit.ok && !ready(it) && !anyway) {
+      if (it && !it.fit.ok && !ready(it)) {
         setGoing((g) => g!.map((x) => x.id === m.id ? { ...x, state: 'failed', failure: { kind: 'other', title: t('{name} can’t be installed right now', { name: m.name }), message: tx(it.fit.why), try: [] } } : x))
         continue
       }
       setGoing((g) => g!.map((x) => x.id === m.id ? { ...x, state: 'working' } : x))
       announce(t('Installing {name}', { name: m.name }))
-      const r = await installAndWait(m.id, m.name, setLive, { confirmOlder: anyway, askOlder: older.ask })
-      setGoing((g) => g!.map((x) => x.id === m.id ? { ...x, state: r.ok ? 'done' : r.declined ? 'skipped' : 'failed', failure: r.failure } : x))
+      const r = await installAndWait(m.id, m.name, setLive)
+      setGoing((g) => g!.map((x) => x.id === m.id ? { ...x, state: r.ok ? 'done' : 'failed', failure: r.failure } : x))
       announce(r.ok ? t('{name} is ready', { name: m.name }) : t('{name} didn’t install', { name: m.name }))
     }
     await refresh()
@@ -173,7 +155,6 @@ export function Modules({ facts, refresh, next, back }: StepProps) {
             <Button variant="primary" size="big" autoFocus onClick={next}>{t('Continue')}</Button>
           </StepActions>
         )}
-        {older.dialog}
       </section>
     )
   }

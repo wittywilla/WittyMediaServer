@@ -39,16 +39,33 @@ const (
 	FitNone      = "no-version"
 	FitLibrary   = "library"
 	FitWithdrawn = "withdrawn"
-	// FitOlderServer: the only version that would run was made for an older server. It is
-	// installed only when the request says confirmOlder, after its warning (Why) was shown.
-	FitOlderServer = "older-server"
+	// FitNeedsUpdate: the version installed was made for an older server, so it's turned off, and
+	// a version made for this one is known. FitNotReady: the same, with no such version yet.
+	FitNeedsUpdate = "needs-update"
+	FitNotReady    = "not-ready"
+	// FitBlocked: this server took the version in use out of use because it kept failing.
+	FitBlocked = "blocked"
 )
 
-// Fit says whether a module can be installed here, and if not, why.
+// The main action a store card offers for its state (MODULE-API-0.9.md, 3a). An admin gets the
+// button; anyone else gets "Ask whoever runs this server to ..." in its place.
+const (
+	ActionInstall      = "install"
+	ActionUpdate       = "update"
+	ActionSwitch       = "switch"
+	ActionRemove       = "remove"
+	ActionRetry        = "retry"
+	ActionCheck        = "check"
+	ActionServerUpdate = "server-update"
+)
+
+// Fit says whether a module can be installed here, and if not, why: one kind, one sentence ready
+// to show (Why), and the one main action (Action, or none).
 type Fit struct {
-	OK   bool   `json:"ok"`
-	Kind string `json:"kind"`
-	Why  string `json:"why,omitempty"`
+	OK     bool   `json:"ok"`
+	Kind   string `json:"kind"`
+	Why    string `json:"why,omitempty"`
+	Action string `json:"action,omitempty"`
 }
 
 // StoreItem is one module in the store.
@@ -104,11 +121,6 @@ type StoreItem struct {
 	// The override the version in use was installed with, when it was.
 	Override *OverrideInfo `json:"override,omitempty"`
 
-	// OlderServer: the version offered was made for an older server (MadeFor, e.g. "0.6.x"), as
-	// Fit.Why explains. Installing it needs confirmOlder.
-	OlderServer bool   `json:"olderServer,omitempty"`
-	MadeFor     string `json:"madeFor,omitempty"`
-
 	Fit     Fit      `json:"fit"`
 	Status  *Status  `json:"status,omitempty"`
 	Failure *Failure `json:"failure,omitempty"`
@@ -152,8 +164,6 @@ func (s *Stores) offer(mod *wittymodule.CatalogModule) (*wittymodule.CatalogVers
 	}
 	server := s.m.cfg.Server
 	var first Fit
-	var older *wittymodule.CatalogVersion
-	var olderFit Fit
 	for i := range mod.Versions {
 		v := &mod.Versions[i]
 		f := fitOf(mod.Name, v, server)
@@ -163,17 +173,13 @@ func (s *Stores) offer(mod *wittymodule.CatalogModule) (*wittymodule.CatalogVers
 		if f.OK {
 			return v, f
 		}
-		if f.Kind == FitOlderServer && older == nil {
-			older, olderFit = v, f
-		}
-	}
-	if older != nil {
-		// Nothing made for this server: the newest made for an older one, with its warning, which
-		// is only installed by someone who confirms it.
-		olderFit.Why = i18n.F("No version of {name} for this server is published yet. {why}", "name", mod.Name, "why", olderFit.Why)
-		return older, olderFit
 	}
 	return &mod.Versions[0], first
+}
+
+// listedManifest is a catalogue version as its manifest would say it, for the checks.
+func listedManifest(name string, v *wittymodule.CatalogVersion) *wittymodule.Manifest {
+	return &wittymodule.Manifest{Name: name, Version: v.Version, API: v.API, MinServer: v.MinServer, MaxServer: v.MaxServer}
 }
 
 // fitOf says whether one version can be installed on a server of this version, on this system.
@@ -181,34 +187,29 @@ func fitOf(name string, v *wittymodule.CatalogVersion, server string) Fit {
 	if v.Withdrawn != nil {
 		return Fit{Kind: FitWithdrawn, Why: i18n.F("Its publisher withdrew version {version}: {sentence}", "version", v.Version, "sentence", sentence(cleanText(v.Withdrawn.Reason)))}
 	}
-	// A module built for a server from before this cut-off can't run, whatever range it claims.
-	if wittymodule.Compare(v.MinServer, MinModuleServer) < 0 && wittymodule.Compare(server, MinModuleServer) >= 0 {
-		return Fit{Kind: FitTooOld, Why: fmt.Sprintf("%s %s was built for an older server, so it can't run here. %s", name, v.Version, PolicyWords)}
+	// Made for an older server: never on offer, whatever else it says.
+	if madeForOlder(listedManifest(name, v), server) || wittymodule.Compare(v.MinServer, MinModuleServer) < 0 {
+		return Fit{Kind: FitTooOld, Why: i18n.F("There's no version of {name} for this server yet.", "name", name)}
 	}
-	vw := *v
-	vw.MaxServer = widen(vw.MaxServer)
-	if err := vw.Supports(name, server, MinAPI, API); err != nil {
-		f := Explain(name, err.Error())
-		switch f.Kind {
-		case FailTooOld:
-			return Fit{Kind: FitTooOld, Why: sentence(err.Error()) + " " + PolicyWords}
-		case FailTooNew:
-			return Fit{Kind: FitTooNew, Why: sentence(err.Error())}
+	if err := v.Supports(name, server, MinAPI, API); err != nil {
+		if Explain(name, err.Error()).Kind == FailTooOld {
+			return Fit{Kind: FitTooOld, Why: i18n.F("There's no version of {name} for this server yet.", "name", name)}
 		}
-		return Fit{Kind: FitTooNew, Why: sentence(err.Error())}
+		why := sentence(err.Error())
+		if wittymodule.Valid(v.MinServer) && wittymodule.Compare(v.MinServer, server) > 0 {
+			why = i18n.F("{name} {version} needs WittyMediaServer {min} or newer.", "name", name, "version", v.Version, "min", v.MinServer)
+		}
+		return Fit{Kind: FitTooNew, Why: why, Action: ActionServerUpdate}
 	}
 	for _, p := range v.Permissions {
 		if !knownPermission(p) {
-			return Fit{Kind: FitTooNew, Why: fmt.Sprintf("%s %s asks for %q, which this server doesn't know of. A newer server may.", name, v.Version, p)}
+			return Fit{Kind: FitTooNew, Why: fmt.Sprintf("%s %s asks for %q, which this server doesn't know of. A newer server may.", name, v.Version, p), Action: ActionServerUpdate}
 		}
 	}
 	if v.Platform(runtime.GOOS, runtime.GOARCH) == nil {
 		return Fit{Kind: FitNoBuild, Why: fmt.Sprintf("%s %s has no build for this kind of computer (%s).", name, v.Version, thisPlatform())}
 	}
-	if madeFor, ok := olderServerListed(name, v, server); ok {
-		return Fit{Kind: FitOlderServer, Why: OlderServerWarning(name, v.Version, madeFor, server)}
-	}
-	return Fit{OK: true, Kind: FitOK}
+	return Fit{OK: true, Kind: FitOK, Action: ActionInstall}
 }
 
 func platformsOf(v *wittymodule.CatalogVersion) []string {
@@ -246,9 +247,6 @@ func (s *Stores) fillListing(it *StoreItem, cat *wittymodule.Catalog, mod *witty
 	}
 	it.Version, it.Released, it.License, it.Permissions, it.Delivery = v.Version, v.Released, clean(v.License), v.Permissions, v.Delivery
 	it.Changelog, it.MinServer, it.MaxServer = clean(v.Changelog), v.MinServer, v.MaxServer
-	if fit.Kind == FitOlderServer {
-		it.OlderServer, it.MadeFor = true, v.MaxServer
-	}
 	it.Platforms = platformsOf(v)
 	if f := v.Platform(runtime.GOOS, runtime.GOARCH); f != nil {
 		it.Size = f.Size
@@ -387,8 +385,32 @@ func (s *Stores) officialItem(st *Status, cat *wittymodule.Catalog) StoreItem {
 	if st.Unavailable != "" && it.Fit.Kind != FitLibrary {
 		it.Fit = Fit{Kind: FitNoBuild, Why: st.Unavailable}
 	}
+	installedFit(&it, st)
 	it.Failure = failureFor(st)
 	return it
+}
+
+// installedFit puts the installed module's state over the store's: an installed module that's too
+// old says "Needs an update", not "Not available"; one taken out of use says so; one with a newer
+// version offers Update.
+func installedFit(it *StoreItem, st *Status) {
+	switch {
+	case st == nil || it.Fit.Kind == FitLibrary:
+	case st.NeedsUpdate != nil:
+		it.Fit = Fit{Kind: st.NeedsUpdate.Kind, Why: st.NeedsUpdate.Message, Action: st.NeedsUpdate.Action}
+	case st.Blocked != nil:
+		it.Fit = Fit{Kind: FitBlocked, Why: i18n.F("{name} {version} kept failing here, so it was turned off: {sentence}", "name", st.Name, "version", st.Blocked.Version, "sentence", sentence(st.Blocked.Why)), Action: ActionRetry}
+	case st.Installed && it.Fit.OK:
+		it.Fit.Action = ""
+		if st.Latest != nil {
+			it.Fit.Action = ActionUpdate
+		}
+	case st.Installed && it.Fit.Kind == FitWithdrawn:
+		it.Fit.Action = ActionRemove
+		if st.Latest != nil {
+			it.Fit.Action = ActionSwitch
+		}
+	}
 }
 
 func (s *Stores) thirdPartyItem(e *storeEntry, mod *wittymodule.CatalogModule, known map[string]bool, names map[string]string, statuses map[string]*Status) StoreItem {

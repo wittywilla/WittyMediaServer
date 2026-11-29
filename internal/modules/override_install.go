@@ -166,7 +166,7 @@ func (m *Manager) finishHeld(e *entry, h *held, ov *Override) error {
 // it is built in, and nothing of it was checked by this project.
 func customEntry(man *wittymodule.Manifest) *entry {
 	b := *man
-	b.Version, b.MinServer, b.MaxServer, b.Core = absentVersion, absentVersion, "0.x", false
+	b.Version, b.MinServer, b.MaxServer, b.Core = absentVersion, absentVersion, wittymodule.FirstSeries(), false
 	b.Libraries, b.Requires = nil, nil
 	return &entry{builtin: &b, man: &b, absent: true, phase: PhaseIdle, known: map[string]*knownRelease{}}
 }
@@ -378,11 +378,6 @@ func (m *Manager) StageUpload(u Upload) (*UploadInfo, error) {
 		}
 		kinds = append(kinds, OverrideOutOfRange)
 		info.Problems = append(info.Problems, UploadProblem{Kind: OverrideOutOfRange, Text: sentence(err.Error())})
-	} else if madeFor, ok := olderServer(man, m.cfg.Server); ok {
-		// Made for an older server: from a file too, never without the go-ahead for that, which
-		// the out-of-range override is, with these words.
-		kinds = append(kinds, OverrideOutOfRange)
-		info.Problems = append(info.Problems, UploadProblem{Kind: OverrideOutOfRange, Text: OlderServerWarning(man.Name, man.Version, madeFor, m.cfg.Server)})
 	}
 	if st := status; st == StatusExperimental || st == StatusIncomplete {
 		kinds = append(kinds, OverrideIncomplete)

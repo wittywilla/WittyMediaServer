@@ -163,8 +163,8 @@ func TestUnreadableFolderIsReported(t *testing.T) {
 	if err := bad.with(nil); err != nil {
 		t.Fatal(err)
 	}
-	bad.note(errors.New("access denied"))
-	bad.note(errors.New("second"))
+	bad.note("a", errors.New("access denied"))
+	bad.note("b", errors.New("second"))
 	err := bad.with(nil)
 	if err == nil || !strings.Contains(err.Error(), "2 folders") || !strings.Contains(err.Error(), "access denied") {
 		t.Fatalf("got %v", err)

@@ -43,6 +43,23 @@ export function liveStep(behind: number, nudging: boolean, afterStall: boolean):
   return { rate: behind > 0 ? 1 + by : 1 - by }
 }
 
+// A live step, as the player's buffer allows it. `ahead` is how much is loaded past the clock, `segment`
+// a segment's length, and `atEdge` that the player is as near the newest segment as a player goes.
+//   - Faster only with more than a segment in hand: catching up mustn't run the buffer dry. Nor at the
+//     edge: a stream running late can't be caught up, so everyone waits for it there, together.
+//   - The jump after a stall isn't held back by a thin buffer, which a stall always leaves: that is when
+//     the jump is for. At the edge there is nowhere to jump to.
+export function liveMove(behind: number, nudging: boolean, afterStall: boolean, ahead: number, segment: number, atEdge: boolean): SyncStep {
+  const step = liveStep(behind, nudging, afterStall)
+  if (behind <= 0) return step
+  if ('seekBy' in step) return atEdge ? { rate: 1 } : step
+  return atEdge || ahead < segment ? { rate: 1 } : step
+}
+
+// Whether a stall still counts at the next check: until its jump is made, or the player is back
+// within what speed alone catches up.
+export const stallStands = (behind: number, step: SyncStep) => !('seekBy' in step) && Math.abs(behind) >= LIVE_JUMP
+
 // How far the server's clock is ahead of this one, in ms, from timed requests: the one with the
 // shortest round trip is the one least delayed on the way, so its midpoint is the best guess.
 export type ClockSample = { sent: number; server: number; got: number }

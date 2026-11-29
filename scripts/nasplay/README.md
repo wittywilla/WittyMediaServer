@@ -29,6 +29,11 @@ converted. Each run prints one JSON line: `result` (`end`, or why it stopped), `
 `stalls` and `stallSec`, `startup`, `waitMax` and `waitAvg` per segment, and `leadMin` and
 `leadAvg`, the server's lead in seconds of the film (negative: the player waited for it).
 
+`--until <seconds>` stops after that much of the film (counted as the end); `--expect direct|remux|transcode`
+fails at once if the server decides otherwise, so a check means what it says; `--fail-on-stall` exits 1 on
+any stall after the start, or an end before the end, in direct play too.
+
 `scripts/test/nas-playback.sh <image>` is the CI check (the `docker` job in `build.yml`): one
 processor, 1 GB, a 90-second MPEG-2 clip, played at 2× by the web player and the 0.6.3 Android player, failing on any stall after
-the start or an end before the true end.
+the start or an end before the true end; then 40 s of a direct-play clip and of a remux at 1×, 1.5×, 2× and 3×,
+failing on any stall; then sound against picture at each speed (`web/scripts/test-avsync.mjs`).

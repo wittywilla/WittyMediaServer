@@ -137,6 +137,9 @@ type Manager struct {
 	mu               sync.Mutex
 	viewers          map[int64]func() // live sessions by channel, for stopping one when a recording needs its tuner
 	recordingCancels map[int64]context.CancelFunc
+	// recordingDropped: recordings cancelled by hand while running. Each ends without a word
+	// (no "done", no library scan of its file): what becomes of it is the canceller's to say.
+	recordingDropped map[int64]bool
 	dvrOnce          sync.Once
 	epgOnce          sync.Once
 	// WittyTuner's channels, kept for a moment: the guide asks for them on every page.
@@ -424,6 +427,10 @@ func (o *Opened) CheckNow(ctx context.Context) error {
 	return o.Refusal()
 }
 
+// recheckUnknown is how long a playing stream is left before it's looked at again when nothing
+// said how long.
+var recheckUnknown = 10 * time.Second
+
 // watch looks at a playing stream again for as long as it plays. Encrypted is final; not
 // being able to find out says nothing, so a clear stream goes on through a network failure.
 func (o *Opened) watch(ctx context.Context, log *slog.Logger) {
@@ -440,10 +447,15 @@ func (o *Opened) watch(ctx context.Context, log *slog.Logger) {
 		if err != nil {
 			log.DebugContext(ctx, "could not look at a stream's playlist again", "err", err)
 		}
+		// Not being told when to look next (WittyTuner didn't answer, or didn't say) isn't "now":
+		// that asked it a thousand times a second for as long as it was away.
+		if next <= 0 {
+			next = recheckUnknown
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(max(next, time.Millisecond)):
+		case <-time.After(next):
 		}
 	}
 }

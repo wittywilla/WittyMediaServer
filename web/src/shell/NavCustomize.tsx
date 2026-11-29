@@ -22,7 +22,7 @@ import { t, txc } from '../i18n'
 export default function NavCustomize() {
   const { user } = useApp()
   const menu = useMenu()
-  const { prefs, mine, owner, setMine, server } = useNavPrefs()
+  const { prefs, setMine } = useNavPrefs()
   const [rows, setRows] = useState(menu.rows)
   const [undo, setUndo] = useState<{ order: string[]; hidden: string[] }[]>([])
   const sig = menu.rows.map((r) => r.id + (r.hidden ? '!' : '')).join('|')
@@ -57,14 +57,12 @@ export default function NavCustomize() {
     try {
       await menu.reset()
       setUndo([])
-      toast(server ? t('The menu is back as everyone has it') : t('Back to the server’s arrangement'), { tone: 'ok' })
+      toast(t('The menu is back as everyone has it'), { tone: 'ok' })
     } catch { failed() }
   }
   const shareLook = async () => {
-    if (!await ask({ title: server ? t('Use this look for everyone?') : t('Use this arrangement for everyone?'), body: server
-      ? t('How the menu is drawn (grouping, what a full bar does, where it sits) becomes the default. People who have chosen their own keep theirs.')
-      : t('People who have arranged their own menu keep theirs. Everyone else gets this one, and it can be changed again at any time.'), confirm: t('Use for everyone') })) return
-    const value: NavPrefs = server ? { ...prefs, style: getNavStyle() } : { ...prefs, ...state(rows), style: getNavStyle() }
+    if (!await ask({ title: t('Use this look for everyone?'), body: t('How the menu is drawn (grouping, what a full bar does, where it sits) becomes the default. People who have chosen their own keep theirs.'), confirm: t('Use for everyone') })) return
+    const value: NavPrefs = { ...prefs, style: getNavStyle() }
     try {
       await api.put('/settings', { navDefault: JSON.stringify(value) })
       setOwnerNavPrefs(value)
@@ -89,7 +87,7 @@ export default function NavCustomize() {
           <Switch labelledBy="nav-grouped" checked={!!prefs.grouped} onChange={(on) => saveLook({ grouped: on })} />
         </div>
       </div>
-      {server && !menu.editable
+      {!menu.editable
         ? <p className="muted">{t('Whoever manages this profile has turned off rearranging, so the menu is as the server has it.')}</p>
         : (
           <ArrangeList label={t('Menu items, in order')} canMove canHide
@@ -104,10 +102,10 @@ export default function NavCustomize() {
             }} />
         )}
       <div className="nav-custom-foot">
-        {server && menu.editable && <Button variant="ghost" onClick={back} disabled={!undo.length}>{t('Undo')}</Button>}
-        {(server ? menu.editable && arranged : !!mine) && <Button variant="ghost" onClick={startAgain}>{server ? t('Reset the menu') : owner.order ? t('Use the server’s arrangement') : t('Start again')}</Button>}
-        {user?.isAdmin && <Button onClick={shareLook}>{server ? t('Use this look for everyone') : t('Use for everyone')}</Button>}
-        {user?.isAdmin && server && <LinkButton to="/settings/pages/navigation" variant="ghost">{t('Change the menu for everyone')}</LinkButton>}
+        {menu.editable && <Button variant="ghost" onClick={back} disabled={!undo.length}>{t('Undo')}</Button>}
+        {menu.editable && arranged && <Button variant="ghost" onClick={startAgain}>{t('Reset the menu')}</Button>}
+        {user?.isAdmin && <Button onClick={shareLook}>{t('Use this look for everyone')}</Button>}
+        {user?.isAdmin && <LinkButton to="/settings/pages/navigation" variant="ghost">{t('Change the menu for everyone')}</LinkButton>}
       </div>
     </div>
   )

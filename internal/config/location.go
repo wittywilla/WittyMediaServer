@@ -104,11 +104,6 @@ func WritePointer(p Pointer) error {
 	return os.Rename(tmp, file)
 }
 
-// LegacyDataDir is the platform's own data folder, where every desktop install kept its data
-// before setup asked: %LOCALAPPDATA%\WittyMediaServer, ~/Library/Application Support/WittyMediaServer,
-// ~/.local/share/wittymediaserver. A server on it keeps using it until someone moves it.
-func LegacyDataDir() string { return platformDataDir() }
-
 // InstallDataDir is the data folder in the install folder ("portable").
 func InstallDataDir() string { return filepath.Join(ProgramDir(), "data") }
 

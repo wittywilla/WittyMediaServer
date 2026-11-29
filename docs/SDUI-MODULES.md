@@ -765,9 +765,7 @@ from, and (in `internal/server/sdui_modules.go`):
 Every route also answers without `/v1`. A module that isn't in use, or one the profile is
 kept from, is a 404 on the routes that name a module.
 
-`GET /api/v1/capabilities` lists two features: `sdui-modules` (modules' SDUI is merged and
-the picture route exists) and `module-settings` (the settings routes exist). An app checks
-them before using the routes.
+Every 0.9 server merges modules' SDUI and has the picture and settings routes.
 
 ## What apps need to do
 
@@ -791,7 +789,7 @@ The tasks for each app:
    app sends a module's view only if it really draws it; usually it sends none, and its
    users see the fallback.
 2. **Draw module settings in Settings → Modules**, as in [Drawing them in an app](#drawing-them-in-an-app),
-   when the server lists `module-settings`. `GET /api/v1/sdui/modules/settings` lists the
+   `GET /api/v1/sdui/modules/settings` lists the
    modules with settings the profile may see, for any profile; for each, `GET …/settings`
    gives the pages and values.
 3. **Read module palettes from `/api/v1/theme`**: `modules.<module>.tokens` (and each

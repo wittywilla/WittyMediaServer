@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/hls"
@@ -483,12 +484,15 @@ func (s *Server) ensureTunerLiveAs(r *http.Request, id int64, key string) (*hls.
 		return nil, err
 	}
 	s.silentCheck(opened)
-	first := opened
+	// What was opened here, until the stream takes it for its first run. Held so that whoever
+	// ends up with it lets it go: the stream once it has it, or the stream's end if it never
+	// got that far.
+	var first atomic.Pointer[livetv.Opened]
+	first.Store(opened)
 	spec := hls.LiveSpec{
 		ID: key, LogSession: session, Quality: q, MaxHeight: h, Preset: preset, WindowSec: float64(minutes * 60),
 		Feed: func(ctx context.Context, _ time.Time) (*hls.LiveInput, error) {
-			o := first
-			first = nil
+			o := first.Swap(nil)
 			if o == nil {
 				var err error
 				if o, err = reopenLive(logging.WithSession(ctx, session), func(c context.Context) (*livetv.Opened, error) { return s.TV.Open(c, id) }); err != nil {
@@ -498,15 +502,25 @@ func (s *Server) ensureTunerLiveAs(r *http.Request, id int64, key string) (*hls.
 			return s.tunerInput(ctx, o, copyOK), nil
 		},
 		OnStop: func() {
+			if o := first.Swap(nil); o != nil {
+				o.Release() // stopped before its first run asked for it
+			}
 			ocancel()
 			s.TV.ForgetViewer(id)
 		},
 	}
-	ls, err := s.HLS.EnsureLive(spec)
+	ls, made, err := s.HLS.EnsureLiveMade(spec)
 	if err != nil {
 		opened.Release()
 		ocancel()
 		return nil, err
+	}
+	if !made {
+		// Someone else started this channel in the same moment, and theirs is the stream: the
+		// tuner opened here is nobody's, and was left taken until the server next started.
+		opened.Release()
+		ocancel()
+		return ls, nil
 	}
 	s.TV.RegisterViewer(id, func() { s.HLS.StopLive(key) })
 	return ls, nil

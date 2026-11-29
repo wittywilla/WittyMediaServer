@@ -26,7 +26,7 @@ import (
 func unsignedRelease(t *testing.T) (name string, archive []byte) {
 	t.Helper()
 	man := wittymodule.Manifest{ID: "wittynew", Name: "Witty New", Version: "0.1.0", Repo: "someone/WittyNew", Delivery: wittymodule.DeliveryWeb,
-		Entry: "index.js", API: modmgr.API, MinServer: "0.4.0", MaxServer: "0.5.x", Permissions: []string{wittymodule.PermissionNetwork}}
+		Entry: "index.js", API: modmgr.API, Status: wittymodule.StatusStable, MinServer: "0.4.0", MaxServer: "0.5.x", Permissions: []string{wittymodule.PermissionNetwork}}
 	raw, _ := json.Marshal(man)
 	ui := `{"format":"wittymodule-sdui","formatVersion":1,"module":"wittynew","catalog":2,"theme":{"scope":"wittynew"},
 "pages":[{"id":"wittynew","kind":"custom","title":"New things","sections":[{"id":"recent","component":"Shelf","source":{"type":"recentlyAdded"}}]}],

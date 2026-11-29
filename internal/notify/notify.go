@@ -172,7 +172,7 @@ func (h *Hub) List(ctx context.Context, uid, before int64, limit int) ([]Note, e
 		before = 1<<62 - 1
 	}
 	rows, err := h.DB.QueryContext(ctx, `SELECT id, kind, title, body, link, created_at, read_at FROM notifications
-		WHERE user_id = ? AND id < ? ORDER BY id DESC LIMIT ?`, uid, before, limit)
+		WHERE user_id = ? AND id < ? AND read_at >= 0 ORDER BY id DESC LIMIT ?`, uid, before, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -194,7 +194,7 @@ func (h *Hub) List(ctx context.Context, uid, before int64, limit int) ([]Note, e
 // Count says how many a profile hasn't read, and the newest one's id (0 for none), which is
 // all a bell needs to ask for while it waits.
 func (h *Hub) Count(ctx context.Context, uid int64) (unread int, latest int64, err error) {
-	err = h.DB.QueryRowContext(ctx, `SELECT COALESCE(SUM(read_at = 0), 0), COALESCE(MAX(id), 0) FROM notifications WHERE user_id = ?`, uid).Scan(&unread, &latest)
+	err = h.DB.QueryRowContext(ctx, `SELECT COALESCE(SUM(read_at = 0), 0), COALESCE(MAX(id), 0) FROM notifications WHERE user_id = ? AND read_at >= 0`, uid).Scan(&unread, &latest)
 	return
 }
 
@@ -216,14 +216,23 @@ func (h *Hub) MarkRead(ctx context.Context, uid int64, ids []int64) error {
 	return nil
 }
 
-// Clear forgets one (id > 0) or all of a profile's notifications.
+// cleared is the read_at of a notification its profile cleared, kept only so it isn't said again.
+const cleared = -1
+
+// Clear forgets one (id > 0) or all of a profile's notifications. One that is said once
+// (Send's dedupe) is kept out of sight as cleared, for as long as any is kept: forgetting it
+// altogether would have it said again the next time its cause is looked at, as the note of an
+// update was every half hour.
 func (h *Hub) Clear(ctx context.Context, uid, id int64) error {
-	var err error
+	one, args := "", []any{uid}
 	if id > 0 {
-		_, err = h.DB.ExecContext(ctx, `DELETE FROM notifications WHERE user_id = ? AND id = ?`, uid, id)
-	} else {
-		_, err = h.DB.ExecContext(ctx, `DELETE FROM notifications WHERE user_id = ?`, uid)
+		one, args = " AND id = ?", append(args, id)
 	}
+	if _, err := h.DB.ExecContext(ctx, `DELETE FROM notifications WHERE user_id = ? AND dedupe = ''`+one, args...); err != nil {
+		return err
+	}
+	_, err := h.DB.ExecContext(ctx, `UPDATE notifications SET read_at = ?, title = '', body = '', link = '' WHERE user_id = ? AND dedupe <> ''`+one,
+		append([]any{cleared}, args...)...)
 	return err
 }
 

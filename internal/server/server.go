@@ -153,14 +153,19 @@ type Server struct {
 
 	// setupFinished caches that first run is over: once it is, nothing about it is asked again.
 	setupFinished atomic.Bool
-	setupCode     string
-	setupCodeOnce sync.Once
-	audioSlots    chan struct{}  // audio transcodes running at once
-	radioChecks   sync.WaitGroup // "check every station" runs on its own
-	diagOnce      sync.Once
-	diag          *diagnose.Manager // WittyDiagnoser, started when first wanted
-	logoOnce      sync.Once
-	logoSvc       *library.Logos // the logo service, made when first wanted
+	// postUpdate caches whether post-update setup waits (post_update.go); postUpdateMu works it out once.
+	postUpdate   atomic.Int32
+	postUpdateMu sync.Mutex
+	// moduleFitForTest stands in for the module manager's view of what needs a choice, in tests.
+	moduleFitForTest moduleFit
+	setupCode        string
+	setupCodeOnce    sync.Once
+	audioSlots       chan struct{}  // audio transcodes running at once
+	radioChecks      sync.WaitGroup // "check every station" runs on its own
+	diagOnce         sync.Once
+	diag             *diagnose.Manager // WittyDiagnoser, started when first wanted
+	logoOnce         sync.Once
+	logoSvc          *library.Logos // the logo service, made when first wanted
 	// When the guide last told it about tuner channels: see noteTunerLogos.
 	tunerLogosNoted atomic.Int64
 
@@ -657,6 +662,7 @@ func (s *Server) Handler() http.Handler {
 	s.syncplayRoutes(m)
 	s.p2pRoutes(m)
 	s.setupRoutes(m)
+	s.postUpdateRoutes(m)
 
 	// Web UI (SPA)
 	m.Handle("/", s.spa())
@@ -733,7 +739,7 @@ func (s *Server) logRequest(r *http.Request, id string, sw *statusWriter, start 
 		}
 		// Before first-time setup is finished, every app route answers 503 setup_required (setupGate): that's the
 		// expected answer, not a fault to look into (#494).
-		if sw.code == 503 && !s.setupComplete(r.Context()) {
+		if sw.code == 503 && (!s.setupComplete(r.Context()) || s.postUpdatePending(r.Context())) {
 			lv = slog.LevelInfo
 		}
 	case sw.code >= 400:

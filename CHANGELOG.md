@@ -5,6 +5,16 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **A scan keeps what it couldn't look at.** A folder inside a library that couldn't be listed once a scan was
+  under way (a share that dropped, a change of permissions) had everything in it marked missing, as if deleted.
+  Those folders now keep their titles, as a drive that is away does. Search also notices titles going missing and
+  coming back (it could keep or lack one until something else in the library changed), and on Windows a library
+  rule's "extra" is attached to the only film in its folder, which never happened.
+- **HDR programmes on a channel are no longer washed out.** A live channel converted an HDR10 or HLG film to an
+  ordinary picture without mapping its colours, as the film player does. Now the graphics chip maps them wherever
+  it can, and a larger machine's processor does otherwise. A small server with no graphics chip still sends them
+  as they are, because its processor can't map them in time (measured on 2 CPUs: 0.94× real time at 1080p), and
+  the player's stream information says so.
 - **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
   the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the
   owner's path it stalled 11 s a minute and the player abandoned segments half loaded. Live TV's Auto quality now
@@ -35,6 +45,17 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **Removing an account ends the invites made for it.** Account numbers are used again, so an invite link, a TV's
   code or a Connect a device code made for a profile that was then removed could sign its device in to the next
   account made, an administrator's included. They now end with the account (#845).
+- **The web app no longer carries code for an older server.** It always comes with its own server, so the menu
+  worked out in the browser, the hand-drawn pages an older server got instead of server-driven ones, and the
+  notes about what an older server lacks are gone. The menu arrangement saved in the browser before menus were
+  server-driven is no longer moved over. Player choices saved by versions before 0.9 (3D kept for everything, the
+  old remote switch) are brought up to date once, the first time a player opens.
+- **Apps 0.7.0 or newer.** The app contract is reset for 0.9: `apiRevision` is 20, the baseline every 0.9 server
+  has, and `features` lists only the optional parts (discs, games, live TV, karaoke and intros, peer to peer, remote
+  control, watch parties). Apps older than 0.7.0 say "This server needs a newer version of the app". `GET
+  /api/remote` no longer sends `state` (read `level`), and a new server name sent without its colouring is refused
+  instead of being re-split. A server set up from 0.9 signs devices in with a PIN from the start; servers set up
+  before keep their choice.
 - **A device that never connected doesn't stay on the list.** A join that failed on the way left a device an invite
   added on the Remote access list for good, and on your WittyRelay's list too. It is still shown as invited and not
   yet connected, and now it is taken off an hour after it was added if it never made a request (#713). A device

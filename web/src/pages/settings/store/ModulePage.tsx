@@ -44,11 +44,11 @@ export default function ModulePage() {
 
   if (error && !d) return (
     <div className="ms-page st-page">
-      <BackLink to="/settings/modules/store" label={t('Module store')} />
+      <BackLink to="/settings/modules?tab=browse" label={t('Module store')} />
       <Notice tone="danger" title={error.title} action={<Button size="sm" onClick={load}>{t('Try again')}</Button>}>{error.message}</Notice>
     </div>
   )
-  if (!d) return <div className="ms-page st-page"><BackLink to="/settings/modules/store" label={t('Module store')} /><Spinner /></div>
+  if (!d) return <div className="ms-page st-page"><BackLink to="/settings/modules?tab=browse" label={t('Module store')} /><Spinner /></div>
   return <Body d={d} reload={load} />
 }
 
@@ -120,7 +120,7 @@ function Body({ d, reload }: { d: ItemDetail; reload: () => void }) {
   const managePage = manageSpec({ installed: installedHere, canRollback: !!m?.canRollback, previous: m?.previous || undefined, core: !!m?.core, enabled: m?.enabled !== false, builtin: m?.delivery === 'builtin', usingFork: usingThisFork, working })
   return (
     <div className="ms-page st-page st-module">
-      <BackLink to="/settings/modules/store" label={t('Module store')} />
+      <BackLink to="/settings/modules?tab=browse" label={t('Module store')} />
 
       <header className="st-mod-head">
         <ModuleIcon item={it} size={96} />
@@ -152,8 +152,7 @@ function Body({ d, reload }: { d: ItemDetail; reload: () => void }) {
       {it.lookalike && <Notice tone="danger" title={t('This uses the name of another module')}>{t('It calls itself {name}, the name of a module from this project, and it isn’t that module. Don’t assume it does what that one does.', { name: it.name })}</Notice>}
       {it.kind === 'in-development' && <Notice title={t('A module this server doesn’t know')} action={<InstallFromFile onInstalled={reload} />}>{it.why} {t('If you have its release archive and trust whoever made it, it can be installed from the file, with an override.')}</Notice>}
       {it.kind === 'refused' && <Notice tone="danger" title={t('This can’t be used')}>{it.why}</Notice>}
-      {!it.fit.ok && it.kind !== 'in-development' && it.kind !== 'refused' && <Notice tone={it.fit.kind === 'library' ? undefined : 'warn'} title={it.fit.kind === 'too-old' ? t('Built for an older server') : it.fit.kind === 'older-server' ? t('Made for an older server') : it.fit.kind === 'too-new' ? t('Needs a newer server') : it.fit.kind === 'library' ? t('Comes with other modules') : t('Can’t be installed here')}>{it.fit.why}{it.fit.kind === 'older-server' && !installedHere && ` ${t('Installing it asks you first.')}`}</Notice>}
-      {m?.olderServer && m.olderWarning && it.fit.kind !== 'older-server' && <Notice tone="warn" title={t('Made for an older server')}>{m.olderWarning}</Notice>}
+      {!it.fit.ok && it.kind !== 'in-development' && it.kind !== 'refused' && <Notice tone={it.fit.kind === 'library' ? undefined : 'warn'} title={m?.needsUpdate ? m.needsUpdate.title : it.fit.kind === 'too-old' ? t('Not available yet') : it.fit.kind === 'blocked' ? t('Turned off') : it.fit.kind === 'too-new' ? t('Needs a newer server') : it.fit.kind === 'library' ? t('Comes with other modules') : t('Can’t be installed here')}>{it.fit.why}</Notice>}
       {it.failure && <FailureNotice failure={it.failure} name={it.name} moduleId={it.id} repairRoute={repair} onRetry={act ? press : undefined} />}
       {m?.notice && !it.failure && <Notice tone="warn">{m.notice}</Notice>}
 

@@ -157,7 +157,7 @@ func TestDowngradePinAndReturnToLatest(t *testing.T) {
 	threeVersions(w)
 	auto := true
 	newManager := func() *Manager {
-		return New(Config{Dir: w.dir, Server: w.server, Builtins: [][]byte{manifestJSON(builtinVersion, "0.1.0", "0.x", MinAPI)},
+		return New(Config{Dir: w.dir, Server: w.server, Builtins: [][]byte{manifestJSON(builtinVersion, "0.1.0", "0.9.x", MinAPI)},
 			Keys: []ed25519.PublicKey{w.pub}, Fetch: &update.Fetcher{UserAgent: "test", Transport: w.gh},
 			AutoInstall: func() bool { return auto }, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	}
@@ -624,7 +624,7 @@ func TestReportFailureRollsBack(t *testing.T) {
 func TestWebBundle(t *testing.T) {
 	w := newWorld(t)
 	const id = "wittyphotos" // the fake GitHub knows this one; the id doesn't matter here
-	man := wittymodule.Manifest{ID: id, Name: "WittyPhotos", Version: "0.2.0", Repo: "wittywilla/WittyPhotos", Delivery: wittymodule.DeliveryWeb, Entry: "index.js", Style: "style.css", API: MinAPI, MinServer: "0.4.0", MaxServer: "0.5.x"}
+	man := wittymodule.Manifest{ID: id, Name: "WittyPhotos", Version: "0.2.0", Repo: "wittywilla/WittyPhotos", Delivery: wittymodule.DeliveryWeb, Entry: "index.js", Style: "style.css", API: MinAPI, Status: wittymodule.StatusStable, MinServer: "0.4.0", MaxServer: "0.5.x"}
 	raw, _ := json.Marshal(man)
 	top := wittymodule.WebTopFolder(id, "0.2.0")
 	files := map[string][]byte{wittymodule.ManifestFile: raw, "index.js": []byte("export default 1"), "style.css": []byte("a{}"), "chunk-a.js": []byte("export const a = 1")}
@@ -646,7 +646,7 @@ func TestWebBundle(t *testing.T) {
 		g.Assets = append(g.Assets, update.GHAsset{Name: n, Size: int64(len(b)), URL: "https://github.com" + base + n})
 	}
 	w.gh.rels = []update.GHRelease{g}
-	builtin, _ := json.Marshal(wittymodule.Manifest{ID: id, Name: "WittyPhotos", Version: "0.1.0", Repo: "wittywilla/WittyPhotos", Delivery: wittymodule.DeliveryWeb, API: MinAPI, MinServer: "0.1.0", MaxServer: "0.x"})
+	builtin, _ := json.Marshal(wittymodule.Manifest{ID: id, Name: "WittyPhotos", Version: "0.1.0", Repo: "wittywilla/WittyPhotos", Delivery: wittymodule.DeliveryWeb, API: MinAPI, Status: wittymodule.StatusStable, MinServer: "0.1.0", MaxServer: "0.9.x"})
 	newM := func() *Manager {
 		return New(Config{Dir: w.dir, Server: w.server, Builtins: [][]byte{builtin}, Keys: []ed25519.PublicKey{w.pub},
 			Fetch: &update.Fetcher{UserAgent: "test", Transport: w.gh}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
@@ -721,7 +721,7 @@ func webPack(t *testing.T, top string, files map[string][]byte) []byte {
 func storeManager(t *testing.T, w *world) *Manager {
 	t.Helper()
 	m := func(id, name string, extra string) []byte {
-		return []byte(`{"id":"` + id + `","name":"` + name + `","version":"0.1.0","repo":"wittywilla/WittyMediaServer","delivery":"builtin","api":5,"minServer":"0.1.0","maxServer":"0.x",` + extra + `}`)
+		return []byte(`{"id":"` + id + `","name":"` + name + `","version":"0.1.0","repo":"wittywilla/WittyMediaServer","delivery":"builtin","api":6,"status":"stable","minServer":"0.1.0","maxServer":"0.9.x",` + extra + `}`)
 	}
 	return New(Config{Dir: w.dir, Server: w.server, Builtins: [][]byte{
 		m("wittyvideo", "WittyVideo", `"libraries":["movies","shows"]`),
@@ -995,7 +995,7 @@ func TestForkLockForgetsASavedFork(t *testing.T) {
 // WittyTuner holds the line on encrypted broadcasts, and a fork could cross it unseen.
 func TestWittyTunerCantBeForked(t *testing.T) {
 	w := newWorld(t)
-	raw := []byte(`{"id":"wittytuner","name":"WittyTuner","version":"0.1.0","repo":"wittywilla/WittyTuner","delivery":"helper","entry":"wittytuner-module","api":5,"minServer":"0.1.0","maxServer":"0.x"}`)
+	raw := []byte(`{"id":"wittytuner","name":"WittyTuner","version":"0.1.0","repo":"wittywilla/WittyTuner","delivery":"helper","entry":"wittytuner-module","api":6,"status":"stable","minServer":"0.1.0","maxServer":"0.9.x"}`)
 	m := New(Config{Dir: w.dir, Server: w.server, Builtins: [][]byte{raw}, Keys: []ed25519.PublicKey{w.pub}, Fetch: &update.Fetcher{UserAgent: "test", Transport: w.gh}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	defer m.Close()
 	pub, _, _ := ed25519.GenerateKey(rand.Reader)
@@ -1265,7 +1265,7 @@ func TestSavedSourceIsChecked(t *testing.T) {
 	w := newWorld(t)
 	pub, _, _ := ed25519.GenerateKey(rand.Reader)
 	key := base64.StdEncoding.EncodeToString(pub)
-	raw := []byte(`{"id":"wittytuner","name":"WittyTuner","version":"0.1.0","repo":"wittywilla/WittyTuner","delivery":"helper","entry":"wittytuner-module","api":5,"minServer":"0.1.0","maxServer":"0.x"}`)
+	raw := []byte(`{"id":"wittytuner","name":"WittyTuner","version":"0.1.0","repo":"wittywilla/WittyTuner","delivery":"helper","entry":"wittytuner-module","api":6,"status":"stable","minServer":"0.1.0","maxServer":"0.9.x"}`)
 	state, _ := json.Marshal(map[string]moduleState{"wittytuner": {Active: "0.2.0", Source: &Source{Repo: "someone/WittyTuner", Key: key}}})
 	if err := os.MkdirAll(w.dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -1287,7 +1287,7 @@ func TestBrowserReports(t *testing.T) {
 	browserReportEvery = 0
 	defer func() { browserReportEvery = old }()
 	w := newWorld(t)
-	raw, _ := json.Marshal(wittymodule.Manifest{ID: "wittyphotos", Name: "WittyPhotos", Version: "0.1.0", Repo: "wittywilla/WittyPhotos", Delivery: wittymodule.DeliveryHelper, Entry: "x", API: MinAPI, MinServer: "0.1.0", MaxServer: "0.x"})
+	raw, _ := json.Marshal(wittymodule.Manifest{ID: "wittyphotos", Name: "WittyPhotos", Version: "0.1.0", Repo: "wittywilla/WittyPhotos", Delivery: wittymodule.DeliveryHelper, Entry: "x", API: MinAPI, Status: wittymodule.StatusStable, MinServer: "0.1.0", MaxServer: "0.9.x"})
 	m := New(Config{Dir: w.dir, Server: w.server, Builtins: [][]byte{raw}, Keys: []ed25519.PublicKey{w.pub}, Fetch: &update.Fetcher{UserAgent: "test", Transport: w.gh}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	defer m.Close()
 	// A helper: nothing a browser says counts.

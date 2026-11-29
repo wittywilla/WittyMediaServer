@@ -182,7 +182,8 @@ a.mus-by:hover { text-decoration: underline; }
 .mus-find input { width: clamp(120px, 18vw, 220px); border: 0; background: none; color: var(--fg); font: inherit; font-size: var(--text-sm); outline: none; }
 .mus-find:focus-within { outline: 2px solid var(--focus); }
 @media (max-width: 700px) { .mus-find input { width: 110px; } .mus-actions .select { display: none; } }
-.mus-about { color: var(--fg-2); max-width: 75ch; font-size: var(--text-md); line-height: 1.6; }
+/* Notes from a file's tags can hold a web address longer than a phone is wide: it breaks rather than widen the page (#908). */
+.mus-about { color: var(--fg-2); max-width: 75ch; font-size: var(--text-md); line-height: 1.6; overflow-wrap: anywhere; }
 .mus-about-box { margin-top: var(--sp-8); padding: var(--sp-5); border-radius: var(--r-lg); background: var(--bg-2); max-width: 900px; }
 .mus-about-box .mus-h2 { margin-top: 0; }
 .mus-credit { color: var(--fg-3); font-size: var(--text-xs); }
@@ -235,6 +236,9 @@ a.mus-by:hover { text-decoration: underline; }
 .mus-tr .mh-more > button, .mus-tr .mp-pop > button { opacity: 0; }
 .mus-tr:hover :is(.mh-more > button, .mp-pop > button), .mus-tr:focus-within :is(.mh-more > button, .mp-pop > button) { opacity: 1; }
 @media (hover: none) { .mus-tr-heart:not(.liked) { opacity: 0; pointer-events: none; } .mus-tr .mh-more > button, .mus-tr .mp-pop > button { opacity: 1; } }
+/* Where there is only a finger, a song's words are part of its row, which plays it: a name 20 px high is no target, and
+   a slip onto the artist's name left the album. The artist is a tap away in the row's menu and at the top of the page. */
+@media (hover: none) { .mus-tr:not(.head) { cursor: pointer; -webkit-tap-highlight-color: transparent; } .mus-tr-title, .mus-tr-sub, .mus-tr-album a { pointer-events: none; } .mus-tr:not(.head):active { background: var(--hover); } }
 @media (max-width: 700px) {
   .mus-tracks, .mus-tracks.with-album { --cols: 32px minmax(0, 1fr) 40px; }
   .mus-tr { gap: var(--sp-2); padding: 0; }

@@ -183,7 +183,10 @@ jobs:
 
   # Built on Windows itself. The tray (fyne.io/systray) is pure Go on Windows, as
   # scripts/build-release.sh builds it with CGO_ENABLED=0, so arm64 cross-compiles from the
-  # amd64 runner; the amd64 server is run to see that it starts.
+  # amd64 runner; the amd64 server is run to see that it starts. The server goes in bin\, as
+  # in a release: Windows ignores case in file names, so in one folder the app's
+  # WittyMediaServer.exe replaced the server's wittymediaserver.exe, and "It runs" started the
+  # app, which shows nothing, never ends and was left running under the upload.
   windows:
     needs: web
     runs-on: windows-latest
@@ -217,8 +220,8 @@ jobs:
           $version = $env:GITHUB_REF_NAME -replace '^v', ''
           if ($env:GITHUB_REF_TYPE -ne 'tag') { $version = "dev-$($env:GITHUB_SHA.Substring(0,8))" }
           $out = "dist\windows-$env:ARCH"
-          New-Item -ItemType Directory -Force $out | Out-Null
-          go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$out\wittymediaserver.exe" ./cmd/wittymediaserver
+          New-Item -ItemType Directory -Force "$out\bin" | Out-Null
+          go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$out\bin\wittymediaserver.exe" ./cmd/wittymediaserver
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$version" -o "$out\WittyMediaServer.exe" ./cmd/wittymediaserver-tray
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -226,13 +229,33 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go build -trimpath -ldflags "-s -w" -o "$out\wms.exe" ./cmd/wms-forwarder
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-ChildItem $out
+          Get-ChildItem -Recurse $out
+          foreach ($f in "bin\wittymediaserver.exe", "WittyMediaServer.exe", "Uninstall WittyMediaServer.exe", "wms.exe") {
+            if (-not (Test-Path -LiteralPath "$out\$f" -PathType Leaf)) { Write-Host "::error::$f wasn't built"; exit 1 }
+          }
+      # The server's own words are checked, so a program that starts and says nothing (the app
+      # has no console) can't pass for it. A minute at most, and it is stopped by its own
+      # process, never by name, if it is still there.
       - name: It runs
         if: matrix.arch == 'amd64'
         shell: pwsh
+        timeout-minutes: 5
         run: |
-          & "dist\windows-amd64\wittymediaserver.exe" version
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ErrorActionPreference = 'Stop'
+          $p = Start-Process -FilePath "dist\windows-amd64\bin\wittymediaserver.exe" -ArgumentList version -NoNewWindow -PassThru -RedirectStandardOutput version.txt -RedirectStandardError version-err.txt
+          if (-not $p.WaitForExit(60000)) {
+            Stop-Process -Id $p.Id -Force
+            $p.WaitForExit()
+            Write-Host "::error::wittymediaserver version was still running after a minute"
+            exit 1
+          }
+          $p.WaitForExit() # the output is all written
+          Get-Content version.txt, version-err.txt
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          if (-not (Select-String -Path version.txt -Pattern 'wittymediaserver' -Quiet)) {
+            Write-Host "::error::the server didn't say its name and version"
+            exit 1
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: wittymediaserver-windows-${{ matrix.arch }}

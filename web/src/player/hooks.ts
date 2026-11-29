@@ -345,6 +345,10 @@ export function useIdle(ms = 3000, deps: unknown[] = [], opts: { tapShows?: bool
 
 export function toggleFullscreen(el: HTMLElement | null) {
   if (!el) return
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
-  else el.requestFullscreen?.().catch(() => {})
+  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return }
+  if (el.requestFullscreen) { el.requestFullscreen().catch(() => {}); return }
+  // An iPhone's browser can't fill the screen with a page's own element, only with the video itself, in its own
+  // player. That beats a Full screen button that does nothing (#901).
+  const v = el.querySelector('video') as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null
+  try { v?.webkitEnterFullscreen?.() } catch { /* not ready yet */ }
 }

@@ -116,12 +116,16 @@ func (s *Server) adminOrFirstRun(h http.HandlerFunc) http.Handler {
 		}
 		// A restore brings its own administrators, so it asks what setting up asks.
 		if s.setupNeedsCode(r) {
-			if d := s.logins.begin("setup|"+addressKey(r), freeTriesPerName); d > 0 {
+			// Only a wrong code counts: the restore page sends the right one with every request
+			// it makes, and counting those had its sixth refused as too many wrong codes.
+			k := "setup|" + addressKey(r)
+			if d := s.logins.wait(k); d > 0 {
 				w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
 				writeErr(w, 429, "Too many wrong setup codes. Try again later.")
 				return
 			}
 			if !s.setupCodeOK(r.Header.Get("X-Setup-Code")) {
+				s.logins.begin(k, freeTriesPerName)
 				s.Log.WarnContext(r.Context(), "restore refused: wrong setup code", "cat", "auth", "from", addressKey(r))
 				writeErr(w, 403, "Restoring from another device takes the setup code. It's on the server's console (for Docker, in docker logs), and in setup-code.txt in its data folder.")
 				return

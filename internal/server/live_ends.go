@@ -164,6 +164,7 @@ func (s *Server) signInsEnded(e auth.SessionEnd) {
 // goes too. Its sign-ins are already announced by internal/auth.
 func (s *Server) accountGone(userID int64) {
 	s.syncEngine().Uninvite(userID)
+	s.p2pAccountGone(userID) // invites, codes and offers made by or for it (api_p2p.go)
 }
 
 // limitsChanged is called when an account's limits were just saved, or it was given more

@@ -232,6 +232,41 @@ func TestP2PJoinCodeOutlivesANodeRestart(t *testing.T) {
 	}
 }
 
+// Removing an account ends the invites and Connect a device codes made for it. Account IDs are used
+// again, so one left open would sign its device in to the next account made, here an administrator.
+func TestARemovedAccountsInvitesEndWithIt(t *testing.T) {
+	ts, admin := p2pServer(t, nil)
+	kid, _ := ts.user(t, "kid", "kids", false, "")
+	w := ts.do(t, "POST", "/api/p2p/invite", admin, map[string]any{"userId": kid.ID, "password": "correct-horse-1"})
+	if w.Code != 200 {
+		t.Fatalf("invite for the profile: %d %s", w.Code, w.Body)
+	}
+	inv, _ := p2p.ParseInvite(decode[map[string]any](t, w)["link"].(string))
+	w = ts.do(t, "POST", "/api/connect/offer", admin, map[string]any{"userId": kid.ID, "password": "correct-horse-1"})
+	if w.Code != 200 {
+		t.Fatalf("Connect a device for the profile: %d %s", w.Code, w.Body)
+	}
+	offer := decode[map[string]any](t, w)
+
+	if w := ts.do(t, "DELETE", "/api/users/"+itoa64(kid.ID), admin, map[string]any{"current": "correct-horse-1"}); w.Code != 200 {
+		t.Fatalf("removing the profile: %d %s", w.Code, w.Body)
+	}
+	next, _ := ts.user(t, "eve", "adult", true, "")
+	t.Logf("the removed profile was %d, the next account is %d", kid.ID, next.ID)
+	// Nor does it come back from what is saved for a restart.
+	restartPairing(t, ts)
+
+	if r := ts.p2pEnrol(context.Background(), testP2PID(t, 21), p2p.EnrolRequest{V: 1, Secret: inv.Secret}, testFrom); r.OK {
+		t.Fatalf("a removed account's invite still put a device on the list: %+v", r)
+	}
+	if code, _ := newCodeDevice(t, offer["code"].(string)).hello(t, ts); code != 404 {
+		t.Fatalf("a removed account's code still answers: %d", code)
+	}
+	if n := len(ts.p2p.devices.list()); n != 0 {
+		t.Fatalf("%d devices listed", n)
+	}
+}
+
 // A device an invite added that never made a request is waiting, not connected, and after an hour it
 // is taken off the list, its relay listing and sign-ins with it (#713). One that connected, and one
 // added while signed in at home, stay.

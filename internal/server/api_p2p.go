@@ -802,6 +802,31 @@ func (in *p2pInvites) enrolIDs() []string {
 	return ids
 }
 
+// forgetUser forgets every invite made by or for an account, and says how many it forgot.
+func (in *p2pInvites) forgetUser(id int64) int {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	n := 0
+	for k, v := range in.open {
+		if v.userID == id || v.by == id {
+			delete(in.open, k)
+			n++
+		}
+	}
+	return n
+}
+
+// p2pAccountGone ends every invite, code and Connect a device offer made by or for an account that
+// was just removed. Account IDs are used again (users.id has no AUTOINCREMENT), so one left open
+// would sign its device in to the next account made, perhaps an administrator.
+func (s *Server) p2pAccountGone(id int64) {
+	ended := s.connect.forgetUser(id)
+	if n := s.p2p.invites.forgetUser(id); n > 0 || ended > 0 {
+		s.p2pSavePending()
+		s.p2pDevicesChanged() // their enrol keys leave the relays' list
+	}
+}
+
 // clear forgets every invite: the server's key was replaced, and each one names the old one.
 func (in *p2pInvites) clear() {
 	in.mu.Lock()

@@ -20,8 +20,28 @@ env:
   GO_LDFLAGS_BASE: -s -w
 
 jobs:
+  # What the pull request changes (scripts/ci/changes.sh): one that changes only documentation skips every build; ci.yml's
+  # docs and summary jobs check it. Anything else, and every push, runs everything.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: scripts/ci
+      - id: changes
+        run: bash scripts/ci/changes.sh
+
   # The web client, built once and handed to every server build: the server embeds web/dist.
   web:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -499,8 +519,8 @@ jobs:
 
   # One place to look: what each platform did, and a failure when any did not build.
   summary:
-    needs: [web, linux, linux-packages, windows, macos, freebsd, docker, docker-games]
-    if: always()
+    needs: [changes, web, linux, linux-packages, windows, macos, freebsd, docker, docker-games]
+    if: always() && needs.changes.outputs.code != 'false'
     runs-on: ubuntu-latest
     permissions: {}
     env:

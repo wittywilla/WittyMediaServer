@@ -16,16 +16,38 @@ on:
 permissions:
   contents: read
 
+# A pull request's newer push cancels its older run. So does a newer merge into a release branch: its run tests
+# everything the older one would have, and a burst of merges otherwise queues a full run for each.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 env:
   # Modules come from their release branch of the same name as this one (v0.8.3-alpha), else main.
   SMOKE_MODULE_REF: ${{ github.base_ref || github.ref_name }}
 
 jobs:
+  # What the pull request changes (scripts/ci/changes.sh): one that changes only documentation skips the smoke tests; ci.yml's
+  # docs and summary jobs check it. Anything else, and every push, runs everything.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: scripts/ci
+      - id: changes
+        run: bash scripts/ci/changes.sh
+
   build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -125,6 +147,8 @@ jobs:
   # A catalogue of every first-party module (from their branches of this release), for the layout job: pages that
   # modules add, and the CSS every module bundle loads into the whole app, are checked with all of them in.
   catalog-all:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

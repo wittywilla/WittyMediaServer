@@ -1,0 +1,5 @@
+{
+  "about": "Findings of test-keys.mjs and test-contrast.mjs that someone looked at and accepted, each with the reason. An accepted finding is still reported, but doesn't fail the check. keys: page (* matches any part), fault (the start of the line the report gives), why. contrast: theme, page (* for any), text (the start of the line), why. Keep it short: fix what can be fixed.",
+  "keys": [],
+  "contrast": []
+}

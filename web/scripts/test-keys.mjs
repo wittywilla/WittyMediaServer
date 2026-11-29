@@ -19,7 +19,11 @@
 //
 // WMS_PAGES=/settings/users,/fix-matches walks only those. WMS_ONLY=tab or WMS_ONLY=arrows runs half.
 // A report is written to out-folder/keys.txt, with a picture of each page that has a fault.
-import { mkdirSync, writeFileSync } from 'node:fs'
+//
+// WMS_SHARD=2/4 walks the second quarter of the pages found (every page is still found the same way, so the shards
+// split one list), for CI. A fault listed in a11y-accepted.json (keys: page, the start of the fault, and why) is
+// reported as accepted and doesn't fail the walk.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 const { launch } = await import(process.env.WITTYVISUALIZER ? new URL(process.env.WITTYVISUALIZER + '/tests/cdp.mjs', import.meta.url).href : './cdp.mjs')
 
@@ -53,6 +57,11 @@ const press = async (key, shift = false) => {
 }
 
 const faults = new Map() // page -> Set of lines
+// Faults someone has looked at and accepted, with the reason (a11y-accepted.json). A page is matched as written, or
+// with * for any part of it.
+const ACCEPTED = JSON.parse(readFileSync(new URL('./a11y-accepted.json', import.meta.url), 'utf8')).keys || []
+const glob = (pattern, s) => new RegExp('^' + pattern.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(s)
+const acceptedWhy = (where, what) => ACCEPTED.find((a) => glob(a.page, where) && what.startsWith(a.fault))?.why
 const fault = (where, what) => { if (!faults.has(where)) faults.set(where, new Set()); faults.get(where).add(what) }
 
 // Waits for a page to stop changing: no spinner, and the same number of controls twice running.
@@ -94,6 +103,12 @@ else {
     try { await go(p) } catch { continue }
     for (const h of await links()) if (!seen.has(template(h.split('?')[0])) && !SKIP.test(h)) queue.push(h)
   }
+}
+if (process.env.WMS_SHARD) {
+  const [i, n] = process.env.WMS_SHARD.split('/').map(Number)
+  const all = pages.splice(0)
+  pages.push(...all.filter((_, k) => k % n === i - 1))
+  console.log(`shard ${i} of ${n}: ${pages.length} of the ${all.length} pages found`)
 }
 console.log(`${pages.length} pages`)
 
@@ -283,10 +298,15 @@ const settingsBefore = JSON.stringify(await call('GET', '/settings'))
 const titles = new Map()
 // The report so far, written after every page so a long walk can be read as it goes.
 function writeReport(done, note = '') {
-  const lines = []
-  for (const [p, set] of faults) { lines.push(`\n${p}`); for (const f of set) lines.push(`  ${f}`) }
-  const total = [...faults.values()].reduce((a, s) => a + s.size, 0)
-  const head = `${done} of ${pages.length} pages, ${total} faults on ${faults.size} of them`
+  const lines = [], accepted = []
+  let total = 0, on = 0
+  for (const [p, set] of faults) {
+    const open = [...set].filter((f) => !acceptedWhy(p, f))
+    if (open.length) { on++; total += open.length; lines.push(`\n${p}`); for (const f of open) lines.push(`  ${f}`) }
+    for (const f of set) if (acceptedWhy(p, f)) accepted.push(`  ${p}: ${f} (accepted: ${acceptedWhy(p, f)})`)
+  }
+  const head = `${done} of ${pages.length} pages, ${total} faults on ${on} of them, ${accepted.length} accepted`
+  if (accepted.length) lines.push('\nAccepted (a11y-accepted.json)', ...accepted)
   writeFileSync(join(out, 'keys.txt'), [head, ...(note ? [note] : []), ...lines].join('\n') + '\n')
   return head
 }
@@ -327,4 +347,4 @@ try {
   console.log(writeReport(done, settingsAfter !== settingsBefore ? 'NOTE the arrows changed a server setting on the way (a slider or a choice)' : ''))
   await browser.close()
 }
-process.exit(faults.size ? 1 : 0)
+process.exit([...faults].some(([p, set]) => [...set].some((f) => !acceptedWhy(p, f))) ? 1 : 0)

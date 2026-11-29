@@ -35,14 +35,17 @@ setting up a server; this page is for whoever changes setup.
 | 3 | Modules | Modules, the folder browser ticked; Install | When a module has a new version | (on the page) |
 | 4 | Your media | Kinds and folders; a module's own page (Live TV, Games) when installed | Posters and details beside files; one or separate libraries | Discs; Posters and details; Logos; Lyrics and artists; Karaoke voices; Streaming lists |
 | 5 | Look | Layout, with its preview | Colours; TV guide (WittyTuner) | Colours; TV guide |
-| 6 | Finish | Connect a device; add a profile; this screen as a TV; Start watching | Home network; posters and details; logos; lyrics; karaoke; streaming lists | Home network; Away from home |
+| 6 | Finish | Use this server away from home (one switch); Connect a device; add a profile; this screen as a TV; Start watching | Home network; posters and details; logos; lyrics; karaoke; streaming lists | Home network; Away from home |
 
 **Defaults**: language and disc tracks follow the browser; the computer's time zone; details saved beside
 files; one library per kind; the folder browser ticked; module updates "tell me"; each look's own theme; apps
-at home find the server by name; logos, online lyrics, artist pages, Demucs and streaming lists off.
+at home find the server by name; away from home, logos, online lyrics, artist pages, Demucs and streaming lists off.
 
-**Connect a device** is the same component as Settings, Remote Access (`components/ConnectDevice.tsx`): one
-short code and a QR code, with the details further in. Setup doesn't explain peer-to-peer or relays.
+**Connect a device** is the same component as Settings, Remote access (`components/ConnectDevice.tsx`): a QR
+code first when the server is used away from home, a short code for a device at home otherwise, with the details
+further in. Finish asks one question about being away, the switch **Use this server away from home** (`Done.tsx`,
+`TurnOnAway`): it is off to begin with, and says who is contacted before it turns on. Setup doesn't explain
+peer-to-peer or relays.
 
 ## The server's names for the steps
 

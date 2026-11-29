@@ -122,8 +122,7 @@ const QUICK_HOME: Record<string, StepId> = {
 // The step to show for an address. Before there's an account, only the first two can be shown,
 // and afterwards those two are gone, so an old address or the Back key can't reach them.
 export function currentStep(steps: StepInfo[], wanted: string, signedIn: boolean): StepInfo {
-  const old = wanted === 'theme' ? 'colours' : wanted === 'wittytv' ? 'tvguide' : wanted === 'language' ? 'locale' : wanted
-  const found = steps.find((s) => s.id === old) || steps.find((s) => s.id === QUICK_HOME[old])
+  const found = steps.find((s) => s.id === wanted) || steps.find((s) => s.id === QUICK_HOME[wanted])
   if (found && (signedIn || BEFORE_ACCOUNT.includes(found.id))) return found
   return steps[0]
 }

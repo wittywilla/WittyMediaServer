@@ -163,11 +163,11 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Words chosen for one name don't fit another: a new name sent without its
-	// colouring (by an older app) goes back to the automatic split.
+	// Words chosen for one name don't fit another: a new name comes with its colouring.
 	if n, ok := in["brandName"]; ok && in["brandColouring"] == "" && strings.TrimSpace(n) != s.DB.GetSetting(r.Context(), "brandName", "") &&
 		strings.HasPrefix(s.DB.GetSetting(r.Context(), "brandColouring", ""), brandname.Pick) {
-		in["brandColouring"] = brandname.Auto
+		writeErr(w, 400, "brandColouring: a new name needs its colouring, such as auto")
+		return
 	}
 	// Everything is checked before anything is saved: a refused value mustn't leave
 	// half a change behind (a new name kept with words chosen for the old one).

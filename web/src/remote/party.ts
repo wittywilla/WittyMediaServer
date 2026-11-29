@@ -21,8 +21,8 @@ export type PartyRoom = {
   members: PartyMember[]; queue: number[]; items: PartyQueueItem[]; state: PartyState; serverTimeMs: number; leadMs: number
 }
 export type PartyListing = Listing
-// canJoin is false when watch parties are turned off for this profile. An older server doesn't say.
-export type PartyInfo = { enabled: boolean; canCreate: boolean; canJoin?: boolean; rooms: PartyListing[]; limits?: { queue?: number; members?: number; invites?: number; codeLength?: number } }
+// canJoin is false when watch parties are turned off for this profile.
+export type PartyInfo = { enabled: boolean; canCreate: boolean; canJoin: boolean; rooms: PartyListing[]; limits?: { queue?: number; members?: number; invites?: number; codeLength?: number } }
 
 export const MEMBER_WORDS: Record<PartyMember['state'], string> = {
   ready: tk('Ready'), loading: tk('Loading'), buffering: tk('Buffering'), lagging: tk('Catching up'), away: tk('Away'), blocked: tk('Can’t watch this one'), 'time-up': tk('Out of screen time'),

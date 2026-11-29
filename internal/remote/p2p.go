@@ -28,6 +28,9 @@ type P2PConn struct {
 	Relay string
 	// Known: the device is on the server's list.
 	Known bool
+	// Local: the connection underneath is a direct one across a private network. A hint for how much the
+	// link carries (a stream's starting quality); it changes nothing about where the request counts as from.
+	Local bool
 }
 
 type p2pKey struct{}
@@ -55,5 +58,5 @@ func p2pClient(c P2PConn) Client {
 	if !a.IsValid() || (*Policy)(nil).Classify(a) != Internet {
 		a = p2pFallback
 	}
-	return Client{IP: a, Peer: a, Where: Internet, Secure: true, P2P: true, P2PDevice: c.Device, P2PRelayed: c.Relayed, P2PRelay: c.Relay}
+	return Client{IP: a, Peer: a, Where: Internet, Secure: true, P2P: true, P2PDevice: c.Device, P2PRelayed: c.Relayed, P2PRelay: c.Relay, P2PLocal: c.Local && !c.Relayed}
 }

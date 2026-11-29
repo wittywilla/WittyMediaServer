@@ -32,7 +32,7 @@ export function useSwitchProfile() {
     try {
       const r = await api.get<{ profiles: HouseholdProfile[] }>('/profiles/household')
       if (r.profiles.length > 1) { setOpen(true); return }
-    } catch { /* an older server: sign out instead */ }
+    } catch { /* not answered: sign out instead */ }
     signOut()
   }
   const dialog = open ? <SwitchProfile onClose={() => setOpen(false)} onSignOut={signOut} /> : null

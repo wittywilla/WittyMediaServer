@@ -1,5 +1,5 @@
 {
-  "about": "The steps of connecting a device from away, and why one can fail. One list for the server and every app: WittyMediaClient keeps a copy in shared/data/connect-steps.json (shared/scripts/sync-connect-steps.mjs). Codes never change meaning; add new ones at the end of their step. `match` is lower-case text found in an error or a reason, tried in order, first code wins. `cases` are what the server and every app must answer, each tested against them. While connecting, an app shows each step's `doing` for the step it is on, and `slow.say` once it has taken `slow.after` seconds.",
+  "about": "The steps of connecting a device away from home, and why one can fail. One list for the server and every app: WittyMediaClient keeps a copy in shared/data/connect-steps.json (shared/scripts/sync-connect-steps.mjs). Codes never change meaning; add new ones at the end of their step. `match` is lower-case text found in an error or a reason, tried in order, first code wins. `cases` are what the server and every app must answer, each tested against them. While connecting, an app shows each step's `doing` for the step it is on, and `slow.say` once it has taken `slow.after` seconds.",
   "version": 1,
   "steps": [
     { "id": "read", "title": "Code or link read", "failed": "The code or link couldn't be read", "doing": "Reading the code or link…" },
@@ -29,7 +29,7 @@
     { "code": "relay-unreachable", "step": "found", "reasons": [], "match": ["relay couldn't be reached", "relay didn't answer"],
       "say": "Your relay couldn't be reached.", "next": "Check the relay is running, then run Check connection on the server." },
     { "code": "not-found", "step": "found", "reasons": ["unreachable"], "match": ["wasn't found", "no address is known", "couldn't be reached at any of its addresses", "still looking for the server", "not found"],
-      "say": "Your server wasn't found.", "next": "Check the server is on and peer-to-peer connections are on in Remote access. If you only just turned them on, wait two minutes and try again." },
+      "say": "Your server wasn't found.", "next": "Check the server is on, and that it is set to be used away from home in its Remote access settings. If you only just turned that on, wait two minutes and try again." },
     { "code": "timeout", "step": "found", "reasons": ["timeout"], "match": ["didn't answer in time", "no server took the code in time", "deadline exceeded", "timed out", "timeout"],
       "say": "Your server didn't answer in time.", "next": "Check the server is on, then try again. If it keeps happening, run Check connection on the server." },
 
@@ -38,13 +38,13 @@
     { "code": "slow-path", "step": "secure", "reasons": ["slow-path"], "match": [],
       "say": "Your server was found, but a usable connection took too long to set up.", "next": "Try again. If it keeps happening, add a relay of your own in the server's Remote access settings." },
     { "code": "public-relay-only", "step": "secure", "reasons": ["public-relay-only"], "match": ["only through a public relay", "public relay only"],
-      "say": "Your server was found, but only through a public relay, which can introduce a device but can't carry the connection.", "next": "On the server, open its peer-to-peer port to the internet (with Docker, publish it for UDP and TCP), turn on UPnP in your router, or add a relay of your own in Remote access." },
+      "say": "Your server was found, but only through a public relay, which can introduce a device but can't carry the connection.", "next": "On the server, open its private connection port to the internet (with Docker, publish it for UDP and TCP), turn on UPnP in your router, or add a relay of your own in Remote access." },
     { "code": "wrong-server", "step": "secure", "reasons": [], "match": ["peer id mismatch", "server's own key"],
       "say": "Something answered, but it isn't your server.", "next": "Ask for a new invite. Don't sign in to a server you don't know." },
     { "code": "handshake-failed", "step": "secure", "reasons": [], "match": ["handshake", "failed to negotiate security"],
       "say": "The encrypted connection couldn't be set up.", "next": "Update the app and the server to the same release, then try again." },
-    { "code": "p2p-off", "step": "secure", "reasons": [], "match": ["peer-to-peer connections are off"],
-      "say": "Peer-to-peer connections are off on your server.", "next": "Turn them on in the server's Remote access settings, then send a new invite." },
+    { "code": "p2p-off", "step": "secure", "reasons": [], "match": ["peer-to-peer connections are off", "away from home is off"],
+      "say": "Your server isn't set up to be used away from home.", "next": "Turn on Use this server away from home in the server's Remote access settings, then send a new invite." },
 
     { "code": "too-many-tries", "step": "signin", "reasons": ["too-many-tries"], "match": ["too many tries"],
       "say": "There were too many tries.", "next": "Wait a minute, then try again." },
@@ -53,7 +53,7 @@
     { "code": "used", "step": "signin", "reasons": ["used"], "match": ["already used"],
       "say": "This invite was already used.", "next": "Each invite connects one device. Ask for a new one." },
     { "code": "off", "step": "signin", "reasons": ["off"], "match": ["takes no invites"],
-      "say": "Your server isn't taking invites right now.", "next": "Turn on peer-to-peer connections in the server's Remote access settings, then send a new invite." },
+      "say": "Your server isn't taking invites right now.", "next": "Turn on Use this server away from home in the server's Remote access settings, then send a new invite." },
     { "code": "not-listed", "step": "signin", "reasons": ["not-listed", "revoked"], "match": ["still on its list", "not on the list"],
       "say": "Your server doesn't have this device on its list of paired devices.", "next": "Connect this device again with a new invite. Only paired devices can connect." },
     { "code": "identity-bad", "step": "signin", "reasons": ["identity-bad"], "match": [],

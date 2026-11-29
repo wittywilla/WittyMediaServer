@@ -158,7 +158,7 @@ DIST=dist/mine scripts/build-release.sh 0.7.0-dev darwin/arm64 darwin/amd64
 packaging/macos/build-pkg.sh 0.7.0-dev dist/mine/wittymediaserver-0.7.0-dev-darwin-arm64 arm64 dist/mine
 ```
 
-Each archive holds `WittyMediaServer.app` (the menu-bar app in `Contents/MacOS`, the server, FFmpeg and the rest in `Contents/Helpers`) and `Uninstall WittyMediaServer.app`. The `.pkg` puts both in Applications, links `/usr/local/bin/wittymediaserver`, and, unless **Customize** leaves it out, sets up the background service. Build into a folder of your own, and never over one that may be running.
+Each archive holds `WittyMediaServer.app` (the menu-bar app in `Contents/MacOS`, the server, FFmpeg and the rest in `Contents/Helpers`) and `Uninstall WittyMediaServer.app`. The `.pkg` puts both in Applications, always: the apps in it aren't relocatable, so the installer never updates a copy macOS knows somewhere else, such as one left in Downloads. It links `/usr/local/bin/wittymediaserver`, and, unless **Customize** leaves it out, sets up the background service. Build into a folder of your own, and never over one that may be running.
 
 To try a `.pkg` and take it away again:
 

@@ -4907,7 +4907,7 @@
       "on": false
      },
      {
-      "title": "Peer to peer devices",
+      "title": "Devices away from home",
       "value": "3",
       "on": false
      }
@@ -6114,7 +6114,7 @@
      },
      {
       "title": "Gran’s server",
-      "value": "From away",
+      "value": "Away from home",
       "on": false
      }
     ]

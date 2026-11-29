@@ -146,12 +146,16 @@ func setupCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "  Done.")
 	}
 	for _, id := range removes {
-		if err := s.RemoveModuleKeepingData(ctx, id); err != nil {
+		kept, err := s.RemoveModuleKeepingData(ctx, id)
+		if err != nil {
 			fmt.Fprintln(stderr, "Couldn't remove", id+":", err)
 			failed = true
 			continue
 		}
 		fmt.Fprintln(stdout, "Removed", id+". Its settings and saved data are kept; installing it again picks them up.")
+		if len(kept) > 0 {
+			fmt.Fprintln(stdout, "  Kept, waiting for it to be installed again:", strings.Join(kept, ", "))
+		}
 	}
 	if pending || len(updates)+len(removes) > 0 {
 		_, _, list = s.PostUpdateState(ctx)

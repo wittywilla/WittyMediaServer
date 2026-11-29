@@ -348,6 +348,28 @@ async function guide() {
   await tap(up.x, up.y)
   await page.until(`location.pathname.startsWith('/tv/watch/') && location.pathname !== ${JSON.stringify(was)}`, 8000, 'the next channel').catch(() => {})
   check((await state()).path !== was, `watch: one tap on Channel up changes the channel`)
+  // Recordings and Sets (#926): the page fills the screen under the top bar, and its words name what to choose, not a
+  // key to press: a phone has none.
+  for (const [path, what] of [['/tv/recordings', 'Recordings'], ['/tv/sets', 'Sets']]) {
+    await page.go(server + path)
+    await page.until(`document.querySelector('.ctv-list-head h1')`, 20000, what)
+    await wait(600)
+    const m = await page.eval(`(() => { const p = document.querySelector('.ctv-page'); const c = document.querySelector('main.content'); const cs = getComputedStyle(c); return { gap: Math.round(c.getBoundingClientRect().bottom - parseFloat(cs.paddingBottom) - p.getBoundingClientRect().bottom), keys: (p.innerText.match(/press (?:[A-Z]|\[)(?![a-z])[^.]*/g) || []).join('; ') } })()`)
+    check(m.gap <= 1, `${what}: the page reaches the foot of the screen (${m.gap} px short)`)
+    check(!m.keys, `${what}: no keyboard keys in its words on a phone ${m.keys ? '("' + m.keys + '")' : ''}`)
+    await shot(`touch-${what.toLowerCase()}.png`)
+  }
+  // A phone on its side (#932): the guide's bar and the top of its first channel are on the first screen, not a
+  // screen down under the highlighted programme.
+  await page.send('Emulation.setDeviceMetricsOverride', { width: H, height: W, deviceScaleFactor: 2, mobile: true })
+  await page.go(server + '/tv')
+  await page.until(`document.querySelector('.ctv-rows .ctv-row, .ctv-rows [role=row]')`, 20000, 'the guide on its side')
+  await wait(1200)
+  const side = await page.eval(`(() => { const b = (s) => document.querySelector(s)?.getBoundingClientRect(); const pg = b('.ctv-page'), bar = b('.ctv-bar'), row = b('.ctv-rows .ctv-row, .ctv-rows [role=row]'), hero = b('.ctv-hero'); return { page: Math.round(pg.bottom), bar: Math.round(bar.bottom), row: Math.round(row.top), hero: Math.round(hero.height), preview: !!document.querySelector('.ctv-hero .ctv-preview'), watch: !!document.querySelector('.ctv-hero-actions [data-tv-first], .ctv-hero-actions .ctv-btn.on') } })()`)
+  check(side.bar <= side.page && side.row < side.page, `guide on its side: its bar and first channel are on the first screen ${JSON.stringify(side)}`)
+  check(side.watch && !side.preview, `guide on its side: the programme keeps its Watch button, and no preview is tuned`)
+  await shot('touch-guide-3-side.png')
+  await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: true })
 }
 
 // The music player under a finger. WMS_ALBUM is an album page's path (/album/<library>?artist=…&album=…); without it

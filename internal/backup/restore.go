@@ -657,6 +657,10 @@ func isCrossDevice(err error) bool {
 	if !errors.As(err, &le) {
 		return false
 	}
+	// By its number: the words are in the operating system's own language.
+	if errors.Is(le.Err, crossDeviceErrno) {
+		return true
+	}
 	s := le.Err.Error()
 	return strings.Contains(s, "cross-device") || strings.Contains(s, "different disk drive")
 }

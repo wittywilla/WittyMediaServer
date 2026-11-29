@@ -56,8 +56,8 @@ const whereLabels: Record<string, string> = { machine: tk('on this computer'), h
 const whereLabel = (where: string) => tx(whereLabels[where]) || where
 
 function viaLabel(where: string, via: string) {
-  if (via === 'p2p') return t('peer to peer, encrypted to this server')
-  if (via === 'p2p-relay') return t('peer to peer through a relay, encrypted to this server')
+  if (via === 'p2p') return t('private connection, encrypted to this server')
+  if (via === 'p2p-relay') return t('private connection through a relay, encrypted to this server')
   if (via === 'https') return t('encrypted with HTTPS')
   if (via === 'proxy') return t('through a reverse proxy')
   if (where === 'vpn') return t('encrypted by the VPN')
@@ -138,7 +138,7 @@ export default function RemoteAccess() {
       <ConnectDevice />
       {/* Everything else is for people who want to know how, or to set up a way in of their own. */}
       <details className="rem-tech" open={techOpen} onToggle={(e) => setTechOpen((e.target as HTMLDetailsElement).open)}>
-        <summary><h2>{t('Advanced and other ways in')}</h2><span className="muted">{t('Peer-to-peer settings, devices that connect away from home, private networks, your router, HTTPS, limits and sign-in protection.')}</span></summary>
+        <summary><h2>{t('Advanced and other ways in')}</h2><span className="muted">{t('Private connections, devices that connect away from home, private networks, your router, HTTPS, limits and sign-in protection.')}</span></summary>
         <StatusCard st={st} save={save} busy={busy} />
         <PeerToPeer />
         <Chooser st={st} choice={choice} save={save} busy={busy} />
@@ -158,7 +158,7 @@ export default function RemoteAccess() {
 
 // The answer first: who can connect right now, from where, and how that is
 // known, in the words the server gives every surface.
-const REACHABLE = 'Reachable from away: yes'
+const REACHABLE = 'Reachable away from home: yes'
 
 function StatusCard({ st, save, busy }: { st: Status; save: Save; busy: boolean }) {
   const you = t('{where}, {how}', { where: whereLabel(st.you.where), how: viaLabel(st.you.where, st.you.via) })
@@ -226,7 +226,7 @@ function Chooser({ st, choice, save, busy }: { st: Status; choice: Choice; save:
     if (c === choice || busy) return
     if (c === 'home') {
       if (away && !await ask({ title: t('Choose home network only while you’re away from home?'), body: t('You’re connected from outside your home, so this cuts your connection too. You can only choose something else again from home.'), confirm: t('Home network only'), danger: true })) return
-      save({ enabled: false }, t('Home network only: connections from away are refused'))
+      save({ enabled: false }, t('Home network only: connections away from home are refused'))
       return
     }
     if (c === 'private') {
@@ -251,7 +251,7 @@ function Chooser({ st, choice, save, busy }: { st: Status; choice: Choice; save:
 function HomeOnly() {
   return (
     <div className="rem-steps">
-      <p className="rem-note">{t('Nothing to set up. Your TV, phone and computers at home use the addresses above. Connections from anywhere else are refused by this server itself, even if your router lets them through.')} {t('To watch away from home, a private network is the safe way, and')} <HelpLink to="remote#the-recommended-way-a-private-network">{t('the guide')}</HelpLink> {t('walks you through it.')}</p>
+      <p className="rem-note">{t('Nothing to set up. Your TV, phone and computers at home use the addresses above. Connections from outside your home are refused by this server itself, even if your router lets them through.')} {t('To watch away from home, a private network is the safe way, and')} <HelpLink to="remote#the-recommended-way-a-private-network">{t('the guide')}</HelpLink> {t('walks you through it.')}</p>
     </div>
   )
 }
@@ -461,24 +461,24 @@ function PlainAway({ st, save, busy, applied, reload }: { st: Status; save: Save
   const turn = async (v: boolean) => {
     if (v) { setAsking(true); return }
     const n = st.plainSessions
-    if (n > 0 && !await ask({ title: t('Refuse unencrypted connections from away again?'), body: tn('One device signed in without encryption, so it is signed out too.', '{count} devices signed in without encryption, so they are signed out too.', n), confirm: t('Refuse them and sign out') })) return
-    save({ allowPlainAway: false }, t('Unencrypted connections from away are refused again'))
+    if (n > 0 && !await ask({ title: t('Refuse unencrypted connections away from home again?'), body: tn('One device signed in without encryption, so it is signed out too.', '{count} devices signed in without encryption, so they are signed out too.', n), confirm: t('Refuse them and sign out') })) return
+    save({ allowPlainAway: false }, t('Unencrypted connections away from home are refused again'))
   }
   const endAll = async () => {
     if (!await ask({ title: t('Sign out every device that signed in without encryption?'), body: t('They’d have to sign in again.'), confirm: t('Sign them out'), danger: true })) return
     try { const r = await api.del<{ ended: number }>('/remote/plain-sessions'); toast(tn('One device signed out', '{count} devices signed out', r.ended)); await reload() } catch (e: any) { toast(e.message) }
   }
   return (
-    <Section title={tk('Unencrypted connections from away')} desc={t('This server refuses unencrypted (http://) connections from the internet, so that passwords can’t be read on the way. Some people reach their server through a network or tunnel of their own that the server can’t recognise, and accept the risk. Leave this off unless you’re one of them.')}>
-      <Row label={t('Allow unencrypted connections from away')} desc={on ? t('On. Sign-ins made this way are marked, last a day at most, and are signed out when you turn this off.') : t('Off. Connections from the internet must use HTTPS.')}>
-        <Switch label={t('Allow unencrypted connections from away')} checked={on} disabled={busy} onChange={turn} />
+    <Section title={tk('Unencrypted connections away from home')} desc={t('This server refuses unencrypted (http://) connections from the internet, so that passwords can’t be read on the way. Some people reach their server through a network or tunnel of their own that the server can’t recognise, and accept the risk. Leave this off unless you’re one of them.')}>
+      <Row label={t('Allow unencrypted connections away from home')} desc={on ? t('On. Sign-ins made this way are marked, last a day at most, and are signed out when you turn this off.') : t('Off. Connections from the internet must use HTTPS.')}>
+        <Switch label={t('Allow unencrypted connections away from home')} checked={on} disabled={busy} onChange={turn} />
       </Row>
       {on && st.plainSessions > 0 && (
         <div className="rem-actions">
           <button type="button" className="btn sm" onClick={endAll}>{tn('Sign out the device that signed in unencrypted', 'Sign out the {count} devices that signed in unencrypted', st.plainSessions)}</button>
         </div>
       )}
-      {asking && <PlainAwayConfirm onClose={() => setAsking(false)} onDone={(n) => { applied(n); setAsking(false); toast(t('Unencrypted connections from away are allowed')) }} />}
+      {asking && <PlainAwayConfirm onClose={() => setAsking(false)} onDone={(n) => { applied(n); setAsking(false); toast(t('Unencrypted connections away from home are allowed')) }} />}
     </Section>
   )
 }
@@ -496,7 +496,7 @@ function PlainAwayConfirm({ onClose, onDone }: { onClose: () => void; onDone: (n
     try { onDone(await api.put<Status>('/remote', { allowPlainAway: true, acceptPlainAway: true, password, code })) } catch (x: any) { setErr(x.message); setCode(''); setWorking(false) }
   }
   return (
-    <Dialog alert size="sm" title={t('Allow unencrypted connections from away?')} onClose={onClose}
+    <Dialog alert size="sm" title={t('Allow unencrypted connections away from home?')} onClose={onClose}
       actions={<>
         <Button variant="ghost" onClick={onClose}>{t('Keep them refused')}</Button>
         <Button variant="danger" type="submit" form="rem-plain-form" busy={working} disabled={!accept || !password}>{t('Allow them')}</Button>

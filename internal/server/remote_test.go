@@ -363,6 +363,9 @@ func TestPlainHTTPClaimingHTTPSIsNotEnough(t *testing.T) {
 	if r := call(h, "POST", "/api/login", public, nil, "X-Forwarded-Proto: https"); r.code != 403 {
 		t.Errorf("a direct visitor's own header: %d", r.code)
 	}
+	if r := call(h, "POST", "/api/login", public, nil, "X-Forwarded-For: 198.51.100.7", "X-Forwarded-Proto: https"); r.code != 403 {
+		t.Errorf("a direct visitor's own two headers: %d", r.code)
+	}
 	if r := call(h, "GET", "/api/status", public, nil, "TLS: yes"); r.code != 200 {
 		t.Errorf("really encrypted: %d", r.code)
 	}
@@ -375,7 +378,10 @@ func TestPlainHTTPClaimingHTTPSIsNotEnough(t *testing.T) {
 }
 
 func TestSecureCookie(t *testing.T) {
-	s, h := remoteServer(t, nil)
+	// The proxy at home is one the owner named, and it says who the visitor is: a header about
+	// HTTPS with nothing saying who is no longer taken as coming from home.
+	const proxy = "192.168.1.2"
+	s, h := remoteServer(t, &config.Config{TrustedProxies: proxy})
 	if _, err := s.Auth.CreateUser(context.Background(), "Owner", pass, true); err != nil {
 		t.Fatal(err)
 	}
@@ -394,9 +400,12 @@ func TestSecureCookie(t *testing.T) {
 	if c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode {
 		t.Errorf("at home over HTTP: %+v", c)
 	}
-	c = cookie(call(h, "POST", "/api/login", lan, login, "X-Forwarded-Proto: https"))
+	c = cookie(call(h, "POST", "/api/login", proxy, login, "X-Forwarded-For: "+lan, "X-Forwarded-Proto: https"))
 	if !c.Secure || !c.HttpOnly {
 		t.Errorf("over HTTPS: %+v", c)
+	}
+	if r := call(h, "POST", "/api/login", lan, login, "X-Forwarded-Proto: https"); r.code != 403 {
+		t.Errorf("a header about HTTPS and nothing saying who the visitor is: %d, want 403", r.code)
 	}
 }
 

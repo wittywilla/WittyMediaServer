@@ -20,6 +20,9 @@ design system, so a page can't quietly drift away from the rest:
   img-alt         an image with no alt (alt="" is right for decoration)
   click-div       a click handler on a div or span, which a remote can never reach
   native-dialog   confirm(), alert() or prompt(): use ask() from web/src/ui
+  topbar-h        --topbar-h used outside the top bar (.topbar rules, TopBar.tsx) and TV mode (tvmode.css). It is
+                  the bar's nominal height; anything that sits below the bar uses the measured --bar-space, which
+                  counts the bar's margins and a floating or taller bar. Never baselined: it always fails
   focus-ring      a focus ring (outline or a box-shadow ring on :focus) drawn in --accent: it can fall under
                   3:1 on panels (Witty, Midnight). Use var(--focus), which every theme keeps at 4.5:1 and
                   TV mode turns into the ten-foot ring
@@ -62,7 +65,7 @@ ZINDEX = re.compile(r'z-index:\s*(\d+)')
 SPACING = re.compile(r'(?<![\w-])(?:padding|margin|gap|row-gap|column-gap|inset)(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?:\s*([^;}]+)')
 BAR_OFFSET = re.compile(r'(?<![\w-])(?:top|bottom|padding-top|padding-bottom|margin-top|scroll-margin-top|scroll-padding-top)\s*:\s*([^;}]*\b(?:5[2-9]|6[0-9]|7[0-9]|8[0-9]|9[0-6])px[^;}]*)')
 # A ring in the accent on a focused control: outline, outline-color, or a box-shadow ring (a length right before the colour).
-FOCUS_ACCENT = re.compile(r'(?:outline(?:-color)?\s*:[^;}]*|box-shadow\s*:[^;}]*\d+px\s+)var\(--accent(?:-2)?\)')
+FOCUS_ACCENT = re.compile(r'(?:outline(?:-color)?\s*:[^;}]*|box-shadow\s*:[^;}]*\b\d+px\s+)var\(--accent(?:-2)?\)')
 TSX_STYLE_COLOUR = re.compile(r'style=\{\{[^}]*(?:#[0-9a-fA-F]{3,8}\b|rgba?\(\d)')
 BUTTON = re.compile(r'<button\b((?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|[^<>{])*?)>\s*(<Icon\w+[^>]*/>)\s*</button>')
 INPUT = re.compile(r'<(input|select|textarea)\b((?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|[^<>{])*?)/?>')
@@ -172,14 +175,53 @@ def tsx_problems(text):
     return found
 
 
+TOPBAR_USE = re.compile(r'var\(--topbar-h\b')
+# Files that may use --topbar-h anywhere: TV mode's own frame and the top bar itself.
+TOPBAR_FILES = {'tvmode/tvmode.css', 'components/TopBar.tsx'}
+
+
+def topbar_problems(rel, text):
+    """--topbar-h used anywhere but a rule for the top bar, or a token defined on :root from it."""
+    if rel in TOPBAR_FILES:
+        return []
+    text = re.sub(r'/\*.*?\*/', lambda m: re.sub(r'[^\n]', ' ', m.group(0)), text, flags=re.S)
+    found = []
+    for m in TOPBAR_USE.finditer(text):
+        if opted_out(text, m.start()):
+            continue
+        if rel.endswith('.css'):
+            # The rule the use is in: the text between the last bracket or semicolon before its opening brace.
+            depth, i = 0, m.start()
+            while i > 0:
+                i -= 1
+                c = text[i]
+                if c == '}':
+                    depth += 1
+                elif c == '{':
+                    if depth == 0:
+                        break
+                    depth -= 1
+            j = max(text.rfind('}', 0, i), text.rfind('{', 0, i), text.rfind(';', 0, i))
+            selector = text[j + 1:i].strip()
+            decl_start = max(text.rfind(';', 0, m.start()), text.rfind('{', 0, m.start()))
+            decl = text[decl_start + 1:m.start()].strip()
+            if 'topbar' in selector or (selector.startswith(':root') and decl.startswith('--')):
+                continue
+        found.append((line_of(text, m.start()), 'topbar-h', 'var(--topbar-h): use var(--bar-space)'))
+    return found
+
+
 def scan():
     results = {}
     for f in sorted(ROOT.rglob('*')):
         rel = f.relative_to(ROOT).as_posix()
-        if f.suffix not in ('.css', '.tsx') or f.name in SKIP:
+        if f.suffix not in ('.css', '.tsx', '.ts'):
             continue
         text = f.read_text(encoding='utf-8').replace('\r\n', '\n')
-        found = css_problems(text) if f.suffix == '.css' else tsx_problems(text)
+        # --topbar-h is checked everywhere, styles.css and .ts included.
+        found = topbar_problems(rel, text)
+        if f.suffix != '.ts' and f.name not in SKIP:
+            found += css_problems(text) if f.suffix == '.css' else tsx_problems(text)
         if found:
             results[rel] = found
     return results
@@ -200,7 +242,7 @@ def main():
             print(f'{want}:{n}: {kind}: {what}')
         return
     if '--update' in sys.argv:
-        data = {k: summary(v) for k, v in sorted(results.items())}
+        data = {k: s for k, s in ((k, summary([f for f in v if f[1] != 'topbar-h'])) for k, v in sorted(results.items())) if s}
         BASELINE.write_text(json.dumps(data, indent=1) + '\n', encoding='utf-8', newline='\n')
         total = sum(sum(v.values()) for v in data.values())
         print(f'baseline written: {total} known problems in {len(data)} files')
@@ -208,7 +250,8 @@ def main():
     base = json.loads(BASELINE.read_text(encoding='utf-8')) if BASELINE.exists() else {}
     failed = False
     for rel, found in results.items():
-        allowed = base.get(rel, {})
+        # --topbar-h outside the bar is never part of a baseline.
+        allowed = {k: n for k, n in base.get(rel, {}).items() if k != 'topbar-h'}
         now = summary(found)
         over = {k: n - allowed.get(k, 0) for k, n in now.items() if n > allowed.get(k, 0)}
         if over:

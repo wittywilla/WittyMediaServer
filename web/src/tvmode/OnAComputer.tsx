@@ -137,7 +137,12 @@ export function ViewOnly({ children }: { children: ReactNode }) {
   useEffect(() => {
     const el = box.current
     if (!el) return
-    const mark = () => el.querySelectorAll<HTMLElement>('section, .set-card').forEach((s) => { if (!s.hasAttribute('tabindex')) s.tabIndex = 0 })
+    // A link inside (a section's "How it works") is passed over too: the fieldset switches off only the controls, and a
+    // link the remote can't land on was one more stop Tab found and the arrows didn't.
+    const mark = () => {
+      el.querySelectorAll<HTMLElement>('section, .set-card').forEach((s) => { if (!s.hasAttribute('tabindex')) s.tabIndex = 0 })
+      el.querySelectorAll<HTMLElement>('a[href]').forEach((a) => { if (a.tabIndex !== -1) a.tabIndex = -1 })
+    }
     mark()
     const watch = new MutationObserver(mark)
     watch.observe(el, { childList: true, subtree: true })

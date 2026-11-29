@@ -115,7 +115,7 @@ console.log(`${pages.length} pages`)
 // ---------------------------------------- what's on a page
 // Tags every control a person could reach, and what it looks like without focus.
 const tagAll = () => page.eval(`(() => {
-  const FOCUSABLE = 'a[href], button:not([disabled]), summary, input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable=true]'
+  const FOCUSABLE = 'a[href], button:not(:disabled), summary, input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]), [contenteditable=true]'
   const look = (e) => { if (!e) return ''; const s = getComputedStyle(e); return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.backgroundColor, s.color, s.transform, s.textDecorationLine, s.filter].join('|') }
   window.__looks = window.__looks || new Map()
   let n = window.__n || 0
@@ -249,6 +249,8 @@ async function tabWalk(where) {
 // ---------------------------------------- the arrows, as a remote
 async function arrowWalk(where) {
   await page.eval(`document.activeElement?.blur(); window.scrollTo(0, 0)`)
+  // Where the page landed (Settings in TV mode is You, /you): an arrow that leaves that has left the page.
+  const landed = await page.eval(`location.pathname`)
   // A remote's first press, with nothing focused.
   await press('ArrowDown'); await wait(80)
   let start = (await focusNow()).k
@@ -278,7 +280,7 @@ async function arrowWalk(where) {
         if (f.shows === false) fault(where, `big screen: focus doesn't show on ${await nameOf(f.k)}`)
         if (f.coveredBy) fault(where, `big screen: focus is under "${f.coveredBy}" on ${await nameOf(f.k)}`)
       }
-      if (!(await page.eval(`location.pathname + location.search`)).startsWith(where.split('?')[0])) { await go(where); await tagAll(); break }
+      if ((await page.eval(`location.pathname`)) !== landed) { await go(where); await tagAll(); break }
     }
   }
   if (reached.size < MAX_ARROW_NODES && Date.now() < ends) {

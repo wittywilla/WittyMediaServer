@@ -265,3 +265,62 @@ func TestARemovedAccountsInvitesEndWithIt(t *testing.T) {
 		t.Fatalf("%d devices listed", n)
 	}
 }
+
+// Who an invite signs its device in as is asked again when it is used, not only when it was made:
+// within its fifteen minutes the profile may have become an adult's or an administrator's, or its
+// maker may have lost the right to manage Kids profiles.
+func TestAnInviteAsksAgainWhoItIsFor(t *testing.T) {
+	ts, _ := p2pServer(t, nil)
+	ctx := context.Background()
+	_, kate := ts.user(t, "kate", "adult", false, "")
+	kid, _ := ts.user(t, "kid", "kids", false, "")
+	seed := byte(40)
+	invite := func() string {
+		t.Helper()
+		w := ts.do(t, "POST", "/api/p2p/invite", kate, map[string]any{"userId": kid.ID, "password": "correct-horse-1"})
+		if w.Code != 200 {
+			t.Fatalf("kate's invite for the Kids profile: %d %s", w.Code, w.Body)
+		}
+		inv, _ := p2p.ParseInvite(decode[map[string]any](t, w)["link"].(string))
+		return inv.Secret
+	}
+	enrol := func(secret string) p2p.EnrolResponse {
+		seed++
+		return ts.p2pEnrol(ctx, testP2PID(t, seed), p2p.EnrolRequest{V: 1, Secret: secret}, testFrom)
+	}
+	set := func(q string, args ...any) {
+		t.Helper()
+		if _, err := ts.DB.ExecContext(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if r := enrol(invite()); !r.OK {
+		t.Fatalf("nothing changed: %+v", r)
+	}
+	for _, c := range []struct {
+		what         string
+		change, undo func()
+	}{
+		{"the profile became an adult's",
+			func() { set(`UPDATE users SET kind = 'adult' WHERE id = ?`, kid.ID) },
+			func() { set(`UPDATE users SET kind = 'kids' WHERE id = ?`, kid.ID) }},
+		{"the profile became an administrator's",
+			func() { set(`UPDATE users SET is_admin = 1 WHERE id = ?`, kid.ID) },
+			func() { set(`UPDATE users SET is_admin = 0 WHERE id = ?`, kid.ID) }},
+		{"Kids profiles are managed by administrators only now",
+			func() { set(`INSERT OR REPLACE INTO settings(key, value) VALUES('kidsManagedBy', 'admins')`) },
+			func() { set(`DELETE FROM settings WHERE key = 'kidsManagedBy'`) }},
+	} {
+		secret := invite()
+		c.change()
+		if r := enrol(secret); r.OK {
+			t.Errorf("%s, and the invite still signed a device in as it: %+v", c.what, r)
+		}
+		c.undo()
+		// Refused, not spent: put back as it was, it is good again.
+		if r := enrol(secret); !r.OK {
+			t.Errorf("%s and back: the invite was spent by the refusal: %+v", c.what, r)
+		}
+	}
+}

@@ -135,6 +135,8 @@ jobs:
   # Ten minutes of a live channel on a small NAS (2 CPUs, 2 GB) behind a 5 Mbit/s, 50 ms upload, in the web app:
   # no jumps of its clock and no freezes (0.8.6 froze for a second every few seconds there).
   livewatch:
+    # After the merge or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -175,6 +177,8 @@ jobs:
           retention-days: 14
 
   remote:
+    # After the merge or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15

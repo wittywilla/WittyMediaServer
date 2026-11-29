@@ -1,7 +1,8 @@
 name: ci
 on:
   push:
-    branches: [master, main]
+    # A release branch too: a pull request runs a light set, and everything runs after the merge.
+    branches: [master, main, 'v0.*']
   pull_request:
   workflow_dispatch:
 
@@ -207,6 +208,8 @@ jobs:
   # scans' floor in items a second, what the main routes allocate and how many statements they
   # run, and how long a transcode takes to start. docs/PERFORMANCE.md says how to read a failure.
   perf-budget:
+    # After the merge or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -256,6 +259,8 @@ jobs:
   # titles, file names and "2 hr 10 min" keep their order and show their start (web/scripts/test-rtl.mjs). The
   # screenshots are kept.
   rtl:
+    # After the merge or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -301,6 +306,8 @@ jobs:
   # What scripts/build-release.sh puts in a package, for Linux, Windows and FreeBSD, without
   # downloading FFmpeg. build.yml builds every platform's programs; this checks the folders.
   package:
+    # After the merge or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -352,6 +359,8 @@ jobs:
   # took nearly an hour on one, internal/server alone 46 minutes (#395). internal/server and
   # internal/brandart are shared out test by test, the others go whole.
   race:
+    # After the merge or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -398,6 +407,8 @@ jobs:
   # run on Apple silicon only; both build the app and the .pkg, install it, see the service answer,
   # and uninstall it. Nothing here is signed. docs/MACOS.md says what this can't show.
   macos:
+    # After the merge or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     strategy:
       fail-fast: false
       matrix:
@@ -501,6 +512,8 @@ jobs:
   # otherwise. Only the packages whose tests use real modules run here; the test job runs the rest,
   # where these skip. Here none may skip, so a test that needs modules can't pass by skipping.
   with-modules:
+    # After the merge or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

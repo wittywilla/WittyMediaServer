@@ -25,6 +25,11 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
   it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
   and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.
+- **Pairing from away through your own WittyRelay takes seconds, not 20.** An app with an invite waited 20 s for
+  its own connection before showing the invite through the relay, though a server reached only through your own
+  relay can't let it in until the invite has listed it. With a relay known, the invite now goes through it after
+  3 s, while the app keeps waiting for its own connection. Measured in the network simulator: connected in 9.3 s
+  (was 26.4 s).
 
 ## 0.8.6-alpha
 

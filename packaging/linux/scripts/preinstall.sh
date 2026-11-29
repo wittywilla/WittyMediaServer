@@ -5,6 +5,21 @@
 # install.sh of 0.5.2-alpha or older put in /opt, keeping its data folder, port and account.
 set -e
 
+# 0.9 can't bring data from before 0.8.0 up to date (the server refuses it at start). Replacing a
+# copy older than 0.8.0 would leave a server that won't start: stop here, before anything changes.
+# A .deb is told the version it replaces ("upgrade <old>"); an .rpm upgrade ($1 = 2) asks rpm.
+old=""
+case "$1" in
+  upgrade | install) old=${2:-} ;;
+  2) command -v rpm >/dev/null 2>&1 && old=$(rpm -q --qf '%{VERSION}\n' wittymediaserver 2>/dev/null | head -n 1) ;;
+esac
+case "$old" in
+  0.[0-7] | 0.[0-7].* | 0.[0-7]~* | 0.[0-7]-*)
+    echo "WittyMediaServer $old is installed here, and its data was made before 0.8.0, which this version can't bring up to date. Install 0.8.5-alpha once and start it, so it brings everything up to date, then install this one. 0.8.5-alpha: https://github.com/wittywilla/WittyMediaServer/releases/tag/v0.8.5-alpha" >&2
+    exit 1
+    ;;
+esac
+
 DATA=/var/lib/wittymediaserver
 OLD_UNIT=/etc/systemd/system/wittymediaserver.service
 DROP_IN_DIR=/etc/systemd/system/wittymediaserver.service.d

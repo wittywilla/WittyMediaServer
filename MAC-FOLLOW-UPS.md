@@ -9,6 +9,17 @@ Merge nothing, and don't release or tag without the owner's OK. The GitHub issue
 sections. The apps' Mac items (iPhone, iPad, Apple TV, the macOS desktop app) are in WittyMediaClient's
 `MAC-FOLLOW-UPS.md`, under the same heading.
 
+## 0.9.0-alpha: the installer stops over a copy older than 0.8.0 (#709)
+
+Written 2026-11-28 on the Windows PC; not run on a Mac. `packaging/macos/distribution.xml` has an
+`installation-check` that reads `CFBundleVersion` of `/Applications/WittyMediaServer.app` and stops the
+installer, before anything is replaced, when it is older than 0.8.0.
+
+- [ ] Build the `.pkg` from the PR's branch (`packaging/macos/build-pkg.sh`). With a 0.7.x app in Applications (or an
+  app whose `Contents/Info.plist` says `CFBundleVersion` `0.7.3`), open the `.pkg`: the installer must show
+  "Install 0.8.5-alpha first" with the words and the link, and change nothing. With 0.8.x there, and with no app
+  there, it installs as before. Say in the PR what ran.
+
 ## 0.8.1-alpha: what the Mac must do
 
 Written 2026-11-19 on the Windows PC, for Claude on the owner's MacBook. Nothing here was run on a Mac. Issues: #527

@@ -145,6 +145,8 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   added on the Remote access list for good, and on your WittyRelay's list too. It is still shown as invited and not
   yet connected, and now it is taken off an hour after it was added if it never made a request (#713). A device
   added while signed in at home stays, as it may not connect from away until its owner is away.
+Changes since the last release are kept one to a file in `changes/unreleased/` until the
+release brings them here. `node scripts/changelog.mjs` shows them as they will read.
 
 ## 0.8.6-alpha
 

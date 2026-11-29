@@ -346,6 +346,17 @@ async function guide() {
   await tap(up.x, up.y)
   await page.until(`location.pathname.startsWith('/tv/watch/') && location.pathname !== ${JSON.stringify(was)}`, 8000, 'the next channel').catch(() => {})
   check((await state()).path !== was, `watch: one tap on Channel up changes the channel`)
+  // Recordings and Sets (#926): the page fills the screen under the top bar, and its words name what to choose, not a
+  // key to press: a phone has none.
+  for (const [path, what] of [['/tv/recordings', 'Recordings'], ['/tv/sets', 'Sets']]) {
+    await page.go(server + path)
+    await page.until(`document.querySelector('.ctv-list-head h1')`, 20000, what)
+    await wait(600)
+    const m = await page.eval(`(() => { const p = document.querySelector('.ctv-page'); const c = document.querySelector('main.content'); const cs = getComputedStyle(c); return { gap: Math.round(c.getBoundingClientRect().bottom - parseFloat(cs.paddingBottom) - p.getBoundingClientRect().bottom), keys: (p.innerText.match(/press (?:[A-Z]|\[)(?![a-z])[^.]*/g) || []).join('; ') } })()`)
+    check(m.gap <= 1, `${what}: the page reaches the foot of the screen (${m.gap} px short)`)
+    check(!m.keys, `${what}: no keyboard keys in its words on a phone ${m.keys ? '("' + m.keys + '")' : ''}`)
+    await shot(`touch-${what.toLowerCase()}.png`)
+  }
 }
 
 // TOUCH_PARTS=film,live,guide picks the parts to run; all of them when it isn't set.

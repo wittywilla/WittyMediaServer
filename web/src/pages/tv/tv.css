@@ -39,7 +39,9 @@ html.ten-foot .ctv-page .ctv-btn.icon, html.using-controller .ctv-page .ctv-btn.
    page sits above that bar, not behind it (#765). */
 .content:has(.ctv-page) { display: flex; flex-direction: column; min-height: 0; padding-bottom: calc(var(--tabbar-space, 0px) + var(--dock-space, 0px)); overflow: clip; }
 .content:has(.ctv-page) > :is(.sdui, .sdui-native):has(.ctv-page), .content:has(.ctv-page) .sdui-native:has(> .ctv-page) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-.content:has(.ctv-page) > :not(:has(.ctv-page)) { flex: none; }
+/* Not the page itself: Recordings and Sets are the content's own child, and stopped where their words did, leaving
+   the rest of the screen the app's colour under the theme's (#926). */
+.content:has(.ctv-page) > :not(.ctv-page, :has(.ctv-page)) { flex: none; }
 .content:has(.ctv-page) > .page-foot, .content:has(.ctv-page) > .legal-foot { display: none; }
 .ctv-page { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; padding-bottom: var(--ctv-foot); overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
 

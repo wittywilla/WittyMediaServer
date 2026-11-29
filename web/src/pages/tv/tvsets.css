@@ -13,6 +13,8 @@
 .ctv-find input:focus-visible { outline: 2px solid var(--ctv-hi); outline-offset: 1px; }
 html.ten-foot .ctv-page .ctv-find input, html.using-controller .ctv-page .ctv-find input { height: 48px; }
 @media (pointer: none) { .ctv.ctv-page .ctv-find input { height: 48px; } }
+/* Under a finger at any width (a tablet, a phone on its side): 32 px was the mouse's size (#932). */
+@media (pointer: coarse) { .ctv.ctv-page .ctv-find input { height: 44px; } }
 /* Phones: the bar scrolls sideways, which would leave the set and Find a channel out of sight. With them in it,
    the title, set and Find get a line of their own, and only the time controls under it scroll. */
 @media (max-width: 720px) {

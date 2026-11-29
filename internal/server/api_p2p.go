@@ -935,6 +935,12 @@ func (s *Server) p2pEnrol(ctx context.Context, id string, req p2p.EnrolRequest, 
 	if !s.stillSignedIn(ctx, in.session, in.by) {
 		return fail("expired", i18n.T("Whoever made that invite has signed out. Ask for a new one."))
 	}
+	// Who it signs the device in as was checked when it was made; asked again now, as for every
+	// code (stillForThem). A TV's code typed into the server comes here too (FromJoin).
+	if !s.stillForThem(ctx, in.by, in.userID) {
+		s.Log.WarnContext(ctx, "a peer-to-peer invite was refused", "cat", "p2p", "why", "the profile it was for is no longer one its maker may sign a device in as")
+		return fail("expired", i18n.T("That invite is no longer good for that profile. Ask for a new one."))
+	}
 	if err := s.p2pCanAdd(ctx, in.userID, listID); err != nil {
 		return fail("refused", err.Error())
 	}

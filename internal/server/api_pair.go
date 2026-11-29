@@ -359,8 +359,11 @@ func (s *Server) pairTarget(r *http.Request, me *auth.User, id int64) (*auth.Use
 	return t, true
 }
 
-// stillForThem says whether a sign-in made ready for a profile (a code, an approved pairing)
-// may still be handed over: the profile is its maker's own, or still not an administrator's.
+// stillForThem says whether a sign-in made ready for a profile (a code, an approved pairing, a
+// peer-to-peer invite) may still be handed over: the profile is its maker's own, or it is still
+// not an administrator's and its maker may still sign a device in as it (pairTarget's rule, asked
+// again now: the profile may have become an adult's since, its maker may have lost the right to
+// manage Kids profiles, or Kids profiles may since be managed by administrators only).
 // It was checked when the code was made, but an account's number is its only name here, and a
 // number is given again once its account is removed: a code for a Kids profile since removed
 // mustn't sign a device in as the administrator who was made next. (forgetUser drops such
@@ -370,7 +373,11 @@ func (s *Server) stillForThem(ctx context.Context, by, userID int64) bool {
 		return true
 	}
 	t, err := s.Auth.User(ctx, userID)
-	return err == nil && t != nil && !t.IsAdmin
+	if err != nil || t == nil || t.IsAdmin {
+		return false
+	}
+	maker, err := s.Auth.User(ctx, by)
+	return err == nil && maker != nil && s.canManageIn(ctx, maker, t.Kind)
 }
 
 // forgetUser drops every code made by or for an account, and every pairing it approved or was

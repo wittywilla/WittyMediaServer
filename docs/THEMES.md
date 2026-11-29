@@ -386,12 +386,12 @@ Server-driven components have no colour, type or corner of their own. The catalo
 
 The full table is in the [SDUI reference](SDUI.md#theme-tokens). A component a module adds takes the tokens of the component it expands into.
 
-**What each app does.** With `sdui-tokens` and `theme-shape-type` in `/capabilities` features:
+**What each app does:**
 
 1. Fetch `GET /api/v1/theme` when a profile signs in or switches, and again with `If-None-Match` when the app comes back to the foreground; pick `variants[scheme]` when following the device's light or dark setting.
 2. Draw every SDUI node from its component's `tokens` (or its card style's): colour = the resolved theme's `tokens[token]`, with the node's own `tokens` (its scope's) and the document's `theme.tokens` laid over them for that node and everything in it; corner = `shape[token]`; text = `layout.text[role]` points in `type[typeRoles[role].family]` at `type.weights[typeRoles[role].weight]`. No literal colours, radii or font names in the renderer.
 3. Draw the server's name from `brand`.
-4. Offer the profile's own colours in the app's Settings (with `theme-personal`), writing `PUT /api/v1/theme/personal`, and show a refusal's `contrast` pairs.
+4. Offer the profile's own colours in the app's Settings, writing `PUT /api/v1/theme/personal`, and show a refusal's `contrast` pairs.
 
 Against a server without these features, apps keep what they draw today.
 

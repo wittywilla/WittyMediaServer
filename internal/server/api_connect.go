@@ -132,6 +132,21 @@ func (co *connectOffers) add(o *connectOffer) ([]*connectOffer, error) {
 	return ended, nil
 }
 
+// forgetUser ends every offer made by or for an account, and says how many it ended.
+func (co *connectOffers) forgetUser(id int64) int {
+	co.mu.Lock()
+	defer co.mu.Unlock()
+	n := 0
+	for k, x := range co.open {
+		if x.by == id || x.userID == id {
+			x.spent.Store(true) // the link beside it too
+			delete(co.open, k)
+			n++
+		}
+	}
+	return n
+}
+
 // cancel ends every offer this person has open.
 func (co *connectOffers) cancel(by int64) []*connectOffer {
 	co.mu.Lock()
@@ -695,6 +710,11 @@ func (s *Server) handleConnectAnswer(w http.ResponseWriter, r *http.Request) {
 	device := cleanLabel(b.Device, 60)
 	if device == "" {
 		device = "App"
+	}
+	if !s.stillForThem(r.Context(), o.by, o.userID) {
+		s.Log.WarnContext(r.Context(), "a code to connect a device was refused", "cat", "auth", "from", ipOf(r), "why", "the profile it was for is no longer one its maker may sign a device in as")
+		redeemFailed(w, redeemExpired, 0)
+		return
 	}
 	tok, u, err := s.Auth.IssueSession(r.Context(), o.userID, device)
 	if err != nil {

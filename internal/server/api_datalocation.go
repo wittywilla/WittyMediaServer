@@ -60,7 +60,7 @@ func (s *Server) handleDataLocation(w http.ResponseWriter, r *http.Request) {
 	data := s.Cfg.DataDir
 	files, size := datahome.Sized(data)
 	v := dataLocationView{DataDir: data, From: s.Cfg.DataFrom, Ask: s.askDataLocation(r.Context()), Files: files, Bytes: size,
-		Sep: string(filepath.Separator), CanRestart: s.Restart != nil, Local: config.LegacyDataDir(), Synced: config.Synced(data),
+		Sep: string(filepath.Separator), CanRestart: s.Restart != nil, Local: config.PlatformDataDir(), Synced: config.Synced(data),
 		Pending: datahome.Pending(data), Last: datahome.Last(data), Old: datahome.OldCopy(data)}
 	v.Movable, v.Why = datahome.Movable(s.Cfg.DataFrom)
 	if v.Movable {

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { applyPatches } from './patch.ts'
 import { plan, resolve, withQuery } from './routes.ts'
 import { focusMap, next } from './focus.ts'
-import { body, draftOf, fromOldHome, fromOldNav, move, setCardSize, setHidden, setPinned } from './personal.ts'
+import { body, draftOf, fromOldHome, move, setCardSize, setHidden, setPinned } from './personal.ts'
 import { breakpoint, describe, deviceKey, query } from './device.ts'
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../../../pkg/sdui/conformance/fixtures/${name}.json`, import.meta.url), 'utf8')).expected.document
@@ -178,8 +178,6 @@ test('customise: move, hide and pin as the server will apply them', () => {
 test('customise: what the web app kept before carries over', () => {
   assert.deepEqual(fromOldHome({ v: 2, order: ['jump', 'hero'], hidden: ['continue-reading', 'onnow'] }), { order: ['jump', 'hero'], hidden: ['jump', 'onnow'] })
   assert.deepEqual(fromOldHome({ v: 1, order: ['continue'], hidden: [] }), null)
-  assert.deepEqual(fromOldNav({ order: ['lib:2', 'home', 'tv'], hidden: ['collections', 'settings'], grouped: true }), { order: ['lib-2', 'home', 'livetv'], hidden: ['collections'] })
-  assert.equal(fromOldNav(null), null)
 })
 
 test('device: what each kind of window says it is', () => {

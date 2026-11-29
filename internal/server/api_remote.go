@@ -366,7 +366,8 @@ type notice struct {
 type remoteView struct {
 	Settings remoteSettings `json:"settings"`
 	Forced   bool           `json:"forced"`
-	State    string         `json:"state"` // off | ok | waiting | problem, kept for older apps; Level says it better
+	// State is off, ok, waiting or problem, for the server's own use (connectStatus); apps read Level.
+	State string `json:"-"`
 	remote.Standing
 	Routes  []route  `json:"routes"`
 	Notices []notice `json:"notices"`
@@ -419,13 +420,12 @@ func (s *Server) handleRemoteStanding(w http.ResponseWriter, r *http.Request) {
 		// What is wrong can name files on this computer: that is for administrators.
 		v.Summary = "A phone on mobile data can't connect: something is in the way. An administrator can see what in Settings, Remote Access."
 	}
-	writeJSON(w, 200, remoteStanding{Standing: v.Standing, State: v.State, PublicURL: v.PublicURL})
+	writeJSON(w, 200, remoteStanding{Standing: v.Standing, PublicURL: v.PublicURL})
 }
 
 // remoteStanding is GET /api/remote/status.
 type remoteStanding struct {
 	remote.Standing
-	State     string `json:"state"`     // off | ok | waiting | problem, as GET /api/remote
 	PublicURL string `json:"publicUrl"` // "" until there is one
 }
 
@@ -575,7 +575,6 @@ func (s *Server) remoteView(r *http.Request, applyErr string, full bool) remoteV
 	default:
 		v.State = "waiting"
 	}
-
 	// What the owner should know.
 	warn := func(text string) { v.Notices = append(v.Notices, notice{Level: "warn", Text: text}) }
 	// Behind a proxy on this computer, listening here only is how it should be.

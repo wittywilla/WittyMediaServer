@@ -70,8 +70,6 @@ const subKind = (codec?: string) => {
   return c ? t('Text') : undefined
 }
 
-const legacyRemote = () => { try { return localStorage.getItem('wms.remote.video') === '1' } catch { return false } }
-
 export default function VideoPlayer({ item, startAt }: { item: Item; startAt: number | null }) {
   const nav = useNavigate()
   const chrome = usePlayerChrome()
@@ -87,7 +85,7 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
   const [editInfo, setEditInfo] = useState(search.get('wittyinfo') === '1' && editorAllowed())
   const nextHref = `/play/${item.nextId}${listId ? `?collection=${encodeURIComponent(listId)}` : ''}`
   const mini = chrome.mini
-  const view = useViewPrefs(item.id, legacyRemote())
+  const view = useViewPrefs(item.id)
   const prefs = view.prefs
   // A phone or tablet: the picture first, the rest in the Options sheet (Controls' compact bar).
   const compact = useCompactBar(prefs.controls)
@@ -681,7 +679,7 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
             <div className="box play-error" onClick={(e) => e.stopPropagation()}>
               <h2>{tx(pe.title)}</h2>
               <p>{tx(pe.text)}</p>
-              {pe.kind !== 'other' && err !== pe.text && <details><summary>{t('What the player said')}</summary><p>{err}</p></details>}
+              {err !== pe.text && <details><summary>{t('What the player said')}</summary><p>{err}</p></details>}
               <div className="play-error-actions">
                 {pe.again && <button className="btn primary" onClick={() => { setErr(''); errCode.current = undefined; ask(pe.convert && info?.decision !== 'transcode' ? { convert: true } : { reopen: (want.reopen || 0) + 1 }) }}>{pe.convert ? t('Play it converted') : t('Try again')}</button>}
                 {!pe.again && <button className="btn primary" onClick={() => { setErr(''); setPicker('subtitle') }}>{t('Choose subtitles')}</button>}

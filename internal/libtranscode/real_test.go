@@ -187,7 +187,9 @@ func (l *lab) wait(id int64) *Run {
 		if err != nil {
 			l.t.Fatal(err)
 		}
-		if r.State != "queued" && r.State != "running" {
+		// A run is recorded as finished a moment before its library is free again: a test that
+		// starts the next run straight away has to wait for both, or it's told the library is busy.
+		if r.State != "queued" && r.State != "running" && !l.engine.libraryBusy(l.lib.ID) {
 			return r
 		}
 		if time.Now().After(deadline) {

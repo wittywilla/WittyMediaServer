@@ -5,6 +5,10 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **What you type is no longer lost a few seconds after a page opens.** With WittyPlay installed, the web app drew
+  every page again from scratch once WittyPlay's part of it arrived, which on a busy server came seconds after the
+  page opened: a folder being typed under Backup's Schedule, a search, an open menu were all lost. The page now
+  stays as it is and only the game cards change.
 - **Backup keeps the tab you chose.** Settings › Backup went back to its first tab, Back up, whenever the page was
   drawn again: on a reload, or when the app drew it anew while the server was busy, which could happen just as you
   started typing a folder under Schedule. The tab is now part of the page's address (`?tab=schedule` or

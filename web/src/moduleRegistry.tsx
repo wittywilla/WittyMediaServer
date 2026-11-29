@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { Component, Suspense, useEffect, useMemo, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
+import { Component, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { api, getToken } from './api'
 import { bundledModule } from './moduleBundles'
@@ -248,10 +248,12 @@ export class Guarded extends Component<{ module: string; children: ReactNode; in
 /** Provides a module's card parts for the kinds it claims, over the app's own. Its bundle is
  * loaded once the page is idle; until then the app's own drawing stands.
  *
- * A Provider that arrives while children are drawn would replace them (new parents, new
- * children), so a frame whose screens start something when they mount is given `hold`: the
- * bundle loads at once and the fallback stands until it has, so its children mount once. A frame
- * drawn after the bundle arrived has the Provider from its first render either way. */
+ * The frame is always drawn inside the same two providers, so the bundle arriving changes their values and nothing
+ * else. It used to wrap the frame in the module's Provider once it came, a new parent, which drew the whole app again
+ * a few seconds after it opened on a busy server and lost whatever was being typed (a folder under Backup's Schedule).
+ * A module's Provider is drawn beside the frame instead, around a probe that hands up the card contexts it sets (all a
+ * card Provider sets, per CardParts). A frame whose screens start something when they mount is given `hold`: the
+ * bundle loads at once and the fallback stands until it has. */
 export function ModuleCards({ children, hold, fallback = null }: { children: ReactNode; hold?: boolean; fallback?: ReactNode }) {
   const list = useModuleWeb()
   const owner = list.find((m) => (m.part.cards || []).some((c) => c.mediaKind === 'game'))?.module
@@ -269,17 +271,37 @@ export function ModuleCards({ children, hold, fallback = null }: { children: Rea
     return () => clearTimeout(t)
   }, [owner, reg, hold])
   const parts = reg?.cards?.game || null
-  const art = useMemo<GameArtApi | null>(() => parts && parts.art ? {
+  const outerArt = useContext(GameArtContext)
+  const outerRoute = useContext(CardRouteContext)
+  const own = useMemo<GameArtApi | null>(() => parts && parts.art ? {
     art: (a) => parts.art!({ ...a, kind: 'game' }),
     detail: parts.detail ? (a) => parts.detail!({ ...a, kind: 'game' }) : undefined,
     cover: parts.cover ? (a) => parts.cover!({ ...a, kind: 'game' }) : undefined,
   } : null, [parts])
+  const [given, setGiven] = useState<CardValues | null>(null)
+  const Provider = parts?.Provider
+  useEffect(() => { if (!Provider) setGiven(null) }, [Provider])
   if (hold && owner && reg === undefined) return <>{fallback}</>
-  if (parts?.Provider) return <parts.Provider>{children}</parts.Provider>
-  let out = children
-  if (art) out = <GameArtContext.Provider value={art}>{out}</GameArtContext.Provider>
-  if (parts?.link) out = <CardRouteContext.Provider value={parts.link}>{out}</CardRouteContext.Provider>
-  return <>{out}</>
+  const art = Provider ? (given ? given.art : outerArt) : own || outerArt
+  const route = Provider ? (given ? given.route : outerRoute) : parts?.link || outerRoute
+  return (
+    <>
+      {Provider && <Provider><CardProbe onValues={setGiven} /></Provider>}
+      <CardRouteContext.Provider value={route}>
+        <GameArtContext.Provider value={art}>{children}</GameArtContext.Provider>
+      </CardRouteContext.Provider>
+    </>
+  )
+}
+
+type CardValues = { art: GameArtApi | null; route: (to: string) => string }
+
+// CardProbe: inside a module's card Provider, the values it gives the card contexts, handed up before the frame paints.
+function CardProbe({ onValues }: { onValues: (v: CardValues) => void }) {
+  const art = useContext(GameArtContext)
+  const route = useContext(CardRouteContext)
+  useLayoutEffect(() => { onValues({ art, route }) }, [art, route, onValues])
+  return null
 }
 
 // ---------------------------------------------------------------- Settings

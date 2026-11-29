@@ -14,8 +14,8 @@ import (
 )
 
 // What restoring from a backup needs: a database file from outside is never opened as
-// the server's database. A clean one is built from this program's own migrations, at the
-// version the file says it has, and only the rows are copied across. Whatever else is
+// the server's database. A clean one is built from this program's own baseline and steps, at
+// the version the file says it has (0.8.0-alpha's or later), and only the rows are copied across. Whatever else is
 // in that file (a trigger, a view, a check, an odd index) never reaches the server.
 
 // Versions says how far each track of migrations has gone.
@@ -31,7 +31,8 @@ type Versions struct {
 
 // CurrentVersions is what this program builds.
 func CurrentVersions() Versions {
-	return Versions{Main: len(migrations), TV: len(wittyTVMigrations), Metadata: len(metadataMigrations), Music: len(musicMigrations), Games: len(gameMigrations), LibTranscode: len(libTranscodeMigrations)}
+	return Versions{Main: Base.Main + len(migrations), TV: Base.TV + len(wittyTVMigrations), Metadata: Base.Metadata + len(metadataMigrations),
+		Music: Base.Music + len(musicMigrations), Games: Base.Games + len(gameMigrations), LibTranscode: Base.LibTranscode + len(libTranscodeMigrations)}
 }
 
 // Newer says whether v has anything this program doesn't know about.
@@ -78,14 +79,18 @@ func BuildAt(ctx context.Context, path string, v Versions) (*sql.DB, error) {
 	if v.Newer(CurrentVersions()) || v.Main < 1 {
 		return nil, errors.New("that schema version isn't one this program knows")
 	}
+	if v.Before(Base) {
+		return nil, ErrTooOld
+	}
 	dsn := "file:" + escapeDBPath(path) + "?_pragma=foreign_keys(0)&_pragma=trusted_schema(0)&_pragma=synchronous(OFF)&_pragma=journal_mode(MEMORY)"
 	d, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
 	d.SetMaxOpenConns(1)
-	step := func(list []string, n int, what string) error {
-		for i := 0; i < n; i++ {
+	// The baseline, then each list's steps from where it starts up to v.
+	step := func(list []string, from, n int, what string) error {
+		for i := from; i < n; i++ {
 			if gs := goSteps[i+1]; gs != nil && what == "main" {
 				// Foreign keys are already off on this connection.
 				tx, err := d.BeginTx(ctx, nil)
@@ -101,13 +106,17 @@ func BuildAt(ctx context.Context, path string, v Versions) (*sql.DB, error) {
 				}
 				continue
 			}
-			if _, err := d.ExecContext(ctx, list[i]); err != nil {
+			if _, err := d.ExecContext(ctx, list[i-from]); err != nil {
 				return fmt.Errorf("%s migration %d: %w", what, i+1, err)
 			}
 		}
 		return nil
 	}
-	if err := step(migrations, v.Main, "main"); err != nil {
+	if _, err := d.ExecContext(ctx, baseline080); err != nil {
+		d.Close()
+		return nil, fmt.Errorf("the 0.8.0 baseline: %w", err)
+	}
+	if err := step(migrations, Base.Main, v.Main, "main"); err != nil {
 		d.Close()
 		return nil, err
 	}
@@ -119,12 +128,13 @@ func BuildAt(ctx context.Context, path string, v Versions) (*sql.DB, error) {
 		d.Close()
 		return nil, err
 	}
-	for _, track := range []struct {
-		list []string
-		n    int
-		key  string
-	}{{wittyTVMigrations, v.TV, "schema.wittytv"}, {metadataMigrations, v.Metadata, "schema.metadata"}, {musicMigrations, v.Music, "schema.music"}, {gameMigrations, v.Games, "schema.games"}, {libTranscodeMigrations, v.LibTranscode, "schema.libtranscode"}} {
-		if err := step(track.list, track.n, track.key); err != nil {
+	at := map[string]int{"schema.wittytv": v.TV, "schema.metadata": v.Metadata, "schema.music": v.Music, "schema.games": v.Games, "schema.libtranscode": v.LibTranscode}
+	for _, t := range tracks() {
+		track := struct {
+			n   int
+			key string
+		}{at[t.key], t.key}
+		if err := step(t.steps, t.base, track.n, track.key); err != nil {
 			d.Close()
 			return nil, err
 		}

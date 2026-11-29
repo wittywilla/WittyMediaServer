@@ -127,3 +127,21 @@ func TestPreviewDrawsAnyExperienceBeforeSignIn(t *testing.T) {
 		t.Errorf("a theme asked for: %q", p.Theme.ID)
 	}
 }
+
+// A server reads only setupDone: accounts alone don't make first run over (database step 44
+// wrote setupDone on servers set up before first run had steps).
+func TestOnlySetupDoneEndsFirstRun(t *testing.T) {
+	setupDoneByAccounts = false
+	defer func() { setupDoneByAccounts = true }()
+	ts := newTestServer(t)
+	ts.user(t, "Sam", "adult", true, "")
+	if ts.setupComplete(t.Context()) {
+		t.Fatal("an account alone ended first run")
+	}
+	if err := ts.DB.SetSetting(t.Context(), settingSetupFlag, "1"); err != nil {
+		t.Fatal(err)
+	}
+	if !ts.setupComplete(t.Context()) {
+		t.Fatal("setupDone=1 didn't")
+	}
+}

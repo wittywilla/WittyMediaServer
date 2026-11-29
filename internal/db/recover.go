@@ -124,7 +124,7 @@ func recoverTable(ctx context.Context, old, fresh *DB, conn *sql.Conn, table str
 	rt := RecoveredTable{Name: table}
 	oldCols, err := old.Columns(ctx, table)
 	if err != nil || len(oldCols) == 0 {
-		// An older database may simply not have this table yet: that's nothing lost.
+		// A database from an earlier 0.8 or 0.9 may not have this table yet: that's nothing lost.
 		rt.Failed = err != nil
 		return rt
 	}

@@ -190,6 +190,12 @@ func cmdServe(args []string) int {
 		}
 	}
 	database, err := db.Open(cfg.DataDir)
+	if errors.Is(err, db.ErrTooOld) {
+		// Data from before 0.8.0, left as it was: say what to do, not to repair it.
+		log.Error("database", "err", err, "data", cfg.DataDir)
+		fmt.Fprintln(os.Stderr, db.TooOldWords)
+		return stopOnError(log, "the data is from before 0.8.0", err)
+	}
 	if err != nil {
 		log.Error("database", "err", err)
 		fmt.Fprintln(os.Stderr, "The database couldn't be opened. To find out why and repair it, run: wittymediaserver doctor")

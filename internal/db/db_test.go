@@ -6,6 +6,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -31,8 +32,8 @@ func TestFreshDatabaseIsCurrent(t *testing.T) {
 	if err := d.QueryRowContext(context.Background(), `SELECT version, (SELECT COUNT(*) FROM schema) FROM schema`).Scan(&v, &rows); err != nil {
 		t.Fatal(err)
 	}
-	if v != len(migrations) || rows != 1 {
-		t.Fatalf("version %d in %d rows, want %d in 1", v, rows, len(migrations))
+	if v != Base.Main+len(migrations) || rows != 1 {
+		t.Fatalf("version %d in %d rows, want %d in 1", v, rows, Base.Main+len(migrations))
 	}
 	d.Close()
 	// Opening again changes nothing and doesn't fail on the ALTER TABLEs.
@@ -41,29 +42,6 @@ func TestFreshDatabaseIsCurrent(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.Close()
-}
-
-// A database from an earlier version moves up one step at a time.
-func TestUpgradeFromEarlierVersion(t *testing.T) {
-	dir := t.TempDir()
-	saved := migrations
-	migrations = saved[:9]
-	d, err := Open(dir)
-	migrations = saved
-	if err != nil {
-		t.Fatal(err)
-	}
-	if indexExists(t, d, "items_lib_title") {
-		t.Fatal("the old version has the new index")
-	}
-	d.Close()
-	if d, err = Open(dir); err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close()
-	if !indexExists(t, d, "items_lib_title") || indexExists(t, d, "items_lib") {
-		t.Fatal("the indexes were not replaced")
-	}
 }
 
 // A step that fails leaves nothing behind, so the next start can try it again.
@@ -209,77 +187,6 @@ func TestBuildAtIsWhatOpenMakes(t *testing.T) {
 	}
 }
 
-// Rows saved before numbers were checked: one infinite rating blanked every list holding it.
-func TestInfiniteNumbersAreCleared(t *testing.T) {
-	d, err := Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close()
-	ctx := context.Background()
-	if _, err := d.ExecContext(ctx, `INSERT INTO libraries(id, name, type, created_at) VALUES(1, 'L', 'movies', 0)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.ExecContext(ctx, `INSERT INTO items(id, library_id, kind, path, title, sort_title, rating, runtime_sec, added_at, updated_at) VALUES(1, 1, 'video', '/x', 't', 't', 9e999, 9e999, 0, 0), (2, 1, 'video', '/y', 't', 't', 7.5, 60, 0, 0)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.ExecContext(ctx, `INSERT INTO shows(id, library_id, path, title, sort_title, rating, added_at, updated_at) VALUES(1, 1, '/s', 't', 't', 9e999, 0, 0)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.ExecContext(ctx, clearInfinities); err != nil {
-		t.Fatal(err)
-	}
-	var rating *float64
-	var runtime float64
-	if err := d.QueryRowContext(ctx, `SELECT rating, runtime_sec FROM items WHERE id = 1`).Scan(&rating, &runtime); err != nil {
-		t.Fatal(err)
-	}
-	if rating != nil || runtime != 0 {
-		t.Errorf("%v %v", rating, runtime)
-	}
-	if err := d.QueryRowContext(ctx, `SELECT rating, runtime_sec FROM items WHERE id = 2`).Scan(&rating, &runtime); err != nil {
-		t.Fatal(err)
-	}
-	if rating == nil || *rating != 7.5 || runtime != 60 {
-		t.Errorf("an ordinary row changed: %v %v", rating, runtime)
-	}
-	if err := d.QueryRowContext(ctx, `SELECT rating FROM shows WHERE id = 1`).Scan(&rating); err != nil || rating != nil {
-		t.Errorf("%v %v", rating, err)
-	}
-}
-
-// A database from before games had other names gains the column, empty, keeping its rows.
-func TestGameOtherNamesColumnIsAdded(t *testing.T) {
-	dir := t.TempDir()
-	saved := migrations
-	migrations = saved[:len(saved)-1]
-	d, err := Open(dir)
-	migrations = saved
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.Background()
-	if _, err := d.ExecContext(ctx, `INSERT INTO libraries(id, name, type, created_at) VALUES(1, 'L', 'games', 0)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.ExecContext(ctx, `INSERT INTO items(id, library_id, kind, path, title, sort_title, added_at, updated_at) VALUES(1, 1, 'game', '/g', 'Mega Geemu', 'Mega Geemu', 0, 0)`); err != nil {
-		t.Fatal(err)
-	}
-	d.Close()
-	if d, err = Open(dir); err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close()
-	var title string
-	var alt sql.NullString
-	if err := d.QueryRowContext(ctx, `SELECT title, alt_titles FROM items WHERE id = 1`).Scan(&title, &alt); err != nil {
-		t.Fatal(err)
-	}
-	if title != "Mega Geemu" || alt.Valid {
-		t.Errorf("%q %v", title, alt)
-	}
-}
-
 func TestSettingsReadsEverySavedOne(t *testing.T) {
 	d, err := Open(t.TempDir())
 	if err != nil {
@@ -308,8 +215,121 @@ func TestSettingsReadsEverySavedOne(t *testing.T) {
 	}
 }
 
+// A 0.8.0-alpha database (the baseline alone) comes up to date one step at a time.
+func TestUpgradeFrom080(t *testing.T) {
+	dir := t.TempDir()
+	saved, savedTV, savedMeta := migrations, wittyTVMigrations, metadataMigrations
+	migrations, wittyTVMigrations, metadataMigrations = nil, nil, nil
+	d, err := Open(dir)
+	migrations, wittyTVMigrations, metadataMigrations = saved, savedTV, savedMeta
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if v, err := ReadVersions(ctx, d, ""); err != nil || v != Base {
+		t.Fatalf("the baseline alone: %+v %v", v, err)
+	}
+	var n int
+	if err := d.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE name IN ('notifications', 'wittyinfo')`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("0.8.0 has later tables: %d %v", n, err)
+	}
+	if _, err := d.ExecContext(ctx, `INSERT INTO users(id, name, password_hash, created_at) VALUES(1, 'owner', 'x', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	if d, err = Open(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if v, err := ReadVersions(ctx, d, ""); err != nil || v != CurrentVersions() {
+		t.Fatalf("after the steps since: %+v %v", v, err)
+	}
+	if err := d.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE name IN ('notifications', 'wittyinfo')`).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("the later tables: %d %v", n, err)
+	}
+	// Set up before first run had steps: step 44 says so.
+	if got := d.GetSetting(ctx, "setupDone", ""); got != "1" {
+		t.Errorf("setupDone %q", got)
+	}
+}
+
+// A new database doesn't count as set up: step 44 only marks one that has accounts.
+func TestNewDatabaseIsNotSetUp(t *testing.T) {
+	d, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if got := d.GetSetting(context.Background(), "setupDone", ""); got != "" {
+		t.Errorf("setupDone %q", got)
+	}
+}
+
+// A database from before 0.8.0-alpha is refused with the words, and nothing in it changes.
+func TestDataFromBefore080IsRefused(t *testing.T) {
+	ctx := context.Background()
+	version := func(dir string) (main int, meta string) {
+		raw, err := sql.Open("sqlite", "file:"+filepath.ToSlash(filepath.Join(dir, "wms.db")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer raw.Close()
+		raw.QueryRow(`SELECT version FROM schema`).Scan(&main)
+		raw.QueryRow(`SELECT value FROM settings WHERE key = 'schema.metadata'`).Scan(&meta)
+		return main, meta
+	}
+	refused := func(name, dir string) {
+		t.Helper()
+		d, err := Open(dir)
+		if err == nil {
+			d.Close()
+			t.Fatalf("%s: opened", name)
+		}
+		if !errors.Is(err, ErrTooOld) || err.Error() != TooOldWords {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	// 0.7's main list stopped before step 40.
+	dir := t.TempDir()
+	raw, err := sql.Open("sqlite", "file:"+filepath.ToSlash(filepath.Join(dir, "wms.db")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE schema (version INTEGER NOT NULL); INSERT INTO schema VALUES (39);`); err != nil {
+		t.Fatal(err)
+	}
+	raw.Close()
+	refused("main", dir)
+	if m, _ := version(dir); m != 39 {
+		t.Errorf("main: the version became %d", m)
+	}
+
+	// A track behind its 0.8.0 step, in a database that otherwise is 0.8.0's: nothing runs.
+	dir = t.TempDir()
+	saved := migrations
+	migrations = nil
+	d, err := Open(dir)
+	migrations = saved
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetSetting(ctx, "schema.metadata", "13"); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	refused("a track", dir)
+	if m, meta := version(dir); m != Base.Main || meta != "13" {
+		t.Errorf("a track: %d %s, steps ran", m, meta)
+	}
+
+	if _, err := BuildAt(ctx, filepath.Join(t.TempDir(), "b.db"), Versions{Main: 39, TV: 9, Metadata: 14, Music: 2, Games: 9, LibTranscode: 3}); !errors.Is(err, ErrTooOld) {
+		t.Errorf("BuildAt below the baseline: %v", err)
+	}
+}
+
 // An account's number is never given to the next account, on a new database and on one that
-// comes up from 0.8.5, and the rebuild keeps everything that refers to an account.
+// comes up from 0.8.x, and the rebuild keeps everything that refers to an account.
 func TestAccountNumbersAreNeverReused(t *testing.T) {
 	ctx := context.Background()
 	add := func(d *DB, name string) int64 {
@@ -327,7 +347,7 @@ func TestAccountNumbersAreNeverReused(t *testing.T) {
 		if _, err := d.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, b); err != nil {
 			t.Fatal(err)
 		}
-		if c := add(d, what+"-c"); c <= b {
+		if c := add(d, what+"-c"); c == b || c < b {
 			t.Errorf("%s: the removed account's number %d went to %d (first %d)", what, b, c, a)
 		}
 	}
@@ -339,10 +359,10 @@ func TestAccountNumbersAreNeverReused(t *testing.T) {
 	check("new", fresh)
 	fresh.Close()
 
-	// 0.8.5's database (the main list up to step 42), with an account and its session.
+	// 0.8.5's database: the main list up to step 42, with an account and its session.
 	dir := t.TempDir()
 	saved := migrations
-	migrations = saved[:42]
+	migrations = saved[:2]
 	old, err := Open(dir)
 	migrations = saved
 	if err != nil {
@@ -382,7 +402,7 @@ func TestAccountNumbersAreNeverReused(t *testing.T) {
 func TestAccountRebuildThatBreaksReferencesIsNotKept(t *testing.T) {
 	dir := t.TempDir()
 	saved, savedStep := migrations, goSteps[43]
-	migrations = saved[:42]
+	migrations = saved[:2]
 	d, err := Open(dir)
 	migrations = saved
 	if err != nil {

@@ -33,22 +33,26 @@ func setupStepName(id string) string {
 	return ""
 }
 
-// The settings: setupDone is "0" while first run goes on and "1" once it is over (an older
-// server that never said has it over when it has an account); the step and the steps done
-// are kept beside it.
+// The settings: setupDone is "0" while first run goes on and "1" once it is over (database
+// step 44 wrote it on servers set up before first run had steps); the step and the steps
+// done are kept beside it.
 const (
 	settingSetupFlag  = "setupDone"
 	settingSetupStep  = "setupStep"
 	settingSetupSteps = "setupSteps"
 )
 
-// setupComplete reports whether first run is over: marked complete, or never begun on a
-// server that already has accounts (one that was set up before the first run had steps).
+// setupDoneByAccounts is for this package's tests only (main_test.go): most make their
+// accounts directly, as a server set up before first run had steps did, and count as set up
+// unless they began setup. A server reads only setupDone.
+var setupDoneByAccounts bool
+
+// setupComplete reports whether first run is over.
 func (s *Server) setupComplete(ctx context.Context) bool {
 	if s.setupFinished.Load() {
 		return true
 	}
-	if flag := s.DB.GetSetting(ctx, settingSetupFlag, ""); flag == "1" || (flag == "" && !s.Auth.NoAccounts(ctx)) {
+	if flag := s.DB.GetSetting(ctx, settingSetupFlag, ""); flag == "1" || (setupDoneByAccounts && flag == "" && !s.Auth.NoAccounts(ctx)) {
 		s.setupFinished.Store(true)
 		return true
 	}

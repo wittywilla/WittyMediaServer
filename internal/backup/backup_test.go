@@ -1002,14 +1002,12 @@ func TestRollback(t *testing.T) {
 	}
 }
 
-// An older database comes forward by the migrations a server would run.
+// A 0.8.0-alpha database comes forward by the steps a server would run.
 func TestOlderDatabaseIsMigrated(t *testing.T) {
 	f, _ := aServer(t)
 	dir := t.TempDir()
 	cur := db.CurrentVersions()
-	older := cur
-	older.Metadata = 1
-	older.Music = 0
+	older := db.Base
 	olderFile := filepath.Join(dir, "older.db")
 	d, err := db.BuildAt(ctx, olderFile, older)
 	if err != nil {
@@ -1053,6 +1051,31 @@ func TestOlderDatabaseIsMigrated(t *testing.T) {
 	v, err := db.ReadVersions(ctx, nd.DB, "")
 	if err != nil || v != cur {
 		t.Fatalf("%+v %v", v, err)
+	}
+}
+
+// A backup made before 0.8.0 is refused at the check, with what to do instead.
+func TestBackupFromBefore080IsRefused(t *testing.T) {
+	f, _ := aServer(t)
+	dir := t.TempDir()
+	old := db.Base
+	old.Main = 32 // 0.7's
+	man, _ := json.Marshal(&Manifest{Format: 1, App: "WittyMediaServer", ServerVersion: "0.7.19-alpha", Schema: old, Parts: []PartSummary{{ID: PartLibrary}},
+		Files: []FileEntry{{Path: dbEntry, Size: 1, SHA256: strings.Repeat("0", 64)}}})
+	p := filepath.Join(dir, "old.zip")
+	rawZip(t, p, []*zip.FileHeader{{Name: ManifestName}, {Name: dbEntry}}, func(h *zip.FileHeader) []byte {
+		if h.Name == ManifestName {
+			return man
+		}
+		return []byte("x")
+	})
+	in, err := Inspect(ctx, p, "", f, nil)
+	if in != nil {
+		defer in.Close()
+	}
+	var r *Refusal
+	if !errors.As(err, &r) || !strings.Contains(r.Reason, "before 0.8.0") || !strings.Contains(r.Reason, "0.8.5-alpha") {
+		t.Fatalf("%v", err)
 	}
 }
 

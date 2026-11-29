@@ -108,7 +108,6 @@ if (($arp | Where-Object { $_.name -eq 'ProductCode' }).value -ne '[ProductCode]
 $files = Query $db 'SELECT File, Component_, FileName, FileSize FROM File' @('id', 'comp', 'name', 'size')
 Write-Host "Files in the MSI: $($files.Count)"
 $files | ForEach-Object { Write-Host ("  {0,12} {1}" -f $_.size, $_.name) }
-if ($files | Where-Object { $_.name -match '(^|\|)wms\.exe$' }) { Fail "the MSI holds the forwarder" }
 if (-not ($files | Where-Object { $_.name -match '(^|\|)settings\.ini$' })) { Fail "no settings.ini beside the program" } else { Ok "settings.ini is beside the program" }
 
 $actions = Query $db 'SELECT Action, Condition, Sequence FROM InstallExecuteSequence' @('a', 'c', 's') | Sort-Object { [int]$_.s }
@@ -126,8 +125,6 @@ if (-not $before -or $before.max -ne '0.8.0' -or (([int]$before.attr -band 2) -e
 $lc = Query $db 'SELECT Condition, Description FROM LaunchCondition' @('c', 'd')
 if (-not ($lc | Where-Object { $_.c -match 'BEFORE080' -and $_.d -match '0\.8\.5-alpha' })) { Fail "nothing stops an install over a copy older than 0.8.0" } else { Ok "stops over a copy older than 0.8.0, and says to install 0.8.5-alpha first" }
 if ($order.LaunchConditions -le $order.FindRelatedProducts) { Fail "the launch conditions are checked before older copies are looked for" }
-if ($order.TakeOverOldCopyUser -le $order.InstallFiles) { Fail "it clears the old copy before the new one's there" }
-if ($order.TakeOverOldCopyUser -ge $order.WriteRegistryValues) { Fail "it would clear the new entries too" } else { Ok "clears the old copy between the new files and the new registry entries" }
 
 $ca = Query $db 'SELECT Action, Type, Source, Target FROM CustomAction' @('a', 't', 's', 'tgt')
 foreach ($id in "SetScope", "SetAUTOSTART") {

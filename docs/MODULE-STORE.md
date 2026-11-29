@@ -159,7 +159,7 @@ Both are on a module's page in the store, under **Manage**. **Remove** is also o
 - **Turn off** keeps the module on this server and stops using it. **Turn on** brings it straight back, with nothing to download.
 - **Remove** deletes the versions that were downloaded. You can add it back any time. A part of the server stays on disk, and only its row has **Remove**.
 
-Neither touches your files, watch history or settings. Both are refused while a library or another module needs it, and the message names them. The modules listed under **Built into everything** stay, because others are built on them.
+Neither touches your files, watch history or settings. Both are refused while a library or another module needs it, and the message names them. The modules listed under **What other modules are built on** stay, because others are built on them.
 
 ## Updating
 
@@ -204,7 +204,8 @@ Choosing an older version warns you first, then asks for your password, because 
 - **A version keeps failing.** After three failures it's taken out of use, and the previous version takes over. Failures within two minutes of each other count as one: a helper that crashes takes the calls waiting on it down too. A helper that's slow to start, as on a very busy computer, is given a second start with twice as long (90 seconds) before that counts. If there's no previous version to go back to, it **rests** for 10 minutes instead of going out of use: discs and the other parts that need it say so, and when it'll be tried again, rather than waiting. A restart tries it straight away. For a part that runs in the browser, three reports within a day from an administrator's browser count. A bad file that a module refuses isn't a failure; an answer that breaks the rules counts every time.
 - **Its files change.** The server checks a module's files against their signature each time it starts one. If they've changed, that version goes out of use at once.
 - **A publisher withdraws a version.** Withdrawn because it's broken: you get a warning, and it isn't picked automatically. Withdrawn for security reasons: it can't be chosen, and it goes out of use straight away, even if pinned.
-- **A server update leaves a module out of range.** The server uses another version that fits, or goes without, and the page says what happened. The refused version stays on disk in case you go back to the older server.
+- **A server update leaves a module behind.** A module made for the older server is turned off, and nothing it saved is lost. The store says **Needs an update**, with **Update**, or **Not ready yet** until a version for this server is out. Its version stays on disk.
+- **Before you update the server.** When a newer server would turn modules off, **Settings → About** lists them under **Before you update**, each with the version made for the newer server, or "not ready yet". See [Updating](INSTALL.md#updating).
 
 ## When something goes wrong
 
@@ -216,8 +217,8 @@ Each failure says what happened and has a button for the rest: **What to do**, w
 | The package is damaged | Try again. If it keeps happening, tell the publisher |
 | The download didn't work | Check that this server can reach the internet, or try again later |
 | The disk is full | Free some space on the disk that holds the server's data folder, then install it again |
-| Built for an older server | Install the current version from the store, if there is one |
-| Made for an older server | Update it when the store has a version made for this server, or remove it. Until then, its pages and settings from this server may be missing |
+| *The module's name* needs an update | It was made for an older WittyMediaServer, so it's turned off. Nothing you've saved in it is lost. Update it in **Settings → Module store**. If there's no version for this server yet, it's back as soon as there is, and you get a notification |
+| The list couldn't be read | Nothing changed, and the last list this server could read is still used. Check again later. If it keeps happening, update this server, or tell whoever runs that store |
 | Needs a newer server | Update this server in **Settings → About**, or choose an older version of the module if one fits |
 | Nothing to install | Check for updates. If the module doesn't list this kind of computer, its publisher would need to build for it |
 | The module's program wouldn't run | Try again, as a virus scanner can hold a new program the first time. If the data folder is on a network share or a disk that doesn't allow programs to run, move it or change that |
@@ -381,20 +382,20 @@ A wholly new module, rather than a replacement for one the server knows, is inst
 
 ## Installing past a rule
 
-Some modules can't be installed the usual way: one that isn't finished, one made for other server versions, one from a file, one this server doesn't know, one signed by a key it doesn't trust, one that would be less boxed in on this system, or one that isn't signed at all. When you try, a dialog opens instead of the install. This is an **override**: you install it anyway, knowing what you're bypassing.
+Some modules can't be installed the usual way: one that isn't finished, one that needs a newer server, one from a file, one this server doesn't know, one signed by a key it doesn't trust, one that would be less boxed in on this system, or one that isn't signed at all. When you try, a dialog opens instead of the install. This is an **override**: you install it anyway, knowing what you're bypassing.
 
 The dialog names each rule being bypassed, with the server's reason, and you tick each one. It asks for your password again (and the code from your authenticator app, if you use one). The more serious it is, the more it asks:
 
 | Severity | Rules | What it asks |
 |---|---|---|
 | 1 | Not finished (experimental or incomplete, or its pages failed to check) | Tick it, and your password |
-| 2 | Not made for this server's version; installed from a file | The same, in a stronger warning |
+| 2 | Made for a newer server than this one; installed from a file | The same, in a stronger warning |
 | 3 | A module this server doesn't know; signed by a key this server doesn't trust; less boxed in on this system | Also type the module's ID |
 | 4 | Not signed | The same, marked as the riskiest kind of install |
 
 A module that's unsigned, signed by an untrusted key, new to this server or less boxed in gets **no permissions** and the strictest sandbox, except the permissions you tick in the dialog. None are ticked to start with: give only what you're sure it needs.
 
-Some things can never be overridden, such as a module API this server doesn't speak, a version withdrawn for security reasons, a system with no sandbox for other publishers' modules, or a server started with `WMS_NO_MODULE_FORKS=1`. Those are refused with the reason.
+Some things can never be overridden, such as a module API this server doesn't speak, a module made for an older server, a version withdrawn for security reasons, a system with no sandbox for other publishers' modules, or a server started with `WMS_NO_MODULE_FORKS=1`. Those are refused with the reason.
 
 After an override, the module is labelled **Overridden**. Its page, and its row in **Settings → Module store**, list each rule, who accepted it and when, the version, the key's fingerprint and the permissions given. It stays on that version: **Update this module by itself** is off and can't be turned on until the override goes. Choosing a version that needs no override clears it; one that needs an override asks again.
 
@@ -406,7 +407,7 @@ Every override, upload, removed override and refused password is written to the 
 
 ## Installing from a file
 
-**Settings → Modules → Custom modules → Install from a file…** installs a module from its release archive, for example one you built with `wittymodule`, or one its publisher sent you.
+On the **Installed** tab of **Settings → Module store**, **Custom modules → Install from a file…** installs a module from its release archive, for example one you built with `wittymodule`, or one its publisher sent you.
 
 1. Choose the archive (at most 512 MB). If you have them, also choose the checksum list (usually `SHA256SUMS`) and its signature (`.sig`), and paste the publisher's public key.
 2. Press **Upload and check**. A bar shows how far the upload has got.

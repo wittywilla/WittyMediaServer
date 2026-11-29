@@ -11,7 +11,7 @@ To add, update or remove modules on a server, see [Modules and the store](MODULE
 - [Writing a helper](#writing-a-helper)
 - [The helper protocol](#the-helper-protocol)
 - [A module's SDUI](SDUI-MODULES.md)
-- [A module that owns its whole feature (module API 5)](MODULES-API5.md)
+- [A module that owns its whole feature](MODULES-API5.md)
 - [Writing a service](#writing-a-service)
 - [Writing a web part](#writing-a-web-part)
 - [What a module may ask for](#what-a-module-may-ask-for)
@@ -31,9 +31,9 @@ To add, update or remove modules on a server, see [Modules and the store](MODULE
 - [Overrides, custom modules and installing from a file](#overrides-custom-modules-and-installing-from-a-file)
 - [How the apps use modules](#how-the-apps-use-modules)
 
-**A server takes module API 5 only** ([MODULES-API5.md](MODULES-API5.md)). It refuses a version built for any other API, and says why. `minServer` can't name anything older than 0.6.0-alpha. A later server may keep running a module if its range says it fits, but nothing promises that until the beta.
+**A server takes module API 6 only**, made for its own series of servers ([MODULES-API5.md](MODULES-API5.md) has what such a module carries; the file keeps its old name). It refuses a version built for any other API, and says why. A module made for an older server isn't loaded: it's turned off, with nothing it saved lost, and says it needs an update. `minServer` can't name anything older than 0.9.0-alpha, and a range is read as written.
 
-**Two numbers that aren't the same.** The *module API* (`api` in a manifest, 5 today, `wittymodule.API`) is the contract between a server and its modules. The *client API revision* (`apiRevision`, in [Client API](CLIENT-API.md)) is the one apps use, and has nothing to do with this.
+**Two numbers that aren't the same.** The *module API* (`api` in a manifest, 6 today, `wittymodule.API`) is the contract between a server and its modules. The *client API revision* (`apiRevision`, in [Client API](CLIENT-API.md)) is the one apps use, and has nothing to do with this.
 
 ## How a module runs
 
@@ -90,9 +90,10 @@ Every module has a `module.json`, shipped in its releases and covered by their s
   "license": "AGPL-3.0-or-later",
   "delivery": "helper",
   "entry": "wittyphotos-module",
-  "api": 5,
-  "minServer": "0.8.0-alpha",
-  "maxServer": "0.8.x",
+  "api": 6,
+  "minServer": "0.9.0-alpha",
+  "maxServer": "0.9.x",
+  "status": "stable",
   "group": "photos",
   "summary": "Photo libraries: what a photo says about itself.",
   "libraries": ["photos"],
@@ -123,10 +124,11 @@ Every module has a `module.json`, shipped in its releases and covered by their s
 | `requires` | Modules it's built on, installed first |
 | `core` | One others can't do without, so it can't be taken off a server |
 | `pages` | Pages it adds to the app: see [Pages](#pages) |
+| `status`, `statusNote` | How finished this version is: `stable`, `beta`, `experimental` or `incomplete`. Every version says one. `statusNote` is one line on what isn't done or may break, and `experimental` and `incomplete` need it |
 
-**The module API.** A server takes API 5 only (`MinAPI` and `API` in `internal/modules/sdui.go`, both 5: the server's own numbers, which the `wittymodule` it is built with must not get ahead of). A release carries `sdui.json`, checked against the catalogue at install and before every use, and a version without one is refused unless an administrator [overrides](#overrides-custom-modules-and-installing-from-a-file) that, when it runs without its SDUI ([SDUI for modules](SDUI-MODULES.md)). It also carries `integration.json`, saying what it adds to the server ([MODULES-API5.md](MODULES-API5.md)). It's one number for the whole server, as the helper protocol and host interfaces are one contract. There is no backwards compatibility: a version built for API 3 or 4 isn't taken.
+**The module API.** A server takes API 6 only (`MinAPI` and `API` in `internal/modules/sdui.go`, both 6: the server's own numbers, which the `wittymodule` it is built with must not get ahead of). A release carries `sdui.json`, checked against the catalogue at install and before every use, and a version without one is refused unless an administrator [overrides](#overrides-custom-modules-and-installing-from-a-file) that, when it runs without its SDUI ([SDUI for modules](SDUI-MODULES.md)). It also carries `integration.json`, saying what it adds to the server ([MODULES-API5.md](MODULES-API5.md)). It's one number for the whole server, as the helper protocol and host interfaces are one contract. There is no backwards compatibility: a version built for API 5 or older isn't taken.
 
-`wittymodule check` refuses a manifest with an API outside that range or a `minServer` below `0.6.0-alpha`, and a server refuses such a release with a message that says so.
+`wittymodule check` (WittyModule 0.6.0) refuses a manifest with an API other than 6, a `minServer` below `0.9.0-alpha` (`wittymodule.FirstServer`), a `maxServer` that stops before it or covers a whole `0.x`, or no `status`. A server refuses such a release with a message that says so.
 
 **Kinds of library.** Only the kinds the signed catalogue lists for a module count, so a release or a fork can't claim a kind it didn't come with. A kind is available if any one module providing it is there. A person can give a shared kind a name of this server's own, which changes nothing else.
 
@@ -136,22 +138,24 @@ Ordering is semantic versioning, so a pre-release comes before its release.
 
 | Server | `minServer` / `maxServer` | Result | Why |
 |---|---|---|---|
-| 0.7.0 | `0.7.0` / `0.8.x` | Works | In range |
-| 0.7.0-alpha | `0.7.0` / `0.8.x` | **Refused** | The alpha comes before 0.7.0. A module that works on the alpha says `minServer: 0.7.0-alpha` |
-| 0.7.0-beta | `0.7.0-alpha` / `0.8.x` | Works | Beta is after alpha |
-| 0.8.7 | `0.7.0` / `0.8.x` | Works | `x` covers every release and pre-release in that series |
-| 0.9.0-alpha | `0.7.0` / `0.8.x` | **Refused** | A pre-release of a later series is past the maximum |
-| 0.8.0-rc1 | `0.7.0` / `0.8.0` | Works | Comes before 0.8.0 |
-| 0.8.1 | `0.7.0` / `0.8.0` | **Refused** | An exact maximum means exactly that |
+| 0.9.0 | `0.9.0` / `0.9.x` | Works | In range |
+| 0.9.0-alpha | `0.9.0` / `0.9.x` | **Refused** | The alpha comes before 0.9.0. A module that works on the alpha says `minServer: 0.9.0-alpha` |
+| 0.9.0-beta | `0.9.0-alpha` / `0.9.x` | Works | Beta is after alpha |
+| 0.9.7 | `0.9.0-alpha` / `0.9.x` | Works | `x` covers every release and pre-release in that series |
+| 0.10.0-alpha | `0.9.0-alpha` / `0.9.x` | **Refused** | A pre-release of a later series is past the maximum |
+| 0.9.0-rc1 | `0.9.0-alpha` / `0.9.0` | Works | Comes before 0.9.0 |
+| 0.9.1 | `0.9.0-alpha` / `0.9.0` | **Refused** | An exact maximum means exactly that |
 
-`maxServer` is required, and `x` alone isn't allowed: every module states a real maximum.
+`maxServer` is required, and `x` alone isn't allowed: every module states a real maximum. It is one series such as `0.9.x`, never a whole `0.x`.
 
 **A version made for an older server doesn't run, and isn't offered.** The table is how a range is read, by `wittymodule` and by the server alike: nothing widens it. From 0.9.0-alpha a server takes module API 6 only, made for its own series (`minServer` 0.9.0-alpha or later, `maxServer: 0.9.x`). A version made for an older server, by its module API or by a range that stops below this server (`internal/modules/supports.go`, `madeForOlder`):
 
-- **is never offered.** The store lists it as "Not available yet" ("There's no version of WittyPlay for this server yet"), version lists refuse it, and no request or override installs it; `confirmOlder` is gone and ignored. The release's signed manifest is checked again after download, whatever a catalogue listed.
+- **is never offered.** The store lists it as "Not available yet" ("There's no version of WittyPlay for this server yet"), version lists refuse it, and no request or override installs it. The release's signed manifest is checked again after download, whatever a catalogue listed.
 - **is turned off when it's what is installed, and never deleted.** Its data folder and its rows stay, so the update picks them up. The module's status carries `needsUpdate` with the words to show (`kind` `needs-update` when a version made for this server is known, `not-ready` when there isn't one yet; `version`, `update`, `title`, `message`, `action` `update` or `check`, `button`, and `askAdmin` for someone who doesn't run the server), and its store item has the same `fit` (`kind`, `why`, `action`). Its own pages show the same card, with Update for an admin.
 
 A version made for a newer server (`minServer` above this one) is refused with "needs a newer server". An exact maximum (`0.9.3`) is kept as written. Our own modules declare the series they were made for: `minServer: 0.9.0-alpha`, `maxServer: 0.9.x` for 0.9.
+
+**Before a server update,** an administrator is shown which modules the newer server would turn off. `GET /api/update` (and its check and apply) carries `beforeYouUpdate` when there are any (`internal/modules/beforeupdate.go`): each module in use that was made for this server, the version made for the newer one when one is known (`to`, `ready`), and the words to show. The title is "Before you update", and the button is "Update everything" when every module has a version ready, or "Update anyway" when some don't. **Settings → About** lists them, and the update banner counts them.
 
 Pre-release *modules* are offered only to a server that's itself a pre-release, or that already runs that module's pre-release. A stable server never gets one by surprise, but keeps one it already has, and an admin may still choose one from the list of versions, after a warning.
 
@@ -161,7 +165,7 @@ A server whose version can't be read (a build from a commit with no tag) can't b
 
 1. The chosen installed version.
 2. The previous installed version.
-3. Going without it: its pages say so, and offer to add a version that fits.
+3. Going without it: its pages say so, and offer to add a version that fits. A version made for an older server is turned off and says it needs an update, as above.
 
 The refused version stays on disk, in case the server is rolled back, and the next check looks for a release whose range fits. A module never holds a server back.
 
@@ -190,7 +194,7 @@ The server starts a helper on first use and stops it after a minute idle, with o
 A helper is started with `--wms-helper` and talks over stdin and stdout: one line of JSON per message, each at most 1 MiB, optionally followed by a binary blob of the size it announced (at most 128 MiB). Sizes are checked before memory is set aside.
 
 ```
-helper → {"module":"wittyphotos","version":"0.3.0","api":5}
+helper → {"module":"wittyphotos","version":"0.3.0","api":6}
 server → {"id":1,"method":"read","params":{"path":"..."}}
 helper → {"id":1,"result":{...},"blob":0}
 server → {"id":2,"method":"read","params":{"path":"..."}}
@@ -332,7 +336,7 @@ A module that needs to know about file types shouldn't keep a list of its own. `
 Versions move in small steps as work lands. A bump isn't a release: nothing is tagged or published by one.
 
 ```bash
-go run github.com/wittywilla/wittymodule/cmd/wittymodule@v0.4.0 bump -note "Reads a new format." -changelog CHANGELOG.md .
+go run github.com/wittywilla/wittymodule/cmd/wittymodule@v0.6.0 bump -note "Reads a new format." -changelog CHANGELOG.md .
 scripts/bump-server.sh 0.6.1-alpha "What changed."
 ```
 
@@ -382,7 +386,7 @@ go run github.com/wittywilla/wittymodule/cmd/wittymodule sign release/wittyphoto
 | `withdraw`, `restore` | See [Withdrawing a version](#withdrawing-a-version) |
 | `catalog-add`, `catalog-check`, `catalog-sign` | See [The catalogue](#the-catalogue) |
 
-`kit/module-kit.sh` in WittyModule writes what a module's repository needs from its templates: its workflows, Dependabot's settings, a `.gitignore` and a section of its README. `.github/workflows/release.yml` runs when a `v*` tag lands. The building job has no signing key and no write token. The signing job runs on a clean machine, in a `release` environment, and sees only the checksum list and the key, and it refuses a list naming anything but its own module and version. A module with a part in the browser builds that first, and packs them together.
+`kit/module-kit.sh` in WittyModule writes what a module's repository needs from its templates: its workflows, Dependabot's settings, a `.gitignore`, a `.gitattributes` and a section of its README. `.github/workflows/release.yml` runs when a `v*` tag lands. The building job has no signing key and no write token. The signing job runs on a clean machine, in a `release` environment, and sees only the checksum list and the key, and it refuses a list naming anything but its own module and version. A module with a part in the browser builds that first, and packs them together.
 
 A release of version `V` has one signed list covering everything:
 
@@ -468,9 +472,10 @@ https://github.com/wittywilla/WittyModuleCatalog/releases/download/catalog/catal
         {
           "version": "0.3.0",
           "delivery": "helper",
-          "api": 5,
-          "minServer": "0.8.0-alpha",
-          "maxServer": "0.8.x",
+          "api": 6,
+          "minServer": "0.9.0-alpha",
+          "maxServer": "0.9.x",
+          "status": "stable",
           "license": "AGPL-3.0-or-later",
           "permissions": [],
           "released": "2026-11-01",
@@ -622,14 +627,14 @@ A server refuses some versions on a judgement rather than an impossibility, and 
 | Kind | When | Severity |
 |---|---|---|
 | `incomplete` | The manifest's `status` is `experimental` or `incomplete`; or a version has no `sdui.json`, or one that fails the catalogue, and then runs without its SDUI | 1 |
-| `out-of-range` | This server is outside `minServer`..`maxServer` while the module API is one it speaks (compatibility mode: the range is ignored) | 2 |
+| `out-of-range` | The version needs a newer server than this one (`minServer` is above it) while its module API is the one this server speaks: the range is then ignored. Never a version made for an older server, which needs an update (`rangeOnly`) | 2 |
 | `local-file` | Installed from an uploaded release archive | 2 |
 | `custom` | A module ID this server doesn't know | 3 |
 | `untrusted-key` | Signed, by a key this server doesn't trust for this module | 3 |
 | `weak-sandbox` | A module from another publisher on macOS, where the only sandbox is sandbox-exec | 3 |
 | `unsigned` | No signature at all | 4 |
 
-**Never overridden.** A module API other than the one the server speaks (5), a delivery or protocol other than the one expected, a data format that would lose data, a version withdrawn for security, no build for this system, a replacement for WittyTuner, `WMS_NO_MODULE_FORKS=1`, a system with no sandbox for other publishers' code (FreeBSD and others), and a Mac whose sandbox-exec won't take the profile.
+**Never overridden.** A module API other than the one the server speaks (6), a version made for an older server, a delivery or protocol other than the one expected, a data format that would lose data, a version withdrawn for security, no build for this system, a replacement for WittyTuner, `WMS_NO_MODULE_FORKS=1`, a system with no sandbox for other publishers' code (FreeBSD and others), and a Mac whose sandbox-exec won't take the profile.
 
 **The go-ahead** (`OverrideAccept`) names exactly the kinds needed, no more and no fewer; from severity 3 it has the module's ID typed; the route asks for the administrator's password, and code with two-factor sign-in, again. Anything else is refused: 409 `needs-override` without one, 400 `bad-override` with one that doesn't fit, each with `needsOverride` saying what would.
 
@@ -639,7 +644,7 @@ A server refuses some versions on a judgement rather than an impossibility, and 
 
 **From a file.** `POST /api/module-uploads` takes the archive and, when there are any, its checksum list, signature and the publisher's key. It is unpacked under the usual limits and checked as a download is, and every file is held to a signed list when there is one. An unsigned version is hashed at install and signed with the server's own key (`<data>/modules/.local-key`, trusted only for versions an override names), so a file changed afterwards is refused like any other. A module this server doesn't know is kept across restarts as a custom module from its saved state.
 
-**A store** shows a version's `status`, `statusNote`, a summary of its SDUI (`ui`) and, from module API 5, a summary of its `integration.json` (`integration`: `routes`, `screens`, `settings`, `data`, `feature`) from the catalogue, which `wittymodule catalog-add` writes, read and checked by `wittymodule.ParseCatalog` with the rest of the signed bytes; they only describe it. Once a version is installed, the module's `integrationAdds` sums up its own `integration.json`, which says more (`routeKinds`, `setup`, `libraries`). The module page shows both as **What this adds**.
+**A store** shows a version's `status`, `statusNote`, a summary of its SDUI (`ui`) and a summary of its `integration.json` (`integration`: `routes`, `screens`, `settings`, `data`, `feature`) from the catalogue, which `wittymodule catalog-add` writes, read and checked by `wittymodule.ParseCatalog` with the rest of the signed bytes; they only describe it. Once a version is installed, the module's `integrationAdds` sums up its own `integration.json`, which says more (`routeKinds`, `setup`, `libraries`). The module page shows both as **What this adds**.
 
 ## How the apps use modules
 

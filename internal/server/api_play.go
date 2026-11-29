@@ -95,7 +95,7 @@ func (s *Server) quality(r *http.Request) (q ffmpeg.Quality, maxHeight int) {
 			q.AudioRate = v
 		}
 		if get("qualityMode", "") == "expert" {
-			// Saved by an older version, perhaps: checked again before use.
+			// Checked again before use, as any saved value is.
 			for _, a := range []struct {
 				setting string
 				to      *[]string
@@ -139,7 +139,7 @@ func (s *Server) quality(r *http.Request) (q ffmpeg.Quality, maxHeight int) {
 // people a small machine can stream to, so it's on unless the owner turns it off.
 func hwAllowed(get func(k, def string) string) []string {
 	enabled := get("hwEncoders", settingDefaults["hwEncoders"])
-	if enabled == "auto" || (enabled == "" && get("hwAccel", "0") == "1") { // hwAccel: settings from older versions, "use any"
+	if enabled == "auto" {
 		var all []string
 		for _, e := range ffmpeg.HWEncoders {
 			all = append(all, e.Name)

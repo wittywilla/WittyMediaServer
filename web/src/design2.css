@@ -55,6 +55,9 @@ html.tv-mode .key-legend kbd { font-size: var(--text-lg); }
 html.tv-mode .key-info-btn { font-size: var(--text-lg); }
 .dock .key-info-btn { margin-inline-start: auto; }
 .dock-keys-only { display: flex; justify-content: flex-end; padding: var(--space-s) 0; }
+/* At the page's foot, as Dock.tsx says, wherever the page put its Dock: on a title's page it stood alone in the gap
+   between the header and the details. */
+.sdui > .dock-keys-only { order: 1; }
 html[data-input="pad"] .key-legend kbd, html[data-input="remote"] .key-legend kbd { border-radius: var(--r-full); padding-inline: var(--space-s); }
 
 /* ---- the key help ---- */
@@ -217,7 +220,7 @@ html.tv-mode .sdui-widgets { gap: var(--space-l); }
 .sdui-row.numbered { padding-inline-start: var(--space-s); }
 .sdui-row-num { flex: none; min-inline-size: 2.5ch; text-align: end; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent-text); font-size: var(--role-title-size); }
 .hub-head[data-heading="band"] { margin-inline: calc(var(--gutter) * -1); padding: var(--space-s) var(--gutter); background: var(--bg-3); border-block: 1px solid var(--border-strong); }
-.hub-head[data-heading="band"] :is(h2, h3) { color: var(--accent); text-transform: uppercase; letter-spacing: var(--tracking-label); font-size: var(--text-md); }
+.hub-head[data-heading="band"] :is(h2, h3) { color: var(--accent-text); text-transform: uppercase; letter-spacing: var(--tracking-label); font-size: var(--text-md); }
 .hub-head[data-heading="underline"] { border-block-end: 2px solid var(--accent); padding-block-end: var(--space-xs); }
 /* A look whose cards are listings (look.shape.cardSet "list" or "row"): each title is a bar, the one under focus is lit. */
 html[data-card-set="list"] .sdui-list li, html[data-card-set="row"] .sdui-list li { box-shadow: none; }
@@ -362,8 +365,8 @@ html[data-card-set="row"] .sdui-row { min-block-size: 3rem; padding-block: var(-
 html[data-card-set="row"] .sdui-row-art.wide { inline-size: 4rem; block-size: 2.25rem; }
 html[data-card-set="row"] .sdui-row:is(:hover, :focus-visible) { background: var(--accent); color: var(--accent-fg); outline: none; }
 html[data-card-set="row"] .sdui-row:is(:hover, :focus-visible) :is(.muted, .sdui-row-go) { color: inherit; }
-/* ---- Marquee (carousel): the heading centred, large posters, names under the middle one ---- */
-.sdui-carousel .hub-head { justify-content: center; text-align: center; }
+/* ---- Marquee (carousel): large posters, names under the middle one. Its heading starts at the edge like every other
+   row's: a page inside the app reads from one edge (docs/DESIGN.md, Centring); it was centred, alone on Home. ---- */
 .sdui-carousel .hub-head :is(h2, h3) { font-size: var(--role-title-size); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--fg-2); }
 .sdui-carousel .card { --card-w: clamp(10rem, 19vw, 16rem); }
 .sdui-carousel .sdui-item .card .poster { box-shadow: var(--elev-3-shadow); }

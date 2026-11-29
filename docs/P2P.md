@@ -147,7 +147,7 @@ Settings are one JSON value, `p2p`, in the settings table; the key's seed is `p2
 
 `steps` is a list of `{name, state, detail}` with `state` one of `ok`, `warn`, `fail`, `off`, `wait`: reachable from outside, IPv6, the port on the router, hole punching (from the kind of NAT libp2p observed), the address book, relays, devices. **The connection test** starts a second node in the server's process with a throwaway key, lets that key in for two minutes, has it find the server by ID through the DHT, connect, and send `GET /api/health`. Being on the same machine it can't prove a direct path through the router, and says so; it proves the server is announced, findable, holding a relay and answering.
 
-The feature name in `/api/capabilities` is `p2p`; `p2p-join` says the server takes a code a device shows.
+The feature name in `/api/capabilities` is `p2p`; `p2p-join` says the server takes a code a device shows (the apps type it in; the web UI doesn't).
 
 ## The app's side
 
@@ -193,7 +193,7 @@ What Apple TV is strict about, and how it stands: the Go runtime on `ios` never 
 
 An invite link is long, and a TV has no keyboard worth the name and no camera. At home that doesn't matter: the TV shows a sign-in code, someone approves it, and the app puts the device on the list by itself. A TV that has never been at home with its server (taken to a holiday house, bought for a relative) knows nothing about the server at all, and has no way to be told.
 
-So the TV makes up a short code, eight letters and digits from an alphabet with nothing that reads as something else across a room (`K7QM-2XHD`), and shows it. Someone signed in types it into the server (`POST /api/v1/p2p/join`, or Settings, Remote Access, "A TV that shows a code"). Then:
+So the TV makes up a short code, eight letters and digits from an alphabet with nothing that reads as something else across a room (`K7QM-2XHD`), and shows it. Someone signed in types it into a phone app that is signed in to the server (`POST /api/v1/p2p/join`). Then:
 
 1. Both ends turn the code into two keys with Argon2id (2 passes over 32 MB): one to look each other up by, one to prove they know the code.
 2. The server announces itself in the address book under the first key: a provider record, as community relays use under theirs. The TV, which has been asking the address book who is under that key every few seconds, learns the server's connection ID and addresses.

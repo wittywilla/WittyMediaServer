@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -304,5 +305,115 @@ func TestSettingsReadsEverySavedOne(t *testing.T) {
 	}
 	if _, ok := got["c"]; ok {
 		t.Error("c was never saved")
+	}
+}
+
+// An account's number is never given to the next account, on a new database and on one that
+// comes up from 0.8.5, and the rebuild keeps everything that refers to an account.
+func TestAccountNumbersAreNeverReused(t *testing.T) {
+	ctx := context.Background()
+	add := func(d *DB, name string) int64 {
+		t.Helper()
+		r, err := d.ExecContext(ctx, `INSERT INTO users(name, password_hash, created_at) VALUES(?, 'x', 0)`, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := r.LastInsertId()
+		return id
+	}
+	check := func(what string, d *DB) {
+		t.Helper()
+		a, b := add(d, what+"-a"), add(d, what+"-b")
+		if _, err := d.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, b); err != nil {
+			t.Fatal(err)
+		}
+		if c := add(d, what+"-c"); c <= b {
+			t.Errorf("%s: the removed account's number %d went to %d (first %d)", what, b, c, a)
+		}
+	}
+
+	fresh, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("new", fresh)
+	fresh.Close()
+
+	// 0.8.5's database (the main list up to step 42), with an account and its session.
+	dir := t.TempDir()
+	saved := migrations
+	migrations = saved[:42]
+	old, err := Open(dir)
+	migrations = saved
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := add(old, "owner")
+	if _, err := old.ExecContext(ctx, `INSERT INTO sessions(token, user_id, created_at, expires_at) VALUES('t', ?, 0, 0)`, owner); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+	up, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer up.Close()
+	var sessions int
+	if err := up.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions WHERE user_id = ?`, owner).Scan(&sessions); err != nil || sessions != 1 {
+		t.Fatalf("the owner's session after the rebuild: %d %v", sessions, err)
+	}
+	var create string
+	up.QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE name = 'users'`).Scan(&create)
+	if !strings.Contains(create, "AUTOINCREMENT") {
+		t.Fatalf("users after the upgrade: %s", create)
+	}
+	check("upgraded", up)
+	// Removing an account still takes its sessions with it: the references hold.
+	if _, err := up.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := up.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions`).Scan(&sessions); err != nil || sessions != 0 {
+		t.Errorf("sessions left after their account went: %d %v", sessions, err)
+	}
+}
+
+// A rebuild that would leave a row referring to nothing isn't kept: the database stays as it
+// was, Open says why, and the next start tries again.
+func TestAccountRebuildThatBreaksReferencesIsNotKept(t *testing.T) {
+	dir := t.TempDir()
+	saved, savedStep := migrations, goSteps[43]
+	migrations = saved[:42]
+	d, err := Open(dir)
+	migrations = saved
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := d.ExecContext(ctx, `INSERT INTO users(id, name, password_hash, created_at) VALUES(1, 'owner', 'x', 0); INSERT INTO sessions(token, user_id, created_at, expires_at) VALUES('t', 1, 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	// A rebuild that loses a row.
+	goSteps[43] = func(ctx context.Context, tx *sql.Tx) error {
+		if err := autoincrementUsers(ctx, tx); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM users`)
+		return err
+	}
+	_, err = Open(dir)
+	goSteps[43] = savedStep
+	if err == nil || !strings.Contains(err.Error(), "refer to nothing") {
+		t.Fatalf("a rebuild that broke references: %v", err)
+	}
+	d, err = Open(dir)
+	if err != nil {
+		t.Fatalf("the next start: %v", err)
+	}
+	defer d.Close()
+	var users, sessions int
+	d.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM sessions)`).Scan(&users, &sessions)
+	if users != 1 || sessions != 1 {
+		t.Errorf("after the refused rebuild and the next start: %d users, %d sessions", users, sessions)
 	}
 }

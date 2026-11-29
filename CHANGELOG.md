@@ -47,6 +47,9 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   relay can't let it in until the invite has listed it. With a relay known, the invite now goes through it after
   3 s, while the app keeps waiting for its own connection. Measured in the network simulator: connected in 9.3 s
   (was 26.4 s).
+- **Account numbers are never reused.** A removed account's number is never given to an account made later. The
+  database rebuilds its accounts table once, on the first start of this version, keeping every account, profile and
+  what belongs to them.
 - **Removing an account ends the invites made for it.** Account numbers are used again, so an invite link, a TV's
   code or a Connect a device code made for a profile that was then removed could sign its device in to the next
   account made, an administrator's included. They now end with the account (#845).

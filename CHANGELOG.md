@@ -19,6 +19,22 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   hand, and jumps only when a real stall has left it 30 s or more out. Measured the same way for 10 minutes: no
   stalls after tune-in and no jumps. The web smoke tests watch a channel for 10 minutes on 2 CPUs and 2 GB behind a
   5 Mbit/s link.
+- **A proxy that doesn't say who the visitor is isn't taken for the visitor.** A reverse proxy that sent headers of
+  its own (`X-Real-IP`, `X-Forwarded-Proto`, `Via` and the like) but no `X-Forwarded-For` passed everyone on as
+  itself: this computer, or a machine at home. Such a visitor is now an unknown one from the internet, from a
+  listed proxy too, and a claim of HTTPS from a proxy that isn't listed counts only when that proxy is at home or
+  on this machine. If your proxy is set up by hand, see that it sends `X-Forwarded-For` and is listed under
+  trusted proxies in Settings, Remote Access; the common ones need nothing.
+- **A profile kept on its device needs the parents' PIN to sign its other devices out**, as it does to sign out
+  or switch profile.
+- **Smaller safeguards.** One part of a module route's address can't hold a slash. A folder on another machine is
+  recognised in one more of the ways Windows writes it. Two values used while signing a device in or joining a
+  watch party are left out of the request log. A module's name is checked before its pictures are served. What
+  an interrupted backup left in a backup folder you chose is cleared at the next start.
+- **A backup is never made without its database.** If the copy of the database couldn't be read, the backup was
+  made anyway with a note among its problems, and a scheduled one then removed the older, whole ones. It now fails.
+  A restore that has to move files to another drive no longer depends on Windows being set to English, and a
+  restore can't be taken back while its backup is still being unpacked.
 - **The Mac installer always installs to Applications.** When macOS knew another copy of the app (one left in
   Downloads, say), the installer updated that copy instead, said it had worked, and the service then failed to
   start. The apps in the package are no longer relocatable.

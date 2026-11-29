@@ -257,7 +257,7 @@ internal/server        routes, streaming, security, the built-in web app
 | `cmd/wittymediaserver` | The server and its command line |
 | `cmd/wittymediaserver-tray` | The app people open: the tray or menu-bar icon |
 | `cmd/wittymediaserver-uninstall` | The uninstaller with windows and buttons, on Windows and macOS |
-| `cmd/wittyconnect`, `pkg/wittyconnect` | The peer-to-peer connector the apps use to reach a server from away. See [P2P.md](P2P.md) |
+| `cmd/wittyconnect`, `pkg/wittyconnect` | The connector the apps use to reach a server away from home. See [P2P.md](P2P.md) |
 | `internal/server` | The HTTP API, streaming, security middleware and the built-in web app |
 | `internal/modules` | The store, catalogue, signatures, sandboxes, and starting helpers |
 | `internal/dvd`, `internal/bluray`, `internal/cd`, `internal/tuner` | The types those modules answer in, kept as a copy |

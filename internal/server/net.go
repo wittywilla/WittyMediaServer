@@ -111,12 +111,16 @@ func (s *Server) gate(next http.Handler) http.Handler {
 	})
 }
 
-// plainAway: the request came from the internet without encryption. An
-// unverified proxy's word is good enough here: the only person fooled by a
-// false claim of HTTPS is whoever sent it.
+// plainAway: the request came from the internet without encryption. The word of a proxy the
+// owner hasn't named is good enough here when that proxy is at home or on this machine: the
+// stretch from it to this server doesn't cross the internet. A connection that itself comes
+// from the internet is what it is, whatever its headers claim.
 func plainAway(r *http.Request) bool {
 	c := clientFrom(r)
-	return c.Where == remote.Internet && !c.Secure && !(c.Unverified && remote.SecureHint(r))
+	if c.Where != remote.Internet || c.Secure {
+		return false
+	}
+	return !(c.Unverified && remote.SecureHint(r) && (&remote.Policy{}).Classify(c.Peer).AtHome())
 }
 
 // notePlainSession marks a session whose token just crossed the internet

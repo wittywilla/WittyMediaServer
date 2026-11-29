@@ -426,7 +426,7 @@ func ParseOnly(args []string) (*Config, error) {
 	fs.BoolVar(&c.OpenBrowser, "open-browser", openDef && os.Getenv("WMS_NO_BROWSER") != "1", "open the setup page in the browser on first start")
 	fs.IntVar(&c.MaxTranscode, "max-transcodes", maxDef, "maximum concurrent transcodes")
 	fs.IntVar(&c.MaxConnections, "max-connections", connDef, "maximum connections open at once, for the whole server (WMS_MAX_CONNECTIONS)")
-	fs.IntVar(&c.P2PPort, "p2p-port", p2pDef, "peer-to-peer port, UDP and TCP (WMS_P2P_PORT); default: one chosen when peer to peer is first turned on")
+	fs.IntVar(&c.P2PPort, "p2p-port", p2pDef, "port for private connections away from home, UDP and TCP (WMS_P2P_PORT); default: one chosen when they are first turned on")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}

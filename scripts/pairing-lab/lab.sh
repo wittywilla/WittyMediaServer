@@ -151,6 +151,10 @@ case "$cmd" in
       out=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['outcome'])" "$res/$c/result.json" 2>/dev/null)
       printf '[%d/%d] %-45s %s %ss\n' "$i" "${#todo[@]}" "$c" "${out:-rc $rc}" "$(($(date +%s) - t))"
       [ $rc != 0 ] && python3 "$HERE/report.py" timeline "$res/$c" | tail -12 | sed 's/^/      /'
+      # A setup that broke (a lab-error) shows its own steps: the case's say only that it broke.
+      if [ "$out" = lab-error ] && [ -s "$res/$c/prep-steps.jsonl" ]; then
+        echo "      setup:"; python3 "$HERE/report.py" timeline "$res/$c" prep | tail -20 | sed 's/^/        /'
+      fi
     done
     # Anything a killed case left behind.
     . "$HERE/net.sh"; lab_net_down

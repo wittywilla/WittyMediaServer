@@ -325,6 +325,7 @@
   "Four digits": "4桁の数字",
   "Free space, what kind of drive it is, whether the server can read each folder, how fast it reads, and the drive’s health where the system tells. Nothing is changed or repaired.": "空き容量、ドライブの種類、サーバーが各フォルダーを読めるか、読み取り速度、そしてシステムが提供する場合はドライブの状態を調べます。何も変更・修復しません。",
   "From": "開始",
+  "Away from home": "外出先",
   "From away": "外出先",
   "From these kinds of library (none means all)": "これらの種類のライブラリから（未選択ならすべて）",
   "From this server’s owner": "このサーバーの管理者から",

@@ -10,6 +10,10 @@
 # Module repositories missing from that folder are cloned at SMOKE_MODULE_REF (the release branch
 # this checkout targets, else main). Writes <out>/bin/{wittymediaserver,wittyconnect,wittyrelay}
 # and <out>/catalog. SMOKE_SKIP_WEB=1 uses web/dist as it is.
+#
+# SMOKE_MODULES=all puts every first-party module in the catalogue instead of WittyPlay and
+# WittyTuner (the layout checks run with all of them installed); SMOKE_ONLY_CATALOG=1 builds the
+# catalogue alone, into <out>/catalog, for a job that has the server from another.
 set -euo pipefail
 out=${1:?where to build}
 here=$(cd "$(dirname "$0")/../.." && pwd)
@@ -41,20 +45,31 @@ clone() {
 # WittyModule at the version this server's go.mod names, so the catalogue is checked by the module
 # API the server is built with (scripts/test/clone-modules.sh); the modules at SMOKE_MODULE_REF.
 [ -d "$repos/WittyModule" ] || bash "$here/scripts/test/clone-modules.sh" "$repos" WittyModule
-for r in WittyPlay WittyTuner WittyRelay; do clone "$r"; done
+mods=(WittyPlay WittyTuner)
+if [ "${SMOKE_MODULES:-}" = all ]; then
+  # Every first-party module (scripts/make-test-catalog.sh's list); WittyDisc is what the disc modules build on.
+  mods=(WittyPhotos WittyIntegratedFileBrowser WittyDVD WittyBluray WittyCD WittyTuner WittyPlay WittyCouch WittyCouchHost WittyRigs WittyInk WittyEbook WittyPDF WittyComics WittyVisualizer WittyStats)
+  clone WittyDisc
+fi
+for r in "${mods[@]}"; do clone "$r"; done
+[ "${SMOKE_ONLY_CATALOG:-}" = 1 ] || clone WittyRelay
 
-if [ "${SMOKE_SKIP_WEB:-}" != 1 ]; then
+if [ "${SMOKE_ONLY_CATALOG:-}" = 1 ]; then
+  [ -d "$here/web/node_modules" ] || (cd "$here/web" && npm ci --ignore-scripts --no-audit --no-fund)
+elif [ "${SMOKE_SKIP_WEB:-}" != 1 ]; then
   (cd "$here/web" && { [ -d node_modules ] || npm ci --ignore-scripts --no-audit --no-fund; } && npm run build)
 fi
-(cd "$here" && go build -tags updatetest -o "$out/bin/wittymediaserver" ./cmd/wittymediaserver)
-(cd "$here" && go build -o "$out/bin/wittyconnect" ./cmd/wittyconnect)
-(cd "$repos/WittyRelay" && GOWORK=off go build -o "$out/bin/wittyrelay" ./cmd/wittyrelay)
+if [ "${SMOKE_ONLY_CATALOG:-}" != 1 ]; then
+  (cd "$here" && go build -tags updatetest -o "$out/bin/wittymediaserver" ./cmd/wittymediaserver)
+  (cd "$here" && go build -o "$out/bin/wittyconnect" ./cmd/wittyconnect)
+  (cd "$repos/WittyRelay" && GOWORK=off go build -o "$out/bin/wittyrelay" ./cmd/wittyrelay)
+fi
 
 # The catalogue is the slow part (WittyPlay's helpers): built again only when a module changed.
-stamp=$({ grep "wittywilla/wittymodule " "$here/go.mod"; for r in WittyModule WittyPlay WittyTuner; do git -C "$repos/$r" rev-parse HEAD 2>/dev/null || echo "$r"; done; } | sha256sum | cut -c1-16)
+stamp=$({ grep "wittywilla/wittymodule " "$here/go.mod"; for r in WittyModule "${mods[@]}"; do git -C "$repos/$r" rev-parse HEAD 2>/dev/null || echo "$r"; done; } | sha256sum | cut -c1-16)
 if [ "$(cat "$out/catalog/.stamp" 2>/dev/null)" != "$stamp" ]; then
   rm -rf "$out/catalog"
-  bash "$here/scripts/make-test-catalog.sh" "$out/catalog" "$repos" WittyPlay WittyTuner
+  bash "$here/scripts/make-test-catalog.sh" "$out/catalog" "$repos" "${mods[@]}"
   echo "$stamp" >"$out/catalog/.stamp"
 fi
-ls -la "$out/bin" "$out/catalog"
+ls -la "$out/catalog"; [ "${SMOKE_ONLY_CATALOG:-}" = 1 ] || ls -la "$out/bin"

@@ -94,6 +94,8 @@ jobs:
         run: cd web && npm run test:pads
       - name: Module screens are drawn once, inside their card Provider
         run: cd web && npm run test:cards
+      - name: The player keeps its picture while it steps down (handover)
+        run: node --experimental-strip-types --test web/src/player/handover.test.mjs
       - name: A sign-in stays out of media addresses
         run: cd web && npm run test:links
       - name: Every button has a name a screen reader can say

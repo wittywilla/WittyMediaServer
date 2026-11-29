@@ -1,6 +1,6 @@
 # One fix, every screen
 
-How an interface fix reaches the web app, the desktop app, Android, iOS, tvOS, TV and Plasma Big Screen from
+How an interface fix reaches the web app, the desktop app, Android, iOS, tvOS, TV and Plasma Bigscreen from
 one place. For the client apps' maintainers as much as for this repository.
 
 ## The layers, from the most shared down
@@ -36,8 +36,8 @@ also need.
    widest a page gets, and `--page-inset` is that column's edge as padding or margin on anything full width. The top bar's
    contents use it, so on a wide screen the logo, the title and the grid start at the same x. Native clients: cap the
    page at `pageMax` and inset the bar the same way.
-7. **Touch targets are 40px or more** on a phone or tablet (`--control-h`), 24px on a pointer, with the touch size
-   reached by padding, not by drawing a larger control.
+7. **Touch targets are 44px or more** on a touch screen (`--control-h`), and 48px in the players' bars, 24px on a
+   pointer, with the touch size reached by padding, not by drawing a larger control.
 
 8. **Every screen has a TV level.** `full`, `view` or `desktopOnly`, in `pkg/sdui/data/tvlevels.json` (or a page's
    own `tv`). An editor that needs typing, files, drag handles or many fields is `desktopOnly`: on a television it is

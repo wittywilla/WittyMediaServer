@@ -63,7 +63,7 @@ On a tiny or small machine:
 - **Less at once.** A tiny machine reads the details of two files at a time and makes one thumbnail at a time; a small one up to four and two. A scan reads the next film's details while it adds one, on two processors or more.
 - **Quiet while idle.** Go's execution trace, kept for developers' crash reports, is off unless you turn it on in **Logs** ([Logging](LOGGING.md)): it wakes an idle server about 3,500 times a minute. Without it, an idle server wakes about 500 times a minute, mostly for the watchdog's check every two seconds.
 
-A film that plays without transcoding is sent by the system itself, straight from the disk to the network, on every size of machine, with or without a speed limit for [remote access](REMOTE.md). The server doesn't read the file, which is why a Raspberry Pi can send several at once. That holds for plain HTTP, which is what a home network and a reverse proxy use; where the server does the HTTPS itself it has to read the file to encrypt it.
+A film that plays without transcoding is sent by the system itself, straight from the disk to the network, on every size of machine, with or without a speed limit for viewers [away from home](REMOTE.md). The server doesn't read the file, which is why a Raspberry Pi can send several at once. That holds for plain HTTP, which is what a home network and a reverse proxy use; where the server does the HTTPS itself it has to read the file to encrypt it.
 
 The log says what it decided when the server starts: `this is a small machine, so the server holds itself back`, with the class and the limits. To try another class, set `WMS_MACHINE` to `tiny`, `small` or `roomy` ([configuration](CONFIG.md)).
 

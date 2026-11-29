@@ -55,6 +55,9 @@ html.tv-mode .key-legend kbd { font-size: var(--text-lg); }
 html.tv-mode .key-info-btn { font-size: var(--text-lg); }
 .dock .key-info-btn { margin-inline-start: auto; }
 .dock-keys-only { display: flex; justify-content: flex-end; padding: var(--space-s) 0; }
+/* At the page's foot, as Dock.tsx says, wherever the page put its Dock: on a title's page it stood alone in the gap
+   between the header and the details. */
+.sdui > .dock-keys-only { order: 1; }
 html[data-input="pad"] .key-legend kbd, html[data-input="remote"] .key-legend kbd { border-radius: var(--r-full); padding-inline: var(--space-s); }
 
 /* ---- the key help ---- */

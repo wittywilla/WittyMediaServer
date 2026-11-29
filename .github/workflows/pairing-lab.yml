@@ -3,15 +3,50 @@ name: pairing-lab
 # UDP blocked, the owner's own WittyRelay, direct), phone states and server states, on the first
 # try: scripts/pairing-lab/README.md says what each case is and how to read the results.
 #
-#   every pull request and push to a release branch: the fast set (about a dozen cases)
+#   every pull request and push to a release branch that touches pairing (the paths below): the fast
+#     set (about a dozen cases). Other changes wait for the nightly run, which keeps the runner queue short.
 #   nightly, on the newest release branch: the whole matrix, in shards
 #   by hand (Actions, pairing-lab, Run workflow; or gh workflow run pairing-lab.yml -r <branch> -f set=full):
 #     the whole matrix before a release tag. tag.yml wants every check on the commit green, this one included.
 on:
   pull_request:
     branches: ['v0.*']
+    paths:
+      - 'internal/p2p/**'
+      - 'internal/remote/**'
+      - 'internal/auth/**'
+      - 'internal/identity/**'
+      - 'internal/server/api_p2p*'
+      - 'internal/server/api_connect*'
+      - 'internal/server/api_pair*'
+      - 'internal/server/api_auth*'
+      - 'internal/server/p2p_*'
+      - 'pkg/wittyconnect/**'
+      - 'cmd/wittyconnect/**'
+      - 'cmd/wittymediaserver/**'
+      - 'scripts/pairing-lab/**'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/pairing-lab.yml'
   push:
     branches: ['v0.*']
+    paths:
+      - 'internal/p2p/**'
+      - 'internal/remote/**'
+      - 'internal/auth/**'
+      - 'internal/identity/**'
+      - 'internal/server/api_p2p*'
+      - 'internal/server/api_connect*'
+      - 'internal/server/api_pair*'
+      - 'internal/server/api_auth*'
+      - 'internal/server/p2p_*'
+      - 'pkg/wittyconnect/**'
+      - 'cmd/wittyconnect/**'
+      - 'cmd/wittymediaserver/**'
+      - 'scripts/pairing-lab/**'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/pairing-lab.yml'
   schedule:
     - cron: '23 3 * * *'
   workflow_dispatch:

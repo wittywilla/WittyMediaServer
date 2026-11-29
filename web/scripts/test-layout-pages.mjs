@@ -240,7 +240,8 @@ async function discover(s) {
   for (const lib of libs) {
     await s.go(lib, 1500)
     await s.page.until(`!!document.querySelector('main a[href*="/item/"], main a[href*="/show/"], main a[href*="/album/"], main a[href*="/artist/"], main a[href*="/read/"], main a[href*="/creator/"]')`, 15000, 'a title').catch(() => {})
-    const found = await s.page.eval(`[...document.querySelectorAll('main a[href]')].map((a) => new URL(a.href).pathname).filter((p) => /^\\/(item|show|album|artist|creator|person)\\//.test(p))`).catch(() => [])
+    // An album or artist page needs its query (?artist=…&album=…): without it, it's "This isn't available".
+    const found = await s.page.eval(`[...document.querySelectorAll('main a[href]')].map((a) => { const u = new URL(a.href); return u.pathname + (/^\\/(album|artist)\\//.test(u.pathname) ? u.search : '') }).filter((p) => /^\\/(item|show|album|artist|creator|person)\\//.test(p))`).catch(() => [])
     for (const p of found) { const k = p.split('/')[1]; if (!kinds.has(k + lib)) { kinds.add(k + lib); titles.push(p); break } }
   }
   return [...libs, ...titles]

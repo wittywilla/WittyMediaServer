@@ -556,6 +556,9 @@ func (s *Server) handleConnectOffer(w http.ResponseWriter, r *http.Request) {
 		homes = append([]string{home}, homes...)
 	}
 	out := map[string]any{"code": code, "expiresInSec": int(connectTTL.Seconds()), "user": target, "homeAddresses": homes}
+	if e := s.p2pIDEnding(); e != "" {
+		out["idEnding"] = e // the connection ID's last 8 characters, beside the code (#710)
+	}
 	// From away as well: the link. A profile kept at home has no use for it.
 	away := false
 	if node := s.p2pNode(); node != nil && accessFor(target).Can(library.FeatureRemote) {

@@ -25,6 +25,10 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
   it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
   and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.
+- **The connection ID is in the log at start, with its data folder.** A server started on another data folder (a
+  portable copy, a test server, a new data location) has another connection ID under the same name, and devices
+  paired with one can't reach the other; the line "peer-to-peer connections are on" now says which ID and folder.
+  Invites and Connect a device codes carry `idEnding`, the ID's last 8 characters (#710).
 
 ## 0.8.6-alpha
 

@@ -445,7 +445,23 @@ func (s *Server) applyP2P(ctx context.Context) error {
 	s.p2p.node, s.p2p.started = node, cfg
 	s.p2p.nodeRef.Store(node)
 	s.p2p.on.Store(true)
+	// The ID with the folder it comes from: a server started on another data folder (a portable copy, a
+	// test server, a new data location) has another ID under the same name, and devices paired with one
+	// can't reach the other. This line is how to tell (#710).
+	s.Log.InfoContext(ctx, "peer-to-peer connections are on", "cat", "p2p", "connectionId", node.ID(), "dataFolder", s.Cfg.DataDir,
+		"devices", len(s.p2p.devices.list()), "ownRelays", len(nc.OwnRelays))
 	return nil
+}
+
+// p2pIDEnding is the last 8 characters of this server's connection ID, shown beside an invite so that
+// a device's and the server's can be compared by eye. Empty while peer to peer is off.
+func (s *Server) p2pIDEnding() string {
+	n := s.p2p.nodeRef.Load()
+	if n == nil {
+		return ""
+	}
+	id := n.ID()
+	return id[max(0, len(id)-8):]
 }
 
 // ---------------------------------------------------------------- devices
@@ -1167,7 +1183,7 @@ func (s *Server) handleP2PInvite(w http.ResponseWriter, r *http.Request) {
 	// The link is a way in for fifteen minutes: it must not sit in a log.
 	logging.AddSecret(secret)
 	logging.Audit(r.Context(), s.Log, "a peer-to-peer invite was made", "cat", "p2p", "by", me.Name, "for", target.Name)
-	writeJSON(w, 200, map[string]any{"link": link, "expiresInSec": int(p2pInviteTTL.Seconds()), "user": target})
+	writeJSON(w, 200, map[string]any{"link": link, "expiresInSec": int(p2pInviteTTL.Seconds()), "user": target, "idEnding": s.p2pIDEnding()})
 }
 
 // inviteAddrs picks the addresses worth the room in a QR code: ones the

@@ -230,3 +230,18 @@ func TestP2PJoinCodeOutlivesANodeRestart(t *testing.T) {
 		t.Fatalf("the TV joining after the node started again: %+v %v", res, err)
 	}
 }
+
+// An invite and a Connect a device code carry the last 8 characters of the server's connection ID, to
+// compare by eye with what a device says it is looking for (#710).
+func TestAnInviteShowsTheServersIDEnding(t *testing.T) {
+	ts, admin := p2pServer(t, nil)
+	id := ts.p2pNode().ID()
+	w := ts.do(t, "POST", "/api/p2p/invite", admin, map[string]any{"password": "correct-horse-1"})
+	if got := decode[map[string]any](t, w)["idEnding"]; got != id[len(id)-8:] {
+		t.Fatalf("invite: %v, the ID is %s", got, id)
+	}
+	w = ts.do(t, "POST", "/api/connect/offer", admin, map[string]any{"password": "correct-horse-1"})
+	if got := decode[map[string]any](t, w)["idEnding"]; got != id[len(id)-8:] {
+		t.Fatalf("Connect a device: %v, the ID is %s", got, id)
+	}
+}

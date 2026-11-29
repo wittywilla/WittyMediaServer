@@ -250,7 +250,7 @@ html.tv-mode .dock:not(.ctv-dock) .dock-btn { min-height: var(--tvm-pill-h); fon
 html.tv-mode :is(button, select, [role=button], [role=tab], [role=option], input:not([type=checkbox], [type=radio], [type=range], [type=hidden])):not(.sr-only, [hidden]) {
   min-height: max(48px, calc(var(--tvu) * 48)); min-width: max(48px, calc(var(--tvu) * 48));
 }
-html.tv-mode a[href]:not(.card, .sr-only, .skip, p a, li > p a) { min-height: max(48px, calc(var(--tvu) * 48)); }
+html.tv-mode a[href]:not(.card, .sr-only, .skip, p a, li > p a) { min-height: max(48px, calc(var(--tvu) * 48)); min-width: max(48px, calc(var(--tvu) * 48)); }
 /* A link with no box of its own (the links under a sign-in card, a list of episodes) gets one, so the floor applies.
    With no weight (:where), so a link that has a layout of its own keeps it: a module's card in a list (WittyInk's
    books, a cover over its title) was turned into a row, its cover squeezed out and its title cut mid-word. */

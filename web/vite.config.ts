@@ -6,6 +6,22 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { forHelp } from '../scripts/changelog.mjs'
+
+// Help carries the changelog's newest releases only, and links to the rest (scripts/changelog.mjs,
+// forHelp): the whole history was the biggest script in the app.
+function recentChangelog(): Plugin {
+  return {
+    name: 'recent-changelog',
+    enforce: 'pre',
+    load(id) {
+      const [file, query] = id.split('?')
+      if (query !== 'raw' || path.basename(file) !== 'CHANGELOG.md') return null
+      this.addWatchFile(file)
+      return `export default ${JSON.stringify(forHelp(readFileSync(file, 'utf8')))}`
+    },
+  }
+}
 
 // Compresses each script and stylesheet, and keeps only that: the server sends it as it is to
 // browsers that take it, with no compressing work of its own, and unpacks it for any that don't
@@ -78,7 +94,7 @@ function keepGitkeep(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), precompress(), pdfAssets(), keepGitkeep()],
+  plugins: [recentChangelog(), react(), precompress(), pdfAssets(), keepGitkeep()],
   define: { __PDF_ASSETS__: JSON.stringify(`/assets/pdfjs-${pdfVersion}/`) },
   // The browsers this app has always reached, TVs included, whatever the bundler's default is now.
   build: { outDir: 'dist', emptyOutDir: true, sourcemap: false, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'] },

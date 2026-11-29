@@ -838,11 +838,13 @@ func (in *p2pInvites) clear() {
 	in.open = nil
 }
 
-// p2pInviteOpened tells this server's relays about a new invite's enrol key
-// now, and again when the invite runs out, so it is listed no longer than that.
+// p2pInviteOpened tells this server's relays about a new invite's enrol key now.
+// When the invite runs out unused, its key leaves the relays' list at the next
+// renewal (at most five minutes later), not with a registration of its own: a
+// relay allows only so many a minute, and the server's enrol handler refuses an
+// expired invite whoever reaches it.
 func (s *Server) p2pInviteOpened() {
 	s.p2pDevicesChanged()
-	time.AfterFunc(p2pInviteTTL+time.Second, s.p2pDevicesChanged)
 }
 
 // look says whether an invite (by its hash) would put device on the list now,
@@ -1066,7 +1068,7 @@ func (s *Server) p2pDeviceViews(ctx context.Context, me *auth.User, all bool) []
 		}
 		if live[d.ID] == "public" {
 			d.Path = ""
-			d.Why = i18n.T("It can reach this server only through a public relay, which carries an invite but nothing more. Publish this server's peer-to-peer port (and forward it on your router), or use your own WittyRelay.")
+			d.Why = i18n.T("It can reach this server only through a public relay, which carries an invite but nothing more. Publish this server's private connection port (and forward it on your router), or use your own WittyRelay.")
 		}
 		if p2pNeedsReinvite(d, newKey, keyChanged) {
 			d.Pending, d.Connected, d.Reinvite, d.Why = true, false, true, p2pReinviteWords()
@@ -1183,7 +1185,7 @@ func (s *Server) handleP2PInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	node := s.p2pNode()
 	if node == nil {
-		writeErr(w, 409, "Peer-to-peer connections are off. An administrator can turn them on in Settings, Remote Access.")
+		writeErr(w, 409, "Using this server away from home is off. An administrator can turn it on in Settings, Remote Access.")
 		return
 	}
 	// An invite signs a device in as the target wherever it is: as an administrator only
@@ -1584,7 +1586,7 @@ func describeP2P(st p2p.Status, devices int) []checkStep {
 func (s *Server) handleP2PTest(w http.ResponseWriter, r *http.Request) {
 	node := s.p2pNode()
 	if node == nil {
-		writeErr(w, 409, "Peer-to-peer connections are off.")
+		writeErr(w, 409, "Using this server away from home is off.")
 		return
 	}
 	if !s.p2p.testing.TryLock() {
@@ -1736,7 +1738,7 @@ func verdictP2P(st p2p.Status) p2pVerdict {
 	case !st.Layers.Relay && !direct:
 		v = p2pVerdict{State: "warn", Title: "Only direct connections are allowed, and none has worked yet",
 			Detail: "Relays are turned off, so hole punching is too. Devices away from home can only connect if your router forwards a port or lets IPv6 in.",
-			Todo:   []string{i18n.T("Turn Relays on under Peer-to-peer options. Public relays carry only the introduction; a relay of your own carries more.")}}
+			Todo:   []string{i18n.T("Turn Relays on under Private connection options. Public relays carry only the introduction; a relay of your own carries more.")}}
 	case direct:
 		v = p2pVerdict{State: "ok", Title: "Direct connection works",
 			Detail: "Other computers on the internet connected straight to this server. Your devices will too, from any network.", Todo: []string{}}
@@ -1763,9 +1765,9 @@ func verdictP2P(st p2p.Status) p2pVerdict {
 	case !st.Layers.DHT && len(st.Relays) == 0 && ownOK == 0:
 		v = p2pVerdict{State: "warn", Title: "Devices can only use addresses they already know",
 			Detail: "The public address book is off and no relay is held, so a device that is away finds this server only at an address it remembers.",
-			Todo:   []string{i18n.T("Turn the Public address book on under Peer-to-peer options.")}}
+			Todo:   []string{i18n.T("Turn the Public address book on under Private connection options.")}}
 	case st.DHTPeers == 0 && len(st.Relays) == 0 && ownOK == 0 && time.Since(time.Unix(st.Started, 0)) > 3*time.Minute:
-		v = p2pVerdict{State: "fail", Title: "This server can't reach the internet for peer-to-peer connections",
+		v = p2pVerdict{State: "fail", Title: "This server can't reach the internet for private connections",
 			Detail: "Nothing outside answered: not the public address book, not a relay. A firewall on this computer or the network may block outgoing UDP and TCP.",
 			Todo:   []string{i18n.T("Check that this computer's firewall lets WittyMediaServer connect out."), i18n.T("On an office or school network this may not be allowed: use a private network instead.")}}
 	default:

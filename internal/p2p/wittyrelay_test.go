@@ -33,7 +33,11 @@ type fakeWittyRelay struct {
 
 	mu      sync.Mutex
 	servers map[peer.ID]map[peer.ID]bool
-	regs    int
+	regs    int // registrations taken
+	tries   int // registrations asked for, taken or not
+	// busy is how many of the next registrations are answered busy, with retryAfter (seconds, 0: none).
+	busy       int
+	retryAfter int
 }
 
 func (f *fakeWittyRelay) AllowReserve(p peer.ID, _ ma.Multiaddr) bool {
@@ -57,9 +61,25 @@ func (f *fakeWittyRelay) devices(server peer.ID) map[peer.ID]bool {
 
 func newFakeWittyRelay(t *testing.T, key string) (*fakeWittyRelay, string) {
 	t.Helper()
-	h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"), libp2p.DisableMetrics(), libp2p.ForceReachabilityPublic())
+	return newFakeWittyRelayWith(t, key, libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+}
+
+// newFakeWittyRelayWith is a fake relay with options of its own: a key and an address to come back
+// with after a restart.
+func newFakeWittyRelayWith(t *testing.T, key string, opts ...libp2p.Option) (*fakeWittyRelay, string) {
+	t.Helper()
+	f, addr, err := tryFakeWittyRelay(t, key, opts...)
 	if err != nil {
 		t.Fatal(err)
+	}
+	return f, addr
+}
+
+func tryFakeWittyRelay(t *testing.T, key string, opts ...libp2p.Option) (*fakeWittyRelay, string, error) {
+	t.Helper()
+	h, err := libp2p.New(append([]libp2p.Option{libp2p.DisableMetrics(), libp2p.ForceReachabilityPublic()}, opts...)...)
+	if err != nil {
+		return nil, "", err
 	}
 	t.Cleanup(func() { h.Close() })
 	f := &fakeWittyRelay{Host: h, key: key, servers: map[peer.ID]map[peer.ID]bool{},
@@ -67,7 +87,7 @@ func newFakeWittyRelay(t *testing.T, key string) (*fakeWittyRelay, string) {
 	res := relayv2.DefaultResources()
 	res.Limit = nil
 	if _, err := relayv2.New(h, relayv2.WithResources(res), relayv2.WithACL(f), relayv2.WithReservationAddressFilter(func(ma.Multiaddr) bool { return true })); err != nil {
-		t.Fatal(err)
+		return nil, "", err
 	}
 	h.SetStreamHandler(ProtoRelay, func(s network.Stream) { s.Close() })
 	h.SetStreamHandler(ProtoRelayInfo, serveOffer(f.offer))
@@ -75,9 +95,19 @@ func newFakeWittyRelay(t *testing.T, key string) (*fakeWittyRelay, string) {
 		defer s.Close()
 		var req RegisterRequest
 		res := RegisterResponse{Offer: f.offer}
-		switch err := readMessageN(s, &req, maxRegisterMessage); {
+		err := readMessageN(s, &req, maxRegisterMessage)
+		f.mu.Lock()
+		f.tries++
+		busy := f.busy > 0
+		if busy {
+			f.busy--
+		}
+		f.mu.Unlock()
+		switch {
 		case err != nil:
 			res.Reason = "bad"
+		case busy:
+			res.Reason, res.Error, res.RetryAfterSec = "busy", "Too many registrations; try again in a minute.", f.retryAfter
 		case req.Key != f.key:
 			res.Reason, res.Error = "key", "That access key isn't one this relay knows."
 		default:
@@ -95,7 +125,7 @@ func newFakeWittyRelay(t *testing.T, key string) (*fakeWittyRelay, string) {
 		}
 		_ = writeMessage(s, res)
 	})
-	return f, h.Addrs()[0].String() + "/p2p/" + h.ID().String()
+	return f, h.Addrs()[0].String() + "/p2p/" + h.ID().String(), nil
 }
 
 func ownRelay(addr, key string, devs *devList) nodeOpt {

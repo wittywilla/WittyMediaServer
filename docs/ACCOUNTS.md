@@ -21,7 +21,7 @@ Every person has their own watch progress, favourites and game saves. There are 
 
 ### The owner, or administrator
 
-The account made during setup is an administrator, and the app labels it **Administrator**. It has no limits and can change every setting: libraries, modules, Remote Access, backups, reset and everyone's profiles. You can make other administrators, but each one can do all of this, so keep it to people who need it.
+The account made during setup is an administrator, and the app labels it **Administrator**. It has no limits and can change every setting: libraries, modules, Remote access, backups, reset and everyone's profiles. You can make other administrators, but each one can do all of this, so keep it to people who need it.
 
 If you use the server away from home, keep this account for changing settings, and use a second adult account for everyday watching. See [Remote access](REMOTE.md).
 
@@ -177,7 +177,7 @@ On the approval page, a wrong PIN or password leaves the request open and puts y
 
 **Signing a device in as an administrator asks for your password again.** A phone left unlocked, or a sign-in someone else got hold of, could otherwise put a new device on the server with every right you have. So when you're an administrator and you approve a device as yourself, the page asks for your password (and your authenticator code, if you use one). Signing it in as a Kids or Guest profile doesn't ask.
 
-**To allow only the PIN way,** turn on **Settings → Profiles → Signing in → Only sign devices in with a PIN**. A device then can't be signed in with a code alone. It's off by default because older apps can only show a code.
+**To allow only the PIN way,** turn on **Settings → Profiles → Signing in → Only sign devices in with a PIN**. A device then can't be signed in with a code alone. It's on from the start for a server set up on 0.9 or later, as every app made for 0.9 shows a PIN. A server set up before 0.9 keeps the choice it had, which is off unless you turned it on.
 
 The page also shows this server's fingerprint. If the app shows one, the two should match. [Apps and devices](APPS.md#signing-in) has what each app shows. The native apps don't yet ask for a two-factor code with a password, so an account with two-factor sign-in uses a code there.
 
@@ -244,7 +244,7 @@ Restoring a backup during setup from another device asks for the same code.
 
 ## Remove a profile
 
-Press the bin beside someone under **Settings → Profiles**. Their watch history and game saves are deleted too, and this can't be undone. Removing another administrator also asks for your password. You can't remove the account you're signed in to.
+Press the bin beside someone under **Settings → Profiles**. Their watch history and game saves are deleted too, and this can't be undone. Any invite link, TV code or **Connect a device** code made by or for them stops working at once, and so does a sign-in that was approved for them and not yet collected. An account made later never takes over a removed account's place: each account has a number of its own that isn't used again. Removing another administrator also asks for your password. You can't remove the account you're signed in to.
 
 ---
 

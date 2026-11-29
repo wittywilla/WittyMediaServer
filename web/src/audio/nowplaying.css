@@ -566,3 +566,8 @@ button.np-artist:hover { color: var(--np-fg); text-decoration: underline; text-u
 @media (hover: hover) { .kar.kar-idle { cursor: none; } .kar.kar-idle :is(.kar-fx, .kar-bar) { cursor: auto; } }
 .kar-choice .np-styles { flex: none; }
 @media (prefers-reduced-motion: reduce) { .kar :is(.kar-top > :not(.kar-song), .kar-choice) { transition: none; } .kar-busy { animation: none; } }
+
+/* Under a finger (#907): on a touch screen the full player's and karaoke's round buttons are 48, whatever the width. */
+@media (pointer: coarse) {
+  .np .mp-ibtn, .np .np-top .mp-ibtn, .np .np-transport .mp-ibtn.tall, .np.has-panel .np-transport .mp-ibtn.tall, .kar .mp-ibtn, .kar .kar-bar .mp-ibtn { width: 48px; height: 48px; }
+}

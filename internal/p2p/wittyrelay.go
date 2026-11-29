@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -63,6 +64,9 @@ type RegisterResponse struct {
 	// TTLSec is how long the registration holds without being renewed.
 	TTLSec int        `json:"ttlSec,omitempty"`
 	Offer  RelayOffer `json:"offer"`
+	// RetryAfterSec, with busy, is when the relay will take a registration from this server again
+	// (WittyRelay 0.3.0). Without it, a server waits a little over a minute.
+	RetryAfterSec int `json:"retryAfterSec,omitempty"`
 }
 
 // MaxRegisterDevices is the most devices one registration lists: the most a
@@ -117,9 +121,18 @@ func ParseRelayAddr(s string) (peer.AddrInfo, error) {
 // one after registerTTL by default.
 const registerEvery = 5 * time.Minute
 
-// registerRetry is how soon a registration the relay didn't take is tried again: just over its
-// one-minute window for registrations.
+// registerRetry is how soon a registration the relay didn't take is tried again, when it doesn't say:
+// just over its one-minute window for registrations.
 const registerRetry = 65 * time.Second
+
+// unreachableFirst is how soon a relay that couldn't be reached is tried again the first time; each
+// try after that waits twice as long, up to registerEvery. A relay that is restarting is back in
+// seconds; one that is gone costs a dial every few minutes, never a stream of them.
+const unreachableFirst = 10 * time.Second
+
+// dropSettle is how long a relay whose connection just dropped is given before it is asked again:
+// a relay restarting closes every connection a moment before it listens again.
+const dropSettle = 2 * time.Second
 
 // Register tells a WittyRelay about this server once and returns its answer.
 func (h *Host) Register(ctx context.Context, relay peer.AddrInfo, req RegisterRequest) (RegisterResponse, error) {
@@ -165,64 +178,211 @@ func (h *Host) Register(ctx context.Context, relay peer.AddrInfo, req RegisterRe
 // (RegisterNow) doesn't wait for it.
 const registerSettle = 1500 * time.Millisecond
 
-// regWaiter is a RegisterNow waiting for a round of registrations that began
-// after it asked.
+// relayReg is how registering with one of the owner's WittyRelays is going. Each relay has a loop of its
+// own (keepRegisteredWith), so one that is slow or gone holds up neither the others nor an invite that
+// waits on RegisterNow.
+type relayReg struct {
+	changed chan struct{} // the list of devices changed, or the connection to the relay dropped
+	asked   chan struct{} // someone waits on RegisterNow: cut the settle short
+	started uint64        // passes begun, for RegisterNow's waiters
+	reason  string        // why the last pass failed: key, off, bad, full, busy, unreachable, setting; "" when it took
+	wait    time.Duration // the wait an unreachable relay is on, doubled with each failure
+	tried   bool          // it has had a pass: once each has, or one took, the node's search for relays may start
+}
+
+func newRelayReg() *relayReg {
+	return &relayReg{changed: make(chan struct{}, 1), asked: make(chan struct{}, 1)}
+}
+
+// regWaiter is a RegisterNow waiting for the relays it needs to finish a pass begun after it asked.
 type regWaiter struct {
-	after uint64
+	after []uint64 // each relay's passes begun when it asked
+	need  []bool   // the relays it waits for
+	ok    bool     // every relay it waited for has taken the list so far
 	done  chan bool
 }
 
 // keepRegistered registers with each of the owner's WittyRelays now and
-// every few minutes, and soon after the list of devices changes.
+// every few minutes, and soon after the list of devices changes: it starts a
+// loop for each relay and passes on to them what the node hears.
 func (n *Node) keepRegistered() {
 	defer n.wg.Done()
 	if len(n.cfg.OwnRelays) == 0 {
 		close(n.registered)
 		return
 	}
-	first, renew := true, true
-	for {
-		wait := registerEvery
-		n.regMu.Lock()
-		n.regStarted++
-		round := n.regStarted
-		n.regMu.Unlock()
-		select { // an ask this round answers: not one for the next settle to cut short
-		case <-n.regAsked:
-		default:
+	// A relay that restarts forgets this server's registration and its place: hear the connection drop,
+	// rather than finding out at the next renewal minutes later, while devices away from home can't get in.
+	ids := map[peer.ID]bool{}
+	for _, r := range n.cfg.OwnRelays {
+		if ai, err := ParseRelayAddr(r.Addr); err == nil {
+			ids[ai.ID] = true
 		}
-		ok := true
-		for i, r := range n.cfg.OwnRelays {
-			if !n.registerOnce(i, r, renew) {
-				// A relay that said "busy" (too many registrations from this network in a minute) keeps
-				// the list it had: an invite opened just now isn't on it. Try again soon, not in minutes.
-				wait, ok = registerRetry, false
+	}
+	n.host.Network().Notify(&network.NotifyBundle{DisconnectedF: func(_ network.Network, c network.Conn) {
+		if p := c.RemotePeer(); ids[p] {
+			Spawn("p2p wittyrelay drop", func() { n.relayDropped(p) })
+		}
+	}})
+	n.wg.Add(len(n.regs))
+	for i, r := range n.cfg.OwnRelays {
+		Spawn("p2p wittyrelay", func() { n.keepRegisteredWith(i, r) })
+	}
+	for {
+		select {
+		case <-n.ctx.Done():
+			n.answerAll(false)
+			return
+		case <-n.devicesChanged:
+			for _, g := range n.regs {
+				poke(g.changed)
+			}
+		case <-n.regAsked:
+			for _, g := range n.regs {
+				poke(g.asked)
 			}
 		}
-		n.finishRound(round, ok && n.ctx.Err() == nil)
-		if first {
-			first = false
-			close(n.registered)
+	}
+}
+
+// keepRegisteredWith is one relay's loop.
+func (n *Node) keepRegisteredWith(i int, r OwnRelay) {
+	defer n.wg.Done()
+	g := n.regs[i]
+	renew := true
+	var next time.Time
+	for {
+		n.regMu.Lock()
+		g.started++
+		pass := g.started
+		reason := g.reason
+		n.regMu.Unlock()
+		select { // an ask this pass answers: not one for the next settle to cut short
+		case <-g.asked:
+		default:
+		}
+		var res regResult
+		switch {
+		case !renew && (reason == "key" || reason == "off" || reason == "bad" || reason == "setting"):
+			// The relay can't take this server until something changes on one side or the other: a new
+			// list of devices changes nothing, and each try would use up the relay's patience. The
+			// renewal still asks, in case its operator fixes it on theirs.
+			res = regResult{reason: reason, wait: -1}
+		case !renew && reason == "busy" && time.Now().Before(next):
+			res = regResult{reason: reason, wait: -1} // it said when; asking sooner only gets "busy" again
+		default:
+			res = n.registerOnce(i, r, renew)
+		}
+		if n.ctx.Err() != nil {
+			return
+		}
+		if wait := n.passDone(i, pass, res); wait >= 0 {
+			next = time.Now().Add(wait)
 		}
 		select {
 		case <-n.ctx.Done():
-			n.finishRound(^uint64(0), false)
 			return
-		case <-time.After(wait):
+		case <-time.After(time.Until(next)):
 			renew = true
-		case <-n.devicesChanged:
+		case <-g.changed:
 			renew = false
 			if !n.regWanted() {
 				select {
 				case <-n.ctx.Done():
-					n.finishRound(^uint64(0), false)
 					return
 				case <-time.After(registerSettle):
-				case <-n.regAsked:
+				case <-g.asked:
 				}
 			}
 		}
 	}
+}
+
+// regResult is how one pass at one relay went.
+type regResult struct {
+	ok     bool
+	reason string        // as relayReg.reason
+	wait   time.Duration // when to renew or try again; -1: keep the wait already set
+	// retryAfter is how long a busy relay asked for.
+	retryAfter time.Duration
+}
+
+// passDone records a pass, answers the RegisterNow calls it settles, and says when the relay is next
+// asked (-1: when it was already going to be).
+func (n *Node) passDone(i int, pass uint64, res regResult) time.Duration {
+	n.regMu.Lock()
+	defer n.regMu.Unlock()
+	g := n.regs[i]
+	wait := res.wait
+	if wait != -1 {
+		g.reason = res.reason
+		wait = n.nextTry(g, res)
+	}
+	if !g.tried {
+		g.tried = true
+		n.regTried++
+	}
+	if res.ok || n.regTried == len(n.regs) {
+		n.registeredOnce.Do(func() { close(n.registered) })
+	}
+	keep := n.regWaiters[:0]
+	for _, w := range n.regWaiters {
+		if w.need[i] && pass > w.after[i] {
+			w.need[i] = false
+			w.ok = w.ok && res.ok
+		}
+		if slices.Contains(w.need, true) {
+			keep = append(keep, w)
+			continue
+		}
+		w.done <- w.ok
+	}
+	n.regWaiters = keep
+	return wait
+}
+
+// nextTry is how long a relay waits for its next registration after res.
+func (n *Node) nextTry(g *relayReg, res regResult) time.Duration {
+	if res.reason != "unreachable" {
+		g.wait = 0
+	}
+	switch res.reason {
+	case "":
+		return registerEvery
+	case "busy":
+		// A relay that said busy keeps the list it had: an invite opened just now isn't on it. Try again
+		// when it says, or soon, not in minutes.
+		return retryWait(res.retryAfter)
+	case "unreachable":
+		if g.wait == 0 {
+			g.wait = unreachableFirst
+		} else {
+			g.wait = min(g.wait*2, registerEvery)
+		}
+		return g.wait
+	case "full", "place":
+		return registerRetry
+	default: // key, off, bad, setting: only someone changing something helps
+		return registerEvery
+	}
+}
+
+// retryWait is how long to wait after a busy answer that asked for after: what it asked, within reason.
+func retryWait(after time.Duration) time.Duration {
+	if after <= 0 {
+		return registerRetry
+	}
+	return min(max(after, 5*time.Second), 10*time.Minute)
+}
+
+// answerAll answers every RegisterNow still waiting.
+func (n *Node) answerAll(ok bool) {
+	n.regMu.Lock()
+	defer n.regMu.Unlock()
+	for _, w := range n.regWaiters {
+		w.done <- ok
+	}
+	n.regWaiters = nil
 }
 
 // regWanted says someone is waiting on RegisterNow.
@@ -232,34 +392,73 @@ func (n *Node) regWanted() bool {
 	return len(n.regWaiters) > 0
 }
 
-// finishRound answers every RegisterNow that this round, begun after it asked,
-// covers: ok says every relay took the list.
-func (n *Node) finishRound(round uint64, ok bool) {
-	n.regMu.Lock()
-	defer n.regMu.Unlock()
-	keep := n.regWaiters[:0]
-	for _, w := range n.regWaiters {
-		if round > w.after {
-			w.done <- ok
+// relayDropped hears that a connection closed. When it was the last one to one of the owner's
+// WittyRelays, that relay may have restarted and forgotten this server, so it is asked again.
+func (n *Node) relayDropped(p peer.ID) {
+	if n.ctx.Err() != nil || n.host.Network().Connectedness(p) == network.Connected {
+		return
+	}
+	for i, r := range n.cfg.OwnRelays {
+		ai, err := ParseRelayAddr(r.Addr)
+		if err != nil || ai.ID != p {
 			continue
 		}
-		keep = append(keep, w)
+		n.mu.Lock()
+		delete(n.sentDevices, i)
+		delete(n.ownCircuits, i)
+		was := OwnRelayStatus{}
+		if i < len(n.ownRelays) {
+			was = n.ownRelays[i]
+		}
+		if was.State == "ok" {
+			n.ownRelays[i].State, n.ownRelays[i].Error = "wait", "the connection to it dropped; registering again"
+		}
+		n.mu.Unlock()
+		if was.State != "ok" {
+			continue // its own loop is already trying, at the pace its last answer set
+		}
+		n.log.Info("peer-to-peer: lost the connection to your WittyRelay; registering again", "relay", ShortID(p.String()))
+		n.regMu.Lock()
+		g := n.regs[i]
+		n.regMu.Unlock()
+		Spawn("p2p wittyrelay drop", func() {
+			select {
+			case <-n.ctx.Done():
+			case <-time.After(dropSettle):
+				poke(g.changed)
+			}
+		})
 	}
-	n.regWaiters = keep
 }
 
 // RegisterNow tells the owner's WittyRelays the list of devices as it is now,
 // and waits until they have heard it or ctx ends. It says whether every one of
-// them took it; with none, there is nothing to wait for and it says yes. An
-// invite that was just used asks this before it answers the device, which
-// then comes through the relay with its own key at once (#683).
+// them it waited for took it; with none, there is nothing to wait for and it says
+// yes. An invite that was just used asks this before it answers the device,
+// which then comes through the relay with its own key at once (#683).
+//
+// A relay that doesn't hold this server's registration now (its last try
+// failed, it hasn't answered yet, or its connection just dropped) is told too,
+// but isn't waited for while another one works: it would hold the invite up
+// for as long as a dial takes to give up, and the device comes in through the
+// one that works. When none works, it waits for them all.
 func (n *Node) RegisterNow(ctx context.Context) bool {
 	if len(n.cfg.OwnRelays) == 0 {
 		return true
 	}
-	w := regWaiter{done: make(chan bool, 1)}
 	n.regMu.Lock()
-	w.after = n.regStarted
+	w := regWaiter{after: make([]uint64, len(n.regs)), need: make([]bool, len(n.regs)), ok: true, done: make(chan bool, 1)}
+	n.mu.Lock()
+	working := false
+	for i := range n.regs {
+		w.need[i] = i < len(n.ownRelays) && n.ownRelays[i].State == "ok"
+		working = working || w.need[i]
+	}
+	n.mu.Unlock()
+	for i, g := range n.regs {
+		w.after[i] = g.started
+		w.need[i] = w.need[i] || !working
+	}
 	n.regWaiters = append(n.regWaiters, w)
 	n.regMu.Unlock()
 	poke(n.devicesChanged)
@@ -287,14 +486,14 @@ func devicesKey(ids []string) string {
 	return strings.Join(s, ",")
 }
 
-// registerOnce registers with one relay, and says whether it took.
-func (n *Node) registerOnce(i int, r OwnRelay, renew bool) bool {
+// registerOnce registers with one relay, and says how it went.
+func (n *Node) registerOnce(i int, r OwnRelay, renew bool) regResult {
 	st := OwnRelayStatus{Addr: r.Addr, State: "unreachable"}
 	ai, err := ParseRelayAddr(r.Addr)
 	if err != nil {
 		st.State, st.Error = "refused", err.Error()
 		n.setOwnRelay(i, st)
-		return true // a setting that can't work: trying sooner changes nothing
+		return regResult{reason: "setting"} // a setting that can't work: trying sooner changes nothing
 	}
 	st.ID = ai.ID.String()
 	var devices []string
@@ -310,17 +509,18 @@ func (n *Node) registerOnce(i int, r OwnRelay, renew bool) bool {
 		n.mu.Unlock()
 		if same {
 			// The relay has this very list already: a registration would only use up its patience.
-			return true
+			return regResult{ok: true, wait: -1}
 		}
 	}
 	res, err := n.host.Register(n.ctx, ai, RegisterRequest{Key: r.Key, Name: n.cfg.Name, Devices: devices})
 	if n.ctx.Err() != nil {
-		return true
+		return regResult{}
 	}
 	n.count.registrations.Add(1)
 	if err != nil || !res.OK {
 		n.count.registrationsBad.Add(1)
 	}
+	out := regResult{reason: "unreachable"}
 	switch {
 	case err != nil:
 		st.Error = err.Error()
@@ -329,8 +529,14 @@ func (n *Node) registerOnce(i int, r OwnRelay, renew bool) bool {
 		if st.Error == "" {
 			st.Error = "the relay said no (" + res.Reason + ")"
 		}
+		out.reason = res.Reason
+		if out.reason == "" || out.reason == "unreachable" {
+			out.reason = "bad"
+		}
+		out.retryAfter = time.Duration(res.RetryAfterSec) * time.Second
 	default:
 		st.State, st.Renewed = "ok", time.Now().Unix()
+		out = regResult{ok: true}
 		n.mu.Lock()
 		if n.sentDevices == nil {
 			n.sentDevices = map[int]string{}
@@ -346,11 +552,13 @@ func (n *Node) registerOnce(i int, r OwnRelay, renew bool) bool {
 		// would go unused. Renewed with every registration.
 		if err := n.reserve(i, ai); err != nil {
 			st.State, st.Error = "refused", "registered, but the relay gave no place: "+err.Error()
+			out = regResult{reason: "place"}
 		}
 	}
 	if st.State != "ok" {
 		n.mu.Lock()
 		delete(n.ownCircuits, i)
+		delete(n.sentDevices, i)
 		n.mu.Unlock()
 	}
 	prev := n.ownRelay(i)
@@ -362,7 +570,7 @@ func (n *Node) registerOnce(i int, r OwnRelay, renew bool) bool {
 		}
 	}
 	n.setOwnRelay(i, st)
-	return st.State == "ok"
+	return out
 }
 
 // reserve holds a place on a relay and keeps this server's addresses

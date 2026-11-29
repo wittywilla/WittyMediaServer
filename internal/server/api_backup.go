@@ -933,6 +933,17 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 
 // DELETE /api/backup/restore/request: takes back a restore waiting for the next start.
 func (s *Server) handleBackupRestoreCancel(w http.ResponseWriter, _ *http.Request) {
+	// Not from under a restore still being unpacked: the unpacking makes its folders as it
+	// goes, so it would carry on into the one just removed and leave part of a backup to be
+	// brought in at the next start.
+	st := &s.backup
+	st.mu.Lock()
+	unpacking := st.job.Running && st.job.Kind == "restore"
+	st.mu.Unlock()
+	if unpacking {
+		writeErr(w, 409, "The backup is still being unpacked. Wait for it to finish, then take the restore back.")
+		return
+	}
 	found, err := backup.Cancel(s.backupFolders())
 	if err != nil {
 		writeErr(w, 500, err.Error())

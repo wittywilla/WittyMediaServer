@@ -39,7 +39,9 @@ html.ten-foot .ctv-page .ctv-btn.icon, html.using-controller .ctv-page .ctv-btn.
    page sits above that bar, not behind it (#765). */
 .content:has(.ctv-page) { display: flex; flex-direction: column; min-height: 0; padding-bottom: calc(var(--tabbar-space, 0px) + var(--dock-space, 0px)); overflow: clip; }
 .content:has(.ctv-page) > :is(.sdui, .sdui-native):has(.ctv-page), .content:has(.ctv-page) .sdui-native:has(> .ctv-page) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-.content:has(.ctv-page) > :not(:has(.ctv-page)) { flex: none; }
+/* Not the page itself: Recordings and Sets are the content's own child, and stopped where their words did, leaving
+   the rest of the screen the app's colour under the theme's (#926). */
+.content:has(.ctv-page) > :not(.ctv-page, :has(.ctv-page)) { flex: none; }
 .content:has(.ctv-page) > .page-foot, .content:has(.ctv-page) > .legal-foot { display: none; }
 .ctv-page { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; padding-bottom: var(--ctv-foot); overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
 
@@ -511,3 +513,15 @@ html:not(.ten-foot, .tv-mode) .ctv-page.narrow :is(.ctv-step, .ctv-day) { displa
 @media (pointer: coarse) { .ctv-dock .dock-btn kbd { display: none; } }
 /* A phone on its side: the banner under the top bar, where it covers neither the buttons over the middle nor the bar. */
 @media (max-height: 500px) { .player.ctv-player:has(.ctl.compact) .ctv-banner { bottom: auto; top: calc(3.75rem + env(safe-area-inset-top, 0px)); } }
+/* A phone on its side (#932): the highlighted programme is a strip, its words on one side and its buttons on the
+   other, with no preview, description, clock or second row of buttons, and no masthead from the theme, so the guide's
+   bar and the top of its channels are on the first screen. The whole programme is one press on, in More about this
+   programme. (.ctv.ctv-page: a theme's own rules for the title and the panel's padding would otherwise win.) */
+.ctv.ctv-page.short .ctv-hero :is(.ctv-info-desc, .ctv-hero-meta, .ctv-hero-next, .ctv-clock, .ctv-step, .ctv-day, .ctv-preview-on) { display: none; }
+.ctv.ctv-page.short .ctv-hero, .ctv.ctv-page.short .ctv-hero.side-left { grid-template-columns: minmax(0, 1fr); padding-block: var(--sp-2); }
+.ctv.ctv-page.short .ctv-hero::before { display: none; }
+.ctv.ctv-page.short .ctv-hero-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--sp-3); }
+.ctv.ctv-page.short .ctv-hero-main > * { grid-column: 1; }
+.ctv.ctv-page.short .ctv-hero-actions { grid-column: 2; grid-row: 1 / span 4; margin: 0; flex-wrap: nowrap; }
+.ctv.ctv-page.short .ctv-hero-title { display: block; margin: 0; font-size: var(--text-lg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: none; }
+.ctv.ctv-page.short .ctv-hero-when { flex-wrap: nowrap; margin-top: 2px; }

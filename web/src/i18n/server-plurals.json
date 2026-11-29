@@ -2,6 +2,8 @@
   "Updates for {count} module": "Updates for {count} modules",
   "{count} album": "{count} albums",
   "{count} episode": "{count} episodes",
+  "{count} module": "{count} modules",
+  "{count} module still needs a choice": "{count} modules still need a choice",
   "{count} title": "{count} titles",
   "{count} track": "{count} tracks"
 }

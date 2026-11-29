@@ -74,6 +74,8 @@ type Client struct {
 	punches  int       // hole punches asked for again on this relayed spell
 	punchAt  time.Time // when the last one was
 	soonAt   time.Time // when punchSoon last asked
+
+	relays relaySort // which relays in the server's addresses carry whole connections
 }
 
 // NewClient starts an app's node and begins connecting. It returns at once;
@@ -110,6 +112,11 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 			c.tr.CloseIdleConnections()
 		}
 		lg.Info("connection to the server", "path", s.Path, "transport", s.Transport, "community", s.Community, "err", s.Error)
+		if s.Path == PathRelayed && !s.Community {
+			if r, err := peer.Decode(s.Relay); err == nil {
+				Spawn("p2p relay choice", func() { c.preferCommunity(r) })
+			}
+		}
 		if cfg.OnState != nil {
 			cfg.OnState(s)
 		}
@@ -187,7 +194,7 @@ func (c *Client) NetworkChanged() { c.keeper.restart() }
 // KnownAddrs are the server's addresses as last learnt, to keep as hints for
 // next time: relay circuits first, then public addresses, then a few private.
 func (c *Client) KnownAddrs() []string {
-	return addrStrings(keptAddrs(c.host.Peerstore().Addrs(c.server), parseAddrs(c.cfg.Hints, c.server), maxKeptAddrs))
+	return addrStrings(keptAddrs(c.host.Peerstore().Addrs(c.server), c.withoutPublicCircuits(parseAddrs(c.cfg.Hints, c.server)), maxKeptAddrs))
 }
 
 // The hints kept for next time: at most maxKeptAddrs, of which up to
@@ -381,6 +388,7 @@ func (c *Client) connectStages(ctx context.Context) error {
 		return nil
 	}
 	if c.host.DHT != nil && ctx.Err() == nil {
+		c.host.WakeDHT(ctx)
 		fctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 		ai, err := c.host.DHT.FindPeer(fctx, c.server)
 		cancel()
@@ -693,7 +701,7 @@ func (c *Client) Enrol(ctx context.Context, secret, name, platform string) (Enro
 
 // AddHints adds addresses for the server, as an invite's answer gives them.
 func (c *Client) AddHints(addrs []string) {
-	c.host.Peerstore().AddAddrs(c.server, parseAddrs(addrs, c.server), peerstore.PermanentAddrTTL)
+	c.host.Peerstore().AddAddrs(c.server, c.withoutPublicCircuits(parseAddrs(addrs, c.server)), peerstore.PermanentAddrTTL)
 }
 
 // Host is the node underneath, for tools that simulate networks.

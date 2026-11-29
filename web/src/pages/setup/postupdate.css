@@ -15,6 +15,7 @@
 .pu-keeps { color: var(--fg-3); font-size: var(--text-xs); }
 .pu-fail { color: var(--danger, var(--fg)); }
 .pu-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }
+.pu-kept { margin: 0; padding: 0; list-style: none; color: var(--fg-2); font-size: var(--text-sm); text-align: center; }
 .pu-left { margin: 0; color: var(--fg-2); font-size: var(--text-sm); text-align: center; }
 .pu-new { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg); }
 .pu-new h2 { margin: 0 0 var(--sp-1); font-size: var(--text-md); }

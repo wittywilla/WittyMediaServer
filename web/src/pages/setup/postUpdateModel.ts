@@ -41,6 +41,13 @@ export function rowWords(c: ModuleChoice): string {
   return c.why || ''
 }
 
+// keptWords: what Remove left behind, a library that needs the module. Nothing in it is lost.
+export function keptWords(name: string, libraries: string[]): string {
+  return libraries.length === 1
+    ? t('Your library {library} is kept. It waits for {name} and carries on once {name} is installed again.', { library: libraries[0], name })
+    : t('Your libraries {libraries} are kept. They wait for {name} and carry on once {name} is installed again.', { libraries: libraries.join(', '), name })
+}
+
 export const mainLabel = (c: ModuleChoice) => {
   switch (mainOf(c)) {
     case 'update': return t('Update')

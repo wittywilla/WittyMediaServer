@@ -283,10 +283,25 @@ func TestCapabilities(t *testing.T) {
 		if c["apiVersion"].(float64) != 1 || c["setupRequired"] != true || c["version"] != "test" {
 			t.Errorf("%v", c)
 		}
-		feats := fmt.Sprint(c["features"])
-		for _, want := range []string{"pairing", "stream-tokens", "hls-remux", "playback-profiles"} {
-			if !strings.Contains(feats, want) {
-				t.Errorf("no feature %s in %s", want, feats)
+		// The 0.9 baseline: revision 20, apps from 0.7.0, and only optional parts named.
+		if c["apiRevision"].(float64) < 20 {
+			t.Errorf("apiRevision %v", c["apiRevision"])
+		}
+		if m, _ := c["minClientVersions"].(map[string]any); m["android"] != "0.7.0" || m["apple"] != "0.7.0" || m["desktop"] != "0.7.0" {
+			t.Errorf("minClientVersions %v", c["minClientVersions"])
+		}
+		feats := map[string]bool{}
+		for _, f := range c["features"].([]any) {
+			feats[f.(string)] = true
+		}
+		for _, want := range []string{"live-tv", "p2p", "syncplay", "standalone-emulators"} {
+			if !feats[want] {
+				t.Errorf("no optional feature %s in %v", want, c["features"])
+			}
+		}
+		for _, always := range []string{"pairing", "stream-tokens", "hls-remux", "playback-profiles", "sdui-pages"} {
+			if feats[always] {
+				t.Errorf("%s is in every 0.9 server, but listed as optional", always)
 			}
 		}
 	}

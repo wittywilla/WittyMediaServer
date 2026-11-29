@@ -78,3 +78,28 @@ func TestP2PIsNeverAtHome(t *testing.T) {
 		t.Fatalf("a public address and the device should be passed on: %+v", c)
 	}
 }
+
+// A direct peer-to-peer connection across a private network is marked as a local link, for a stream's
+// starting quality, and is still counted as coming from the internet for everything a device may do.
+func TestP2PLocalIsOnlyAHint(t *testing.T) {
+	for _, m := range []P2PConn{
+		{Addr: netip.MustParseAddr("192.168.1.10"), Local: true},
+		{Addr: netip.MustParseAddr("192.168.1.10"), Local: true, Known: true, Device: "12D3KooWdevice"},
+	} {
+		r := httptest.NewRequest("GET", "/api/status", nil)
+		r.RemoteAddr = "192.168.1.10:5000"
+		c := (*Policy)(nil).Resolve(r.WithContext(WithP2P(r.Context(), m)))
+		if !c.P2PLocal {
+			t.Fatalf("mark %+v: the local link wasn't passed on", m)
+		}
+		if c.Where != Internet || c.Where.AtHome() || (*Policy)(nil).Classify(c.IP) != Internet {
+			t.Fatalf("mark %+v: a local link counted as %s under %v", m, c.Where, c.IP)
+		}
+	}
+	// Through a relay nothing is local, whatever the mark says.
+	r := httptest.NewRequest("GET", "/api/status", nil)
+	c := (*Policy)(nil).Resolve(r.WithContext(WithP2P(r.Context(), P2PConn{Local: true, Relayed: true})))
+	if c.P2PLocal {
+		t.Fatal("a relayed connection was marked as a local link")
+	}
+}

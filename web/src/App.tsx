@@ -34,14 +34,14 @@ import { TabBar } from './shell/TabBar'
 import { TopBar } from './shell/TopBar'
 import { Scene } from './ui/Scene'
 import { frameFor } from './shell/navModel'
-import { useMedia, useMenu, useNavMigration, useNavPrefs } from './shell/useNav'
+import { useMedia, useMenu, useNavPrefs } from './shell/useNav'
 import { IconTv } from './icons'
 import { backToTvMode, cameFromTvMode, forgetTvReturn, useTvMode } from './tvmode/mode'
 import RemoteHost from './remote/RemoteHost'
 import { t, tx } from './i18n'
 
-// The pages the app drew by hand before pages were server-driven: what an older server still gets, and
-// what stands in where a server-driven page gives way to one of the app's own screens (sdui/native.ts).
+// The app's own screens: what stands in where a server-driven page gives way to one of them
+// (sdui/native.ts), and the addresses no server-driven page answers.
 const HomePage = lazy(() => import('./pages/HomePage'))
 const AuthPage = lazy(() => import('./pages/AuthPage'))
 const AwayPage = lazy(() => import('./pages/AwayPage'))
@@ -113,7 +113,6 @@ function Shell() {
   const pageModule = moduleForPath(loc.pathname)
   useLayoutEffect(() => { setThemeModule(pageModule) }, [pageModule])
   useLayoutEffect(() => { if (user) loadUserPrefs(user.id) }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  useNavMigration()
   // A link someone was sent: no account, no app around it.
   if (loc.pathname.startsWith('/s/')) return <Suspense fallback={null}><Routes><Route path="/s/:token" element={<SharedPage />} /></Routes></Suspense>
   // The wittyinfo program's editor (cmd/wittyinfo): one file on this computer, no account.

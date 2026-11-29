@@ -30,7 +30,7 @@ import QualityMenu, { StreamInfo } from '../../player/QualityMenu'
 import { describe, deviceChoice, here, noteAway, setDeviceDefault, setShowStreamInfo, showStreamInfo, sizeName, streamLines } from '../../player/quality'
 import { formatReport } from './playbackReport'
 import { autoChanges, frags as recentFrags, stalls as recentStalls } from './liveStats'
-import { autoChoice, LADDER, lastVia, savedStep, startStep } from './liveAuto'
+import { autoChoice, currentStep, LADDER } from './liveAuto'
 import { fmtClock, fmtSpan, getLineup, type Alternative, type GuideChannel, type GuidePage, type TuneInfo } from './tvApi'
 import { catchupKey } from './guideLogic'
 import { breakAt, isLibraryKey, knownEndAfter, LIVE_EDGE_SEC, liveNowFrom, planSeek, resumePlan, startOverPath, type Timeline } from './timeshift'
@@ -119,7 +119,7 @@ export default function TvPlayer() {
     const v = video.current
     const version = await api.get<{ version?: string }>('/capabilities').then((c) => c.version || '').catch(() => '')
     const chosen = deviceChoice()
-    const step = chosen ? null : startStep(savedStep(), lastVia())
+    const step = chosen ? null : currentStep()
     const ranges: [number, number][] = []
     if (v) for (let i = 0; i < v.buffered.length; i++) ranges.push([v.buffered.start(i), v.buffered.end(i)])
     const q = v?.getVideoPlaybackQuality?.()
@@ -127,7 +127,7 @@ export default function TvPlayer() {
     const s = step != null ? LADDER[step] : null
     const text = formatReport({
       when: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC', version, channel: info ? `${info.number} ${info.name}` : key,
-      via: info?.quality?.via || lastVia(), away: !!info?.quality?.away, choice: chosen || autoChoice(), autoStep: step,
+      via: info?.quality?.via || '', away: !!info?.quality?.away, local: !!info?.quality?.local, choice: chosen || autoChoice(), autoStep: step,
       autoStepText: s ? (s.height ? `${s.height}p ${s.kbps} kbit/s` : 'no cap') : '',
       encoder: work?.encoder || '', gpu: work ? [work.gpuDecode && 'decodes on the graphics chip', work.gpuEncode && 'encodes on the graphics chip'].filter(Boolean).join(', ') : '',
       clock: v?.currentTime || 0, buffered: ranges, paused: !!v?.paused, readyState: v?.readyState || 0,
@@ -485,7 +485,7 @@ export default function TvPlayer() {
       )}
       <div className="top" onClick={(e) => e.stopPropagation()}>
         <button className="ibtn" onClick={guide} title={t('Guide (G)')} aria-label={t('Back to the guide')}><IconBack /></button>
-        <div className="grow"><h2>{info ? `${info.number} ${info.name}` : t('Tuning…')}</h2><div className="sub">{shifted && shiftBehind ? behindBy(shiftBehind) : fromStart ? t('From the start') : isBehind ? behindText : t('Live')}</div></div>
+        <div className="grow"><h2>{info ? `${info.number} ${info.name}` : mine && live.changing ? t('Changing the quality to suit your connection…') : t('Tuning…')}</h2><div className="sub">{shifted && shiftBehind ? behindBy(shiftBehind) : fromStart ? t('From the start') : isBehind ? behindText : t('Live')}</div></div>
       </div>
       {remoteOn && <Remote onKey={onRemote} enabled={remoteEnabled} onClose={() => setRemoteOn(false)} label="WittyTV" />}
       {banner && !mini && (info ? <Banner info={info} look={look} fromStart={fromStart} onMore={() => setMore(true)} /> : zap && <ZapBanner ch={zap} look={look} />)}

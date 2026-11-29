@@ -41,9 +41,8 @@ import { date, t, tn, tx, bidi } from '../../i18n'
 // live preview. Below, the rows. The look is each viewer's own (see look.ts). Only the rows
 // on screen are loaded and drawn, so a playlist of thousands of channels stays quick.
 //
-// Which channels it shows is a set (a server with tv-sets: all, favourites, the viewer's own
-// and shared ones, each source, each group), chosen and remembered on this device; against an
-// older server, the filters it always had. The rows come a page at a time (25 to 100, with
+// Which channels it shows is a set (all, favourites, the viewer's own and shared ones, each
+// source, each group), chosen and remembered on this device. The rows come a page at a time (25 to 100, with
 // Previous and Next), or all of them scrolled through, as this device chose.
 
 const SLOT = 1800

@@ -241,7 +241,7 @@ func (s *Server) handleStartOver(w http.ResponseWriter, r *http.Request) {
 	s.HLS.StopLive(sid)
 	ls, err := s.ensureShift(r, c, sid, now.Sub(time.Unix(from, 0)))
 	if err != nil {
-		liveError(w, err)
+		s.liveError(w, r, err)
 		return
 	}
 	ls.Viewer(viewer)
@@ -348,11 +348,11 @@ func (s *Server) handleShiftPlaylist(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 503, "the programme is still starting")
 			return
 		}
-		liveError(w, err)
+		s.liveError(w, r, err)
 		return
 	}
 	if err := ls.Err(); err != nil {
-		liveError(w, err)
+		s.liveError(w, r, err)
 		return
 	}
 	suffix := liveSuffix(r)

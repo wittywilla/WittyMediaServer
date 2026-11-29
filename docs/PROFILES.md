@@ -162,7 +162,7 @@ When time is up, the notice has **Ask a parent**. A parent chooses 15 minutes, 3
 - **the parents' PIN**, which an administrator sets under **Settings → Profiles → Parents' PIN**. It's 4 to 12 digits, and all it can do is give time, so it can be short. It's kept scrambled, as passwords are; or
 - **their own username and password**, if they manage that profile.
 
-The extra time is for today. It adds to the day's allowance, and for that long from now, bedtime doesn't apply.
+The extra time is for today. It adds to the day's allowance, and for that long from now, bedtime doesn't apply. Time given late in the evening runs on past midnight until it's used up.
 
 Wrong PINs are counted for the profile and for the device. After five, the server makes everyone wait before another try, the right PIN included, and the wait grows.
 

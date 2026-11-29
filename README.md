@@ -92,9 +92,9 @@ Install the server on the computer or NAS that holds your media. Downloads are o
 
 Then go through setup: your account, a name, your language and time zone, a layout and theme, the modules you want, and your folders. [Getting started](docs/GETTING_STARTED.md) walks through it with no command line, and [First-time setup](docs/FIRST-TIME-SETUP.md) shows every page.
 
-## Your server, from anywhere
+## Your server, away from home
 
-**New in 0.8.0-alpha.** Turn on peer-to-peer connections in **Settings → Remote Access**, and the app on your phone, TV or laptop finds its own way home: no port forwarding, no rented server, and no account with anyone.
+**New in 0.8.0-alpha.** Turn on **Use this server away from home** in **Settings → Remote Access**, and the app on your phone, TV or laptop finds its own way home: no port forwarding, no rented server, and no account with anyone.
 
 - Encrypted from end to end, to a key only your server holds.
 - Only devices you approved can connect, and they still sign in.
@@ -190,7 +190,7 @@ A test server, filled with openly licensed media to show what it can do. Every w
 <details>
 <summary><b>For developers</b></summary>
 
-[Contributing](CONTRIBUTING.md), [Repositories](docs/REPOSITORIES.md), [Client API](docs/CLIENT-API.md), [Server-driven screens](docs/SDUI.md) and [a module's screens](docs/SDUI-MODULES.md), [Making a module](docs/MODULES.md) and [Module API 5](docs/MODULES-API5.md), [Peer-to-peer connections](docs/P2P.md), [the interface design](docs/design-2/README.md), [Security model](docs/SECURITY-REVIEW.md) and the [Changelog](CHANGELOG.md).
+[Contributing](CONTRIBUTING.md), [Repositories](docs/REPOSITORIES.md), [Client API](docs/CLIENT-API.md), [Server-driven screens](docs/SDUI.md) and [a module's screens](docs/SDUI-MODULES.md), [Making a module](docs/MODULES.md) and [Module API 5](docs/MODULES-API5.md), [Private connections](docs/P2P.md), [the interface design](docs/design-2/README.md), [Security model](docs/SECURITY-REVIEW.md) and the [Changelog](CHANGELOG.md).
 
 </details>
 

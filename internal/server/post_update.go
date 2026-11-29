@@ -257,6 +257,7 @@ func (s *Server) postUpdateRoutes(m *http.ServeMux) {
 	ad := s.requireAdmin
 	m.Handle("GET /api/setup/post-update", ad(s.handlePostUpdate))
 	m.Handle("POST /api/setup/post-update/finish", ad(s.handlePostUpdateFinish))
+	m.Handle("POST /api/setup/post-update/modules/{id}/remove", ad(s.handlePostUpdateRemove))
 	m.Handle("GET /api/me/whatsnew", ad(s.handleWhatsNewPref))
 	m.Handle("PUT /api/me/whatsnew", ad(s.handleWhatsNewPrefPut))
 }
@@ -391,17 +392,64 @@ func (s *Server) PostUpdateState(ctx context.Context) (pending bool, from string
 	return pending, from, modules
 }
 
-// RemoveModuleKeepingData takes a module off the server as Remove in setup does: its settings and
-// saved data stay for a later install. For `wittymediaserver setup --post-update`, with the server stopped.
-func (s *Server) RemoveModuleKeepingData(ctx context.Context, id string) error {
+// POST /api/setup/post-update/modules/{id}/remove: Remove on the Modules step. As POST /api/modules/{id}/remove it
+// keeps the module's settings and saved data, but a library that needs the module doesn't stop it: the step must
+// never leave an admin stuck (UPDATE-OOBE.md §2), and until it is finished they can't reach Libraries to remove one.
+// Only for a module the step lists. Answers {"kept": [library names]}: the libraries left waiting for it.
+func (s *Server) handlePostUpdateRemove(w http.ResponseWriter, r *http.Request) {
 	if s.Modules == nil {
-		return errors.New("modules can't be changed in this build")
+		writeErr(w, 404, "modules can't be updated in this build")
+		return
+	}
+	id := r.PathValue("id")
+	listed := false
+	for _, c := range s.moduleChoices() {
+		listed = listed || c.ID == id
+	}
+	if !listed {
+		writeErr(w, 409, i18n.T("This module doesn't need a choice."))
+		return
+	}
+	kept, err := s.RemoveModuleKeepingData(r.Context(), id)
+	if err != nil {
+		s.Log.InfoContext(r.Context(), "module change refused", "cat", "modules-store", "action", "remove", "module", id, "by", adminName(r), "err", err)
+		writeModuleErr(w, err)
+		return
+	}
+	s.Log.InfoContext(r.Context(), "module changed", "cat", "modules-store", "action", "remove", "module", id, "by", adminName(r), "librariesKept", kept)
+	writeJSON(w, 200, map[string]any{"kept": kept})
+}
+
+// RemoveModuleKeepingData takes a module off the server as Remove in setup does: its settings and saved data stay,
+// and installing it again picks them up. A library that needs it stays too, with everything in it: it waits for the
+// module (its scans answer module-missing) and carries on once the module is back. kept names those libraries.
+// A module that another installed module is built on still waits for that one to go first.
+// `wittymediaserver setup --post-update --remove` calls it too.
+func (s *Server) RemoveModuleKeepingData(ctx context.Context, id string) (kept []string, err error) {
+	if s.Modules == nil {
+		return nil, errors.New("modules can't be changed in this build")
 	}
 	libs, err := s.librariesByType(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return s.Modules.RemoveModule(id, libs)
+	// A module of API 5 is told first, keeping its data; one that can't be told still goes.
+	if err := s.Modules.Uninstall(id, true); err != nil {
+		s.Log.WarnContext(ctx, "a module couldn't be told it is being taken off", "cat", "modules", "module", id, "err", err)
+	}
+	err = s.Modules.RemoveModule(id, libs)
+	var inUse *modmgr.ErrInUse
+	if errors.As(err, &inUse) {
+		kept = inUse.Libraries
+		err = s.Modules.RemoveModule(id, nil) // the libraries are kept, waiting for it
+	}
+	if err != nil {
+		return nil, err
+	}
+	if id == tunerModule {
+		s.forgetWittyTVLook(ctx)
+	}
+	return kept, nil
 }
 
 // postUpdateSummary counts how the modules setup first listed were dealt with.

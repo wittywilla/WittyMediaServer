@@ -109,7 +109,7 @@ Most settings are in the app. These are the ones a container sets with `environm
 | `WMS_DATA_DIR` | `/config` | The server's own folder |
 | `WMS_TRANSCODE_DIR` | `/config/transcode` | Video while it's being converted |
 | `WMS_LISTEN` | `:9797` | The address and port inside the container. Change the left side of `ports:` instead, as **Settings → Network** says too |
-| `WMS_P2P_PORT` | `9796` | The peer-to-peer port inside the container, UDP and TCP, for [devices away from home](#devices-away-from-home). Publish it with the same number on both sides |
+| `WMS_P2P_PORT` | `9796` | The private connection port inside the container, UDP and TCP, for [devices away from home](#devices-away-from-home). Publish it with the same number on both sides |
 | `WMS_DOCKER` | `1` | Says it's a container: the server doesn't replace its own files, and its messages talk about compose files |
 | `XDG_CACHE_HOME` | `/config/cache/xdg` | Where graphics drivers keep their caches. Somewhere writable, for any user and a read-only root |
 | `NVIDIA_DRIVER_CAPABILITIES` | `compute,video,utility` | Asks the NVIDIA Container Toolkit for the video encoder as well as the card |
@@ -352,7 +352,7 @@ Read [Remote access](REMOTE.md) first: this puts your sign-in page on the intern
 
 **Settings → Remote Access → Connect a device** shows a code and a QR code. At home, scanning the QR code is enough: it holds the address your browser opened the page at, so the app goes straight there. That's the only way an app at home finds a server on Docker's own network, which apps can't discover (below).
 
-Away from home, apps connect peer to peer, through port **9796**, UDP and TCP. The image sets it (`WMS_P2P_PORT`), and the compose files publish it. In a container the server can't ask your router to forward it, so for apps away from home either:
+Away from home, apps make a private connection through port **9796**, UDP and TCP. The image sets it (`WMS_P2P_PORT`), and the compose files publish it. In a container the server can't ask your router to forward it, so for apps away from home either:
 
 - forward port 9796, UDP and TCP, on your router to this machine, or
 - use [your own WittyRelay](P2P.md), or

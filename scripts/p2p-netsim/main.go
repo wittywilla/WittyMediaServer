@@ -478,19 +478,13 @@ func client(args []string) error {
 	if *invite != "" {
 		// What an app does with an invite link (wittyconnect's Connector.Enrol): show it with this
 		// device's own key if that gets through, else from the invite's own enrol key, which the
-		// server lists with its relay while the invite is open (#614).
+		// server lists with its relay while the invite is open (#614); with a relay known, both
+		// after a few seconds (p2p.EnrolEitherWay).
 		ectx, ecancel := context.WithTimeout(ctx, 90*time.Second)
-		wctx, wcancel := context.WithTimeout(ectx, 20*time.Second)
-		direct := c.WaitConnected(wctx)
-		wcancel()
-		var er p2p.EnrolResponse
-		if direct {
-			er, err = c.Enrol(ectx, *invite, "netsim device", "desktop")
-		} else {
-			er, err = p2p.EnrolThroughRelay(ectx, cc, *invite, "netsim device", "desktop")
-			if err == nil && er.OK {
-				c.NetworkChanged()
-			}
+		er, viaRelay, err := p2p.EnrolEitherWay(ectx, c, cc, *invite, "netsim device", "desktop")
+		if viaRelay && err == nil && er.OK {
+			c.AddHints(er.Addrs)
+			c.NetworkChanged()
 		}
 		ecancel()
 		res.Enrolled = err == nil && er.OK

@@ -36,8 +36,8 @@ wittymediaserver doctor --fix   # fixes what it can
 | **Other devices at home can't open the server** | Use the computer's network address, not `localhost`. **Settings → About** shows it. Check that the firewall on that computer allows port 9797. On Windows, the network has to be marked *Private* for the installer's firewall rule to apply |
 | **It says the server only accepts connections from this computer** | The server is set to listen only on this computer. Set `listen` to `:9797` in its [config file](CONFIG.md), then restart it |
 | **An app doesn't list the server** | Apps find it over UDP ports 5353 and 9797, which a firewall may block. Wi-Fi with client isolation or a guest network keeps devices apart, and a container needs host networking. Check **Settings → Profiles → Signing in → Let apps find this server**. Typing the server's address in the app always works. See [Apps and devices](APPS.md) |
-| **It doesn't work away from home** | That's expected until you turn on **Settings → Remote Access**. See [Remote access](REMOTE.md), which has [its own troubleshooting](REMOTE.md#when-it-doesnt-work) |
-| **"This server is only available on its home network."** | **Settings → Remote Access** is set to **Home network only**, and the server sees you as outside. Choose a way in from a device at home. Behind a reverse proxy, also list the proxy as trusted: see [Remote access](REMOTE.md#a-reverse-proxy-you-already-run) |
+| **It doesn't work away from home** | That's expected until you turn on **Use this server away from home** in **Settings → Remote access**. See [Remote access](REMOTE.md), which has [its own troubleshooting](REMOTE.md#when-it-doesnt-work) |
+| **"This server is only available on its home network."** | **Settings → Remote access** is set to **Home network only**, and the server sees you as outside. Choose a way in from a device at home. Behind a reverse proxy, also list the proxy as trusted: see [Remote access](REMOTE.md#a-reverse-proxy-you-already-run) |
 | **An app warns that this isn't the server you used before** | Compare the fingerprint with the one on your server's **Sign in a TV** page. See [Apps and devices](APPS.md#if-the-app-warns-about-the-server) |
 
 ## Setting up and signing in
@@ -46,6 +46,8 @@ wittymediaserver doctor --fix   # fixes what it can
 |---|---|
 | **Setup asks for a setup code** | You're setting up from another device. The code is on the server's console, in `docker logs wittymediaserver`, in `journalctl -u wittymediaserver`, or in `setup-code.txt` in its data folder. It changes each time the server starts. See [Setting up from another device](ACCOUNTS.md#setting-up-from-another-device) |
 | **"Too many wrong setup codes."** or **"Too many wrong tries."** | Wait, then try again. The second message says how long |
+| **"… was just updated. An admin needs to finish setting it up before you can use it."** | The server moved to a new version, such as 0.8 to 0.9, and waits for an administrator to update or remove the modules made for the older one. An administrator signs in in a web browser and follows the page, or runs `wittymediaserver setup --post-update` on the server's computer with the server stopped. The page carries on by itself once that's done. See [Post-update setup](POST-UPDATE-SETUP.md) |
+| **A banner says a module needs your choice** | A module no longer fits this server. It's turned off, and nobody is locked out. Press **Choose**, then update or remove it. See [A module that breaks later](POST-UPDATE-SETUP.md#a-module-that-breaks-later) |
 | **You forgot your password** | See [If you forget your password](ACCOUNTS.md#if-you-forget-your-password) |
 | **You lost your phone and can't get a sign-in code** | Enter a recovery code in its place. If those are gone too, see [Two-factor sign-in](ACCOUNTS.md#two-factor-sign-in) |
 | **A profile with no password won't sign in** | These work only on your home network, and only with the **Profiles** sign-in screen. See [Signing in](ACCOUNTS.md#signing-in) |
@@ -57,12 +59,12 @@ wittymediaserver doctor --fix   # fixes what it can
 
 | What you're seeing | What to do |
 |---|---|
-| **New files don't appear** | The server scans every 6 hours, and doesn't watch folders as they change. Press **Scan now** under **Settings → Libraries** |
+| **New files don't appear** | The server scans every 6 hours, and doesn't watch folders as they change. Press **Scan for changes** under **Settings → Libraries** |
 | **"folder not found"** | The server has to be able to see the folder, and it may run as a different account from you. A Windows service runs as `LOCAL SERVICE`, and a Linux service as `wms`: give that account permission to read it. In Docker, use the path inside the container, such as `/media/movies` |
 | **"That path is on another machine"** | Network shares can't be added from another device, unless you allow it. See [Network shares](LIBRARIES.md#network-shares) |
 | **A scan finds nothing, or misses files** | The activity button lists folders it had trouble with. Check the file types in [Supported formats](SUPPORTED-FORMATS.md). Film and TV libraries skip folders named `extras`, files starting with `sample`, and videos under 5 MB. See [How to lay out and name your files](LIBRARIES.md#how-to-lay-out-and-name-your-files) |
 | **A kind of library is under "Add a module to use these"** | It needs a module this server doesn't have. Press the button beside it. See [Modules and the store](MODULE-STORE.md) |
-| **Everything from one drive is still listed while it's away** | That's on purpose. A folder that's empty or can't be reached keeps its titles until it's back, because an unplugged drive looks like an empty folder. Files really deleted from a folder that's there leave at the next scan |
+| **Everything from one drive is still listed while it's away** | That's on purpose. A folder that's empty or can't be reached keeps its titles until it's back, because an unplugged drive looks like an empty folder. A folder inside a library that can't be listed while a scan is under way, such as a share that dropped or a change of permissions, keeps its titles the same way. Files really deleted from a folder that's there leave at the next scan |
 | **You moved a drive, and everything's gone from the library** | Use **Settings → Repair → Moved a drive?**, or `wittymediaserver doctor remap --from <old> --to <new> --fix`. Watch progress, matches and your edits stay. See [Moved a drive?](REPAIR.md#moved-a-drive) |
 
 ## Titles and posters

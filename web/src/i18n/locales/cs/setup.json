@@ -472,5 +472,5 @@
     "many": "Zbývá ještě {count} pokusu, než přihlášení skončí.",
     "other": "Zbývá ještě {count} pokusů, než přihlášení skončí."
   },
-  "Off. At home this is fine: a certificate needs a domain name, so it is set up under Remote access if you want to reach the server from away.": "Vypnuto. Doma to nevadí: certifikát potřebuje doménové jméno, takže se nastavuje v části Vzdálený přístup, pokud chcete server používat i mimo domov."
+  "Off. At home this is fine: a certificate needs a domain name, so it is set up under Remote access if you want to reach the server away from home.": "Vypnuto. Doma to nevadí: certifikát potřebuje doménové jméno, takže se nastavuje v části Vzdálený přístup, pokud chcete server používat i mimo domov."
 }

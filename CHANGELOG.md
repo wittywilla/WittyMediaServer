@@ -5,6 +5,18 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **A proxy that doesn't say who the visitor is isn't taken for the visitor.** A reverse proxy that sent headers of
+  its own (`X-Real-IP`, `X-Forwarded-Proto`, `Via` and the like) but no `X-Forwarded-For` passed everyone on as
+  itself: this computer, or a machine at home. Such a visitor is now an unknown one from the internet, from a
+  listed proxy too, and a claim of HTTPS from a proxy that isn't listed counts only when that proxy is at home or
+  on this machine. If your proxy is set up by hand, see that it sends `X-Forwarded-For` and is listed under
+  trusted proxies in Settings, Remote Access; the common ones need nothing.
+- **A profile kept on its device needs the parents' PIN to sign its other devices out**, as it does to sign out
+  or switch profile.
+- **Smaller safeguards.** One part of a module route's address can't hold a slash. A folder on another machine is
+  recognised in one more of the ways Windows writes it. Two values used while signing a device in or joining a
+  watch party are left out of the request log. A module's name is checked before its pictures are served. What
+  an interrupted backup left in a backup folder you chose is cleared at the next start.
 - **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
   the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the
   owner's path it stalled 11 s a minute and the player abandoned segments half loaded. Live TV's Auto quality now

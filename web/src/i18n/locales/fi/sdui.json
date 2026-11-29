@@ -325,6 +325,7 @@
   "Four digits": "Neljä numeroa",
   "Free space, what kind of drive it is, whether the server can read each folder, how fast it reads, and the drive’s health where the system tells. Nothing is changed or repaired.": "Vapaa tila, aseman tyyppi, voiko palvelin lukea jokaisen kansion, lukunopeus ja aseman kunto, jos järjestelmä sen kertoo. Mitään ei muuteta eikä korjata.",
   "From": "Mistä",
+  "Away from home": "Kodin ulkopuolella",
   "From away": "Kodin ulkopuolelta",
   "From these kinds of library (none means all)": "Näistä kirjastotyypeistä (ei mitään = kaikki)",
   "From this server’s owner": "Palvelimen omistajalta",

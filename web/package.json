@@ -30,6 +30,7 @@
     "test:layout": "node scripts/test-layout.mjs",
     "test:layout-pages": "node scripts/test-layout-pages.mjs",
     "test:pointer": "node scripts/test-pointer-choose.mjs",
+    "test:touch": "node scripts/test-touch.mjs",
     "test:visualizer": "node scripts/test-visualizer.mjs"
   },
   "dependencies": {

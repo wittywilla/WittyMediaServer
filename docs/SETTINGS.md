@@ -182,10 +182,11 @@ What this server can do, one piece at a time. **Module store** is for administra
 ![The Modules page in Settings](images/settings-modules.webp)
 *Settings, Module store.*
 
-- **Browse the store** opens the module store. **Other stores** is on its page.
+- The page has three tabs: **Installed**, **Browse** and **Updates**. **Other stores** is at the top.
+- A module made for an older server is turned off until it's updated, and says **Needs an update** or **Not ready yet**. Nothing it saved is lost.
 - **Updates** has **Look for updates automatically** and **Install updates automatically**. Each update is signed, and takes effect with no restart.
 - Each module has its own version, **Store page** and **Logging**. Using someone's fork is under its **Advanced**.
-- **Built into everything** lists modules others depend on, which can't be removed. **Installed separately** lists programs that run beside the server.
+- **What other modules are built on** lists modules others depend on, which can't be removed on their own.
 
 More: [Modules and the store](MODULE-STORE.md).
 

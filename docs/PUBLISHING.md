@@ -34,7 +34,7 @@ Never commit disc images, media, API keys or a data folder. Run the checks in `C
 
 Before it, a soak run of at least 4 hours on Linux, and on Windows when a machine can be spared: [Soak runs](../scripts/README.md#soak-runs). It has to pass, or what it found has an issue.
 
-1. Run `scripts/bump-server.sh <version>`, and write the `CHANGELOG.md` section. The release page opens with what to download and where WittyMediaClient is, from `body` in `.github/workflows/release.yml`: keep what it says has been run the same as the README's.
+1. Run `scripts/bump-server.sh <version>`, then `node scripts/changelog.mjs --release <version>`, which folds the entries waiting in `changes/unreleased/` into the version's dated section and deletes their files. Write the section's opening paragraph under its date, and read it through. The release page opens with what to download and where WittyMediaClient is, from `body` in `.github/workflows/release.yml`: keep what it says has been run the same as the README's.
 2. Release it with the **Release** workflow. Nobody pushes a version tag by hand: the repository refuses one from any
    computer, and nobody can move or delete one ([Version tags](#version-tags)). In the **Actions** tab choose **Release**,
    then **Run workflow**, with the version (without the `v`) and the branch. Or:

@@ -314,6 +314,11 @@ func (s *Server) p2pSeed(ctx context.Context) ([]byte, error) {
 	return seed, nil
 }
 
+// p2pProbeHost is where freeP2PPort tries a port: empty for every network card, which is where
+// the node listens. Tests set 127.0.0.1, where their nodes listen: a socket on every network
+// card makes Windows ask whether to let the test program through its firewall, at each run.
+var p2pProbeHost = ""
+
 // freeP2PPort finds a port that is free for both UDP and TCP.
 func freeP2PPort() (int, error) {
 	for range 40 {
@@ -322,11 +327,12 @@ func freeP2PPort() (int, error) {
 			return 0, err
 		}
 		port := 20000 + (int(b[0])<<8|int(b[1]))%40000
-		t, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+		at := net.JoinHostPort(p2pProbeHost, fmt.Sprint(port))
+		t, err := net.Listen("tcp", at)
 		if err != nil {
 			continue
 		}
-		u, err := net.ListenPacket("udp", fmt.Sprintf(":%d", port))
+		u, err := net.ListenPacket("udp", at)
 		_ = t.Close()
 		if err != nil {
 			continue

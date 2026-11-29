@@ -143,7 +143,19 @@ That's a few of the web app's own tests. The `web` job in `.github/workflows/ci.
 - **FFmpeg.** A change to how FFmpeg is run is measured before and after, with [the benchmark](docs/FFMPEG-BENCHMARK.md), and the numbers go in the pull request.
 - **Copy protection.** Encrypted media is detected and refused. Never add a way around it, or a plugin hook for one, and never link to ROMs or BIOS files.
 - **Licences.** Contributions are under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later, see `LICENSE`). Contributions to the client-app repositories (WittyMediaClient, WittyMediaPlayer, WittyReader and the smaller apps) are under the GNU General Public License v3.0 or later. Code forked or derived from another project keeps its original licence, labelled with that project's name. A new third-party component goes in `THIRD_PARTY_LICENSES.md`.
-- **Versions and changes.** Add what users will notice to `CHANGELOG.md`. `scripts/bump-server.sh` raises the server's version everywhere it's written, and a bump isn't a release.
+- **Versions and changes.** What users will notice goes in the changelog ([below](#changelog)). `scripts/bump-server.sh` raises the server's version everywhere it's written, and a bump isn't a release.
+
+## Changelog
+
+Never write into `CHANGELOG.md`'s Unreleased section: every pull request would write at the same place, and each merge would put all the others into conflict. Add one file to `changes/unreleased/` instead, named for the issue or pull request and what it is about, in small letters and dashes (`882-database-baseline.md`). Its first line is the section, one of `Added`, `Changed`, `Fixed`, `Removed` or `Security`; a line `Group: <title>` may follow, for entries that belong together under a bold title in their section (`Group: WittyTV on a phone (#160)`); the rest is the entry, as the changelog writes them: one list item that opens with its point in bold, written for users, with the issue's number, and its later lines indented two spaces.
+
+```markdown
+Fixed
+- **Backup keeps the tab you chose.** Settings › Backup went back to its first tab whenever the page was drawn
+  again. The tab is now part of the page's address, so it stays (#882).
+```
+
+`node scripts/changelog.mjs` shows the Unreleased section as it will read, and `node scripts/changelog.mjs --check` checks every entry and that nothing was written into `CHANGELOG.md`'s Unreleased section, as CI does. To change an entry, edit its file. At a release, `--release <version>` folds the entries into the version's section and deletes their files ([Publishing a release](docs/PUBLISHING.md#publishing-a-release)).
 
 ## Sending a change
 

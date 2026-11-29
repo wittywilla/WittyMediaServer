@@ -351,6 +351,9 @@ func sanitizeSettings(ctx context.Context, d *sql.DB, in *Inspection) error {
 		all = append(all, x)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	var places, offs, addrs []string
 	for _, x := range all {
 		if strings.HasPrefix(x.k, "schema.") {
@@ -493,6 +496,9 @@ func sanitizeRows(ctx context.Context, d *sql.DB, in *Inspection, f Folders) err
 		paths = append(paths, x)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	var roots []string
 	for _, x := range paths {
 		why := dangerousRoot(x.path, f)
@@ -586,6 +592,9 @@ func eachValue(ctx context.Context, d *sql.DB, table, col string, fn func(v stri
 		keys = append(keys, quote(k))
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 	if len(keys) == 0 {
 		keys = []string{"rowid"}
 	}
@@ -721,6 +730,9 @@ func sanitizeUsers(ctx context.Context, d *sql.DB) error {
 		all = append(all, x)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	for _, x := range all {
 		switch {
 		case x.name == "":
@@ -768,6 +780,9 @@ func sanitizeRecordings(ctx context.Context, d *sql.DB, in *Inspection, f Folder
 		all = append(all, r)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	oldRoot := normalizePath(in.man.DataDir + "/recordings")
 	newRoot := filepath.Join(f.Data, "recordings")
 	dropped := 0

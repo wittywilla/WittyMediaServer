@@ -101,7 +101,7 @@ Your library, accounts and settings are where first-time setup asks: `~/Document
 
 Running a newer `.pkg` updates it in place, and takes over from what the `install.sh` of 0.5.2-alpha or older put in `/opt`, keeping its library.
 
-**A limit on a Mac.** A module's helper program runs in Apple's own sandbox. **Settings → Modules** says if it couldn't be used, and a module from another publisher never starts without it. See [What limits a module](MODULE-STORE.md#the-sandbox-on-each-system).
+**A limit on a Mac.** A module's helper program runs in Apple's own sandbox. **Settings → Module store** says if it couldn't be used, and a module from another publisher never starts without it. See [What limits a module](MODULE-STORE.md#the-sandbox-on-each-system).
 
 **Without installing.** Unpack the `.tar.gz` and open `WittyMediaServer.app`.
 
@@ -177,7 +177,7 @@ The AppImage and the Flatpak open the tray app, which starts the server for your
 
   A library has to be in a home folder or under `/media`, `/mnt` or `/run/media`.
 
-A module's helper program is boxed in by the server itself, which a Flatpak or a snap may not allow inside its own. **Settings → Modules** says if it couldn't be, and modules from other publishers are then refused.
+A module's helper program is boxed in by the server itself, which a Flatpak or a snap may not allow inside its own. **Settings → Module store** says if it couldn't be, and modules from other publishers are then refused.
 
 None of the three replaces its own files, so **Update now** isn't offered. Download the new file and open or install it the same way: your data stays. To remove one: delete the AppImage, `flatpak uninstall com.wittywilla.WittyMediaServer`, or `sudo snap remove wittymediaserver`. `snap remove --purge` and `flatpak uninstall --delete-data` take the library's database and settings with them, never your media.
 
@@ -281,6 +281,8 @@ Admins see a banner at the top of Home and Settings when a newer version is out,
 4. **Restarting:** the tray app, systemd or the server itself starts the new version, and the page reloads by itself.
 
 The server looks for new versions twice a day while **Check for updates automatically** is on, which it is to begin with. **Check now** asks at once. It only fetches GitHub's list of releases: nothing about you or your library is sent, and nothing is installed until an admin presses **Update now**.
+
+**Before you update.** A module is made for one series of the server, such as 0.9. When the newer version would turn off modules you use, **Settings → About** lists them under **Before you update**: each module with the version made for the newer server, or "not ready yet". The banner counts them too. The question after **Update now** then offers **Update everything** when every module has a version ready, and you're asked to install those as soon as the server has restarted. It offers **Update anyway** when some aren't ready: those stay off, with nothing they saved lost, until there is a version for them.
 
 **Update now** needs a copy installed from a release package, in a folder the server can write. Otherwise there's **Download the installer**: the server fetches the right file for its system and processor from the release, checks it against the release's signed checksums the same way, and keeps it in its cache folder. Settings then says where it is, gives the command that installs it where there is one, and offers **Save the installer** to save it on the device you're using.
 

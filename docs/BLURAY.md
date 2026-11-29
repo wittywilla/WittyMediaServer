@@ -19,7 +19,7 @@ Use this guide to add Blu-ray images and folders to your server, play them with 
 
 ![A Blu-ray's page](images/bluray-item.webp)
 *A Blu-ray image's page. [Sita Sings the Blues](https://archive.org/details/SitaSingsTheBlues_201812), Nina Paley, [CC0](https://creativecommons.org/publicdomain/zero/1.0/).*
-1. Go to **Settings → Modules** and add **WittyBluray**. WittyDisc, which reads disc images, comes inside it. See [Modules and the store](MODULE-STORE.md).
+1. Go to **Settings → Module store** and add **WittyBluray**. WittyDisc, which reads disc images, comes inside it. See [Modules and the store](MODULE-STORE.md).
 2. Go to **Settings → Libraries → Add library**, and choose **DVDs, Blu-rays & CDs**. Images of films can also go in a **Movies** library, and images of a series in a **TV shows** library.
 3. Choose the folder that holds your discs, and press **Add library**.
 

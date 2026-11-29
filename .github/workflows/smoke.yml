@@ -23,6 +23,8 @@ concurrency:
 env:
   # Modules come from their release branch of the same name as this one (v0.8.3-alpha), else main.
   SMOKE_MODULE_REF: ${{ github.base_ref || github.ref_name }}
+  # Until the modules' 0.9 lines are merged: their made-for-0.9 branches (module API 6).
+  WMS_MODULE_BRANCH: w1/made-for-0.9
 
 jobs:
   build:
@@ -207,11 +209,7 @@ jobs:
         run: |
           (cd web && npm ci --ignore-scripts --no-audit --no-fund)
           repos="$RUNNER_TEMP/store-repos"; mkdir -p "$repos"
-          for r in WittyModule WittyStats WittyVisualizer; do
-            b=$SMOKE_MODULE_REF
-            git ls-remote --exit-code --heads "https://github.com/wittywilla/$r" "$b" >/dev/null 2>&1 || b=
-            git clone -q --depth 1 ${b:+--branch "$b"} "https://github.com/wittywilla/$r" "$repos/$r"
-          done
+          BASE=$SMOKE_MODULE_REF scripts/test/clone-modules.sh "$repos" WittyModule WittyStats WittyVisualizer
           bash scripts/store-e2e/catalog.sh "$RUNNER_TEMP/store-cat" "$repos"
       - name: The module store, in a browser
         env:

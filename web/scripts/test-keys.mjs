@@ -202,7 +202,8 @@ async function tabWalk(where) {
   // field as it opens (the pairing code) would be walked from the middle: the start is put back at the top.
   await page.eval(`document.activeElement?.blur(); getSelection()?.setPosition(document.body, 0); window.scrollTo(0, 0)`)
   const order = []
-  const limit = all.length * 2 + 40
+  // Twice the controls there are, counting those a page draws as it's scrolled (Home's rows fill as they come into view).
+  let limit = all.length * 2 + 40
   // A page can put focus on its own content as it opens, so Tab goes on past the end of the page and
   // round from the top, until it's back where it started.
   let first = '', wrapped = false
@@ -220,7 +221,7 @@ async function tabWalk(where) {
     if (f.shows === false) fault(where, `focus doesn't show on ${await nameOf(f.k)}`)
     if (!f.onScreen) fault(where, `focus goes off screen on ${await nameOf(f.k)}`)
     else if (f.coveredBy) fault(where, `focus is under "${f.coveredBy}" on ${await nameOf(f.k)}`)
-    if (order.length % 40 === 0) await tagAll() // things that appear on the way
+    if (order.length % 40 === 0) limit = Math.max(limit, (await tagAll()).length * 2 + 40) // things that appear on the way
   }
   if (!wrapped) {
     const tail = await Promise.all(order.slice(-6).map(nameOf))

@@ -463,6 +463,9 @@ html.tv-mode .ctv-skip-break { right: var(--space-xl); bottom: 200px; padding: v
 /* While the player says something in the middle (a channel that can't be watched, or the "We'll be right back" card
    of a break), its -10 and play step aside: they were drawn over the message and its buttons on a phone (#765). */
 .player.ctv-player:has(.overlay-msg, .ctv-slate) .ctl .ctl-mid { display: none; }
+/* Under a finger the bar's buttons are a thumb high (#901), so the channel's banner sits above the bar's row of
+   buttons and its timeline, never under them. */
+.player.ctv-player:has(.ctl.compact) .ctv-banner { bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px)); inset-inline: max(var(--space-s), env(safe-area-inset-left)) max(var(--space-s), env(safe-area-inset-right)); }
 
 /* The phone's guide (#903): a list of what's on, one channel to a row, in place of the grid of half-hours. The row
    is a thumb high; the programme's name runs to two lines in full; under it its times, and what follows. The list is
@@ -482,14 +485,8 @@ html.tv-mode .ctv-skip-break { right: var(--space-xl); bottom: 200px; padding: v
 .ctv-list-go { flex: none; font-size: var(--text-xl); line-height: 1; color: var(--ctv-cell-soft); }
 .ctv-cell.focus .ctv-list-go { color: var(--ctv-hi-text); }
 .ctv-grid.list .ctv-ch .ctv-name { font-size: var(--text-sm); -webkit-line-clamp: 3; line-clamp: 3; }
-/* The programme picked out, above the list: the little TV beside its words, and its buttons under both, so the list
-   starts on the first screen. Channel up and down are the list itself here. */
-html:not(.ten-foot, .tv-mode) .ctv-page.narrow .ctv-hero, html:not(.ten-foot, .tv-mode) .ctv-page.narrow .ctv-hero.side-left { grid-template-columns: minmax(0, 42%) minmax(0, 1fr); align-items: start; gap: var(--sp-1) var(--sp-3); }
-html:not(.ten-foot, .tv-mode) .ctv-page.narrow .ctv-hero-main { display: contents; }
-html:not(.ten-foot, .tv-mode) .ctv-page.narrow .ctv-preview { grid-column: 1; grid-row: 1 / span 3; order: 0; align-self: start; margin-block-start: 4px; }
-html:not(.ten-foot, .tv-mode) .ctv-page.narrow .ctv-hero-main > * { grid-column: 2; min-inline-size: 0; }
-html:not(.ten-foot, .tv-mode) .ctv-page.narrow .ctv-hero:not(:has(.ctv-preview)) .ctv-hero-main > * { grid-column: 1 / -1; }
-html:not(.ten-foot, .tv-mode) .ctv-page.narrow .ctv-hero-main > :is(.ctv-hero-actions, .ctv-info-desc, .ctv-hero-meta) { grid-column: 1 / -1; }
+/* The programme picked out, above the list: its preview keeps the page's width (#765), and its words are kept short
+   under it so the list starts on the first screen. Channel up and down are the list itself here. */
 html:not(.ten-foot, .tv-mode) .ctv-page.narrow .ctv-hero-title { font-size: var(--text-md); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 html:not(.ten-foot, .tv-mode) .ctv-page.narrow .ctv-hero-when { flex-wrap: wrap; gap: 2px var(--sp-2); }
 html:not(.ten-foot, .tv-mode) .ctv-page.narrow .ctv-hero-meta { display: none; }
@@ -498,12 +495,10 @@ html:not(.ten-foot, .tv-mode) .ctv-page.narrow :is(.ctv-step, .ctv-day) { displa
 /* A phone has no keyboard to show the keys of. */
 .ctv-page.narrow .ctv-dock .dock-btn kbd { display: none; }
 
-/* The watch view on a phone or tablet (#903). The channel's banner sits above the bar's row of buttons and its
-   timeline, never on them; the name in the top bar is the film player's title, not a browser's heading; and a touch
-   screen is shown no keyboard keys. */
+/* The watch view on a phone or tablet (#903). The name in the top bar is the film player's title, not a browser's
+   heading; and a touch screen is shown no keyboard keys. */
 .player.ctv-player .top h2 { margin: 0; font-size: var(--text-lg); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player.ctv-player .top .grow { min-inline-size: 0; }
-.player.ctv-player:has(.ctl.compact) .ctv-banner { bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px)); inset-inline: max(var(--space-s), env(safe-area-inset-left)) max(var(--space-s), env(safe-area-inset-right)); }
 @media (pointer: coarse) { .ctv-banner kbd { display: none; } }
 /* Channel up and down beside the picture: a thumb's reach on the right, clear of the buttons over the middle. */
 .ctv-zap { position: absolute; inset-inline-end: max(var(--space-s), env(safe-area-inset-right)); top: 50%; translate: 0 -50%; z-index: 5; display: grid; gap: var(--space-m); transition: opacity var(--dur-3); }

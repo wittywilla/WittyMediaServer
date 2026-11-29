@@ -25,7 +25,7 @@ import (
 // the log at every start, on the settings page and in the support bundle, so it
 // holds no secrets. A setting is only here if it's on this list, so a new secret
 // can't slip in; secrets only ever appear as whether they are set.
-var summarySettings = []string{"hwAccel", "hwEncoders", "maxHeight", "audioCodec", "lowPower", "bdjEnabled", "dvdRegion", "blurayRegion", "saveMetadata", "directPlay", "qualityMode", "qualityProfile",
+var summarySettings = []string{"hwEncoders", "maxHeight", "audioCodec", "lowPower", "bdjEnabled", "dvdRegion", "blurayRegion", "saveMetadata", "directPlay", "qualityMode", "qualityProfile",
 	"x264Preset", "crf", "maxBitrate", "audioBitrate", "maxSpeed", "tvmaze", "wikidata", "musicbrainz", "radioDirectory", "radioChecks", "updateCheck", "moduleUpdateCheck", "moduleAutoInstall", "uploads", "shareLinks", "lanDiscovery", "remoteAccess", "remoteMode", "httpsEnabled"}
 
 // FolderSpace is one folder the server uses.

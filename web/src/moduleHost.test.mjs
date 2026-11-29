@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// Web host API 6: what moduleHost.ts gives a module (hostFor) is what WittyModule's
+// Web host API 5: what moduleHost.ts gives a module (hostFor) is what WittyModule's
 // kit/web/host/index.d.ts promises, name for name. A name only one side has is a bundle
 // that breaks, or a promise nobody keeps. Skipped without a WittyModule checkout beside this one.
 import { test } from 'node:test'

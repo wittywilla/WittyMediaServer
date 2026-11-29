@@ -870,7 +870,7 @@
   "A module's screens": "模块的界面",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "模块以数据形式为每个应用添加的内容：页面、行、菜单项、设置和颜色。",
   "A module that owns its feature": "独立负责功能的模块",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "模块 API 5：模块自带的路由、界面、数据和设置，合并进服务器，以便通过商店更新。",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "模块 API 6：模块自带的路由、界面、数据和设置，合并进服务器，以便通过商店更新。",
   "Who may call what": "谁可以调用什么",
   "Every route and the role it needs.": "所有路由及其所需的角色。",
   "Games API": "游戏 API",

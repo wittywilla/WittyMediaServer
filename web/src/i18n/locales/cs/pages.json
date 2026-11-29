@@ -960,7 +960,7 @@
   "A module's screens": "Obrazovky modulu",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "Co modul přidává do každé aplikace jako data: své stránky, řádky, položky nabídky, nastavení a barvy.",
   "A module that owns its feature": "Modul, který vlastní svou funkci",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 5: vlastní cesty, obrazovky, data a nastavení modulu, začleněné do serveru, takže se aktualizuje z obchodu.",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 6: vlastní cesty, obrazovky, data a nastavení modulu, začleněné do serveru, takže se aktualizuje z obchodu.",
   "Who may call what": "Kdo smí volat co",
   "Every route and the role it needs.": "Každá cesta a role, kterou vyžaduje.",
   "Games API": "API pro hry",

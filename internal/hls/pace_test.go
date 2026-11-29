@@ -160,16 +160,21 @@ func TestFasterPreset(t *testing.T) {
 	}
 }
 
-// On a small machine the processor converts 4K to 1080p at most: at full size it was far slower
-// than the film and outgrew a 1 GB container. A roomy machine, a copy, a picture that is already
-// small enough and a size the viewer chose below 1080 are left as they are.
+// On a small machine the processor converts 4K to 720p at most (and anything else to 1080p): at full
+// size it was far slower than the film and outgrew a 1 GB container, and at 1080p 4K HEVC 10-bit still
+// made only 0.9 times its speed at 2 processors. A roomy machine, a copy, a picture that is already small
+// enough and a size the viewer chose below that are left as they are.
 func TestSmallMachineConvertsTo1080(t *testing.T) {
 	m := testManager(t, 4)
 	m.tools = &ffmpeg.Tools{Encoders: map[string]bool{"libx264": true}}
 	m.smallMachine = func() bool { return true }
 	sp := Spec{Height: 2160, Duration: 60, SegmentSec: 4}
-	if !m.CapForMachine(&sp) || sp.MaxHeight != 1080 {
+	if !m.CapForMachine(&sp) || sp.MaxHeight != 720 {
 		t.Fatalf("4K on a small machine: %d", sp.MaxHeight)
+	}
+	sp = Spec{Height: 2160, MaxHeight: 1080, Duration: 60, SegmentSec: 4}
+	if !m.CapForMachine(&sp) || sp.MaxHeight != 720 {
+		t.Fatalf("4K asked at 1080p on a small machine: %d", sp.MaxHeight)
 	}
 	for name, sp := range map[string]Spec{
 		"copy":     {Height: 2160, CopyVideo: true},
@@ -188,67 +193,28 @@ func TestSmallMachineConvertsTo1080(t *testing.T) {
 	}
 }
 
-// On a small machine a fast player, and every stream once one here needed it, start with the faster
-// setting: going faster half-way stalled the player while the new FFmpeg started.
+// On a small machine every conversion on the processor starts with the faster setting, as live TV
+// does there: finding out first stalled the first film after each start of the server, and the player
+// then stepped down to a new stream, black while it started. A roomy machine goes faster only when a
+// stream falls behind.
 func TestSmallMachineStartsFaster(t *testing.T) {
 	m := testManager(t, 4)
 	m.tools = &ffmpeg.Tools{Encoders: map[string]bool{"libx264": true}}
 	m.smallMachine = func() bool { return true }
 	s := m.Ensure(Spec{ID: "v-a", Duration: 60, SegmentSec: 4})
-	if s.preset() != "" || s.Pace().Fastest {
-		t.Fatalf("1×: %q", s.preset())
+	if s.preset() != "ultrafast" || !s.Pace().Fastest {
+		t.Fatalf("1× on a small machine: %q", s.preset())
 	}
 	s.SetRate(2)
-	if s.preset() != "ultrafast" || !s.Pace().Fastest {
+	if s.preset() != "ultrafast" {
 		t.Fatalf("2× on a small machine: %q", s.preset())
 	}
-	b := m.Ensure(Spec{ID: "v-b", Duration: 60, SegmentSec: 4})
-	if b.preset() != "" {
-		t.Fatal("another stream at 1× is left alone until one needed it")
-	}
-	m.neededFaster.Store(true)
-	if b.preset() != "ultrafast" {
-		t.Fatal("once one stream needed it, the next starts with it")
+	expert := m.Ensure(Spec{ID: "v-x", Duration: 60, SegmentSec: 4, Quality: ffmpeg.Quality{VideoArgs: []string{"-c:v", "libx264"}}})
+	if expert.preset() != "" {
+		t.Fatal("the owner's own FFmpeg options are left as they are")
 	}
 	m.smallMachine = func() bool { return false }
-	if s.preset() != "" || b.preset() != "" {
+	if s.preset() != "" {
 		t.Fatal("a roomy machine goes faster only when a stream falls behind")
-	}
-}
-
-// On a small machine a film started at 1× and then sped up to 1.5× or more wants the faster setting
-// (step), but the job running had been started without it, and the stream counted as at its fastest
-// already, so nothing restarted it: at 3× the player waited for every segment (#956). The first look
-// that finds it behind restarts it at once, with no half-window wait, and only once.
-func TestSpeedingUpOnASmallMachineGoesFasterAtOnce(t *testing.T) {
-	m := testManager(t, 4)
-	m.smallMachine = func() bool { return true }
-	m.tools = &ffmpeg.Tools{Encoders: map[string]bool{"libx264": true}}
-	s := m.Ensure(Spec{ID: "v-sped", Duration: 600, SegmentSec: 4, AudioIndex: -1, SubtitleIndex: -1})
-	if s.step() != 0 {
-		t.Fatalf("at 1× a small machine starts with the profile's setting: step %d", s.step())
-	}
-	j := &job{startSeg: 0, done: make(chan struct{}), step: s.step()}
-	s.SetRate(3)
-	if s.step() != 1 {
-		t.Fatalf("at 3× the stream wants the faster setting: step %d", s.step())
-	}
-	t0 := time.Now().Add(-time.Hour)
-	j.pace.started = t0
-	s.lastAsked.Store(10)
-	j.lastSeg.Store(11)
-	j.pace.note(t0.Add(paceSettle), 11, 4)
-	j.lastSeg.Store(21) // 10 segments (40 s) in 20 s: 2×, at 3×
-	now := t0.Add(paceSettle + 20*time.Second)
-	s.checkPace(j, now)
-	if j.step != 1 || !j.slowSince.IsZero() {
-		t.Fatalf("behind at 3× without the faster setting: restarted with it at once (job step %d, slow since %v)", j.step, j.slowSince)
-	}
-	s.checkPace(j, now.Add(time.Second))
-	if j.step != 1 || s.paceStep.Load() != 0 {
-		t.Fatalf("a second look goes the usual way: job step %d, stream step %d", j.step, s.paceStep.Load())
-	}
-	if j.slowSince.IsZero() {
-		t.Fatal("a job with the faster setting that is still behind is noted, as any other")
 	}
 }

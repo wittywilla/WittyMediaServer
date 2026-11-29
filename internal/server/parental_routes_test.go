@@ -126,7 +126,6 @@ var plainRoutes = []string{
 	// A module's pictures and settings: a module the profile is kept from is 404 in the handler.
 	"GET /api/sdui/modules/{module}/images/{name}", "GET /api/sdui/modules/settings", "GET /api/sdui/slots/{slot}", "GET /api/sdui/modules/{module}/settings", "PUT /api/sdui/modules/{module}/settings/personal",
 	"GET /api/syncplay",
-	"POST /api/media/{id}/stems/approximate",
 	"POST /api/media/{id}/karaoke/prepare",
 	"POST /api/remote-control/devices",
 	"POST /api/remote-control/devices/{id}/ack",

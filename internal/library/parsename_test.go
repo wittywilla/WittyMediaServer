@@ -31,17 +31,6 @@ func TestParseName(t *testing.T) {
 	}
 }
 
-func TestLegacyTitle(t *testing.T) {
-	// The earlier parse dropped the last dotted word; such titles are fixed.
-	if got := legacyTitle("8707Dr.Story.The.Treeline"); got != "8707Dr Story The" {
-		t.Errorf("legacyTitle = %q", got)
-	}
-	// Names it parsed correctly match the new parse, so nothing changes.
-	if got, _ := ParseName("The.Matrix.1999.1080p"); got != legacyTitle("The.Matrix.1999.1080p") {
-		t.Errorf("legacy %q differs from %q", legacyTitle("The.Matrix.1999.1080p"), got)
-	}
-}
-
 func TestWebURL(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://example.com/a.mp3": "https://example.com/a.mp3",

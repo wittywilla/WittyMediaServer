@@ -87,6 +87,8 @@ export class SoundGraph {
   // Everything the player's own elements send goes through here, so karaoke's separate
   // parts can take their place: the song keeps playing, unheard, as their clock.
   private deckBus: GainNode
+  // The same sound before deckBus can hush it: karaoke's quick version is made from it as it plays (stems.ts, LiveCut).
+  private deckSum: GainNode
   private decks = new WeakMap<HTMLMediaElement, Deck>()
   private filters: BiquadFilterNode[]
   private preamp: GainNode
@@ -105,6 +107,8 @@ export class SoundGraph {
     this.input = ctx.createGain()
     this.deckBus = ctx.createGain()
     this.deckBus.connect(this.input)
+    this.deckSum = ctx.createGain()
+    this.deckSum.connect(this.deckBus)
     this.body = ctx.createGain()
     this.input.connect(this.body)
     this.preamp = ctx.createGain()
@@ -141,13 +145,16 @@ export class SoundGraph {
     const source = this.ctx.createMediaElementSource(el)
     const gain = this.ctx.createGain()
     source.connect(gain)
-    gain.connect(this.deckBus)
+    gain.connect(this.deckSum)
     this.decks.set(el, { source, gain })
     return true
   }
 
   // Where karaoke's parts come in: before the key change and the equaliser, as a song does.
   get stemIn(): AudioNode { return this.input }
+  // What the player's own elements are playing, heard or hushed: both decks together, so a crossfade into the next song
+  // is in it too.
+  get deckOut(): AudioNode { return this.deckSum }
   // Silences the song's own sound while a player of its parts holds it, and gives it back when none does (Hush).
   private hush = new Hush()
   hushDecks(on: boolean, by: object) {

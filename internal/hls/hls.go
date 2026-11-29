@@ -164,9 +164,6 @@ type job struct {
 	pace     pace         // how fast it makes segments (pace.go)
 	// slowSince: when watch first saw it fall behind the player (pace.go); only watch uses it.
 	slowSince time.Time
-	// step is the faster setting it was started with (Session.step then): a player that sped up
-	// afterwards may want one it doesn't have (pace.go, checkPace).
-	step int32
 }
 
 // Session is a running or idle transcode.
@@ -184,6 +181,8 @@ type Session struct {
 	// lastAsked is the newest segment a viewer asked for; FFmpeg rests once it
 	// is far ahead of this.
 	lastAsked atomic.Int64
+	// asking counts segment requests waiting on this stream now, for LeaveSoon.
+	asking atomic.Int32
 	// starts numbers the requests that needed FFmpeg started somewhere else; the newest wins
 	// (see startFor).
 	starts    atomic.Int64
@@ -225,14 +224,8 @@ type Manager struct {
 	// other streams of the same kind don't each fail once first. Guarded by hwMu.
 	gpuFailed map[string]bool
 	hwRunning map[string]int // jobs running on each hardware encoder (see hwCaps); guarded by hwMu
-	// neededFaster: a stream here went to the faster setting to keep up (pace.go), so on a small
-	// machine the next ones start with it.
-	neededFaster atomic.Bool
 	// smallMachine, when set, says whether this is a small machine (see small); nil asks internal/pace.
 	smallMachine func() bool
-	// leaveGrace: how long after its last viewer left a film's stream ends (filmLeaveGrace; 0 at
-	// once, as tests make it).
-	leaveGrace time.Duration
 }
 
 // ErrBusy: as many transcodes are running as the server allows
@@ -272,7 +265,7 @@ func NewManager(tools *ffmpeg.Tools, root string, max int, log *slog.Logger) *Ma
 	if max < 1 {
 		max = 1
 	}
-	m := &Manager{tools: tools, root: root, log: log, session: map[string]*Session{}, max: max, leaveGrace: filmLeaveGrace}
+	m := &Manager{tools: tools, root: root, log: log, session: map[string]*Session{}, max: max}
 	cleanRoot(root)
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		log.Error("could not make the transcode folder", "cat", "transcode", "dir", root, "err", err)
@@ -522,6 +515,60 @@ func (m *Manager) Stop(id string) {
 	}
 }
 
+// LeaveOthers says one viewer has moved to the stream keep: every other stream whose ID starts with
+// prefix (the same film in another size or with other tracks) that this viewer used is left, and
+// stops now unless someone else is watching it. A viewer converts one stream of a film at a time: on
+// a small machine the stream a player stepped down from, still converting next to the new one, kept
+// both slower than the film and the picture black. Streams of a ladder (group) are left together.
+func (m *Manager) LeaveOthers(viewer, prefix, keep string) {
+	if viewer == "" || prefix == "" {
+		return
+	}
+	var group string
+	if k := m.Get(keep); k != nil {
+		group = k.Spec.Group
+	}
+	m.mu.Lock()
+	var others []*Session
+	for id, s := range m.session {
+		if id == keep || !strings.HasPrefix(id, prefix) || (group != "" && s.Spec.Group == group) || s.Spec.Growing {
+			continue
+		}
+		s.mu.Lock()
+		_, used := s.viewers[viewer]
+		s.mu.Unlock()
+		if used {
+			others = append(others, s)
+		}
+	}
+	m.mu.Unlock()
+	for _, s := range others {
+		m.leave(s, viewer)
+	}
+}
+
+// goneGrace is how long a page that went away waits before its stream stops (LeaveSoon).
+var goneGrace = 3 * time.Second
+
+// LeaveSoon is Leave for a page that is going away (the tab closed, reloaded, or went to another
+// address): the request saying so can reach the server after the next page has already opened the same
+// stream (a reload, or the same film again), and stopping it then cut that page's conversion off part
+// way. So it waits a moment, and leaves only if nothing has asked for the stream since and no request
+// is still waiting on it.
+func (m *Manager) LeaveSoon(id, viewer string) {
+	s := m.Get(id)
+	if s == nil {
+		return
+	}
+	at := time.Now().UnixNano()
+	time.AfterFunc(goneGrace, func() {
+		if m.Get(id) != s || s.used.Load() > at || s.asking.Load() > 0 {
+			return
+		}
+		m.Leave(id, viewer)
+	})
+}
+
 // Leave says one viewer (any string that tells devices apart) is done with a
 // stream; it stops when nobody else has used it lately.
 func (m *Manager) Leave(id, viewer string) {
@@ -546,27 +593,10 @@ func (m *Manager) leave(s *Session, viewer string) {
 		others = others || time.Since(seen) < pauseAfter
 	}
 	s.mu.Unlock()
-	if others {
-		return
-	}
-	if m.leaveGrace <= 0 {
+	if !others {
 		m.Stop(s.Spec.ID)
-		return
 	}
-	// The same film on the same device gets the same stream: a page reloaded, or the player opened
-	// again, asks for it straight away, and the old page's goodbye (sent as it went) came after. It
-	// ended the stream the new page was playing. Ended only if nobody asked for it since.
-	left := time.Now().UnixNano()
-	time.AfterFunc(m.leaveGrace, func() {
-		defer logging.Recover("film leave", "cat", "transcode", "session", s.logID)
-		if m.Get(s.Spec.ID) == s && s.used.Load() <= left {
-			m.Stop(s.Spec.ID)
-		}
-	})
 }
-
-// filmLeaveGrace is how long a film's stream waits after its last viewer left before it ends.
-const filmLeaveGrace = 3 * time.Second
 
 // group returns the streams of a ladder.
 func (m *Manager) group(name string) []*Session {
@@ -874,6 +904,8 @@ func (s *Session) waitFile(ctx context.Context, p string) (string, error) {
 // needed and waiting until the file is complete.
 func (s *Session) Segment(ctx context.Context, n int) (string, error) {
 	s.touch()
+	s.asking.Add(1)
+	defer s.asking.Add(-1)
 	if s.Spec.Growing {
 		if n < 0 {
 			return "", errors.New("segment out of range")
@@ -1209,13 +1241,12 @@ func (s *Session) startLocked(fromSeg int) (*job, error) {
 	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
 		s.log.Warn("could not make the stream's folder", "dir", s.Dir, "err", err)
 	}
-	step := s.step() // what commandLine's preset is made from
 	args, encoder, dir, hc := s.commandLine(fromSeg)
 	cmd := ffmpeg.Command(context.Background(), s.tools.FFmpeg, args...)
 	if s.Spec.FMP4 {
 		cmd.Dir = dir
 	}
-	j := &job{startSeg: fromSeg, cmd: cmd, done: make(chan struct{}), hw: hc, step: step}
+	j := &job{startSeg: fromSeg, cmd: cmd, done: make(chan struct{}), hw: hc}
 	j.pace.started = time.Now()
 	j.lastSeg.Store(int64(fromSeg) - 1)
 	cmd.Stderr = &j.stderr

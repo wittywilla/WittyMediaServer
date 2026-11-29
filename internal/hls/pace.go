@@ -190,22 +190,6 @@ func (s *Session) checkPace(j *job, now time.Time) {
 	if speed >= rate*keepUpMargin || lead >= int64(s.wakeAhead()) {
 		return
 	}
-	if j.step < s.step() && s.fasterHelps() {
-		// The stream wants a faster setting than this job was started with: a player that went
-		// to 1.5× or more on a small machine (step). Nothing would change that while this job ran,
-		// since the stream already counts as at its fastest, so a film started at 1× and sped up
-		// kept converting with the slower setting, and the player waited for every segment at 3×
-		// (#956). It restarts now, while the lead made at the old speed is still there.
-		from := int(j.lastSeg.Load()) + 1
-		s.logger().Info("the player sped up: going on with the faster setting", "speed", round2(speed), "rate", rate, "fromSegment", from, "preset", s.preset())
-		j.step = s.step() // once: watch looks again before the restart has stopped this job
-		go func() {
-			if _, err := s.ensureRestart(from); err != nil {
-				s.logFailedStart("could not restart a transcode with a faster setting", err)
-			}
-		}()
-		return
-	}
 	if !j.slowSince.IsZero() && now.Sub(j.slowSince) < paceWindow/2 {
 		return
 	}
@@ -223,7 +207,6 @@ func (s *Session) checkPace(j *job, now time.Time) {
 	if !s.paceStep.CompareAndSwap(step, step+1) {
 		return
 	}
-	s.m.neededFaster.Store(true) // the next streams here start with it
 	from := int(j.lastSeg.Load()) + 1
 	s.logger().Warn("the conversion can't keep up with the player: going on with a faster setting", "speed", round2(speed), "rate", rate, "fromSegment", from, "preset", s.preset())
 	go func() {
@@ -254,16 +237,14 @@ func (s *Session) fasterHelps() bool {
 	return len(s.Spec.Quality.VideoArgs) == 0 && s.m.chooseHW(s.Spec.Quality, s.Spec.Preset, s.fallback.Load(), hwSourceOf(s.Spec)).plan.Name == "libx264"
 }
 
-// fastStartRate: on a small machine a player this fast starts with the faster setting.
-const fastStartRate = 1.5
-
 // step is the faster setting this stream's jobs use: the steps it took itself, or, on a small
-// machine, the first one from the start for a player at 1.5× or more, or once any stream on this
-// server has needed it. Going faster half-way costs a stall when the lead is short; a NAS that
-// needed it once needs it again.
+// machine, the first one from the start, as live TV does there. Waiting to find out cost the first
+// film after every start of the server: at 2 processors a 1080p HEVC 10-bit film converted with
+// veryfast at 1.1 to 1.4 times its speed, with no room for anything else, and the player stepped down
+// to a new, smaller stream, black while it started; ultrafast made 1.7 to 3.3 times.
 func (s *Session) step() int32 {
 	st := s.paceStep.Load()
-	if st == 0 && s.m.small() && (s.Rate() >= fastStartRate || s.m.neededFaster.Load()) && s.fasterHelps() {
+	if st == 0 && s.m.small() && s.fasterHelps() {
 		return 1
 	}
 	return st
@@ -310,20 +291,37 @@ func (m *Manager) small() bool {
 	return machinepace.Machine() != machinepace.Roomy
 }
 
-// softwareMaxHeight is the most lines a conversion on the processor makes on a small machine.
-const softwareMaxHeight = 1080
+// softwareMaxHeight is the most lines a conversion on the processor makes on a small machine, and
+// smallFourKHeight the most it makes of a picture taller than that (4K): decoding 4K HEVC 10-bit
+// alone took 1.6 seconds a second of film at 2 processors, so at 1080 lines even ultrafast made only
+// 0.9 times the film's speed (tone-mapped or not), and at 720 lines 1.1 to 1.3.
+const (
+	softwareMaxHeight = 1080
+	smallFourKHeight  = 720
+)
 
-// CapForMachine brings a conversion that the processor would do at more than 1080 lines down to
-// 1080 on a small machine, and says whether it did. A NAS with two cores converts 4K far slower than
-// it plays, and the pictures of a 4K decoder and encoder together outgrow a 1 GB container: FFmpeg was
-// killed on the first segment, and the player stopped. A graphics chip that encodes is left to it.
+// smallSoftwareHeight is the most lines a small machine's processor converts a picture of height
+// lines to.
+func smallSoftwareHeight(height int) int {
+	if height > softwareMaxHeight+8 {
+		return smallFourKHeight
+	}
+	return softwareMaxHeight
+}
+
+// CapForMachine brings a conversion that the processor would do at more than 1080 lines down on a
+// small machine (4K to 720 lines: smallFourKHeight), and says whether it did. A NAS with two cores
+// converts 4K far slower than it plays, and the pictures of a 4K decoder and encoder together outgrow
+// a 1 GB container: FFmpeg was killed on the first segment, and the player stopped. A graphics chip
+// that encodes is left to it.
 func (m *Manager) CapForMachine(sp *Spec) bool {
-	if sp.CopyVideo || sp.NoVideo || sp.Height <= softwareMaxHeight+8 || (sp.MaxHeight > 0 && sp.MaxHeight <= softwareMaxHeight) || !m.small() {
+	to := smallSoftwareHeight(sp.Height)
+	if sp.CopyVideo || sp.NoVideo || sp.Height <= softwareMaxHeight+8 || (sp.MaxHeight > 0 && sp.MaxHeight <= to) || !m.small() {
 		return false
 	}
 	if hardware(m.PlanWork(*sp).Encoder) {
 		return false
 	}
-	sp.MaxHeight = softwareMaxHeight
+	sp.MaxHeight = to
 	return true
 }

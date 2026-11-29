@@ -900,7 +900,7 @@
   "A module's screens": "मॉड्यूल की स्क्रीन",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "मॉड्यूल डेटा के रूप में हर ऐप में क्या जोड़ता है: उसके पेज, पंक्तियाँ, मेनू आइटम, सेटिंग्स और रंग।",
   "A module that owns its feature": "अपनी सुविधा का मालिक मॉड्यूल",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 5: मॉड्यूल के अपने रूट, स्क्रीन, डेटा और सेटअप, सर्वर में जोड़े हुए ताकि वह स्टोर से अपडेट हो।",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 6: मॉड्यूल के अपने रूट, स्क्रीन, डेटा और सेटअप, सर्वर में जोड़े हुए ताकि वह स्टोर से अपडेट हो।",
   "Who may call what": "कौन क्या कॉल कर सकता है",
   "Every route and the role it needs.": "हर रूट और उसके लिए ज़रूरी भूमिका।",
   "Games API": "Games API",

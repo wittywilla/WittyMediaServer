@@ -47,9 +47,9 @@ func TestCategoriesAndRedaction(t *testing.T) {
 
 	log.Info("plain info")
 	log.Debug("plain debug")
-	log.Info("dvd step", "cat", "dvd")
-	log.With("cat", "ffmpeg").Debug("ffmpeg start", "args", "-i x.mkv")
-	log.Warn("dvd warning", "cat", "dvd")
+	log.Info("dvd step", "cat", "discs")
+	log.With("cat", "transcode").Debug("ffmpeg start", "args", "-i x.mkv")
+	log.Warn("dvd warning", "cat", "discs")
 	out := read(t, l)
 	for _, want := range []string{"plain info", "dvd warning", "cat=discs"} {
 		if !strings.Contains(out, want) {
@@ -62,12 +62,12 @@ func TestCategoriesAndRedaction(t *testing.T) {
 		}
 	}
 
-	l.SetCategories([]string{"dvd", "ffmpeg", "bogus"})
+	l.SetCategories([]string{"discs", "transcode", "bogus"})
 	if got := strings.Join(l.Enabled(), ","); got != "transcode,discs" && got != "discs,transcode" {
 		t.Errorf("enabled = %s", got)
 	}
-	log.Info("dvd step 2", "cat", "dvd")
-	log.With("cat", "ffmpeg").Debug("ffmpeg start 2")
+	log.Info("dvd step 2", "cat", "discs")
+	log.With("cat", "transcode").Debug("ffmpeg start 2")
 	log.Debug("plain debug 2")
 	log.Info("request", "url", "/api/hls/x?token=abc123&x=1", "password", "hunter2", "auth", "Bearer eyJabc.def")
 	out = read(t, l)
@@ -90,7 +90,7 @@ func TestLevelsPerCategoryLive(t *testing.T) {
 	l.SetCategoryLevel("transcode", slog.LevelDebug)
 	log.Debug("after", "cat", "transcode")
 	log.Debug("other", "cat", "tv")
-	l.SetLevels(map[string]slog.Level{"tv": LevelOff, "ffmpeg": slog.LevelError})
+	l.SetLevels(map[string]slog.Level{"tv": LevelOff, "transcode": slog.LevelError})
 	log.Error("silenced", "cat", "tv")
 	log.Warn("too low now", "cat", "transcode")
 	log.Error("still goes", "cat", "transcode")
@@ -380,8 +380,8 @@ func TestLineRoundTrip(t *testing.T) {
 	if r := ParseLine("not a log line"); r.Msg != "not a log line" {
 		t.Fatalf("%+v", r)
 	}
-	// What older versions wrote.
-	r := ParseLine(`time=2026-10-29T12:00:00.123+01:00 level=WARN msg="old style" cat=dvd err="oops"`)
+	// The plain text form.
+	r := ParseLine(`time=2026-10-29T12:00:00.123+01:00 level=WARN msg="old style" cat=discs err="oops"`)
 	if r.Lv != slog.LevelWarn || r.Cat != "discs" || r.Msg != "old style" || r.Time.IsZero() {
 		t.Fatalf("%+v", r)
 	}

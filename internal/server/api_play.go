@@ -95,7 +95,7 @@ func (s *Server) quality(r *http.Request) (q ffmpeg.Quality, maxHeight int) {
 			q.AudioRate = v
 		}
 		if get("qualityMode", "") == "expert" {
-			// Saved by an older version, perhaps: checked again before use.
+			// Checked again before use, as any saved value is.
 			for _, a := range []struct {
 				setting string
 				to      *[]string
@@ -139,7 +139,7 @@ func (s *Server) quality(r *http.Request) (q ffmpeg.Quality, maxHeight int) {
 // people a small machine can stream to, so it's on unless the owner turns it off.
 func hwAllowed(get func(k, def string) string) []string {
 	enabled := get("hwEncoders", settingDefaults["hwEncoders"])
-	if enabled == "auto" || (enabled == "" && get("hwAccel", "0") == "1") { // hwAccel: settings from older versions, "use any"
+	if enabled == "auto" {
 		var all []string
 		for _, e := range ffmpeg.HWEncoders {
 			all = append(all, e.Name)
@@ -509,10 +509,15 @@ func (s *Server) handleHLSSegment(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(counted, r, p)
 }
 
-// DELETE /api/hls/{id}: this viewer is done (another device may still watch).
+// DELETE /api/hls/{id}: this viewer is done (another device may still watch). ?gone=1 comes from a
+// page as it goes away, and waits a moment for a next page of the same viewer to take the stream on.
 func (s *Server) handleHLSStop(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	s.HLS.Leave(id, auth.TokenFrom(r))
+	if r.URL.Query().Get("gone") == "1" {
+		s.HLS.LeaveSoon(id, auth.TokenFrom(r))
+	} else {
+		s.HLS.Leave(id, auth.TokenFrom(r))
+	}
 	s.Log.InfoContext(r.Context(), "viewer left a stream", "cat", "playback", "session", id)
 	writeJSON(w, 200, map[string]any{"ok": true})
 }

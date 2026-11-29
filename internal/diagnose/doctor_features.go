@@ -205,8 +205,8 @@ func checkSeparator(ctx context.Context, e *DoctorEnv) []Issue {
 		return nil
 	}
 	return []Issue{{Key: "separator", Severity: SevWarn, Safety: SafetyManual, Title: "Karaoke can't separate vocals: no separator was found",
-		What:  i18n.F("None of Demucs, Spleeter or audio-separator was found in the {looked} places the server looks. Songs get an approximate instrumental, made by cancelling the centre of the mix, instead.", "looked", s.Looked),
-		Steps: []string{i18n.T("Install Demucs (pip install demucs), Spleeter or audio-separator for the account that runs the server."), i18n.T("Start the server again, or open Settings, Music, Karaoke, so it looks again.")}}}
+		What:  i18n.F("None of Demucs, Spleeter or audio-separator was found in the {looked} places the server looks. Karaoke uses the quick version instead, which turns the singer down but can't remove them.", "looked", s.Looked),
+		Steps: []string{i18n.T("In Settings, Metadata agents, Lyrics and music information, press Install Demucs: it says what it downloads before it starts."), i18n.T("Or install Demucs (pip install demucs), Spleeter or audio-separator yourself for the account that runs the server, then press Look again on that page.")}}}
 }
 
 func checkModuleHealth(ctx context.Context, e *DoctorEnv) []Issue {

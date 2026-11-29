@@ -2,7 +2,8 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { api, ApiError, episodeLabel, fitWidth, langName, mediaUrl, posterUrl, sized, type Item, type PlaybackAnswer, type Show, type StreamWork } from '../api'
+import { api, ApiError, episodeLabel, fitWidth, getToken, langName, leaveStream, mediaUrl, posterUrl, serverBase, sized, type Item, type PlaybackAnswer, type Show, type StreamWork } from '../api'
+import { holdPicture, partReady } from './handover'
 import { IconBack, IconClose, IconDevices, IconExpand, IconMini, IconNext, IconPause, IconPlay, IconRemote, IconUsers } from '../icons'
 import { browserCapabilities } from './capabilities'
 import PlayInfoPanel from './PlayInfoPanel'
@@ -195,22 +196,36 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
   const inForce = (editInfo && draftMarkers) || markers || ownIntro
   const skip = skipAt(inForce, now, item.runtimeSec || 0)
 
-  useEffect(() => {
-    setInfo(null)
-    let current = true
-    let retry = 0
-    const start = want.restartAt ?? pendingSeek.current
-    const body: Record<string, unknown> = { profile: 'web', capabilities: browserCapabilities(), startSec: start ?? 0, flatten3d: flat3d }
-    if (want.audio != null) body.audio = want.audio
-    if (burn) { body.subtitle = burn.index; body.burnSubtitle = burn.styled } else if (sub != null) body.subtitle = sub
-    if (want.video != null) body.video = want.video
-    if (want.convert) body.forceTranscode = true
-    body.quality = (want.quality ?? deviceChoice()) || 'auto'
+  // What the server is asked for: the request's body for what is wanted (w), from start seconds.
+  const playbackBody = (start: number, w: typeof want): Record<string, unknown> => {
+    const body: Record<string, unknown> = { profile: 'web', capabilities: browserCapabilities(), startSec: start, flatten3d: !!w.flat3d }
+    if (w.audio != null) body.audio = w.audio
+    if (w.burn) { body.subtitle = w.burn.index; body.burnSubtitle = w.burn.styled } else if (sub != null) body.subtitle = sub
+    if (w.video != null) body.video = w.video
+    if (w.convert) body.forceTranscode = true
+    body.quality = (w.quality ?? deviceChoice()) || 'auto'
     // A stream made for this speed from its start (a player at 2× uses what was made ahead twice as fast).
     const rate = video.current?.playbackRate
     if (rate && rate !== 1) body.rate = rate
     const device = deviceStreaming()
     if (device !== 'auto') body.streaming = device
+    return body
+  }
+  // A stream already asked for and made ready (handOver): put in place as it is, with no new request.
+  const prepared = useRef<PlaybackAnswer | null>(null)
+
+  useEffect(() => {
+    if (prepared.current) {
+      const a = prepared.current
+      prepared.current = null
+      setInfo(a)
+      return
+    }
+    setInfo(null)
+    let current = true
+    let retry = 0
+    const start = want.restartAt ?? pendingSeek.current
+    const body = playbackBody(start ?? 0, want)
     // A robust stream starts at a rate chosen from what this connection carries.
     const ask = async (wait: number): Promise<void> => {
       if (await mayBeRobust()) body.measuredKbps = await measureSpeed()
@@ -290,13 +305,13 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
   }, [subUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Done with a stream (left the player, another audio or subtitle track):
-  // the server can stop converting it now rather than after a while. Closing the tab, or going
-  // to another address, doesn't unmount anything: the page says goodbye as it goes, or a small
-  // machine went on converting the film nobody watched while the next one waited for the processor.
+  // the server can stop converting it now rather than after a while.
   const streamId = info?.streamId || ''
   useEffect(() => {
     if (!streamId) return
-    const gone = () => api.goodbye(`/hls/${streamId}`)
+    // Closing the tab or the window unmounts nothing: the server hears of it as the page goes, so its
+    // conversion stops at once rather than running on for minutes on a small machine.
+    const gone = () => leaveStream(streamId)
     window.addEventListener('pagehide', gone)
     return () => { window.removeEventListener('pagehide', gone); api.del(`/hls/${streamId}`).catch(() => {}) }
   }, [streamId])
@@ -328,7 +343,7 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
           const to = lowerHeight(height)
           autoQuality.current = 'h' + to
           say({ kind: 'down', text: t('This server converts this video at {speed}, slower than the {rate} it plays at, so it goes on at {height}p.', { speed: times(p.speed), rate: times(p.rate), height: to }) })
-          ask({ quality: autoQuality.current })
+          void handOver({ quality: autoQuality.current })
         } else if (what === 'slower' && p && v) {
           // Even the smaller picture can't keep up at this speed: the fastest speed it can, and no faster in the menu.
           const to = sustainableRate(p.speed, p.rate)
@@ -498,6 +513,36 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
     const v = video.current
     pendingSeek.current = v ? v.currentTime + offset : 0
     setWant((w) => ({ ...w, restartAt: undefined, ...change }))
+  }
+  // A step down to a smaller picture with no black screen (player/handover.ts): the smaller stream is
+  // asked for from a moment ahead, which stops this one's conversion on the server at once (one at a
+  // time for a viewer); this one plays on from what it holds, and the player moves once the new one's
+  // first part is made, with the last picture held over the change. Anything amiss: a plain change.
+  const handing = useRef(false)
+  const handOver = async (change: Partial<typeof want>) => {
+    const v = video.current
+    if (!v || !info || info.decision !== 'transcode' || info.seek === 'restart' || handing.current) { ask(change); return }
+    handing.current = true
+    const w = { ...want, restartAt: undefined, ...change }
+    const from = v.currentTime + offset + 2
+    try {
+      hlsRef.current?.stopLoad()
+      const a = await api.post<PlaybackAnswer>(`/items/${item.id}/playback`, playbackBody(from, w))
+      const tok = getToken()
+      await partReady(a.url.startsWith('http') ? a.url : serverBase() + a.url, from, tok ? { Authorization: 'Bearer ' + tok } : {})
+      // What this stream still holds plays on, up to where the new one starts.
+      for (let i = 0; i < 40 && v.currentTime + offset < from - 0.3 && v.readyState >= 3 && !v.paused; i++) await new Promise((d) => setTimeout(d, 250))
+      holdPicture(v)
+      pendingSeek.current = Math.max(v.currentTime + offset, from)
+      prepared.current = a
+      setWant(w)
+    } catch (e) {
+      console.warn('step down: moving without the handover', e)
+      hlsRef.current?.startLoad()
+      ask(change)
+    } finally {
+      handing.current = false
+    }
   }
   // Styled copies of a subtitle sit in the list as its number plus this.
   const STYLED = 10000

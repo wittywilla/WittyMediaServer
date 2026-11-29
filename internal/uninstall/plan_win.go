@@ -15,8 +15,8 @@ import (
 
 const (
 	winName = "WittyMediaServer"
-	// UninstallKey is the entry in Installed apps. Up to 0.5.2-alpha the setup program wrote
-	// it in HKCU; the MSI writes it in HKCU or HKLM, with ProductCode in it.
+	// UninstallKey is the entry in Installed apps. The MSI writes it in HKCU or HKLM, with
+	// ProductCode in it.
 	UninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\WittyMediaServer`
 	runKey       = `Software\Microsoft\Windows\CurrentVersion\Run`
 	settingsKey  = `Software\WittyWilla\WittyMediaServer`
@@ -33,11 +33,6 @@ func programEntry(name string) bool {
 	}
 	if strings.HasSuffix(strings.ToLower(name), ".old") {
 		return true
-	}
-	for _, o := range layout.Obsolete() {
-		if strings.EqualFold(o, name) {
-			return true
-		}
 	}
 	return false
 }
@@ -90,18 +85,6 @@ func planWindows(e *Env, pl *Plan) {
 			remove: func() error {
 				_, _ = e.Sys.Run(tool("sc.exe"), "stop", winName)
 				_, err := e.Sys.Run(tool("sc.exe"), "delete", winName)
-				return err
-			}})
-	}
-	// The boot task install.ps1 made, up to 0.5.2-alpha.
-	if out, err := e.Sys.Run(tool("schtasks.exe"), "/Query", "/TN", winName, "/XML"); err == nil && strings.Contains(out, winName) {
-		if d := dataDirFromCommand(strings.ReplaceAll(out, "&quot;", `"`)); d != "" {
-			planDataFolder(e, pl, d, false, true)
-		}
-		pl.add(Item{Kind: "scheduled task", Name: winName, Group: GroupProgram, Admin: true, step: stepStop,
-			remove: func() error {
-				_, _ = e.Sys.Run(tool("schtasks.exe"), "/End", "/TN", winName)
-				_, err := e.Sys.Run(tool("schtasks.exe"), "/Delete", "/TN", winName, "/F")
 				return err
 			}})
 	}

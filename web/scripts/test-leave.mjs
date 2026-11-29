@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // Leaving a converted film by going to another address (or closing its tab) ends its conversion.
-// The page itself goes, so nothing unmounts: the player says goodbye on pagehide (VideoPlayer.tsx),
+// The page itself goes, so nothing unmounts: the player says goodbye on pagehide (api.ts, leaveStream),
 // and the server doesn't start FFmpeg again for a stream its viewer left (hls.Session.ended). Before,
 // FFmpeg went on for 90 s, or for good, and a small NAS gave the next film half its processor.
 //

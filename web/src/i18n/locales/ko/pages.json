@@ -870,7 +870,7 @@
   "A module's screens": "모듈의 화면",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "모듈이 데이터 형태로 모든 앱에 추가하는 것: 페이지, 행, 메뉴 항목, 설정과 색상.",
   "A module that owns its feature": "기능을 직접 맡는 모듈",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 5: 모듈 고유의 경로, 화면, 데이터와 설정을 서버에 합쳐 스토어에서 업데이트되도록 하기.",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 6: 모듈 고유의 경로, 화면, 데이터와 설정을 서버에 합쳐 스토어에서 업데이트되도록 하기.",
   "Who may call what": "호출 권한",
   "Every route and the role it needs.": "모든 경로와 필요한 역할.",
   "Games API": "게임 API",

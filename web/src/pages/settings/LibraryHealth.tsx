@@ -28,6 +28,7 @@ const WORDS: Record<string, { title: string; desc: string; none: string }> = {
   nfo: { title: tk('NFO files that can’t be read'), desc: tk('NFO and metadata files beside your media with a mistake in them, so they’re ignored. These are your own files, and nothing here changes them. Checking reads every one, so it’s done when you ask.'), none: tk('Every NFO file that was checked can be read.') },
   artwork: { title: tk('No artwork'), desc: tk('Films and shows with no poster. Fetch their details again, or match them first if they have no match.'), none: tk('Every film and show has a poster.') },
   unreadable: { title: tk('Files that can’t be read'), desc: tk('Video files whose details couldn’t be read when they were scanned, so they may not play. Read one again once it’s fixed or copied over again. If none can be read, check FFmpeg in Repair.'), none: tk('Every video file could be read.') },
+  endsearly: { title: tk('Files that end early'), desc: tk('Video files whose picture stops before the length they give, usually a download or copy that was cut off. They play as far as they go, and channels schedule only that much. Copy the file over again, then read it again.'), none: tk('Every video file plays to the end it gives.') },
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))

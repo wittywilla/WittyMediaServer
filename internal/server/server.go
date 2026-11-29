@@ -41,6 +41,7 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/notify"
 	"github.com/wittywilla/wittymediaserver/internal/portmap"
 	"github.com/wittywilla/wittymediaserver/internal/remote"
+	"github.com/wittywilla/wittymediaserver/internal/separator"
 	"github.com/wittywilla/wittymediaserver/internal/tasks"
 	"github.com/wittywilla/wittymediaserver/internal/themes"
 	"github.com/wittywilla/wittymediaserver/internal/update"
@@ -137,6 +138,7 @@ type Server struct {
 	mediaJobs   mediaJobs           // stems and canvases being made: one at a time
 	karaoke     karaokeAuto         // the separator found, and who asked for what lately
 	sepInstall  separatorInstall    // Demucs being installed with one press
+	sepWorker   separator.Worker    // the installed Demucs, kept running between songs
 	search      searchState         // the one search's index (search.go)
 	kLib        karaokeLibraryState // the whole music library separated in the background, if asked
 	subtitles   subtitleFiles

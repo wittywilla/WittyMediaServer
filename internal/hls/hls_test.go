@@ -117,32 +117,6 @@ func TestLeaveKeepsAStreamOthersWatch(t *testing.T) {
 	}
 }
 
-// The same film on the same device is the same stream: a page reloaded asks for it again at once,
-// and the old page's goodbye, sent as it went, arrives after. That ended the stream the new page
-// played (a fresh start waited 1.9 s for a picture, a skip 7.4 s). A stream asked for after its
-// viewer left goes on; one nobody asks for again ends after the grace.
-func TestAStreamAskedForAgainOutlivesTheGoodbye(t *testing.T) {
-	m := testManager(t, 4)
-	m.leaveGrace = 150 * time.Millisecond
-	s := m.Ensure(Spec{ID: "v-reload", Duration: 10})
-	s.See("browser")
-	m.Leave("v-reload", "browser")
-	if m.Get("v-reload") == nil {
-		t.Fatal("ended at once: a reloaded page had no time to ask again")
-	}
-	time.Sleep(10 * time.Millisecond)
-	s.See("browser") // the reloaded page
-	time.Sleep(300 * time.Millisecond)
-	if m.Get("v-reload") != s {
-		t.Fatal("the goodbye of the page that went ended the stream the new page plays")
-	}
-	m.Leave("v-reload", "browser")
-	time.Sleep(300 * time.Millisecond)
-	if m.Get("v-reload") != nil {
-		t.Fatal("nobody asked for it again and it goes on")
-	}
-}
-
 // A film paused for a long time plays on: its segments are cleaned up, but
 // the stream still exists for the viewer's next request.
 func TestSweepKeepsIdleSessionsPlayable(t *testing.T) {

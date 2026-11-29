@@ -177,6 +177,17 @@ export type DvdAction = { type: string; button?: number; key?: string; ttn?: num
 const TOKEN_KEY = 'wms.token'
 const SERVER_KEY = 'wms.server'
 export const getToken = () => localStorage.getItem(TOKEN_KEY) || ''
+
+// leaveStream tells the server this viewer is done with a stream while the page goes away (closing the tab
+// or the window): a request that outlives the page, so the conversion stops now. It says the page is
+// gone (gone=1): it can arrive after a reload or the next page has opened the same stream, which the
+// server then leaves running.
+export function leaveStream(id: string) {
+  const tok = getToken()
+  try {
+    void fetch(serverBase() + '/api/hls/' + encodeURIComponent(id) + '?gone=1', { method: 'DELETE', keepalive: true, credentials: 'same-origin', headers: tok ? { Authorization: 'Bearer ' + tok } : {} }).catch(() => {})
+  } catch { /* the page is going anyway */ }
+}
 export const setToken = (t: string) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY))
 
 // Native shells (Capacitor/Electron loading the UI from local files) point the
@@ -323,15 +334,6 @@ export const api = {
   put: <T>(p: string, b?: unknown) => req<T>('PUT', p, b ?? {}),
   patch: <T>(p: string, b?: unknown) => req<T>('PATCH', p, b ?? {}),
   del: <T>(p: string, b?: unknown) => req<T>('DELETE', p, b),
-  // goodbye is a DELETE sent while the page is going away (pagehide): a plain request is cancelled
-  // with the page, so a film's conversion ran on for 90 s after its tab was closed or left. keepalive
-  // lets it finish. Nothing is waited for or reported: the page is gone.
-  goodbye: (p: string) => {
-    const headers: Record<string, string> = {}
-    const tok = getToken()
-    if (tok) headers['Authorization'] = 'Bearer ' + tok
-    try { void fetch(serverBase() + '/api' + p, { method: 'DELETE', headers, credentials: 'same-origin', keepalive: true }).catch(() => {}) } catch { /* going anyway */ }
-  },
 }
 
 // downloadFile saves what the server sends, signed in the same way as any other

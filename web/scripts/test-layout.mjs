@@ -177,16 +177,18 @@ const ANCHOR_CHECK = (id) => `(() => {
   return { top: Math.round(t.getBoundingClientRect().top), cover: Math.round(cover), by: String(by).slice(0, 40), height: Math.round(room) }
 })()`
 
+// Node can't look up <name>.localhost (a browser and curl can), so the API is called at 127.0.0.1.
+const apiBase = server.replace('://localhost', '://127.0.0.1').replace(/:\/\/[a-z0-9-]+\.localhost/, '://127.0.0.1')
 let token = process.env.WMS_TOKEN_FILE ? readFileSync(process.env.WMS_TOKEN_FILE, 'utf8').trim() : ''
 if (!token) {
-  const r = await fetch(server.replace('://localhost', '://127.0.0.1') + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: process.env.WMS_USER || 'owner', password: process.env.WMS_PASSWORD }) }).catch((e) => ({ json: () => ({ error: String(e) }) }))
+  const r = await fetch(apiBase + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: process.env.WMS_USER || 'owner', password: process.env.WMS_PASSWORD }) }).catch((e) => ({ json: () => ({ error: String(e) }) }))
   const j = await r.json()
   token = j.token
   if (!token) { console.error('FAIL sign-in', j); process.exit(1) }
 }
 
 const api = async (method, path, body) => {
-  const r = await fetch(server.replace('://localhost', '://127.0.0.1').replace(/:\/\/[a-z0-9-]+\.localhost/, '://127.0.0.1') + '/api' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: body ? JSON.stringify(body) : undefined })
+  const r = await fetch(apiBase + '/api' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: body ? JSON.stringify(body) : undefined })
   return { status: r.status, body: await r.json().catch(() => null) }
 }
 

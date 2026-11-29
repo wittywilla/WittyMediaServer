@@ -1310,8 +1310,8 @@ file is sent. Nothing is earned or tracked yet, so show every achievement as not
 The first answer for a console can take several seconds, while its list of games is fetched; after that they're quick.
 
 A game item can carry `titles`: `{native, english, romanized}`, each only when known. `native` is the name in the
-game's own script (A列車で行こう), `english` its English release's name (A-Train), and `romanized` the `title` as
-listed (A Ressha de Ikou). `title` and `sortTitle` keep their meaning, so lists sort as before, and searches
+game's own script (ウィッティの大冒険), `english` its English release's name (Witty's Great Adventure), and `romanized` the `title` as
+listed (Witty no Daibouken). `title` and `sortTitle` keep their meaning, so lists sort as before, and searches
 (`search=`) match every one of these names. A profile chooses which to show in `/me/ui` under `gameTitles`:
 `romanized` (the default, also when the key is absent), `native`, `english`, or `both` (the native name with the
 English one, else the title, under it in smaller text); whichever isn't known falls back to `title`. WittyPlay's

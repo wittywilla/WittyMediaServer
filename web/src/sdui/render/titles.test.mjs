@@ -37,14 +37,14 @@ test('the line under is left out when it says the same', () => {
 
 test('a name says its language when its letters do', () => {
   assert.equal(titleLang('メガゲーム'), 'ja')
-  assert.equal(titleLang('A列車で行こう'), 'ja')
+  assert.equal(titleLang('ウィッティの大冒険'), 'ja')
   assert.equal(titleLang('메가 게임'), 'ko')
   for (const s of ['超级游戏', 'Mega Game', '', null, undefined]) assert.equal(titleLang(s), undefined)
 })
 
 test('card props work as items do', () => {
-  const props = { title: 'A Ressha de Ikou', kind: 'game', titles: { native: 'A列車で行こう', english: 'A-Train' } }
-  assert.equal(gameTitle(props, 'native'), 'A列車で行こう')
-  assert.equal(gameTitle(props, 'romanized'), 'A Ressha de Ikou')
-  assert.equal(gameTitle(GAME_TITLE_EXAMPLE, 'english'), 'A-Train')
+  const props = { title: 'Witty no Daibouken', kind: 'game', titles: { native: 'ウィッティの大冒険', english: "Witty's Great Adventure" } }
+  assert.equal(gameTitle(props, 'native'), 'ウィッティの大冒険')
+  assert.equal(gameTitle(props, 'romanized'), 'Witty no Daibouken')
+  assert.equal(gameTitle(GAME_TITLE_EXAMPLE, 'english'), "Witty's Great Adventure")
 })

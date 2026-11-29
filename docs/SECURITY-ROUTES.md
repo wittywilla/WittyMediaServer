@@ -47,6 +47,7 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `PUT /api/setup/state` | Public, until first run is over | Refused once it is over (409). Before the first account: the setup code, as for POST /api/setup. After: an administrator. 4 KB body; step and done are known step names |
 | `POST /api/setup/complete` | Admin | Marks first run over; apps may connect |
 | `GET /api/setup/post-update` | Admin | Nothing changes: the modules that need a choice and the What's new cards |
+| `POST /api/setup/post-update/modules/{id}/remove` | Admin | Only a module post-update setup lists; keeps its data and the libraries that need it; logged with the admin's name |
 | `POST /api/setup/post-update/finish` | Admin | Refused (409) while any module still needs a choice; audited, and every administrator is told |
 | `GET /api/me/whatsnew` | Admin | own |
 | `PUT /api/me/whatsnew` | Admin | own. 1 KB body |

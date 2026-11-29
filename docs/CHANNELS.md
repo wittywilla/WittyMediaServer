@@ -45,7 +45,7 @@ The top of the guide says everything about the highlighted programme: channel, t
 
 Above the grid:
 
-- **Which channels:** a button with the name of the set shown, such as **All channels**. Press it for every set, with a search box: **All channels** and **Favourites**; **Your sets** and **Shared sets** (see [Sets of channels](#sets-of-channels)); one for each **source** (your library and each tuner or playlist), when there is more than one; and every **group**, which are a channel's categories, or a playlist's groups. A playlist can have hundreds of groups, so they're in this list rather than across the bar. **C** goes to the next set, and **[** and **]** to the one before and after; on a remote, the yellow button is the next set and the blue one opens the list. Each device remembers the set it last showed, for each account and server, and shows all channels again if that set has gone. Against an older server, the guide has the filters it had before: All, Favourites, categories, and Library and Live TV.
+- **Which channels:** a button with the name of the set shown, such as **All channels**. Press it for every set, with a search box: **All channels** and **Favourites**; **Your sets** and **Shared sets** (see [Sets of channels](#sets-of-channels)); one for each **source** (your library and each tuner or playlist), when there is more than one; and every **group**, which are a channel's categories, or a playlist's groups. A playlist can have hundreds of groups, so they're in this list rather than across the bar. **C** goes to the next set, and **[** and **]** to the one before and after; on a remote, the yellow button is the next set and the blue one opens the list. Each device remembers the set it last showed, for each account and server, and shows all channels again if that set has gone.
 - **Find a channel:** type a number or part of a name, and only those channels are shown. It's in the set shown. Clear it, or press Escape in it, for all of them again.
 - **Channels at a time:** 25, 50, 75, 100 or All, beside the time buttons and in **Look**. With a number, that many channels are shown, with **Previous** and **Next** under them and where you are, such as *Channels 51–100 of 10,423*; Page Up and Page Down (and Channel Up and Down on a remote) go a page at a time, and moving down past the last row or up past the first goes to the next or previous page. **All** scrolls through every channel, drawing only those on screen, which stays quick with ten thousand. Each device remembers its choice.
 - **Time:** earlier, **Now**, later, Tonight or Tomorrow 8 PM, Tomorrow morning, and any day of the next two weeks.
@@ -76,6 +76,8 @@ Above the grid:
 
 Up from the top row and Left from the first cell hand the arrows back, so a remote can reach everything above the grid. Every cell is read out to screen readers with its channel, title and times.
 
+**On a phone.** Held upright, or in any window narrower than 760 pixels, the guide is a list of what's on in place of the grid: one channel to a row, with the programme's whole name, its times, how far through it is and what's next. The time buttons move the list to another half hour, and it says which. The top of the guide is compact, with the preview beside its words, so the list starts on the first screen. Keyboard keys aren't shown on a touch screen.
+
 ## Sets of channels
 
 A set is a list of channels in an order of your own, such as Kids or Sport, to show in the guide on its own. Anyone signed in can make their own; they're kept with the account.
@@ -85,8 +87,6 @@ A set is a list of channels in an order of your own, such as Kids or Sport, to s
 - **Changing and deleting.** **Edit sets…** in the set list goes to **Sets of channels**, which lists your sets in the order the guide offers them (drag them, or use the arrows), with **Change** and delete. Deleting a set asks first; the channels themselves stay.
 - **Adding from the guide.** **T**, or **Add to set…**, ticks the sets the channel is in. A tick puts it in or takes it out at once.
 - **Shared sets.** An administrator can share a set with the household. Everyone signed in sees it under **Shared sets**, each person only with the channels they may watch, and only an administrator changes it.
-
-Sets need a server with this version; an app or a server from before shows the filters instead.
 
 ## The look
 
@@ -171,12 +171,27 @@ When nothing is scheduled, a channel shows a **We'll be right back** card with t
 | L | Back to live |
 | Backspace | The channel before |
 | G | The mini guide: a few channels with what's on now and next, over the picture |
-| I or Enter | The banner |
+| I | More about this programme, over the picture |
+| Enter | The banner |
+| N | Skip a break, while watching a programme from its start |
 | R | The on-screen remote |
 | F | Full screen |
 | A, S | The next sound track, the next subtitles (when the channel has them) |
 | M, + and - | Mute and volume |
 | Escape | Back to the guide |
+
+The player's **−10** and **+30** buttons go back and forward within what's been kept. Nothing goes past live: **+30** is greyed out there.
+
+**On a phone or tablet.** A tap on the picture shows the controls and the banner, and never pauses: the play button does that. A double tap on the left or right third of the picture goes back or forward 10 seconds within what's been kept, never past live. While the controls show, channel up and down are on the picture. The bar keeps **−10**, play, **+30**, **Options** and full screen, with **Back to live** and **Start over** beside **Options** when they apply. **Options** has the rest: sound, subtitles, quality, **Channel up**, **Channel down**, **Last channel**, **Now and next** and **The full guide**. **Back** closes the mini guide, More info or the quality list before it goes back to the guide. The lock screen and a headset's buttons show the programme and the channel, and can play, pause and change channel. See [On a phone or tablet](PLAYING.md#on-a-phone-or-tablet).
+
+**When a channel won't play,** the player says why in words, with **Try again**, **Back to the guide** and **Next channel**. A library channel or a programme watched from its start that fails on the server says "This channel couldn't be played just now. Try again in a moment, or try another channel." An administrator sees what FFmpeg said as well. For tuner channels, see [When something goes wrong](LIVE-TV.md#when-something-goes-wrong).
+
+**Quality.** The size button in the controls, or **Quality** under **Options** on a phone, opens the same menu as the film player's: **Auto**, **Original** (as the channel sends it) or a smaller size. The choice is remembered on this device, one for at home and one for away.
+
+- **Auto fits your connection.** A live stream can't be made ahead and stored, so one that needs more than your connection carries would stall every few seconds. At home, Auto starts with the channel as it is. A device away from home on a private connection, direct or through a relay, starts at 720p and 3 Mbit/s, which fits a home connection that sends 5 Mbit/s.
+- **It steps down** when the stream needs more than the connection gives or keeps stalling, and up again once there has been plenty of room for a while. A change goes straight to the step that fits. Each change is a fresh tune-in, and the player says "Changing the quality to suit your connection…" while it happens.
+- **Home and away are kept apart.** The device remembers where Auto settled for each kind of connection: the home network, a private connection away from home, one through a relay, and away some other way. A phone that settled low away from home doesn't start low at home.
+- **Copy playback report**, at the foot of the menu, copies plain text to paste into a message to whoever is helping you: the last segments and how long each took, the buffers, stalls, how the device reaches the server, the quality step, the server's version and the encoder. Nothing that signs in or finds the server is in it.
 
 **Sound and subtitles.** When what's on has more than one sound track, or subtitles or broadcast captions, the player's **Audio** and **Subtitles** buttons (and A and S, and the remote's buttons) choose between them, as in the library player. Everyone on a channel shares one stream, so a choice only changes what your player plays, and the language you choose is kept for the next programme and channel. Today a library channel's stream carries the programme's main sound track and no subtitles, so the buttons appear mostly for tuner channels with captions; other languages ([#238](https://github.com/wittywilla/WittyMediaServer/issues/238)) and subtitles ([#239](https://github.com/wittywilla/WittyMediaServer/issues/239)) in the shared stream are planned.
 
@@ -187,7 +202,7 @@ You can pause and rewind within what's kept: 5 minutes on library channels and 3
 
 **In the background.** A channel keeps playing, with its sound, when you switch to another tab or app or minimise the window, so you can leave it on while you work. To stop that on one device, turn off **Keep playing when this tab is in the background**, in **Look** (under **Playing**) or in the player's settings (the gear). Then a channel stops when you switch away, which frees a tuner, and starts again at what's on now when you come back. It's that device's choice: your other devices keep their own. An administrator chooses what new devices start with under **Options**, **Keep playing in the background, on new devices**. The apps offer the same choice.
 
-**Everyone at the same moment.** Two people watching the same channel, on any accounts and devices, see the same moment, as with a real broadcast. Each player keeps to the server's clock (a tuner channel, which arrives as it's broadcast, about 12 seconds behind it) and corrects itself every 2 seconds: a little off, it plays 3% faster or slower until it's back, which nobody notices; far off, after a stall, it jumps straight there. A device whose own clock is wrong still keeps time, because the player asks the server's. Pausing and going back leave you where you chose, behind the others; **L** or **Live** brings you back to everyone else.
+**Everyone at the same moment.** Two people watching the same channel, on any accounts and devices, see the same moment, as with a real broadcast. Each player keeps to the server's clock (a tuner channel, which arrives as it's broadcast, about 12 seconds behind it) and corrects itself every 2 seconds: a little off, it plays 3% faster or slower until it's back, and 5% when it's 3 seconds or more out, which nobody notices. It never plays faster with less than a segment loaded ahead, and it doesn't jump while it plays: it jumps only when a real stall has left it 30 seconds or more out. A device whose own clock is wrong still keeps time, because the player asks the server's. Pausing and going back leave you where you chose, behind the others; **L** or **Live** brings you back to everyone else.
 
 ## Channels in one click
 
@@ -578,7 +593,8 @@ A channel is treated as ATSC 3.0 when its source names HEVC or AC-4. The server 
 
 - **An idle channel costs nothing.** A day's schedule is worked out the first time something needs that day, then kept. Days nobody watched are worked out as needed, so an unwatched channel still moves on as real TV would.
 - **Watching.** Everyone on a channel shares one stream, and FFmpeg stops about 45 seconds after the last request, deleting what it kept and releasing any tuner. A player says when it leaves, so a channel only flicked past stops about two seconds later. The web app says so 3 seconds after the page showing it goes (the guide's preview giving way to full screen, or back), unless it's shown again first, and at once on moving the guide's highlight on, changing channel or closing the tab.
-- **Pass H.264 through**, under **Options**, sends video the browser can already play as it is, which is much lighter on the machine. Turn it off only if channels stutter when shows change. Sound is always stereo AAC, so a stream stays playable across programmes.
+- **Pass H.264 through**, under **Options**, sends video the browser can already play as it is, which is much lighter on the machine. Turn it off only if channels stutter when shows change. Sound is always stereo AAC, so a stream stays playable across programmes. H.264 that a player couldn't start from part-way through, as in many Blu-ray encodes, is converted even with this on, so tuning in doesn't show a picture standing still.
+- **HDR programmes.** An HDR10 or HLG film on a channel is mapped to an ordinary picture: by the graphics chip wherever it can, and by the processor on a larger machine. A small server with no graphics chip sends it as it is, because its processor can't map it in time, and the player's stream information says so.
 - **The limit.** Live sessions that convert count against how many conversions may run at once, and a viewer is told plainly when the server is full. **Largest picture on channels** is lighter on small machines.
 - **The preview.** It waits for the highlight to settle, then shares the channel's ordinary stream, so a channel someone else is watching costs nothing extra. It stops while the page is in the background, and dragging changes only its own width. **On a tuner, a preview uses up a tuner**, which is why it can be pointed at the last channel or hidden.
 - **Pause buffers** are kept on disk in the transcode folder, only while someone is watching. An hour of HD can take a few gigabytes.

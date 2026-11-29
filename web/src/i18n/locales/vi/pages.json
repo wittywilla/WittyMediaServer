@@ -870,7 +870,7 @@
   "A module's screens": "Màn hình của mô-đun",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "Những gì mô-đun thêm vào mọi ứng dụng dưới dạng dữ liệu: trang, hàng, mục menu, cài đặt và màu sắc.",
   "A module that owns its feature": "Mô-đun sở hữu tính năng của nó",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 5: tuyến, màn hình, dữ liệu và thiết lập riêng của mô-đun, được hợp nhất vào máy chủ để cập nhật từ cửa hàng.",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 6: tuyến, màn hình, dữ liệu và thiết lập riêng của mô-đun, được hợp nhất vào máy chủ để cập nhật từ cửa hàng.",
   "Who may call what": "Ai được gọi gì",
   "Every route and the role it needs.": "Mọi tuyến và vai trò cần có.",
   "Games API": "API trò chơi",

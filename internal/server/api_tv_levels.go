@@ -126,9 +126,6 @@ func (s *Server) handleTVSummary(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		hw := s.DB.GetSetting(ctx, "hwEncoders", "")
-		if hw == "" && s.DB.GetSetting(ctx, "hwAccel", "0") == "1" {
-			hw = "any"
-		}
 		if hw == "" || hw == "none" {
 			out.Lines = append(out.Lines, i18n.T("Graphics chip: not used"))
 		} else {

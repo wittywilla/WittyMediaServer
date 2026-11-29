@@ -244,7 +244,7 @@ func cmdServe(args []string) int {
 		// Never saved is "auto", any that works (see the server's hwAllowed). Where the devices
 		// are files (Linux, FreeBSD), an encoder with no device isn't even started.
 		ffmpeg.SetGPUPathsOff(strings.Split(database.GetSetting(ctx, "gpuPathsOff", ""), ","))
-		if database.GetSetting(ctx, "hwEncoders", "auto") != "" || database.GetSetting(ctx, "hwAccel", "0") == "1" {
+		if database.GetSetting(ctx, "hwEncoders", "auto") != "" {
 			tools.StartHardwareProbe()
 		}
 	}
@@ -301,7 +301,6 @@ func cmdServe(args []string) int {
 	// install the next one. Nothing in the data folders is ever replaced.
 	progDir := config.ProgramDir()
 	update.Cleanup(progDir)
-	layout.Current().ClearObsolete()
 	protect := []string{cfg.DataDir, cfg.CacheDir, cfg.TranscodeDir, cfg.ImagesDir, cfg.LogDir, cfg.ConfigFile, logs.Dir()}
 	updater := update.New(version, progDir, protect, logging.Calls(library.SafeClient.Transport, "update", "updates"), log)
 	updater.LoadWithdrawals(filepath.Join(cfg.DataDir, "update-withdrawn.json"))

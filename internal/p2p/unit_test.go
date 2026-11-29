@@ -20,6 +20,11 @@ import (
 
 func testSeed(b byte) []byte { return bytes.Repeat([]byte{b}, SeedSize) }
 
+// loopbackListen is for a test node that only dials: TCP and QUIC sockets on 127.0.0.1 to dial from. A node
+// with no QUIC socket of its own that dials a QUIC address opens one on every network card, and on Windows
+// each new test binary that does asks the user to let it through the firewall.
+var loopbackListen = []string{"/ip4/127.0.0.1/tcp/0", "/ip4/127.0.0.1/udp/0/quic-v1"}
+
 func testID(t *testing.T, b byte) string {
 	t.Helper()
 	id, err := IDFromSeed(testSeed(b))

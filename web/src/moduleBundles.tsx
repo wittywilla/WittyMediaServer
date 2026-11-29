@@ -18,10 +18,10 @@ export type ReaderFormat = string
 // The reader kit every reader is built on and shares: the app's copy of @wittywilla/wittyink, as
 // the builder's stand-in reads it (moduleHost.wittyink), is WittyInk's bundle.
 const READER_KIT = 'wittyink'
-// The module API whose bundles this host loads: 6, the only one a server takes. A bundle is
-// given web host API 6 (moduleHost.ts: the router, the app's client, state, UI kit and contexts)
-// and hands over register(host) (moduleRegistry.tsx).
-const HOST_API = 6
+// The module API whose bundles this app loads: 6, the only one a server takes (a bundle's `api`
+// is its manifest's). A bundle is given web host API 5 (moduleHost.ts: the router, the app's
+// client, state, UI kit and contexts) and hands over register(host) (moduleRegistry.tsx).
+const MODULE_API = 6
 
 type Page = { id: string; title: string; where: 'main' | 'settings'; icon?: string }
 export type Bundle = { id: string; version: string; entry: string; style?: string; base: string; api: number; pages?: Page[]; views?: string[]; integration?: { readers?: { format: string }[] } }
@@ -83,10 +83,10 @@ const isInk = (m: Record<string, unknown>) => typeof m.useHost === 'function' &&
 
 // readerOf: the bundle whose module says it reads a kind of book (the readers hook), if one is in use.
 export const readerOf = (format: string, list: Bundle[]) =>
-  list.find((b) => b.api <= HOST_API && (b.integration?.readers || []).some((r) => r.format === format)) ?? null
+  list.find((b) => b.api <= MODULE_API && (b.integration?.readers || []).some((r) => r.format === format)) ?? null
 
 // The reader kit's bundle, if it's in use.
-export const readerKitOf = (list: Bundle[]) => list.find((b) => b.id === READER_KIT && b.api <= HOST_API) ?? null
+export const readerKitOf = (list: Bundle[]) => list.find((b) => b.id === READER_KIT && b.api <= MODULE_API) ?? null
 
 // chooseReader finds the reader for a kind of book, or null if none is here. The reader kit goes
 // first, since every reader is built on it and shares it: its bundle is what the reader's
@@ -153,7 +153,7 @@ async function loadedModule(id: string): Promise<Loaded | null> {
   try {
     const list = await askServer()
     const b = list.find((x) => x.id === id)
-    if (!b || b.api > HOST_API || failed.has(keyOf(b))) return null
+    if (!b || b.api > MODULE_API || failed.has(keyOf(b))) return null
     await import('./moduleHost')
     return await within(LOAD_MS, loadBundle(b) as Promise<Loaded | null>, null)
   } catch {
@@ -253,7 +253,7 @@ function askViews() {
   if (viewsAsked) return
   viewsAsked = true
   askServer().then((list) => {
-    bundlesKnown = list.filter((b) => b.api <= HOST_API)
+    bundlesKnown = list.filter((b) => b.api <= MODULE_API)
     const next = bundlesKnown.flatMap((b) => (b.views || []).filter((v) => v.startsWith(b.id + '.')))
     if (next.join(',') === viewIds.join(',')) return
     viewIds = next

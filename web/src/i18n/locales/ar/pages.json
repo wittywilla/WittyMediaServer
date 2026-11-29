@@ -1020,7 +1020,7 @@
   "A module's screens": "شاشات الوحدة",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "ما تضيفه الوحدة إلى كل تطبيق كبيانات: صفحاتها وصفوفها وعناصر قائمتها وإعداداتها وألوانها.",
   "A module that owns its feature": "وحدة تملك ميزتها",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 5: مسارات الوحدة وشاشاتها وبياناتها وإعدادها الخاصة، مدمجة في الخادم لتتحدّث من المتجر.",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 6: مسارات الوحدة وشاشاتها وبياناتها وإعدادها الخاصة، مدمجة في الخادم لتتحدّث من المتجر.",
   "Who may call what": "من يحق له استدعاء ماذا",
   "Every route and the role it needs.": "كل مسار والدور الذي يحتاجه.",
   "Games API": "API الألعاب",

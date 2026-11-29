@@ -900,7 +900,7 @@
   "A module's screens": "Die Bildschirme eines Moduls",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "Was ein Modul jeder App als Daten hinzufügt: seine Seiten, Reihen, Menüeinträge, Einstellungen und Farben.",
   "A module that owns its feature": "Ein Modul, dem seine Funktion gehört",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Modul-API 5: die eigenen Routen, Bildschirme, Daten und Einrichtung eines Moduls, in den Server eingebunden, sodass es sich über den Store aktualisiert.",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Modul-API 6: die eigenen Routen, Bildschirme, Daten und Einrichtung eines Moduls, in den Server eingebunden, sodass es sich über den Store aktualisiert.",
   "Who may call what": "Wer was aufrufen darf",
   "Every route and the role it needs.": "Jede Route und die Rolle, die sie braucht.",
   "Games API": "Spiele-API",

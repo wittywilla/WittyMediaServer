@@ -100,7 +100,7 @@ Start with [If it won't play](PLAYING.md#if-it-wont-play) for anything to do wit
 
 | What you're seeing | What to do |
 |---|---|
-| **A page says its module is missing** | An administrator can add it from there, or under **Settings → Modules** |
+| **A page says its module is missing** | An administrator can add it from there, or under **Settings → Module store** |
 | **A module won't install or update** | The error says what happened and what to try, and **Show details** has more. See [When something goes wrong](MODULE-STORE.md#when-something-goes-wrong) |
 | **A module won't load after an update** | Use **Settings → Repair**, or `wittymediaserver doctor --only modules`. To download it again, use `wittymediaserver doctor reinstall <module>`. See [A module is broken](REPAIR.md#a-module-is-broken) |
 

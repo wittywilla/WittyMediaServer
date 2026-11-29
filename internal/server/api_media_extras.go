@@ -36,8 +36,6 @@ func (s *Server) mediaExtrasRoutes(m *http.ServeMux) {
 	m.Handle("GET /api/media/{id}/stems", a(s.handleStems))
 	m.Handle("GET /api/media/{id}/stems/{stem}", a(s.handleStemFile))
 	m.Handle("PUT /api/media/{id}/stems/{stem}", s.requireAdmin(s.handleStemUpload))
-	m.Handle("POST /api/media/{id}/stems/approximate", a(s.handleStemsApproximate))
-	m.Handle("POST /api/media/{id}/stems/separate", s.requireAdmin(s.handleStemsSeparate))
 	m.Handle("POST /api/media/{id}/canvas/generate", s.requireAdmin(s.handleCanvasGenerate))
 	m.Handle("PUT /api/media/{id}/canvas/source", s.requireAdmin(s.handleCanvasSource))
 	m.Handle("PUT /api/media/{id}/canvas/loop", s.requireAdmin(s.handleCanvasLoop))
@@ -406,7 +404,7 @@ func (s *Server) handleStems(w http.ResponseWriter, r *http.Request) {
 	if it == nil {
 		return
 	}
-	writeJSON(w, 200, map[string]any{"stems": stemViews(it, s.stemsOf(r.Context(), it), ""), "names": mediaextras.StemNames, "separation": s.separationFor(r, it)})
+	writeJSON(w, 200, map[string]any{"stems": stemViews(it, s.stemsOf(r.Context(), it), ""), "names": mediaextras.StemNames})
 }
 
 // GET /api/media/{id}/stems/{stem}: one stem, with byte ranges.
@@ -788,7 +786,7 @@ func mediaUploadPath(p string) bool {
 	}
 	_, tail, ok := strings.Cut(rest, "/")
 	// Not the two that start a job: those take a small JSON body or none.
-	return ok && (tail == "canvas" || (strings.HasPrefix(tail, "stems/") && tail != "stems/approximate" && tail != "stems/separate"))
+	return ok && (tail == "canvas" || strings.HasPrefix(tail, "stems/"))
 }
 
 // fillMarkers adds what GET /api/media/{id}/markers knows to a playback answer. An intro

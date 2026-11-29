@@ -340,6 +340,38 @@ func (t *Tools) KeyframeNear(ctx context.Context, path string, videoIndex int, s
 	return 0, false
 }
 
+// LastPacket says when a file's picture really ends: the time of its last video packet, read from the
+// end (one seek, however long the file). A copy cut off part way, as an interrupted download or
+// transfer leaves, still says the whole length in its header. known is false when it can't tell.
+func (t *Tools) LastPacket(ctx context.Context, path string, videoIndex int) (end float64, known bool) {
+	args := []string{"-v", "error", "-select_streams", "v:" + strconv.Itoa(videoIndex), "-read_intervals", "99999999",
+		"-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0"}
+	args = append(args, FileInput(path)...)
+	out, _, err := Run(ctx, t.FFprobe, args)
+	if err != nil {
+		return 0, false
+	}
+	return lastPacketFrom(string(out))
+}
+
+// lastPacketFrom reads ffprobe's packets (pts_time,duration_time a line): the end of the latest one.
+func lastPacketFrom(out string) (end float64, known bool) {
+	for _, line := range strings.Split(out, "\n") {
+		pts, dur, _ := strings.Cut(strings.TrimSpace(line), ",")
+		v, err := strconv.ParseFloat(pts, 64)
+		if err != nil || v < 0 {
+			continue
+		}
+		if d, err := strconv.ParseFloat(dur, 64); err == nil && d > 0 {
+			v += d
+		}
+		if v > end {
+			end, known = v, true
+		}
+	}
+	return end, known
+}
+
 // OpenGOP says whether an H.264 file's keyframes are I-frames that aren't IDR frames (an open-GOP
 // encode, as many Blu-ray encodes are): it reads the keyframe at or before at and looks at what it
 // is. Such a file has an IDR at its very start and nowhere else, so a copy of it joined part way
@@ -756,6 +788,23 @@ func RunLow(cmd *exec.Cmd) error {
 	}
 	lowPriorityStarted(cmd)
 	return cmd.Wait()
+}
+
+// StartQuiet starts another program with no window of its own, at a lower priority when low
+// is set, and leaves the waiting to the caller: for a helper that stays running between jobs
+// (the installed stem separator).
+func StartQuiet(cmd *exec.Cmd, low bool) error {
+	hideWindow(cmd)
+	if low {
+		lowPriority(cmd)
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	if low {
+		lowPriorityStarted(cmd)
+	}
+	return nil
 }
 
 // Run runs a short FFmpeg or ffprobe job and waits for it, returning its output

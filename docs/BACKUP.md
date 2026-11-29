@@ -149,7 +149,7 @@ A reset that keeps a copy leaves the `backups` folder where it is. One that dele
 | **Devices that connect away from home** | With a password, they connect as before. Without one, the server has a new connection ID: administrators are told, **Settings → Remote access** lists each such device as **Needs a new invite**, and you invite it again with **Connect a device**. While the server is used away from home, the Back up tab says this before you make a backup with no password |
 | **Remote access** | Off until you turn it on again from home. A file never turns it on |
 | **Settings naming a program or folder** | Left out, such as a Java path or a log folder, since they name something on the old machine. Set them again |
-| **Modules** | Install them again under **Settings → Modules** |
+| **Modules** | Install them again under **Settings → Module store** |
 | **Game PCs, custom cores, BIOS files** | Pair and add them again |
 
 ## Moving to another machine or drive

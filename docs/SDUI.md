@@ -2669,6 +2669,7 @@ Holds: any component.
 |---|---|---|---|
 | `view` (required) | enum: guide, photoTimeline, photoMap, coverFlow |  | View |
 | `library` | library |  | Library. The library the view shows, where it shows one. |
+| `ownHeading` | bool | `false` | Draws its own heading. The view draws the page's heading itself, so the page's title is only named to assistive technology, never drawn twice. |
 
 How it is drawn:
 

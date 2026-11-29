@@ -65,15 +65,16 @@ func TestLiveHDRCommandLines(t *testing.T) {
 		t.Errorf("HLG is mapped from its own curve:\n%s", got)
 	}
 
-	// A small machine with no chip: left as it is (and said so), sized as any small machine's run.
+	// A small machine with no chip: left as it is (and said so), sized as any small machine's run: 4K at
+	// 720 lines (smallSoftwareHeight), as 1080 lines came at 0.9x real time on two processors.
 	small := liveTestManager(t)
 	small.smallMachine = func() bool { return true }
 	ss := small.newLive(LiveSpec{ID: "small"})
 	in4k := file()
 	in4k.Height = 2160
 	got = strings.Join(ss.liveArgs(in4k, 1, false), " ")
-	if strings.Contains(got, "tonemap") || strings.Contains(got, "zscale") || !strings.Contains(got, "scale=-2:'min(ih,1080)'") {
-		t.Errorf("a small machine's processor leaves HDR as it is, at most 1080 lines:\n%s", got)
+	if strings.Contains(got, "tonemap") || strings.Contains(got, "zscale") || !strings.Contains(got, "scale=-2:'min(ih,720)'") {
+		t.Errorf("a small machine's processor leaves 4K HDR as it is, at most 720 lines:\n%s", got)
 	}
 	if !ss.hdrLeft.Load() {
 		t.Error("the stream information says HDR is left as it is")

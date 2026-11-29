@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { getToken, mediaUrl, serverBase } from '../api'
 import { canRoute, openGraph, type SoundGraph } from './sound'
-import { drifted, startPlan, streamedParts, streamStep, type Route, type Stem } from './stemMix'
+import { drifted, narrowSong, startPlan, streamedParts, streamStep, type Route, type Stem } from './stemMix'
 import { FxChain } from './fxChain'
 import { klog } from './klog'
 import type { Fx } from './voiceFx'
@@ -11,7 +11,20 @@ import { t } from '../i18n'
 // What plays a song's parts, whichever way it does it.
 // setRoutes: how much of each part goes to the voice's chain and to the music's (stemMix.routesFor); setFx: the voice
 // settings those chains apply (voiceFx.ts).
-export interface StemPlayer { setRoutes(routes: Record<string, Route>, volume: number): void; setFx(fx: Fx): void; close(): void }
+// close(fade): seconds it fades over before it lets go, for one set making way for another without a step in the sound.
+export interface StemPlayer { setRoutes(routes: Record<string, Route>, volume: number): void; setFx(fx: Fx): void; close(fade?: number): void }
+
+// How long one set of parts takes to make way for the next (the quick version for the separated one).
+export const SWAP_FADE = 0.25
+
+// Fades a set's way out to nothing, then calls done: the next set is already fading in.
+function fadeOut(ctx: AudioContext, out: GainNode, seconds: number, done: () => void) {
+  if (!(seconds > 0) || ctx.state !== 'running') { done(); return }
+  const now = ctx.currentTime
+  out.gain.cancelScheduledValues(now)
+  out.gain.setTargetAtTime(0, now, seconds / 4)
+  window.setTimeout(done, seconds * 1000)
+}
 
 // A part's two sends, silent until the first setRoutes.
 type Sends = { voice: GainNode; music: GainNode }
@@ -176,18 +189,161 @@ export class StemSet implements StemPlayer {
     else if (playing && drifted(this.startAt, this.startCtx, this.g.ctx.currentTime, el.currentTime)) this.sync('drift')
   }
 
-  // Gives the sound back to the song.
-  close() {
+  // Gives the sound back to the song, or to the set taking over.
+  close(fade = 0) {
     if (this.closed) return
     this.closed = true
     window.clearInterval(this.timer)
     for (const ev of ['play', 'playing', 'pause', 'seeking', 'seeked', 'waiting', 'ratechange', 'ended', 'emptied']) this.el.removeEventListener(ev, this.onEvent)
     klog('decoded set: close')
-    this.stopSources()
-    this.fx.close()
-    this.out.disconnect()
-    this.limiter.disconnect()
-    this.g.hushDecks(false, this)
+    fadeOut(this.g.ctx, this.out, fade, () => {
+      this.stopSources()
+      this.fx.close()
+      this.out.disconnect()
+      this.limiter.disconnect()
+      this.g.hushDecks(false, this)
+    })
+  }
+}
+
+// The quick version, made as the song plays: what the left and right channels share is taken out (the singer is
+// nearly always in the middle), and the bass, which is in the middle too, is kept. Nothing is asked of the server and
+// nothing is waited for: the song's own sound goes through a few nodes, so the voice drops the moment karaoke opens, at
+// any speed and for a song of any length, and the song never stops or moves. It plays as a blend does (stemMix.ts): the
+// whole song is `full`, what's left without the middle is `instrumental`.
+//
+//   song ─┬──────────────────────────────────────────────→ full
+//         └→ L − R → high-pass 120 Hz ─┬→ instrumental
+//            (L + R)/2 → low-pass 120 ─┘
+//
+// A recording with nothing different between its sides (mono, or close to it) has nothing to take out: it says so once
+// it has listened (onNarrow), and the whole song plays as the instrumental so there's never silence.
+const BASS_HZ = 120
+export class LiveCut implements StemPlayer {
+  private lastFx: Fx | null = null
+  private all = new Map<string, Sends>()
+  private nodes: AudioNode[] = []
+  private fx: FxChain
+  private out: GainNode
+  private limiter: DynamicsCompressorNode
+  private sideTap: AnalyserNode
+  private midTap: AnalyserNode
+  private cut: GainNode
+  private whole: GainNode
+  private timer = 0
+  private closed = false
+  private heard = 0
+  private sideSum = 0
+  private midSum = 0
+  private narrowNow = false
+
+  private constructor(private g: SoundGraph, private onNarrow: (narrow: boolean) => void) {
+    const ctx = g.ctx
+    const way = limitedOut(ctx, g.stemIn)
+    this.out = way.out
+    this.limiter = way.limiter
+    this.fx = new FxChain(ctx, this.out)
+    const full = sends(ctx, this.fx), inst = sends(ctx, this.fx)
+    this.all.set('full', full)
+    this.all.set('instrumental', inst)
+    // Two channels whatever the song has: a mono song is the same on both sides, and so has no sides to take apart.
+    const stereo = ctx.createGain()
+    stereo.channelCount = 2
+    stereo.channelCountMode = 'explicit'
+    stereo.channelInterpretation = 'speakers'
+    g.deckOut.connect(stereo)
+    stereo.connect(full.input)
+    const split = ctx.createChannelSplitter(2)
+    stereo.connect(split)
+    const mono = () => { const n = ctx.createGain(); n.channelCount = 1; n.channelCountMode = 'explicit'; return n }
+    const side = mono(), minus = mono(), mid = mono()
+    minus.gain.value = -1
+    mid.gain.value = 0.5
+    split.connect(side, 0)
+    split.connect(minus, 1)
+    minus.connect(side)
+    split.connect(mid, 0)
+    split.connect(mid, 1)
+    const high = ctx.createBiquadFilter(), low = ctx.createBiquadFilter()
+    high.type = 'highpass'
+    high.frequency.value = BASS_HZ
+    low.type = 'lowpass'
+    low.frequency.value = BASS_HZ
+    side.connect(high)
+    mid.connect(low)
+    this.cut = ctx.createGain()
+    high.connect(this.cut)
+    low.connect(this.cut)
+    this.cut.connect(inst.input)
+    // For a song with no sides: the whole song in the instrumental's place.
+    this.whole = ctx.createGain()
+    this.whole.gain.value = 0
+    stereo.connect(this.whole)
+    this.whole.connect(inst.input)
+    this.sideTap = ctx.createAnalyser()
+    this.midTap = ctx.createAnalyser()
+    this.sideTap.fftSize = this.midTap.fftSize = 2048
+    side.connect(this.sideTap)
+    mid.connect(this.midTap)
+    this.nodes = [stereo, split, side, minus, mid, high, low, this.cut, this.whole, this.sideTap, this.midTap, full.input, full.voice, full.music, inst.input, inst.voice, inst.music]
+    this.timer = window.setInterval(() => this.listen(), 500)
+    g.hushDecks(true, this)
+    klog('live set: open')
+  }
+
+  // Takes over from the song at once. Throws where the song's sound can't be read: the caller keeps the normal track.
+  static async open(el: HTMLAudioElement, onNarrow: (narrow: boolean) => void): Promise<LiveCut> {
+    if (!canRoute(el)) throw new Error(t('The parts can’t be played here, as the server is on a different address from this page.'))
+    const g = await openGraph()
+    if (!g || !g.route(el)) throw new Error(t('This browser wouldn’t start its audio engine.'))
+    return new LiveCut(g, onNarrow)
+  }
+
+  // Another of the player's decks is the one playing now: its sound must come through the graph too.
+  follow(el: HTMLAudioElement) { if (!this.closed && canRoute(el)) this.g.route(el) }
+
+  setRoutes(routes: Record<string, Route>, volume: number) { route(this.g.ctx, this.all, routes, this.out, volume) }
+
+  setFx(fx: Fx) { this.lastFx = fx; this.fx.set(fx) }
+
+  // Twice a second: how much the two sides differ. A couple of seconds of sound says whether there's anything to take
+  // out, and it's asked again as the song goes on (an intro in mono, the next song on the other deck).
+  private listen() {
+    if (this.closed) return
+    if (this.fx.broken()) { klog('live set: voice chain broken, made again'); this.fx = freshChain(this.g.ctx, this.fx, this.all.values(), this.out, this.lastFx) }
+    const buf = new Float32Array(this.sideTap.fftSize)
+    const power = (a: AnalyserNode) => { a.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; return s / buf.length }
+    const m = power(this.midTap), sd = power(this.sideTap)
+    if (m + sd < 1e-7) return // silence says nothing either way
+    this.sideSum += sd
+    this.midSum += m
+    if (++this.heard < 4) return
+    const narrow = narrowSong(this.sideSum, this.midSum)
+    this.heard = 0
+    this.sideSum = 0
+    this.midSum = 0
+    if (narrow === this.narrowNow) return
+    this.narrowNow = narrow
+    klog('live set:', narrow ? 'nothing between the sides to take out' : 'the sides differ again')
+    const now = this.g.ctx.currentTime
+    this.cut.gain.setTargetAtTime(narrow ? 0 : 1, now, 0.1)
+    this.whole.gain.setTargetAtTime(narrow ? 1 : 0, now, 0.1)
+    this.onNarrow(narrow)
+  }
+
+  close(fade = 0) {
+    if (this.closed) return
+    this.closed = true
+    window.clearInterval(this.timer)
+    klog('live set: close')
+    fadeOut(this.g.ctx, this.out, fade, () => {
+      try { this.g.deckOut.disconnect(this.nodes[0]) } catch { /* already apart */ }
+      for (const n of this.nodes) { try { n.disconnect() } catch { /* already apart */ } }
+      this.fx.close()
+      this.out.disconnect()
+      this.limiter.disconnect()
+      this.g.hushDecks(false, this)
+    })
   }
 }
 
@@ -277,16 +433,18 @@ class StreamedStems implements StemPlayer {
     }
   }
 
-  close() {
+  close(fade = 0) {
     if (this.closed) return
     this.closed = true
     window.clearInterval(this.timer)
     for (const ev of ['play', 'playing', 'pause', 'seeked', 'waiting', 'ratechange', 'ended', 'emptied']) this.song.removeEventListener(ev, this.onEvent)
     klog('streamed set: close')
-    for (const { el, source, gain } of this.parts) { el.pause(); el.removeAttribute('src'); el.load(); source.disconnect(); gain.disconnect() }
-    this.fx.close()
-    this.out.disconnect()
-    this.limiter.disconnect()
-    this.g.hushDecks(false, this)
+    fadeOut(this.g.ctx, this.out, fade, () => {
+      for (const { el, source, gain } of this.parts) { el.pause(); el.removeAttribute('src'); el.load(); source.disconnect(); gain.disconnect() }
+      this.fx.close()
+      this.out.disconnect()
+      this.limiter.disconnect()
+      this.g.hushDecks(false, this)
+    })
   }
 }

@@ -70,16 +70,8 @@ var Categories = []Category{
 // CatDefault is the category of a message that doesn't name one.
 const CatDefault = "server"
 
-// Records from older code, and old settings, may use these names.
-var catAliases = map[string]string{"dvd": "discs", "bluray": "discs", "ffmpeg": "transcode", "signin": "auth", "client": "clients", "game": "games",
-	"ui": "sdui", "themes": "sdui", "layouts": "sdui", "gaming": "games", "store": "modules-store", "emulator": "emulators", "peer": "p2p", "syncplay": "remotectl", "party": "remotectl",
-	"parental": "profiles", "profile": "profiles", "karaoke": "extras", "separator": "extras", "stems": "extras"}
-
 // NormalizeCat turns any name into a known category.
 func NormalizeCat(id string) string {
-	if a, ok := catAliases[id]; ok {
-		return a
-	}
 	for i := range Categories {
 		if Categories[i].ID == id {
 			return id
@@ -333,9 +325,6 @@ func (l *Logger) SetLevels(want map[string]slog.Level) {
 		by[k] = v
 	}
 	for k, v := range want {
-		if a, ok := catAliases[k]; ok {
-			k = a
-		}
 		if _, ok := by[k]; ok {
 			by[k] = v
 		}
@@ -368,9 +357,6 @@ func (l *Logger) SetCategories(ids []string) {
 	by := defaultLevels()
 	by[CatDefault] = l.Level()
 	for _, id := range ids {
-		if a, ok := catAliases[id]; ok {
-			id = a
-		}
 		if _, ok := by[id]; ok {
 			by[id] = slog.LevelDebug
 		}

@@ -3,18 +3,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Segmented } from '../ui/Choice'
 import { HelpLink } from '../components/HelpLink'
-import { IconClose, IconFull, IconMic, IconNext, IconPause, IconPlay, IconPrev } from '../icons'
+import { IconClose, IconFull, IconNext, IconPause, IconPlay, IconPrev } from '../icons'
 import { IconSliders } from './icons'
 import { useMedia } from '../shell/useNav'
 import { useTvMode } from '../tvmode/mode'
 import { useIdleHide } from './idle'
 import { useBackCloses } from '../ui/Overlay'
 import { lineAt, ownTiming, useLineIndex, wordTimes, type LyricLine, type useLyrics } from './lyrics'
-import { KaraokeStemsControl, useKaraokeStems } from './KaraokeStems'
+import { KaraokeStemsControl, useKaraokeStems, VersionBadge, VoiceChoiceControl } from './KaraokeStems'
 import { Pop } from './controls'
 import { VoiceFxPanel } from './VoiceFxPanel'
 import { isOff } from './voiceFx'
-import { KAR_PARTS, levelOf } from './stemMix'
+import { KAR_PARTS } from './stemMix'
 import type { PlayerView } from './types'
 import { num, t, tx } from '../i18n'
 
@@ -63,9 +63,7 @@ export default function Karaoke({ p, ly, onClose, behind, choice, styles, cover 
   stemsNow.current = stems
   // The same function every time, so Voice settings (memo) isn't drawn again for it.
   const hearVoice = useCallback(() => {
-    const k = stemsNow.current
-    if (k.answer && levelOf(k.answer, k.levels, 'vocals') === 0) k.setLevel('vocals', 1)
-    else k.setSing(false)
+    stemsNow.current.setVoice('on')
   }, [])
   const sideCover = coverBeside && cover ? cover : ''
   const phone = useMedia('(max-width: 700px)')
@@ -134,8 +132,12 @@ export default function Karaoke({ p, ly, onClose, behind, choice, styles, cover 
     if (panel === 'mix') requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.kar-mixp :is(input, button):not([disabled]):not(.kar-mixp-close)')?.focus({ preventScroll: true }))
   }, [panel])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+  // One listener for as long as karaoke is open, calling whatever this draw's keys are. Put on again at every draw, it
+  // was taken off and put back in the middle of a key press whenever an earlier listener for the same press had made
+  // the screen draw (the controls coming back from idle do), and that press was lost: the first key after the controls
+  // stepped aside did nothing.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const t = e.target as HTMLElement
       const onScreen = t === root.current || t === document.body
@@ -157,7 +159,7 @@ export default function Karaoke({ p, ly, onClose, behind, choice, styles, cover 
       }
       if (t.tagName === 'INPUT' || t.tagName === 'SELECT') return
       switch (e.key.toLowerCase()) {
-        case 'v': consume(); if (stems.active) stems.toggleGuide(); return
+        case 'v': consume(); if (stems.active) stems.cycleVoice(); return
         case 'm': consume(); togglePanel('mix'); return
         case '-': consume(); setKey(p.sound.keyShift - 1); return
         case '+': case '=': consume(); setKey(p.sound.keyShift + 1); return
@@ -166,10 +168,12 @@ export default function Karaoke({ p, ly, onClose, behind, choice, styles, cover 
         case 'f': consume(); fullscreen(); return
         default:
       }
-    }
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keys.current(e)
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  })
+  }, [])
 
   const it = p.current!
   const firstAt = lines[0]?.t ?? 0
@@ -181,8 +185,7 @@ export default function Karaoke({ p, ly, onClose, behind, choice, styles, cover 
       {styles}
     </div>
   ) : null
-  const voiceOn = stems.active || stems.waiting
-  const note = p.soundNote || (stems.waiting ? '' : stems.note) || (p.sound.keyShift !== 0 ? t('A changed key can warble a little on long notes.')
+  const note = p.soundNote || (p.sound.keyShift !== 0 ? t('A changed key can warble a little on long notes.')
     : lines.length > 0 && !timedWords ? t('Lines are timed; the fill within a line is an estimate.') : '')
   const controlsPop = onHide && (
     <Pop up label={hide.length ? t('Controls shown: {shown} of {total}', { shown: KAR_PARTS.length - hide.length, total: KAR_PARTS.length }) : t('Choose the controls shown')} className={'np-chip-pop kar-show' + (hide.length ? ' on' : '')} icon={<span>{t('Controls')}</span>}>
@@ -206,7 +209,7 @@ export default function Karaoke({ p, ly, onClose, behind, choice, styles, cover 
         <div className="kar-song"><b>{it.title}</b><span>{it.artist || it.albumArtist}</span></div>
         {!phone && wordsChoice}
         {!phone && <button type="button" className="mp-ibtn" onClick={fullscreen} aria-label={t('Fill the screen (F)')} title={t('Fill the screen (F)')}><IconFull /></button>}
-        <button type="button" className="mp-ibtn" onClick={onClose} aria-label={t('Leave karaoke (Esc)')} title={t('Leave karaoke (Esc)')}><IconClose /></button>
+        <button type="button" className="mp-ibtn kar-leave" onClick={onClose} aria-label={t('Leave karaoke (Esc)')} title={t('Leave karaoke (Esc)')}><IconClose /></button>
       </header>
       {behindChoice}
 
@@ -237,14 +240,15 @@ export default function Karaoke({ p, ly, onClose, behind, choice, styles, cover 
         </div>
       </main>
 
+      <VersionBadge k={stems} />
       <footer className="kar-bar" role="toolbar" aria-label={t('Karaoke controls')}>
         <button type="button" className="mp-ibtn" onClick={() => goLine(-1)} aria-label={t('Previous line')}><IconPrev /></button>
         <button type="button" className="kar-play" onClick={p.toggle} aria-label={p.playing ? t('Pause') : t('Play')}>{p.playing ? <IconPause size={30} /> : <IconPlay size={30} />}</button>
         <button type="button" className="mp-ibtn" onClick={() => goLine(1)} aria-label={t('Next line')}><IconNext /></button>
         <span className="kar-rule" aria-hidden="true" />
-        {/* The singer starts out (useKaraokeStems); the guide voice brings them back quietly, and takes them out again (V). */}
-        {voiceOn && !hide.includes('vocals') && <button type="button" className={'kar-chip kar-guide' + (stems.guide ? ' on' : '')} aria-pressed={stems.guide} disabled={!stems.active} onClick={stems.toggleGuide} title={t('Keep the singer quietly, as a guide')}><IconMic size={20} /><span className="kar-bar-label">{t('Guide voice')}</span></button>}
-        <button type="button" className={'kar-chip kar-mix-btn' + (panel === 'mix' ? ' on' : '')} aria-expanded={panel === 'mix'} aria-busy={stems.waiting || undefined} onClick={() => togglePanel('mix')} title={t('The voice, the music and the track, the key and the words’ timing')}><IconSliders size={20} /><span className="kar-bar-label">{t('Mix')}</span>{stems.waiting && <span className="kar-busy" aria-hidden="true" />}</button>
+        {/* The singer starts out (useKaraokeStems): Off, Guide or On, one press away (V goes round them). */}
+        {!hide.includes('vocals') && <VoiceChoiceControl k={stems} />}
+        <button type="button" className={'kar-chip kar-mix-btn' + (panel === 'mix' ? ' on' : '')} aria-expanded={panel === 'mix'} onClick={() => togglePanel('mix')} title={t('The voice, the music and the track, the key and the words’ timing')}><IconSliders size={20} /><span className="kar-bar-label">{t('Mix')}</span></button>
         {!phone && fxButton}
         {!phone && controlsPop}
       </footer>
@@ -279,10 +283,10 @@ export default function Karaoke({ p, ly, onClose, behind, choice, styles, cover 
           {note && <p className="kar-fx-note" role="status">{note}</p>}
         </aside>
       )}
-      {panel === 'fx' && <VoiceFxPanel fx={stems.fx} onFx={stems.setFx} ready={stems.active} quick={stems.answer?.mix === 'blend'} voiceOut={stems.sing || (!!stems.answer && levelOf(stems.answer, stems.levels, 'vocals') === 0)} onVoice={hearVoice} onClose={closePanel} />}
+      {panel === 'fx' && <VoiceFxPanel fx={stems.fx} onFx={stems.setFx} ready={stems.active} quick={stems.hearing === 'quick'} voiceOut={stems.voice === 'off'} onVoice={hearVoice} onClose={closePanel} />}
       {/* The keys karaoke answers, said as the player says its own (they were there, but nowhere to be seen). */}
       {!tv && <p className="np-hints kar-hints" aria-hidden="true">
-        <kbd>Esc</kbd> {t('back')} · <kbd>{t('Space')}</kbd> {t('play or pause')} · <kbd>←</kbd> <kbd>→</kbd> {t('previous or next line')} · <kbd>V</kbd> {t('guide voice')} · <kbd>M</kbd> {t('mix')} · <kbd>−</kbd> <kbd>+</kbd> {t('key')} · <kbd>[</kbd> <kbd>]</kbd> {t('words sooner or later')} · <kbd>F</kbd> {t('full screen')}
+        <kbd>Esc</kbd> {t('back')} · <kbd>{t('Space')}</kbd> {t('play or pause')} · <kbd>←</kbd> <kbd>→</kbd> {t('previous or next line')} · <kbd>V</kbd> {t('voice')} · <kbd>M</kbd> {t('mix')} · <kbd>−</kbd> <kbd>+</kbd> {t('key')} · <kbd>[</kbd> <kbd>]</kbd> {t('words sooner or later')} · <kbd>F</kbd> {t('full screen')}
       </p>}
     </div>
   )

@@ -15,8 +15,9 @@ import sys
 # Networks with no WittyRelay of the owner's, and those where no way through can exist (see case()).
 NO_OWN_RELAY = {"direct", "public-cone", "public-sym", "docker-unpub"}  # docker-home: a code there is typed at home
 EXPLAINED = {"public-cone", "public-sym", "docker-unpub"}
-# A code from away that fails some of the time until #728 is fixed (see case()).
-CODE_UNTIL_728 = {"docker-away"}
+# Cases that fail some of the time for an open issue: (network, way) -> issue number (see case()). Empty
+# since #728 was fixed (#927). Add one only with its issue, and take it out in the PR that fixes it.
+KNOWN_ISSUES = {}
 
 KEY_STEPS = ["invite-made", "connector-start", "connected", "enrol", "join-answer", "identity", "pair-redeem",
              "use-after-pairing", "reopen-identity", "reopen-use"]
@@ -68,15 +69,14 @@ def case(folder, rc):
         # A code from away with no WittyRelay of the owner's: a TV's shown code found only through the public
         # address book, known to be slow and unreliable. Recorded, not a gate. (With the owner's relay it is.)
         r["outcome"], r["ok"] = "known-unreliable", True
-    if rc in (1, 4) and way == "code" and net in CODE_UNTIL_728:
-        # A code from away to a server behind NAT, even with the owner's WittyRelay: it fails some of the
-        # time until #728 is fixed. In a pull request's fast set it is recorded, not a gate, so it doesn't
-        # turn every PR red; the summary still names it at the top. In the nightly or a hand-run full set
-        # (PL_SET other than fast) it fails as before, so it can't be forgotten. Take the network out of
-        # CODE_UNTIL_728 when #728 lands.
-        r["knownIssue"] = 728
+    known = KNOWN_ISSUES.get((net, way))
+    if rc in (1, 4) and known:
+        # A case that fails some of the time for an open issue. In a pull request's fast set it is recorded,
+        # not a gate, so it doesn't turn every PR red; the summary still names it at the top. In the nightly
+        # or a hand-run full set (PL_SET other than fast) it fails as before, so it can't be forgotten.
+        r["knownIssue"] = known
         if os.environ.get("PL_SET", "fast") == "fast":
-            r["outcome"], r["ok"] = "known-issue-728", True
+            r["outcome"], r["ok"] = "known-issue-%d" % known, True
     if rc == 1 and net in EXPLAINED:
         # No way through can exist here: only a public relay, which carries no requests, and no direct path (in
         # the lab no hole punch can succeed; on real networks one often does). Pairing can't finish; what is

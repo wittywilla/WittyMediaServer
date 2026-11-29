@@ -224,7 +224,7 @@ func TestAnotherKeyAtTheServersAddressIsRefused(t *testing.T) {
 		c.DevicesOnly = false
 		c.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked.Add(1) })
 	})
-	h, err := NewHost(HostConfig{Seed: testSeed(2), Local: true, Listen: []string{}})
+	h, err := NewHost(HostConfig{Seed: testSeed(2), Local: true, Listen: loopbackListen})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -508,7 +508,7 @@ func TestSlowAndOversizedEnrolmentsAreCutOff(t *testing.T) {
 			return EnrolResponse{}
 		}
 	})
-	h, err := NewHost(HostConfig{Seed: testSeed(2), Local: true, Listen: []string{}})
+	h, err := NewHost(HostConfig{Seed: testSeed(2), Local: true, Listen: loopbackListen})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -960,7 +960,7 @@
   "A module's screens": "Ekrany modułu",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "Co moduł dodaje do każdej aplikacji jako dane: strony, rzędy, pozycje menu, ustawienia i kolory.",
   "A module that owns its feature": "Moduł, który posiada własną funkcję",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "API modułów 5: własne ścieżki, ekrany, dane i konfiguracja modułu, włączone do serwera, aby aktualizował się ze sklepu.",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "API modułów 6: własne ścieżki, ekrany, dane i konfiguracja modułu, włączone do serwera, aby aktualizował się ze sklepu.",
   "Who may call what": "Kto może wywołać co",
   "Every route and the role it needs.": "Każda ścieżka i wymagana rola.",
   "Games API": "API gier",

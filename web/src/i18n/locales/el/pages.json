@@ -900,7 +900,7 @@
   "A module's screens": "Οι οθόνες μιας μονάδας",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "Τι προσθέτει μια μονάδα σε κάθε εφαρμογή ως δεδομένα: τις σελίδες, τις σειρές, τα στοιχεία μενού, τις ρυθμίσεις και τα χρώματά της.",
   "A module that owns its feature": "Μια μονάδα που κατέχει τη λειτουργία της",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 5: οι δικές της διαδρομές, οθόνες, δεδομένα και ρύθμιση μιας μονάδας, ενσωματωμένα στον διακομιστή ώστε να ενημερώνεται από το κατάστημα.",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 6: οι δικές της διαδρομές, οθόνες, δεδομένα και ρύθμιση μιας μονάδας, ενσωματωμένα στον διακομιστή ώστε να ενημερώνεται από το κατάστημα.",
   "Who may call what": "Ποιος μπορεί να καλεί τι",
   "Every route and the role it needs.": "Κάθε διαδρομή και ο ρόλος που απαιτεί.",
   "Games API": "API παιχνιδιών",

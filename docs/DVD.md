@@ -18,7 +18,7 @@ Use this guide to add DVD images and folders to your server and play them with t
 
 ![A disc's page, with buttons to insert it, play the film or go to its menu](images/dvd-item.webp)
 *A disc's page. [Sintel](https://durian.blender.org/), Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).*
-1. Go to **Settings → Modules** and add **WittyDVD**. WittyDisc, which reads disc images, comes inside it. See [Modules and the store](MODULE-STORE.md).
+1. Go to **Settings → Module store** and add **WittyDVD**. WittyDisc, which reads disc images, comes inside it. See [Modules and the store](MODULE-STORE.md).
 2. Go to **Settings → Libraries → Add library**, and choose **DVDs, Blu-rays & CDs**. Images of films can also go in a **Movies** library, and images of a series in a **TV shows** library.
 3. Choose the folder that holds your discs, and press **Add library**.
 

@@ -326,8 +326,6 @@ for t in "${TARGETS[@]}"; do
              cp packaging/linux/wittymediaserver.desktop "$out/share/"
              [ "$os" = freebsd ] && cp packaging/freebsd/wittymediaserver.rc "$out/share/" ;;
   esac
-  # So a copy of 0.5.2-alpha or older can update to this one from Settings. Installers don't carry it.
-  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" GOARM=7 go build -trimpath -ldflags="-s -w" -o "$out/wms$ext" ./cmd/wms-forwarder
   archive="$name.tar.gz"; [ "$os" = windows ] && archive="$name.zip"
   "$TOOLS/pack$HOSTEXE" "$out" "$DIST/$archive"
   ARCHIVES+=("$archive")

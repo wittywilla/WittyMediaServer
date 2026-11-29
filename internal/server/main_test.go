@@ -18,5 +18,8 @@ func TestMain(m *testing.M) {
 	auth.QuickHashesForTests()
 	// Accounts made without going through setup count as set up, as before database step 44.
 	setupDoneByAccounts = true
+	// Test nodes listen on this machine only, so the port they are given is tried there too: a
+	// socket on every network card makes Windows ask about the test program at each run.
+	p2pProbeHost = "127.0.0.1"
 	os.Exit(m.Run())
 }

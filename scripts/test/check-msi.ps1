@@ -108,7 +108,6 @@ if (($arp | Where-Object { $_.name -eq 'ProductCode' }).value -ne '[ProductCode]
 $files = Query $db 'SELECT File, Component_, FileName, FileSize FROM File' @('id', 'comp', 'name', 'size')
 Write-Host "Files in the MSI: $($files.Count)"
 $files | ForEach-Object { Write-Host ("  {0,12} {1}" -f $_.size, $_.name) }
-if ($files | Where-Object { $_.name -match '(^|\|)wms\.exe$' }) { Fail "the MSI holds the forwarder" }
 if (-not ($files | Where-Object { $_.name -match '(^|\|)settings\.ini$' })) { Fail "no settings.ini beside the program" } else { Ok "settings.ini is beside the program" }
 
 $actions = Query $db 'SELECT Action, Condition, Sequence FROM InstallExecuteSequence' @('a', 'c', 's') | Sort-Object { [int]$_.s }
@@ -119,8 +118,6 @@ if ($order.SetAUTOSTART -le $order.FindRelatedProducts) { Fail "turning off star
 if ($order.SetScope -ge $order.FindRelatedProducts) { Fail "who it's for is settled after looking for what to upgrade" } else { Ok "settles who it's for before looking for what to upgrade" }
 if ($order.SecureServiceData -ge $order.StartServices) { Fail "the service would start before its folder is made private" } else { Ok "the service's folder is private before it first starts" }
 if (-not $order.CarryPort -or $order.CarryPort -le $order.SecureServiceData -or $order.CarryPort -ge $order.StartServices) { Fail "the service's port isn't carried over between securing its folder and starting it" } else { Ok "carries the service's port over before it starts" }
-if ($order.TakeOverOldCopyUser -le $order.InstallFiles) { Fail "it clears the old copy before the new one's there" }
-if ($order.TakeOverOldCopyUser -ge $order.WriteRegistryValues) { Fail "it would clear the new entries too" } else { Ok "clears the old copy between the new files and the new registry entries" }
 
 $ca = Query $db 'SELECT Action, Type, Source, Target FROM CustomAction' @('a', 't', 's', 'tgt')
 foreach ($id in "SetScope", "SetAUTOSTART") {

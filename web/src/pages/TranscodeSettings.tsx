@@ -57,8 +57,7 @@ export default function TranscodeSettings() {
   const togglePath = (id: string, use: boolean) => set('gpuPathsOff', paths.map((p) => p.id).filter((p) => (p === id ? !use : pathsOff.has(p))).join(','))
   const pathStatus = (p: GPUPath) => p.working ? (p.device ? t('Working on this machine ({device})', { device: p.device }) : t('Working on this machine')) : p.reason ? tx(p.reason) : (hwDone ? t('Not found on this machine') : t('Testing…'))
   const named = (id?: string) => hw.find((h) => h.name === id)?.label || tx(paths.find((p) => p.id === id)?.label) || id
-  // An older setting that the list of encoders replaced: saving says it's gone.
-  const save = () => { set('hwAccel', ''); st.save() }
+  const save = () => st.save()
   const status = (h: HW) => !h.compiled ? t('Not included in this FFmpeg build')
     : h.working ? (h.device ? t('Working on this machine ({device})', { device: h.device }) : t('Working on this machine'))
       : h.reason ? h.reason

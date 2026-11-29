@@ -257,3 +257,35 @@ func TestModuleRoutesHaveNoOtherAddress(t *testing.T) {
 		t.Fatalf("the module heard a request at another address: %+v", *got)
 	}
 }
+
+// A value for one part of a route's path is one part: an encoded "/" in it would have the module
+// answer a different route from the one the server checked (a person's route standing in for an
+// administrator's, or for one that names an item).
+func TestModuleRouteValueIsOnePart(t *testing.T) {
+	ts := newTestServer(t)
+	in := playIntegration()
+	in.HTTP = append(in.HTTP,
+		wittymodule.Route{Path: "/things/{id}", Methods: []string{"GET"}, Auth: "user"},
+		wittymodule.Route{Path: "/things/{id}/wipe", Methods: []string{"GET"}, Auth: "admin"})
+	got := withModule(t, ts, in)
+	_, palTok := ts.user(t, "pal", "adult", false, "")
+	if w := ts.do(t, "GET", "/api/modules/wittyplay/things/7", palTok, nil); w.Code != 200 || (*got)[len(*got)-1].Path != "/http/things/7" {
+		t.Fatalf("a plain value: %d %s", w.Code, w.Body)
+	}
+	if w := ts.do(t, "GET", "/api/modules/wittyplay/things/7/wipe", palTok, nil); w.Code != 403 {
+		t.Fatalf("the administrators' route, asked for plainly: %d", w.Code)
+	}
+	n := len(*got)
+	for _, p := range []string{"/api/modules/wittyplay/things/7%2Fwipe", "/api/modules/wittyplay/things/7%5Cwipe"} {
+		if w := ts.do(t, "GET", p, palTok, nil); w.Code != 404 {
+			t.Errorf("%s: %d %s", p, w.Code, w.Body)
+		}
+	}
+	if len(*got) != n {
+		t.Errorf("the module was sent %q", (*got)[len(*got)-1].Path)
+	}
+	// The rest of a path may have parts.
+	if w := ts.do(t, "GET", "/api/modules/wittyplay/desk/ab12/a/b.js", "", nil); w.Code != 200 || (*got)[len(*got)-1].Path != "/http/desk/ab12/a/b.js" {
+		t.Errorf("the rest of a path: %d", w.Code)
+	}
+}

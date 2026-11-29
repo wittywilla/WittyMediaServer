@@ -219,9 +219,18 @@ func TestRecordingRawStream(t *testing.T) {
 	m.startDue(ctx)
 	select {
 	case p := <-finished:
-		st, err := os.Stat(p)
-		if err != nil || st.Size() < 2*500*188 || st.Size()%(500*188) != 0 {
-			t.Fatalf("the stream wasn't opened again and added to the file: %v %v", err, st)
+		// At least two of the stream's 500-packet bodies, joined so that every packet still starts
+		// where one should. Not a whole number of bodies: the recording's end can come while one
+		// is being copied, and the file then rightly stops part way through it (this asked for
+		// whole ones, and failed about one run in twelve on a busy machine).
+		b, err := os.ReadFile(p)
+		if err != nil || len(b) < 2*500*188 {
+			t.Fatalf("the stream wasn't opened again and added to the file: %v, %d bytes", err, len(b))
+		}
+		for i := 0; i+188 <= len(b); i += 188 {
+			if b[i] != 0x47 || b[i+1] != 0x01 {
+				t.Fatalf("the packet at byte %d of %d doesn't start where one should: the parts weren't joined whole", i, len(b))
+			}
 		}
 		rel, err := filepath.Rel(folder, p)
 		if err != nil || strings.HasPrefix(rel, "..") {

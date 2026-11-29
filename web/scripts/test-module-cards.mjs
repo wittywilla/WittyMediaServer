@@ -15,12 +15,14 @@ const here = dirname(fileURLToPath(import.meta.url))
 const entry = join(here, '../tests/moduleCards/moduleCards.test.tsx')
 const stubs = join(here, '../tests/moduleCards/stubs.tsx')
 const registry = join(here, '../src/moduleRegistry.tsx')
+// Vite names files with forward slashes, Windows' paths have back slashes.
+const slash = (p) => p.replaceAll('\\', '/')
 const stubbed = new Set(['./api', './moduleBundles', './moduleHost', './components/ModuleMissing'])
 
 const dir = mkdtempSync(join(tmpdir(), 'test-module-cards-'))
 await build({
   configFile: false, logLevel: 'error', publicDir: false,
-  plugins: [react(), { name: 'stubs', enforce: 'pre', resolveId: (src, importer) => (importer === registry && stubbed.has(src) ? stubs : null) }],
+  plugins: [react(), { name: 'stubs', enforce: 'pre', resolveId: (src, importer) => (importer && slash(importer) === slash(registry) && stubbed.has(src) ? slash(stubs) : null) }],
   ssr: { noExternal: true },
   build: { ssr: entry, outDir: dir, rollupOptions: { output: { entryFileNames: 'moduleCards.test.mjs' } } },
 })

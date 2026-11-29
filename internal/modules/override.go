@@ -224,9 +224,10 @@ func (a *OverrideAccept) covers(n *ErrNeedsOverride, id string, man *wittymodule
 }
 
 // rangeOnly reports that a version is refused only for its server range, while its module API is
-// one this server speaks: that it could run in compatibility mode.
+// one this server speaks. A version made for an older server is never one: it needs an update,
+// and no override runs it.
 func rangeOnly(man *wittymodule.Manifest, server string) bool {
-	if supports(man, server) == nil || man.API != API {
+	if supports(man, server) == nil || man.API != API || madeForOlder(man, server) {
 		return false
 	}
 	c := *man

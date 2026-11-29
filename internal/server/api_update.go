@@ -7,10 +7,28 @@ import (
 	"net/http"
 	"os"
 	"time"
+
+	modmgr "github.com/wittywilla/wittymediaserver/internal/modules"
+	"github.com/wittywilla/wittymediaserver/internal/update"
 )
 
 // Updates (admins only): what is installed, what is available, and
 // installing it. See internal/update.
+
+// updateStatus is the update's state, with the modules the newer server would turn off until
+// they're updated ("Before you update"), when there are any.
+type updateStatus struct {
+	update.Status
+	BeforeYouUpdate *modmgr.BeforeUpdate `json:"beforeYouUpdate,omitempty"`
+}
+
+func (s *Server) withModules(st update.Status) updateStatus {
+	out := updateStatus{Status: st}
+	if st.Latest != nil && s.Modules != nil {
+		out.BeforeYouUpdate = s.Modules.BeforeUpdate(st.Latest.Version)
+	}
+	return out
+}
 
 // GET /api/update
 func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
@@ -18,7 +36,7 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "updates are not available in this build")
 		return
 	}
-	writeJSON(w, 200, s.Update.Status())
+	writeJSON(w, 200, s.withModules(s.Update.Status()))
 }
 
 // POST /api/update/check: ask GitHub now (answers younger than a minute are
@@ -28,7 +46,7 @@ func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "updates are not available in this build")
 		return
 	}
-	writeJSON(w, 200, s.Update.Check(r.Context(), time.Minute)) // a failed check is logged by the updater
+	writeJSON(w, 200, s.withModules(s.Update.Check(r.Context(), time.Minute))) // a failed check is logged by the updater
 }
 
 // POST /api/update/apply: download, verify and install the newest release,
@@ -44,7 +62,7 @@ func (s *Server) handleUpdateApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Log.InfoContext(r.Context(), "update asked for", "cat", "update", "user", userFrom(r).Name)
-	writeJSON(w, 202, s.Update.Status())
+	writeJSON(w, 202, s.withModules(s.Update.Status()))
 }
 
 // POST /api/update/installer: download the installer for this system and check it against the
@@ -60,7 +78,7 @@ func (s *Server) handleUpdateInstaller(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Log.InfoContext(r.Context(), "installer download asked for", "cat", "update", "user", userFrom(r).Name)
-	writeJSON(w, 202, s.Update.Status())
+	writeJSON(w, 202, s.withModules(s.Update.Status()))
 }
 
 // GET /api/update/installer: the checked installer, to save on the device the admin is using.

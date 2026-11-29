@@ -4,7 +4,7 @@ import { fill, type Vars } from '../../../i18n/core.ts'
 
 // t and tn for the store's files that are tested on their own, under node, where the app's i18n
 // (which loads catalogues the browser's way) can't come along. Until the app plugs its own in
-// (storeApi.ts and OlderServerDialog.tsx do, as they load), they give the English, which is what
+// (storeApi.ts does, as it loads), they give the English, which is what
 // the tests read.
 
 type T = (english: string, vars?: Vars) => string

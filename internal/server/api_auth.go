@@ -792,7 +792,7 @@ func (s *Server) handlePassword(w http.ResponseWriter, r *http.Request) {
 	// Every other session of that account ends (this one stays signed in).
 	keep := ""
 	if id == u.ID {
-		keep = auth.TokenFrom(r)
+		keep = currentToken(r) // the one that signed this request in, not the first one it named
 	}
 	s.endSessions(r, id, keep)
 	writeJSON(w, 200, map[string]any{"ok": true})

@@ -248,6 +248,7 @@ A web page can't open a UDP socket or a raw TCP one, so the web client can't be 
 | Connections the node keeps | 16–48 on a server, 8–24 in an app; devices and the server are never trimmed |
 | Invites open at once | 16; each 15 minutes, once |
 | Invites and codes made by one account | 10 in 10 minutes |
+| A device an invite added that never connects | Shown as waiting, never as connected; taken off the list (and its WittyRelays, and its sign-ins ended) an hour after it was added, checked every 5 minutes. One added while signed in at home stays |
 | WittyRelays | 4; registration renewed every 5 minutes, forgotten by the relay after 15 |
 | Codes waiting for their device | 16; each 15 minutes, once, and given up after 3 wrong proofs |
 | Enrolment tries | 5 a minute per key, 10 per address, 60 in all |

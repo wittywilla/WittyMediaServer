@@ -446,7 +446,8 @@ func (n *Node) remoteOf(s network.Stream, known bool) *Addr {
 			}
 		}
 	}
-	return &Addr{IP: presentedIP(ip, relayed, known, c.RemotePeer()), Peer: c.RemotePeer().String(), Relayed: relayed, Relay: relay, Known: known}
+	local := !relayed && ip.IsValid() && (ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast())
+	return &Addr{IP: presentedIP(ip, relayed, known, c.RemotePeer()), Peer: c.RemotePeer().String(), Relayed: relayed, Relay: relay, Known: known, Local: local}
 }
 
 func (n *Node) noteRefused(s network.Stream, why string) {

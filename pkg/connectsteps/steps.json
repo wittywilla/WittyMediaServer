@@ -7,7 +7,7 @@
     { "id": "secure", "title": "Encrypted connection made", "failed": "No encrypted connection could be made", "doing": "Looking for a way to reach your server…" },
     { "id": "signin", "title": "Signed in", "failed": "This device couldn't sign in", "doing": "Signing in…" }
   ],
-  "slow": { "after": 10, "say": "This can take up to a minute the first time from away." },
+  "slow": { "after": 10, "say": "This can take up to a minute the first time away from home." },
   "codes": [
     { "code": "invite-bad", "step": "read", "reasons": [], "match": ["not an invite link", "not a connection id", "isn't an invite"],
       "say": "This link isn't a whole invite.", "next": "Ask for a new invite, and open it straight from the message instead of copying part of it." },
@@ -16,7 +16,7 @@
     { "code": "no-key", "step": "read", "reasons": [], "match": ["no connection key", "not a connection key"],
       "say": "This device has no connection key.", "next": "Close the app and open it again. If it happens again, reinstall it." },
     { "code": "no-library", "step": "read", "reasons": ["p2p-missing"], "match": [],
-      "say": "This copy of the app can't connect from away.", "next": "Install the app from the WittyMediaServer website or your app store." },
+      "say": "This copy of the app can't connect away from home.", "next": "Install the app from the WittyMediaServer website or your app store." },
 
     { "code": "offline", "step": "found", "reasons": [], "match": ["network is unreachable", "no route to host", "no such host", "no internet"],
       "say": "This device isn't online.", "next": "Check Wi-Fi or mobile data, then try again." },

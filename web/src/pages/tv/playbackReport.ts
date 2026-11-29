@@ -13,6 +13,7 @@ export type ReportData = {
   channel: string
   via: string
   away: boolean
+  local?: boolean // the link underneath is across the home network, peer to peer or not
   choice: string // what the stream was tuned with: the viewer's choice or Auto's step
   autoStep: number | null
   autoStepText: string // the step's cap, as "720p 3000 kbit/s" or "no cap"
@@ -35,7 +36,7 @@ const kbit = (bytes: number, ms: number) => (ms > 0 ? Math.round((bytes * 8) / m
 export function formatReport(d: ReportData): string {
   const lines: string[] = []
   lines.push('WittyTV playback report', `When: ${d.when}`, `Server: ${d.version || 'unknown'}`, `Browser: ${d.browser}`)
-  lines.push(`Channel: ${d.channel}`, `Connection: ${d.via || 'unknown'}${d.away ? ', away from home' : ', at home'}`)
+  lines.push(`Channel: ${d.channel}`, `Connection: ${d.via || 'unknown'}${d.local ? ', on the home network' : d.away ? ', away from home' : ', at home'}`)
   lines.push(`Quality: ${d.choice || 'full'}${d.autoStep != null ? ` (Auto step ${d.autoStep}: ${d.autoStepText})` : ''}`)
   lines.push(`Encoder: ${d.encoder || 'unknown'}${d.gpu ? ` (${d.gpu})` : ''}`)
   const ahead = d.buffered.length ? d.buffered[d.buffered.length - 1][1] - d.clock : 0

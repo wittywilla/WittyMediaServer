@@ -360,7 +360,7 @@ func (s *Server) bundleOptions(r *http.Request) logging.BundleOptions {
 		o.Extra = append(o.Extra, logging.BundleFile{Name: "doctor.json", Description: "Repair's last report, or its module and feature checks run now: every module's state and what its own checks found", Data: b, Plain: findingWords})
 	}
 	if b, err := json.MarshalIndent(s.featureState(r.Context()), "", "  "); err == nil {
-		o.Extra = append(o.Extra, logging.BundleFile{Name: "features.json", Description: "Every module's state and what its own checks found, peer to peer, overrides, karaoke's separator and the pages' revision, with no secrets", Data: b, Plain: findingWords})
+		o.Extra = append(o.Extra, logging.BundleFile{Name: "features.json", Description: "Every module's state and what its own checks found, private connections away from home, overrides, karaoke's separator and the pages' revision, with no secrets", Data: b, Plain: findingWords})
 	}
 	if s.BundleExtras != nil {
 		o.Extra = append(o.Extra, s.BundleExtras()...)

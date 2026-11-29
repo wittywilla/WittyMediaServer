@@ -36,7 +36,7 @@ The **Viewer** tab shows lines as they're written. **Pause** holds them still.
 - **Show** chooses how serious a line must be: **Everything**, **Normal and above**, **Warnings and errors** or **Errors only**.
 - **Module** and **Areas** narrow it to one part of the server.
 - **Search** finds words anywhere in a line.
-- **Follow** picks one kind of work to follow from start to end: **A game**, **A watch party**, **A remote-control command**, **A peer-to-peer connection** or **A karaoke separation**. The lines of that kind are shown, with the IDs seen so far as buttons: choose one to see everything about it, from the server, its modules and your apps. **Audit records** shows only the [lines that are always kept](#audit-records).
+- **Follow** picks one kind of work to follow from start to end: **A game**, **A watch party**, **A remote-control command**, **A private connection** or **A karaoke separation**. The lines of that kind are shown, with the IDs seen so far as buttons: choose one to see everything about it, from the server, its modules and your apps. **Audit records** shows only the [lines that are always kept](#audit-records).
 - **Session** takes a session or request ID.
 - **Load older** goes back through older files.
 
@@ -53,7 +53,7 @@ Playback, Discs, Sign-ins, Profiles and parental controls, App errors and Web re
 
 ### Audit records
 
-Some changes are recorded whatever the levels say, even with their area **Off**, and are never thinned out when lines repeat: every manual override of a module (set, removed, an upload kept or discarded, a password asked for or refused), devices added to or removed from peer to peer, peer-to-peer invites and the server's key being replaced, emulators installed or removed and their licences accepted, pages published or rolled back in the page editor, and extra screen time given. Each says who did it (`by`), and is marked `audit=yes`. **Follow → Audit records** in the viewer lists them.
+Some changes are recorded whatever the levels say, even with their area **Off**, and are never thinned out when lines repeat: every manual override of a module (set, removed, an upload kept or discarded, a password asked for or refused), devices added to or removed from the list that may connect away from home, their invites and the server's connection key being replaced, emulators installed or removed and their licences accepted, pages published or rolled back in the page editor, and extra screen time given. Each says who did it (`by`), and is marked `audit=yes`. **Follow → Audit records** in the viewer lists them.
 
 The **Modules** tab does the same for each module. A module follows the level of its area unless you choose otherwise. **Advanced** turns on extra kinds of detail, for modules that have them, and **Show what this module logged** filters the viewer to it.
 
@@ -118,7 +118,7 @@ WARN stopping reason=tray-quit why="Quit was chosen in the tray icon" uptime=2h3
 4. Look through **What will be in it**. It counts what will be replaced, and **Compare some lines, before and after** shows examples. The "before" stays on this page and isn't in the ZIP.
 5. Press **Download logs as ZIP**.
 
-The ZIP holds recent logs (every module's lines among them, under its name), crash reports, a summary of this server with each module's version, Repair's results (`doctor.json`: its last report, or the module and feature checks run as the ZIP is made), how the newer features are doing (`features.json`: whether peer to peer is reachable and how, modules under an override, WittyPlay's emulators and macOS permissions, karaoke's separator, channels failing their checks, and the pages' revision, with no keys, invites, codes or device addresses), a short README, and the newest three [WittyDiagnoser](DIAGNOSER.md#reports) reports with names hidden. It's made on your server when you ask, and nothing is ever uploaded.
+The ZIP holds recent logs (every module's lines among them, under its name), crash reports, a summary of this server with each module's version, Repair's results (`doctor.json`: its last report, or the module and feature checks run as the ZIP is made), how the newer features are doing (`features.json`: whether the server can be reached away from home and how, modules under an override, WittyPlay's emulators and macOS permissions, karaoke's separator, channels failing their checks, and the pages' revision, with no keys, invites, codes or device addresses), a short README, and the newest three [WittyDiagnoser](DIAGNOSER.md#reports) reports with names hidden. It's made on your server when you ask, and nothing is ever uploaded.
 
 The README ends by saying what the ZIP holds: the dates its logs cover, how many crash reports there are (with no reports, `crashes/none.txt` says so), and anything from before a reset. A reset that keeps a copy moves the old logs and crash reports into that copy (`before-reset-…` in the data folder); those from the days you chose go in too, in a folder of the copy's name, and the README says how many older ones were left there.
 
@@ -222,7 +222,7 @@ Every message belongs to a category. Pass `"cat", id` as an attribute, or `.With
 | `sdui` | Server-driven pages: the page editor (publish, roll back, drafts, what failed validation), pages that couldn't be shown, themes, layouts, each profile's own changes. Older code's `ui` means this |
 | `modules-store` | The module store: installs, updates and removals, uploads, and every manual override, as [audit records](#audit-records) |
 | `emulators` | WittyPlay's standalone emulators: installs, hash checks, licences, emulators added by hand, the sandbox, Docker or native host, capture and its stream, input and settings written, BIOS and keys present, crashes with their last output, macOS permissions |
-| `p2p` | Peer to peer: the node, NAT type, port mapping, relays, devices connecting and their path (direct or relayed), enrolments, revocations, connection tests |
+| `p2p` | Private connections: the node, NAT type, port mapping, relays, devices connecting and their path (direct or relayed), enrolments, revocations, connection tests |
 | `remotectl` | Remote Protocol (devices, commands, acknowledgements, drops) and SyncPlay watch parties (rooms, members, hosts, lag, gate waits that timed out) |
 | `profiles` | Profile switches, what parental controls refused, screen time used and extra time given. Names profiles |
 | `extras` | Media jobs: karaoke separation, canvases, intro detection |
@@ -259,7 +259,7 @@ A session ID is what lets someone jump from an error to everything about that pl
 | A game in a standalone emulator | WittyPlay's session ID, the same in the server, the helper and the app | `api_games_emulators.go`, WittyPlay `rpc/docker.go` |
 | A watch party | `party-<room ID>` | `syncplay`, `api_syncplay.go`, the apps' `WatchParty` |
 | Remote control | `rc-<device ID>` of the device being controlled | `api_remote_control.go`, `wittyremote`, the apps' `RemoteDevice` |
-| A peer-to-peer connection | `p2p-<the device's short ID>` (`p2p.ConnSession`), which the device knows too; a connection test gets its own `p2p-…` | `internal/p2p/node.go`, `api_p2p.go`, the apps' P2P code |
+| A private connection | `p2p-<the device's short ID>` (`p2p.ConnSession`), which the device knows too; a connection test gets its own `p2p-…` | `internal/p2p/node.go`, `api_p2p.go`, the apps' P2P code |
 | A media job | `sep-…` for a karaoke separation, `canvas-…`, `intro-…`, `job-…` | `media_jobs.go` |
 | A channel health check | (WittyTuner's own log, `cat=tv`) | WittyTuner `api/health.go` |
 

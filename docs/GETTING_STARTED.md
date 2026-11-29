@@ -150,7 +150,7 @@ Films and shows get details with no key. For better matches and more artwork, ad
 
 **The app.** WittyMediaClient is for Windows, macOS, Linux, FreeBSD, Android, Android TV, iPhone, iPad and Apple TV. It finds your server at home by itself. Sign it in with a code from **Sign in a TV** in your account menu. See [Apps and devices](APPS.md).
 
-**From away.** Your server answers only at home until you choose a way in. The easiest is **From away**: turn it on in **Settings → Remote Access**, and a device joins with a code, with nothing to set up on your router. See [Remote access](REMOTE.md).
+**Away from home.** Your server answers only at home until you choose a way in. The easiest is **Use this server away from home**: turn it on in **Settings → Remote Access**, and a device joins with a code, with nothing to set up on your router. See [Remote access](REMOTE.md).
 
 ## Add the family
 

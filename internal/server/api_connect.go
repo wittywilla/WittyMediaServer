@@ -711,6 +711,11 @@ func (s *Server) handleConnectAnswer(w http.ResponseWriter, r *http.Request) {
 	if device == "" {
 		device = "App"
 	}
+	if !s.stillForThem(r.Context(), o.by, o.userID) {
+		s.Log.WarnContext(r.Context(), "a code to connect a device was refused", "cat", "auth", "from", ipOf(r), "why", "the profile it was for is no longer one its maker may sign a device in as")
+		redeemFailed(w, redeemExpired, 0)
+		return
+	}
 	tok, u, err := s.Auth.IssueSession(r.Context(), o.userID, device)
 	if err != nil {
 		redeemFailed(w, redeemExpired, 0)

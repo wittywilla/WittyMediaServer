@@ -40,7 +40,7 @@ WittyMediaServer on Unraid 6.12 or 7, from the template in this project or as a 
 3. Check the **Media** path, and **Apply**.
 4. Open `http://<the server's address>:9797/`. The setup code is in the container's log: click its icon on the **Docker** page, then **Logs**.
 
-The template runs it as `99:100`, with a read-only root and no extra powers, and passes `/dev/dri` in.
+The template runs it as `99:100`, with a read-only root and no extra powers, and passes `/dev/dri` in. It publishes port 9797 for the web app, and port 9796 (TCP and UDP) for devices away from home, which matters once you turn on **Use this server away from home** in **Settings → Remote access**.
 
 ## Graphics
 
@@ -62,7 +62,7 @@ docker exec wittymediaserver wittymediaserver hardware
 
 ## As a compose file
 
-With the **Docker Compose Manager** plugin, add a stack and use [the Intel and AMD file](https://github.com/wittywilla/WittyMediaServer/blob/master/deploy/docker/compose.intel-amd.yml) or [the NVIDIA file](https://github.com/wittywilla/WittyMediaServer/blob/master/deploy/docker/compose.nvidia.yml), with `user: "99:100"` and these volumes:
+With the **Docker Compose Manager** plugin, add a stack and use [the Intel and AMD file](https://github.com/wittywilla/WittyMediaServer/blob/master/deploy/docker/compose.intel-amd.yml) or [the NVIDIA file](https://github.com/wittywilla/WittyMediaServer/blob/master/deploy/docker/compose.nvidia.yml), with `user: "99:100"` and these volumes. Both files publish ports 9797 and 9796 already:
 
 ```yaml
     volumes:

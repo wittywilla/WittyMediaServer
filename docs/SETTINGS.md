@@ -1,8 +1,10 @@
 # Settings tour
 
-Use this guide to find where a setting lives and what it does. It goes through every Settings page, in the order the menu lists them.
+Use this guide to find where a setting lives and what it does. It goes through the Settings menu group by group, as the website and every app draw it.
 
-Open Settings from your account menu, the picture at the top right. On a TV or a phone, it's under **You**. On a wide screen the menu sits beside the page. On a narrower one the menu is a page of its own, with a one-line note on each item.
+Open Settings from your account menu, the picture at the top right. On a TV or a phone, it's under **You**. Settings opens on its menu: you, then the groups **Account**, **Household**, **Yours**, **Modules**, **On this device**, **Server**, **Maintenance** and **Help and about**. You see the rows you can use, so only an administrator sees **Server** and **Maintenance**.
+
+Every row opens inside Settings. On a computer or a tablet the menu stays beside the page you opened, with the open row marked. On a phone, Settings is the menu, then the page, with **Back** to the menu. That holds for rows that are also pages of their own elsewhere, such as **Sign in a TV**, **Connect a device**, **Your year**, **Collections and playlists**, **Fix matches**, **Controllers**, **Help** and **Legal**, and for a module's settings.
 
 ![Settings on a phone: your profile, then Account, Household and Yours, one row each](images/phone-settings.webp)
 *On a phone.*
@@ -14,7 +16,9 @@ Open Settings from your account menu, the picture at the top right. On a TV or a
 
 **Long pages** have **On this page** under their title: a link to each section, which stays at the top as you scroll and marks the one you're in.
 
-**Who sees what.** Administrators see every page. Everyone else sees the pages listed under **You**, plus **About** and **Legal**. If you open an administrator's page without being one, you land on **Profiles**.
+**Who sees what.** Administrators see every row. Everyone else sees their own: **Account**, **Yours**, **On this device** and **Help and about**, with **Module settings** when a module has some, and adults see **Household** too. If you open an administrator's page without being one, you land on **Profiles**.
+
+**Names.** A row's name in the menu isn't always the title of the page it opens: **Playback and discs** opens **Playback**, **Metadata and artwork** opens **Metadata agents**, and **Live TV and tuners** opens **Library channels & WittyTV**. This guide's headings say which.
 
 **Saving.** Some pages save each change straight away. Others show a bar saying "You have unsaved changes", with **Save changes** and **Discard**. If you see that bar, nothing has been saved yet.
 
@@ -36,8 +40,12 @@ Open Settings from your account menu, the picture at the top right. On a TV or a
 | Use my graphics card to convert video | [Live transcoding](#live-transcoding) |
 | Convert files ahead of time | [Library transcoding](#library-transcoding) |
 | Change the port in the server's address | [Network](#network) |
-| Watch away from home | [Remote Access](#remote-access) |
-| Limit quality for viewers away from home | [Remote Access](#remote-access) |
+| Connect a phone, tablet or TV | **Household**, then **Connect a device** or **Sign in a TV**. See [Apps and devices](APPS.md) |
+| Watch away from home | [Remote access](#remote-access) |
+| Limit quality for viewers away from home | [Remote access](#remote-access) |
+| Choose the picture size and data my videos use | [Video quality](#video-quality) |
+| Choose what the bell tells me | [Notifications](#notifications) |
+| Move the server's data to another folder | [Data folder](#data-folder) |
 | Add a person, or a Kids or Guest profile | [Profiles](#profiles) |
 | Limit what someone can watch | [Profiles](#profiles), **Limits** |
 | Change my password or my name | [Profiles](#profiles) |
@@ -63,15 +71,153 @@ Open Settings from your account menu, the picture at the top right. On a TV or a
 | Tell the server a drive has moved | [Repair](#repair), **Moved a drive?** |
 | Update the server | [About](#about), **Updates** |
 
-Three things people look for here live elsewhere:
+One thing people look for here lives elsewhere: rearranging a page is **Customise this page**, at the foot of that page. See [Pages and the menu](PAGES.md).
 
-- **Rearranging a page:** **Customise this page**, at the foot of the page. See [Pages and the menu](PAGES.md).
-- **Controllers:** **Controllers** in your account menu, when you have a games library.
-- **Signing in a TV:** **Sign in a TV** in your account menu. See [Apps and devices](APPS.md).
+**Your year**, **Controllers** (when you have a games library) and **Sign in a TV** are in your account menu as well as in Settings.
+
+## Account
+
+**Name and username** and **Password** open [Profiles](#profiles), under Household below. **Two-step sign-in** and **Your devices** open Sign-in & security.
+
+### Sign-in and security
+
+The page is called **Sign-in & security**.
+
+![The Sign-in and security page in Settings](images/settings-security.webp)
+*Settings, Sign-in & security.*
+
+- **Your devices** lists where you're signed in. Sign out anything you don't recognise, then change your password. **Sign out the others** does them all.
+- **Two-factor sign-in** (adults) asks for a 6-digit code from an app on your phone as well as your password. Save the 8 recovery codes it gives you somewhere that isn't your phone. Turning it on signs out your other devices.
+- **Other people's two-factor sign-in** (administrators) turns it off for someone who lost their phone and their recovery codes. An administrator's own can only be reset on the server itself, with `wittymediaserver reset-2fa`.
+
+More: [Remote access](REMOTE.md#step-2-lock-down-your-accounts).
+
+## Household
+
+For adults. **Sign in a TV** and **Connect a device** put this server on another device: see [Apps and devices](APPS.md). **Profiles and parental limits** opens Profiles.
+
+### Profiles
+
+Everyone who uses this server, with their passwords and what they may watch.
+
+![The Profiles page in Settings](images/settings-users.webp)
+*Settings, Profiles, with made-up names.*
+
+- **Your account** has your **Profile name**, your **Username** (what you sign in with) and **Change password**. Changing your password signs out your other devices. Kids and Guest profiles can't rename themselves or change a password: an adult does that.
+- **Everyone on this server** (administrators) or **Kids profiles you manage** (adults) lists people, with **Names**, **Limits** and a remove button. Removing a profile deletes its watch history too, and can't be undone.
+- **Password** or **Password or PIN** beside someone gives them a new one, for a forgotten password. See [If you forget your password](ACCOUNTS.md#if-you-forget-your-password).
+- **Add profile** makes an **Adult**, **Kids** or **Guest** profile. Other adults may add Kids profiles only, unless an administrator keeps that to themselves. A Kids or Guest profile with no password signs in with a tap, and only on your home network.
+- **Limits** sets an age level, for everything or for each kind of media, which libraries are allowed, genres to hide or the only ones to show, tags and collections, titles always or never allowed, and Live TV. **What they can do** turns off games, recording, downloads, share links, comments, watch parties, playing on other devices, use away from home, and changing their own name and picture. **Screen time** sets how long and when. See [Profiles and parental controls](PROFILES.md).
+- **Signing in** (administrators) chooses **Profiles** or **Classic**, whether to **Show profiles outside your home**, **Let apps find this server**, and **Who may manage Kids profiles**.
+
+More: [Accounts and profiles](ACCOUNTS.md).
+
+## Yours
+
+Everyone can open these. **Your year** and **Collections and playlists** are in [Collections, radio and Your year](COLLECTIONS.md). **Share links**, **Remote control** and **Watch party** open their parts of Sharing & photos. **Game settings** and **Controllers** are there when the server has games.
+
+### Video quality
+
+The picture size and data your videos play at. For everyone.
+
+- **Your profile** has a choice for **At home** and one for **Away from home**. Every device and app you sign in on follows them. Both start on **Auto (recommended)**.
+- **This device** can have its own for each, saved in this browser only. Choosing in the player's **Quality** menu changes these.
+- **Limits** shows what the server allows. Your choices never go above them. An administrator sets them for viewers away from home under [Remote access](#remote-access), and for one profile with its **Streaming** button under [Profiles](#profiles).
+
+More: [Quality, direct play and converting](PLAYING.md#quality-direct-play-and-converting).
+
+### Sharing and photos
+
+The page is called **Sharing & photos**. **Your links** is for everyone who has made one. The rest is for administrators.
+
+![The Sharing and photos page in Settings](images/settings-sharing.webp)
+*Settings, Sharing & photos.*
+
+- **Uploads:** **Allow uploads** lets adults add pictures and videos to Photos and Vertical videos libraries. It's on by default. **Largest upload** and **Room for each person** set the limits. Uploads also stop when under 2 GB is left on the disk.
+- **Links for people without an account:** **Allow links** is on by default. Turning it off stops every existing link too.
+- The photo map's **Use an online map** isn't on this page. It's in WittyPhotos' own settings: see [The map and the internet](PHOTOS.md#the-map-and-the-internet).
+- **Local AI** is planned and doesn't exist yet. The switch does nothing.
+- **Play on other devices:** **Allow playing on other devices** is on by default: any signed-in device can be played on, and steered, from another signed in as the same account. Under it is every account with a switch, **Can control other people's devices**, off for everyone to begin with. Turn it on for the accounts that should be able to steer devices signed in as someone else, such as a parent's for the TV on a Kids profile. It never lets anyone play what they, or that device's account, aren't allowed to see.
+- **Watch parties:** **Allow watch parties** is on by default. **Who can start one** is **Everyone**, **Adults** or **Only administrators**; anyone signed in can join one they have the code for. Both, and playing on other devices, can also be turned off for one profile, under **Profiles → Limits → What they can do**.
+- **Your links** lists your links, with **End link**. Administrators can tick **Everyone's**.
+
+More: [Photos](PHOTOS.md), [Vertical videos](SHORTS.md), [Playing on another device](PLAYING.md#playing-on-another-device), [Watch parties](SYNCPLAY.md).
+
+### Activity
+
+The button in the top bar that shows library scans and other background work.
+
+![The Activity page in Settings](images/settings-activity.webp)
+*Settings, Activity.*
+
+- **Show the activity button** only changes what you see. The work carries on either way.
+- **On this server** (administrators) turns the button off for everyone, and sets **Who else can see it**. Anyone but an administrator gets a read-only view with no file names and no controls. **Who else can see statistics** does the same for [statistics](STATS.md#who-may-see-it).
+- **History** (administrators) keeps at most 500 tasks for 30 days unless you change it, and **Clear history** empties it.
+
+More: [Background tasks](TASKS.md), [Watching and listening](PLAYING.md#the-activity-button).
+
+### Notifications
+
+What the bell tells you about. **What you're told about** only changes your own profile. Administrators also get **Advanced: send them on**, which sends notifications by email or to a webhook.
+
+More: [Notifications](NOTIFICATIONS.md).
+
+### My game settings
+
+How your games look, sound and behave: picture, speed, shortcuts and more. You can set something for every game or for one console, and a game's own page can change it for just that game. It follows you to every device. Administrators can choose **Everyone** at the top of a panel to set the starting point for all.
+
+![The My game settings page](images/settings-games.webp)
+*Settings, My game settings.*
+
+More: [Games](GAMES.md).
+
+## Modules
+
+**Module settings** and **Module store**.
+
+### Modules
+
+What this server can do, one piece at a time. **Module store** is for administrators. **Module settings**, the other row in this group, lists what the modules on this server let you set.
+
+![The Modules page in Settings](images/settings-modules.webp)
+*Settings, Module store.*
+
+- **Browse the store** opens the module store. **Other stores** is on its page.
+- **Updates** has **Look for updates automatically** and **Install updates automatically**. Each update is signed, and takes effect with no restart.
+- Each module has its own version, **Store page** and **Logging**. Using someone's fork is under its **Advanced**.
+- **Built into everything** lists modules others depend on, which can't be removed. **Installed separately** lists programs that run beside the server.
+
+More: [Modules and the store](MODULE-STORE.md).
+
+## On this device
+
+**Layout**, **Edit layout**, **Theme** and **Playing on this device** open their parts of Appearance. The apps add rows of their own here, such as **Servers on this device** and **Away from home**.
+
+### Appearance
+
+How this server looks for you, from the app's theme to the look of each part of it. **On this page** at the top jumps to each section, and **Search settings** finds any of them by name.
+
+![The Appearance page in Settings](images/settings-appearance.webp)
+*Settings, Appearance.*
+
+- **Theme:** a large preview shows the theme in use, and any other you point at, before you choose it. Choosing one changes this device only. **Automatic** follows the device's light or dark setting. Administrators also get **Make default** and **Install a theme ZIP…**.
+- **Colours:** make a theme of your own from a few choices, with a preview as you go. **Use on this device**, or, for administrators, **Add for everyone**.
+- **Look:** the layout on this device. Choose one of the fourteen layouts, then its colours. **Use the server's** goes back to the one everyone gets. **Edit layout…** moves the menu, the server's name, search, the Dock and the spotlight, or hides what you don't use. Below that you arrange the menu, and choose **Spacing**: compact, comfortable or spacious.
+- **Motion and big screens:** **Moving posters**, **Moving backgrounds**, and **TV mode**, which lays this device out for a screen across the room. See [Big screens](APPS.md#big-screens).
+- **WittyTV:** the TV guide's own theme, colours, preview and rows. See [The look](CHANNELS.md#the-look).
+- **Player:** the seek bar, chapter marks, how soon the controls hide, fit or fill, and the size of disc subtitles, on this device.
+- **Name and logo** (administrators): the name in the corner, on the sign-in page and in the browser tab, with its colours and mark.
+
+A look or theme an administrator requires shows a lock, and who set it. It's changed under **Settings → Pages & menu → Looks**.
+
+More: [Themes](THEMES.md), [Watching and listening](PLAYING.md#moving-posters).
+
+
+**WittyTV** has themes of its own, apart from the app's theme: see [The look](CHANNELS.md#the-look).
 
 ## Server
 
-Everything in this group is for administrators only.
+Everything in this group is for administrators only. **Name and logo** and **Appearance and branding** open [Appearance](#appearance).
 
 ### Libraries
 
@@ -80,39 +226,43 @@ Each library is one or more folders of one kind of media. The server watches the
 ![The Libraries page in Settings](images/settings-libraries.webp)
 *Settings, Libraries.*
 
-- **Add library** asks what's in the folder and where it is. **Edit** changes the name, kind and folders, then scans. **Scan now** looks again straight away. The bin icon removes a library: your files stay where they are, and only the server forgets them.
+- **Add library** asks what's in the folder and where it is. **Edit** changes the name, kind and folders, then scans. **Scan for changes** looks again straight away, and the arrow beside it has **Full rescan…**, which reads every file and its details again from scratch. The bin icon removes a library: your files stay where they are, and only the server forgets them.
 - **Folders of the same kind** decides what happens when you add a folder of a kind you already have. It can join that library, or become a new one with its own name, such as "Kids' movies". You can choose differently each time you add one.
 - A kind that needs a module you don't have is greyed out, with a link to the store.
 - A **Commercials** library has a switch, **Show in the main menus and on Home**. Off means only channels use it.
 
 More: [Libraries](LIBRARIES.md), [Media types](MEDIA-TYPES.md).
 
+### Pages and menu
+
+The page is called **Pages & menu**. It sets what Home, the libraries and the menu hold, for everyone. See [Pages and the menu](PAGES.md).
+
 ### Metadata agents
 
-Where titles, posters, plots and ratings come from. Information inside your files and NFO files comes first, then your custom agents in order, then the built-in ones.
+The row is **Metadata and artwork**. Where titles, posters, plots and ratings come from. Information inside your files and NFO files comes first, then your custom agents in order, then the built-in ones.
 
 ![The Metadata agents page in Settings](images/settings-metadata.webp)
 *Settings, Metadata agents.*
 
 - **Built-in agents:** the ones marked "No API key needed" work straight away. **The Movie Database (TMDB)** and **TheTVDB** need a free key from their sites, and **Test** checks a key.
-- **Fix matches** at the top opens the list of titles to look over.
+- **Fix matches** at the top opens the list of titles to look over. It has a row of its own in the menu too.
 - **Custom agents** are your own web services, for catalogues nothing else covers.
 - **Logos** downloads logos for studios, networks, TV channels, consoles and services, only if you agree, and finds or sets any one of them by name. **Streaming listings** shows which of your titles a streaming service has now.
 - **Anime** sets where anime from TV libraries appears, and how titles are written.
-- **Saving information:** **Save information and artwork next to your media** writes NFO files and pictures beside your files. It's off by default, so nothing is written to your media folders until you turn it on.
+- **Saving information:** **Save information and artwork next to your media** writes NFO files and pictures beside your files. It's on by default. Turn it off and nothing more is written to your media folders.
 
 More: [Metadata](METADATA.md), [Fixing metadata](FIXING-METADATA.md), [The metadata folder](METADATA-FOLDER.md).
 
 ### Playback
 
-The page is called **Playback**. It sets how videos and shows play for everyone.
+The row is **Playback and discs**, and the page is called **Playback**. It sets how videos and shows play for everyone.
 
 ![The Playback page in Settings](images/settings-playback.webp)
 *Settings, Playback.*
 
 - **Fastest playback speed** is the highest speed the player offers. 4× is the recommended limit: above it, most browsers mute the sound, and a video being converted has to convert faster than it plays.
 - **TV episode layout** is the default for every show. A show can change it on its own page.
-- **Skipping** is the one part of this page that is yours alone, not the server's: whether the player skips intros, recaps, credits and adverts by itself for the profile signed in. All four start off, and they save as you change them. Profiles that aren't administrators find the same switches under [Appearance](#appearance). See [Skipping without pressing anything](PLAYING.md#skipping-without-pressing-anything).
+- **Skipping** is the one part of this page that is yours alone, not the server's: whether the player skips intros, recaps, credits, adverts, previews and other marked parts by itself for the profile signed in. All six start off, **Do as the video's file says** starts on, and they save as you change them. Profiles that aren't administrators find the same switches under [Appearance](#appearance). See [Skipping without pressing anything](PLAYING.md#skipping-without-pressing-anything).
 - **Streaming for viewers away from home** is **Standard**, as it always was, or **Robust**, which favours staying smooth on poor connections. **On this device** is the browser's own choice, which wins over the server's at home or away. See [Robust streaming](PLAYING.md#robust-streaming).
 
 More: [Watching and listening](PLAYING.md).
@@ -134,7 +284,7 @@ More: [DVDs](DVD.md), [Blu-rays](BLURAY.md).
 
 ### Library channels and WittyTV
 
-The page is called **Library channels & WittyTV**.
+The row is **Live TV and tuners**, and the page is called **Library channels & WittyTV**.
 
 ![The Library channels and WittyTV page in Settings](images/settings-channels.webp)
 *Settings, Library channels & WittyTV.*
@@ -148,7 +298,7 @@ More: [Live TV](TV.md), [Channels](CHANNELS.md).
 
 ### Consoles and cores
 
-WittyPlay's page is called **Games & emulators**. It opens WittyPlay's own settings, where **Cores & emulators** has three tabs: **Consoles & cores**, **What this server plays** and **Standalone emulators**. Games run on this server and stream to whatever you're playing on.
+WittyPlay's page is called **Games & emulators**. It's a Settings page with a button that opens WittyPlay's own settings, where **Cores & emulators** has three tabs: **Consoles & cores**, **What this server plays** and **Standalone emulators**. Games run on this server and stream to whatever you're playing on.
 
 ![The Consoles and cores page in Settings](images/settings-consoles.webp)
 *Settings, Games & emulators, Consoles & cores.*
@@ -218,117 +368,29 @@ The port this server answers on at home, the number at the end of its address, s
 
 The last page of the setup wizard has the same, under **Change the port**. More: [The port](CONFIG.md#the-port).
 
-### Remote Access
+### Data folder
 
-Reaching your server when you're away from home. Everything here is off until you turn it on. Read [Remote access](REMOTE.md) before you do.
+Where the server keeps its settings, database and artwork: the folder, its size, and why it's there. **Move it** copies everything to another folder, checks the copy, and uses it from the next start. The old copy is kept until you delete it.
 
-![The Remote Access page in Settings](images/settings-remote.webp)
-*Settings, Remote Access. The address is an example.*
+More: [The data folder](DATA-FOLDER.md).
 
-- The status card at the top says what really works, from where, and how you're connected now.
-- **Remote Access** is the master switch. While it's off, the server refuses every connection from outside your home network.
-- **How do you want to connect?** walks you through one way in. Tailscale is marked **Easiest**.
-- **Test it from outside** proves it with your own phone.
-- **Limits for viewers away from home** sets **Highest resolution** and **Most data per stream**.
-- **People connected from outside** lists those devices, and can sign them out.
-- **Sign-in protection** shows wrong sign-ins and locked addresses, with **Let everyone try again**.
-- **Advanced** holds the outside address, trusted reverse proxies and which networks count as home. Mistakes here can make strangers look like family.
+### Remote access
 
-## You
+Connecting your other devices to this server, at home or away from home. Read [Remote access](REMOTE.md) before you open anything to the internet.
 
-Everyone can open these pages. Some have parts for administrators or adults only, which are marked.
+![The Remote access page in Settings](images/settings-remote.webp)
+*Settings, Remote access. The address is an example.*
 
-### Profiles
-
-Everyone who uses this server, with their passwords and what they may watch.
-
-![The Profiles page in Settings](images/settings-users.webp)
-*Settings, Profiles, with made-up names.*
-
-- **Your account** has your **Profile name**, your **Username** (what you sign in with) and **Change password**. Changing your password signs out your other devices. Kids and Guest profiles can't rename themselves or change a password: an adult does that.
-- **Everyone on this server** (administrators) or **Kids profiles you manage** (adults) lists people, with **Names**, **Limits** and a remove button. Removing a profile deletes its watch history too, and can't be undone.
-- **Password** or **Password or PIN** beside someone gives them a new one, for a forgotten password. See [If you forget your password](ACCOUNTS.md#if-you-forget-your-password).
-- **Add profile** makes an **Adult**, **Kids** or **Guest** profile. Other adults may add Kids profiles only, unless an administrator keeps that to themselves. A Kids or Guest profile with no password signs in with a tap, and only on your home network.
-- **Limits** sets an age level, for everything or for each kind of media, which libraries are allowed, genres to hide or the only ones to show, tags and collections, titles always or never allowed, and Live TV. **What they can do** turns off games, recording, downloads, share links, comments, watch parties, playing on other devices, use away from home, and changing their own name and picture. **Screen time** sets how long and when. See [Profiles and parental controls](PROFILES.md).
-- **Signing in** (administrators) chooses **Profiles** or **Classic**, whether to **Show profiles outside your home**, **Let apps find this server**, and **Who may manage Kids profiles**.
-
-More: [Accounts and profiles](ACCOUNTS.md).
-
-### Sign-in and security
-
-The page is called **Sign-in & security**.
-
-![The Sign-in and security page in Settings](images/settings-security.webp)
-*Settings, Sign-in & security.*
-
-- **Your devices** lists where you're signed in. Sign out anything you don't recognise, then change your password. **Sign out the others** does them all.
-- **Two-factor sign-in** (adults) asks for a 6-digit code from an app on your phone as well as your password. Save the 8 recovery codes it gives you somewhere that isn't your phone. Turning it on signs out your other devices.
-- **Other people's two-factor sign-in** (administrators) turns it off for someone who lost their phone and their recovery codes. An administrator's own can only be reset on the server itself, with `wittymediaserver reset-2fa`.
-
-More: [Remote access](REMOTE.md#step-2-lock-down-your-accounts).
-
-### My game settings
-
-How your games look, sound and behave: picture, speed, shortcuts and more. You can set something for every game or for one console, and a game's own page can change it for just that game. It follows you to every device. Administrators can choose **Everyone** at the top of a panel to set the starting point for all.
-
-![The My game settings page](images/settings-games.webp)
-*Settings, My game settings.*
-
-More: [Games](GAMES.md).
-
-### Activity
-
-The button in the top bar that shows library scans and other background work.
-
-![The Activity page in Settings](images/settings-activity.webp)
-*Settings, Activity.*
-
-- **Show the activity button** only changes what you see. The work carries on either way.
-- **On this server** (administrators) turns the button off for everyone, and sets **Who else can see it**. Anyone but an administrator gets a read-only view with no file names and no controls. **Who else can see statistics** does the same for [statistics](STATS.md#who-may-see-it).
-- **History** (administrators) keeps at most 500 tasks for 30 days unless you change it, and **Clear history** empties it.
-
-More: [Background tasks](TASKS.md), [Watching and listening](PLAYING.md#the-activity-button).
-
-### Appearance
-
-How this server looks for you, from the app's theme to the look of each part of it. **On this page** at the top jumps to each section, and **Search settings** finds any of them by name.
-
-![The Appearance page in Settings](images/settings-appearance.webp)
-*Settings, Appearance.*
-
-- **Theme:** a large preview shows the theme in use, and any other you point at, before you choose it. Choosing one changes this device only. **Automatic** follows the device's light or dark setting. Administrators also get **Make default** and **Install a theme ZIP…**.
-- **Colours:** make a theme of your own from a few choices, with a preview as you go. **Use on this device**, or, for administrators, **Add for everyone**.
-- **Look:** the layout on this device. Choose one of the fourteen layouts, then its colours. **Use the server's** goes back to the one everyone gets. **Edit layout…** moves the menu, the server's name, search, the Dock and the spotlight, or hides what you don't use. Below that you arrange the menu, and choose **Spacing**: compact, comfortable or spacious.
-- **Motion and big screens:** **Moving posters**, **Moving backgrounds**, and **TV mode**, which lays this device out for a screen across the room. See [Big screens](APPS.md#big-screens).
-- **WittyTV:** the TV guide's own theme, colours, preview and rows. See [The look](CHANNELS.md#the-look).
-- **Player:** the seek bar, chapter marks, how soon the controls hide, fit or fill, and the size of disc subtitles, on this device.
-- **Name and logo** (administrators): the name in the corner, on the sign-in page and in the browser tab, with its colours and mark.
-
-A look or theme an administrator requires shows a lock, and who set it. It's changed under **Settings → Pages & menu → Looks**.
-
-More: [Themes](THEMES.md), [Watching and listening](PLAYING.md#moving-posters).
-
-
-**WittyTV** has themes of its own, apart from the app's theme: see [The look](CHANNELS.md#the-look).
-
-### Sharing and photos
-
-The page is called **Sharing & photos**. **Your links** is for everyone who has made one. The rest is for administrators.
-
-![The Sharing and photos page in Settings](images/settings-sharing.webp)
-*Settings, Sharing & photos.*
-
-- **Uploads:** **Allow uploads** lets adults add pictures and videos to Photos and Vertical videos libraries. It's on by default. **Largest upload** and **Room for each person** set the limits. Uploads also stop when under 2 GB is left on the disk.
-- **Links for people without an account:** **Allow links** is on by default. Turning it off stops every existing link too.
-- **Photo map** works offline with a plain outline of the world. **Use an online map** is off by default; with it on, each viewer's device asks the provider at **Online map address** for the area being viewed, and the map shows **Credit to show on the map**. Each device can still choose the outline.
-- **Local AI** is planned and doesn't exist yet. The switch does nothing.
-- **Play on other devices:** **Allow playing on other devices** is on by default: any signed-in device can be played on, and steered, from another signed in as the same account. Under it is every account with a switch, **Can control other people's devices**, off for everyone to begin with. Turn it on for the accounts that should be able to steer devices signed in as someone else, such as a parent's for the TV on a Kids profile. It never lets anyone play what they, or that device's account, aren't allowed to see.
-- **Watch parties:** **Allow watch parties** is on by default. **Who can start one** is **Everyone**, **Adults** or **Only administrators**; anyone signed in can join one they have the code for. Both, and playing on other devices, can also be turned off for one profile, under **Profiles → Limits → What they can do**.
-- **Your links** lists your links, with **End link**. Administrators can tick **Everyone's**.
-
-More: [Photos](PHOTOS.md), [Vertical videos](SHORTS.md), [Playing on another device](PLAYING.md#playing-on-another-device), [Watch parties](SYNCPLAY.md).
-
-## Advanced
+- **Connect a device** comes first. It shows a QR code to scan with the other device, which works at home and away from home, and a code to type on a device at home. It says whether devices away from home can connect yet, and **Use this server away from home…** turns that on, after saying who is contacted.
+- **Advanced and other ways in** is folded away below it, for people who want to know how, or to set up a way in of their own:
+  - The status card says what really works, from where, and how you're connected now.
+  - **Private connections** is how devices reach the server away from home with nothing to set up on your router. It lists the devices that may connect, and your own WittyRelay if you run one, which is optional and free.
+  - **Who can connect** is one choice: **Home network only**, **Home and away, through a private network**, or **Home and away, through the internet**. Only what your choice needs is shown below it.
+  - **Check from outside** proves it with your own phone.
+  - **Limits for viewers away from home** sets the largest picture and the most data for each stream.
+  - **People connected from outside** lists those devices, and can sign them out.
+  - **Sign-in protection** shows wrong sign-ins and locked addresses.
+  - **Advanced** holds the outside address, trusted reverse proxies and which networks count as home. Mistakes here can make strangers look like family.
 
 ### WittyRigs
 
@@ -341,9 +403,9 @@ For administrators. It's for playing demanding PC games installed on this server
 
 More: [Game PCs](GAME-RIGS.md).
 
-## System
+## Maintenance
 
-Everything here except **About** and **Legal** is for administrators only.
+For administrators only.
 
 ### WittyLog
 
@@ -374,20 +436,6 @@ The disk diagnoser. It checks your discs and your drives, and changes nothing.
 It never gets around copy protection. To fix the server's own data, use [Repair](#repair).
 
 More: [WittyDiagnoser](DIAGNOSER.md).
-
-### Modules
-
-What this server can do, one piece at a time.
-
-![The Modules page in Settings](images/settings-modules.webp)
-*Settings, Module store.*
-
-- **Browse the store** opens the module store. **Other stores** is on its page.
-- **Updates** has **Look for updates automatically** and **Install updates automatically**. Each update is signed, and takes effect with no restart.
-- Each module has its own version, **Store page** and **Logging**. Using someone's fork is under its **Advanced**.
-- **Built into everything** lists modules others depend on, which can't be removed. **Installed separately** lists programs that run beside the server.
-
-More: [Modules and the store](MODULE-STORE.md).
 
 ### Backup
 
@@ -429,6 +477,14 @@ Accounts, library lists, watch progress, settings, API keys, game saves and inst
 
 It asks for your password, and for you to type `RESET`. Make a [backup](#backup) first.
 
+## From modules
+
+Some modules add a settings page of their own. It appears in the menu under **From modules**, once the module is on your server. See [Modules and the store](MODULE-STORE.md).
+
+## Help and about
+
+For everyone. **Help** opens these guides, built into the server, so they work with no internet. **Licences** opens the licences part of About.
+
 ### About
 
 For everyone: the version, the modules inside this server, the license, every kind of file it takes, and third-party licenses.
@@ -449,10 +505,6 @@ Terms of use, who's responsible for what, what leaves this server, and the notic
 
 ![The Legal page in Settings](images/settings-legal.webp)
 *Settings, Legal.*
-
-## From modules
-
-Some modules add a settings page of their own. It appears in the menu under **From modules**, once the module is on your server. See [Modules and the store](MODULE-STORE.md).
 
 ---
 

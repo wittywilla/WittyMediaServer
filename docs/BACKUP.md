@@ -30,7 +30,7 @@ Backups are for administrators. They have not been run on a real Mac or on FreeB
 
 It runs in the background, so you can leave the page. It also shows on the [activity button](TASKS.md), and **Stop** ends it. Nobody has to stop watching: the database is copied at one moment in time while the server keeps running.
 
-The finished backup is listed under **Backups on this server**, in the `backups` folder inside the data folder. **Download** it to keep a copy somewhere else, because a copy on the same drive doesn't help if that drive fails. **Download** and **Delete** each ask for your own password, since a backup holds your accounts.
+The finished backup is listed under **Backups on this server**. It's in the `backups` folder inside the data folder, unless you chose another folder under [Where backups go](#backing-up-on-a-schedule). **Download** it to keep a copy somewhere else, because a copy on the same drive doesn't help if that drive fails. **Download** and **Delete** each ask for your own password, since a backup holds your accounts.
 
 ## What's in a backup
 
@@ -90,18 +90,22 @@ The page lists whatever it left out before you agree.
 
 On the **Schedule** tab:
 
-1. Under **How often**, choose **Every day** or **Every week**.
+1. Under **Back up by itself**, choose **Every day** or **Every week**. **Off** stops it.
 2. Choose the time, and the day for a weekly backup.
 3. Under **Keep the newest**, say how many to keep, from 1 to 365. The default is 7.
 4. Choose what to include.
 5. Set a password if you want one. With no password, secrets are left out.
 6. Press **Save**.
 
-If the server was off at that time, the backup is made soon after it next starts. Older scheduled backups are removed when a new one is made, and ones you made yourself never are. Keeping fewer than before asks for your own password, because it removes backups.
+If the server was off at that time, the backup is made soon after it next starts. That goes for the very first one too: a new schedule is counted from when you saved it, so a computer that's never on at that hour still gets its backups. Older scheduled backups are removed when a new one is made, and ones you made yourself never are. Keeping fewer than before asks for your own password, because it removes backups.
 
 The server keeps a key made from the schedule's password, not the password itself, so it can make backups with nobody there. Anyone with this server's database could open those backups, as they could read everything in them anyway.
 
 If a scheduled backup fails, the tab says why.
+
+**Where backups go.** The same tab has a **Folder** field. Leave it empty to keep backups in the data folder, or type the whole path of a folder on a second drive or a network share, so they survive if this drive fails. Make the folder first, then press **Use this folder**, which asks for your own password. Backups you make by hand go there too.
+
+The page keeps the tab you're on in its address (`?tab=schedule` or `?tab=restore`), so a reload stays on it and a link can open it.
 
 ## Restoring a backup
 
@@ -122,7 +126,7 @@ If the server can't restart itself, the page says **A restore is waiting**. Stop
 
 On the **Restore** tab, under **The last restore**, press **Undo the last restore**, type your password, and press **Put it back**. The server restarts with what it had before. The command `wittymediaserver backup undo` does the same.
 
-The newest three safety copies are kept.
+The newest three safety copies are kept. An undo that finds nothing to put back is refused, and the safety copy stays.
 
 ## Restoring during first-time setup
 
@@ -142,7 +146,8 @@ A reset that keeps a copy leaves the `backups` folder where it is. One that dele
 | **Accounts** | Replaced by those in the backup, administrators included |
 | **API keys, two-factor, share links** | Back as they were if the backup has a password. Otherwise gone: add the keys in Settings, set two-factor up again, and make new share links |
 | **Apps on your devices** | Connect again. With a password this server keeps its identity. Without one it gets a new one, so an app may ask you to trust it again |
-| **Remote Access** | Off until you turn it on again from home. A file never turns it on |
+| **Devices that connect away from home** | With a password, they connect as before. Without one, the server has a new connection ID: administrators are told, **Settings → Remote access** lists each such device as **Needs a new invite**, and you invite it again with **Connect a device**. While the server is used away from home, the Back up tab says this before you make a backup with no password |
+| **Remote access** | Off until you turn it on again from home. A file never turns it on |
 | **Settings naming a program or folder** | Left out, such as a Java path or a log folder, since they name something on the old machine. Set them again |
 | **Modules** | Install them again under **Settings → Modules** |
 | **Game PCs, custom cores, BIOS files** | Pair and add them again |

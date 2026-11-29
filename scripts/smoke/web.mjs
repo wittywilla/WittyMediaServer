@@ -200,9 +200,9 @@ await step('Back up to a folder of your own', async (log) => {
     return r.json()
   }
   try {
-    // The tab is in the address (?tab=schedule), so it stays when the page draws again once the server's answers
-    // are in; the field can still be drawn anew just after it appeared ("Cannot read properties of null (reading
-    // 'focus')"), so it is typed into only once it has stayed for a moment.
+    // The whole app used to be drawn anew when WittyPlay's web part arrived, taking the field away just after it
+    // appeared ("Cannot read properties of null (reading 'focus')", #935). That is fixed; the field is still typed
+    // into only once it has stayed for a moment, and a redraw is logged in this step's log.
     await p.go(server + '/settings/backup?tab=schedule')
     for (let tries = 1; ; tries++) {
       await p.until(`document.querySelector('.bk-folder input')`, 20000, 'the folder field')

@@ -34,13 +34,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 jobs:
   rig:
-    # After the merge, nightly or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
+    # Nightly or by hand (workflow_dispatch); on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -80,8 +80,8 @@ jobs:
           retention-days: 30
 
   live:
-    # After the merge, nightly or by hand; on a pull request only with the full-ci label or [full-ci] in its title.
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
+    # Nightly or by hand (workflow_dispatch); on a pull request only with the full-ci label or [full-ci] in its title.
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

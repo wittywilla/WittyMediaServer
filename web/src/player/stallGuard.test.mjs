@@ -46,3 +46,23 @@ test('a stream that stays stuck gets a few seeks, not endless ones', () => {
   for (let t = 0.25; t <= 20; t += 0.25) looks.push(s(t, 10))
   assert.equal(run(looks).filter((x) => x.endsWith('seek')).length, MAX_FIXES)
 })
+
+test('a picture that comes late at tune-in, with the sound already on its way, is lined up once', async () => {
+  const { guardStep, freshGuard, LATE_SEC } = await import('./stallGuard.ts')
+  const at = (t, frames) => ({ t, frames, paused: false, ready: true })
+  // The owner's tune-in: one frame stands still for 0.75 s while the clock (the sound) runs, then pictures come.
+  let st = { ...freshGuard(), silenced: true }, prev = null, steps = []
+  for (const s of [at(0, 1), at(0.25, 1), at(0.5, 1), at(0.75, 1), at(1, 8), at(1.25, 14), at(1.5, 20)]) {
+    const r = guardStep(prev, s, st); st = r.st; prev = s; steps.push(r.step.kind)
+  }
+  assert.ok(0.75 >= LATE_SEC)
+  assert.deepEqual(steps, ['none', 'none', 'none', 'none', 'seek', 'restore', 'none'], 'a seek when the picture comes, then the sound')
+  // Pictures from the start: nothing is done.
+  st = freshGuard(); prev = null; steps = []
+  for (const s of [at(0, 1), at(0.25, 7), at(0.5, 13)]) { const r = guardStep(prev, s, st); st = r.st; prev = s; steps.push(r.step.kind) }
+  assert.deepEqual(steps, ['none', 'none', 'none'])
+  // Once a stream: a slideshow's next still isn't chased.
+  st = { ...freshGuard(), lined: true }; prev = at(10, 50)
+  let r = guardStep(prev, at(10.5, 50), st); r = guardStep(at(10.5, 50), at(11, 51), r.st)
+  assert.equal(r.step.kind, 'none')
+})

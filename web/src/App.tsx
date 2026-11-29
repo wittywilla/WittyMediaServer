@@ -137,8 +137,10 @@ function Shell() {
   if (postUpdate && user.isAdmin) return <Suspense fallback={<Spinner />}><PostUpdate /></Suspense>
   if (postUpdate) return <Suspense fallback={<Spinner />}><PostUpdateWait /></Suspense>
   if (loc.pathname === '/setup/update') return <Navigate to="/" replace /> // already finished
-  if (loc.pathname === '/setup/modules' && user.isAdmin) return <Suspense fallback={<Spinner />}><PostUpdate alone /></Suspense>
+  // First-time setup comes first: its own Modules step has the same address (/setup/modules, setup/plan.ts pathOf),
+  // and the post-update page there left the wizard with no way to its Modules step.
   if (onboarding && user.isAdmin) return <Suspense fallback={<Spinner />}><SetupWizard /></Suspense>
+  if (loc.pathname === '/setup/modules' && user.isAdmin) return <Suspense fallback={<Spinner />}><PostUpdate alone /></Suspense>
   // The player lives outside the page routes (see PlayerDock) so it can keep
   // playing as a mini player while the viewer browses.
   const isPlayer = loc.pathname.startsWith('/play/')

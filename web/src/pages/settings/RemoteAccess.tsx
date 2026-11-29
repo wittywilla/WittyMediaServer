@@ -138,7 +138,7 @@ export default function RemoteAccess() {
       <ConnectDevice />
       {/* Everything else is for people who want to know how, or to set up a way in of their own. */}
       <details className="rem-tech" open={techOpen} onToggle={(e) => setTechOpen((e.target as HTMLDetailsElement).open)}>
-        <summary><h2>{t('Advanced')}</h2><span className="muted">{t('Peer-to-peer settings, devices that connect from away, private networks, your router, HTTPS, limits and sign-in protection.')}</span></summary>
+        <summary><h2>{t('Advanced and other ways in')}</h2><span className="muted">{t('Peer-to-peer settings, devices that connect away from home, private networks, your router, HTTPS, limits and sign-in protection.')}</span></summary>
         <StatusCard st={st} save={save} busy={busy} />
         <PeerToPeer />
         <Chooser st={st} choice={choice} save={save} busy={busy} />

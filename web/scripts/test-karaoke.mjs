@@ -16,7 +16,7 @@
 // - a button under 48 px on karaoke's bar at a phone's size, or one outside the screen;
 // - no way out in view once the controls have stepped aside.
 // The separator itself (Demucs, about 3 GB with PyTorch, wanting a graphics card) can't run here, so the time it takes
-// to make the separated version isn't measured: the script says so, and scripts/perf/karaoke-separator.md says how to.
+// to make the separated version isn't measured here: the script says so.
 //
 //   WMS_SERVER=http://karaoke.localhost:19857 WMS_USER=... WMS_PASSWORD=... node scripts/test-karaoke.mjs out-folder
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -39,6 +39,13 @@ if (!token) { console.error('FAIL sign-in'); process.exit(1) }
 const api = async (path) => (await fetch(direct + '/api' + path, { headers: { Authorization: 'Bearer ' + token } })).json()
 const lib = (await api('/libraries')).find((l) => l.type === 'music' && l.itemCount > 0)
 if (!lib) { console.error('FAIL no music library on this server'); process.exit(1) }
+// The scan may still be at work on a server only just set up: wait for the album's three songs.
+for (let i = 0; ; i++) {
+  const got = await api(`/items?libraryId=${lib.id}&kind=audio&limit=500`)
+  if ((got.items || got).filter((it) => it.album === 'Sing Along').length >= 3) break
+  if (i >= 90) { console.error('FAIL the album "Sing Along" (scripts/smoke/media.sh) is not in the music library'); process.exit(1) }
+  await wait(1000)
+}
 const album = `${server}/album/${lib.id}?artist=${encodeURIComponent('Smoke Singer')}&album=${encodeURIComponent('Sing Along')}`
 
 const AUDIO = `([...document.querySelectorAll('audio')].find((a) => a.src && !a.paused) || [...document.querySelectorAll('audio')].find((a) => a.src))`

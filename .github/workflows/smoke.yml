@@ -111,6 +111,10 @@ jobs:
           # full-screen player: nothing under the app's bars, 48 targets, nothing over the channel's banner (#765).
           WMS_SERVER="$WMS_URL" WMS_USER="$WMS_NAME" WMS_PASSWORD="$WMS_PASS" LAYOUT_APP=1 LAYOUT_SIZES=phone,phoneland,tablet,tabletland LAYOUT_ROUTES=/tv,/ node web/scripts/test-layout-pages.mjs "$SMOKE_OUT/layout-pages-app" 2>&1 | tee "$SMOKE_OUT/33-layout-pages-app.log"
           [ "${PIPESTATUS[0]}" = 0 ] || { code=1; echo "::error title=Smoke: Page layout in the phone app::see 33-layout-pages-app.log and layout-pages-app/*.png"; }
+          # The players under a finger, with real touch events at a phone's size: a tap shows or hides the controls and never
+          # pauses, the Play button pauses, a mouse click still does (web/scripts/test-touch.mjs, #894).
+          WMS_SERVER="$WMS_URL" WMS_USER="$WMS_NAME" WMS_PASSWORD="$WMS_PASS" node web/scripts/test-touch.mjs "$SMOKE_OUT/touch" 2>&1 | tee "$SMOKE_OUT/34-touch.log"
+          [ "${PIPESTATUS[0]}" = 0 ] || { code=1; echo "::error title=Smoke: Touch::see 34-touch.log and touch/*.png"; }
           exit $code
       - name: Stop the server
         if: always()

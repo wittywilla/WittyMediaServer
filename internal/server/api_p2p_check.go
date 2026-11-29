@@ -57,7 +57,7 @@ func checkP2P(cfg p2pSettings, st p2p.Status, running bool, devices int) []reach
 			i18n.T("Turn on “Only paired devices” below: it is all the apps need."))
 	}
 	if devices == 0 {
-		add("devices", i18n.T("Paired devices"), "warn", i18n.T("No device is paired yet."), i18n.T("Use Connect a device to send an invite or type a device's code."))
+		add("devices", i18n.T("Paired devices"), "warn", i18n.T("No device is paired yet."), i18n.T("Use Connect a device to show the device an invite."))
 	} else {
 		add("devices", i18n.T("Paired devices"), "ok", i18n.F("{count} paired.", "count", devices), "")
 	}

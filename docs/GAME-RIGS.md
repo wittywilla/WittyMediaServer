@@ -256,7 +256,7 @@ Each binary release of the host program has the matching complete source beside 
 - Real controllers. The pad in the test is a pretend one, as a browser would report it. Rumble hasn't been felt.
 - Firefox, Chrome, Safari, phones and tablets in a browser, and the player inside any of the apps.
 - Discovery on a real network (only the parsing), and Wake-on-LAN on a real PC (only the packet).
-- Reaching this over Remote Access, or through a real router.
+- Reaching this over Remote access, or through a real router.
 - The host program's release workflow, its macOS builds, and static arm64. Its arm64 build has only printed its version, under an emulator.
 
 ### A checklist for the first real test

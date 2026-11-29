@@ -60,11 +60,16 @@ export const setGlobalView = (patch: Partial<ViewPrefs>) => write(GLOBAL, split(
 
 export type Scope = 'item' | 'global'
 
-// clearStuck3D takes 3D out of the preferences saved for everything and for each
-// item, where earlier versions kept it (and where switching Apply to copied it).
-// Run whenever a player opens: a tab still on an older version may write it again.
-export function clearStuck3D() {
+// upgradeStored brings what versions before 0.9 kept in this browser up to date, once (the
+// wms.view.v marker says it's done): 3D taken out of the preferences saved for everything and
+// for each item, where they kept it, and the old "remote" switch (wms.remote.video) moved into
+// the preferences for everything. Remove it, and the marker, in 0.9.1.
+const STORED_V = 'wms.view.v'
+export function upgradeStored() {
   try {
+    if (localStorage.getItem(STORED_V) === '9') return
+    if (localStorage.getItem('wms.remote.video') === '1') write(GLOBAL, { ...(read(GLOBAL) || {}), remote: true })
+    localStorage.removeItem('wms.remote.video')
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i)
       if (!k || (k !== GLOBAL && !k.startsWith('wms.view.item.'))) continue
@@ -73,14 +78,15 @@ export function clearStuck3D() {
       const [shared] = split(v)
       write(k, shared)
     }
+    localStorage.setItem(STORED_V, '9')
   } catch { /* storage that can't be read has nothing stuck in it */ }
 }
 
 // loadView: the preferences in force for an item, and which scope they come from.
-export function loadView(itemId: number, remoteDefault = false): { prefs: ViewPrefs; scope: Scope } {
-  clearStuck3D()
+export function loadView(itemId: number): { prefs: ViewPrefs; scope: Scope } {
+  upgradeStored()
   const g = read(GLOBAL), i = read(itemKey(itemId)), d3 = read(stereoKey(itemId))
-  return { prefs: { ...DEFAULT_VIEW, remote: remoteDefault, ...(g || {}), ...(i || {}), ...(d3 || {}) } as ViewPrefs, scope: i ? 'item' : 'global' }
+  return { prefs: { ...DEFAULT_VIEW, ...(g || {}), ...(i || {}), ...(d3 || {}) } as ViewPrefs, scope: i ? 'item' : 'global' }
 }
 
 // saveView keeps a change: 3D for this item alone, the rest where scope says.
@@ -104,8 +110,8 @@ export function saveScope(itemId: number, prefs: ViewPrefs, scope: Scope) {
 
 // useViewPrefs returns the effective preferences for an item, which scope
 // they come from, and a setter that writes to the chosen scope.
-export function useViewPrefs(itemId: number, remoteDefault = false) {
-  const [state, setState] = useState(() => loadView(itemId, remoteDefault))
+export function useViewPrefs(itemId: number) {
+  const [state, setState] = useState(() => loadView(itemId))
   const update = useCallback((patch: Partial<ViewPrefs>, scope: Scope) => {
     setState((cur) => ({ prefs: saveView(itemId, cur.prefs, patch, scope), scope }))
   }, [itemId])

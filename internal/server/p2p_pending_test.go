@@ -15,6 +15,7 @@ import (
 
 	"github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/wittywilla/wittymediaserver/internal/auth"
 	"github.com/wittywilla/wittymediaserver/internal/backup"
 	"github.com/wittywilla/wittymediaserver/internal/p2p"
 )
@@ -297,5 +298,45 @@ func TestARestoreOfAccountsLeavesNoInviteForSomeoneElse(t *testing.T) {
 	}
 	if again.p2p.devices.ensure(ctx, again.Server) == nil && len(again.p2p.devices.list()) != 0 {
 		t.Fatalf("%d devices listed", len(again.p2p.devices.list()))
+	}
+}
+
+// A device an invite added that never made a request is waiting, not connected, and after an hour it
+// is taken off the list, its relay listing and sign-ins with it (#713). One that connected, and one
+// added while signed in at home, stay.
+func TestADeviceThatNeverConnectedExpires(t *testing.T) {
+	ts, admin := p2pServer(t, nil)
+	ctx := context.Background()
+	me := userIDOf(t, ts, admin)
+	never, came, home := testP2PID(t, 11), testP2PID(t, 12), testP2PID(t, 13)
+	for _, d := range []struct{ id, how string }{{never, "invite"}, {came, "invite"}, {home, "signed-in"}} {
+		if _, err := ts.p2pAddDevice(ctx, me, d.id, "A phone", "android", d.how); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ts.p2p.devices.Seen(came, "direct")
+
+	for _, d := range ts.p2pDeviceViews(ctx, &auth.User{ID: me}, false) {
+		if d.ID == never && (!d.Pending || d.Connected) {
+			t.Fatalf("a device that never connected: %+v", d)
+		}
+	}
+	if n := ts.p2pExpireWaiting(ctx, time.Now().Add(p2pWaitingTTL-time.Minute)); n != 0 {
+		t.Fatalf("%d taken off before the hour was up", n)
+	}
+	if n := ts.p2pExpireWaiting(ctx, time.Now().Add(p2pWaitingTTL+time.Minute)); n != 1 {
+		t.Fatalf("%d taken off after the hour", n)
+	}
+	if _, ok := ts.p2p.devices.get(never); ok {
+		t.Fatal("the device that never connected is still listed")
+	}
+	var rows int
+	if err := ts.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM p2p_devices WHERE id = ?`, never).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("still in the database: %d %v", rows, err)
+	}
+	for _, id := range []string{came, home} {
+		if _, ok := ts.p2p.devices.get(id); !ok {
+			t.Fatalf("%s was taken off too", p2p.ShortID(id))
+		}
 	}
 }

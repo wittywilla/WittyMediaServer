@@ -364,6 +364,9 @@ func (s *Scanner) RunOf(ctx context.Context, libraryID int64) (ScanRun, bool) {
 // going away under it) is carried on at the next start rather than forgotten.
 func (s *Scanner) Stopping() { s.stopping.Store(true) }
 
+// IsStopping says the server is stopping: a scan that ends now was cut short, and carries on.
+func (s *Scanner) IsStopping() bool { return s.stopping.Load() }
+
 // ResumeScans starts again the scans a restart cut short, each as it was asked for.
 func (s *Scanner) ResumeScans(ctx context.Context) int {
 	runs, err := s.Store.ScanRuns(ctx)

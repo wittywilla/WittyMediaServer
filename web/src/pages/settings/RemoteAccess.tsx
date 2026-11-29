@@ -39,7 +39,7 @@ type Hit = { at: number; where: string; via: string; ip: string; proof: boolean 
 type Probe = { found: boolean; protocol?: string; externalIp?: string; shared?: boolean; error?: string; at: number }
 type Standing = { level: 'good' | 'waiting' | 'fault'; subject: string; summary: string; home: string; away: string; checked: string; warning?: string }
 type Status = Standing & {
-  settings: Settings; forced: boolean; state: 'off' | 'ok' | 'waiting' | 'problem'
+  settings: Settings; forced: boolean
   routes: Route[]; notices: Notice[]; you: { where: string; via: string; ip: string; through?: string }
   vpns: { kind: string; ip: string }[]; publicUrl: string; homePort: string
   https: { mode: string; running: boolean; port: number; error?: string; obtaining?: boolean; cert?: { names: string[]; issuer: string; notAfter: number; daysLeft: number; selfSigned: boolean } }
@@ -158,12 +158,14 @@ export default function RemoteAccess() {
 
 // The answer first: who can connect right now, from where, and how that is
 // known, in the words the server gives every surface.
+const REACHABLE = 'Reachable from away: yes'
+
 function StatusCard({ st, save, busy }: { st: Status; save: Save; busy: boolean }) {
   const you = t('{where}, {how}', { where: whereLabel(st.you.where), how: viaLabel(st.you.where, st.you.via) })
   const level = st.level === 'good' ? 'ok' : st.level === 'fault' ? 'problem' : 'waiting'
   // Not plain ok and problem: those are app-wide classes that colour all the text.
   const homeOk = st.routes[0]?.urls.length > 0 || st.you.where === 'machine'
-  const awayOk = st.state === 'ok'
+  const awayOk = st.subject === REACHABLE  // the server's words for it (internal/remote/words.go)
   const ways = st.routes.slice(1)
   return (
     <section className={'set-card rem-status rem-' + st.level} aria-labelledby="rem-subject">

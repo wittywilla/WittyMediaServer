@@ -7,7 +7,7 @@ import { t, tk, tn, tx } from '../../i18n'
 import './connectcheck.css'
 import { byDevice, stepStates, type Attempt, type StepInfo } from './connectCheckModel'
 
-// Settings → Remote access → Peer-to-peer connections: "Check connection", can a device away from home reach this
+// Settings → Remote access → Private connections: "Check connection", can a device away from home reach this
 // server, one line each with what to do; and "Recent tries", each device's last tries at connecting, so the owner
 // can see a device tried and why it was refused. Both are the server's own knowledge: nothing is sent anywhere.
 
@@ -29,10 +29,10 @@ export function CheckConnection({ running }: { running: boolean }) {
     <div className="cc">
       <div className="rem-actions">
         <button type="button" className="btn sm" disabled={busy} onClick={run}>{busy ? t('Checking…') : t('Check connection')}</button>
-        {!running && <span className="muted">{t('Peer-to-peer connections haven’t started.')}</span>}
+        {!running && <span className="muted">{t('Private connections haven’t started.')}</span>}
       </div>
       {checks && <>
-        <p className="cc-sum" role="status">{failing ? tn('{count} thing stops devices reaching this server from away.', '{count} things stop devices reaching this server from away.', failing) : t('Nothing stops devices reaching this server from away.')}</p>
+        <p className="cc-sum" role="status">{failing ? tn('{count} thing stops devices reaching this server away from home.', '{count} things stop devices reaching this server away from home.', failing) : t('Nothing stops devices reaching this server away from home.')}</p>
         <ul className="rem-check cc-list" aria-label={t('Check connection')}>
           {checks.map((c) => (
             <li key={c.id} className={c.state}>
@@ -73,8 +73,8 @@ export function RecentTries() {
         <h4 className="p2p-head">{t('Recent tries')}</h4>
         <button type="button" className="btn sm ghost" onClick={load}>{t('Refresh')}</button>
       </div>
-      <p className="muted cc-note">{t('Each device’s last tries at connecting from away since this server started, and why any were refused. Kept on this server only.')}</p>
-      {!groups.length && <p className="muted">{t('No device has tried to connect from away yet.')}</p>}
+      <p className="muted cc-note">{t('Each device’s last tries at connecting away from home since this server started, and why any were refused. Kept on this server only.')}</p>
+      {!groups.length && <p className="muted">{t('No device has tried to connect away from home yet.')}</p>}
       {groups.map((g) => {
         const last = g.tries[0]
         return (

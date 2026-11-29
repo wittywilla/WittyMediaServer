@@ -38,7 +38,7 @@ const AREAS: { id: Area; title: string; desc: string }[] = [
   { id: 'metadata', title: tk('Metadata'), desc: tk('Titles, matches, artwork and the files beside your media.') },
   { id: 'modules', title: tk('Modules'), desc: tk('What’s installed, whether it’s whole, and whether it’s signed.') },
   { id: 'install', title: tk('The install'), desc: tk('FFmpeg, folders, disk space, the port and the firewall.') },
-  { id: 'features', title: tk('Features'), desc: tk('Peer to peer from away, modules under an override, emulators and their permissions, karaoke’s separator and channels failing their checks.') },
+  { id: 'features', title: tk('Features'), desc: tk('Private connections away from home, modules under an override, emulators and their permissions, karaoke’s separator and channels failing their checks.') },
 ]
 const SAFETY_WORDS: Record<Safety, string> = { safe: tk('Safe'), careful: tk('Backed up first'), manual: tk('You’ll need to do this yourself') }
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))

@@ -259,7 +259,7 @@ One rule for every page, here and in the apps (WittyMediaClient's docs/APP-DESIG
 
 - **The page's column is centred in the window.** Nothing leaves an empty band on one side only. Settings centres its
   menu and page together, and the page alone where the menu is a page of its own.
-- **Headings, lead text, single buttons, notices and footers are centred**: a setup step's title and lead, From away,
+- **Headings, lead text, single buttons, notices and footers are centred**: a setup step's title and lead, Away from home,
   the general legal note at a page's foot.
 - **A Settings page reads from one edge**: its title, lead and buttons (`PageHead`) start where its sections start, and
   so does what's in its cards (Connect a device on Remote access). Titles are in sentence case, as the menu is.
@@ -282,7 +282,7 @@ One rule for every page, here and in the apps (WittyMediaClient's docs/APP-DESIG
 ### Standalone pages
 
 A page with no app around it: signing in, Who's watching, signing in with a phone, the two-step code, can't
-reach the server, choosing a server in the apps, From away when signed out, the last-resort error page, and the
+reach the server, choosing a server in the apps, Away from home when signed out, the last-resort error page, and the
 pages the apps' local connector answers a browser with. Every one is drawn the same way, with
 `components/StandaloneCard.tsx` (and `pkg/wittyconnect/page.go` for the connector, which has no web client):
 

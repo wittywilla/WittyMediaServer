@@ -34,7 +34,7 @@ func (s *Server) featureState(ctx context.Context) *diagnose.FeatureState {
 		}
 		p.PortMapped, p.MappingError, p.Shared = st.Mapping.On, logging.Redact(st.Mapping.Error), st.Mapping.Shared
 	} else if cfg.Enabled {
-		p.Error = "not started; the log's Peer to peer area says why"
+		p.Error = "not started; the log's Private connections area says why"
 	}
 	f.P2P = p
 

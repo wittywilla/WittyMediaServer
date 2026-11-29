@@ -13,8 +13,8 @@ import { ask } from '../../ui/Overlay'
 import { t, tk, tn, tx } from '../../i18n'
 import { CheckConnection, RecentTries } from './CheckConnection'
 
-// Settings → Remote Access → Peer-to-peer connections: reaching the server
-// from away with nothing set up on the router. Off until the owner turns it
+// Settings → Remote Access → Private connections: reaching the server
+// away from home with nothing set up on the router. Off until the owner turns it
 // on, and before that the page says who will be contacted and what they see.
 // Once on, every way of connecting is shown in plain words, one line each.
 
@@ -170,7 +170,7 @@ export default function PeerToPeer() {
 
   if (!s.enabled) {
     return (
-      <Section id="p2p" title={tk('Peer-to-peer connections')} desc={<>{t('Reach this server from away with nothing set up on your router and nothing rented: the app and this server find a way to each other, and what passes between them is encrypted to a key only this server holds. Only devices you have paired can connect.')} <HelpLink to="remote#peer-to-peer-connections">{t('How it works, and how safe it is')}</HelpLink></>}>
+      <Section id="p2p" title={tk('Private connections')} desc={<>{t('Reach this server away from home with nothing set up on your router and nothing rented: the app and this server find a way to each other, and what passes between them is encrypted to a key only this server holds. Only devices you have paired can connect.')} <HelpLink to="remote#private-connections">{t('How it works, and how safe it is')}</HelpLink></>}>
         <p className="muted">{t('It’s off. Turning it on contacts computers outside your home, which nothing else on this page does without being asked. These are all of them:')}</p>
         <ul className="rem-check">
           {v.thirdParties.map((p) => <li key={p.layer} className="off"><b>{tx(p.who)}</b><span>{t('They see: {what}', { what: tx(p.sees) })}</span></li>)}
@@ -178,7 +178,7 @@ export default function PeerToPeer() {
         <p className="rem-note">{t('None of them is run by this project, and none sees your media, your passwords or anything you watch. Each can be turned off separately once this is on.')}</p>
         <label className="check-row rem-accept"><input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} /> <span>{t('I’ve read who is contacted, and I want this on.')}</span></label>
         <div className="rem-actions">
-          <button type="button" className="btn primary sm" disabled={busy || !accept} onClick={() => save({ enabled: true, accept: true }, t('Peer-to-peer connections are on'))}>{t('Turn on peer-to-peer connections')}</button>
+          <button type="button" className="btn primary sm" disabled={busy || !accept} onClick={() => save({ enabled: true, accept: true }, t('Private connections are on'))}>{t('Turn on private connections')}</button>
         </div>
       </Section>
     )
@@ -189,12 +189,12 @@ export default function PeerToPeer() {
     try { setTest(await api.post<{ steps: Step[]; verdict?: Verdict }>('/p2p/test')); load() } catch (e: any) { toast(e.message) } finally { setTesting(false) }
   }
   const remove = async (d: Device) => {
-    if (!await ask({ title: t('Remove {name}?', { name: d.name }), body: t('It can’t connect from away any more, and is cut off now if it is connected. It stays signed in, so it still works at home; sign it out under Sign-in & security to stop that too.'), confirm: t('Remove'), danger: true })) return
+    if (!await ask({ title: t('Remove {name}?', { name: d.name }), body: t('It can’t connect away from home any more, and is cut off now if it is connected. It stays signed in, so it still works at home; sign it out under Sign-in & security to stop that too.'), confirm: t('Remove'), danger: true })) return
     try { await api.del(`/p2p/devices/${d.id}`); toast(t('Removed')); load() } catch (e: any) { toast(e.message) }
   }
   const anyDevice = async (on: boolean) => {
     if (on) { await save({ devicesOnly: true }, t('Only paired devices can connect')); return }
-    if (!await ask({ title: t('Let any device reach the sign-in page?'), body: t('Anyone who gets hold of this server’s connection ID could then reach its sign-in page from anywhere, and try passwords. Paired devices only is safer, and is all the apps need.'), confirm: t('Let any device try'), danger: true })) return
+    if (!await ask({ title: t('Let any device reach the sign-in page?'), body: t('Anyone who gets hold of this server’s connection ID could then reach its sign-in page from wherever they are, and try passwords. Paired devices only is safer, and is all the apps need.'), confirm: t('Let any device try'), danger: true })) return
     await save({ devicesOnly: false, accept: true }, t('Any device with the ID can reach the sign-in page'))
   }
   const copy = async (text: string) => {
@@ -202,7 +202,7 @@ export default function PeerToPeer() {
   }
   const rotate = () => setOwner({
     title: t('Give this server a new connection ID?'),
-    body: <p>{t('Use this if the ID has got to someone it shouldn’t have. Every device then has to learn the new ID before it can connect from away again: the apps do that by themselves the next time they are at home, or you can connect them again with Connect a device.')}</p>,
+    body: <p>{t('Use this if the ID has got to someone it shouldn’t have. Every device then has to learn the new ID before it can connect away from home again: the apps do that by themselves the next time they are at home, or you can connect them again with Connect a device.')}</p>,
     action: t('Make a new ID'),
     run: async (password, code) => { setV(await api.post<View>('/p2p/rotate', { password, code })); toast(t('This server has a new connection ID')) },
   })
@@ -216,8 +216,8 @@ export default function PeerToPeer() {
   }
   const optionsPage = optionsSpec({ devicesOnly: s.devicesOnly, layers: s.layers, relayKbps: s.relayKbps, relayForOthers: s.relayForOthers, shareKbps: s.shareKbps, shareMaxHeight: s.shareMaxHeight })
   return (
-    <Section id="p2p" title={tk('Peer-to-peer connections')} desc={<>{t('On. Apps on paired devices reach this server from away without anything set up on your router.')} <HelpLink to="remote#peer-to-peer-connections">{t('How it works')}</HelpLink></>}
-      actions={<button type="button" className="btn sm" disabled={busy} onClick={() => save({ enabled: false }, t('Peer-to-peer connections are off'))}>{t('Turn off')}</button>}>
+    <Section id="p2p" title={tk('Private connections')} desc={<>{t('On. Apps on paired devices reach this server away from home without anything set up on your router.')} <HelpLink to="remote#private-connections">{t('How it works')}</HelpLink></>}
+      actions={<button type="button" className="btn sm" disabled={busy} onClick={() => save({ enabled: false }, t('Private connections are off'))}>{t('Turn off')}</button>}>
       {v.error && <p className="rem-note warn"><IconInfo size={14} /> {v.error}</p>}
       {(test?.verdict || v.verdict) && <VerdictCard v={(test?.verdict || v.verdict)!} />}
       <div className="rem-actions p2p-gap">

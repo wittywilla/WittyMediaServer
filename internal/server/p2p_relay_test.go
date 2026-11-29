@@ -35,7 +35,7 @@ func TestP2PVerdictInPlainWords(t *testing.T) {
 			s.NATUDP = "strict"
 			s.Relays = []p2p.RelayStatus{{Community: true, Allows: "Up to 4 Mbit/s per connection."}}
 		}, "ok", "Connections will go through your relay"},
-		{"nothing outside answers", func(s *p2p.Status) { s.DHTPeers, s.Started = 0, time.Now().Add(-10*time.Minute).Unix() }, "fail", "This server can't reach the internet for peer-to-peer connections"},
+		{"nothing outside answers", func(s *p2p.Status) { s.DHTPeers, s.Started = 0, time.Now().Add(-10*time.Minute).Unix() }, "fail", "This server can't reach the internet for private connections"},
 		{"just turned on", func(s *p2p.Status) {}, "wait", "Still finding out"},
 	}
 	for _, c := range cases {

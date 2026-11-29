@@ -4,7 +4,7 @@ import { mk, secF, secN, secR } from '../model.ts'
 import type { SpecField, SpecPageData, SpecRow, SpecSection } from '../types.ts'
 import { t, tk } from '../../sdui/words.ts'
 
-// Settings, Remote Access, Peer-to-peer connections (part of canvas "remoteaccess"). Real data from GET /p2p/settings.
+// Settings, Remote Access, Private connections (part of canvas "remoteaccess"). Real data from GET /p2p/settings.
 export type LayerId = 'dht' | 'relay' | 'holePunch' | 'portMap' | 'ipv6'
 // Labels and descriptions are marked with tk: shown with t().
 export const LAYERS: { id: LayerId; label: string; desc: string }[] = [
@@ -30,7 +30,7 @@ export function devicesSpec(devices: DeviceLine[], ago: (at?: number) => string)
       const pending = d.pending || !d.lastSeen
       // Until its first request gets through it is invited, never "connected": showing an invite isn't connecting.
       const value = pending
-        ? (d.how === 'invite' ? t('Invited — hasn’t connected yet') : t('Hasn’t connected from away yet'))
+        ? (d.how === 'invite' ? t('Invited — hasn’t connected yet') : t('Hasn’t connected away from home yet'))
         : d.connected ? t(PATH[d.path || 'direct']) : undefined
       const details = pending
         ? (d.how === 'invite' ? t('{platform} · invited {added} · ID ending {id}', vars) : t('{platform} · added {added} while signed in · ID ending {id}', vars))
@@ -62,7 +62,7 @@ export function optionsSpec(s: { devicesOnly: boolean; layers: Record<LayerId, b
       { id: 'shareMaxHeight', kind: 'select', label: t('Picture size through your relay'), hint: t('Servers using your relay make the films they send through it this size or smaller. Smaller pictures use less of your connection.'), value: String(s.shareMaxHeight), options: [...[480, 720, 1080].map((h) => ({ value: String(h), label: t('{height}p', { height: h }) })), { value: '0', label: t('Any size') }] },
     )
   }
-  return mk('remoteaccess', t('Settings · Remote access'), t('Peer-to-peer options'), '', [
+  return mk('remoteaccess', t('Settings · Remote access'), t('Private connection options'), '', [
     secF(t('Who may try'), [{ id: 'devicesOnly', kind: 'switch', label: t('Only paired devices'), hint: t('A device that isn’t on the list above gets no answer at all, not even the sign-in page. Leave this on unless you have a reason.'), value: s.devicesOnly }]),
     secF(t('Ways of connecting'), layers),
     secF(t('Relays'), relays),

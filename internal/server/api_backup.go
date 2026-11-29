@@ -38,6 +38,7 @@ const (
 	backupKeySetting      = "backupKey"
 	backupScheduleSetting = "backupSchedule"
 	backupLastSetting     = "backupLast"
+	backupSinceSetting    = "backupSince" // when the schedule was set or changed
 	backupLastErrSetting  = "backupLastError"
 	backupFolderSetting   = "backupFolder"
 	backupLinkLife        = 10 * time.Minute
@@ -577,6 +578,15 @@ func (s *Server) handleBackupSchedule(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// When it was set, or its times changed: what the first backup is counted from, so one
+	// missed while the machine was off is caught up on (see StartBackupSchedule).
+	if prev := s.loadBackupSchedule(ctx); b.Frequency != "off" && (prev.Frequency != b.Frequency || prev.Hour != b.Hour || prev.Weekday != b.Weekday ||
+		s.DB.GetSetting(ctx, backupSinceSetting, "") == "") {
+		if err := s.DB.SetSetting(ctx, backupSinceSetting, strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+	}
 	if err := s.DB.SetSetting(ctx, backupScheduleSetting, string(js)); err != nil {
 		writeErr(w, 500, err.Error())
 		return
@@ -633,6 +643,17 @@ func (s *Server) StartBackupSchedule(ctx context.Context) {
 			var last time.Time
 			if n, err := strconv.ParseInt(s.DB.GetSetting(ctx, backupLastSetting, "0"), 10, 64); err == nil && n > 0 {
 				last = time.Unix(n, 0)
+			}
+			// Before its first backup a schedule is counted from when it was set, not from now:
+			// counted from now, every start put the first one off to the next time round, and a
+			// machine never on at that hour never made one. A schedule from before this was
+			// kept is counted from the first look at it.
+			if on := sc.Frequency == "daily" || sc.Frequency == "weekly"; on && last.IsZero() {
+				if n, err := strconv.ParseInt(s.DB.GetSetting(ctx, backupSinceSetting, "0"), 10, 64); err == nil && n > 0 {
+					last = time.Unix(n, 0)
+				} else {
+					s.setBackupSetting(backupSinceSetting, strconv.FormatInt(time.Now().Unix(), 10))
+				}
 			}
 			due, on := nextBackup(sc, last, time.Now())
 			var wait <-chan time.Time

@@ -79,7 +79,7 @@ export function useSettingsMenu(tv: boolean): SettingsMenuState {
     admin: !!user?.isAdmin, adult, tv, twoStep: twoStep !== null,
     games: libraries.some((l) => l.type === 'games' && l.console !== 'rig'),
     app: !!desktop() || isNativeShell(), servers: !!desktop(), fromAway: !!app?.away,
-    looks: looks > 1, layoutEditor: has('sdui-experiences'), moduleSettings: has('module-settings'),
+    looks: looks > 1, layoutEditor: true, moduleSettings: true,
     remote: has('remote-protocol'), parties: has('syncplay'), off,
   }
   // The web opens a row by its page; of the apps' own screens, only the desktop app's rows, inside the desktop app.

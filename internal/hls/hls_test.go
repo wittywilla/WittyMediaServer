@@ -708,3 +708,34 @@ func TestTooSlowSaysHowFarItGot(t *testing.T) {
 		t.Fatalf("never got going: %v", err)
 	}
 }
+
+// A live channel's folder (live-<channel>-r<n>, up to a time-shift buffer's worth of segments)
+// is a leftover like any other after a crash or a power cut, and is cleared at the next start.
+// A folder of someone else's that only begins the same way is left.
+func TestLiveFoldersLeftBehindAreCleared(t *testing.T) {
+	root := t.TempDir()
+	mine := []string{"live-tun-3-r7", "live-lib_12-r1", "live-shift-4_abc-r22"}
+	theirs := []string{"live-recordings", "live-tun-3", "live", "live-concert-r2x"}
+	for _, d := range append(append([]string{}, mine...), theirs...) {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, d, "seg1.ts"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cleanRoot(root)
+	for _, d := range mine {
+		if _, err := os.Stat(filepath.Join(root, d)); err == nil {
+			t.Errorf("%s was left behind", d)
+		}
+		if !IsSessionDir(d) {
+			t.Errorf("%s isn't known as a stream's folder", d)
+		}
+	}
+	for _, d := range theirs {
+		if _, err := os.Stat(filepath.Join(root, d)); err != nil {
+			t.Errorf("%s was deleted", d)
+		}
+	}
+}

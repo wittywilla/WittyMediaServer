@@ -151,7 +151,8 @@ try {
   await ok('modules', says('WittyPlay'))
   await shot('modules')
   await ok('modules', says('Install 2 modules'))
-  await page.until(`/ready|didn’t install/i.test(document.querySelector('main h1')?.textContent || '')`, 240000, 'modules to install')
+  // A loaded machine or a slow catalogue can take a while: WMS_INSTALL_WAIT seconds (10 minutes by default).
+  await page.until(`/ready|didn’t install/i.test(document.querySelector('main h1')?.textContent || '')`, Number(process.env.WMS_INSTALL_WAIT || 600) * 1000, 'modules to install')
   await wait(300)
   const mods = (await call('GET', '/modules')).modules
   expect('WittyPlay came through the store', mods.find((m) => m.id === 'wittyplay')?.installed && (await call('GET', '/modulestore/run')).run?.kind === 'install')

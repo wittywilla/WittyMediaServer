@@ -250,8 +250,11 @@ const (
 )
 
 // sessionDirRe matches the folders this package makes (see the IDs in
-// api_play.go, dvdsession and bdsession).
-var sessionDirRe = regexp.MustCompile(`^(v|dvd|bd|clip)-[0-9a-zA-Z-]+$`)
+// api_play.go, dvdsession and bdsession), a live channel's among them: live-<channel>-r<n>
+// (live.go), which holds up to a time-shift buffer's worth of segments. Left out, those stayed
+// for good after a crash or a power cut. Its -r<n> ending is asked for, so a folder of the
+// owner's that only starts with "live-" isn't taken for one.
+var sessionDirRe = regexp.MustCompile(`^((v|dvd|bd|clip)-[0-9a-zA-Z-]+|live-[0-9a-zA-Z_-]+-r[0-9]+)$`)
 
 func NewManager(tools *ffmpeg.Tools, root string, max int, log *slog.Logger) *Manager {
 	if max < 1 {

@@ -28,6 +28,10 @@ type Addr struct {
 	// Relay is the relay's ID on a relayed connection, when it is known.
 	Relay string
 	Known bool // on the server's list of devices
+	// Local: a direct connection whose other end is on a private network, which is this server's own
+	// unless something stands between (a container's bridge). It says how fast the link is likely to be and
+	// nothing about who is on it: it never counts as the home network for what a device may do.
+	Local bool
 }
 
 func (a *Addr) Network() string { return "p2p" }

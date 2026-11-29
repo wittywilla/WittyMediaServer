@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"github.com/wittywilla/wittymediaserver/internal/i18n"
 	"io"
+	"io/fs"
 	"log/slog"
 	"math"
 	"os"
@@ -494,16 +495,26 @@ func (w walkStep) next() error {
 	return w()
 }
 
-// unreadable remembers what a walk couldn't open. The walk carries on past it,
-// and the scan, which is handed it as an error along with what was found, logs it.
+// unreadable remembers what a walk couldn't open, and where. The walk carries on past it,
+// and the scan, which is handed it as an error along with what was found, logs it and keeps
+// what those places held: not being able to look isn't finding nothing.
 type unreadable struct {
 	n     int
 	first error
+	paths []string
 }
 
-func (u *unreadable) note(err error) {
+// maxUnreadable is how many places a walk remembers by name. Past it the whole folder is taken
+// to be in trouble (unreadError.all).
+const maxUnreadable = 2000
+
+func (u *unreadable) note(p string, err error) {
 	if u.n++; u.first == nil {
 		u.first = err
+	}
+	// Gone since its folder was listed: what it held has gone with it.
+	if !errors.Is(err, fs.ErrNotExist) && len(u.paths) <= maxUnreadable {
+		u.paths = append(u.paths, p)
 	}
 }
 
@@ -511,8 +522,23 @@ func (u *unreadable) with(err error) error {
 	if err != nil || u.n == 0 {
 		return err
 	}
-	return fmt.Errorf("%d folders or files could not be read, the first: %w", u.n, u.first)
+	return &unreadError{n: u.n, first: u.first, paths: u.paths}
 }
+
+// unreadError is a walk that got to its end without being able to look everywhere.
+type unreadError struct {
+	n     int
+	first error
+	paths []string // where it couldn't look
+}
+
+func (e *unreadError) Error() string {
+	return fmt.Sprintf("%d folders or files could not be read, the first: %v", e.n, e.first)
+}
+func (e *unreadError) Unwrap() error { return e.first }
+
+// all: too many places to name, so nothing under the folder walked can be called gone.
+func (e *unreadError) all() bool { return len(e.paths) > maxUnreadable }
 
 // entryMTime is when an entry last changed, or 0 if it's gone since its folder was listed.
 func entryMTime(d os.DirEntry) int64 {
@@ -531,7 +557,7 @@ func discoverVideos(root string, skipSamples bool, step walkStep) ([]candidate, 
 			return err
 		}
 		if err != nil {
-			bad.note(err)
+			bad.note(p, err)
 			return nil
 		}
 		name := d.Name()
@@ -729,6 +755,16 @@ func (s *Scanner) scan(ctx context.Context, libraryID int64) error {
 			s.Log.WarnContext(ctx, "could not read all of a library folder", "library", lib.Name, "dir", root, "err", err)
 			words, fix := tasks.Explain(err)
 			task.Problem(root, i18n.F("Some of this folder couldn't be read. {words} {fix}", "words", words, "fix", fix))
+			// What couldn't be looked at keeps what it held, like a drive that is away: a share
+			// that drops once the scan has begun reads as folders that can't be listed.
+			var ue *unreadError
+			if errors.As(err, &ue) {
+				if ue.all() {
+					offline = append(offline, root)
+				} else {
+					offline = append(offline, ue.paths...)
+				}
+			}
 		}
 		if lib.Type == "discs" {
 			images := discoverDiscCDs(root)

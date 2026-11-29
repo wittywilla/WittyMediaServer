@@ -57,3 +57,27 @@ test('live jumps only after a real stall left it far out', () => {
   assert.deepEqual(liveStep(8, false, true), { rate: 1 + LIVE_RATE })
   assert.deepEqual(liveStep(LIVE_JUMP + 2, false, true), { seekBy: LIVE_JUMP + 2 })
 })
+
+test('a live step as the buffer allows: no speeding up on a thin buffer or at the edge', async () => {
+  const { liveMove } = await import('./sync.ts')
+  assert.deepEqual(liveMove(5, false, false, 1, 2, false), { rate: 1 }, 'under a segment in hand')
+  assert.deepEqual(liveMove(5, false, false, 6, 2, true), { rate: 1 }, 'at the edge: the stream is late, not the player')
+  assert.deepEqual(liveMove(5, false, false, 6, 2, false), { rate: 1 + LIVE_RATE })
+  // Ahead of where it should be: slower needs no buffer.
+  assert.deepEqual(liveMove(-5, false, false, 0.5, 2, false), { rate: 1 - LIVE_RATE })
+})
+
+test('the jump after a stall is made on the thin buffer a stall leaves, and kept until it can be', async () => {
+  const { liveMove, stallStands } = await import('./sync.ts')
+  // 0.8.7's first cut dropped the jump here: a stall always leaves under a segment in hand.
+  const jump = liveMove(LIVE_JUMP + 5, false, true, 0.3, 2, false)
+  assert.deepEqual(jump, { seekBy: LIVE_JUMP + 5 })
+  assert.equal(stallStands(LIVE_JUMP + 5, jump), false, 'made: the stall is spent')
+  // At the edge there is nowhere to jump to: it waits, and the stall still counts.
+  const held = liveMove(LIVE_JUMP + 5, false, true, 0.3, 2, true)
+  assert.deepEqual(held, { rate: 1 })
+  assert.equal(stallStands(LIVE_JUMP + 5, held), true)
+  // Back within what speed catches up: the stall is forgotten, and no jump comes later out of nowhere.
+  assert.equal(stallStands(8, liveMove(8, false, true, 6, 2, false)), false)
+  assert.deepEqual(liveMove(LIVE_JUMP + 5, false, false, 6, 2, false), { rate: 1 + LIVE_RATE }, 'never without a stall')
+})

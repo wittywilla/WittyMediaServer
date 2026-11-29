@@ -65,15 +65,15 @@ test('an address picks its step, and one that can\'t be shown goes to the first'
   assert.equal(currentStep(inn, 'games', true).id, 'modules', 'a step for a module that isn\'t there')
 })
 
-test('a page only advanced setup has, or one from before 0.8.3, opens where its question is now', () => {
+test('a page only advanced setup has opens where its question is now in the quick one', () => {
   const quick = planSteps(facts())
-  assert.equal(currentStep(quick, 'theme', true).id, 'look')
+  assert.equal(currentStep(quick, 'colours', true).id, 'look')
   assert.equal(currentStep(quick, 'logos', true).id, 'done')
   assert.equal(currentStep(quick, 'remote', true).id, 'done')
   const adv = planSteps(advanced({ modules: ['wittytuner'] }))
-  assert.equal(currentStep(adv, 'theme', true).id, 'colours')
-  assert.equal(currentStep(adv, 'wittytv', true).id, 'tvguide')
-  assert.equal(currentStep(planSteps(advanced({ signedIn: false, kinds: null })), 'language', false).id, 'locale')
+  assert.equal(currentStep(adv, 'colours', true).id, 'colours')
+  assert.equal(currentStep(adv, 'tvguide', true).id, 'tvguide')
+  assert.equal(currentStep(adv, 'wittytv', true).id, adv[0].id, 'a name from before 0.8.3 is no step')
 })
 
 test('Back goes to the page before, but never back to making an account', () => {

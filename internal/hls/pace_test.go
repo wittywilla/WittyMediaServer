@@ -215,3 +215,40 @@ func TestSmallMachineStartsFaster(t *testing.T) {
 		t.Fatal("a roomy machine goes faster only when a stream falls behind")
 	}
 }
+
+// On a small machine a film started at 1× and then sped up to 1.5× or more wants the faster setting
+// (step), but the job running had been started without it, and the stream counted as at its fastest
+// already, so nothing restarted it: at 3× the player waited for every segment (#956). The first look
+// that finds it behind restarts it at once, with no half-window wait, and only once.
+func TestSpeedingUpOnASmallMachineGoesFasterAtOnce(t *testing.T) {
+	m := testManager(t, 4)
+	m.smallMachine = func() bool { return true }
+	m.tools = &ffmpeg.Tools{Encoders: map[string]bool{"libx264": true}}
+	s := m.Ensure(Spec{ID: "v-sped", Duration: 600, SegmentSec: 4, AudioIndex: -1, SubtitleIndex: -1})
+	if s.step() != 0 {
+		t.Fatalf("at 1× a small machine starts with the profile's setting: step %d", s.step())
+	}
+	j := &job{startSeg: 0, done: make(chan struct{}), step: s.step()}
+	s.SetRate(3)
+	if s.step() != 1 {
+		t.Fatalf("at 3× the stream wants the faster setting: step %d", s.step())
+	}
+	t0 := time.Now().Add(-time.Hour)
+	j.pace.started = t0
+	s.lastAsked.Store(10)
+	j.lastSeg.Store(11)
+	j.pace.note(t0.Add(paceSettle), 11, 4)
+	j.lastSeg.Store(21) // 10 segments (40 s) in 20 s: 2×, at 3×
+	now := t0.Add(paceSettle + 20*time.Second)
+	s.checkPace(j, now)
+	if j.step != 1 || !j.slowSince.IsZero() {
+		t.Fatalf("behind at 3× without the faster setting: restarted with it at once (job step %d, slow since %v)", j.step, j.slowSince)
+	}
+	s.checkPace(j, now.Add(time.Second))
+	if j.step != 1 || s.paceStep.Load() != 0 {
+		t.Fatalf("a second look goes the usual way: job step %d, stream step %d", j.step, s.paceStep.Load())
+	}
+	if j.slowSince.IsZero() {
+		t.Fatal("a job with the faster setting that is still behind is noted, as any other")
+	}
+}

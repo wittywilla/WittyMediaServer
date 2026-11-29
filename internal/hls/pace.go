@@ -190,6 +190,22 @@ func (s *Session) checkPace(j *job, now time.Time) {
 	if speed >= rate*keepUpMargin || lead >= int64(s.wakeAhead()) {
 		return
 	}
+	if j.step < s.step() && s.fasterHelps() {
+		// The stream wants a faster setting than this job was started with: a player that went
+		// to 1.5× or more on a small machine (step). Nothing would change that while this job ran,
+		// since the stream already counts as at its fastest, so a film started at 1× and sped up
+		// kept converting with the slower setting, and the player waited for every segment at 3×
+		// (#956). It restarts now, while the lead made at the old speed is still there.
+		from := int(j.lastSeg.Load()) + 1
+		s.logger().Info("the player sped up: going on with the faster setting", "speed", round2(speed), "rate", rate, "fromSegment", from, "preset", s.preset())
+		j.step = s.step() // once: watch looks again before the restart has stopped this job
+		go func() {
+			if _, err := s.ensureRestart(from); err != nil {
+				s.logFailedStart("could not restart a transcode with a faster setting", err)
+			}
+		}()
+		return
+	}
 	if !j.slowSince.IsZero() && now.Sub(j.slowSince) < paceWindow/2 {
 		return
 	}

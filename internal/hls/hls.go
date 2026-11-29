@@ -164,6 +164,9 @@ type job struct {
 	pace     pace         // how fast it makes segments (pace.go)
 	// slowSince: when watch first saw it fall behind the player (pace.go); only watch uses it.
 	slowSince time.Time
+	// step is the faster setting it was started with (Session.step then): a player that sped up
+	// afterwards may want one it doesn't have (pace.go, checkPace).
+	step int32
 }
 
 // Session is a running or idle transcode.
@@ -197,6 +200,11 @@ type Session struct {
 	// paceStep how many times the stream went to a faster setting to keep up with it (pace.go).
 	rate     atomic.Uint64
 	paceStep atomic.Int32
+	// ended: the manager let go of this session (Stop, StopAll, forgotten). Nothing starts FFmpeg in
+	// it again. A segment request that was waiting when its viewer left (the page's last one, still
+	// open while the page went) restarted the run the goodbye had just stopped, in a session no sweep
+	// could see any more, and FFmpeg went on converting a film nobody watched. Guarded by mu.
+	ended bool
 }
 
 // Manager owns sessions and the temp directory.
@@ -306,6 +314,7 @@ func (m *Manager) sweepOnce() {
 		// A growing stream can't continue where it was stopped; it is paced, so
 		// it may run on until its session expires, and then it is opened again.
 		case idle > forgetAfter, idle > cleanAfter && s.Spec.Growing:
+			s.end()
 			clean = append(clean, s)
 			delete(m.session, id)
 		case idle > cleanAfter:
@@ -505,6 +514,7 @@ func (m *Manager) Stop(id string) {
 	delete(m.session, id)
 	m.mu.Unlock()
 	if ok {
+		s.end()
 		s.stopAndClean()
 	}
 }
@@ -592,6 +602,7 @@ func (m *Manager) StopAll() {
 	m.session = map[string]*Session{}
 	m.mu.Unlock()
 	for _, s := range all {
+		s.end()
 		s.stopAndClean()
 	}
 }
@@ -990,6 +1001,10 @@ var (
 // stopped is waited for before the next one starts.
 func (s *Session) startFor(ctx context.Context, n, from int) (*job, error) {
 	s.mu.Lock()
+	if s.ended {
+		s.mu.Unlock()
+		return nil, ErrEnded
+	}
 	if !s.wantsStart(n) {
 		defer s.mu.Unlock()
 		return s.job, nil
@@ -1023,6 +1038,10 @@ func (s *Session) startFor(ctx context.Context, n, from int) (*job, error) {
 		if s.starts.Load() != mine {
 			s.mu.Unlock()
 			return nil, ErrSuperseded
+		}
+		if s.ended { // let go of while this request waited for the old run to go
+			s.mu.Unlock()
+			return nil, ErrEnded
 		}
 		running := s.stopLocked()
 		if running == nil || running.finished() {
@@ -1170,12 +1189,13 @@ func (s *Session) startLocked(fromSeg int) (*job, error) {
 	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
 		s.log.Warn("could not make the stream's folder", "dir", s.Dir, "err", err)
 	}
+	step := s.step() // what commandLine's preset is made from
 	args, encoder, dir, hc := s.commandLine(fromSeg)
 	cmd := ffmpeg.Command(context.Background(), s.tools.FFmpeg, args...)
 	if s.Spec.FMP4 {
 		cmd.Dir = dir
 	}
-	j := &job{startSeg: fromSeg, cmd: cmd, done: make(chan struct{}), hw: hc}
+	j := &job{startSeg: fromSeg, cmd: cmd, done: make(chan struct{}), hw: hc, step: step}
 	j.pace.started = time.Now()
 	j.lastSeg.Store(int64(fromSeg) - 1)
 	cmd.Stderr = &j.stderr
@@ -1676,6 +1696,16 @@ func (s *Session) stop() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.stopLocked()
+}
+
+// ErrEnded: the stream was ended (its viewer left, or the server is going) while this request waited.
+var ErrEnded = errors.New("this stream has ended")
+
+// end marks the session as let go of by the manager: nothing starts FFmpeg in it again.
+func (s *Session) end() {
+	s.mu.Lock()
+	s.ended = true
+	s.mu.Unlock()
 }
 
 // stopAndClean ends FFmpeg and removes the segments. It waits for the process

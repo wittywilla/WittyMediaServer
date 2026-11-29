@@ -323,6 +323,15 @@ export const api = {
   put: <T>(p: string, b?: unknown) => req<T>('PUT', p, b ?? {}),
   patch: <T>(p: string, b?: unknown) => req<T>('PATCH', p, b ?? {}),
   del: <T>(p: string, b?: unknown) => req<T>('DELETE', p, b),
+  // goodbye is a DELETE sent while the page is going away (pagehide): a plain request is cancelled
+  // with the page, so a film's conversion ran on for 90 s after its tab was closed or left. keepalive
+  // lets it finish. Nothing is waited for or reported: the page is gone.
+  goodbye: (p: string) => {
+    const headers: Record<string, string> = {}
+    const tok = getToken()
+    if (tok) headers['Authorization'] = 'Bearer ' + tok
+    try { void fetch(serverBase() + '/api' + p, { method: 'DELETE', headers, credentials: 'same-origin', keepalive: true }).catch(() => {}) } catch { /* going anyway */ }
+  },
 }
 
 // downloadFile saves what the server sends, signed in the same way as any other

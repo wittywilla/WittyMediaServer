@@ -489,6 +489,10 @@ func (s *Server) handleHLSSegment(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, context.Canceled) {
 		return // the viewer moved on
 	}
+	if errors.Is(err, hls.ErrEnded) {
+		writeErr(w, 410, err.Error()) // its viewer said they were done while this one waited
+		return
+	}
 	if err != nil {
 		s.Log.WarnContext(r.Context(), "could not serve a segment", "cat", "transcode", "session", sess.LogSession(), "stream", id, "segment", name, "err", err)
 		writeErr(w, 500, s.viewerError(r, err))

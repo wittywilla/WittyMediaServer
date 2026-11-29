@@ -290,11 +290,15 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
   }, [subUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Done with a stream (left the player, another audio or subtitle track):
-  // the server can stop converting it now rather than after a while.
+  // the server can stop converting it now rather than after a while. Closing the tab, or going
+  // to another address, doesn't unmount anything: the page says goodbye as it goes, or a small
+  // machine went on converting the film nobody watched while the next one waited for the processor.
   const streamId = info?.streamId || ''
   useEffect(() => {
     if (!streamId) return
-    return () => { api.del(`/hls/${streamId}`).catch(() => {}) }
+    const gone = () => api.goodbye(`/hls/${streamId}`)
+    window.addEventListener('pagehide', gone)
+    return () => { window.removeEventListener('pagehide', gone); api.del(`/hls/${streamId}`).catch(() => {}) }
   }, [streamId])
 
   // A conversion slower than the speed this plays at stalls every few seconds. The server first

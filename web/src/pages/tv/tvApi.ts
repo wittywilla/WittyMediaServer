@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { api, ApiError, mediaUrl, serverBase, getToken, type QualityView } from '../../api'
-import { parseCatchupKey, type TvSet } from './guideLogic'
+import { lineupFresh, parseCatchupKey, type TvSet } from './guideLogic'
 import { isLibraryKey, type Timeline } from './timeshift'
 import { date, t } from '../../i18n'
 
@@ -215,11 +215,13 @@ export async function uploadLogo(id: number, file: File): Promise<{ logo: string
 // Every channel's number, for dialling and CH+/CH-. Kept for a minute: the
 // list hardly ever changes, and it can be long with IPTV. lite=1 asks for only what
 // a list of channels needs (a server without it sends the lot, which does as well).
-let lineup: { at: number; list: Promise<GuideChannel[]> } | null = null
+// An empty one is kept only a few seconds (guideLogic.ts lineupFresh, #718).
+let lineup: { at: number; count: number | null; list: Promise<GuideChannel[]> } | null = null
 export function getLineup(): Promise<GuideChannel[]> {
-  if (!lineup || Date.now() - lineup.at > 60000) {
-    lineup = { at: Date.now(), list: api.get<GuidePage>('/guide?list=1&lite=1&limit=20000').then((g) => g.channels) }
-    lineup.list.catch(() => { lineup = null })
+  if (!lineup || !lineupFresh(Date.now() - lineup.at, lineup.count)) {
+    const l: NonNullable<typeof lineup> = { at: Date.now(), count: null, list: api.get<GuidePage>('/guide?list=1&lite=1&limit=20000').then((g) => g.channels) }
+    l.list.then((c) => { l.count = c?.length ?? 0 }, () => { if (lineup === l) lineup = null })
+    lineup = l
   }
   return lineup.list
 }

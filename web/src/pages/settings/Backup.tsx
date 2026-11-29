@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ApiError, fmtDateTime, getToken, serverBase, setToken } from '../../api'
 import { Spinner } from '../../components/common'
 import { IconDownload, IconTrash } from '../../icons'
@@ -29,6 +29,8 @@ type Job = { kind?: 'create' | 'inspect' | 'restore'; running: boolean; phase?: 
 type Last = { ok: boolean; mode: string; name?: string; safety?: string; error?: string; notes?: string[]; at: string }
 type View = {
   parts: Part[]; files: Info[]; folder: string; chosenFolder?: string; defaultFolder?: string; folderProblem?: string; schedule: Schedule; lastAuto?: number; lastError?: string; job: Job; pending?: { mode: string; at: string; name?: string }
+  // While connections from away are on: a backup without a password can't keep this server's connection ID.
+  p2pKeyNote?: string
   last?: Last; safety: { name: string; at: string }[]; canRestart: boolean; twoFactor: boolean; firstRun: boolean
 }
 
@@ -204,6 +206,7 @@ function MakeBackup({ view, reload, call }: { view: View; reload: () => void; ca
     <SpecPage embedded page={page} handled={new Set(['make'])} onAction={(id) => { if (id === 'make') void start() }} onField={onField}
       after={{ [page.sections.findIndex((x) => x.h === t(MAKE))]: busy && job.kind === 'create' ? <JobProgress job={job} onCancel={cancel} /> : (
         <div ref={answer} tabIndex={-1} className="bk-answer">
+          {!protect && view.p2pKeyNote && <p className="bk-quiet" role="note">{view.p2pKeyNote}</p>}
           {job.kind === 'create' && job.result && (
             <Notice tone={job.problems?.length ? 'warn' : 'ok'} title={job.result}>
               {job.file && <p>{t('It’s below, as')} <code>{job.file}</code>. {t('A copy on another drive is what saves you if this one fails, so download it.')}</p>}
@@ -584,17 +587,23 @@ function LastRestore({ view, reload, call }: { view: View; reload: () => void; c
   )
 }
 
+type Tab = 'make' | 'restore' | 'schedule'
+
 export default function BackupSettings() {
   const call = useMemo(() => client(), [])
   const { view, err, load } = useJob(call)
-  const [tab, setTab] = useState<'make' | 'restore' | 'schedule'>('make')
+  // The tab is kept in the address (?tab=schedule), so a link can open it and it stays when the page draws again.
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('tab')
+  const tab: Tab = asked === 'restore' || asked === 'schedule' ? asked : 'make'
+  const setTab = useCallback((v: Tab) => setParams((p) => { const n = new URLSearchParams(p); if (v === 'make') n.delete('tab'); else n.set('tab', v); return n }, { replace: true }), [setParams])
   const [initial, setInitial] = useState('')
-  useEffect(() => { if (view?.job.running && view.job.kind !== 'create') setTab('restore') }, [view?.job.running, view?.job.kind])
+  useEffect(() => { if (view?.job.running && view.job.kind !== 'create') setTab('restore') }, [view?.job.running, view?.job.kind, setTab])
   if (!view) return err ? <div role="alert"><Notice tone="danger">{err}</Notice></div> : <Spinner />
   return (
     <>
       <PageHead title={tk('Backup')} desc={t('A ZIP of your data and metadata, for when something goes wrong or you move to another machine. Bring one back here, or from first-time setup after a reset.')} />
-      <Tabs<'make' | 'restore' | 'schedule'> value={tab} onChange={setTab} label={t('Backup')} panelId="bk-panel" items={[{ value: 'make', label: t('Back up') }, { value: 'restore', label: t('Restore') }, { value: 'schedule', label: t('Schedule') }]} />
+      <Tabs<Tab> value={tab} onChange={setTab} label={t('Backup')} panelId="bk-panel" items={[{ value: 'make', label: t('Back up') }, { value: 'restore', label: t('Restore') }, { value: 'schedule', label: t('Schedule') }]} />
       <div id="bk-panel" role="tabpanel">
         {tab === 'make' && (
           <>

@@ -2,7 +2,9 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import type { Scope, ViewPrefs } from './viewPrefs'
 import type { DeviceStreaming } from './streaming'
+import { useRef } from 'react'
 import { num, t } from '../i18n'
+import { useOutsidePress } from './pictureTaps'
 
 type Change = (p: Partial<ViewPrefs>) => void
 
@@ -38,8 +40,11 @@ export default function ViewSettings({ prefs, scope, onChange, onScope, onClose,
   streaming?: DeviceStreaming; onStreaming?: (v: DeviceStreaming) => void
 }) {
   const p = { prefs, onChange }
+  // A press outside the panel closes it and does nothing else.
+  const box = useRef<HTMLDivElement | null>(null)
+  useOutsidePress(box, onClose)
   return (
-    <div className="view-settings" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('Viewing settings')}
+    <div className="view-settings" ref={box} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('Viewing settings')}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
       <div className="vs-head">
         <h4>{t('Picture and controls')}</h4>

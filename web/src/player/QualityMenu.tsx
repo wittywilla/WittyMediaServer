@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useId, useRef, useState } from 'react'
+import { useOutsidePress } from './pictureTaps'
 import { UseAComputer, advancedHere } from '../ui/advanced'
 import type { QualityPreset, QualityView } from '../api'
 import './quality.css'
@@ -45,6 +46,8 @@ export default function QualityMenu({ view, decision, presets: given, showInfo, 
   const asked = view.asked
   const current = entryOf(asked, presets)
   const titleId = useId()
+  // A press outside the list closes it and does nothing else, as for the bar's small menus.
+  useOutsidePress(root, onClose)
   // Focus the chosen entry on opening, and the first control on each page.
   useEffect(() => {
     const r = root.current

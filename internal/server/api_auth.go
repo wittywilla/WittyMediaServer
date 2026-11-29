@@ -4,6 +4,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -73,6 +74,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"name":             "WittyMediaServer",
 		"version":          version,
 		"setupRequired":    setupRequired,
+		"setupState":       s.setupStateOf(ctx),
 		// Setting up from another device takes the code the server wrote down.
 		"setupCodeRequired": setupRequired && s.setupNeedsCode(r),
 		"user":              u,
@@ -460,10 +462,15 @@ type userView struct {
 // canManage reports whether me may change account target: the admin
 // always; adults may manage Kids profiles unless the admin locked that.
 func (s *Server) canManage(r *http.Request, me *auth.User, targetKind string) bool {
+	return s.canManageIn(r.Context(), me, targetKind)
+}
+
+// canManageIn is canManage outside a request: when something made earlier is used (stillForThem).
+func (s *Server) canManageIn(ctx context.Context, me *auth.User, targetKind string) bool {
 	if me.IsAdmin {
 		return true
 	}
-	return me.Kind == auth.KindAdult && targetKind == auth.KindKids && !accessFor(me).Limited() && s.DB.GetSetting(r.Context(), "kidsManagedBy", "adults") == "adults"
+	return me.Kind == auth.KindAdult && targetKind == auth.KindKids && !accessFor(me).Limited() && s.DB.GetSetting(ctx, "kidsManagedBy", "adults") == "adults"
 }
 
 // GET /api/users: everyone for the admin; the Kids profiles for adults who
@@ -726,6 +733,7 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	s.pair.forgetUser(id) // before it goes, and again after (accountGone) for one made meanwhile
 	if err := s.Auth.DeleteUser(r.Context(), id); err != nil {
 		writeErr(w, 500, err.Error())
 		return
@@ -792,7 +800,7 @@ func (s *Server) handlePassword(w http.ResponseWriter, r *http.Request) {
 	// Every other session of that account ends (this one stays signed in).
 	keep := ""
 	if id == u.ID {
-		keep = auth.TokenFrom(r)
+		keep = currentToken(r) // the one that signed this request in, not the first one it named
 	}
 	s.endSessions(r, id, keep)
 	writeJSON(w, 200, map[string]any{"ok": true})

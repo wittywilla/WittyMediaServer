@@ -73,6 +73,10 @@ func (s *Server) setupComplete(ctx context.Context) bool {
 func (s *Server) markSetupStarted(ctx context.Context) {
 	if s.DB.GetSetting(ctx, settingSetupFlag, "") == "" {
 		_ = s.DB.SetSetting(ctx, settingSetupFlag, "0")
+		// Apps made for 0.9 all show a PIN, so a new server signs devices in with one.
+		if s.DB.GetSetting(ctx, "pairRequirePin", "") == "" {
+			_ = s.DB.SetSetting(ctx, "pairRequirePin", "1")
+		}
 	}
 }
 
@@ -103,8 +107,15 @@ func (s *Server) setupGate(next http.Handler) http.Handler {
 		if rest, ok := strings.CutPrefix(p, apiPrefix); ok {
 			p = "/api/" + rest
 		}
-		if !strings.HasPrefix(p, "/api/") || setupOpenPath(p) || s.setupComplete(r.Context()) {
+		if !strings.HasPrefix(p, "/api/") || setupOpenPath(p) {
 			next.ServeHTTP(w, r)
+			return
+		}
+		if s.setupComplete(r.Context()) {
+			// After a minor update: 503 post_update_required until an administrator finishes (post_update.go).
+			if !s.postUpdatePending(r.Context()) || s.postUpdateGate(w, r, p) {
+				next.ServeHTTP(w, r)
+			}
 			return
 		}
 		if s.setupAdminBrowser(r) {
@@ -247,6 +258,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setupFinished.Store(true)
+	s.recordFirstRunVersion(ctx)
 	s.Log.InfoContext(ctx, "first run finished", "cat", "auth", "by", adminName(r))
 	writeJSON(w, 200, s.setupState(r))
 	s.restartForTimeZone(ctx, adminName(r)) // a zone chosen during setup, held back until now

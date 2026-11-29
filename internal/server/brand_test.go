@@ -52,8 +52,14 @@ func TestBrandColouring(t *testing.T) {
 	if got := ts.DB.GetSetting(context.Background(), "brandColouring", ""); got != "pick:0-2" {
 		t.Errorf("same name: %q", got)
 	}
-	// A new name from an app that doesn't send the colouring: the chosen words don't fit it.
-	ts.do(t, "PUT", "/api/settings", admin, map[string]string{"brandName": "Kim's TV Room"})
+	// A new name without its colouring is refused: the chosen words don't fit it.
+	if w := ts.do(t, "PUT", "/api/settings", admin, map[string]string{"brandName": "Kim's TV Room"}); w.Code != 400 {
+		t.Errorf("a new name without its colouring: %d", w.Code)
+	}
+	if s := status(); s.BrandColouring != "pick:0-2" || marked(s.BrandParts) != "[My]HomeTheater" {
+		t.Errorf("after the refusal: %+v", s)
+	}
+	ts.do(t, "PUT", "/api/settings", admin, map[string]string{"brandName": "Kim's TV Room", "brandColouring": "auto"})
 	if s := status(); s.BrandColouring != "auto" || marked(s.BrandParts) != "Kim's [TV] Room" {
 		t.Errorf("new name: %+v", s)
 	}

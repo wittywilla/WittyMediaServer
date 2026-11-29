@@ -99,18 +99,11 @@ jobs:
           # Connect a device: its code and QR code, More options, a code really signing a device in (web/scripts/test-connect.mjs).
           WMS_SERVER="$WMS_URL" WMS_USER="$WMS_NAME" WMS_PASSWORD="$WMS_PASS" node web/scripts/test-connect.mjs "$SMOKE_OUT/connect" 2>&1 | tee "$SMOKE_OUT/30-connect-a-device.log"
           [ "${PIPESTATUS[0]}" = 0 ] || { code=1; echo "::error title=Smoke: Connect a device::see 30-connect-a-device.log and connect/*.png"; }
-          # Layout: nothing under the top bar, Settings pages read from one edge, no title said twice (web/scripts/test-layout.mjs).
-          WMS_SERVER="$WMS_URL" WMS_USER="$WMS_NAME" WMS_PASSWORD="$WMS_PASS" node web/scripts/test-layout.mjs "$SMOKE_OUT/layout" 2>&1 | tee "$SMOKE_OUT/31-layout.log"
-          [ "${PIPESTATUS[0]}" = 0 ] || { code=1; echo "::error title=Smoke: Layout::see 31-layout.log, layout/layout-findings.json and layout/*.png"; }
-          # Page layout outside Settings: nothing under the top bar (on load, sticky parts, jumps to a section, under the
-          # floating glass bar too), no sideways scroll, one alignment per page, no heading twice, focus rings, and TV
-          # targets of 48 or more (web/scripts/test-layout-pages.mjs).
-          WMS_SERVER="$WMS_URL" WMS_USER="$WMS_NAME" WMS_PASSWORD="$WMS_PASS" LAYOUT_SIZES=wide,desktop,phone,tv LAYOUT_NAV=floatingGlassBar node web/scripts/test-layout-pages.mjs "$SMOKE_OUT/layout-pages" 2>&1 | tee "$SMOKE_OUT/32-layout-pages.log"
-          [ "${PIPESTATUS[0]}" = 0 ] || { code=1; echo "::error title=Smoke: Page layout::see 32-layout-pages.log, layout-pages/layout-pages-findings.json and layout-pages/*.png"; }
-          # The same pages as the app shows them in its web view (data-app), on a phone and a tablet either way up, with Live TV's
-          # full-screen player: nothing under the app's bars, 48 targets, nothing over the channel's banner (#765).
-          WMS_SERVER="$WMS_URL" WMS_USER="$WMS_NAME" WMS_PASSWORD="$WMS_PASS" LAYOUT_APP=1 LAYOUT_SIZES=phone,phoneland,tablet,tabletland LAYOUT_ROUTES=/tv,/ node web/scripts/test-layout-pages.mjs "$SMOKE_OUT/layout-pages-app" 2>&1 | tee "$SMOKE_OUT/33-layout-pages-app.log"
-          [ "${PIPESTATUS[0]}" = 0 ] || { code=1; echo "::error title=Smoke: Page layout in the phone app::see 33-layout-pages-app.log and layout-pages-app/*.png"; }
+          # The layout checks run in the layout job, sharded, with every first-party module installed.
+          # The players under a finger, with real touch events at a phone's size: a tap shows or hides the controls and never
+          # pauses, the Play button pauses, a mouse click still does (web/scripts/test-touch.mjs, #894).
+          WMS_SERVER="$WMS_URL" WMS_USER="$WMS_NAME" WMS_PASSWORD="$WMS_PASS" node web/scripts/test-touch.mjs "$SMOKE_OUT/touch" 2>&1 | tee "$SMOKE_OUT/34-touch.log"
+          [ "${PIPESTATUS[0]}" = 0 ] || { code=1; echo "::error title=Smoke: Touch::see 34-touch.log and touch/*.png"; }
           exit $code
       - name: Stop the server
         if: always()
@@ -125,10 +118,119 @@ jobs:
             ${{ runner.temp }}/smoke-out/*.log
             ${{ runner.temp }}/smoke-out/*.png
             ${{ runner.temp }}/smoke-out/connect
-            ${{ runner.temp }}/smoke-out/layout
-            ${{ runner.temp }}/smoke-out/layout-pages
-            ${{ runner.temp }}/smoke-out/layout-pages-app
             ${{ runner.temp }}/smoke-out/*.txt
+            ${{ runner.temp }}/smoke-out/data/logs
+          retention-days: 14
+
+  # A catalogue of every first-party module (from their branches of this release), for the layout job: pages that
+  # modules add, and the CSS every module bundle loads into the whole app, are checked with all of them in.
+  catalog-all:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - name: Every first-party module, signed with a throwaway key
+        run: SMOKE_MODULES=all SMOKE_ONLY_CATALOG=1 bash scripts/smoke/build.sh "$RUNNER_TEMP/smoke-all"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: smoke-catalog-all
+          path: ${{ runner.temp }}/smoke-all/catalog
+          retention-days: 3
+
+  # The layout checks (web/scripts/test-layout.mjs for Settings, test-layout-pages.mjs for the rest of the app), one
+  # shard per group of sizes, each on its own server with every first-party module installed. Each shard is a
+  # check of its own, so the release branch can require all of them.
+  layout:
+    needs: [build, catalog-all]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: settings computer, script: test-layout.mjs, sizes: "desktop,laptop" }
+          - { name: settings tablet and phone, script: test-layout.mjs, sizes: "tablet,phone" }
+          - { name: settings TV, script: test-layout.mjs, sizes: tv }
+          - { name: pages computer, script: test-layout-pages.mjs, sizes: "wide,desktop", nav: floatingGlassBar }
+          - { name: pages tablet and phone, script: test-layout-pages.mjs, sizes: "tablet,phone", nav: floatingGlassBar }
+          - { name: pages TV, script: test-layout-pages.mjs, sizes: tv, nav: floatingGlassBar }
+          # The pages as the phone app shows them in its web view (data-app), with Live TV's full-screen player:
+          # nothing under the app's bars, 48 targets, nothing over the channel's banner (#765).
+          - { name: pages in the app, script: test-layout-pages.mjs, sizes: "phone,phoneland,tablet,tabletland", app: "1", routes: "/tv,/" }
+    name: layout (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: smoke-build
+          path: ${{ runner.temp }}/smoke-build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: smoke-catalog-all
+          path: ${{ runner.temp }}/smoke-catalog-all
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/smoke-ffmpeg
+          key: smoke-ffmpeg-${{ hashFiles('scripts/ffmpeg.lock') }}
+      - name: FFmpeg
+        timeout-minutes: 8
+        run: bash scripts/smoke/ffmpeg.sh "$RUNNER_TEMP/smoke-ffmpeg"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/smoke-cache
+          key: smoke-cache-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: smoke-cache-${{ runner.os }}-
+      - name: Tiny media
+        run: bash scripts/smoke/media.sh "$RUNNER_TEMP/smoke-media"
+      - name: Start the server, with every module
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke-out
+          SMOKE_CORES: ${{ runner.temp }}/smoke-cache/cores
+          SMOKE_CATALOG: ${{ runner.temp }}/smoke-catalog-all
+          SMOKE_ALL_MODULES: "1"
+        run: chmod +x "$RUNNER_TEMP"/smoke-build/bin/* && bash scripts/smoke/server.sh "$RUNNER_TEMP/smoke-build" "$RUNNER_TEMP/smoke-media"
+      - name: Layout, ${{ matrix.name }}
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke-out
+          WV_BROWSER: /usr/bin/google-chrome
+          LAYOUT_SIZES: ${{ matrix.sizes }}
+          LAYOUT_NAV: ${{ matrix.nav }}
+          LAYOUT_APP: ${{ matrix.app }}
+          LAYOUT_ROUTES: ${{ matrix.routes }}
+          SCRIPT: ${{ matrix.script }}
+        run: |
+          set -a; . "$SMOKE_OUT/server.env"; set +a
+          # Empty settings mean "all" to the scripts.
+          for v in LAYOUT_NAV LAYOUT_APP LAYOUT_ROUTES; do [ -n "${!v}" ] || unset "$v"; done
+          WMS_SERVER="$WMS_URL" WMS_USER="$WMS_NAME" WMS_PASSWORD="$WMS_PASS" node "web/scripts/$SCRIPT" "$SMOKE_OUT/layout" 2>&1 | tee "$SMOKE_OUT/layout.log"
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "::error title=Layout: ${{ matrix.name }}::see layout.log, layout/*-findings.json and layout/*.png"; exit 1; }
+      - name: Stop the server
+        if: always()
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke-out
+        run: bash scripts/smoke/stop.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: smoke-layout-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/smoke-out/*.log
+            ${{ runner.temp }}/smoke-out/*.txt
+            ${{ runner.temp }}/smoke-out/layout
             ${{ runner.temp }}/smoke-out/data/logs
           retention-days: 14
 

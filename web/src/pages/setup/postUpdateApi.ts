@@ -8,5 +8,6 @@ export const loadPostUpdate = () => api.get<PostUpdateView>('/setup/post-update'
 export const finishPostUpdate = () => api.post<PostUpdateView>('/setup/post-update/finish', {})
 export const loadWhatsNewHidden = () => api.get<{ hidden: boolean }>('/me/whatsnew').then((r) => r.hidden)
 export const saveWhatsNewHidden = (hidden: boolean) => api.put<{ hidden: boolean }>('/me/whatsnew', { hidden })
-// Remove keeps the module's data (no ?keepData=0): installing it again picks it up.
-export const removeModule = (id: string) => api.post(`/modules/${encodeURIComponent(id)}/remove`)
+// Remove keeps the module's data: installing it again picks it up. A library that needs it doesn't stop it there (the
+// step must never leave an admin stuck); kept names the libraries left waiting for it.
+export const removeModule = (id: string) => api.post<{ kept?: string[] }>(`/setup/post-update/modules/${encodeURIComponent(id)}/remove`).then((r) => r.kept || [])

@@ -468,7 +468,7 @@ func (s *Server) connectStatus(r *http.Request) connectStatus {
 	cfg := s.loadP2P(r.Context())
 	switch {
 	case node == nil && cfg.Enabled:
-		st.Away, st.Words, st.P2P = "checking", i18n.T("Connections from away are starting…"), true
+		st.Away, st.Words, st.P2P = "checking", i18n.T("Connections away from home are starting…"), true
 	case node == nil:
 		st.Away, st.Words = "off", i18n.T("Only devices on your home network can connect.")
 	default:
@@ -497,13 +497,13 @@ func (s *Server) connectStatus(r *http.Request) connectStatus {
 		if _, ip, bridged := connectHome(r); bridged && !hostPortOpen(ip, port) {
 			// On Docker's bridge network, with the page opened at the host's address: that address's port answers
 			// only if Docker publishes it. Nothing answering there is the owner's 0.8.4 setup exactly.
-			st.Hint = i18n.F("Port {port} isn't published from Docker, so devices away from home can't connect peer to peer. Add \"{port}:{port}/tcp\" and \"{port}:{port}/udp\" to ports: in your compose file and recreate the container, then forward the port on your router or use your own WittyRelay. Devices at home can scan the QR code.",
+			st.Hint = i18n.F("Port {port} isn't published from Docker, so devices away from home can't connect privately. Add \"{port}:{port}/tcp\" and \"{port}:{port}/udp\" to ports: in your compose file and recreate the container, then forward the port on your router or use your own WittyRelay. Devices at home can scan the QR code.",
 				"port", fmt.Sprint(port))
 			if st.Away != "yes" {
 				st.Away, st.Words = "no", i18n.T("Devices away from home can't connect right now.")
 			}
 		} else if st.Away != "yes" {
-			st.Hint = i18n.F("This server runs in a container. For devices away from home, its peer-to-peer port {port} (UDP and TCP) has to be published as well as the web port, and forwarded on your router, or use your own WittyRelay. Devices at home can scan the QR code.",
+			st.Hint = i18n.F("This server runs in a container. For devices away from home, its private connection port {port} (UDP and TCP) has to be published as well as the web port, and forwarded on your router, or use your own WittyRelay. Devices at home can scan the QR code.",
 				"port", fmt.Sprint(port))
 		}
 	}

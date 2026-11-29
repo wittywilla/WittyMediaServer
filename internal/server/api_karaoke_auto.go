@@ -428,6 +428,10 @@ func (s *Server) karaokeAnswerFor(r *http.Request, it *library.Item, prepare boo
 	tiny := pace.Machine() == pace.Tiny
 	approxKey, realKey := fmt.Sprintf("stems-approx:%d", it.ID), fmt.Sprintf("stems-separate:%d", it.ID)
 
+	// What was being made when this answer began: a job that ends while it's being worked out must
+	// not leave it saying "nothing made" (the mix was read without the parts the job was still
+	// writing, and by the next line the job was gone), which told a player to stop asking.
+	wasMaking := s.mediaJobTask(realKey) != "" || s.mediaJobTask(approxKey) != ""
 	quality, mix, stems := s.karaokeMix(ctx, it, s.mediaJobTask(realKey) != "")
 	wantReal := isFile && quality != "stems" && words != nil && !tiny && s.karaoke.failure("real", it.ID) == ""
 	why := ""
@@ -456,6 +460,11 @@ func (s *Server) karaokeAnswerFor(r *http.Request, it *library.Item, prepare boo
 		}
 	}
 	realTask, approxTask := s.mediaJobTask(realKey), s.mediaJobTask(approxKey)
+	if wasMaking && realTask == "" && approxTask == "" {
+		// It finished meanwhile: what it made is there now.
+		quality, mix, stems = s.karaokeMix(ctx, it, false)
+		wantReal = wantReal && quality != "stems"
+	}
 	a.CanImprove = wantReal && may && realTask == ""
 	if len(stems) > 0 {
 		a.State, a.Quality, a.Mix, a.Stems, a.Version = "ready", quality, mix, stems, karaokeVersion(stems)

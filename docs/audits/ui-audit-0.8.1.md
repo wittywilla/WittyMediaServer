@@ -9,7 +9,7 @@ Umbrella issue: wittywilla/WittyMediaServer#438. Method and the shared-layer app
 - **Build:** `origin/v0.8.0-alpha` (the 0.8.1 line starts identical) merged with every open PR branch at the time
   (#379, #381, #383, #386, #388, #391, #409 to #413, #415 to #418, #420, #422, #425). #389 (the strings pass) was left out: it conflicts across a dozen
   files and only wraps strings.
-- **Data:** the owner's media on `E:\ServerMedia` with `saveMetadata=0`. Libraries added: Movies, TV Shows, Anime,
+- **Data:** a large private test library, not the demo media, with `saveMetadata=0`. Libraries added: Movies, TV Shows, Anime,
   Music, Podcasts, Audiobooks, Photos, Books, Ebook, Comics, PDFs, DVD ISOs, BluRay ISOs, 3D BluRay ISOs and Games,
   with every module installed. The libraries were still scanning during much of the pass, so detail pages of the
   later libraries are thin.

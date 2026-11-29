@@ -572,6 +572,9 @@ var migrations = []string{
 	   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
 	   email_on INTEGER NOT NULL DEFAULT 0, email_to TEXT NOT NULL DEFAULT '',
 	   webhook_on INTEGER NOT NULL DEFAULT 0, webhook_url TEXT NOT NULL DEFAULT '', webhook_secret TEXT NOT NULL DEFAULT '');`,
+	// 42: account numbers are never given out again: users.id becomes AUTOINCREMENT. A
+	// table others refer to is rebuilt in Go with foreign keys off (gosteps.go); this holds its place.
+	`-- autoincrementUsers`,
 }
 
 func (d *DB) migrate(ctx context.Context) error {
@@ -599,6 +602,9 @@ func (d *DB) migrate(ctx context.Context) error {
 // a failure part-way leaves the database as it was, not half changed (ALTER
 // TABLE can't be run twice, so a half-done step would stop every later start).
 func (d *DB) applyMigration(ctx context.Context, i int) error {
+	if step := goSteps[i+1]; step != nil {
+		return d.applyGoStep(ctx, i, step)
+	}
 	tx, err := d.BeginTx(ctx, nil)
 	if err != nil {
 		return err

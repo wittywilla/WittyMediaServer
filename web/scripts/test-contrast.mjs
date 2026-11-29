@@ -25,7 +25,7 @@
 // contrast.json and contrast.md (the report) to the folder given, and exits 1 if anything fails.
 // node scripts/test-contrast.mjs --report out part1 part2 makes one report of runs made in parts.
 // WMS_SHARD=2/4 measures the second quarter of the themes, for CI. A failing line listed in a11y-accepted.json
-// (contrast: theme, page and the start of its text, with * for any; and why) is reported as accepted and doesn't fail.
+// (contrast: theme, page, look, the start of its text or a piece of its element's path, with * for any; and why) is reported as accepted and doesn't fail.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch } from './cdp.mjs'
@@ -284,7 +284,8 @@ function report(results, THEMES, LOOKS, PAGES) {
   // Lines someone has looked at and accepted, with the reason (a11y-accepted.json).
   const ACCEPTED = JSON.parse(readFileSync(new URL('./a11y-accepted.json', import.meta.url), 'utf8')).contrast || []
   const is = (pattern, s) => pattern === '*' || pattern === s
-  const acceptedWhy = (r) => ACCEPTED.find((a) => is(a.theme, r.theme) && is(a.page, r.page) && r.text.startsWith(a.text))?.why
+  // theme, page and look are a name or *; text is the start of the line's words, where a piece of its element's path.
+  const acceptedWhy = (r) => ACCEPTED.find((a) => is(a.theme, r.theme) && is(a.page, r.page) && is(a.look || '*', r.look) && (!a.text || r.text.startsWith(a.text)) && (!a.where || r.where.includes(a.where)))?.why
   const all = []
   for (const x of results) for (const l of x.lines) if (failing(x, l)) all.push({ theme: x.theme, look: x.look, page: x.page, backdrop: x.backdrop, ...l })
   const rows = all.filter((r) => !acceptedWhy(r))

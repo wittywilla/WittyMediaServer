@@ -217,9 +217,6 @@ type Manager struct {
 	// other streams of the same kind don't each fail once first. Guarded by hwMu.
 	gpuFailed map[string]bool
 	hwRunning map[string]int // jobs running on each hardware encoder (see hwCaps); guarded by hwMu
-	// neededFaster: a stream here went to the faster setting to keep up (pace.go), so on a small
-	// machine the next ones start with it.
-	neededFaster atomic.Bool
 	// smallMachine, when set, says whether this is a small machine (see small); nil asks internal/pace.
 	smallMachine func() bool
 }
@@ -503,6 +500,38 @@ func (m *Manager) Stop(id string) {
 	m.mu.Unlock()
 	if ok {
 		s.stopAndClean()
+	}
+}
+
+// LeaveOthers says one viewer has moved to the stream keep: every other stream whose ID starts with
+// prefix (the same film in another size or with other tracks) that this viewer used is left, and
+// stops now unless someone else is watching it. A viewer converts one stream of a film at a time: on
+// a small machine the stream a player stepped down from, still converting next to the new one, kept
+// both slower than the film and the picture black. Streams of a ladder (group) are left together.
+func (m *Manager) LeaveOthers(viewer, prefix, keep string) {
+	if viewer == "" || prefix == "" {
+		return
+	}
+	var group string
+	if k := m.Get(keep); k != nil {
+		group = k.Spec.Group
+	}
+	m.mu.Lock()
+	var others []*Session
+	for id, s := range m.session {
+		if id == keep || !strings.HasPrefix(id, prefix) || (group != "" && s.Spec.Group == group) || s.Spec.Growing {
+			continue
+		}
+		s.mu.Lock()
+		_, used := s.viewers[viewer]
+		s.mu.Unlock()
+		if used {
+			others = append(others, s)
+		}
+	}
+	m.mu.Unlock()
+	for _, s := range others {
+		m.leave(s, viewer)
 	}
 }
 

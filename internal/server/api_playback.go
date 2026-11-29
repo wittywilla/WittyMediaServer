@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wittywilla/wittymediaserver/internal/auth"
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/i18n"
@@ -759,8 +760,8 @@ func (s *Server) playbackVideo(r *http.Request, it *library.Item, p playback.Pro
 		out.StartAtSec = start
 	}
 	if s.HLS.CapForMachine(&spec) {
-		ex.Picture = strings.TrimSpace(ex.Picture + " " + i18n.T("This server is small, so it converts to 1080p at most."))
-		s.Log.InfoContext(ctx, "a small machine converts to 1080p at most", "cat", "playback", "item", it.ID, "height", spec.Height)
+		ex.Picture = strings.TrimSpace(ex.Picture + " " + i18n.F("This server is small, so it converts to {height}p at most.", "height", spec.MaxHeight))
+		s.Log.InfoContext(ctx, "a small machine converts to a smaller picture", "cat", "playback", "item", it.ID, "height", spec.Height, "to", spec.MaxHeight)
 	}
 	v := variantInfo(it, pr, d, src, audioIdx)
 	if p.HLSSubtitles {
@@ -806,6 +807,9 @@ func (s *Server) playbackVideo(r *http.Request, it *library.Item, p playback.Pro
 	}
 	ex.Streaming = playback.ExplainStreaming(mode, modeFrom, out.Streaming.Ladder, b.MeasuredKbps)
 	out.Output = hlsOutput(src, d, spec, chosen.Audio, srcW)
+	// This viewer's other streams of the film (the size a player stepped down from, the tracks it
+	// changed from) stop now rather than converting on for minutes beside this one.
+	s.HLS.LeaveOthers(auth.TokenFrom(r), "v-"+hls.Key(it.Path)+"-", out.StreamID)
 	if sess := s.HLS.Get(out.StreamID); sess != nil && b.Rate > 0 {
 		sess.SetRate(b.Rate) // a stream someone else started has their rate until now
 	}

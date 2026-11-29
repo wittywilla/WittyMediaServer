@@ -160,16 +160,21 @@ func TestFasterPreset(t *testing.T) {
 	}
 }
 
-// On a small machine the processor converts 4K to 1080p at most: at full size it was far slower
-// than the film and outgrew a 1 GB container. A roomy machine, a copy, a picture that is already
-// small enough and a size the viewer chose below 1080 are left as they are.
+// On a small machine the processor converts 4K to 720p at most (and anything else to 1080p): at full
+// size it was far slower than the film and outgrew a 1 GB container, and at 1080p 4K HEVC 10-bit still
+// made only 0.9 times its speed at 2 processors. A roomy machine, a copy, a picture that is already small
+// enough and a size the viewer chose below that are left as they are.
 func TestSmallMachineConvertsTo1080(t *testing.T) {
 	m := testManager(t, 4)
 	m.tools = &ffmpeg.Tools{Encoders: map[string]bool{"libx264": true}}
 	m.smallMachine = func() bool { return true }
 	sp := Spec{Height: 2160, Duration: 60, SegmentSec: 4}
-	if !m.CapForMachine(&sp) || sp.MaxHeight != 1080 {
+	if !m.CapForMachine(&sp) || sp.MaxHeight != 720 {
 		t.Fatalf("4K on a small machine: %d", sp.MaxHeight)
+	}
+	sp = Spec{Height: 2160, MaxHeight: 1080, Duration: 60, SegmentSec: 4}
+	if !m.CapForMachine(&sp) || sp.MaxHeight != 720 {
+		t.Fatalf("4K asked at 1080p on a small machine: %d", sp.MaxHeight)
 	}
 	for name, sp := range map[string]Spec{
 		"copy":     {Height: 2160, CopyVideo: true},
@@ -188,30 +193,28 @@ func TestSmallMachineConvertsTo1080(t *testing.T) {
 	}
 }
 
-// On a small machine a fast player, and every stream once one here needed it, start with the faster
-// setting: going faster half-way stalled the player while the new FFmpeg started.
+// On a small machine every conversion on the processor starts with the faster setting, as live TV
+// does there: finding out first stalled the first film after each start of the server, and the player
+// then stepped down to a new stream, black while it started. A roomy machine goes faster only when a
+// stream falls behind.
 func TestSmallMachineStartsFaster(t *testing.T) {
 	m := testManager(t, 4)
 	m.tools = &ffmpeg.Tools{Encoders: map[string]bool{"libx264": true}}
 	m.smallMachine = func() bool { return true }
 	s := m.Ensure(Spec{ID: "v-a", Duration: 60, SegmentSec: 4})
-	if s.preset() != "" || s.Pace().Fastest {
-		t.Fatalf("1×: %q", s.preset())
+	if s.preset() != "ultrafast" || !s.Pace().Fastest {
+		t.Fatalf("1× on a small machine: %q", s.preset())
 	}
 	s.SetRate(2)
-	if s.preset() != "ultrafast" || !s.Pace().Fastest {
+	if s.preset() != "ultrafast" {
 		t.Fatalf("2× on a small machine: %q", s.preset())
 	}
-	b := m.Ensure(Spec{ID: "v-b", Duration: 60, SegmentSec: 4})
-	if b.preset() != "" {
-		t.Fatal("another stream at 1× is left alone until one needed it")
-	}
-	m.neededFaster.Store(true)
-	if b.preset() != "ultrafast" {
-		t.Fatal("once one stream needed it, the next starts with it")
+	expert := m.Ensure(Spec{ID: "v-x", Duration: 60, SegmentSec: 4, Quality: ffmpeg.Quality{VideoArgs: []string{"-c:v", "libx264"}}})
+	if expert.preset() != "" {
+		t.Fatal("the owner's own FFmpeg options are left as they are")
 	}
 	m.smallMachine = func() bool { return false }
-	if s.preset() != "" || b.preset() != "" {
+	if s.preset() != "" {
 		t.Fatal("a roomy machine goes faster only when a stream falls behind")
 	}
 }

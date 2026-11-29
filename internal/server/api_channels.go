@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -1246,6 +1247,15 @@ func (s *Server) itemLiveInput(ctx context.Context, p *channels.Programme, off, 
 	if err != nil {
 		return nil, err
 	}
+	if d := pr.Duration(); seek > 0 && d > 0 && seek >= d-0.5 {
+		// Nothing left to play: a run started there writes a segment with no picture in it.
+		return nil, fmt.Errorf("the programme is over: %.1f s into a file of %.1f s", seek, d)
+	}
+	if seek > 0 && pr.Video() != nil {
+		if end, short := s.cutShort(pctx, it, pr.Duration()); short && seek >= end-1 {
+			return nil, fmt.Errorf("the file ends at %.0f s, before the %.0f s its header says (a damaged or incomplete copy)", end, pr.Duration())
+		}
+	}
 	in := &hls.LiveInput{InputArgs: ffmpeg.FileInput(it.Path), Seek: seek, Duration: remain, AudioIndex: 0}
 	if len(pr.Audio()) == 0 {
 		in.AudioIndex = -1
@@ -1269,6 +1279,44 @@ func (s *Server) itemLiveInput(ctx context.Context, p *channels.Programme, off, 
 		}
 	}
 	return in, nil
+}
+
+// cutShorts remembers, by file, where a file's picture really ends (cutShort): 0 for a whole file.
+var cutShorts sync.Map
+
+// cutShort says whether a file's picture ends well before the length its header gives, and where: a
+// copy cut off part way (an interrupted download) still says its whole length, so a channel schedules
+// it for all of it. A run joined past the real end made one broken segment, sound without samples,
+// that players failed on before the channel's card came. Read once a file, from its end. A file
+// scanned before this was checked is put right here: listed in Library health, and its item given
+// its real length, so the channel's next schedule plays what it holds. Not knowing says no.
+func (s *Server) cutShort(ctx context.Context, it *library.Item, duration float64) (end float64, short bool) {
+	if v, ok := cutShorts.Load(it.Path); ok {
+		end = v.(float64)
+		return end, end > 0
+	}
+	if e, ok := s.Store.FileEndsEarly(ctx, it.Path); ok {
+		cutShorts.Store(it.Path, e.End)
+		return e.End, true
+	}
+	last, known := s.Tools.LastPacket(ctx, it.Path, 0)
+	if !known || duration <= 0 {
+		return 0, false
+	}
+	if library.IsCutShort(last, duration) {
+		cutShorts.Store(it.Path, last)
+		s.Log.WarnContext(ctx, "this file ends before the length its header gives: it is damaged or an incomplete copy, and is listed in Library health",
+			"cat", "playback", "file", it.Path, "endsAt", math.Round(last), "lengthSays", math.Round(duration))
+		if err := s.Store.NoteEndsEarly(ctx, it.Path, &library.EndsEarly{End: math.Round(last*10) / 10, Says: math.Round(duration*10) / 10}); err != nil {
+			s.Log.WarnContext(ctx, "could not note a file that ends early", "cat", "playback", "file", it.Path, "err", err)
+		}
+		if err := s.Store.SetPlayableLength(ctx, it.ID, last); err != nil {
+			s.Log.WarnContext(ctx, "could not keep a file's real length", "cat", "playback", "file", it.Path, "err", err)
+		}
+		return last, true
+	}
+	cutShorts.Store(it.Path, 0.0)
+	return 0, false
 }
 
 // openGOPs remembers, by file, whether a file's H.264 keyframes aren't IDR frames.

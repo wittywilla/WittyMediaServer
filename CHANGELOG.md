@@ -25,6 +25,38 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 - **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
   it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
   and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.
+- **Sound and picture back together after 4× is checked on every build again.** The A/V test measures the return to
+  1× against a fresh start at the same place, and on CI's one-processor runner it is back within 40 ms, so the check
+  fails the build again (0.8.6 only reported it). Start checks average each start's flashes, keeping a flat 40 ms.
+- **Apps can say what connecting is doing.** Each step in `pkg/connectsteps/steps.json` gains `doing`, the words an
+  app shows while on it ("Looking for a way to reach your server…"), and the file gains `slow`, a hint shown after ten
+  seconds ("This can take up to a minute the first time from away."), for WittyMediaClient's connecting screen
+  (wittywilla/WittyMediaClient#173).
+- **Live TV fills a tablet's width.** The page's margins left 23 px at each side of the guide on a tablet, either
+  way up, as they did on a phone before 0.8.6. Live TV now runs to the edges up to 1180 wide, and on a touch screen
+  up to 1366. A TV keeps its overscan margin. The smoke's layout check now fails at tablet sizes too when Live TV
+  doesn't reach both sides.
+- **Videos a small server converts no longer go black when it falls behind.** On a NAS with 2 to 4 processors and no
+  graphics chip, a video the browser can't play as it is (HEVC in Firefox, for one) was converted with the slower
+  setting first; when that fell behind, the player moved to a smaller picture by starting a new stream, and the
+  screen was black for 7 to 10 seconds while it started (measured on 1080p HEVC 10-bit at 2 processors). Now a small
+  server converts with the faster setting from the start, as WittyTV already did there; a step down to a smaller
+  picture keeps the last picture on the screen until the new one comes; and the stream it stepped down from stops at
+  once, so a viewer never has two conversions of one film going. Closing the tab stops its conversion straight away
+  too, rather than a couple of minutes later.
+- **4K on a small server is converted to 720p.** Decoding 4K HEVC 10-bit alone takes most of two processors, so at
+  1080p even the fastest setting made only 0.9 seconds of film a second, in normal playback and on WittyTV; at 720p
+  it keeps up. A graphics chip passed to the container (`/dev/dri`) still converts 4K at 1080p.
+- **Files that end early.** A download or copy that was cut off still gives its whole length in its header, so a
+  channel scheduled all of it, and joining it past where its picture really ends made a broken segment that players
+  failed on before the channel's card came. The scan now reads where the picture ends and keeps that as the length,
+  WittyTV checks the same for files scanned before, and **Library health** lists them as **Files that end early**.
+- **WittyTV converts a programme it can't copy.** A copied picture that fails (a file damaged part way) is converted
+  from the next try on, rather than failing the same way until the channel gives up.
+- **The codec matrix.** Every kind of video found in a real library of 2,953 files (91 combinations of container,
+  codec, profile, bit depth, HDR, GOP, frame rate, interlacing, sound and odd streams), made small by FFmpeg, is
+  played in normal playback and on a live channel as a programme, joined part way and between programmes in CI;
+  `scripts/codec-matrix` plays a running server's own libraries the same way in a real browser.
 
 ## 0.8.6-alpha
 

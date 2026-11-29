@@ -546,7 +546,8 @@ jobs:
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
       - name: A catalogue from every module's own repository
         env:
-          BASE: ${{ github.base_ref }}
+          # After a merge there is no base: the branch itself names the modules' branch, never their main.
+          BASE: ${{ github.base_ref || github.ref_name }}
         run: |
           mkdir "$RUNNER_TEMP/repos"
           for r in WittyModule WittyPhotos WittyIntegratedFileBrowser WittyDVD WittyBluray WittyCD WittyTuner WittyPlay WittyCouch WittyCouchHost WittyRigs WittyInk WittyEbook WittyPDF WittyComics WittyVisualizer WittyStats; do

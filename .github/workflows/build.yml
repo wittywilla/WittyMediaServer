@@ -471,7 +471,8 @@ jobs:
           node-version: 24
       - name: A catalogue with WittyPlay
         env:
-          BASE: ${{ github.base_ref }}
+          # After a merge there is no base: the branch itself names the modules' branch, never their main.
+          BASE: ${{ github.base_ref || github.ref_name }}
         run: |
           mkdir "$RUNNER_TEMP/repos"
           for r in WittyModule WittyPlay; do

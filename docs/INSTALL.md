@@ -94,7 +94,7 @@ msiexec /i wittymediaserver-<version>-windows-amd64.msi /qn MSIINSTALLPERUSER=""
 ## macOS
 
 1. Open the `.pkg`. If the Mac refuses it, see [Warnings you'll see](#warnings-youll-see).
-2. Go through the installer. It puts **WittyMediaServer** and **Uninstall WittyMediaServer** in Applications, and the `wittymediaserver` command in `/usr/local/bin`.
+2. Go through the installer. It puts **WittyMediaServer** and **Uninstall WittyMediaServer** in Applications, and the `wittymediaserver` command in `/usr/local/bin`. They always go to Applications, even when another copy of the app is somewhere else on the Mac, such as in Downloads.
 3. **Customize** lets you leave out **Run in the background**, which otherwise starts the server when the Mac starts, as the person who installed it, even when nobody is signed in. Without it, the server runs while the app is open.
 
 Your library, accounts and settings are where first-time setup asks: `~/Documents/WittyMediaServer` by default, or `~/Library/Application Support/WittyMediaServer` for an install from before 0.8.1-alpha. See [The data folder](DATA-FOLDER.md).
@@ -213,10 +213,10 @@ Then open `http://<this computer>:9797/` to finish setting up. As with FreeBSD's
 ## Docker
 
 ```bash
-docker run -d --name wittymediaserver --restart unless-stopped   -p 9797:9797   -v wms-config:/config   -v /path/to/media:/media:ro   ghcr.io/wittywilla/wittymediaserver:alpha
+docker run -d --name wittymediaserver --restart unless-stopped   -p 9797:9797 -p 9796:9796/tcp -p 9796:9796/udp   -v wms-config:/config   -v /path/to/media:/media:ro   ghcr.io/wittywilla/wittymediaserver:alpha
 ```
 
-Then open `http://<this computer>:9797/`. From another device, setup asks for the code that `docker logs wittymediaserver` shows.
+Then open `http://<this computer>:9797/`. From another device, setup asks for the code that `docker logs wittymediaserver` shows. Port 9796 is for devices away from home, once you turn that on.
 
 [Docker](DOCKER.md) has the rest: ready compose files (plain, locked down, Intel and AMD graphics, NVIDIA, behind a reverse proxy), the tags, every folder and setting, running as your own user, hardware transcoding, and updating. The image is for `amd64`, `arm64` and `armv7`, runs as an ordinary user, and works with a read-only root.
 
@@ -294,6 +294,8 @@ The server looks for new versions twice a day while **Check for updates automati
 | macOS | **Download the installer**, then open the `.pkg` |
 | Docker | `docker compose pull`, then `docker compose up -d`. With `docker run`: `docker pull`, then remove and recreate the container. Your `/config` volume stays |
 
+**From 0.8 to 0.9.** Any 0.8 version updates straight to 0.9.0, in whichever way the table gives for your install. The first time the server starts on 0.9, an administrator finishes a short [post-update setup](POST-UPDATE-SETUP.md): each module made for the older server is updated or removed, then the page shows what's new. Until that's done, everyone else sees a page saying the server was just updated, which carries on by itself afterwards. If you can't open the web page, `wittymediaserver setup --post-update` does the same on the server's computer, with the server stopped. An update within 0.9, such as 0.9.0 to 0.9.1, doesn't ask.
+
 A copy of 0.5.2-alpha or older takes the update as well, from a folder it can write. The server moves to `bin/` at the same time, and a small `wms` stays where the old server was, so whatever started it still can. Scripts of yours that call `wms` should change to `wittymediaserver`. In Docker that name has already gone.
 
 ## At home and away
@@ -313,11 +315,11 @@ A server nobody can reach from a home network first, such as a rented one, also 
 
 **If other devices can't find or connect on a Mac.** The first time the app starts the server, macOS asks whether WittyMediaServer may find devices on local networks. Choose **Allow**. If you didn't, turn it on in **System Settings → Privacy & Security → Local Network**. The server notices within a minute.
 
-**Away from home.** It works once you turn on **Settings → Remote Access** and follow its steps. Until then the server refuses connections from outside your home, even if your router lets them through. [Remote access](REMOTE.md) explains each way in: a private VPN, which is the easiest and safest; forwarding a port with HTTPS; your own reverse proxy; or a rented server. The server refuses unencrypted connections from the internet, so use HTTPS, and strong passwords for every adult profile.
+**Away from home.** Turn on **Use this server away from home**, on the last page of setup or in **Settings → Remote access**, then add each phone or laptop with **Connect a device** and its QR code. There's nothing to set up on your router. Until then the server refuses connections from outside your home, even if your router lets them through. [Remote access](REMOTE.md) explains the other ways in as well: a private VPN; forwarding a port with HTTPS; your own reverse proxy; or a rented server. The server refuses unencrypted connections from the internet, so use HTTPS, and strong passwords for every adult profile.
 
 ## Behind a reverse proxy
 
-WittyMediaServer serves plain HTTP, so put Caddy, nginx or Traefik in front for HTTPS. Video segments are a few MB each and long requests are normal, so turn off body-size limits and raise read timeouts. Set `WMS_PUBLIC_URL` or [`publicUrl`](CONFIG.md#what-you-can-set) to the outside address, and list the proxy in `WMS_TRUSTED_PROXIES` or in **Settings → Remote Access**: forwarded headers are believed from nobody else. See [A reverse proxy you already run](REMOTE.md#a-reverse-proxy-you-already-run).
+WittyMediaServer serves plain HTTP, so put Caddy, nginx or Traefik in front for HTTPS. Video segments are a few MB each and long requests are normal, so turn off body-size limits and raise read timeouts. Set `WMS_PUBLIC_URL` or [`publicUrl`](CONFIG.md#what-you-can-set) to the outside address, and list the proxy in `WMS_TRUSTED_PROXIES` or in **Settings → Remote access**: forwarded headers are believed from nobody else. See [A reverse proxy you already run](REMOTE.md#a-reverse-proxy-you-already-run).
 
 ```text
 media.example.com {

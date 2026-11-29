@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/hex"
 	"net/netip"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
+	"github.com/wittywilla/wittymediaserver/internal/backup"
 	"github.com/wittywilla/wittymediaserver/internal/p2p"
 )
 
@@ -363,5 +365,72 @@ func TestADeviceThatNeverConnectedExpires(t *testing.T) {
 		if _, ok := ts.p2p.devices.get(id); !ok {
 			t.Fatalf("%s was taken off too", p2p.ShortID(id))
 		}
+	}
+}
+
+// A restore that replaces the accounts and keeps this server's settings brings back the saved list of
+// open invites (p2pPending is a setting) beside accounts whose numbers may now be other people's. Such
+// an invite is still refused: the restore ends every sign-in, and an invite is used only while the
+// sign-in that made it lasts. This checks that end to end, with a real backup, restore and start.
+func TestARestoreOfAccountsLeavesNoInviteForSomeoneElse(t *testing.T) {
+	ts, admin := p2pServer(t, nil)
+	ctx := context.Background()
+	dir := ts.Cfg.DataDir
+	eve, _ := ts.user(t, "eve", "adult", true, "") // number 2 in the backup: an administrator
+	f := ts.backupFolders()
+	out, _, err := backup.Create(ctx, backup.Options{Folders: f, Output: filepath.Join(t.TempDir(), "accounts.zip"), Parts: []string{backup.PartUsers}, LiveDB: ts.DB.DB,
+		Password: "a-backup-password-1", SecretSettings: BackupSecretSettings(), ScrubSettings: BackupScrubSettings(), ServerVersion: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Since then: eve was removed, and a kids profile took her number, with an invite open for it.
+	if w := ts.do(t, "DELETE", "/api/users/"+itoa64(eve.ID), admin, map[string]any{"current": "correct-horse-1"}); w.Code != 200 {
+		t.Fatalf("removing eve: %d %s", w.Code, w.Body)
+	}
+	kid, _ := ts.user(t, "kid", "kids", false, "")
+	if kid.ID != eve.ID {
+		t.Skipf("the kids profile got number %d, not eve's %d: nothing to mix up", kid.ID, eve.ID)
+	}
+	w := ts.do(t, "POST", "/api/p2p/invite", admin, map[string]any{"userId": kid.ID, "password": "correct-horse-1"})
+	if w.Code != 200 {
+		t.Fatalf("invite for the profile: %d %s", w.Code, w.Body)
+	}
+	inv, _ := p2p.ParseInvite(decode[map[string]any](t, w)["link"].(string))
+	if ts.DB.GetSetting(ctx, p2pPendingKey, "") == "" {
+		t.Fatal("the open invite wasn't saved")
+	}
+
+	// Restore the accounts only, as the next start does it.
+	in, err := backup.Inspect(ctx, out, "a-backup-password-1", f, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.Stage(ctx, f, backup.StageOptions{Parts: []string{backup.PartUsers}, LiveDB: ts.DB.DB}); err != nil {
+		in.Close()
+		t.Fatal(err)
+	}
+	in.Close()
+	ts.StopP2P()
+	ts.Close()
+	ts.DB.Close()
+	if r := backup.Apply(f); r == nil || !r.OK {
+		t.Fatalf("restoring: %+v", r)
+	}
+
+	again := newTestServerAt(t, dir, ts.Tools)
+	u, err := again.Auth.User(ctx, eve.ID)
+	if err != nil || u.Name != "eve" || !u.IsAdmin {
+		t.Fatalf("after the restore, number %d should be eve, an administrator: %+v %v", eve.ID, u, err)
+	}
+	if again.DB.GetSetting(ctx, p2pPendingKey, "") == "" {
+		t.Fatal("the saved invites didn't come through the restore: this test no longer tests anything")
+	}
+	again.p2pLoadPending(ctx)
+	if r := again.p2pEnrol(ctx, testP2PID(t, 31), p2p.EnrolRequest{V: 1, Secret: inv.Secret}, testFrom); r.OK {
+		t.Fatalf("an invite made for the kids profile signed a device in as eve: %+v", r)
+	}
+	if again.p2p.devices.ensure(ctx, again.Server) == nil && len(again.p2p.devices.list()) != 0 {
+		t.Fatalf("%d devices listed", len(again.p2p.devices.list()))
 	}
 }

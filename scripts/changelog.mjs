@@ -98,6 +98,19 @@ export function release(changelog, entries, version, date) {
   return before + unreleased(PLACEHOLDER) + `## ${version}\n\nReleased ${date}.\n\n${render(entries)}\n` + rest
 }
 
+export const FULL_CHANGELOG = 'https://github.com/wittywilla/WittyMediaServer/blob/master/CHANGELOG.md'
+
+// forHelp is the changelog as the web app's Help carries it: the opening, Unreleased and the newest
+// releases, with every older one left to the repository's copy. The whole history is too big to
+// ship in the app (290 KB, 108 KB compressed by 0.9), and What's new only needs what's recent.
+export function forHelp(changelog, releases = 2) {
+  const text = changelog.replace(/\r\n/g, '\n')
+  const heads = [...text.matchAll(/^## (.+)$/gm)].filter((m) => m[1] !== 'Unreleased')
+  if (heads.length <= releases) return text
+  return text.slice(0, heads[releases].index) +
+    `## Older releases\n\nEvery release before ${heads[releases - 1][1]} is in [the full changelog](${FULL_CHANGELOG}).\n`
+}
+
 function readEntries(dir) {
   const entries = [], problems = []
   for (const name of readdirSync(dir).sort()) {

@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { parseEntry, order, render, split, release, PLACEHOLDER } from './changelog.mjs'
+import { parseEntry, order, render, split, release, forHelp, FULL_CHANGELOG, PLACEHOLDER } from './changelog.mjs'
 
 const entry = (name, section, text) => parseEntry(name, `${section}\n${text}\n`)
 
@@ -64,6 +64,13 @@ test('a release refuses what would lose or repeat something', () => {
   assert.throws(() => release(log, one, 'next', '2026-12-01'), /isn't a version/)
   assert.throws(() => release(log, one, '0.9.0-alpha', 'today'), /isn't a date/)
   assert.throws(() => release(log.replace(PLACEHOLDER, '- written in by hand'), one, '0.9.0-alpha', '2026-12-01'), /written into/)
+})
+
+test('Help carries the newest releases, and links to the rest', () => {
+  const long = `# Changelog\n\nIntro.\n\n## Unreleased\n\nSoon.\n\n## 3.0\n\n- c\n\n## 2.0\n\n- b\n\n## 1.0\n\n- a\n`
+  assert.equal(forHelp(long), `# Changelog\n\nIntro.\n\n## Unreleased\n\nSoon.\n\n## 3.0\n\n- c\n\n## 2.0\n\n- b\n\n` +
+    `## Older releases\n\nEvery release before 2.0 is in [the full changelog](${FULL_CHANGELOG}).\n`)
+  assert.equal(forHelp(long, 3), long)
 })
 
 test("the repository's own entries and changelog pass", () => {

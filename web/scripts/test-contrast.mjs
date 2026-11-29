@@ -24,6 +24,8 @@
 // don't change much between looks). WMS_DETAIL=/item/123 picks the title page (else the billboard's first). WMS_SHOTS=1 also saves a picture of each page. It writes
 // contrast.json and contrast.md (the report) to the folder given, and exits 1 if anything fails.
 // node scripts/test-contrast.mjs --report out part1 part2 makes one report of runs made in parts.
+// WMS_SHARD=2/4 measures the second quarter of the themes, for CI. A failing line listed in a11y-accepted.json
+// (contrast: theme, page, look, the start of its text or a piece of its element's path, with * for any; and why) is reported as accepted and doesn't fail.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch } from './cdp.mjs'
@@ -54,7 +56,11 @@ await call('POST', '/legal/acknowledge')
 
 const themes = (await call('GET', '/themes'))
 const themeIds = (Array.isArray(themes) ? themes : themes?.themes || []).filter((t) => t.builtin !== false).map((t) => t.id)
-const THEMES = list(process.env.WMS_THEMES) || themeIds
+const THEMES = (list(process.env.WMS_THEMES) || themeIds).filter((_, k) => {
+  if (!process.env.WMS_SHARD) return true
+  const [i, n] = process.env.WMS_SHARD.split('/').map(Number)
+  return k % n === i - 1
+})
 const looks = (await call('GET', '/sdui/experiences'))?.experiences?.map((x) => x.id) || []
 const LOOKS = list(process.env.WMS_LOOKS) || looks
 const device = () => page.eval(`localStorage.getItem('wms.sdui.device') || ''`)
@@ -229,7 +235,7 @@ for (const theme of THEMES) {
         try {
           if (name === 'home' || tv) {
             await page.go(server + '/')
-            await settle('.hero .info h1, .hub-head h2, .sdui-head-text h2, .sdui h2, .sdui .card .title', 'Home')
+            await settle('.hero .info h1, .sdui-page-title, .hub-head h2, .sdui-head-text h2, .sdui h2, .sdui .card .title', 'Home')
             if (!detailUrl) detailUrl = await page.eval(`(document.querySelector('.hero .actions a[href*="/item/"], a[href*="/item/"]') || {}).href || ''`)
           } else if (name === 'detail') {
             if (!detailUrl) { await page.go(server + '/'); await settle('a[href*="/item/"]', 'a title on Home'); detailUrl = await page.eval(`document.querySelector('.hero .actions a[href*="/item/"], a[href*="/item/"]').href`) }
@@ -275,8 +281,15 @@ process.exitCode = report(results, THEMES, LOOKS, PAGES)
 // measured over the worst pictures. Words over other pictures are notes.
 function report(results, THEMES, LOOKS, PAGES) {
   const failing = (x, l) => l.ratio < l.need - 0.02 && (x.backdrop !== 'real' || !l.picture)
-  const rows = []
-  for (const x of results) for (const l of x.lines) if (failing(x, l)) rows.push({ theme: x.theme, look: x.look, page: x.page, backdrop: x.backdrop, ...l })
+  // Lines someone has looked at and accepted, with the reason (a11y-accepted.json).
+  const ACCEPTED = JSON.parse(readFileSync(new URL('./a11y-accepted.json', import.meta.url), 'utf8')).contrast || []
+  const is = (pattern, s) => pattern === '*' || pattern === s
+  // theme, page and look are a name or *; text is the start of the line's words, where a piece of its element's path.
+  const acceptedWhy = (r) => ACCEPTED.find((a) => is(a.theme, r.theme) && is(a.page, r.page) && is(a.look || '*', r.look) && (!a.text || r.text.startsWith(a.text)) && (!a.where || r.where.includes(a.where)))?.why
+  const all = []
+  for (const x of results) for (const l of x.lines) if (failing(x, l)) all.push({ theme: x.theme, look: x.look, page: x.page, backdrop: x.backdrop, ...l })
+  const rows = all.filter((r) => !acceptedWhy(r))
+  const accepted = all.filter((r) => acceptedWhy(r))
   const notes = []
   for (const x of results) for (const l of x.lines) if (x.backdrop === 'real' && l.picture && l.ratio < l.need - 0.02) notes.push({ theme: x.theme, look: x.look, page: x.page, ...l })
 
@@ -299,6 +312,10 @@ function report(results, THEMES, LOOKS, PAGES) {
     if (once.has(k)) continue
     once.add(k)
     md.push(`| ${r.theme} | ${r.look} | ${r.page} | ${r.backdrop} | \`${r.where}\` | ${r.text.replace(/\|/g, '/').slice(0, 30)} | ${r.color}${r.alpha < 1 ? ' @' + r.alpha : ''} on ${r.under} | ${r.size} | ${r.ratio} | ${r.need} |`)
+  }
+  if (accepted.length) {
+    md.push('', `## Accepted (a11y-accepted.json): ${accepted.length} lines`, '')
+    for (const r of new Map(accepted.map((r) => [r.theme + r.page + r.text, r])).values()) md.push(`- ${r.theme}, ${r.page}: "${r.text.slice(0, 40)}" ${r.ratio}:1, ${acceptedWhy(r)}`)
   }
   if (notes.length) md.push('', `## Notes: ${notes.length} lines over other pictures (posters, thumbnails) read under the bar on today's pictures. They depend on the picture, so they don't fail the check.`)
   writeFileSync(join(out, 'contrast.md'), md.join('\n') + '\n')

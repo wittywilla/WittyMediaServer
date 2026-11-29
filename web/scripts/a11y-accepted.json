@@ -1,0 +1,13 @@
+{
+  "about": "Findings of test-keys.mjs and test-contrast.mjs that someone looked at and accepted, each with the reason. An accepted finding is still reported, but doesn't fail the check. keys: page (* matches any part), fault (the start of the line the report gives), why. contrast: theme, page and look (a name, or * for any), text (the start of the line) or where (a piece of its element's path), why. Keep it short: fix what can be fixed.",
+  "keys": [],
+  "contrast": [
+    {
+      "theme": "*",
+      "page": "*",
+      "look": "classicSatellite",
+      "where": "div.profile-menu > button.avatar-btn > span.avatar-name",
+      "why": "Classic Satellite's bar is silver and the name is dark on it (checked by picture, 2026-11-29); the measure reads the page's colour behind the bar instead."
+    }
+  ]
+}

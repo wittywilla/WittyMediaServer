@@ -67,6 +67,9 @@ type Client struct {
 	P2PRelayed bool
 	// P2PRelay is the relay's ID on a relayed connection, when it is known.
 	P2PRelay string
+	// P2PLocal: the peer-to-peer connection underneath is direct, across a private network. Only a hint
+	// for how much the link carries; Where stays Internet.
+	P2PLocal bool
 }
 
 // Direct: nothing stands between this server and the client.

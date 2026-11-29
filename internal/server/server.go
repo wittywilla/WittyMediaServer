@@ -153,14 +153,19 @@ type Server struct {
 
 	// setupFinished caches that first run is over: once it is, nothing about it is asked again.
 	setupFinished atomic.Bool
-	setupCode     string
-	setupCodeOnce sync.Once
-	audioSlots    chan struct{}  // audio transcodes running at once
-	radioChecks   sync.WaitGroup // "check every station" runs on its own
-	diagOnce      sync.Once
-	diag          *diagnose.Manager // WittyDiagnoser, started when first wanted
-	logoOnce      sync.Once
-	logoSvc       *library.Logos // the logo service, made when first wanted
+	// postUpdate caches whether post-update setup waits (post_update.go); postUpdateMu works it out once.
+	postUpdate   atomic.Int32
+	postUpdateMu sync.Mutex
+	// moduleFitForTest stands in for the module manager's view of what needs a choice, in tests.
+	moduleFitForTest moduleFit
+	setupCode        string
+	setupCodeOnce    sync.Once
+	audioSlots       chan struct{}  // audio transcodes running at once
+	radioChecks      sync.WaitGroup // "check every station" runs on its own
+	diagOnce         sync.Once
+	diag             *diagnose.Manager // WittyDiagnoser, started when first wanted
+	logoOnce         sync.Once
+	logoSvc          *library.Logos // the logo service, made when first wanted
 	// When the guide last told it about tuner channels: see noteTunerLogos.
 	tunerLogosNoted atomic.Int64
 
@@ -657,6 +662,7 @@ func (s *Server) Handler() http.Handler {
 	s.syncplayRoutes(m)
 	s.p2pRoutes(m)
 	s.setupRoutes(m)
+	s.postUpdateRoutes(m)
 
 	// Web UI (SPA)
 	m.Handle("/", s.spa())
@@ -733,7 +739,7 @@ func (s *Server) logRequest(r *http.Request, id string, sw *statusWriter, start 
 		}
 		// Before first-time setup is finished, every app route answers 503 setup_required (setupGate): that's the
 		// expected answer, not a fault to look into (#494).
-		if sw.code == 503 && !s.setupComplete(r.Context()) {
+		if sw.code == 503 && (!s.setupComplete(r.Context()) || s.postUpdatePending(r.Context())) {
 			lv = slog.LevelInfo
 		}
 	case sw.code >= 400:
@@ -844,8 +850,7 @@ func (w *statusWriter) Flush() {
 // redactQuery hides session tokens (media URLs carry one) so logs, which
 // people attach to bug reports, never hold a working login.
 func redactQuery(q string) string {
-	// "%" too: %74oken=... decodes to the same parameter when signing in.
-	if !strings.Contains(q, "token") && !strings.Contains(q, "st=") && !strings.Contains(q, "u=") && !strings.Contains(q, "%") {
+	if q == "" {
 		return q
 	}
 	v, err := url.ParseQuery(q)
@@ -853,13 +858,24 @@ func redactQuery(q string) string {
 		return "(unreadable)"
 	}
 	// u: a part of a radio station. Sealed, but long, and of no use to anyone reading.
-	for _, k := range []string{"token", "st", "u"} {
+	// The rest are what the log's own net calls secret (logging.Redact), which looks for them
+	// after a "?" or "&": a query by itself has neither before its first name, so a pairing's
+	// check (k) or a watch party's seat (member) standing first went into the log as it was.
+	changed := false
+	for _, k := range secretQueryNames {
 		if v.Has(k) {
 			v.Set(k, "REDACTED")
+			changed = true
 		}
+	}
+	if !changed && !strings.Contains(q, "%") {
+		return q // as it was sent, in its own order
 	}
 	return v.Encode()
 }
+
+// secretQueryNames are the query parameters that sign someone in, seat them or prove something.
+var secretQueryNames = []string{"token", "st", "u", "k", "member", "code", "sid", "session", "sign", "hash", "ticket", "key", "secret", "password", "pin", "otp"}
 
 // headers sets the browser protections every response gets: no MIME
 // sniffing, no framing by other sites (clickjacking), no full URLs in

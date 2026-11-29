@@ -45,13 +45,13 @@ const (
 	moduleRouteTime   = time.Minute
 )
 
-// moduleRouting is what the modules in use answer, made once for each set of versions in use.
+// moduleRouting is what the modules in use answer, made once for each set of versions in use. A
+// module's routes are only ever at /api/modules/<id>: none is answered at a path the server used to
+// answer itself (no aliases, since 2026-11-13; TestModuleRoutesHaveNoOtherAddress).
 type moduleRouting struct {
 	gen    uint64
-	direct map[string]*http.ServeMux            // module → its own routes
-	alias  map[string]map[string]moduleRouteRef // module → "METHOD /api/..." of the server's copy → the route
-	routes map[string]map[string]moduleRouteRef // module → "METHOD /api/modules/<id><path>" → the route
-	names  map[string]*wittymodule.Integration  // module → its integration
+	direct map[string]*http.ServeMux           // module → its own routes, only at /api/modules/<id>
+	names  map[string]*wittymodule.Integration // module → its integration
 }
 
 type moduleRouteRef struct {
@@ -167,10 +167,16 @@ func modulePath(r *http.Request, route wittymodule.Route) (string, error) {
 			return "", errors.New("a broken route")
 		}
 		b.WriteString(rest[:i])
-		name := strings.TrimSuffix(rest[i+1:i+j], "...")
+		name, many := strings.CutSuffix(rest[i+1:i+j], "...")
 		v := r.PathValue(name)
-		if v == "" && !strings.HasSuffix(rest[i+1:i+j], "...") {
+		if v == "" && !many {
 			return "", fmt.Errorf("no %s", name)
+		}
+		// One part of the path is one part. An encoded "/" in it ("7%2Fwipe" for {id}) would
+		// have the module answer another of its routes than the one checked here: an
+		// administrator's, or one that names an item, on a person's say-so.
+		if !many && strings.ContainsAny(v, `/\`) {
+			return "", errors.New("not one part of a path")
 		}
 		if strings.Contains(v, "..") {
 			return "", errors.New("not a path")

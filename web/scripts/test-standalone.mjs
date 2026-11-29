@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // Standalone pages (sign-in, Who's watching, sign in with your phone, can't reach the server, the apps' choice of
-// server, From away), in a headless browser at the sizes people use, against the built web client (web/dist) and a
+// server, From away, post-update setup and its waiting page), in a headless browser at the sizes people use, against the built web client (web/dist) and a
 // stand-in for the server's API in this script. Nothing else is needed: no Go, no data folder. No window opens.
 //
 // Each page must be one card, centred both ways, with the server's logo and name on it, and fit without scrolling
@@ -31,7 +31,21 @@ const profiles = [
   { id: 3, name: 'kids', displayName: 'Kids', kind: 'kids', hasPassword: false },
   { id: 4, name: 'guest', displayName: 'Guest', kind: 'guest', hasPassword: false },
 ]
-const status = () => ({ name: 'WittyMediaServer', version: '0.8.3-alpha', setupRequired: false, onboarding: false, pickerLocal: true, user: null, brandName: SERVER_NAME, legalAck: true, plainConnection: false })
+const status = () => ({ name: 'WittyMediaServer', version: '0.8.3-alpha', setupRequired: false, onboarding: false, pickerLocal: true, user: scene.user || null, brandName: SERVER_NAME, legalAck: true, plainConnection: false, setupState: scene.setupState || 'done' })
+// Post-update setup (pages/setup/PostUpdate.tsx): three modules that need a choice, and What's new.
+const SAM = { id: 2, name: 'sam', displayName: 'Sam', kind: 'adult', isAdmin: false }
+const WILLOW = { id: 1, name: 'willow', displayName: 'Willow', kind: 'adult', isAdmin: true }
+const CHOICES = [
+  { id: 'wittyplay', name: 'WittyPlay', version: '0.8.2', situation: 'needs-update', offer: '0.9.0' },
+  { id: 'wittyphotos', name: 'WittyPhotos', version: '0.8.1', situation: 'withdrawn', offer: '0.9.1' },
+  { id: 'wittykaraoke', name: 'WittyKaraoke', version: '0.8.0', situation: 'not-ready' },
+]
+const CARDS = [
+  { id: 'a', version: '0.9', title: 'Modules made for this version', body: 'Every module now has a version built for 0.9.', link: '/settings/modules', linkLabel: 'Show me' },
+  { id: 'b', version: '0.9', title: 'Setup after an update', body: 'After a big update, an admin checks the modules first.' },
+  { id: 'c', version: '0.9', title: 'Steadier everywhere', body: 'Many fixes to playback, to signing in from your devices and to the pages of the web app.' },
+]
+const postUpdate = () => ({ pending: true, from: '0.8.5-alpha', version: '0.9.0-alpha', server: SERVER_NAME, modules: scene.modules ?? CHOICES, left: (scene.modules ?? CHOICES).length, whatsNew: CARDS, whatsNewHidden: false })
 function pairStart() {
   const now = Math.floor(Date.now() / 1000)
   return { sessionId: 's1', deviceSecret: 'x', pin: '481902', pinExpiresAt: now + 30, period: 30, qr: 'wms-pair:s1', code: 'QDLJ-SKDB', approveUrl: scene.approve, expiresAt: now + 300, expiresInSec: 300, intervalSec: 60 }
@@ -39,6 +53,9 @@ function pairStart() {
 function api(path, method, res) {
   const json = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)) }
   if (path === '/api/status') return scene.down ? json(503, { error: 'down' }) : json(200, status())
+  if (path === '/api/setup/post-update') return json(200, postUpdate())
+  if (scene.setupState === 'post-update' && !path.startsWith('/api/me') && path !== '/api/capabilities') return json(503, { error: 'post_update_required', code: 'post_update_required', server: SERVER_NAME, finishAt: '/setup/update' })
+  if (path === '/api/capabilities') return json(200, { setupState: scene.setupState || 'done' })
   if (path === '/api/profiles') return json(200, scene.profiles ? { style: 'profiles', profiles } : { style: 'classic' })
   if (path === '/api/auth/pair' && method === 'POST') return scene.pairFails ? json(500, { error: 'The server is busy.' }) : json(200, pairStart())
   if (path.startsWith('/api/auth/pair/')) return json(200, path.endsWith('/pin') ? { pin: '481902', pinExpiresAt: Math.floor(Date.now() / 1000) + 30 } : { status: 'waiting' })
@@ -77,6 +94,10 @@ const PAGES = [
   { id: 'unreachable', path: '/', scene: { down: true }, ready: `/Try again/i.test(document.body.innerText)`, name: false },
   { id: 'connect', path: '/', scene: {}, native: true, ready: `document.querySelector('input')`, name: false },
   { id: 'away', path: '/away', scene: {}, ready: `document.querySelector('.away-steps')` },
+  { id: 'post-update-wait', path: '/', scene: { user: SAM, setupState: 'post-update' }, ready: `/An admin needs to finish setting it up/.test(document.body.innerText)` },
+  { id: 'post-update-modules', path: '/', scene: { user: WILLOW, setupState: 'post-update' }, ready: `location.pathname === '/setup/update' && document.querySelectorAll('.pu-row').length === 3` },
+  { id: 'post-update-later', path: '/setup/modules', scene: { user: WILLOW, setupState: 'done' }, ready: `/Modules that need your choice/.test(document.body.innerText) && document.querySelectorAll('.pu-row').length === 3` },
+  { id: 'post-update-whatsnew', path: '/', scene: { user: WILLOW, setupState: 'post-update', modules: [] }, ready: `document.querySelectorAll('.pu-new').length === 3` },
 ]
 
 // The card, measured: where it is, whether the page scrolls, and the logo and name on it.
@@ -100,7 +121,8 @@ const expect = (what, ok, detail = '') => { results.push(`${ok ? 'ok  ' : 'FAIL'
 // A CI runner's Chrome has no sandbox to start in.
 const browser = await launch({ software: true, width: 1920, height: 1080, args: process.env.CI ? ['--no-sandbox'] : [] })
 try {
-  for (const p of PAGES) {
+  // SA_ONLY=post-update: only the pages whose id starts with it.
+  for (const p of PAGES.filter((x) => !process.env.SA_ONLY || x.id.startsWith(process.env.SA_ONLY))) {
     for (const tv of [false, true]) {
       const sizes = tv ? [[1920, 1080], [1280, 720]] : SIZES
       for (const [w, h] of sizes) {

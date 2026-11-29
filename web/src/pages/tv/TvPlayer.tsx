@@ -9,6 +9,11 @@ import { announce } from '../../a11y'
 import { IconBack, IconChannels, IconDown, IconHistory, IconPlay, IconRefresh, IconTv, IconUp } from '../../icons'
 import { Controls, useCompactBar } from '../../player/Controls'
 import { haveHls, toggleFullscreen, useIdle } from '../../player/hooks'
+import { usePictureTaps } from '../../player/pictureTaps'
+import { SKIP_SECONDS } from '../../player/gestures'
+import SkipMark from '../../player/SkipMark'
+import { useBackLayer } from '../../player/useBackLayer'
+import { useMediaSession } from '../../player/mediaSession'
 import Remote, { type RemoteKey } from '../../player/Remote'
 import { Dialog } from '../../ui'
 import { useLogo } from '../../components/BrandLogo'
@@ -25,7 +30,7 @@ import QualityMenu, { StreamInfo } from '../../player/QualityMenu'
 import { describe, deviceChoice, here, noteAway, setDeviceDefault, setShowStreamInfo, showStreamInfo, sizeName, streamLines } from '../../player/quality'
 import { formatReport } from './playbackReport'
 import { autoChanges, frags as recentFrags, stalls as recentStalls } from './liveStats'
-import { autoChoice, LADDER, lastVia, savedStep, startStep } from './liveAuto'
+import { autoChoice, currentStep, LADDER } from './liveAuto'
 import { fmtClock, fmtSpan, getLineup, type Alternative, type GuideChannel, type GuidePage, type TuneInfo } from './tvApi'
 import { catchupKey } from './guideLogic'
 import { breakAt, isLibraryKey, knownEndAfter, LIVE_EDGE_SEC, liveNowFrom, planSeek, resumePlan, startOverPath, type Timeline } from './timeshift'
@@ -69,7 +74,7 @@ export default function TvPlayer() {
   const shifted = fromStart && isLibraryKey(key)
   const video = useRef<HTMLVideoElement | null>(liveVideo())
   const stage = useRef<HTMLDivElement | null>(null)
-  const root = useIdle(4000, [])
+  const root = useIdle(4000, [], { tapShows: true })
   // A phone or tablet gets the simple bar, as films do; the channel keys go into its Options sheet.
   const compact = useCompactBar()
   const live = useLive(liveKey, stage)
@@ -114,7 +119,7 @@ export default function TvPlayer() {
     const v = video.current
     const version = await api.get<{ version?: string }>('/capabilities').then((c) => c.version || '').catch(() => '')
     const chosen = deviceChoice()
-    const step = chosen ? null : startStep(savedStep(), lastVia())
+    const step = chosen ? null : currentStep()
     const ranges: [number, number][] = []
     if (v) for (let i = 0; i < v.buffered.length; i++) ranges.push([v.buffered.start(i), v.buffered.end(i)])
     const q = v?.getVideoPlaybackQuality?.()
@@ -122,7 +127,7 @@ export default function TvPlayer() {
     const s = step != null ? LADDER[step] : null
     const text = formatReport({
       when: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC', version, channel: info ? `${info.number} ${info.name}` : key,
-      via: info?.quality?.via || lastVia(), away: !!info?.quality?.away, choice: chosen || autoChoice(), autoStep: step,
+      via: info?.quality?.via || '', away: !!info?.quality?.away, local: !!info?.quality?.local, choice: chosen || autoChoice(), autoStep: step,
       autoStepText: s ? (s.height ? `${s.height}p ${s.kbps} kbit/s` : 'no cap') : '',
       encoder: work?.encoder || '', gpu: work ? [work.gpuDecode && 'decodes on the graphics chip', work.gpuEncode && 'encodes on the graphics chip'].filter(Boolean).join(', ') : '',
       clock: v?.currentTime || 0, buffered: ranges, paused: !!v?.paused, readyState: v?.readyState || 0,
@@ -422,6 +427,13 @@ export default function TvPlayer() {
   }
   const remoteEnabled = (k: RemoteKey) => k === 'audio' ? tracks.audio.length > 1 : k === 'subtitle' ? tracks.subtitles.length > 0 : k !== 'angle'
   const togglePlay = () => { const v = video.current; if (v && !needClick) v.paused ? v.play().catch(() => {}) : v.pause() }
+  // A finger's tap brings the controls, and the channel banner with them; it never pauses (player/gestures.ts).
+  // A double tap on a side goes back or on ten seconds within what the channel has kept (never past live).
+  const taps = usePictureTaps(root, video, { togglePlay, onShow: showBanner, onSkip: (dir) => { const v = video.current; if (v) seekTo(v.currentTime + dir * SKIP_SECONDS) } })
+  // Back closes what is open over the picture before it goes back to the guide (player/backLayers.ts).
+  useBackLayer(qualityOpen || mini || more, () => { if (qualityOpen) setQualityOpen(false); else if (more) setMore(false); else setMini(false) })
+  // The lock screen and a headset's buttons: the programme and the channel, play and pause, channel up and down.
+  useMediaSession(video, info ? { title: info.now?.title || info.name, line: `${info.number} ${info.name}`, next: () => void step(1), previous: () => void step(-1) } : null)
   // Another device steering this one (docs/REMOTE-PROTOCOL.md): see remote/tvTarget.ts.
   useTvRemote({ video, now: info?.now, positionSec: info?.positionSec || 0, serverTime: info?.serverTime || 0, ready: picture,
     audio: tracks.audio, subtitles: tracks.subtitles, chooseAudio: tracks.chooseAudio, chooseSubtitle: tracks.chooseSubtitle,
@@ -443,10 +455,18 @@ export default function TvPlayer() {
   const playerRoot = { ...root_, style: { ...root_.style, ...channelVars(info?.accent, look.bg) } }
 
   return (
-    <div className={'player ctv-player'} ref={root} tabIndex={-1} onClick={togglePlay} onDoubleClick={() => toggleFullscreen(root.current)} {...playerRoot}>{/* design-ok: a click on the picture is the mouse's shortcut for Play and Pause */}
+    <div className={'player ctv-player'} ref={root} tabIndex={-1} {...taps.root} onDoubleClick={taps.twice(() => toggleFullscreen(root.current))} {...playerRoot}>{/* design-ok: a mouse's click on the picture is its shortcut for Play and Pause; a finger's tap shows the controls */}
       <h1 className="sr-only">{info ? t('Channel {number}, {name}', { number: info.number, name: info.name }) : t('Live TV')}</h1>
       <div className="stage" ref={stage} />
       {!picture && !err && !needClick && <div className="center-spinner"><div className="spinner" /></div>}
+      <SkipMark mark={taps.mark} />
+      {/* A phone or tablet: channel up and down beside the picture while the controls show, one press each. */}
+      {compact && !tv && (
+        <div className="ctv-zap" role="group" aria-label={t('Channels')} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <button type="button" className="ibtn" onClick={() => void step(1)} aria-label={t('Channel up')}><IconUp /></button>
+          <button type="button" className="ibtn" onClick={() => void step(-1)} aria-label={t('Channel down')}><IconDown /></button>
+        </div>
+      )}
       {needClick && <div className="big-play"><button aria-label={t('Play')} onClick={(e) => { e.stopPropagation(); setNeedClick(false); video.current?.play() }}><IconPlay /></button></div>}
       {err && (
         <div className="overlay-msg" role="alert">
@@ -455,6 +475,7 @@ export default function TvPlayer() {
             <div className="ctv-msg-actions" onClick={(e) => e.stopPropagation()}>
               {alt && <button className="btn primary" onClick={() => nav(`/tv/watch/${alt.key}`, { replace: true })}>{t('Watch {number} {name} instead', { number: alt.number, name: alt.name })}</button>}
               {err.includes('Encrypted:') && <button className="btn" onClick={() => nav('/tv/encrypted')}>{t('What can I do?')}</button>}
+              {!err.includes('Encrypted:') && <button className={'btn' + (alt || fromStart ? '' : ' primary')} onClick={() => retune()}>{t('Try again')}</button>}
               {fromStart && <button className="btn primary" onClick={goLive}>{t('Watch the channel live')}</button>}
               <button className="btn" onClick={guide}>{t('Back to the guide')}</button>
               {!fromStart && <button className="btn" onClick={() => void step(1)}>{t('Next channel')}</button>}
@@ -471,7 +492,7 @@ export default function TvPlayer() {
       )}
       <div className="top" onClick={(e) => e.stopPropagation()}>
         <button className="ibtn" onClick={guide} title={t('Guide (G)')} aria-label={t('Back to the guide')}><IconBack /></button>
-        <div className="grow"><h2>{info ? `${info.number} ${info.name}` : t('Tuning…')}</h2><div className="sub">{shifted && shiftBehind ? behindBy(shiftBehind) : fromStart ? t('From the start') : isBehind ? behindText : t('Live')}</div></div>
+        <div className="grow"><h2>{info ? `${info.number} ${info.name}` : mine && live.changing ? t('Changing the quality to suit your connection…') : t('Tuning…')}</h2><div className="sub">{shifted && shiftBehind ? behindBy(shiftBehind) : fromStart ? t('From the start') : isBehind ? behindText : t('Live')}</div></div>
       </div>
       {remoteOn && <Remote onKey={onRemote} enabled={remoteEnabled} onClose={() => setRemoteOn(false)} label="WittyTV" />}
       {banner && !mini && (info ? <Banner info={info} look={look} fromStart={fromStart} onMore={() => setMore(true)} /> : zap && <ZapBanner ch={zap} look={look} />)}
@@ -489,7 +510,13 @@ export default function TvPlayer() {
         quality={info?.quality ? sizeName(video.current?.videoHeight || 0, video.current?.videoWidth || 0) || describe(info.quality.asked, info.quality.presets) : undefined}
         onQualityMenu={info?.quality ? () => setQualityOpen((o) => !o) : undefined} qualityMenuOpen={qualityOpen}
         audio={tracks.audio} subtitles={tracks.subtitles} onAudio={tracks.chooseAudio} onSubtitle={tracks.chooseSubtitle}
-        live liveAhead={shifted ? shiftBehind : win.behind} compact={compact} sheetItems={[
+        live liveAhead={shifted ? shiftBehind : win.behind} compact={compact}
+        // On a phone, Start over and the way back to live stay on the bar itself, not only in Options (#717).
+        compactActions={<>
+          {(fromStart || isBehind) && <button className="ibtn" onClick={goLive} aria-label={t('Back to live')} title={t('Back to live')}><IconTv /></button>}
+          {canStartOver && <button className="ibtn" onClick={startOver} aria-label={t('Start this programme over')} title={t('Start over')}><IconRefresh /></button>}
+        </>}
+        sheetItems={[
           ...(fromStart || isBehind ? [{ key: 'live', icon: <IconTv />, label: t('Back to live'), onClick: goLive }] : []),
           // The compact bar shows only this sheet, so Start over is here too (#648).
           ...(canStartOver ? [{ key: 'startover', icon: <IconRefresh />, label: t('Start over'), onClick: startOver }] : []),

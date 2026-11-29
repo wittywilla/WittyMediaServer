@@ -34,14 +34,15 @@ import { TabBar } from './shell/TabBar'
 import { TopBar } from './shell/TopBar'
 import { Scene } from './ui/Scene'
 import { frameFor } from './shell/navModel'
-import { useMedia, useMenu, useNavMigration, useNavPrefs } from './shell/useNav'
+import { useMedia, useMenu, useNavPrefs } from './shell/useNav'
 import { IconTv } from './icons'
 import { backToTvMode, cameFromTvMode, forgetTvReturn, useTvMode } from './tvmode/mode'
+import { openedPath } from './pages/settings/open'
 import RemoteHost from './remote/RemoteHost'
 import { t, tx } from './i18n'
 
-// The pages the app drew by hand before pages were server-driven: what an older server still gets, and
-// what stands in where a server-driven page gives way to one of the app's own screens (sdui/native.ts).
+// The app's own screens: what stands in where a server-driven page gives way to one of them
+// (sdui/native.ts), and the addresses no server-driven page answers.
 const HomePage = lazy(() => import('./pages/HomePage'))
 const AuthPage = lazy(() => import('./pages/AuthPage'))
 const AwayPage = lazy(() => import('./pages/AwayPage'))
@@ -73,6 +74,8 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const SearchPage = lazy(() => import('./pages/SearchPage'))
 const YouPage = lazy(() => import('./pages/YouPage'))
 const SetupWizard = lazy(() => import('./pages/SetupWizard'))
+const PostUpdate = lazy(() => import('./pages/setup/PostUpdate'))
+const PostUpdateWait = lazy(() => import('./components/PostUpdateWait'))
 // TV is its own part of the app, loaded when someone goes there.
 const GuidePage = lazy(() => import('./pages/tv/GuidePage'))
 const RecordingsPage = lazy(() => import('./pages/tv/RecordingsPage'))
@@ -103,7 +106,7 @@ export default function App() {
 }
 
 function Shell() {
-  const { user, loading, setupRequired, onboarding, needServer, unreachable, libraries } = useApp()
+  const { user, loading, setupRequired, postUpdate, onboarding, needServer, unreachable, libraries } = useApp()
   const loc = useLocation()
   const tvMode = useTvMode()
   // Screens modules of API 5 draw themselves (moduleRegistry.tsx): a full-window one takes the
@@ -113,7 +116,6 @@ function Shell() {
   const pageModule = moduleForPath(loc.pathname)
   useLayoutEffect(() => { setThemeModule(pageModule) }, [pageModule])
   useLayoutEffect(() => { if (user) loadUserPrefs(user.id) }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  useNavMigration()
   // A link someone was sent: no account, no app around it.
   if (loc.pathname.startsWith('/s/')) return <Suspense fallback={null}><Routes><Route path="/s/:token" element={<SharedPage />} /></Routes></Suspense>
   // The wittyinfo program's editor (cmd/wittyinfo): one file on this computer, no account.
@@ -129,6 +131,13 @@ function Shell() {
   if (loading) return <div className="center"><div className="spinner" /></div>
   if (needServer) return <ConnectServer />
   if (!user) return setupRequired ? <Suspense fallback={<Spinner />}><SetupWizard /></Suspense> : <Suspense fallback={<Spinner />}><AuthPage /></Suspense>
+  // Updated across a minor version: an administrator finishes setting it up at /setup/update before anyone can use it;
+  // everyone else waits (docs/POST-UPDATE-SETUP.md). A module that broke later opens the same Modules step at /setup/modules.
+  if (postUpdate && user.isAdmin && loc.pathname !== '/setup/update') return <Navigate to="/setup/update" replace />
+  if (postUpdate && user.isAdmin) return <Suspense fallback={<Spinner />}><PostUpdate /></Suspense>
+  if (postUpdate) return <Suspense fallback={<Spinner />}><PostUpdateWait /></Suspense>
+  if (loc.pathname === '/setup/update') return <Navigate to="/" replace /> // already finished
+  if (loc.pathname === '/setup/modules' && user.isAdmin) return <Suspense fallback={<Spinner />}><PostUpdate alone /></Suspense>
   if (onboarding && user.isAdmin) return <Suspense fallback={<Spinner />}><SetupWizard /></Suspense>
   // The player lives outside the page routes (see PlayerDock) so it can keep
   // playing as a mini player while the viewer browses.
@@ -191,20 +200,24 @@ function AppFrame() {
     if (frame.open) root.setProperty('--rail-open', frame.open + 'px'); else root.removeProperty('--rail-open')
     if (frame.drawerWidth) root.setProperty('--rail-drawer', frame.drawerWidth + 'px'); else root.removeProperty('--rail-drawer')
   }, [frame.sidebar, frame.railWidth, frame.open, frame.drawerWidth])
-  const { version } = useApp()
+  const { version, libraries } = useApp()
   const { prefs } = useNavPrefs()
   const loc = useLocation()
+  // A music library has a column of its own (Home, Search, Your library and the playlists): beside a side menu, the
+  // music had a third of a computer's width. While one is open the side menu folds to its rail, which opens again
+  // on hover or focus, and stays open if pinned (Keep menu open). TV mode and phones don't show this menu (#906).
+  const inMusic = !!musicLibraryFor(loc.pathname, libraries)
   const wide = useMedia('(min-width: 901px)')
   const [folded, setFolded] = useState(getNavCollapsed)
   const [drawer, setDrawer] = useState(false)
   const [tilt] = useUserPref('posterTilt', true)
   useEffect(() => { syncTilt(tilt) }, [tilt])
   useEffect(() => { setDrawer(false) }, [loc.pathname, wide])
-  const open = wide ? side && !folded && !frame.rail : drawer
-  const rail = wide && side && (frame.rail || (folded && prefs.collapse !== 'hide'))
+  const open = wide ? side && !folded && !frame.rail && !inMusic : drawer
+  const rail = wide && side && (frame.rail || inMusic || (folded && prefs.collapse !== 'hide'))
   const toggle = () => {
     // A rail: the button keeps its full menu open, or lets it fold again.
-    if (wide && rail && frame.rail) { window.dispatchEvent(new Event('wms:rail-pin')); return }
+    if (wide && rail && (frame.rail || inMusic)) { window.dispatchEvent(new Event('wms:rail-pin')); return }
     if (wide) { setNavCollapsed(!folded); setFolded(!folded) } else setDrawer((o) => !o)
   }
   return (
@@ -236,6 +249,21 @@ function RouteSkeleton() {
 
 // Every page of the app, by its address. The usual frame and TV mode's frame both show them.
 export function PageRoutes() {
+  const loc = useLocation()
+  const moduleWeb = useModuleWeb()
+  const tvMode = useTvMode()
+  // A page the Settings menu opens that has an address elsewhere (Sign in a TV, a module's own page): drawn inside
+  // Settings, the menu beside it, as /settings/open/<its address> (pages/settings/open.ts). TV mode has a menu of its own.
+  const opened = openedPath(loc.pathname)
+  if (opened && (tvMode || opened === '/settings' || opened.startsWith('/settings/'))) return <Navigate to={opened + loc.search + loc.hash} replace />
+  if (opened) return <SettingsPage page={<Routes location={{ ...loc, pathname: opened }}><Route path="*" element={<PageRoutesAt />} /></Routes>} />
+  // A module's screen at an address under Settings is inside Settings too, not a page without its menu.
+  const settingsModule = !tvMode && loc.pathname.startsWith('/settings/') ? matchModuleRoute(moduleWeb, loc.pathname, ['app']) : null
+  if (settingsModule) return <SettingsPage page={<ModuleRouteView match={settingsModule} fallback={<RouteSkeleton />} />} />
+  return <PageRoutesAt />
+}
+
+function PageRoutesAt() {
   // A page a module of API 5 draws inside the app's frame comes before the app's own.
   const moduleWeb = useModuleWeb()
   const loc = useLocation()

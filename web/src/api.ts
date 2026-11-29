@@ -139,13 +139,14 @@ export type PlaybackInfoExtra = {
 export type QualityPreset = { name: string; height: number; kbps: number }
 export type QualityLimits = { maxHeight: number; maxKbps: number }
 export type QualityView = {
-  choice: string; asked: string; presets: QualityPreset[]; limits: QualityLimits; away: boolean; via?: string
+  choice: string; asked: string; presets: QualityPreset[]; limits: QualityLimits; away: boolean; via?: string; local?: boolean
   sourceWidth?: number; sourceHeight?: number; sourceKbps?: number; videoCodecs: string[]; audioRates: number[]
 }
 // The stream as it reaches the player.
 export type PlaybackOutput = { width?: number; height?: number; videoCodec?: string; audioCodec?: string; kbps?: number; audioKbps?: number; audioChannels?: number; encoder?: string; work?: StreamWork }
 // What converts a stream: GET /hls/{id}/work (docs/CLIENT-API.md, Quality).
-export type StreamWork = { encoder: string; gpuEncode: boolean; gpuDecode: boolean; gpuToneMap: boolean; running?: boolean }
+// hdrLeft: a live HDR programme sent as it is, because this server can't map it in time (#781).
+export type StreamWork = { encoder: string; gpuEncode: boolean; gpuDecode: boolean; gpuToneMap: boolean; running?: boolean; hdrLeft?: boolean }
 export type StreamingPrefs = { prefs: { home: string; away: string }; quality: QualityView; profile: QualityLimits; remote: QualityLimits }
 export type DvdButton = { n: number; x1: number; y1: number; x2: number; y2: number; up: number; down: number; left: number; right: number; auto: boolean; lit: boolean; cmd: string; frames?: number; fps?: number; num?: number; soundSelect?: number; soundPress?: number }
 export type DvdMenu = {
@@ -258,6 +259,8 @@ async function send(method: string, path: string, body?: unknown, signal?: Abort
   }
   // First run isn't over: the web is the only place it happens, so go there (the setup routes still answer).
   if (res.status === 503 && data?.error === 'setup_required' && !location.pathname.startsWith('/setup')) location.assign('/setup')
+  // Updated, and an administrator hasn't finished setting it up: the app shows the waiting page (state.tsx).
+  if (res.status === 503 && data?.code === 'post_update_required') window.dispatchEvent(new CustomEvent('wms:post-update', { detail: data }))
   if (res.status === 404) {
     const m = /^\/modules\/([a-z0-9-]+)\//.exec(path)
     if (m && m[1] !== 'web') outdated = { id: m[1], at: Date.now() }

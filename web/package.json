@@ -16,6 +16,7 @@
     "test:setup": "node scripts/test-setup.mjs",
     "test:connect": "node scripts/test-connect.mjs",
     "test:standalone": "node scripts/test-standalone.mjs",
+    "test:post-update": "node scripts/test-post-update.mjs",
     "test:keys": "node scripts/test-keys.mjs",
     "test:tv": "node scripts/test-tv-themes.mjs",
     "test:tv-handover": "node scripts/test-tv-handover.mjs",
@@ -30,6 +31,7 @@
     "test:layout": "node scripts/test-layout.mjs",
     "test:layout-pages": "node scripts/test-layout-pages.mjs",
     "test:pointer": "node scripts/test-pointer-choose.mjs",
+    "test:touch": "node scripts/test-touch.mjs",
     "test:visualizer": "node scripts/test-visualizer.mjs"
   },
   "dependencies": {

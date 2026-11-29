@@ -23,7 +23,7 @@ export function useRemoteAllowed(): RemoteAllowed {
       const a = { party: l.features.syncplay !== false, playOn: l.features.remoteControl !== false }
       known.set(id, a)
       if (!gone) setGot(a)
-    }).catch(() => { /* an older server, or offline: the server still decides */ })
+    }).catch(() => { /* offline: the server still decides */ })
     return () => { gone = true }
   }, [id])
   return got

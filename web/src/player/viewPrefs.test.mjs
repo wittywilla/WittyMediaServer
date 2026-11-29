@@ -15,7 +15,7 @@ globalThis.localStorage = {
 const { loadView, saveView, saveScope, setGlobalView, globalView } = await import('./viewPrefs.ts')
 const get = (k) => JSON.parse(localStorage.getItem(k) || 'null')
 
-test('3D saved for everything by an earlier version is cleared', () => {
+test('3D saved for everything by a version before 0.9 is cleared', () => {
   store.clear()
   // What the owner had: 3D on for everything, and copied into a disc of its own.
   localStorage.setItem('wms.view', JSON.stringify({ seekBar: false, stereo: 'sbs', stereoOut: 'anaglyph' }))
@@ -28,6 +28,18 @@ test('3D saved for everything by an earlier version is cleared', () => {
   assert.deepEqual(get('wms.view.item.7'), { picture: 'fill' })
   assert.deepEqual(get('wms.disc.7'), { audioLanguage: 'en' }, 'other keys are left alone')
   assert.equal(loadView(7).prefs.stereo, 'off')
+})
+
+test('what earlier versions kept is moved once, behind the wms.view.v marker', () => {
+  store.clear()
+  localStorage.setItem('wms.remote.video', '1')
+  assert.equal(loadView(3).prefs.remote, true, 'the old remote switch carries over')
+  assert.equal(localStorage.getItem('wms.remote.video'), null)
+  assert.equal(localStorage.getItem('wms.view.v'), '9')
+  // Once marked, nothing is swept again.
+  localStorage.setItem('wms.view', JSON.stringify({ stereo: 'sbs' }))
+  loadView(3)
+  assert.deepEqual(get('wms.view'), { stereo: 'sbs' })
 })
 
 test('3D is kept for one disc, whatever Apply to says', () => {

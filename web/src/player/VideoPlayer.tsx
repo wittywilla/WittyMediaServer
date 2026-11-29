@@ -18,8 +18,11 @@ import { useApp } from '../state'
 import { Controls, useCompactBar, useVideoState } from './Controls'
 import { useMedia } from '../shell/useNav'
 import { haveHls, toggleFullscreen, useIdle, useSource, type NetNote } from './hooks'
-import { isFinger } from './gestures'
+import { SKIP_SECONDS, cueLift } from './gestures'
 import { usePictureTaps } from './pictureTaps'
+import SkipMark from './SkipMark'
+import { useBackLayer } from './useBackLayer'
+import { useMediaSession } from './mediaSession'
 import { deviceStreaming, mayBeRobust, measureSpeed, rememberSpeed, setDeviceStreaming, type DeviceStreaming } from './streaming'
 import Hls from 'hls.js'
 import Remote, { RemoteBar, RemoteSheet, useSheetLayout, type RemoteKey } from './Remote'
@@ -263,6 +266,8 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
     let stopped = false
     let track: HTMLTrackElement | null = null
     let local = ''
+    let watch: MutationObserver | null = null
+    let unwatch = () => {}
     fetch(mediaUrl(subUrl)).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.text() }).then((vtt) => {
       if (stopped) return
       local = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }))
@@ -274,12 +279,26 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
       track.default = true
       v.appendChild(track)
       track.track.mode = 'showing'
-      // Clear of the controls, which sit over the bottom of the picture.
+      // Clear of the controls, which sit over the bottom of the picture: three lines up, and higher while a phone's
+      // taller bar shows (gestures.ts, cueLift). Only cues that left their place to the player are moved.
       const tr = track
-      tr.addEventListener('load', () => { for (const c of Array.from(tr.track.cues || [])) { const cue = c as VTTCue; if (cue.line === 'auto') cue.line = -3 } })
+      const ours = new Set<VTTCue>()
+      const place = () => {
+        const el = root.current
+        const bar = el?.querySelector<HTMLElement>('.bottom')
+        const linePx = Math.min(36, Math.max(16, window.innerHeight * 0.032)) * 1.3
+        const lift = cueLift(!!el && !el.classList.contains('controls-hidden') && !mini, bar?.offsetHeight || 0, linePx, v.clientHeight)
+        for (const cue of ours) if (cue.line !== -lift) cue.line = -lift
+      }
+      tr.addEventListener('load', () => { for (const c of Array.from(tr.track.cues || [])) { const cue = c as VTTCue; if (cue.line === 'auto') ours.add(cue) } place() })
+      watch = new MutationObserver(place)
+      if (root.current) watch.observe(root.current, { attributes: true, attributeFilter: ['class'] })
+      window.addEventListener('resize', place)
+      unwatch = () => { watch?.disconnect(); window.removeEventListener('resize', place) }
     }).catch(() => toast(t('These subtitles couldn’t be loaded.')))
     return () => {
       stopped = true
+      unwatch()
       if (track) { track.track.mode = 'disabled'; track.remove() }
       if (local) URL.revokeObjectURL(local)
     }
@@ -615,20 +634,25 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
   const trackLabel = (tr: { language: string; title?: string }) => [trackLang(tr.language), tr.title].filter(Boolean).map(bidi).join(' · ')
   const togglePlay = () => { const v = video.current; if (v && !needClick) v.paused ? v.play().catch(() => {}) : v.pause() }
   // What a press on the picture does is one rule for every player (gestures.ts): a finger's tap shows the controls, or
-  // hides them if they're up, and never pauses; a mouse click plays and pauses. A double tap on the left or right third
-  // skips back or on.
-  const taps = usePictureTaps(root, video, { togglePlay, bar: !mini })
-  const lastPointer = useRef('')
+  // hides them if they're up, and never pauses; a mouse click plays and pauses. A finger's double tap on the left or
+  // right third skips back or on and leaves a mark; a mouse's double click is full screen.
+  const taps = usePictureTaps(root, video, { togglePlay, bar: !mini, onSkip: mini ? undefined : (dir) => { const v = video.current; if (v) seek(v.currentTime + offset + dir * SKIP_SECONDS) } })
   const onPictureTwice = (e: React.MouseEvent) => {
     if (mini) { chrome.expand(); return }
-    const r = root.current?.getBoundingClientRect()
-    const v = video.current
-    if (isFinger(lastPointer.current) && r && v) {
-      const f = (e.clientX - r.left) / r.width
-      if (f < 1 / 3 || f > 2 / 3) { seek(v.currentTime + offset + (f < 1 / 3 ? -10 : 10)); return }
-    }
-    toggleFullscreen(root.current)
+    taps.twice(() => toggleFullscreen(root.current))(e)
   }
+  // Back closes what is open over the picture before it leaves the player (backLayers.ts).
+  useBackLayer(!mini && (qualityOpen || !!picker || settingsOpen || infoOpen), () => {
+    if (picker) setPicker(null); else if (qualityOpen) setQualityOpen(false); else if (infoOpen) setInfoOpen(false); else setSettingsOpen(false)
+  })
+  // The lock screen and a headset's buttons: the title and its picture, play and pause, the skips, the next episode.
+  useMediaSession(video, {
+    title: item.title, line: subtitle || (item.year ? String(item.year) : ''),
+    artwork: item.poster ? [256, 512].map((w) => ({ src: sized(posterUrl(item), w), size: w })) : [],
+    position: () => (video.current?.currentTime || 0) + offset, duration, seekTo: seek,
+    seekBy: (sec) => { const v = video.current; if (v) seek(v.currentTime + offset + sec) },
+    next: hasNext && (!party.active || party.room?.canControl) ? () => goNext(true) : null,
+  })
 
   // Another device controlling this one (docs/REMOTE-PROTOCOL.md): what it may ask of this
   // player, and what this player says it is doing. Track ids are the playback answer's own.
@@ -686,12 +710,13 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
   const openOver = (what: 'device' | 'party') => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setSendTo(what) }
   return (
     <>
-    <div className={'player' + (mini ? ' mini' : '')} ref={root} tabIndex={-1} onPointerDownCapture={(e) => { lastPointer.current = e.pointerType; taps.onPointerDownCapture(e) }} onClick={taps.onClick}
+    <div className={'player' + (mini ? ' mini' : '')} ref={root} tabIndex={-1} {...taps.root}
       onDoubleClick={onPictureTwice}>
       <div className="stage">
         <video ref={video} playsInline preload="auto" style={{ objectFit: prefs.picture === 'fill' ? 'cover' : 'contain' }} />
       </div>
       {st.waiting && !needClick && <div className="center-spinner"><div className="spinner" /></div>}
+      <SkipMark mark={taps.mark} />
       {note && !mini && <div className={'net-note' + (note.kind === 'lost' ? ' lost' : '')} role="status" aria-live="polite">{tx(note.text)}</div>}
       {needClick && <div className="big-play"><button aria-label={t('Play')} onClick={(e) => { e.stopPropagation(); setNeedClick(false); video.current?.play() }}><IconPlay /></button></div>}
       <PartyNote itemId={item.id} video={video} close={chrome.close} quiet={mini} />

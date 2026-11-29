@@ -312,8 +312,9 @@ export function useIdle(ms = 3000, deps: unknown[] = [], opts: { tapShows?: bool
     const hide = () => {
       const v = el.querySelector('video')
       if (v?.paused && !el.classList.contains('menu-mode')) return
-      // Not while a menu or panel is open over the picture: it would fade away under the pointer or the remote.
-      if (el.querySelector(OVER_PICTURE)) { t = setTimeout(hide, ms); return }
+      // Not while a menu or panel is open over the picture: it would fade away under the pointer or the remote. Nor
+      // while a finger is dragging along the timeline, however long it takes to find the place.
+      if (el.querySelector(OVER_PICTURE + ', .seek.scrubbing')) { t = setTimeout(hide, ms); return }
       el.classList.add('controls-hidden', 'hide-cursor')
     }
     const show = () => {

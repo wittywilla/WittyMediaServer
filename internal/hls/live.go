@@ -136,6 +136,10 @@ type LiveSession struct {
 	anonAt  time.Time
 	err     error
 	failed  chan struct{} // closed when err is set
+	// looping: the session's loop was started; ended is closed when it has returned. Until
+	// then it may still be asking its feed (a database query) or writing into Dir.
+	looping atomic.Bool
+	ended   chan struct{}
 	stopd   bool
 	ready   chan struct{} // closed when the first segments exist
 	isRdy   bool
@@ -214,6 +218,7 @@ func (m *Manager) EnsureLiveMade(spec LiveSpec) (*LiveSession, bool, error) {
 	}
 	s := m.newLive(spec)
 	m.live.sessions[spec.ID] = s
+	s.looping.Store(true)
 	logging.Go("live stream", s.loop, "cat", "transcode", "session", s.logID())
 	return s, true, nil
 }
@@ -245,7 +250,7 @@ func (m *Manager) newLive(spec LiveSpec) *LiveSession {
 	// that goes on for a few seconds on Windows, and would take the new one's segments with it.
 	dir := filepath.Join(m.root, fmt.Sprintf("live-%s-r%d", safeName(spec.ID), m.live.dirSeq.Add(1)))
 	s := &LiveSession{Spec: spec, Dir: dir, m: m, ctx: ctx, cancel: cancel, lastAt: time.Now(), anonAt: time.Now().Add(-viewerStale), target: spec.SegmentSec,
-		failed: make(chan struct{}), ready: make(chan struct{})}
+		failed: make(chan struct{}), ready: make(chan struct{}), ended: make(chan struct{})}
 	s.log = m.sessionLog(s.logID())
 	_ = os.RemoveAll(dir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -281,6 +286,29 @@ func (m *Manager) StopAllLive() {
 	for _, s := range all {
 		s.stop()
 	}
+	// Shutdown closes the database next: a channel still asking what it plays would be
+	// querying a closed database, and leave its files open behind it.
+	until := time.Now().Add(stopWait)
+	for _, s := range all {
+		s.waitEnded(time.Until(until))
+	}
+}
+
+// stopWait is how long a stopped session's loop is given to return: FFmpeg is killed and a
+// feed's query cancelled at once, so this is only ever reached by something stuck.
+const stopWait = 5 * time.Second
+
+// waitEnded waits for a stopped session's loop to return, for at most d.
+func (s *LiveSession) waitEnded(d time.Duration) {
+	if !s.looping.Load() || s.ended == nil {
+		return
+	}
+	t := time.NewTimer(max(d, 0))
+	defer t.Stop()
+	select {
+	case <-s.ended:
+	case <-t.C:
+	}
 }
 
 // LiveCount is the number of channels running now.
@@ -313,6 +341,7 @@ func (s *LiveSession) stop() {
 	}
 	// FFmpeg may need a moment to let go of its files, on Windows above all.
 	logging.Go("live cleanup", func() {
+		s.waitEnded(stopWait) // or its last write lands in a folder just removed, and stays
 		var err error
 		for i := 0; i < 20; i++ {
 			if err = os.RemoveAll(s.Dir); err == nil {
@@ -460,7 +489,9 @@ const LiveHeadStart = startBurst * time.Second
 
 // loop runs FFmpeg input after input until the session is stopped.
 func (s *LiveSession) loop() {
+	s.looping.Store(true)
 	defer s.m.forgetFailed(s)
+	defer close(s.ended)
 	retries := 0
 	burst := true
 	for s.ctx.Err() == nil {

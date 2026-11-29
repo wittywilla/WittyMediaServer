@@ -53,6 +53,11 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   `.zip` and `.tar.gz` no longer carry the `wms` forwarder for one: uninstall 0.5.x before installing. **If `wms.json`
   says `"listen": ":9797"`** (written by `config init` before 0.7.0), delete that line, or Settings can't change the
   port.
+- **Pairing from away through your own WittyRelay takes seconds, not 20.** An app with an invite waited 20 s for
+  its own connection before showing the invite through the relay, though a server reached only through your own
+  relay can't let it in until the invite has listed it. With a relay known, the invite now goes through it after
+  3 s, while the app keeps waiting for its own connection. Measured in the network simulator: connected in 9.3 s
+  (was 26.4 s).
 - **Your own WittyRelay is as dependable as the rest, and stays optional.** Each relay is registered with on its own,
   so one that is down no longer holds up the others, an invite waiting for its device to be listed, or the search for
   public relays (an unanswering relay used to hold all three for up to 30 s). When a relay restarts, the server hears

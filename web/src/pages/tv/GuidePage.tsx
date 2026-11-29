@@ -34,6 +34,7 @@ import './tvsets.css'
 import LegalNote from '../../components/LegalNote'
 import { Dialog } from '../../ui/Overlay'
 import { useTvMode } from '../../tvmode/mode'
+import { useMedia } from '../../shell/useNav'
 import { date, t, tn, tx, bidi } from '../../i18n'
 
 // The programme guide. A real ARIA grid under any of WittyTV's themes (tvThemes.ts). At the
@@ -195,6 +196,9 @@ export default function GuidePage() {
   const [tvAvail, setTvAvail] = useState(0)
   const tvFit = tvMode && tvAvail > 0 ? tvRows(tvAvail, baseRowH) : null
   const list = !tvMode && pageSizeBox.w < 760
+  // A phone on its side (or a window as short): the highlighted programme keeps to a strip, so the guide starts on the
+  // first screen instead of a screen down (#932). The preview isn't drawn there, so it tunes nothing.
+  const short = useMedia('(max-height: 500px)') && !tvMode && !list
   const rowH = list ? LIST_ROW : tvFit ? tvFit.rowH : baseRowH
   // TV mode: the Dock's shortcuts are behind a Shortcuts button (closed at first, remembered on this device), and the
   // keys and the legal words are in Help.
@@ -640,7 +644,7 @@ export default function GuidePage() {
   const previewStart = tvMode ? Math.min(previewAuto(look.shape, pageSizeBox.w, pageSizeBox.h, narrow), Math.round(pageSizeBox.w * TV_PREVIEW)) : previewAuto(look.shape, pageSizeBox.w, pageSizeBox.h, narrow)
 
   const shell = (children: React.ReactNode) => (
-    <div ref={page} className={'ctv ctv-page' + (narrow ? ' narrow' : '') + (tvMode ? ' tvm' : '')} {...themeRoot(look)}>{children}</div>
+    <div ref={page} className={'ctv ctv-page' + (narrow ? ' narrow' : '') + (short ? ' short' : '') + (tvMode ? ' tvm' : '')} {...themeRoot(look)}>{children}</div>
   )
   if (total === 0 && noFilter) {
     // Nothing to show yet, so the guide's own colours have nothing to dress up.
@@ -706,7 +710,7 @@ export default function GuidePage() {
   return shell(
     <>
       <h1 className="sr-only">{t('TV guide')}</h1>
-      <Hero ch={cur} p={panel} next={nextShow} look={look} now={now} previewKey={previewKey} previewName={previewName} previewMax={previewMax} previewStart={previewStart}
+      <Hero ch={cur} p={panel} next={nextShow} look={short ? { ...look, preview: 'off' } : look} now={now} previewKey={previewKey} previewName={previewName} previewMax={previewMax} previewStart={previewStart}
         onWatch={watch} onDetails={() => { if (cur && curCell) setDetails({ ch: cur, p: curCell }) }} onDay={() => { if (cur && curCell) setDetails({ ch: cur, p: curCell, day: true }) }}
         onFav={() => { if (cur) void toggleFav(cur) }} onUp={() => moveRow(focus.row + 1)} onDown={() => moveRow(focus.row - 1)} onRecord={() => { if (cur && panel) void record(cur, panel) }}
         onFromStart={hasCatchup ? (ch, p) => watchFromStart(ch, p) : undefined} />

@@ -543,7 +543,9 @@ minute for a segment before counting a timeout.
 
 Say `DELETE /hls/{id}` when the viewer is done with a stream, including when the app or page closes (the web
 player sends it on `pagehide`, with `keepalive`): until then the server goes on converting for 90 s, which a
-small server's next film waits for. A segment request still waiting when the stream is ended is answered `410`.
+small server's next film waits for. The stream ends 3 s later unless it is asked for again (the same film on the
+same device is the same stream, so a reloaded page keeps it). A segment request still waiting when the stream
+ends is answered `410`.
 
 ### Robust streaming
 

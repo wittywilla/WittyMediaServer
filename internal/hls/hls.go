@@ -230,6 +230,9 @@ type Manager struct {
 	neededFaster atomic.Bool
 	// smallMachine, when set, says whether this is a small machine (see small); nil asks internal/pace.
 	smallMachine func() bool
+	// leaveGrace: how long after its last viewer left a film's stream ends (filmLeaveGrace; 0 at
+	// once, as tests make it).
+	leaveGrace time.Duration
 }
 
 // ErrBusy: as many transcodes are running as the server allows
@@ -269,7 +272,7 @@ func NewManager(tools *ffmpeg.Tools, root string, max int, log *slog.Logger) *Ma
 	if max < 1 {
 		max = 1
 	}
-	m := &Manager{tools: tools, root: root, log: log, session: map[string]*Session{}, max: max}
+	m := &Manager{tools: tools, root: root, log: log, session: map[string]*Session{}, max: max, leaveGrace: filmLeaveGrace}
 	cleanRoot(root)
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		log.Error("could not make the transcode folder", "cat", "transcode", "dir", root, "err", err)
@@ -543,10 +546,27 @@ func (m *Manager) leave(s *Session, viewer string) {
 		others = others || time.Since(seen) < pauseAfter
 	}
 	s.mu.Unlock()
-	if !others {
-		m.Stop(s.Spec.ID)
+	if others {
+		return
 	}
+	if m.leaveGrace <= 0 {
+		m.Stop(s.Spec.ID)
+		return
+	}
+	// The same film on the same device gets the same stream: a page reloaded, or the player opened
+	// again, asks for it straight away, and the old page's goodbye (sent as it went) came after. It
+	// ended the stream the new page was playing. Ended only if nobody asked for it since.
+	left := time.Now().UnixNano()
+	time.AfterFunc(m.leaveGrace, func() {
+		defer logging.Recover("film leave", "cat", "transcode", "session", s.logID)
+		if m.Get(s.Spec.ID) == s && s.used.Load() <= left {
+			m.Stop(s.Spec.ID)
+		}
+	})
 }
+
+// filmLeaveGrace is how long a film's stream waits after its last viewer left before it ends.
+const filmLeaveGrace = 3 * time.Second
 
 // group returns the streams of a ladder.
 func (m *Manager) group(name string) []*Session {

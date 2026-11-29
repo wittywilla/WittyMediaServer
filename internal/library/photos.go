@@ -114,7 +114,7 @@ func discoverPhotos(root string, step walkStep) ([]candidate, error) {
 			return err
 		}
 		if err != nil {
-			bad.note(err)
+			bad.note(p, err)
 			return nil // unreadable folders are skipped, not fatal
 		}
 		name := d.Name()

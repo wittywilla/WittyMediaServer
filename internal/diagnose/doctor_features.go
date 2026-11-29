@@ -98,7 +98,7 @@ type SDUIState struct {
 func featureChecks() []Check {
 	return []Check{
 		{ID: "module-health", Area: AreaModules, Title: "Is every installed module running, and do its own checks pass?", Run: checkModuleHealth},
-		{ID: "p2p-reach", Area: AreaFeatures, Title: "Can devices away from home reach this server peer to peer?", Run: checkP2P},
+		{ID: "p2p-reach", Area: AreaFeatures, Title: "Can devices away from home reach this server over a private connection?", Run: checkP2P},
 		{ID: "module-overrides", Area: AreaFeatures, Title: "Is any module running under a manual override?", Run: checkOverrides},
 		{ID: "separator", Area: AreaFeatures, Title: "Can karaoke separate vocals?", Run: checkSeparator},
 	}
@@ -127,15 +127,15 @@ func notRunning(key, what string) []Issue {
 func checkP2P(ctx context.Context, e *DoctorEnv) []Issue {
 	f := e.features(ctx)
 	if f == nil {
-		return notRunning("features", i18n.T("Peer to peer, module overrides, emulators, karaoke and channel health"))
+		return notRunning("features", i18n.T("Private connections, module overrides, emulators, karaoke and channel health"))
 	}
 	p := f.P2P
 	if p == nil || !p.On {
 		return nil
 	}
-	steps := []string{i18n.T("Open Settings, Remote Access, Peer to peer, and press Test the connection."), i18n.T("Read Settings, WittyLog, with Follow set to A peer-to-peer connection, for what each layer said.")}
+	steps := []string{i18n.T("Open Settings, Remote Access, Private connections, and press Test my connection."), i18n.T("Read Settings, WittyLog, with Follow set to A private connection, for what each layer said.")}
 	if !p.Running {
-		return []Issue{{Key: "p2p-reach", Severity: SevProblem, Safety: SafetyManual, Title: "Peer-to-peer connections are on, but not running",
+		return []Issue{{Key: "p2p-reach", Severity: SevProblem, Safety: SafetyManual, Title: "Private connections are on, but not running",
 			What: i18n.F("They couldn't start: {orWords}. Devices away from home can't reach this server this way.", "orWords", orWords(p.Error, "the reason wasn't recorded")), Steps: steps}}
 	}
 	if p.Reachability == "public" {
@@ -166,9 +166,9 @@ func checkP2P(ctx context.Context, e *DoctorEnv) []Issue {
 	} else {
 		why = append(why, "no relay holds a place for it")
 	}
-	return []Issue{{Key: "p2p-reach", Severity: SevProblem, Safety: SafetyManual, Title: "Devices away from home can't reach this server peer to peer",
+	return []Issue{{Key: "p2p-reach", Severity: SevProblem, Safety: SafetyManual, Title: "Devices away from home can't reach this server over a private connection",
 		What:  i18n.F("Computers outside your network tried and couldn't connect: {why}.", "why", strings.Join(why, "; ")),
-		Steps: append(steps, i18n.T("Turn on Relays, or let the router map a port (UPnP or NAT-PMP), or forward the peer-to-peer port by hand."))}}
+		Steps: append(steps, i18n.T("Turn on Relays, or let the router map a port (UPnP or NAT-PMP), or forward the private connection port by hand."))}}
 }
 
 func checkOverrides(ctx context.Context, e *DoctorEnv) []Issue {

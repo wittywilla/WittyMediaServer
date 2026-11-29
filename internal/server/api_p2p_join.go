@@ -61,7 +61,7 @@ func (s *Server) handleP2PJoin(w http.ResponseWriter, r *http.Request) {
 	}
 	node := s.p2pNode()
 	if node == nil {
-		writeErr(w, 409, "Peer-to-peer connections are off. An administrator can turn them on in Settings, Remote Access.")
+		writeErr(w, 409, "Using this server away from home is off. An administrator can turn it on in Settings, Remote Access.")
 		return
 	}
 	if !node.TakesCodes() {

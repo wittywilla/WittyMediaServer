@@ -294,6 +294,19 @@ func NewHost(cfg HostConfig) (*Host, error) {
 	return h, nil
 }
 
+// WakeDHT asks the address book to fill its table now when it is empty. Left
+// to itself, an address book whose first try at the start found nobody (the
+// network wasn't up yet, the bootstrap nodes were slow) tries again only two
+// minutes later, and until then every lookup and announcement fails at once
+// ("failed to find any peer in table"): a code typed a second after a start
+// waited minutes for that (#728). It costs nothing when the table has peers.
+func (h *Host) WakeDHT(ctx context.Context) {
+	if h.DHT == nil || h.DHT.RoutingTable().Size() > 0 {
+		return
+	}
+	_ = h.DHT.Bootstrap(ctx)
+}
+
 func newDHT(h host.Host, cfg HostConfig) (*dht.IpfsDHT, error) {
 	opts := []dht.Option{dht.Mode(dht.ModeClient)}
 	if cfg.Local {

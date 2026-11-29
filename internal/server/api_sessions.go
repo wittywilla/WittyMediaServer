@@ -63,6 +63,12 @@ func (s *Server) handleEndSession(w http.ResponseWriter, r *http.Request) {
 
 // DELETE /api/sessions: signs out all your other devices.
 func (s *Server) handleEndOtherSessions(w http.ResponseWriter, r *http.Request) {
+	// A kids' profile kept on its device is kept on each of them: ending the others from here
+	// would leave them signed out, where a profile with no password is one tap away, no PIN asked.
+	if s.leaveNeedsPIN(r, userFrom(r)) {
+		writeJSON(w, 403, map[string]any{"error": "A parent's PIN is needed to leave this profile.", "code": pinNeededCode})
+		return
+	}
 	if err := s.Auth.EndSessions(r.Context(), userFrom(r).ID, currentToken(r)); err != nil {
 		writeErr(w, 500, err.Error())
 		return

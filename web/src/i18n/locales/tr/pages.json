@@ -900,7 +900,7 @@
   "A module's screens": "Bir modülün ekranları",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "Bir modülün her uygulamaya veri olarak eklediği şeyler: sayfaları, satırları, menü girişleri, ayarları ve renkleri.",
   "A module that owns its feature": "Kendi özelliğine sahip bir modül",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Modül API 5: bir modülün kendi rotaları, ekranları, verileri ve kurulumu, mağazadan güncellenebilmesi için sunucuyla birleştirilir.",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Modül API 6: bir modülün kendi rotaları, ekranları, verileri ve kurulumu, mağazadan güncellenebilmesi için sunucuyla birleştirilir.",
   "Who may call what": "Kim neyi çağırabilir",
   "Every route and the role it needs.": "Her rota ve gerektirdiği rol.",
   "Games API": "Oyun API'si",

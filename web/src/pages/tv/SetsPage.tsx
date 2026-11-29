@@ -89,7 +89,7 @@ function SetList() {
         <Link className="ctv-btn sm on" to="/tv/sets/new"><IconPlus size={16} /> {t('New set')}</Link>
         <Link className="ctv-btn sm" to="/tv">{t('Back to the guide')}</Link>
       </header>
-      <p className="ctv-list-note ctv-sets-intro">{t("A set is a list of channels in an order of your own, to show in the guide on its own: choose it on the guide's bar, or press C, [ or ] there. The guide on each device remembers the set it last showed.")}</p>
+      <p className="ctv-list-note ctv-sets-intro">{t("A set is a list of channels in an order of your own, to show in the guide on its own: choose it on the guide's bar. The guide on each device remembers the set it last showed.")}</p>
       {err && <div className="ctv-err" role="alert">{err}</div>}
       {sets && sets.length === 0 && <p className="ctv-list-empty">{t('No sets yet. Press New set, or Add to set… on a channel in the guide.')}</p>}
       {sets && sets.length > 0 && (

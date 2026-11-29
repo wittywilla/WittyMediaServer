@@ -123,7 +123,7 @@ export default function Hero({ ch, p, next, look, now, previewKey, previewName, 
           <button className="ctv-btn icon ctv-step" onClick={onUp} aria-label={t('Channel up')} title={t('Channel up')}><IconUp size={18} /></button>
           <button className="ctv-btn icon" onClick={onDetails} aria-haspopup="dialog" aria-label={t('More about this programme')} title={t('More (I)')}><IconInfo size={18} /></button>
           <button className="ctv-btn sm ctv-day" onClick={onDay} aria-haspopup="dialog" aria-label={t('The whole day on this channel')} title={t('The whole day on this channel (D)')}>{t('Day')}</button>
-          {look.preview === 'off' && <button className="ctv-btn sm" onClick={() => setLook({ preview: 'highlight' })}>{t('Show preview')}</button>}
+          {look.preview === 'off' && <button className="ctv-btn sm ctv-preview-on" onClick={() => setLook({ preview: 'highlight' })}>{t('Show preview')}</button>}
         </div>
       </div>
       {look.previewSide === 'right' && preview}

@@ -37,7 +37,7 @@ test('devices: an invite shown is not a connection', () => {
   assert.doesNotMatch(invited.sub, /last connected/)
   assert.match(invited.sub, /invited now · ID ending/)
   assert.match(viaPublic.sub, /only through a public relay/)
-  assert.equal(atHome.value, 'Hasn’t connected from away yet')
+  assert.equal(atHome.value, 'Hasn’t connected away from home yet')
   assert.deepEqual(problems(withIds(p)), [])
 })
 

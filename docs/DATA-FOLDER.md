@@ -52,6 +52,8 @@ It holds the folder's full path and nothing else of note. The server, the tray o
 6. a `data` folder with a database in it beside the program (the install folder, on a copy carried to another computer without its `data-location.json`)
 7. the computer's usual place, above
 
+A folder given as a relative path, such as `-data ../data`, is worked out once from the folder the server was started in, and used as a full path from then on. The same goes for the cache, artwork, temporary video and log folders.
+
 **If the folder isn't there,** for example on a drive that isn't plugged in, the server doesn't start, and says so: plug the drive in and start it again. It never makes a new, empty server in its place. To start again with no data instead, delete `data-location.json`.
 
 ## What's in it
@@ -65,7 +67,7 @@ The server writes a `README.txt` at the top of the folder that says the same as 
 | `wms.db`, `wms.db-wal`, `wms.db-shm` | The database: libraries, accounts, watch history and settings. The three go together |
 | `settings.ini` | The port, as you or Settings → Network set it. A plain file you can change by hand |
 | `ui_config.json`, `ui_config.history` | The layout of pages and menus, and earlier ones |
-| `certs` | HTTPS certificates, for Remote Access |
+| `certs` | HTTPS certificates, for Remote access |
 
 **Things you made or added.** Keep these.
 

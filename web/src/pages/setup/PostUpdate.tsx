@@ -9,7 +9,7 @@ import { IconPlug } from '../../icons'
 import { Button, LoadError, Spinner, Switch } from '../../ui'
 import { type Failure } from '../settings/store/storeApi'
 import { installAndWait } from './install'
-import { keepsData, leftWords, mainLabel, mainOf, rowWords, safeLink, stepsFor, updatable, type ModuleChoice, type PostUpdateView, type StepId } from './postUpdateModel'
+import { keepsData, keptWords, leftWords, mainLabel, mainOf, rowWords, safeLink, stepsFor, updatable, type ModuleChoice, type PostUpdateView, type StepId } from './postUpdateModel'
 import { finishPostUpdate, loadPostUpdate, removeModule, saveWhatsNewHidden } from './postUpdateApi'
 import { t, tx } from '../../i18n'
 import './postupdate.css'
@@ -36,6 +36,8 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
   const [busy, setBusy] = useState<Busy>(null)
   const [all, setAll] = useState(false)
   const [failures, setFailures] = useState<Record<string, Failure>>({})
+  // Libraries Remove left waiting for their module, said once each until the step is done.
+  const [kept, setKept] = useState<{ name: string; libraries: string[] }[]>([])
   const [finishing, setFinishing] = useState(false)
   const [finishErr, setFinishErr] = useState('')
   const [hidden, setHidden] = useState(false)
@@ -69,8 +71,9 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
     }
   }, [alone, nav, refresh])
 
-  // Nothing to choose: say so for a moment, then go on by itself.
-  const nothing = !!view && view.modules.length === 0 && step === 'modules'
+  // Nothing to choose: say so for a moment, then go on by itself; unless Remove kept a library, which the admin reads
+  // first, and Continue moves on.
+  const nothing = !!view && view.modules.length === 0 && step === 'modules' && kept.length === 0
   useEffect(() => {
     if (!nothing) return
     const id = setTimeout(() => { if (steps.current.includes('whatsnew')) setStep('whatsnew'); else void finish() }, 1500)
@@ -89,8 +92,9 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
   async function remove(m: ModuleChoice) {
     setBusy({ id: m.id, what: 'remove' })
     try {
-      await removeModule(m.id)
+      const libraries = await removeModule(m.id)
       announce(t('{name} is removed', { name: m.name }))
+      if (libraries.length) setKept((k) => [...k, { name: m.name, libraries }])
     } catch (e) {
       setFailures((f) => ({ ...f, [m.id]: { kind: 'remove', title: t('Not removed'), message: e instanceof Error ? e.message : String(e), try: [] } }))
     }
@@ -104,15 +108,15 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
     setAll(false)
   }
 
-  if (failed && !view) return <StandaloneCard label={t('Finish setting up')}><LoadError what={t('post-update setup')} onRetry={() => void refresh()} /></StandaloneCard>
-  if (!view) return <StandaloneCard label={t('Finish setting up')}><Spinner /></StandaloneCard>
+  if (failed && !view) return <StandaloneCard page label={t('Finish setting up')}><LoadError what={t('post-update setup')} onRetry={() => void refresh()} /></StandaloneCard>
+  if (!view) return <StandaloneCard page label={t('Finish setting up')}><Spinner /></StandaloneCard>
 
   const left = view.modules.length
   const working = !!busy || all
   const stepNo = steps.current.indexOf(step) + 1
 
   return (
-    <StandaloneCard wide label={t('Finish setting up')} className="pu-card" foot={steps.current.length > 1 ? t('Step {n} of {count}', { n: stepNo, count: steps.current.length }) : undefined}>
+    <StandaloneCard page wide label={t('Finish setting up')} className="pu-card" foot={steps.current.length > 1 ? t('Step {n} of {count}', { n: stepNo, count: steps.current.length }) : undefined}>
       {step === 'modules' ? (
         <>
           <div className="pu-head">
@@ -159,6 +163,7 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
               </ul>
             </>
           )}
+          {kept.length > 0 && <ul className="pu-kept" aria-live="polite">{kept.map((k) => <li key={k.name}>{keptWords(k.name, k.libraries)}</li>)}</ul>}
           {finishErr && <p className="pu-fail" role="alert">{finishErr}</p>}
           <div className="sa-actions">
             <Button variant="primary" disabled={left > 0 || working} busy={finishing}

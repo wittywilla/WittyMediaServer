@@ -2020,6 +2020,7 @@ The contract is [SDUI.md](SDUI.md): the model, every component and data source, 
 | `PUT /setup/state` | none, until first run is over | `{step, done}`. Before the first account: the setup code (`X-WMS-Setup-Code` from another device). After: an administrator. 409 once first run is over. |
 | `POST /setup/complete` | admin | First run is over: apps may connect. |
 | `GET /setup/post-update` | admin | Post-update setup: `{pending, from, version, server, modules, left, whatsNew, whatsNewHidden}`. `modules` is every installed module the server won't run, `{id, name, icon, version, situation, offer, why}`, situation one of needs-update, not-ready, withdrawn, refused, offline. `whatsNew` is the cards of every minor updated across (`docs/whatsnew/<minor>.json`), newest first, at most 10, empty when this admin turned the step off. Also answers when nothing is pending, for a module that broke later. |
+| `POST /setup/post-update/modules/{id}/remove` | admin | Remove on the Modules step, for a module the step lists (409 otherwise). Keeps its settings and saved data, and a library that needs it doesn't stop it: the library is kept, waiting for the module. Answers `{"kept": ["Books"]}`, the libraries left waiting. |
 | `POST /setup/post-update/finish` | admin | Every module listed has been updated, switched or removed: the server is ready for everyone ([Post-update setup](#post-update-setup)). 409 with `{error, left, modules}` while any is left. |
 | `GET /me/whatsnew` | admin | `{hidden}`: whether this administrator turned off What's new after updates. |
 | `PUT /me/whatsnew` | admin | `{hidden}`: turn What's new after updates off or on, for this administrator only. The modules step always runs. |
@@ -2344,7 +2345,7 @@ Favourites use `PUT /items/{id}/reaction` with `{"value": 1}`, as for anything e
 | Route | Sign-in | What it does |
 |---|---|---|
 | `GET /remote` | admin | Remote. |
-| `GET /remote/status` | none | How remote access stands, in the settings page's own words: `level` (good, waiting or fault), `subject` (such as "Home network only" or "Reachable from away: yes"), `summary`, `home`, `away`, `checked`, `state` and `publicUrl`, and `warning` while the owner allows unencrypted connections from away: show it as it is, and prominently. Show them as they are, on a connection screen. Needs a sign-in, except from the server's own computer. |
+| `GET /remote/status` | none | How remote access stands, in the settings page's own words: `level` (good, waiting or fault), `subject` (such as "Home network only" or "Reachable away from home: yes"), `summary`, `home`, `away`, `checked`, `state` and `publicUrl`, and `warning` while the owner allows unencrypted connections from away: show it as it is, and prominently. Show them as they are, on a connection screen. Needs a sign-in, except from the server's own computer. |
 | `PUT /remote` | admin | Put remote. |
 | `POST /remote/test` | admin | Start test. |
 | `POST /remote/selfcheck` | admin | Self check. |

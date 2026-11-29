@@ -534,7 +534,7 @@ jobs:
   # One place to look: what each platform did, and a failure when any did not build.
   summary:
     needs: [changes, web, linux, linux-packages, windows, macos, freebsd, docker, docker-games]
-    if: always() && needs.changes.outputs.code != 'false'
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     permissions: {}
     env:

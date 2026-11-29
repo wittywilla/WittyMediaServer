@@ -33,6 +33,10 @@ test('before the bundle arrives, a full-window frame holds its screen back inste
   assert.equal(drawn.screen, 0)
 })
 
+test('before the bundle arrives, the app frame is drawn at once, in the place it keeps afterwards', () => {
+  assert.equal(renderToString(<ModuleCards><p>page</p></ModuleCards>), '<p>page</p>')
+})
+
 test('once the bundle has arrived, a newly drawn frame has the Provider around its screen from its first render', async () => {
   letBundleArrive()
   await registrationOf(MODULE)
@@ -40,6 +44,9 @@ test('once the bundle has arrived, a newly drawn frame has the Provider around i
   assert.equal(drawn.screen, 1, 'the game screen is drawn once')
 })
 
-test('the app frame, which does not hold, also has the Provider at once after the bundle arrived', () => {
-  assert.equal(renderToString(<ModuleCards><p>page</p></ModuleCards>), '<section data-cards="wittyplay"><p>page</p></section>')
+// The app's own frame doesn't hold: it is drawn before the bundle arrives. Wrapping it in the Provider then gave it a
+// new parent and drew the whole app again, losing what was being typed (#935). The Provider is drawn beside it
+// instead, and hands its card contexts up; the page keeps its place.
+test('the app frame, which does not hold, keeps its place when the bundle arrives: the Provider is drawn beside it', () => {
+  assert.equal(renderToString(<ModuleCards><p>page</p></ModuleCards>), '<section data-cards="wittyplay"></section><p>page</p>')
 })

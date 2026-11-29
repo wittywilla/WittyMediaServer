@@ -96,6 +96,7 @@ const PAGES = [
   { id: 'away', path: '/away', scene: {}, ready: `document.querySelector('.away-steps')` },
   { id: 'post-update-wait', path: '/', scene: { user: SAM, setupState: 'post-update' }, ready: `/An admin needs to finish setting it up/.test(document.body.innerText)` },
   { id: 'post-update-modules', path: '/', scene: { user: WILLOW, setupState: 'post-update' }, ready: `location.pathname === '/setup/update' && document.querySelectorAll('.pu-row').length === 3` },
+  { id: 'post-update-later', path: '/setup/modules', scene: { user: WILLOW, setupState: 'done' }, ready: `/Modules that need your choice/.test(document.body.innerText) && document.querySelectorAll('.pu-row').length === 3` },
   { id: 'post-update-whatsnew', path: '/', scene: { user: WILLOW, setupState: 'post-update', modules: [] }, ready: `document.querySelectorAll('.pu-new').length === 3` },
 ]
 

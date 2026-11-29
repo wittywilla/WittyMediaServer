@@ -13,6 +13,8 @@ design system, so a page can't quietly drift away from the rest:
                   height (top, padding-top, margin-top, scroll-margin-top): use the bar tokens
   spacing         padding, margin, gap or inset in pixels that aren't on the 4px grid: use --sp-* or --gutter
   bar-offset      a top or bottom offset in pixels that is really a bar's height: use the bar tokens
+  topbar-h        var(--topbar-h) outside the top bar's own styles (shell.css) and TV mode (tvmode.css): a
+                  sticky part or a page offset uses the measured --bar-space (and --sub-bar)
   transition-all  transition: all, which makes every change of anything animate
   blur            backdrop-filter or filter: blur on the page (repaints every frame)
   icon-label      a button holding only an icon, with no name for a screen reader
@@ -47,6 +49,10 @@ BASELINE = pathlib.Path('scripts/design-check-baseline.json')
 # Where colours and scales are defined, and code that isn't interface: not checked.
 SKIP = {'styles.css'}
 # Inside :root and theme blocks of styles.css colours are the definition.
+# Where --topbar-h belongs: the top bar's own styles and TV mode. styles.css, which defines it,
+# isn't scanned. Everywhere else reads the measured --bar-space.
+TOPBAR_OK = {'shell.css', 'tvmode/tvmode.css'}
+TOPBAR_USE = re.compile(r'var\(--topbar-h(?![\w-])')
 # What a drawing of an object, between design-ok-begin and design-ok-end, may have of its own.
 DRAWN_OWN = {'raw-colour', 'radius'}
 OK_COLOUR_WORDS = {'transparent', 'currentcolor', 'inherit'}
@@ -62,7 +68,7 @@ ZINDEX = re.compile(r'z-index:\s*(\d+)')
 SPACING = re.compile(r'(?<![\w-])(?:padding|margin|gap|row-gap|column-gap|inset)(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?:\s*([^;}]+)')
 BAR_OFFSET = re.compile(r'(?<![\w-])(?:top|bottom|padding-top|padding-bottom|margin-top|scroll-margin-top|scroll-padding-top)\s*:\s*([^;}]*\b(?:5[2-9]|6[0-9]|7[0-9]|8[0-9]|9[0-6])px[^;}]*)')
 # A ring in the accent on a focused control: outline, outline-color, or a box-shadow ring (a length right before the colour).
-FOCUS_ACCENT = re.compile(r'(?:outline(?:-color)?\s*:[^;}]*|box-shadow\s*:[^;}]*\d+px\s+)var\(--accent(?:-2)?\)')
+FOCUS_ACCENT = re.compile(r'(?:outline(?:-color)?\s*:[^;}]*|box-shadow\s*:[^;}]*\b\d+px\s+)var\(--accent(?:-2)?\)')
 TSX_STYLE_COLOUR = re.compile(r'style=\{\{[^}]*(?:#[0-9a-fA-F]{3,8}\b|rgba?\(\d)')
 BUTTON = re.compile(r'<button\b((?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|[^<>{])*?)>\s*(<Icon\w+[^>]*/>)\s*</button>')
 INPUT = re.compile(r'<(input|select|textarea)\b((?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|[^<>{])*?)/?>')
@@ -180,6 +186,10 @@ def scan():
             continue
         text = f.read_text(encoding='utf-8').replace('\r\n', '\n')
         found = css_problems(text) if f.suffix == '.css' else tsx_problems(text)
+        if rel not in TOPBAR_OK:
+            for m in TOPBAR_USE.finditer(text):
+                if not opted_out(text, m.start()):
+                    found.append((line_of(text, m.start()), 'topbar-h', 'var(--topbar-h)'))
         if found:
             results[rel] = found
     return results

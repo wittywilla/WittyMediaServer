@@ -288,7 +288,7 @@ func (s *Server) handlePutRemote(w http.ResponseWriter, r *http.Request) {
 	plainOn, plainOff := cur.AllowPlainAway && !prev.AllowPlainAway, prev.AllowPlainAway && !cur.AllowPlainAway
 	if plainOn {
 		if !b.AcceptPlainAway {
-			writeErr(w, 400, "unencrypted connections from away need you to accept what they risk first")
+			writeErr(w, 400, "unencrypted connections away from home need you to accept what they risk first")
 			return
 		}
 		if !s.confirmOwner(w, r, b.Password, b.Code) {

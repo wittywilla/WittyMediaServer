@@ -7,7 +7,7 @@ Every way to reach your server, and how to connect an app. It also says plainly 
 - [What has been run where](#what-has-been-run-where)
 - [How apps find your server](#how-apps-find-your-server)
 - [Typing the address](#typing-the-address)
-- [From away](#from-away)
+- [Away from home](#away-from-home)
 - [Signing in](#signing-in)
 - [Big screens](#big-screens)
 - [Moving to another server](#moving-to-another-server)
@@ -36,11 +36,11 @@ Open the server's address in any browser and you have everything: films, TV, mus
 1. Find the server's address. An administrator sees it in **Settings → About**, under **Open it on other devices at home**. It looks like `http://192.168.1.20:9797`.
 2. Type it into a browser on any device at home, and bookmark it.
 
-A browser can't search your network for servers, so you need the address. A browser also can't connect [from away](#from-away) peer to peer: that needs the app.
+A browser can't search your network for servers, so you need the address. A browser also can't make a private connection [away from home](#away-from-home): that needs the app.
 
 ## WittyMediaClient
 
-The app for your server, on every platform: Windows, macOS, Linux, FreeBSD, Plasma Bigscreen, Android phones, tablets and TVs, iPhone, iPad and Apple TV. It finds your server at home by itself, signs in with a code, and connects from away with nothing set up on your router.
+The app for your server, on every platform: Windows, macOS, Linux, FreeBSD, Plasma Bigscreen, Android phones, tablets and TVs, iPhone, iPad and Apple TV. It finds your server at home by itself, signs in with a code, and connects away from home with nothing set up on your router.
 
 ![WittyMediaClient on Android TV: Home, with the menu along the top and a film to play](images/app-tv-home.webp)
 *WittyMediaClient 0.6.2 on Android TV, signed in to a test server as a made-up profile. Openly licensed and public-domain media, credited in [the list](images/CREDITS.md).*
@@ -141,20 +141,20 @@ Choose **Enter an address** and type it. `192.168.1.20` is enough: the app adds 
 
 For an address on the internet, the app insists on `https://`, because your password would otherwise travel unencrypted.
 
-## From away
+## Away from home
 
-Away from home, the app can reach your server **peer to peer**, with nothing set up on your router and no account with anyone. An administrator turns it on first, in **Settings → Remote Access → Peer-to-peer connections**. [Remote access](REMOTE.md#peer-to-peer-connections) says what that exposes, and how to test it.
+Away from home, the app makes a **private connection** to your server, with nothing set up on your router and no account with anyone. An administrator turns it on first, in **Settings → Remote Access**, with **Use this server away from home**. [Remote access](REMOTE.md#private-connections) says what that exposes, and how to test it.
 
 ### Connect a device
 
 One way, the same everywhere. On the server, open **Settings → Remote Access** (or **Connect a device** under **You**) and press **Show a code**. It shows a short code like `K7QM-2XHD` and a QR code.
 
 - **On your home network:** in the app, choose **Add a server**, then **Enter a code**, and type the code. The app asks the servers it finds on the network, and the one that made the code proves it before the app says anything more.
-- **Away from home:** scan the QR code with the device's camera, or send the device the link under **More options** and choose **Add a server → Paste a link**. This needs peer to peer on; the page offers to turn it on.
+- **Away from home:** scan the QR code with the device's camera, or send the device the link under **More options** and choose **Add a server → Paste a link**. This needs **Use this server away from home** on; the page offers to turn it on.
 
 The code and the link are one way in: they work once, for fifteen minutes, and whichever is used first ends the other. Signing a device in as an administrator asks for the administrator's password again.
 
-A device that was signed in at home also adds itself to the server's list within a minute, and from then on connects from away by itself. The app's **From away** row, under **You**, says how it's doing.
+A device that was signed in at home also adds itself to the server's list within a minute, and from then on connects away from home by itself. The app's **Away from home** row, under **You**, says how it's doing.
 
 A device connected this way counts as away from home: it gets the [limits for viewers away from home](REMOTE.md#limits-for-viewers-away-from-home).
 

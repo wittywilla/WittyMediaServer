@@ -20,10 +20,10 @@ KEY_STEPS = ["invite-made", "connector-start", "connected", "enrol", "join-answe
              "use-after-pairing", "reopen-identity", "reopen-use"]
 
 
-def steps(folder):
+def steps(folder, name="steps.jsonl"):
     out = []
     try:
-        with open(os.path.join(folder, "steps.jsonl")) as f:
+        with open(os.path.join(folder, name)) as f:
             for line in f:
                 line = line.strip()
                 if line:
@@ -103,8 +103,8 @@ def case(folder, rc):
     return r
 
 
-def timeline(folder):
-    for s in steps(folder):
+def timeline(folder, name="steps.jsonl"):
+    for s in steps(folder, name):
         d = s.get("detail")
         d = "" if d is None else json.dumps(d)[:220]
         print("%8.2fs  %-6s %-22s %-5s %s" % (s.get("t", 0) / 1000.0, s.get("side", ""), s.get("step", ""),
@@ -156,7 +156,8 @@ if __name__ == "__main__":
     elif cmd == "summary":
         sys.exit(summary(sys.argv[2]))
     elif cmd == "timeline":
-        timeline(sys.argv[2])
+        # "timeline <case> [prep]": the case's own steps, or its setup's (a second server paired first).
+        timeline(sys.argv[2], "prep-steps.jsonl" if sys.argv[3:4] == ["prep"] else "steps.jsonl")
     else:
         print(__doc__)
         sys.exit(2)

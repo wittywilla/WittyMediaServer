@@ -117,7 +117,7 @@ jobs:
         with:
           name: pairing-lab-${{ strategy.job-index }}
           path: |
-            ${{ runner.temp }}/plab-results/**/steps.jsonl
+            ${{ runner.temp }}/plab-results/**/*steps.jsonl
             ${{ runner.temp }}/plab-results/**/result.json
             ${{ runner.temp }}/plab-results/**/*.log
             ${{ runner.temp }}/plab-results/**/invite-*.json

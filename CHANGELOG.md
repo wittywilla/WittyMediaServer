@@ -29,6 +29,9 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
   instead of replaying every change since the first version. A data folder or a backup made before 0.8.0 isn't
   touched: the server says "This data was made by WittyMediaServer before 0.8.0. Install 0.8.5-alpha once and start
   it, so it brings everything up to date, then install 0.9." Data from 0.8.0 and later carries on as before.
+- **Account numbers are never reused.** A removed account's number is never given to an account made later. The
+  database rebuilds its accounts table once, on the first start of this version, keeping every account, profile and
+  what belongs to them.
 
 ## 0.8.6-alpha
 

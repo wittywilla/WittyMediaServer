@@ -61,7 +61,7 @@ type CatalogInfo struct {
 // run: e.dir is what says there's something to run.
 func absentManifest(mod *wittymodule.CatalogModule) *wittymodule.Manifest {
 	man := &wittymodule.Manifest{ID: mod.ID, Name: mod.Name, Version: absentVersion, Repo: mod.Repo, Delivery: wittymodule.DeliveryHelper,
-		API: wittymodule.API, MinServer: absentVersion, MaxServer: "0.x", Group: mod.Group, Summary: mod.Summary, Needs: mod.Needs,
+		API: wittymodule.API, MinServer: absentVersion, MaxServer: wittymodule.FirstSeries(), Group: mod.Group, Summary: mod.Summary, Needs: mod.Needs,
 		Updates: mod.Updates, Stays: mod.Stays, Libraries: mod.Libraries, Requires: mod.Requires, Core: mod.Core}
 	if len(mod.Versions) > 0 {
 		man.Delivery, man.License = mod.Versions[0].Delivery, mod.Versions[0].License

@@ -40,7 +40,7 @@ jobs:
           sparse-checkout: scripts/ci
       - id: changes
         env:
-          FULL: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]') }}
+          FULL: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]') }}
         run: bash scripts/ci/changes.sh
 
   # The web client, built once and handed to every server build: the server embeds web/dist.
@@ -534,7 +534,7 @@ jobs:
   # One place to look: what each platform did, and a failure when any did not build.
   summary:
     needs: [changes, web, linux, linux-packages, windows, macos, freebsd, docker, docker-games]
-    if: always() && needs.changes.outputs.code != 'false'
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     permissions: {}
     env:

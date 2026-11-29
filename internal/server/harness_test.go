@@ -46,7 +46,13 @@ func newTestServer(t *testing.T) *testServer {
 // newTestServerWith is that, with these tools: a real FFmpeg, for playing real files.
 func newTestServerWith(t *testing.T, tools *ffmpeg.Tools) *testServer {
 	t.Helper()
-	dir := t.TempDir()
+	return newTestServerAt(t, t.TempDir(), tools)
+}
+
+// newTestServerAt is a test server on the data folder dir, which may hold a database already: a
+// server started again on what an earlier one left (a restore, say).
+func newTestServerAt(t *testing.T, dir string, tools *ffmpeg.Tools) *testServer {
+	t.Helper()
 	d, err := dbtest.Open(dir)
 	if err != nil {
 		t.Fatal(err)

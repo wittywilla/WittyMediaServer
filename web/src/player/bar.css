@@ -190,6 +190,10 @@ html.tv-mode .picker-x { inline-size: 66px; block-size: 66px; }
 .player .ctl.compact .ibtn { inline-size: 2.75rem; block-size: 2.75rem; }
 .player .ctl.compact .ctl-mid { position: absolute; inset-inline: 0; inset-block-end: calc(50dvh - 2.5rem); display: flex; align-items: center; justify-content: center; gap: clamp(1.75rem, 12vw, 4rem); pointer-events: none; }
 .player .ctl.compact .ctl-mid > * { pointer-events: auto; }
+/* Not while the controls have faded: the buttons are invisible then, and a tap on the middle of the picture, meant to bring
+   the controls back, pressed Play instead and paused the film (#894). The bar's own exceptions stay (player.css): a
+   remote's focus inside it, and the scenes panel. */
+.player.controls-hidden .bottom:not(:focus-within):not(:has(.scene-panel)) .ctl.compact .ctl-mid > * { pointer-events: none; }
 .player .ctl.compact .ctl-mid .ibtn.play { inline-size: 5rem; block-size: 5rem; box-shadow: var(--e-3); }
 .player .ctl.compact .ctl-mid .ibtn.play svg { inline-size: 2.5rem; block-size: 2.5rem; }
 .player .ctl.compact .pbig { display: grid; place-items: center; inline-size: 3.5rem; block-size: 3.5rem; border-radius: 50%; border: 0; background: color-mix(in srgb, var(--picture-bg) 55%, transparent); color: var(--on-image); font: inherit; font-size: var(--text-md); font-weight: 700; font-variant-numeric: tabular-nums; }

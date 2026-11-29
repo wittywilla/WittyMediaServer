@@ -3,6 +3,43 @@
 All notable changes to WittyMediaServer. Versions follow [semantic versioning](https://semver.org);
 `-alpha` releases may change settings and APIs between versions.
 
+## 0.8.8-alpha
+
+Released 2026-11-29.
+
+A fix release for small servers: videos a NAS with no graphics chip has to convert no longer go black when it falls
+behind, 4K is converted at 720p there, and files that were cut off short no longer break a WittyTV channel.
+
+This version was checked by the automated builds and tests (Linux, Windows, macOS, FreeBSD and the container image,
+on GitHub's machines), including a container held to one processor and 1 GB playing a conversion at 2×. Its
+playback fixes were also played by hand on a server in a container held to 2 and to 1.5 processors and 2 GB with no
+graphics device, in Firefox, against 0.8.6 on the same videos. Nobody installed this version on a device of their
+own before it came out.
+
+- **Videos a small server converts no longer go black when it falls behind.** On a NAS with 2 to 4 processors and no
+  graphics chip, a video the browser can't play as it is (HEVC in Firefox, for one) was converted with the slower
+  setting first; when that fell behind, the player moved to a smaller picture by starting a new stream, and the
+  screen was black for 7 to 10 seconds while it started (measured on 1080p HEVC 10-bit at 2 processors). Now a small
+  server converts with the faster setting from the start, as WittyTV already did there; a step down to a smaller
+  picture keeps the last picture on the screen until the new one comes; and the stream it stepped down from stops at
+  once, so a viewer never has two conversions of one film going. Closing the tab stops its conversion within a few
+  seconds too, rather than a couple of minutes later; reloading the page, or opening the same film again, keeps it.
+  Where even the fastest setting can't keep up, the picture still stops now and then to wait (3.5 to 16 s in 90 s at
+  1.5 to 2 processors), but it no longer goes black.
+- **4K on a small server is converted to 720p.** Decoding 4K HEVC 10-bit alone takes most of two processors, so at
+  1080p even the fastest setting made only 0.9 seconds of film a second, in normal playback and on WittyTV; at 720p
+  it keeps up. A graphics chip passed to the container (`/dev/dri`) still converts 4K at 1080p.
+- **Files that end early.** A download or copy that was cut off still gives its whole length in its header, so a
+  channel scheduled all of it, and joining it past where its picture really ends made a broken segment that players
+  failed on before the channel's card came. The scan now reads where the picture ends and keeps that as the length,
+  WittyTV checks the same for files scanned before, and **Library health** lists them as **Files that end early**.
+- **WittyTV converts a programme it can't copy.** A copied picture that fails (a file damaged part way) is converted
+  from the next try on, rather than failing the same way until the channel gives up.
+- **The codec matrix.** Every kind of video found in a real library of 2,953 files (91 combinations of container,
+  codec, profile, bit depth, HDR, GOP, frame rate, interlacing, sound and odd streams), made small by FFmpeg, is
+  played in normal playback and on a live channel as a programme, joined part way and between programmes in CI;
+  `scripts/codec-matrix` plays a running server's own libraries the same way in a real browser.
+
 ## 0.8.7-alpha
 
 Released 2026-11-29.
@@ -71,27 +108,6 @@ image, on GitHub's machines). Nobody installed or ran it on a device of their ow
   way up, as they did on a phone before 0.8.6. Live TV now runs to the edges up to 1180 wide, and on a touch screen
   up to 1366. A TV keeps its overscan margin. The smoke's layout check now fails at tablet sizes too when Live TV
   doesn't reach both sides.
-- **Videos a small server converts no longer go black when it falls behind.** On a NAS with 2 to 4 processors and no
-  graphics chip, a video the browser can't play as it is (HEVC in Firefox, for one) was converted with the slower
-  setting first; when that fell behind, the player moved to a smaller picture by starting a new stream, and the
-  screen was black for 7 to 10 seconds while it started (measured on 1080p HEVC 10-bit at 2 processors). Now a small
-  server converts with the faster setting from the start, as WittyTV already did there; a step down to a smaller
-  picture keeps the last picture on the screen until the new one comes; and the stream it stepped down from stops at
-  once, so a viewer never has two conversions of one film going. Closing the tab stops its conversion within a few
-  seconds too, rather than a couple of minutes later; reloading the page, or opening the same film again, keeps it.
-- **4K on a small server is converted to 720p.** Decoding 4K HEVC 10-bit alone takes most of two processors, so at
-  1080p even the fastest setting made only 0.9 seconds of film a second, in normal playback and on WittyTV; at 720p
-  it keeps up. A graphics chip passed to the container (`/dev/dri`) still converts 4K at 1080p.
-- **Files that end early.** A download or copy that was cut off still gives its whole length in its header, so a
-  channel scheduled all of it, and joining it past where its picture really ends made a broken segment that players
-  failed on before the channel's card came. The scan now reads where the picture ends and keeps that as the length,
-  WittyTV checks the same for files scanned before, and **Library health** lists them as **Files that end early**.
-- **WittyTV converts a programme it can't copy.** A copied picture that fails (a file damaged part way) is converted
-  from the next try on, rather than failing the same way until the channel gives up.
-- **The codec matrix.** Every kind of video found in a real library of 2,953 files (91 combinations of container,
-  codec, profile, bit depth, HDR, GOP, frame rate, interlacing, sound and odd streams), made small by FFmpeg, is
-  played in normal playback and on a live channel as a programme, joined part way and between programmes in CI;
-  `scripts/codec-matrix` plays a running server's own libraries the same way in a real browser.
 - **Removing an account ends the invites made for it.** Account numbers are used again, so an invite link, a TV's
   code or a Connect a device code made for a profile that was then removed could sign its device in to the next
   account made, an administrator's included. They now end with the account (#845).

@@ -459,16 +459,10 @@ jobs:
       - name: A catalogue with WittyPlay
         env:
           BASE: ${{ github.base_ref }}
+          # Until the modules' 0.9 lines are merged: their made-for-0.9 branches (module API 6).
+          WMS_MODULE_BRANCH: w1/made-for-0.9
         run: |
-          mkdir "$RUNNER_TEMP/repos"
-          for r in WittyModule WittyPlay; do
-            url="https://github.com/wittywilla/$r"
-            if [ -n "$BASE" ] && git ls-remote --exit-code --heads "$url" "$BASE" >/dev/null; then
-              echo "$r: $BASE"; git clone -q --depth 1 --branch "$BASE" "$url" "$RUNNER_TEMP/repos/$r"
-            else
-              echo "$r: its main branch"; git clone -q --depth 1 "$url" "$RUNNER_TEMP/repos/$r"
-            fi
-          done
+          scripts/test/clone-modules.sh "$RUNNER_TEMP/repos" WittyModule WittyPlay
           (cd "$RUNNER_TEMP/repos/WittyPlay" && npm ci --ignore-scripts --no-audit --no-fund)
           scripts/make-test-catalog.sh "$RUNNER_TEMP/catalog" "$RUNNER_TEMP/repos" WittyPlay
       - name: The image, as a test build

@@ -142,7 +142,7 @@ jobs:
         run: |
           echo "$(bash lab/scripts/pairing-lab/lab.sh list $SET | wc -l) cases in shard $PL_SHARD"
           # shellcheck disable=SC2086
-          sudo env "PATH=$PATH" PL_SHARD="$PL_SHARD" SUDO_USER="$USER" \
+          sudo env "PATH=$PATH" PL_SHARD="$PL_SHARD" PL_SET="$SET" SUDO_USER="$USER" \
             bash lab/scripts/pairing-lab/lab.sh run "$RUNNER_TEMP/plab" "$RUNNER_TEMP/plab-results" $SET
       - name: Results readable by the upload
         if: always()

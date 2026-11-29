@@ -70,10 +70,13 @@ def case(folder, rc):
         r["outcome"], r["ok"] = "known-unreliable", True
     if rc in (1, 4) and way == "code" and net in CODE_UNTIL_728:
         # A code from away to a server behind NAT, even with the owner's WittyRelay: it fails some of the
-        # time until #728 (0.9.1) is fixed. Recorded, not a gate, so it doesn't turn every PR red. Take the
-        # network out of CODE_UNTIL_728 when #728 lands.
-        r["outcome"], r["ok"] = "known-unreliable", True
+        # time until #728 is fixed. In a pull request's fast set it is recorded, not a gate, so it doesn't
+        # turn every PR red; the summary still names it at the top. In the nightly or a hand-run full set
+        # (PL_SET other than fast) it fails as before, so it can't be forgotten. Take the network out of
+        # CODE_UNTIL_728 when #728 lands.
         r["knownIssue"] = 728
+        if os.environ.get("PL_SET", "fast") == "fast":
+            r["outcome"], r["ok"] = "known-issue-728", True
     if rc == 1 and net in EXPLAINED:
         # No way through can exist here: only a public relay, which carries no requests, and no direct path (in
         # the lab no hole punch can succeed; on real networks one often does). Pairing can't finish; what is
@@ -127,8 +130,18 @@ def summary(root):
             with open(p) as f:
                 rows.append(json.load(f))
     bad = [r for r in rows if not r["ok"]]
-    lines = ["# Pairing lab: %d cases, %d passed, %d failed" % (len(rows), len(rows) - len(bad), len(bad)), "",
-             "| case | outcome | seconds | failed at | why |", "|---|---|---|---|---|"]
+    lines = ["# Pairing lab: %d cases, %d passed, %d failed" % (len(rows), len(rows) - len(bad), len(bad)), ""]
+    known = [r for r in rows if r.get("knownIssue") and r["ok"]]
+    for r in known:
+        # Loud, so a case let through for a known issue is seen on every run, not lost in the table.
+        lines.append("> **FAILED, let through for #%s:** `%s` failed at %s. It fails the nightly full run "
+                     "until #%s is fixed." % (r["knownIssue"], r["case"], r.get("failedStep") or "?",
+                                              r["knownIssue"]))
+        print("::warning title=Pairing lab: known issue #%s::%s failed at %s (let through in the fast set)"
+              % (r["knownIssue"], r["case"], r.get("failedStep") or "?"))
+    if known:
+        lines.append("")
+    lines += ["| case | outcome | seconds | failed at | why |", "|---|---|---|---|---|"]
     for r in rows:
         why = r.get("why") or ""
         if not isinstance(why, str):

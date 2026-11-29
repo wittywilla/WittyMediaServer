@@ -143,7 +143,7 @@ func newStoresWorld(t *testing.T, mods ...wittymodule.CatalogModule) *storesWorl
 	}
 	write(wittymodule.CatalogName, raw)
 	write(wittymodule.CatalogName+".sig", signed(key, raw))
-	w.m = New(Config{Dir: w.dir, Server: "0.6.0-alpha", Starter: w.starter, Keys: []ed25519.PublicKey{pub}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	w.m = New(Config{Dir: w.dir, Server: "0.9.0-alpha", Starter: w.starter, Keys: []ed25519.PublicKey{pub}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	t.Cleanup(w.m.Close)
 	w.s = NewStores(StoresConfig{Manager: w.m, Dir: w.dir, Transport: w.net, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	return w
@@ -153,13 +153,13 @@ func newStoresWorld(t *testing.T, mods ...wittymodule.CatalogModule) *storesWorl
 // are, for a catalogue. A module with no process needs no build of anything.
 func webRelease(t *testing.T, starter string, key ed25519.PrivateKey, id, name, repo, ver string, requires ...string) wittymodule.CatalogVersion {
 	t.Helper()
-	return webReleaseFor(t, starter, key, id, name, repo, ver, MinModuleServer, "0.6.x", requires...)
+	return webReleaseFor(t, starter, key, id, name, repo, ver, MinModuleServer, "0.9.x", requires...)
 }
 
 // webReleaseFor is webRelease made for the servers from minServer to maxServer.
 func webReleaseFor(t *testing.T, starter string, key ed25519.PrivateKey, id, name, repo, ver, minServer, maxServer string, requires ...string) wittymodule.CatalogVersion {
 	t.Helper()
-	man := wittymodule.Manifest{ID: id, Name: name, Version: ver, Repo: repo, Delivery: wittymodule.DeliveryWeb, Entry: "index.js", API: MinAPI, MinServer: minServer, MaxServer: maxServer, License: "MIT", Requires: requires}
+	man := wittymodule.Manifest{ID: id, Name: name, Version: ver, Repo: repo, Delivery: wittymodule.DeliveryWeb, Entry: "index.js", API: MinAPI, Status: wittymodule.StatusStable, MinServer: minServer, MaxServer: maxServer, License: "MIT", Requires: requires}
 	raw, _ := json.Marshal(man)
 	files := map[string][]byte{wittymodule.ManifestFile: raw, "index.js": []byte("export const v = '" + ver + "'\n")}
 	withModuleFiles(files)
@@ -193,7 +193,7 @@ func webReleaseFor(t *testing.T, starter string, key ed25519.PrivateKey, id, nam
 		}
 	}
 	at := func(n string) string { return id + "/" + ver + "/" + n }
-	return wittymodule.CatalogVersion{Version: ver, Delivery: wittymodule.DeliveryWeb, API: MinAPI, MinServer: minServer, MaxServer: maxServer, License: "MIT", Released: "2026-11-01",
+	return wittymodule.CatalogVersion{Version: ver, Delivery: wittymodule.DeliveryWeb, API: MinAPI, Status: wittymodule.StatusStable, MinServer: minServer, MaxServer: maxServer, License: "MIT", Released: "2026-11-01",
 		Sums: at(sumsName), Sig: at(sumsName + ".sig"), Manifest: at(manName),
 		Platforms: map[string]wittymodule.CatalogFile{wittymodule.PlatformAll: {URL: at(name2), Size: int64(len(archive)), SHA256: sum(archive)}}}
 }
@@ -269,7 +269,7 @@ func TestHostileCatalogues(t *testing.T) {
 		cat, sig []byte
 		wantKind string
 	}{
-		"not json, signed":           {[]byte("{nope"), signed(key, []byte("{nope")), FailOther},
+		"not json, signed":           {[]byte("{nope"), signed(key, []byte("{nope")), FailUnreadable},
 		"garbage, unsigned":          {[]byte("{nope"), []byte("garbage"), FailKey},
 		"another key's signature":    {good, signed(otherKey, good), FailKey},
 		"changed after signing":      {append(append([]byte(nil), good...), ' '), signed(key, good), FailKey},
@@ -434,11 +434,18 @@ func TestLocalTransportRefusesLinkLocal(t *testing.T) {
 func TestStoreWordsAreCleaned(t *testing.T) {
 	w := newStoresWorld(t, listedModule("wittyphotos", "WittyPhotos"))
 	pub, key := testKey(t)
-	mod := listedModule("bidiname", "Clean‮evil‬ Name")
-	mod.Summary = "Has ​invisible⁦ parts\u0085"
+	// Hidden direction and zero-width characters in a store's words: the whole catalogue is refused.
+	hidden := listedModule("bidiname", "Clean‮evil‬ Name")
+	hidden.Summary = "Has ​invisible⁦ parts\u0085"
+	publishStore(w.net, key, pub, 1, hidden)
+	if _, err := w.s.Add(context.Background(), storeURL, pub, false, "admin"); err == nil || !strings.Contains(err.Error(), "plain text") {
+		t.Fatalf("a catalogue with hidden characters in a name: %v", err)
+	}
+	mod := listedModule("bidiname", "Cleanevil Name")
+	mod.Summary = "Has invisible parts"
 	mod.Description = "<script>alert(1)</script>"
 	look := listedModule("wittyphotox", "WITTYPHOTOS")
-	publishStore(w.net, key, pub, 1, mod, look)
+	publishStore(w.net, key, pub, 2, mod, look)
 	if _, err := w.s.Add(context.Background(), storeURL, pub, false, "admin"); err != nil {
 		t.Fatal(err)
 	}
@@ -509,13 +516,13 @@ func TestForkRules(t *testing.T) {
 }
 
 func TestFitSaysWhy(t *testing.T) {
-	base := wittymodule.CatalogVersion{Version: "1.0.0", Delivery: wittymodule.DeliveryWeb, API: MinAPI, MinServer: MinModuleServer, MaxServer: "0.6.x", License: "MIT", Released: "2026-11-01",
+	base := wittymodule.CatalogVersion{Version: "1.0.0", Delivery: wittymodule.DeliveryWeb, API: MinAPI, Status: wittymodule.StatusStable, MinServer: MinModuleServer, MaxServer: "0.9.x", License: "MIT", Released: "2026-11-01",
 		Platforms: map[string]wittymodule.CatalogFile{wittymodule.PlatformAll: {URL: "a", Size: 1, SHA256: strings.Repeat("a", 64)}}}
 	check := func(name, want string, change func(v *wittymodule.CatalogVersion), words ...string) {
 		t.Helper()
 		v := base
 		change(&v)
-		f := fitOf("Thing", &v, "0.6.0-alpha")
+		f := fitOf("Thing", &v, "0.9.0-alpha")
 		if f.Kind != want {
 			t.Errorf("%s: %+v, want %s", name, f, want)
 		}
@@ -526,9 +533,10 @@ func TestFitSaysWhy(t *testing.T) {
 		}
 	}
 	check("a fit", FitOK, func(v *wittymodule.CatalogVersion) {})
-	check("from before the cut-off, claiming to fit", FitTooOld, func(v *wittymodule.CatalogVersion) { v.MinServer = "0.5.0-alpha" }, "built for an older server", "beta")
-	check("past its maximum", FitTooOld, func(v *wittymodule.CatalogVersion) { v.MinServer, v.MaxServer = "0.5.0-alpha", "0.5.x" }, "built for an older server")
-	check("needs a newer server", FitTooNew, func(v *wittymodule.CatalogVersion) { v.MinServer, v.MaxServer = "0.7.0", "0.7.x" }, "0.7.0")
+	check("from before the cut-off, claiming to fit", FitTooOld, func(v *wittymodule.CatalogVersion) { v.MinServer = "0.5.0-alpha" }, "no version of Thing for this server yet")
+	check("made for an older server", FitTooOld, func(v *wittymodule.CatalogVersion) { v.MinServer, v.MaxServer = "0.8.0-alpha", "0.8.x" }, "no version of Thing for this server yet")
+	check("an older module API", FitTooOld, func(v *wittymodule.CatalogVersion) { v.API = MinAPI - 1 }, "no version of Thing for this server yet")
+	check("needs a newer server", FitTooNew, func(v *wittymodule.CatalogVersion) { v.MinServer, v.MaxServer = "0.10.0", "0.10.x" }, "needs WittyMediaServer 0.10.0 or newer")
 	check("needs a newer API", FitTooNew, func(v *wittymodule.CatalogVersion) { v.API = API + 1 }, "newer server")
 	check("an unknown permission", FitTooNew, func(v *wittymodule.CatalogVersion) { v.Permissions = []string{"everything"} }, "everything")
 	check("no build", FitNoBuild, func(v *wittymodule.CatalogVersion) {
@@ -593,7 +601,7 @@ func TestInstallAndUpdateAll(t *testing.T) {
 	}
 	ink1, comics1, ebook1 := rel("wittyink", "WittyInk", "0.2.0"), rel("wittycomics", "WittyComics", "0.2.0", "wittyink"), rel("wittyebook", "WittyEbook", "0.2.0", "wittyink")
 	publish(1, mod("wittyink", "WittyInk", []wittymodule.CatalogVersion{ink1}), mod("wittycomics", "WittyComics", []wittymodule.CatalogVersion{comics1}, "wittyink"), mod("wittyebook", "WittyEbook", []wittymodule.CatalogVersion{ebook1}, "wittyink"))
-	cfg := Config{Dir: dir, Server: "0.6.0-alpha", Starter: starter, Keys: []ed25519.PublicKey{pub}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	cfg := Config{Dir: dir, Server: "0.9.0-alpha", Starter: starter, Keys: []ed25519.PublicKey{pub}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	m := New(cfg)
 	s := NewStores(StoresConfig{Manager: m, Dir: dir, Log: cfg.Log})
 
@@ -695,7 +703,7 @@ func TestRestartOffersNothingNewForWhatsInstalled(t *testing.T) {
 	raw := testStoreCatalog(1, m1)
 	_ = os.WriteFile(filepath.Join(starter, wittymodule.CatalogName), raw, 0o644)
 	_ = os.WriteFile(filepath.Join(starter, wittymodule.CatalogName+".sig"), signed(key, raw), 0o644)
-	cfg := Config{Dir: dir, Server: "0.6.0-alpha", Starter: starter, Keys: []ed25519.PublicKey{pub}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	cfg := Config{Dir: dir, Server: "0.9.0-alpha", Starter: starter, Keys: []ed25519.PublicKey{pub}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	m := New(cfg)
 	s := NewStores(StoresConfig{Manager: m, Dir: dir, Log: cfg.Log})
 	if _, err := s.InstallWithNeeds("wittyink", "admin"); err != nil {
@@ -739,7 +747,7 @@ func TestAutomaticUpdates(t *testing.T) {
 	a1 := webRelease(t, starter, key, "wittyink", "WittyInk", "wittywilla/WittyInk", "0.2.0")
 	b1 := webRelease(t, starter, key, "wittypdf", "WittyPDF", "wittywilla/WittyPDF", "0.2.0")
 	publish(1, mod("wittyink", "WittyInk", a1), mod("wittypdf", "WittyPDF", b1))
-	cfg := Config{Dir: dir, Server: "0.6.0-alpha", Starter: starter, Keys: []ed25519.PublicKey{pub}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	cfg := Config{Dir: dir, Server: "0.9.0-alpha", Starter: starter, Keys: []ed25519.PublicKey{pub}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	m := New(cfg)
 	s := NewStores(StoresConfig{Manager: m, Dir: dir, Log: cfg.Log})
 	for _, id := range []string{"wittyink", "wittypdf"} {

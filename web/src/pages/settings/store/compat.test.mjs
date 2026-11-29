@@ -4,16 +4,10 @@
 //   node --experimental-strip-types --test web/src/pages/settings/store/compat.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { compat, permissionsLine, strictMinimum } from './compat.ts'
+import { compat, permissionsLine } from './compat.ts'
 
 const ok = { name: 'WittyStats', version: '0.3.0', fit: { ok: true, kind: 'ok' } }
 const NO_JARGON = /\bAPI\b|compatib|\d+\.x\b/i
-
-test('0.9 and later take only modules built for them', () => {
-  assert.equal(strictMinimum('0.8.5-alpha'), false)
-  assert.equal(strictMinimum('0.9.0-alpha'), true)
-  assert.equal(strictMinimum('1.0.0'), true)
-})
 
 test('a module that fits works', () => {
   const c = compat(ok, '0.9.0-alpha')
@@ -21,23 +15,22 @@ test('a module that fits works', () => {
 })
 
 test('installed and made for an older server: Needs an update when one fits, else Not ready yet', () => {
-  const have = { ...ok, name: 'WittyPlay', status: { installed: true, version: '0.7.20', olderServer: true, madeFor: '0.8.x', latest: { version: '0.8.0' } } }
+  const have = { ...ok, name: 'WittyPlay', fit: { ok: false, kind: 'needs-update' }, status: { installed: true, version: '', latest: { version: '0.8.0' }, needsUpdate: { kind: 'needs-update', version: '0.7.20', update: '0.8.0' } } }
   const c = compat(have, '0.9.0-alpha')
   assert.equal(c.tag, 'Needs an update')
   assert.match(c.line, /The version you have \(0\.7\.20\) was made for an older WittyMediaServer, so it’s turned off\. Version 0\.8\.0 is made for this server\./)
-  const none = compat({ ...have, status: { ...have.status, latest: undefined } }, '0.9.0-alpha')
+  // The server's sentence wins when it sends one.
+  assert.equal(compat({ ...have, status: { ...have.status, needsUpdate: { ...have.status.needsUpdate, message: 'From the server.' } } }, '0.9.0-alpha').line, 'From the server.')
+  const none = compat({ ...have, fit: { ok: false, kind: 'not-ready' }, status: { installed: true, needsUpdate: { kind: 'not-ready', version: '0.7.20' } } }, '0.9.0-alpha')
   assert.equal(none.tag, 'Not ready yet'); assert.match(none.line, /nothing it saved is lost/)
-  // The server's own kinds say the same, on any server.
-  assert.equal(compat({ ...have, fit: { ok: false, kind: 'not-ready' } }, '0.8.5-alpha').state, 'not-ready')
-  // On 0.8 it still runs.
-  assert.equal(compat(have, '0.8.4-alpha').state, 'older-ok')
+  // The module list sends its own status with a plain ok fit: the status decides.
+  assert.equal(compat({ ...have, fit: { ok: true, kind: 'ok' } }, '0.9.0-alpha').state, 'needs-update')
 })
 
-test('not installed and only made for an older server: Not available yet, never "install anyway" on 0.9', () => {
-  const item = { name: 'WittyPlay', fit: { ok: false, kind: 'older-server' }, madeFor: '0.8.x' }
+test('not installed and only made for an older server: Not available yet, never "install anyway"', () => {
+  const item = { name: 'WittyPlay', fit: { ok: false, kind: 'too-old' } }
   assert.equal(compat(item, '0.9.0-alpha').tag, 'Not available yet')
-  assert.equal(compat({ ...item, fit: { ok: false, kind: 'too-old' } }, '0.9.0-alpha').line, 'There’s no version of WittyPlay for this server yet.')
-  assert.equal(compat(item, '0.8.5-alpha').state, 'older-ok')
+  assert.equal(compat(item, '0.9.0-alpha').line, 'There’s no version of WittyPlay for this server yet.')
 })
 
 test('withdrawn, installed: the reason, and security turns it off', () => {
@@ -48,7 +41,7 @@ test('withdrawn, installed: the reason, and security turns it off', () => {
 })
 
 test('every state has a badge and a sentence, and none speaks in API numbers or ranges', () => {
-  for (const kind of ['ok', 'too-old', 'too-new', 'no-build', 'no-version', 'library', 'withdrawn', 'blocked', 'older-server', 'needs-update', 'not-ready', 'unreadable', 'something-new']) {
+  for (const kind of ['ok', 'too-old', 'too-new', 'no-build', 'no-version', 'library', 'withdrawn', 'blocked', 'needs-update', 'not-ready', 'unreadable', 'something-new']) {
     const c = compat({ name: 'X', version: '1.0.0', minServer: '0.9.0-alpha', fit: { ok: kind === 'ok', kind } }, '0.9.0-alpha', 'Linux ARM 64-bit')
     assert.ok(c.tag && c.line, kind)
     assert.doesNotMatch(c.tag + ' ' + c.line + ' ' + (c.todo || ''), NO_JARGON, kind)

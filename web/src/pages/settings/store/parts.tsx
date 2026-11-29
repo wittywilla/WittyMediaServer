@@ -114,11 +114,10 @@ export function StateTags({ item, server = '' }: { item: StoreItem; server?: str
       {item.kind === 'in-development' && <Tag tone="off">{t('Coming later')}</Tag>}
       {item.kind === 'refused' && <Tag tone="bad" icon={<IconClose size={12} />}>{t('Refused')}</Tag>}
       {m && PHASE[m.phase] && <Tag tone="new">{PHASE[m.phase]}</Tag>}
-      {m?.installed && !PHASE[m.phase] && m.enabled === false && <Tag tone="off">{t('Turned off')}</Tag>}
+      {m?.installed && !PHASE[m.phase] && m.enabled === false && !m.needsUpdate && !m.blocked && <Tag tone="off">{t('Turned off')}</Tag>}
       {m?.installed && !PHASE[m.phase] && m.enabled !== false && (item.failure ? <Tag tone="bad" icon={<IconInfo size={12} />}>{t('Needs a look')}</Tag> : m.latest ? <Tag tone="new">{t('Update available')}</Tag> : <Tag tone="ok" icon={<IconCheck size={12} />}>{t('Installed')}</Tag>)}
       {!m?.installed && item.kind !== 'in-development' && item.kind !== 'refused' && !item.fit.ok && <FitTag item={item} server={server} />}
-      {m?.installed && m.olderServer && <FitTag item={item} server={server} />}
-      {m?.installed && m.withdrawn && !m.olderServer && <FitTag item={item} server={server} />}
+      {m?.installed && (m.needsUpdate || m.blocked || m.withdrawn) && <FitTag item={item} server={server} />}
       {m?.pin && <Tag>{t('Pinned')}</Tag>}
       {item.official && m?.source && <Tag tone="warn" icon={<IconShield size={12} />}>{t('Other publisher')}</Tag>}
       {m?.pending && <Tag tone="warn">{t('Needs your go-ahead')}</Tag>}

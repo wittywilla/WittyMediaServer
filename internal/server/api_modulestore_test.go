@@ -61,7 +61,7 @@ func TestModuleStoreRoutesAreForAdmins(t *testing.T) {
 	if w.Code != 409 || !strings.Contains(w.Body.String(), `"failure"`) {
 		t.Errorf("a private address: %d %s", w.Code, w.Body)
 	}
-	if w := ts.do(t, "GET", "/api/modulestore", admin, nil); w.Code != 200 || !strings.Contains(w.Body.String(), "nothing is promised until the beta") {
+	if w := ts.do(t, "GET", "/api/modulestore", admin, nil); w.Code != 200 || !strings.Contains(w.Body.String(), "One made for an older version is turned off until it's updated") {
 		t.Errorf("the view: %d", w.Code)
 	}
 }

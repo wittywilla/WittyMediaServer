@@ -42,10 +42,11 @@ type Failure struct {
 	Repair  bool     `json:"repair,omitempty"` // the repair tools may help
 }
 
-// PolicyWords is the module compatibility policy, the same everywhere it is shown.
-var PolicyWords = i18n.F("Modules start with {version}: one built for an older server can't run, and those older alpha versions won't be fixed or updated. A later server may keep running a module built for {version} or after, if the module says it fits. That's a limited courtesy and it's unofficial: nothing is promised until the beta, which is when proper versioning for modules begins.", "version", MinModuleServer)
+// PolicyWords is the module policy, the same everywhere it is shown.
+var PolicyWords = policyWords(MinModuleServer)
 
-// MinModuleServer is the oldest server a module may have been built for.
+// MinModuleServer is the oldest server a module may have been built for: the first of this
+// server's series. One built for an older server is turned off until it's updated.
 const MinModuleServer = wittymodule.FirstServer
 
 // containsAny looks for any of these words, ignoring case.
@@ -98,9 +99,9 @@ func Explain(name, detail string) *Failure {
 			Message: i18n.F("The package of {name} couldn't be unpacked or wasn't complete. Nothing changed, and what was running before still is.", "name", name),
 			Try:     []string{i18n.T("Try it again: this is usually a download that went wrong."), i18n.T("If it keeps happening, tell whoever publishes the module.")}}
 	case containsAny(low, "too old for this server", "supports wittymediaserver up to", "built for an older server"):
-		f = Failure{Kind: FailTooOld, Title: "Built for an older server",
-			Message: name + " was built for an older server than this one, so it can't run here. " + PolicyWords,
-			Try:     []string{i18n.T("Install the current version from the store, if there is one."), i18n.T("If there isn't one yet, its publisher hasn't made one for this server.")}}
+		f = Failure{Kind: FailTooOld, Title: i18n.F("{name} needs an update", "name", name),
+			Message: i18n.F("This version of {name} was made for an older WittyMediaServer, so it's turned off. Nothing you've saved in it is lost.", "name", name),
+			Try:     []string{i18n.F("Update {name} in Settings, Modules.", "name", name), i18n.T("If there's no version for this server yet, it will be back as soon as there is: you'll get a notification.")}}
 	case containsAny(low, "needs a newer server", "or newer, and this server is", "newer server can read"):
 		f = Failure{Kind: FailTooNew, Title: "Needs a newer server",
 			Message: i18n.F("This version of {name} needs a newer server than this one.", "name", name),

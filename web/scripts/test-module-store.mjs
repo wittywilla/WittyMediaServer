@@ -157,7 +157,7 @@ try {
   //    server, one withdrawn for security with nothing to switch to. Each says so, with its buttons.
   const fake = (id, name, status, fit) => ({ key: 'official/' + id, store: 'official', storeName: 'Test', storeHost: 'x', official: true, kind: 'official', id, name, fit, status: { id, name, installed: true, phase: 'idle', state: 'installed', version: '0.8.1', ...status } })
   const choiceBody = { server: '0.9.0-alpha', platform: 'linux-amd64', policy: '', repairRoute: '/settings/repair', stores: [], updates: 1, items: [
-    fake('wittyold', 'WittyOld', { olderServer: true, madeFor: '0.8.x', latest: { version: '0.9.0' } }, { ok: true, kind: 'ok' }),
+    fake('wittyold', 'WittyOld', { enabled: false, needsUpdate: { kind: 'needs-update', version: '0.8.1', update: '0.9.0', title: 'WittyOld needs an update', message: 'The version you have (0.8.1) was made for an older WittyMediaServer, so it’s turned off. Version 0.9.0 is made for this server.', action: 'update', button: 'Update WittyOld', askAdmin: '' }, latest: { version: '0.9.0' } }, { ok: false, kind: 'needs-update', action: 'update' }),
     fake('wittygone', 'WittyGone', { withdrawn: { version: '0.8.1', severity: 'security', reason: 'x' } }, { ok: false, kind: 'withdrawn' }),
   ] }
   await p.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/modulestore', requestStage: 'Response' }] })

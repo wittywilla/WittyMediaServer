@@ -28,9 +28,9 @@ Only administrators can add, update or remove modules. Everything is in **Settin
 
 If a part of the store can't be shown (a store's list this server can't read, say), that part says so in plain words with **Try again**. Your modules, Settings and every other page keep working.
 
-**Modules for 0.8 use Module API 5.** That's the only kind this server runs. A module made for 0.7.x or older can't run here, and isn't offered.
+**Modules for 0.9 use Module API 6.** That's the only kind this server runs, and only modules made for 0.9. A module made for 0.8 or older can't run here, and isn't offered.
 
-**A version made for an older server only installs if you say so.** Each module says which servers it was made for. A version whose range stops below this server may still start, but pages, settings and features may be missing. So nothing installs one by itself: not automatic updates, not **Update all**, not first-time setup. Where it's the only version, a pop-up names it, says what it was made for and what may not work, and **Don't install** is the default. A module already on such a version says so in **Settings → Module store**, with **Update** when a version made for this server is out.
+**A module made for an older server is turned off until it's updated.** Each module says which servers it was made for. One made for an older WittyMediaServer doesn't run here and isn't offered. If it's already installed, it's turned off and nothing it saved is lost: **Settings → Module store** says **Needs an update**, with **Update**, or **Not ready yet** when there's no version for this server yet, and its own pages say the same.
 
 ## Every module and what it adds
 
@@ -142,7 +142,6 @@ Opening the store doesn't look for new versions. It shows what the last check fo
 | **Nothing to install yet** | No version has been released |
 | **Comes with other modules** | There's nothing to install on its own |
 | **Not for this system** | It has no version for this kind of computer |
-| **Made for an older server** | 0.8 only: the only version there is was made for an earlier series. Installing it asks first, and it may not work. From 0.9 a version like that isn't offered |
 | **Needs a newer server** | Update this server first, from **Settings → About** |
 | **Withdrawn** | Its publisher took this version back. The card says why and what to do |
 | **Can't be read** | The store's entry for it isn't in a form this server understands |

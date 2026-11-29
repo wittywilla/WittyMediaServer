@@ -5,6 +5,17 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## Unreleased
 
+- **Modules have to be made for 0.9.** The server takes module API 6 only, built with WittyModule 0.6.0 for
+  0.9.0-alpha or later (`maxServer: 0.9.x`). Nothing widens a module's range any more: "Made for an older server",
+  its pop-up, "Install anyway" and `confirmOlder` are gone. An installed module made for an older server is turned
+  off, never deleted, and says **WittyPlay needs an update**, with **Update WittyPlay**, or **isn't ready for this
+  server yet**, with **Check again**, in Settings, the store and on its own pages (`needsUpdate` on its status). Every
+  store card carries one `fit.kind`, sentence and `fit.action`; the kinds `needs-update`, `not-ready` and `blocked`
+  are new and `older-server` is gone. The server's own parts say the 0.9 series. The kit's tokens have `--bar-space`
+  and `--sub-bar` in place of `--topbar-h`.
+- **The module store, Installed, Browse and Updates on one page** (#698): plain words for every state, and a store
+  or entry that can't be read never takes the page down.
+
 - **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
   the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the
   owner's path it stalled 11 s a minute and the player abandoned segments half loaded. Live TV's Auto quality now

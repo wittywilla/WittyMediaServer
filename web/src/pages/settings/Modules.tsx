@@ -16,11 +16,9 @@ import { Row, Section, Switch } from './ui'
 import './modules.css'
 import LegalNote from '../../components/LegalNote'
 import { ChangeNotes, FailureNotice, ModuleIcon, ModuleLogDialog, PolicyNote, SandboxNote, UpdateAllPanel, UpdateNotes, WhatsNew, type StoreViewState } from './store/parts'
-import { compat, strictMinimum } from './store/compat'
+import { compat } from './store/compat'
 import { choicesOf, ModuleChoiceList } from './store/ModuleChoices'
 import { failureForStatus, type Failure } from './store/storeApi'
-import { olderOf, type OlderVersion } from './store/olderServer'
-import { useOlderAsk } from './store/OlderServerDialog'
 import { Dialog } from '../../ui/Overlay'
 import { ConfirmOwner, OwnerFields, type OwnerAsk } from './ConfirmOwner'
 import { OverrideRecordBox, OverrideTags, PendingNotice, StatusNotice, useOverrideDialog, type OverrideAsk } from './store/overrideParts'
@@ -41,7 +39,7 @@ const mb = (n = 0) => (n / 1048576).toFixed(1)
 const when = (ms: number) => fmtDateTime(ms)
 const day = (ms: number) => date(ms, { dateStyle: 'medium' })
 const kindName = (type: string) => tx(LIB_TYPES.find((x) => x.type === type)?.name || type)
-const needsLook = (m: ModuleStatus) => m.state === 'fallback' || m.phase === 'failed' || !!m.withdrawn || !!m.notice || (m.installed && !!m.olderServer)
+const needsLook = (m: ModuleStatus) => m.state === 'fallback' || m.phase === 'failed' || !!m.withdrawn || !!m.notice || (m.installed && (!!m.needsUpdate || !!m.blocked))
 const moduleIcon = (m: ModuleStatus) => m.libraries?.length ? libIcon(m.libraries[0]) : m.group === 'tv' ? <IconTv /> : <IconPlug />
 // A release's address comes unsigned from GitHub, so only a plain link to GitHub is used.
 const safeUrl = (u?: string) => u && /^https:\/\/github\.com\//.test(u) ? u : ''
@@ -176,17 +174,8 @@ export default function ModulesSettings({ store, mode }: { store: StoreViewState
   const act = async (call: () => Promise<ModuleReport>, done?: string) => {
     try { setR(await call()); if (done) toast(done); void store.reload() } catch (e: any) { toast(e.message) }
   }
-  const older = useOlderAsk()
-  // Adding asks first when the only version was made for an older server: only Install anyway
-  // sends confirmOlder.
   const add = async (m: ModuleStatus) => {
-    try { setR(await api.post<ModuleReport>(`/modules/${m.id}/add`)); toast(t('{name} is being installed', { name: m.name })); void store.reload() } catch (e: any) {
-      const old = olderOf(e)
-      if (!old) { toast(e.message); focusRow(m.id); return }
-      const yes = await older.ask(old)
-      if (old.every((o) => yes.includes(o.module))) await act(() => api.post<ModuleReport>(`/modules/${m.id}/add`, { confirmOlder: true }), t('{name} is being installed', { name: m.name }))
-      else toast(t('{name} wasn’t installed', { name: m.name }))
-    }
+    try { setR(await api.post<ModuleReport>(`/modules/${m.id}/add`)); toast(t('{name} is being installed', { name: m.name })); void store.reload() } catch (e: any) { toast(e.message) }
     focusRow(m.id)
   }
   const remove = (m: ModuleStatus) => { const keep = keepDataChoice(m.name); setAsk({
@@ -323,7 +312,6 @@ export default function ModulesSettings({ store, mode }: { store: StoreViewState
 
       {mode === 'installed' && canAudit && <ModuleAudit nameOf={nameOf} stamp={r} />}
       {over.dialog}
-      {older.dialog}
 
       {ownerAsk && <ConfirmOwner ask={ownerAsk} onClose={() => setOwnerAsk(null)} />}
       {versionsOf && <VersionsDialog m={r.modules.find((m) => m.id === versionsOf.id) || versionsOf} onClose={() => setVersionsOf(null)} onReport={setR} />}
@@ -342,7 +330,7 @@ function Attention({ modules, server, onOpen }: { modules: ModuleStatus[]; serve
   if (!list.length) return null
   const why = (m: ModuleStatus) => {
     if (m.phase === 'failed') return t('The last install didn’t work, and nothing changed: {error}', { error: m.error || t('no reason was given') })
-    if (m.withdrawn || m.olderServer) { const c = compat({ name: m.name, fit: { ok: true, kind: 'ok' }, status: m }, server); return [c.line, c.todo].filter(Boolean).join(' ') }
+    if (m.withdrawn || m.needsUpdate || m.blocked) { const c = compat({ name: m.name, fit: { ok: true, kind: 'ok' }, status: m }, server); return [c.line, c.todo].filter(Boolean).join(' ') }
     if (m.state === 'fallback') return t('Its downloaded version couldn’t start, so the one built into the server is in use.')
     return m.notice || ''
   }
@@ -366,8 +354,8 @@ function Tag({ tone, icon, children }: { tone?: 'ok' | 'warn' | 'bad' | 'new' | 
 }
 
 function Tags({ m, server }: { m: ModuleStatus; server: string }) {
-  // On 0.9 and later a module made for an older server is turned off, and says what to do (compat.ts).
-  const older = m.installed && m.olderServer ? compat({ name: m.name, fit: { ok: true, kind: 'ok' }, status: m }, server) : null
+  // A module made for an older server is turned off, and says what to do (compat.ts).
+  const older = m.installed && m.needsUpdate ? compat({ name: m.name, fit: { ok: true, kind: 'ok' }, status: m }, server) : null
   return (
     <span className="ms-tags">
       {!m.installed ? <Tag tone="off">{m.comesInside ? t('Comes with other modules') : m.unavailable ? t('No build here') : t('Not installed')}</Tag>
@@ -377,7 +365,6 @@ function Tags({ m, server }: { m: ModuleStatus; server: string }) {
         : <Tag tone="ok" icon={<IconCheck size={12} />}>{t('Installed')}</Tag>}
       {m.pending && <Tag tone="warn">{t('Needs your go-ahead')}</Tag>}
       {older && <Tag tone="warn" icon={<IconInfo size={12} />}>{older.tag}</Tag>}
-      {!m.installed && !m.latest && m.olderOffer && !strictMinimum(server) && <Tag tone="warn">{t('Only for an older server')}</Tag>}
       {m.installed && m.pin && <Tag>{t('Pinned')}</Tag>}
       {m.source && <Tag tone="warn" icon={<IconShield size={12} />}>{t('Other publisher')}</Tag>}
       <OverrideTags override={m.override} status={m.releaseStatus} />
@@ -480,17 +467,17 @@ function ModuleDetail({ id, m, checkedAt, nameOf, refused, onReport, kinds, onRe
       {refused && <p className="error" role="alert">{tx(refused)} <Link to="/settings/libraries">{t('Go to Libraries')}</Link></p>}
       {failure && <FailureNotice failure={failure} name={m.name} moduleId={m.id} repairRoute={repairRoute} onRetry={m.latest ? onUpdate : undefined} />}
       {m.withdrawn && <p className="error">{withdrawnWords(m.withdrawn, true)}</p>}
-      {m.installed && m.olderServer && m.olderWarning && (
+      {m.installed && m.needsUpdate && (
         <div className="warn-box ms-older" role="note">
-          <b>{t('Made for an older server')}</b>
-          <p>{tx(m.olderWarning)}</p>
+          <b>{tx(m.needsUpdate.title)}</b>
+          <p>{tx(m.needsUpdate.message)}</p>
           <div className="ms-actions">
-            {m.latest && !working && <button type="button" className="btn sm primary" onClick={onUpdate}>{t('Update to {version}', { version: m.latest.version })}</button>}
-            {!working && <button type="button" className={'btn sm' + (m.latest ? ' ghost' : '')} onClick={onRemove}>{t('Remove {name}', { name: m.name })}</button>}
+            {m.needsUpdate.action === 'update' && m.latest && !working && <button type="button" className="btn sm primary" onClick={onUpdate}>{tx(m.needsUpdate.button)}</button>}
+            {m.needsUpdate.action === 'check' && !working && <button type="button" className="btn sm primary" onClick={() => void api.post<ModuleReport>('/modules/check').then(onReport).catch(() => {})}>{tx(m.needsUpdate.button)}</button>}
+            {!working && <button type="button" className="btn sm ghost" onClick={onRemove}>{t('Remove {name}', { name: m.name })}</button>}
           </div>
         </div>
       )}
-      {!m.installed && !m.latest && m.olderOffer && <p className="warn-box">{t('No version of {name} for this server is published yet.', { name: m.name })} {tx(m.olderOffer.reason)} {t('Installing it asks you first.')}</p>}
       {m.lastFailure && !failure && <p className="warn-box">{t('The last problem it had: {problem}', { problem: m.lastFailure })}</p>}
 
       <dl className="ms-facts">
@@ -674,9 +661,6 @@ function VersionsDialog({ m, onClose, onReport }: { m: ModuleStatus; onClose: ()
   const [pending, setPending] = useState<{ v: VersionInfo; warning: string } | null>(null)
   const [needPassword, setNeedPassword] = useState<VersionInfo | null>(null)
   const over = useOverrideDialog()
-  // Versions made for an older server that someone chose Install anyway for, in its pop-up.
-  const older = useOlderAsk()
-  const olderOk = useRef<Set<string>>(new Set())
   const load = () => api.get<VersionList>(`/modules/${m.id}/versions`).then((l) => { setList(l); setErr('') }).catch((e) => setErr(e.message))
   useEffect(() => { void load() }, [m.id])
   // Check now is the only thing here that goes online, and someone has to press it.
@@ -692,35 +676,20 @@ function VersionsDialog({ m, onClose, onReport }: { m: ModuleStatus; onClose: ()
   }
   const backToButton = (ver: string) => setTimeout(() => document.getElementById('ver-' + ver)?.focus(), 50)
   const post = (v: VersionInfo, confirm: boolean, secrets?: { password: string; code: string }) =>
-    api.post<ModuleReport>(`/modules/${m.id}/install`, { version: v.version, confirm, ...(olderOk.current.has(v.version) ? { confirmOlder: true } : {}), ...secrets })
+    api.post<ModuleReport>(`/modules/${m.id}/install`, { version: v.version, confirm, ...secrets })
   const run = async (v: VersionInfo, confirm: boolean) => {
     try {
       onReport(await post(v, confirm))
       onClose()
     } catch (e: any) {
       const need = needsOverrideOf(e)
-      const old = olderOf(e)
       if (need) over.open(overrideAskFor(m, v.version, need, (n) => { onReport(n); onClose() }))
-      else if (old && !olderOk.current.has(v.version)) { if (await askOlder(v, old)) await run(v, true); else backToButton(v.version) }
       else if (e instanceof ApiError && e.data?.code === 'confirm') setPending({ v, warning: e.data.warning })
       else if (e instanceof ApiError && e.data?.code === 'password-needed') setNeedPassword(v)
       else { setErr(e.message); backToButton(v.version) }
     }
   }
-  // The pop-up for a version made for an older server says everything its warning says, so Install
-  // anyway there answers both.
-  const askOlder = async (v: VersionInfo, list: OlderVersion[]) => {
-    const yes = await older.ask(list.map((o) => ({ ...o, warning: v.warning || o.warning })))
-    if (!list.every((o) => yes.includes(o.module))) return false
-    olderOk.current.add(v.version)
-    return true
-  }
   const choose = async (v: VersionInfo) => {
-    if (v.olderServer) {
-      if (await askOlder(v, [{ module: m.id, name: m.name, version: v.version, madeFor: v.madeFor || v.maxServer, server: '', warning: v.warning || '' }])) void run(v, true)
-      else backToButton(v.version)
-      return
-    }
     if (v.warning) setPending({ v, warning: v.warning }); else void run(v, false)
   }
   const pinAct = async (call: () => Promise<ModuleReport>) => {
@@ -761,7 +730,6 @@ function VersionsDialog({ m, onClose, onReport }: { m: ModuleStatus; onClose: ()
         run: async (password, code) => { onReport(await post(needPassword, true, { password, code })); onClose() } }}
         onClose={() => { setNeedPassword(null); backToButton(needPassword.version) }} />}
       {over.dialog}
-      {older.dialog}
     </>
   )
 }
@@ -770,7 +738,6 @@ function VersionsDialog({ m, onClose, onReport }: { m: ModuleStatus; onClose: ()
 function versionLabel(v: VersionInfo): string {
   const version = v.version
   if (!v.allowed && v.override) return v.installed ? t('Switch to version {version}, with an override', { version }) : t('Install version {version}, with an override', { version })
-  if (v.olderServer) return v.installed ? t('Switch to version {version}, made for an older server: asks first', { version }) : t('Install version {version}, made for an older server: asks first', { version })
   return v.installed ? t('Switch to version {version}', { version }) : t('Install version {version}', { version })
 }
 
@@ -788,11 +755,10 @@ function VersionRow({ v, working, onChoose }: { v: VersionInfo; working: boolean
             {v.installed && !v.inUse && <Tag>{t('Installed')}</Tag>}
             {v.prerelease && <Tag>{t('Pre-release')}</Tag>}
             {v.older && <Tag>{t('Older')}</Tag>}
-            {v.olderServer && <Tag tone="warn" icon={<IconInfo size={12} />}>{t('Made for an older server')}</Tag>}
             {v.withdrawn && <Tag tone="bad" icon={<IconInfo size={12} />}>{t('Withdrawn')}</Tag>}
           </span>
         </div>
-        {!v.inUse && <button type="button" id={'ver-' + v.version} className="btn sm" disabled={!can || working} onClick={onChoose} aria-label={versionLabel(v)}>{!v.allowed && v.override ? t('Install anyway…') : v.installed ? t('Switch to this') : v.olderServer ? t('Install…') : t('Install')}</button>}
+        {!v.inUse && <button type="button" id={'ver-' + v.version} className="btn sm" disabled={!can || working} onClick={onChoose} aria-label={versionLabel(v)}>{!v.allowed && v.override ? t('Install anyway…') : v.installed ? t('Switch to this') : t('Install')}</button>}
       </div>
       <div className="muted ms-ver-fit">{t('Works with servers {min} to {max}', { min: v.minServer, max: v.maxServer })}{v.size ? ' · ' + t('{size} MB', { size: mb(v.size) }) : ''}{link && <> · <a href={link} target="_blank" rel="noreferrer">{t('On GitHub')}</a></>}</div>
       {v.withdrawn && <p className="ms-bad">{withdrawnWords(v.withdrawn, false)}</p>}

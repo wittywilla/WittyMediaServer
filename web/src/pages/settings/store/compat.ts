@@ -8,39 +8,32 @@
 // an API number, a version range or the word "compatible". Installed state wins over store state.
 // When the server sends its own sentence (fit.why), that's the one shown.
 //
-// From 0.9.0-alpha only modules built for 0.9 or newer load: one built for an older server is never
-// offered as "install anyway". The 0.9 server says so with the kinds needs-update and not-ready;
-// until it does, an older server's kinds (too-old, older-server) are read the same way here.
+// Only modules made for this server's series load: one made for an older server is turned off until
+// it's updated, and never offered as "install anyway". The server says so with the kinds
+// needs-update and not-ready (and, on a module's status, needsUpdate with its words).
 // Kept apart from the pages so it can be tested on its own.
-import { series } from './olderServer.ts'
 import { t } from './words.ts'
 
-export type CompatState = 'works' | 'needs-update' | 'not-ready' | 'not-yet' | 'needs-newer-server' | 'not-here' | 'withdrawn' | 'blocked' | 'comes-with' | 'nothing-yet' | 'unreadable' | 'older-ok'
+export type CompatState = 'works' | 'needs-update' | 'not-ready' | 'not-yet' | 'needs-newer-server' | 'not-here' | 'withdrawn' | 'blocked' | 'comes-with' | 'nothing-yet' | 'unreadable'
 export type Compat = { state: CompatState; ok: boolean; tag: string; tone: 'ok' | 'warn' | 'bad' | 'off'; line: string; todo?: string; hidden?: boolean }
 
+type NeedsUpdate = { kind: string; version?: string; update?: string; message?: string }
 type ItemLike = {
-  name: string; version?: string; fit: { ok: boolean; kind: string; why?: string }; minServer?: string; madeFor?: string
-  status?: { installed?: boolean; version?: string; olderServer?: boolean; madeFor?: string; latest?: { version: string }; withdrawn?: { version?: string; reason?: string; severity?: string } }
+  name: string; version?: string; fit: { ok: boolean; kind: string; why?: string }; minServer?: string
+  status?: { installed?: boolean; version?: string; needsUpdate?: NeedsUpdate; latest?: { version: string }; withdrawn?: { version?: string; reason?: string; severity?: string } }
 }
 
-const num = (v: string) => series(v).split('.').map((x) => parseInt(x, 10) || 0)
-// strictMinimum: whether this server takes only modules built for its own series or newer (0.9 on).
-export function strictMinimum(server: string): boolean {
-  const [major, minor] = num(server || '0.0')
-  return major > 0 || minor >= 9
-}
-
-export function compat(it: ItemLike, server: string, platformName = ''): Compat {
-  const strict = strictMinimum(server)
+export function compat(it: ItemLike, _server: string, platformName = ''): Compat {
   const installed = !!it.status?.installed
-  const why = it.fit.why
-  const have = it.status?.version || it.version || ''
-  const fits = it.status?.latest?.version
+  const nu = it.status?.needsUpdate
+  const kind = nu?.kind || it.fit.kind
+  const why = nu?.message || it.fit.why
+  const have = nu?.version || it.status?.version || it.version || ''
+  const fits = nu?.update || it.status?.latest?.version
 
-  // Installed, but made for an older server: on 0.9 it's turned off until it's updated.
-  const tooOldInstalled = installed && (it.fit.kind === 'needs-update' || it.fit.kind === 'not-ready' || !!it.status?.olderServer)
-  if (tooOldInstalled && (strict || it.fit.kind === 'needs-update' || it.fit.kind === 'not-ready')) {
-    if (it.fit.kind !== 'not-ready' && fits) return {
+  // Installed, but made for an older server: turned off until it's updated, its data kept.
+  if (installed && (kind === 'needs-update' || kind === 'not-ready')) {
+    if (kind === 'needs-update' && fits) return {
       state: 'needs-update', ok: false, tone: 'warn', tag: t('Needs an update'),
       line: why || t('The version you have ({have}) was made for an older WittyMediaServer, so it’s turned off. Version {fits} is made for this server.', { have, fits }),
       todo: t('Update {name}: nothing it saved is lost.', { name: it.name }),
@@ -62,9 +55,6 @@ export function compat(it: ItemLike, server: string, platformName = ''): Compat 
     }
   }
   if (installed) {
-    if (it.status?.olderServer) return {
-      state: 'older-ok', ok: true, tone: 'warn', tag: t('Made for an older server'), line: t('It runs, but some of what this server expects of it may be missing.'), todo: t('Update it when a newer version is offered.'),
-    }
     if (it.fit.kind === 'blocked') return { state: 'blocked', ok: false, tone: 'bad', tag: t('Turned off'), line: why || t('{name} kept failing here, so it was turned off.', { name: it.name }), todo: t('Try again, or choose another version on its page.') }
     return { state: 'works', ok: true, tone: 'ok', tag: t('Works on this server'), line: t('Installed and works on this server.') }
   }
@@ -72,9 +62,6 @@ export function compat(it: ItemLike, server: string, platformName = ''): Compat 
     case 'ok': return { state: 'works', ok: true, tone: 'ok', tag: t('Works on this server'), line: t('Works on this server.') }
     case 'too-old': case 'needs-update': case 'not-ready':
       return { state: 'not-yet', ok: false, tone: 'off', tag: t('Not available yet'), line: t('There’s no version of {name} for this server yet.', { name: it.name }), todo: t('Check again later.') }
-    case 'older-server': return strict
-      ? { state: 'not-yet', ok: false, tone: 'off', tag: t('Not available yet'), line: t('There’s no version of {name} for this server yet.', { name: it.name }), todo: t('Check again later.') }
-      : { state: 'older-ok', ok: false, tone: 'warn', tag: t('Made for an older server'), line: why || t('Only a version made for an older server is offered. It may start, but some of what this server expects of it may be missing.'), todo: t('You’ll be asked before it installs.') }
     case 'too-new': return {
       state: 'needs-newer-server', ok: false, tone: 'off', tag: t('Needs a newer server'),
       line: why || (it.minServer ? t('{name} {version} needs WittyMediaServer {min} or newer.', { name: it.name, version: it.version || '', min: it.minServer }).replace('  ', ' ') : t('{name} needs a newer WittyMediaServer.', { name: it.name })),

@@ -267,6 +267,8 @@ github.com/wittywilla/wittydisc v0.3.3 h1:ksK5hL5QRNpAw0q8JotV32GiSpYzCHnwvm46/C
 github.com/wittywilla/wittydisc v0.3.3/go.mod h1:qQE6MC1dQtG9GjYNBJNkOt9p2M5FBQ3VqV3k4CMCfLQ=
 github.com/wittywilla/wittymodule v0.5.4 h1:6twJRfowxf8wGZBotJSk8Em2jj5ktUVxlN99aNcPsyI=
 github.com/wittywilla/wittymodule v0.5.4/go.mod h1:s4SONzwSeE/5v+HbhiO4H2CaIOxZpjS187rwwQY0kj8=
+github.com/wittywilla/wittymodule v0.5.7-0.20261129020007-db9ea16cc3f7 h1:Nc2cTms2H7hmiFyAKdoW1LQEHVN5DA0DDTV5/UeA2Uk=
+github.com/wittywilla/wittymodule v0.5.7-0.20261129020007-db9ea16cc3f7/go.mod h1:s4SONzwSeE/5v+HbhiO4H2CaIOxZpjS187rwwQY0kj8=
 github.com/wlynxg/anet v0.0.5 h1:J3VJGi1gvo0JwZ/P1/Yc/8p63SoW98B5dHkYDmpgvvU=
 github.com/wlynxg/anet v0.0.5/go.mod h1:eay5PRQr7fIVAMbTbchTnO9gG65Hg/uYGdc7mguHxoA=
 github.com/xyproto/randomstring v1.0.5 h1:YtlWPoRdgMu3NZtP45drfy1GKoojuR7hmRcnhZqKjWU=

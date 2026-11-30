@@ -181,14 +181,14 @@ func TestNFOCreditsKodiMovie(t *testing.T) {
 	}
 }
 
-// Jellyfin's tvshow.nfo (<type>Actor</type>, <sortorder>, the composer as an <actor>) and a Kodi
+// A tvshow.nfo as another media server writes it (<type>Actor</type>, <sortorder>, the composer as an <actor>) and a Kodi
 // episode NFO that lists a regular beside its guest stars: the regular stays a regular, the
 // guests are the episode's, and the episode's own crew is put before the show's.
 func TestNFOCreditsShowAndEpisode(t *testing.T) {
 	s, lib, root := creditsLibrary(t, "shows")
 	ctx := context.Background()
 	show := filepath.Join(root, "Harbour Watch")
-	writeFile(t, filepath.Join(show, "tvshow.nfo"), creditsFixture(t, "jellyfin-tvshow.nfo"))
+	writeFile(t, filepath.Join(show, "tvshow.nfo"), creditsFixture(t, "sortorder-tvshow.nfo"))
 	addFile(t, filepath.Join(show, "Season 1"), "Harbour Watch S01E01.mkv")
 	writeFile(t, filepath.Join(show, "Season 1", "Harbour Watch S01E01.nfo"), creditsFixture(t, "kodi-episode.nfo"))
 	writeFile(t, filepath.Join(show, ".actors", "Gus_Visitor.webp"), pngHead)

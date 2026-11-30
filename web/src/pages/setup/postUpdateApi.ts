@@ -6,6 +6,8 @@ import type { PostUpdateView } from './postUpdateModel'
 // Post-update setup's requests (internal/server/post_update.go).
 export const loadPostUpdate = () => api.get<PostUpdateView>('/setup/post-update')
 export const finishPostUpdate = () => api.post<PostUpdateView>('/setup/post-update/finish', {})
+// Look at the catalogue now (the server reuses a look younger than a minute).
+export const checkCatalogue = () => api.post<unknown>('/modules/check')
 export const loadWhatsNewHidden = () => api.get<{ hidden: boolean }>('/me/whatsnew').then((r) => r.hidden)
 export const saveWhatsNewHidden = (hidden: boolean) => api.put<{ hidden: boolean }>('/me/whatsnew', { hidden })
 // Remove keeps the module's data: installing it again picks it up. A library that needs it doesn't stop it there (the

@@ -138,7 +138,7 @@ Opening the store doesn't look for new versions. It shows what the last check fo
 | **Works on this server** | It can be installed here |
 | **Needs an update** | The version you have was made for an older WittyMediaServer, so it's turned off. Update it: nothing it saved is lost |
 | **Not ready yet** | The version you have was made for an older WittyMediaServer, and there's no version for this one yet. It's turned off, nothing it saved is lost, and you'll be told when it's ready |
-| **Not available yet** | There's no version of it for this server yet |
+| **Not available yet** | There's no version of it for this server yet, when the server last looked. The page says when that was, with **Check now** |
 | **Nothing to install yet** | No version has been released |
 | **Comes with other modules** | There's nothing to install on its own |
 | **Not for this system** | It has no version for this kind of computer |
@@ -181,7 +181,7 @@ Every update is signed, and the server installs only what it can verify. It inst
 
 On the **Updates** tab of **Settings → Module store**:
 
-- **Look for updates automatically** looks online twice a day. Until you set it, it follows the server's own update check. When it's off, the server only looks when you press **Check now**.
+- **Look for updates automatically** looks online twice a day, and far sooner while a module waits for a version made for this server or setup after an update waits: after 15 minutes, then 15, 30, 60 and every 2 hours until one is out. Until you set it, it follows the server's own update check. When it's off, the server only looks when you press **Check now**.
 - **Install updates automatically** installs what the check finds, if it works with this server. It's off to begin with. A version that fails is taken back out by itself. Pinned modules and forks are left alone.
 
 Each module that updates on its own also has **Update this module by itself** when you open its row. Turn that off and the module still looks for new versions and shows them, and waits for you to install them.

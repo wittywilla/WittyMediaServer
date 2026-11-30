@@ -159,13 +159,16 @@ try {
   const choiceBody = { server: '0.9.0-alpha', platform: 'linux-amd64', policy: '', repairRoute: '/settings/repair', stores: [], updates: 1, items: [
     fake('wittyold', 'WittyOld', { enabled: false, needsUpdate: { kind: 'needs-update', version: '0.8.1', update: '0.9.0', title: 'WittyOld needs an update', message: 'The version you have (0.8.1) was made for an older WittyMediaServer, so it’s turned off. Version 0.9.0 is made for this server.', action: 'update', button: 'Update WittyOld', askAdmin: '' }, latest: { version: '0.9.0' } }, { ok: false, kind: 'needs-update', action: 'update' }),
     fake('wittygone', 'WittyGone', { withdrawn: { version: '0.8.1', severity: 'security', reason: 'x' } }, { ok: false, kind: 'withdrawn' }),
-  ] }
+    fake('wittywait', 'WittyWait', { enabled: false, needsUpdate: { kind: 'not-ready', version: '0.8.1', update: '', title: 'WittyWait isn’t ready for this server yet', message: 'The version you have (0.8.1) was made for an older WittyMediaServer, so it’s turned off.', action: 'check', button: 'Check again', askAdmin: '' } }, { ok: false, kind: 'not-ready' }),
+  ], checkedAt: Date.now() - 3 * 3600_000 }
   await p.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/modulestore', requestStage: 'Response' }] })
   p.on('Fetch.requestPaused', (e) => p.send('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(choiceBody)).toString('base64') }))
   await go('/settings/modules', '.st-tabs')
   await settle(`!!document.querySelector('.st-choices')`, 15000, 'the choices list')
   const choices = await p.eval(`document.querySelector('.st-choices').innerText`)
-  check(/2 modules need your choice/.test(choices), 'Installed lists the two modules that need a choice')
+  check(/3 modules need your choice/.test(choices), 'Installed lists the three modules that need a choice')
+  check(/last looked for new versions/.test(choices) && !!(await p.eval(`[...document.querySelectorAll('.st-choices [aria-label="WittyWait"] button')].some((b) => b.textContent.trim() === 'Check now')`)),
+    'one with no version for this server yet: says when the server last looked, with Check now')
   check(/Needs an update/.test(choices) && !!(await p.eval(`!!document.querySelector('.st-choices [aria-label="Update WittyOld to 0.9.0"]')`)), 'an older module: Needs an update, with Update')
   check(/security problem/.test(choices) && !!(await p.eval(`!!document.querySelector('.st-choices [aria-label="Remove WittyGone"]')`)), 'withdrawn for security: says so, with Remove')
   await press('^Remove WittyGone$', `document.querySelector('.st-choices')`)

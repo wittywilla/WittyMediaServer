@@ -14,7 +14,14 @@ export type PostUpdateView = {
   pending: boolean; from?: string; version: string; server: string
   modules: ModuleChoice[]; left: number
   whatsNew: WhatsNewCard[]; whatsNewHidden: boolean
+  // When the server last looked at the catalogue (Unix ms); absent when it hasn't since it started.
+  checkedAt?: number
 }
+
+// staleLook: the step looks at the catalogue again when it opens on a look older than this, so a version published
+// since shows as Update without waiting for the server's next look.
+export const STALE_LOOK = 5 * 60_000
+export const staleLook = (checkedAt: number | undefined, now: number) => !checkedAt || now - checkedAt > STALE_LOOK
 
 // The steps: Modules always (it can't be skipped), What's new only when there are cards for this admin.
 export type StepId = 'modules' | 'whatsnew'

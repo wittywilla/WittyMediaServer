@@ -9,8 +9,8 @@ import { IconPlug } from '../../icons'
 import { Button, LoadError, Spinner, Switch } from '../../ui'
 import { type Failure } from '../settings/store/storeApi'
 import { installAndWait } from './install'
-import { canKeepOff, keepsData, keptOffWords, keptWords, leftWords, mainLabel, mainOf, rowWords, safeLink, stepsFor, updatable, type ModuleChoice, type PostUpdateView, type StepId } from './postUpdateModel'
-import { finishPostUpdate, keepModuleOff, loadPostUpdate, removeModule, saveWhatsNewHidden } from './postUpdateApi'
+import { canKeepOff, keepsData, keptOffWords, keptWords, leftWords, mainLabel, mainOf, rowWords, safeLink, staleLook, stepsFor, updatable, type ModuleChoice, type PostUpdateView, type StepId } from './postUpdateModel'
+import { checkCatalogue, finishPostUpdate, keepModuleOff, loadPostUpdate, removeModule, saveWhatsNewHidden } from './postUpdateApi'
 import { t, tx } from '../../i18n'
 import './postupdate.css'
 
@@ -54,7 +54,20 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
       return v
     } catch { setFailed(true); return null }
   }, [])
-  useEffect(() => { void refresh() }, [refresh])
+  // On an old look at the catalogue, look again first: a version made for this server may have been published since,
+  // and the row then offers Update rather than only Remove.
+  const [looking, setLooking] = useState(false)
+  useEffect(() => {
+    let gone = false
+    void (async () => {
+      const v = await refresh()
+      if (!v || gone || !v.modules.some((m) => mainOf(m) === 'remove') || !staleLook(v.checkedAt, Date.now())) return
+      setLooking(true)
+      await checkCatalogue().catch(() => { /* the rows say offline when it can't be reached */ })
+      if (!gone) { await refresh(); setLooking(false) }
+    })()
+    return () => { gone = true }
+  }, [refresh])
 
   // to: where to go once it's finished ("Show me" on a card opens its page).
   const finish = useCallback(async (to = '/') => {
@@ -136,6 +149,7 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
               ? t('These modules are turned off until you update or remove them.')
               : t('Before anyone can use the server, update or remove the modules made for an older version.')}</p>
           </div>
+          {looking && <p className="pu-looking" role="status" data-looking>{t('Looking for versions made for this server…')}</p>}
           {view.modules.length === 0 ? (
             <p className="pu-ready" role="status">{leftWords(0)}</p>
           ) : (

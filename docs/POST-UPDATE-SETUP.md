@@ -33,7 +33,9 @@ Signing in in a web browser opens `/setup/update`, one card with the server's na
    turned off with everything it keeps, and it no longer holds setup up; the row says so. Once a version for this
    server is out it needs a choice again, and the banner for administrators opens this step on its own to update
    it. Continue stays off, and says how many modules still need a choice, until none do. When nothing
-   needs a choice the step says "All your modules are ready for this version" and moves on by itself.
+   needs a choice the step says "All your modules are ready for this version" and moves on by itself. When it opens
+   with a module that offers only Remove and the server's last look at the catalogue is over 5 minutes old, it looks
+   again first ("Looking for versions made for this server…"), so a version published since shows as Update.
 2. **What's new** (optional). Cards about the release, from `docs/whatsnew/<minor>.json` ([whatsnew/README.md](whatsnew/README.md)),
    with **Don't show what's new after updates**, a switch that is each administrator's own. It is also in
    Settings, About, under "After updates". Done and Skip both finish.

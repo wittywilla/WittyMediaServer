@@ -16,6 +16,8 @@ The 0.9 line: everything kept only for versions before 0.8 is gone, and a good d
 
 This version was checked by the automated builds and tests (Linux, Windows, macOS, FreeBSD and the container image, on GitHub's machines), by a pairing lab across simulated networks, and by sessions that ran the server, WittyPlay and the desktop app on one Windows computer. Nobody has run it on a phone, a television or a Mac of their own yet.
 
+**Known in this version.** Joining with a code away from home fails about one time in twenty: no server takes the code within three minutes, and trying again works (#1024). An invite made in the first second after the server starts can leave out its relay, which matters on a network that needs one (#1022). At home, a QR code shown before the server restarted makes the phone wait a minute before it says so (#1023). The Statistics page draws its title twice. The phone and TV apps don't have Karaoke's instant voice yet.
+
 ### Added
 
 - **Before you update.** Settings, About and the update banner list the modules a newer server would turn off
@@ -225,6 +227,8 @@ This version was checked by the automated builds and tests (Linux, Windows, macO
   Those folders now keep their titles, as a drive that is away does. Search also notices titles going missing and
   coming back (it could keep or lack one until something else in the library changed), and on Windows a library
   rule's "extra" is attached to the only film in its folder, which never happened.
+
+- Joining by code no longer crashes the app when a server is found with no addresses to try (#1019).
 
 ### Removed
 

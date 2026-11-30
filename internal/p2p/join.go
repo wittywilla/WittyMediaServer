@@ -651,10 +651,15 @@ const (
 func joinWith(ctx context.Context, h *Host, found peer.AddrInfo, keys joinKeys, cfg JoinConfig, asDevice []byte) (JoinResult, joinVerdict) {
 	cctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	if len(found.Addrs) == 0 {
+	if len(found.Addrs) == 0 && h.DHT != nil {
 		if ai, err := h.DHT.FindPeer(cctx, found.ID); err == nil {
 			found.Addrs = ai.Addrs
 		}
+	}
+	if len(found.Addrs) == 0 && len(h.Peerstore().Addrs(found.ID)) == 0 {
+		// Nowhere to try: the code's own key has no address book (it goes only where the device's own node
+		// found the server), and none came with the server. Try again on the next round.
+		return JoinResult{}, joinLater
 	}
 	h.Peerstore().AddAddrs(found.ID, found.Addrs, peerstore.TempAddrTTL)
 	// A server behind its router is reached through a relay: a limited connection, which is all a code's

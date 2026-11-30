@@ -12,13 +12,13 @@ import (
 	"strings"
 )
 
-// The people in an NFO file, as Kodi, Jellyfin and Emby write them:
+// The people in an NFO file, as Kodi, Emby and other media servers write them:
 //
 //	<actor><name/><role/><order/><thumb/><tmdbid/><imdbid/><type>GuestStar</type></actor>
 //	<director>A / B</director> <credits>Writer</credits> <writer/> <producer/> <composer/> ...
 //
-// Kodi writes one <role> per part played, numbers its actors with <order> (Jellyfin with
-// <sortorder>), and joins several names in one tag with " / ". Jellyfin writes most of the crew
+// Kodi writes one <role> per part played, numbers its actors with <order> (others with
+// <sortorder>), and joins several names in one tag with " / ". Other servers write most of the crew
 // as <actor> with a <type> that says what they did. An episode's actors are its guest stars;
 // the series regulars among them are told apart when credits are read, from the show's cast.
 
@@ -159,7 +159,7 @@ func (p *nfoPeople) people(episode bool, photos *actorPhotos) []CreditIn {
 	return out
 }
 
-// actorRole is what an <actor> with this <type> did: Jellyfin names the crew this way too.
+// actorRole is what an <actor> with this <type> did: some servers name the crew this way too.
 func actorRole(typ string, episode bool) (role, job string) {
 	t := strings.ToLower(strings.Join(strings.Fields(typ), ""))
 	switch t {

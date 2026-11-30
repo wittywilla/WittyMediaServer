@@ -11,7 +11,7 @@ import (
 
 // The people in an NFO the server writes, so another media server reads the same names: the
 // cast as <actor> (name, role, order, a picture's web address and the TMDB number), and the
-// crew in the tags Kodi and Jellyfin read (<director>, <credits> for the writers, <producer>,
+// crew in the tags Kodi and other media servers read (<director>, <credits> for the writers, <producer>,
 // and the others). What is written is what a page shows: each part from its best source. When
 // the server reads the file again it is the NFO's, which names the same people, so nobody is
 // doubled.

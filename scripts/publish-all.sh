@@ -311,6 +311,16 @@ player_copy() { # <repo> <folder>: with $dir still the repository's clone
   local r=$1 folder=$2 v
   local log=$work/$r-$2.log
   v=$(field version "$dir/$folder/module.json")
+  # A copy already published at this version, and not changed since, is left as it is: its tag can't
+  # be made twice, and re-pinning it would move it to a kit its module.json doesn't ask for.
+  if git ls-remote --exit-code --tags "https://github.com/$OWNER/$r" "refs/tags/$folder/v$v" >/dev/null 2>&1; then
+    git -C "$dir" fetch -q "https://github.com/$OWNER/$r" "refs/tags/$folder/v$v:refs/tags/$folder/v$v" 2>/dev/null || true
+    if git -C "$dir" diff --quiet "$folder/v$v" HEAD -- "$folder" 2>/dev/null; then
+      note "$folder v$v is already published and hasn't changed: left alone"
+      return 0
+    fi
+    die "$r: $folder changed since $folder/v$v was published: raise its version and run this again"
+  fi
   (
     cd "$dir/$folder"
     go get "github.com/$OWNER/$(tr 'A-Z' 'a-z' <<<"$r")@v$(version_of "$dir")" "github.com/$OWNER/wittydisc@v$disc_version" "github.com/$OWNER/wittymodule@v$module_version"

@@ -53,7 +53,7 @@ type Department struct {
 }
 
 // Departments are the crew departments in the order a page lists them. The names are TMDB's,
-// which Kodi, Jellyfin and TVDB's own people types map onto.
+// which Kodi, other media servers and TVDB's own people types map onto.
 var Departments = []Department{
 	{"directing", "Directing"}, {"writing", "Writing"}, {"production", "Production"}, {"camera", "Camera"},
 	{"lighting", "Lighting"}, {"editing", "Editing"}, {"sound", "Sound"}, {"art", "Art"},

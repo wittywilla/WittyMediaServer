@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>
-<!-- A tvshow.nfo as Jellyfin writes it, cut down; the people are made up. -->
+<!-- A tvshow.nfo as some media servers write it, cut down; the people are made up. -->
 <tvshow>
   <plot><![CDATA[Two neighbours run a harbour.]]></plot>
   <lockdata>false</lockdata>

@@ -148,9 +148,9 @@ Films and shows get details with no key. For better matches and more artwork, ad
 2. Type it into the browser on the other device.
 3. If it doesn't load, the server's firewall may be in the way. See [Troubleshooting](TROUBLESHOOTING.md#connecting).
 
-**The app.** WittyMediaClient is for Windows, macOS, Linux, FreeBSD, Android, Android TV, iPhone, iPad and Apple TV. It finds your server at home by itself. Sign it in with a code from **Sign in a TV** in your account menu. See [Apps and devices](APPS.md).
+**The app.** WittyMediaClient is for Windows, macOS, Linux, FreeBSD, Plasma Bigscreen, Android, Android TV, iPhone, iPad and Apple TV. This server needs version 0.7.0 or newer of it. It finds your server at home by itself. To connect it, open **Connect a device** in Settings, press **Show a code**, and type the code into the app. See [Apps and devices](APPS.md#connect-a-device).
 
-**Away from home.** Your server answers only at home until you choose a way in. The easiest is **Use this server away from home**: turn it on in **Settings → Remote Access**, and a device joins with a code, with nothing to set up on your router. See [Remote access](REMOTE.md).
+**Away from home.** Your server answers only at home until you choose a way in. The easiest is **Use this server away from home**: turn it on in **Settings → Remote access**, and **Connect a device** then shows a QR code as well: a device that scans it joins at home or away from home, with nothing to set up on your router. See [Remote access](REMOTE.md).
 
 ## Add the family
 

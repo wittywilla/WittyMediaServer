@@ -40,7 +40,7 @@ a notice of its own.
 | A place where someone adds their own folders | `local` | Settings, Libraries, and the setup wizard's tick-box (only there, once) |
 | A place where someone shares | `sharing` | Share dialog, Settings, Sharing |
 | What a person sees when opening a share link | `sharedView` | Shared page, and its viewer |
-| Turning on access from outside | `remote` | Settings, Remote Access |
+| Turning on access from outside | `remote` | Settings, Remote access |
 | Age limits and Kids profiles | `ratings` | Add profile, profile limits |
 | Something likely to flash | `flashing` | Part of `games` today. WittyVisualizer has its own, stronger notice instead: see below |
 

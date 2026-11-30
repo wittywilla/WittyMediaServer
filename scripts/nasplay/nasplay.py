@@ -63,13 +63,24 @@ def setup(a):
     json.dump({"url": a.url, "token": api.token}, open(a.state, 'w'))
     print('ready', a.url)
 
+# find_item waits for the scan: setup starts it and goes on, and on a busy one-processor runner the clips
+# were not all in the library 8 s later (a fixed wait failed with "no item NAS Test"). How long it took is
+# printed when it was over 8 s, so a scan that really got slower shows in the log.
+SCAN_WAIT = 180
+
 def find_item(api, title):
-    res = api.req('GET', "/api/items?limit=500")
-    items = res.get('items', res) if isinstance(res, dict) else res
-    for it in items:
-        if title.lower() in (it.get('title') or '').lower():
-            return it
-    raise SystemExit('no item ' + title)
+    t0 = time.time()
+    while True:
+        res = api.req('GET', "/api/items?limit=500")
+        items = res.get('items', res) if isinstance(res, dict) else res
+        for it in items:
+            if title.lower() in (it.get('title') or '').lower():
+                waited = time.time() - t0
+                if waited > 8: print(f'{title} was in the library after {waited:.0f} s more', file=sys.stderr)
+                return it
+        if time.time() - t0 > SCAN_WAIT:
+            raise SystemExit(f'no item {title} after {SCAN_WAIT} s')
+        time.sleep(2)
 
 def parse_m3u8(text, base):
     segs, dur, ended, init = [], None, False, None

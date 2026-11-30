@@ -62,12 +62,12 @@ Save one as `compose.yml`, change the marked lines, and run `docker compose up -
 | Tag | What it is | Changes |
 |---|---|---|
 | `alpha` | The newest alpha release | With every alpha |
-| `0.7.0-alpha` (any version) | That release, exactly | Never |
+| `0.9.0-alpha` (any version) | That release, exactly | Never |
 | `latest` | The newest full release. **There isn't one yet**, so this tag doesn't exist | With every full release |
-| `0.7` | The newest full release in 0.7, once there is one | With each 0.7.x |
+| `0.9` | The newest full release in 0.9, once there is one | With each 0.9.x |
 | `sha-1a2b3c4` | One build, by its commit | Never |
 
-To stay on a version until you choose to move, use its number, such as `:0.7.0-alpha`. `alpha` moves on its own when you pull.
+To stay on a version until you choose to move, use its number, such as `:0.9.0-alpha`. `alpha` moves on its own when you pull.
 
 **What's in it:** the server and its web app, FFmpeg from Debian, `tini` to pass signals on, and graphics drivers:
 
@@ -348,12 +348,12 @@ Read [Remote access](REMOTE.md) first: this puts your sign-in page on the intern
 
 ## Devices away from home
 
-**Settings → Remote Access → Connect a device** shows a code and a QR code. At home, scanning the QR code is enough: it holds the address your browser opened the page at, so the app goes straight there. That's the only way an app at home finds a server on Docker's own network, which apps can't discover (below).
+**Settings → Remote access → Connect a device** shows a code and, once **Use this server away from home** is on, a QR code. At home, scanning the QR code is enough: it holds the address your browser opened the page at, so the app goes straight there. That's the only way an app at home finds a server on Docker's own network, which apps can't discover (below).
 
 Away from home, apps make a private connection through port **9796**, UDP and TCP. The image sets it (`WMS_P2P_PORT`), and the compose files publish it. In a container the server can't ask your router to forward it, so for apps away from home either:
 
 - forward port 9796, UDP and TCP, on your router to this machine, or
-- use [your own WittyRelay](P2P.md), or
+- use [your own WittyRelay](REMOTE.md#your-own-wittyrelay), which is optional and free, or
 - run the container with `network_mode: host`, where the server can ask the router itself (then `ports:` isn't needed).
 
 Publish it with the same number on both sides (`"9796:9796/udp"`): the server tells apps the number it listens on. Containers made before 0.8.5 publish only 9797: add the two `9796` lines to `ports:`. Without them a phone may get as far as being added to **Devices that may connect** and no further.
@@ -368,7 +368,7 @@ docker compose up -d
 or, with `docker run`: `docker pull ghcr.io/wittywilla/wittymediaserver:alpha`, then `docker rm -f wittymediaserver` and the same `docker run` as before. Everything you keep is in `/config`, so the new container carries on from it. The server brings its database up to date by itself the first time a new version starts.
 
 - **From 0.6.x:** nothing to change. The image still runs as `1000:1000` unless you set `user:`, and the folders are the same.
-- **Going back:** use the older version's tag, such as `:0.6.2-alpha`. An older server may not read a database a newer one has changed, so **make a backup before updating** ([Backup](BACKUP.md)), and restore it if you go back.
+- **Going back:** use the older version's tag, such as `:0.8.6-alpha`. An older server may not read a database a newer one has changed, so **make a backup before updating** ([Backup](BACKUP.md)), and restore it if you go back.
 - **Automatic updates** (Watchtower and the like) work, and are best with `:alpha` only if you're happy to get each alpha the day it's out.
 
 ## Is it running?

@@ -3,9 +3,9 @@
 // Which of a game's names to show. The server sends a game's other names beside its title, on the item
 // ("titles") and on WittyPlay's game cards (the Card prop "titles"): {native, english, romanized}, each only
 // when known. A profile chooses in /me/ui "gameTitles" (GAME_TITLES_KEY):
-//   romanized  the title as listed, in Latin letters (A Ressha de Ikou). The default, and what sorts.
-//   native     the name in the game's own script (A列車で行こう), else the title.
-//   english    the English release's name (A-Train), else the title.
+//   romanized  the title as listed, in Latin letters (Witty no Daibouken). The default, and what sorts.
+//   native     the name in the game's own script (ウィッティの大冒険), else the title.
+//   english    the English release's name (Witty's Great Adventure), else the title.
 //   both       the name in its own script, with the English name (else the title) under it, smaller.
 // Pure functions only, so node --test can load this file; the hook is in useGameTitles.ts.
 import { tk } from '../words.ts'
@@ -46,7 +46,7 @@ export function gameTitle(x: Titled | null | undefined, pref: GameTitlePref | st
   return gameTitleParts(x, pref).main
 }
 
-// gameTitleLabel: everything the name says, for an accessible name: "A列車で行こう (A-Train)" when both show.
+// gameTitleLabel: everything the name says, for an accessible name: "ウィッティの大冒険 (Witty's Great Adventure)" when both show.
 export function gameTitleLabel(x: Titled | null | undefined, pref: GameTitlePref | string | null | undefined): string {
   const { main, sub } = gameTitleParts(x, pref)
   return sub ? `${main} (${sub})` : main
@@ -71,4 +71,4 @@ export const GAME_TITLE_CHOICES: { id: GameTitlePref; label: string; note: strin
 ]
 
 // A game to show the choices with.
-export const GAME_TITLE_EXAMPLE: Titled = { title: 'A Ressha de Ikou', titles: { native: 'A列車で行こう', english: 'A-Train', romanized: 'A Ressha de Ikou' } }
+export const GAME_TITLE_EXAMPLE: Titled = { title: 'Witty no Daibouken', titles: { native: 'ウィッティの大冒険', english: "Witty's Great Adventure", romanized: 'Witty no Daibouken' } }

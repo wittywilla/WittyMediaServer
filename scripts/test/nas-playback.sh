@@ -105,3 +105,26 @@ echo "== Starts: picture at once, sound in step"
 WV_BROWSER=$browser WMS_URL=http://127.0.0.1:$PORT WMS_TOKEN=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['token'])" "$NASPLAY_STATE") \
   AVSTART_STARTS=0,37.3,seek:30 node web/scripts/test-avstart.mjs $start_ids || {
   echo "-- server log (transcode)"; docker logs "$name" 2>&1 | grep -E 'cat=transcode|cat=playback' | grep -v 'level=DEBUG' | tail -30; exit 1; }
+
+# Leaving a converted film by going to another address ends its conversion (web/scripts/test-leave.mjs):
+# FFmpeg went on converting it for 90 s, or for good, while the next film waited for the processor. Pluto
+# (HDR10, mapped by the processor) is still being converted 20 s in on one processor, so it shows.
+echo "== Leaving a film ends its conversion"
+leave_id=$(python3 - "$NASPLAY_STATE" <<'PY'
+import json, sys, urllib.request
+st = json.load(open(sys.argv[1]))
+r = urllib.request.Request(st['url'] + '/api/items?limit=50&kind=video', headers={'Authorization': 'Bearer ' + st['token']})
+print(next((str(i['id']) for i in json.load(urllib.request.urlopen(r))['items'] if i["title"] == "Pluto"), ''))
+PY
+)
+leave_out=$(WV_BROWSER=$browser WMS_URL=http://127.0.0.1:$PORT WMS_TOKEN=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['token'])" "$NASPLAY_STATE") \
+  node web/scripts/test-leave.mjs "$leave_id") || { echo "$leave_out"; exit 1; }
+echo "$leave_out"
+stream=$(sed -n 's/^stream //p' <<<"$leave_out")
+still=$(docker top "$name" -eo pid,args 2>/dev/null | grep '[f]fmpeg' | grep -c -- "$stream")
+if [ -z "$stream" ] || [ "$still" != 0 ]; then
+  echo "FAIL: FFmpeg still converting the film 12 s after its page went (stream ${stream:-unknown})"
+  docker logs "$name" 2>&1 | grep -E 'cat=transcode|cat=playback' | grep -v 'level=DEBUG' | tail -15
+  exit 1
+fi
+echo "ok:   its conversion ended when the page went"

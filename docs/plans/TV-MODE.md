@@ -26,8 +26,8 @@ is corrected.
 ## Turning it on and off
 
 It's **one option**, `TV mode`, and it replaces *Big screen mode* (bigger words and a stronger outline), which is gone.
-It's **per device**, as before: kept in this browser's storage (`wms.tvmode`), not on the account. Someone who had Big
-screen mode on finds TV mode on (the old `wms.tenfoot` is read once and moved over).
+It's **per device**, as before: kept in this browser's storage (`wms.tvmode`), not on the account. (Until 0.9.0 the
+old `wms.tenfoot` of Big screen mode was read too; 0.9.0 reads only `wms.tvmode`.)
 
 | Where | What |
 |---|---|

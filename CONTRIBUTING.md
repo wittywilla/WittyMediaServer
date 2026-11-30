@@ -113,7 +113,7 @@ The last runs every web unit test: each `*.test.mjs` under `web/src` and `web/sc
 | `cmd/wittymediaserver` | The server and its command line |
 | `cmd/wittymediaserver-tray` | The app people open: the tray or menu-bar icon |
 | `cmd/wittymediaserver-uninstall` | The uninstaller with windows and buttons, on Windows and macOS |
-| `cmd/wittyconnect`, `pkg/wittyconnect` | Peer-to-peer connections, for reaching a server from away: [P2P](docs/P2P.md) |
+| `cmd/wittyconnect`, `pkg/wittyconnect` | Private connections, for reaching a server away from home: [P2P](docs/P2P.md) |
 | `internal/server` | The HTTP API |
 | `internal/library` | Libraries, the scanner, TV parsing, metadata agents, NFO reading and writing |
 | `internal/modules` | The module manager, the catalogue, the helpers' sandbox, and what a Module API 5 module brings: its routes, screens, data and setup steps. See [Module API 5](docs/MODULES-API5.md) |
@@ -161,7 +161,7 @@ Fixed
 1. Open an issue first, or find the one for your change.
 2. Fork the repository on GitHub and clone your fork.
 3. Create a branch: `git checkout -b fix-menu-highlight`.
-4. Commit with a clear message, push, and open a pull request against `master`, or against the release branch while one is open, such as `v0.8.0-alpha`. Say `Closes #<issue>` in it.
+4. Commit with a clear message, push, and open a pull request against `master`, or against the release branch while one is open, such as `v0.9.0-alpha`. Say `Closes #<issue>` in it.
 5. CI runs the checks above. A pull request is merged with a merge commit titled `Merge #<number>: <title>`.
 
 New to Git and GitHub? [Publishing changes](docs/PUBLISHING.md) walks through it.

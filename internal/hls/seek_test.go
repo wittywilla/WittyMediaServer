@@ -142,3 +142,30 @@ func TestAnAbandonedSeekStartsNothing(t *testing.T) {
 		t.Error("FFmpeg was started for a request nobody waits for")
 	}
 }
+
+// The viewer said they were done (DELETE /api/hls/{id}, as the page went) while the page's last
+// segment request still waited: the request ends, and nothing starts FFmpeg again. It did, in a
+// session the manager no longer held, so no sweep ever stopped it.
+func TestAWaitingRequestDoesntRestartAStreamItsViewerLeft(t *testing.T) {
+	m, s, out := seekStream(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { _, err := s.Segment(ctx, 700); done <- err }()
+	deadline := time.Now().Add(30 * time.Second)
+	for !s.Active() && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	before := starts(out)
+	m.Stop(s.Spec.ID)
+	if err := <-done; !errors.Is(err, ErrEnded) {
+		t.Errorf("the waiting request got %v, want ErrEnded", err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if s.Active() || starts(out) != before {
+		t.Errorf("FFmpeg was started again for a stream its viewer left (%d starts, then %d)", before, starts(out))
+	}
+	if _, err := s.startFor(context.Background(), 10, 10); !errors.Is(err, ErrEnded) {
+		t.Errorf("a later start got %v, want ErrEnded", err)
+	}
+}

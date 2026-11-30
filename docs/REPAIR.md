@@ -255,7 +255,7 @@ To undo a repair, stop the server and copy `wms.db` back from that folder into t
 
 - every account and profile, and every device's sign-in;
 - the list of libraries and everything known about what's in them, including watch progress, favourites, ratings, playlists, collections and notes;
-- all settings and API keys, Remote Access, TV tuners, channels and scheduled recordings;
+- all settings and API keys, Remote access, TV tuners, channels and scheduled recordings;
 - game saves and saved states, controller profiles, game cores and custom cores;
 - installed module versions, logs, reports, and the cache of posters and converted video;
 - recordings kept in the data folder.

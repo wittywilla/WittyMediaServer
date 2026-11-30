@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -59,11 +60,32 @@ func fakeWorker() {
 			continue
 		}
 		fmt.Fprint(os.Stderr, " 50%|#####     |")
+		// Progress and DONE travel down two pipes, read by two goroutines, and the worker stops listening for a
+		// song's progress the moment it is done: a real separation says DONE long after its last progress line.
+		time.Sleep(200 * time.Millisecond)
 		dir := filepath.Join(job.Output, "htdemucs", "song")
 		_ = os.MkdirAll(dir, 0o755)
 		_ = os.WriteFile(filepath.Join(dir, "vocals.wav"), []byte(job.Input), 0o644)
 		fmt.Println("DONE 0.1 cpu")
 	}
+}
+
+// safeBuffer is a buffer the worker's reader may write while the test reads it.
+type safeBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *safeBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *safeBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
 }
 
 // fakeInstall is a folder that reads as an installed Demucs, whose "Python" is this test program.
@@ -87,7 +109,7 @@ func TestWorkerKeepsDemucsBetweenSongs(t *testing.T) {
 	ctx := context.Background()
 	for i, song := range []string{"one.flac", "two.flac", "three.flac"} {
 		out := filepath.Join(t.TempDir(), "out")
-		var said bytes.Buffer
+		var said safeBuffer
 		if err := w.Separate(ctx, dir, f, env, song, out, &said); err != nil {
 			t.Fatalf("song %d: %v", i+1, err)
 		}

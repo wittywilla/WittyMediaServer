@@ -24,7 +24,7 @@ concurrency:
 
 env:
   # Modules come from their release branch of the same name as this one (v0.8.3-alpha), else main.
-  SMOKE_MODULE_REF: ${{ github.base_ref || github.ref_name }}
+  SMOKE_MODULE_REF: ${{ github.base_ref || 'v0.9.0-alpha' }}
 
 jobs:
   # What the pull request changes (scripts/ci/changes.sh): one that changes only documentation skips the smoke tests; ci.yml's

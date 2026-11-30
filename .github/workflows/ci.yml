@@ -583,7 +583,9 @@ jobs:
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
       - name: A catalogue from every module's own repository
         env:
-          BASE: ${{ github.base_ref }}
+          # A PR's base; on a push, a tag or a run by hand, this release line by name: the modules' main is
+          # whatever was released last, which this branch may be ahead of.
+          BASE: ${{ github.base_ref || 'v0.9.0-alpha' }}
         run: |
           scripts/test/clone-modules.sh "$RUNNER_TEMP/repos" WittyModule WittyPhotos WittyIntegratedFileBrowser WittyDVD WittyBluray WittyCD WittyTuner WittyPlay WittyCouch WittyCouchHost WittyRigs WittyInk WittyEbook WittyPDF WittyComics WittyVisualizer WittyStats
           scripts/make-test-catalog.sh "$RUNNER_TEMP/catalog" "$RUNNER_TEMP/repos"

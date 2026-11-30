@@ -25,43 +25,34 @@ import (
 // SetupSteps are the first run's steps, in order (docs/SETUP-FLOW.md).
 var SetupSteps = []string{"welcome", "account", "modules", "media", "look", "ready"}
 
-// oldSetupSteps are the names 0.8.0 to 0.8.2 kept (twelve steps, and the pages in them), still accepted so a
-// setup left half-way carries on: each goes to the step that now holds it, in quick setup or advanced.
-var oldSetupSteps = map[string]string{
-	"language": "welcome", "locale": "welcome",
-	"server": "account", "name": "account", "storage": "account", "people": "account",
-	"libraries": "media", "modulesetup": "media", "livetv": "media", "tv": "media", "games": "media", "discs": "media",
-	"looks": "look", "theme": "look", "colours": "look", "wittytv": "look", "tvguide": "look",
-	"network": "ready", "remote": "ready", "extras": "ready", "details": "ready", "logos": "ready", "music": "ready", "karaoke": "ready", "listings": "ready", "done": "ready",
-}
-
-// setupStepName is a step's name now, the old ones mapped; "" if it isn't one.
+// setupStepName is id if it names a step, and "" if it doesn't.
 func setupStepName(id string) string {
-	if n, ok := oldSetupSteps[id]; ok {
-		return n
-	}
 	if slices.Contains(SetupSteps, id) {
 		return id
 	}
 	return ""
 }
 
-// The settings: setupDone is "0" while first run goes on and "1" once it is over (an older
-// server that never said has it over when it has an account); the step and the steps done
-// are kept beside it.
+// The settings: setupDone is "0" while first run goes on and "1" once it is over (database
+// step 44 wrote it on servers set up before first run had steps); the step and the steps
+// done are kept beside it.
 const (
 	settingSetupFlag  = "setupDone"
 	settingSetupStep  = "setupStep"
 	settingSetupSteps = "setupSteps"
 )
 
-// setupComplete reports whether first run is over: marked complete, or never begun on a
-// server that already has accounts (one that was set up before the first run had steps).
+// setupDoneByAccounts is for this package's tests only (main_test.go): most make their
+// accounts directly, as a server set up before first run had steps did, and count as set up
+// unless they began setup. A server reads only setupDone.
+var setupDoneByAccounts bool
+
+// setupComplete reports whether first run is over.
 func (s *Server) setupComplete(ctx context.Context) bool {
 	if s.setupFinished.Load() {
 		return true
 	}
-	if flag := s.DB.GetSetting(ctx, settingSetupFlag, ""); flag == "1" || (flag == "" && !s.Auth.NoAccounts(ctx)) {
+	if flag := s.DB.GetSetting(ctx, settingSetupFlag, ""); flag == "1" || (setupDoneByAccounts && flag == "" && !s.Auth.NoAccounts(ctx)) {
 		s.setupFinished.Store(true)
 		return true
 	}

@@ -263,7 +263,7 @@ func TestClientReports(t *testing.T) {
 // Levels change live and are kept for next time.
 func TestLogLevelsLive(t *testing.T) {
 	ts, admin := logServer(t)
-	w := ts.do(t, "PUT", "/api/logs", admin, map[string]any{"levels": map[string]string{"transcode": "debug", "dvd": "info"}})
+	w := ts.do(t, "PUT", "/api/logs", admin, map[string]any{"levels": map[string]string{"transcode": "debug", "discs": "info"}})
 	if w.Code != 200 {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -286,7 +286,7 @@ func TestLogLevelsLive(t *testing.T) {
 		t.Errorf("a bad level: %d", w.Code)
 	}
 	// The older form: a list of what's on.
-	if w := ts.do(t, "PUT", "/api/logs", admin, map[string]any{"on": []string{"dvd", "signin"}}); w.Code != 200 {
+	if w := ts.do(t, "PUT", "/api/logs", admin, map[string]any{"on": []string{"discs", "auth"}}); w.Code != 200 {
 		t.Error(w.Code)
 	}
 	if l := ts.Logs.Levels(); l["discs"] != "debug" || l["auth"] != "debug" || l["transcode"] != "info" {

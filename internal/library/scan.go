@@ -13,6 +13,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -914,7 +915,6 @@ func (s *Scanner) index(ctx context.Context, lib *Library, c candidate) error {
 		}
 	}
 	if k := c.unchanged(); k != nil && k.hasPoster && !k.hasDisc && !k.missing {
-		s.fixParsedTitle(ctx, &Item{ID: k.id, Path: c.path, Title: k.title, Provider: k.provider}, c.kind, lib.Type)
 		return nil
 	}
 	existing, err := s.Store.itemByPath(ctx, lib.ID, c.path)
@@ -930,7 +930,6 @@ func (s *Scanner) index(ctx context.Context, lib *Library, c candidate) error {
 		if existing.Poster == "" {
 			s.findPoster(ctx, existing, c)
 		}
-		s.fixParsedTitle(ctx, existing, c.kind, lib.Type)
 		s.fillDiscContent(ctx, existing, lib.Type)
 		return nil
 	}
@@ -1326,6 +1325,22 @@ func (s *Scanner) probeVideo(ctx context.Context, it *Item) {
 		done()
 	}
 	it.Container = strings.Split(p.Format.FormatName, ",")[0]
+	if p.Video() != nil && it.RuntimeSec > 0 && len(StackedParts(it.Path)) <= 1 {
+		// Where the picture really ends: a copy cut off part way still gives its whole length
+		// (endsearly.go). Its real length is the one channels and players go by.
+		if end, ok := s.Tools.LastPacket(pctx, it.Path, 0); ok {
+			var note *EndsEarly
+			if IsCutShort(end, it.RuntimeSec) {
+				note = &EndsEarly{End: math.Round(end*10) / 10, Says: math.Round(it.RuntimeSec*10) / 10}
+				s.Log.WarnContext(ctx, "this file ends before the length its header gives: it is damaged or an incomplete copy, and is listed in Library health",
+					"cat", "library", "file", it.Path, "endsAt", math.Round(end), "lengthSays", math.Round(it.RuntimeSec))
+				it.RuntimeSec = end
+			}
+			if err := s.Store.NoteEndsEarly(ctx, it.Path, note); err != nil {
+				s.minorFailure(ctx, "could not note a file that ends early", err, "file", it.Path)
+			}
+		}
+	}
 	if parts := StackedParts(it.Path); len(parts) > 1 {
 		// A film split across files: its length is all of them.
 		pctx, done := context.WithTimeout(ctx, 60*time.Second)
@@ -1544,32 +1559,6 @@ func (s *Scanner) frameAt(ctx context.Context, it *Item, prefix string, width in
 		return "", err
 	}
 	return "cache:" + name, nil
-}
-
-// fixParsedTitle corrects the title of an unchanged item that was named from
-// its file by an earlier, faulty parse ("Dr.Story.The.Treeline" became
-// "Dr Story The", and a commercial lost all its name after a second year).
-// Items matched online or retitled by hand keep theirs.
-func (s *Scanner) fixParsedTitle(ctx context.Context, it *Item, kind, libType string) {
-	if it.Provider != "" {
-		return
-	}
-	base := strings.TrimSuffix(filepath.Base(it.Path), filepath.Ext(it.Path))
-	if kind == "dvd-folder" || kind == "bluray-folder" {
-		base = discFolderName(it.Path)
-	}
-	title, _ := ParseName(base)
-	old := legacyTitle(base)
-	if libType == CommercialsType {
-		title, _ = ClipName(stripIDTags(base))
-		old, _ = ParseName(stripIDTags(base))
-	}
-	if title == it.Title || it.Title != old || s.Store.TitleMeta(ctx, TargetItem, it.ID).Locks["title"] {
-		return
-	}
-	if err := s.Store.retitle(ctx, it.ID, title); err != nil {
-		s.Log.WarnContext(ctx, "could not save a corrected title", "file", it.Path, "err", err)
-	}
 }
 
 // guard runs f, turning a panic into an error: files are read by parsers

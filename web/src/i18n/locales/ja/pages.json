@@ -870,7 +870,7 @@
   "A module's screens": "モジュールの画面",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "モジュールがデータとして各アプリに追加するもの：ページ、行、メニュー項目、設定、色。",
   "A module that owns its feature": "機能を持つモジュール",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "モジュール API 5：モジュール独自のルート、画面、データ、セットアップをサーバーに統合し、ストアから更新できるようにします。",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "モジュール API 6：モジュール独自のルート、画面、データ、セットアップをサーバーに統合し、ストアから更新できるようにします。",
   "Who may call what": "誰が何を呼び出せるか",
   "Every route and the role it needs.": "すべてのルートと必要なロール。",
   "Games API": "ゲーム API",

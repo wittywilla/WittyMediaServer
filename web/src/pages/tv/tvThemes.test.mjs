@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { baseColours, chooseTheme, contrast, isHex, PAIRS, previewAuto, previewLimit, PREVIEW_MIN, rowHeight, SHAPES, SLOTS, themeById, themeTokens, THEMES, upgradeSaved } from './tvThemes.ts'
+import { baseColours, chooseTheme, contrast, isHex, PAIRS, previewAuto, previewLimit, PREVIEW_MIN, rowHeight, SHAPES, SLOTS, themeById, themeTokens, THEMES, readSaved } from './tvThemes.ts'
 
 const COLOURS = ['#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff', '#ffffff', '#000000', '#808080', '#7955ff', '#e8a33a', '#123456', '#fedcba', '#2fb67c', '#777777', '#f5f0e4']
 const APPS = {
@@ -56,16 +56,10 @@ test('a theme stays as tuned while only one colour is changed', () => {
   assert.equal(themeTokens('classic')['--ctv-key-b'], '#4ce06a')
 })
 
-test('a save is read: the preview\'s old size and side become choices, unknown keys and themes are dropped', () => {
-  const s = upgradeSaved({ layout: 'streaming', colours: 'midnight', previewPos: 'tl', previewSize: 'l', density: 'large', previewX: 3 })
-  assert.equal(s.theme, undefined, 'an old layout and colours are not migrated')
-  assert.equal(s.previewSide, 'left')
-  assert.equal(s.previewW, 460)
-  assert.equal(s.density, 'large')
-  for (const k of ['layout', 'colours', 'previewPos', 'previewSize', 'previewX']) assert.ok(!(k in s), k)
-  assert.equal(upgradeSaved({ theme: 'teletext', layout: 'classic', colours: 'cable' }).theme, 'teletext')
-  assert.deepEqual(upgradeSaved({ previewW: 512 }), { previewW: 512 }, 'a size someone chose stays')
-  assert.equal(upgradeSaved({ theme: 'nonsense' }).theme, undefined)
+test('a save is read: an unknown theme is dropped, the rest stays', () => {
+  assert.equal(readSaved({ theme: 'teletext', density: 'large' }).theme, 'teletext')
+  assert.deepEqual(readSaved({ previewW: 512, previewSide: 'left' }), { previewW: 512, previewSide: 'left' }, 'a size and side someone chose stay')
+  assert.equal(readSaved({ theme: 'nonsense' }).theme, undefined)
 })
 
 test('a viewer\'s choice wins, then the app theme, then the owner', () => {

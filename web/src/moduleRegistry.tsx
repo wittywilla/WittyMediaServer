@@ -72,7 +72,8 @@ export type ModuleWeb = { module: string; version: string; part: WebPart }
 // ---------------------------------------------------------------- what the server says is in use
 
 const CACHE = 'wms.moduleWeb.v1'
-const HOST_API = 6
+// The module API whose bundles are used (moduleBundles.tsx): a bundle's `api` is its manifest's.
+const MODULE_API = 6
 
 function readCache(): ModuleWeb[] {
   try {
@@ -95,7 +96,7 @@ function ask(): Promise<void> {
   if (!getToken() && location.pathname.startsWith('/setup')) return asking
   asked = true
   asking = api.get<{ bundles: Bundle[] }>('/modules/web').then((r) => {
-    const next = (r.bundles || []).filter((b) => b.api <= HOST_API && b.integration).map((b) => ({ module: b.id, version: b.version, part: b.integration as WebPart }))
+    const next = (r.bundles || []).filter((b) => b.api <= MODULE_API && b.integration).map((b) => ({ module: b.id, version: b.version, part: b.integration as WebPart }))
     const same = JSON.stringify(next) === JSON.stringify(known)
     try { localStorage.setItem(CACHE, JSON.stringify(next)) } catch { /* private mode */ }
     if (!same) {

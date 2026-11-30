@@ -45,13 +45,13 @@ function karaokeFound(k: KaraokeStatus | null) {
   const how = <HelpLink to="lyrics-karaoke#getting-the-better-version">{t('How to install one')}</HelpLink>
   if (!k) return t('Looking…')
   const sep = k.separator
-  if (sep.available && !sep.usable) return t('{name} found, but this machine is too small to run it in a sensible time, so songs use the quick method.', { name: sep.name })
+  if (sep.available && !sep.usable) return t('{name} found, but this machine is too small to run it in a sensible time, so songs use the quick version.', { name: sep.name })
   if (sep.available) {
     const name = sep.name + (sep.version ? ` ${sep.version}` : '')
     return (sep.source === 'config' ? t('{name} is set in the server’s configuration.', { name }) : sep.source === 'installed' ? t('{name} is installed.', { name }) : t('{name} found on this machine.', { name }))
       + ' ' + t('Songs are separated properly, one at a time, when nothing else needs the processor.')
   }
-  if (k.approximate) return <>{t('Not installed. Songs use the quick method, which turns the singer down but can’t remove them.')} {how}</>
+  if (k.approximate) return <>{t('Not installed. Songs use the quick version, which turns the singer down but can’t remove them.')} {how}</>
   return <>{t('Not installed, and FFmpeg is missing too, so karaoke versions can’t be made.')} {how}</>
 }
 
@@ -183,7 +183,7 @@ export function MusicOnlineSettings({ s, set, on }: Draft) {
           <button type="button" className="btn sm" onClick={() => look(true)}>{t('Look again')}</button>
         </Row>
         <SeparatorInstall onChange={() => look(true)} s={s} set={set} />
-        <Row label={t('Make karaoke versions automatically')} desc={t('When someone opens karaoke on a song, the server makes a version with the singer turned down: a quick one in a few seconds, and a properly separated one behind it if a separator is installed. Nothing is written beside your music.')}>
+        <Row label={t('Make karaoke versions automatically')} desc={t('When someone opens karaoke on a song, the server makes its separated version if a separator is installed (and a quick version for the phone and TV apps; this page makes its own as the song plays). Nothing is written beside your music.')}>
           <Select value={auto} aria-label={t('Make karaoke versions automatically')} onChange={(e) => set('karaokeAuto', e.target.value)} options={[
             { value: 'auto', label: t('Automatically') },
             { value: 'admin', label: t('Only when an admin asks') },

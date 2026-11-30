@@ -25,8 +25,8 @@ func TestP2PVerdictInPlainWords(t *testing.T) {
 	}{
 		{"reached from outside", func(s *p2p.Status) { s.Reachable = []string{"/ip4/198.51.100.2/udp/1/quic-v1"} }, "ok", "Direct connection works"},
 		{"hole punching", func(s *p2p.Status) { s.NATUDP = "open" }, "ok", "Direct connection works"},
-		{"symmetric, no relay", func(s *p2p.Status) { s.NATUDP = "strict" }, "warn", "Your network blocks direct connections; we'll use a relay when WittyRelay is available"},
-		{"shared address, no relay", func(s *p2p.Status) { s.Mapping = portmap.HolderStatus{Shared: true} }, "warn", "Your network blocks direct connections; we'll use a relay when WittyRelay is available"},
+		{"symmetric, no relay", func(s *p2p.Status) { s.NATUDP = "strict" }, "warn", "Your network blocks direct connections; away from home, devices need your own WittyRelay"},
+		{"shared address, no relay", func(s *p2p.Status) { s.Mapping = portmap.HolderStatus{Shared: true} }, "warn", "Your network blocks direct connections; away from home, devices need your own WittyRelay"},
 		{"symmetric, own relay", func(s *p2p.Status) {
 			s.NATUDP = "strict"
 			s.OwnRelays = []p2p.OwnRelayStatus{{State: "ok"}}

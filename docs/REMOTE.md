@@ -280,7 +280,7 @@ About fifteen minutes, with a phone (or a second computer) that has the WittyMed
 3. Read the list of who is contacted. Tick **I've read who is contacted, and I want this on**, then choose **Turn on private connections**. That's all the setup.
 4. Wait about five minutes. The box at the top of the section changes from **Still finding out** to one of these:
    - **Direct connection works**: your devices will connect straight to your server. Go on to the phone.
-   - **Your network blocks direct connections; we'll use a relay when WittyRelay is available**: it can still work from some networks, but not everywhere. The box lists what to do. The surest is [your own WittyRelay](#your-own-wittyrelay), below.
+   - **Your network blocks direct connections; away from home, devices need your own WittyRelay**: the public relays only introduce devices and can't carry a film, so a device away from home gets through only from some networks, where hole punching works. The box lists what to do. The surest is [your own WittyRelay](#your-own-wittyrelay), below.
    - **This server can't reach the internet for private connections**: a firewall on the computer is in the way. Allow WittyMediaServer through it, then choose **Test my connection**.
 5. Choose **Test my connection**. After up to a minute it says, line by line, whether the server could be found and whether it answered. All three lines should say OK.
 

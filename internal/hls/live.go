@@ -108,6 +108,9 @@ type liveSeg struct {
 type LiveSession struct {
 	Spec LiveSpec
 	Dir  string
+	// copyFailed: inputs whose copied picture failed or ended at once; their runs are converted
+	// instead (only the loop's goroutine uses it).
+	copyFailed map[string]bool
 	// fallback is how much of the graphics chip the next runs use (as Session's).
 	fallback atomic.Int32
 	// work is what the latest run uses, for the player's stream information.
@@ -519,6 +522,9 @@ func (s *LiveSession) loop() {
 			s.air = at
 		}
 		s.mu.Unlock()
+		if in.CopyVideo && s.copyFailed[copyKey(in)] {
+			in.CopyVideo = false
+		}
 		s.copyFromKeyframe(in)
 		start := time.Now()
 		runner := s.runner
@@ -549,6 +555,18 @@ func (s *LiveSession) loop() {
 			// Failed, or ended at once. Give up after a few tries in a row: a
 			// stream that does not work must not keep FFmpeg spinning.
 			retries++
+			if in.CopyVideo {
+				// A picture that can't be copied (a file damaged part way, a stream the muxer
+				// refuses) is converted from the next try on, rather than failing again the same way.
+				if s.copyFailed == nil {
+					s.copyFailed = map[string]bool{}
+				}
+				if len(s.copyFailed) > 256 {
+					clear(s.copyFailed)
+				}
+				s.copyFailed[copyKey(in)] = true
+				s.log.Warn("copying this programme's picture failed: converting it instead", "err", err)
+			}
 			if retries > 5 {
 				if err == nil {
 					err = errors.New("the stream ended as soon as it started")
@@ -569,7 +587,7 @@ func (s *LiveSession) loop() {
 }
 
 // On a small machine (Manager.small: up to four processors or 4 GB), a live picture the processor
-// converts uses smallLivePreset unless a preset was asked for, at most softwareMaxHeight lines, and
+// converts uses smallLivePreset unless a preset was asked for, at most smallSoftwareHeight lines, and
 // streams are cut in smallLiveSegmentSec segments. A live stream has no store ahead to fall back on: at
 // 2 processors, 1080p HEVC 10-bit converted with veryfast came at about 0.9 times real time, and the
 // picture stood still at every tune-in; ultrafast makes it at 1.7 times. Shorter segments make the
@@ -578,6 +596,9 @@ const (
 	smallLivePreset     = "ultrafast"
 	smallLiveSegmentSec = 2
 )
+
+// copyKey names an input for copyFailed.
+func copyKey(in *LiveInput) string { return strings.Join(in.InputArgs, "|") }
 
 // What a live run does with an HDR picture (LiveInput.ToneMap).
 type liveHDR int
@@ -734,8 +755,8 @@ func (s *LiveSession) liveArgsHW(in *LiveInput, run int, burst bool) ([]string, 
 		args = append(args, ffmpeg.VulkanDevice...)
 	}
 	maxHeight := sp.MaxHeight
-	if small && !hc.onGPU && !hardware(plan.Name) && !in.CopyVideo && (maxHeight == 0 || maxHeight > softwareMaxHeight) && in.Height > softwareMaxHeight+8 {
-		maxHeight = softwareMaxHeight // as a film's conversion on a small machine (CapForMachine)
+	if to := smallSoftwareHeight(in.Height); small && !hc.onGPU && !hardware(plan.Name) && !in.CopyVideo && (maxHeight == 0 || maxHeight > to) && in.Height > softwareMaxHeight+8 {
+		maxHeight = to // as a film's conversion on a small machine (CapForMachine): 4K to 720 lines
 	}
 	outHeight := in.Height
 	if maxHeight > 0 && (outHeight == 0 || maxHeight < outHeight) {

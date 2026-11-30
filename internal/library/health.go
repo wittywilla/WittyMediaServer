@@ -36,10 +36,11 @@ const (
 	HealthNFO        = "nfo"
 	HealthArtwork    = "artwork"
 	HealthUnreadable = "unreadable"
+	HealthEndsEarly  = "endsearly"
 )
 
 // HealthSections lists them in order.
-var HealthSections = []string{HealthMissing, HealthUnmatched, HealthDuplicates, HealthNames, HealthNFO, HealthArtwork, HealthUnreadable}
+var HealthSections = []string{HealthMissing, HealthUnmatched, HealthDuplicates, HealthNames, HealthNFO, HealthArtwork, HealthUnreadable, HealthEndsEarly}
 
 // The fixes a row can offer. The page draws a button for each.
 const (
@@ -176,6 +177,8 @@ func (s *Scanner) Health(ctx context.Context, o HealthOptions) (*HealthReport, e
 			rows, err = h.artwork()
 		case HealthUnreadable:
 			rows, err = h.unreadable()
+		case HealthEndsEarly:
+			rows, err = h.endsEarlyRows()
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", id, err)

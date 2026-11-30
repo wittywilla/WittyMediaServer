@@ -190,6 +190,12 @@ func cmdServe(args []string) int {
 		}
 	}
 	database, err := db.Open(cfg.DataDir)
+	if errors.Is(err, db.ErrTooOld) {
+		// Data from before 0.8.0, left as it was: say what to do, not to repair it.
+		log.Error("database", "err", err, "data", cfg.DataDir)
+		fmt.Fprintln(os.Stderr, db.TooOldWords)
+		return stopOnError(log, "the data is from before 0.8.0", err)
+	}
 	if err != nil {
 		log.Error("database", "err", err)
 		fmt.Fprintln(os.Stderr, "The database couldn't be opened. To find out why and repair it, run: wittymediaserver doctor")
@@ -244,7 +250,7 @@ func cmdServe(args []string) int {
 		// Never saved is "auto", any that works (see the server's hwAllowed). Where the devices
 		// are files (Linux, FreeBSD), an encoder with no device isn't even started.
 		ffmpeg.SetGPUPathsOff(strings.Split(database.GetSetting(ctx, "gpuPathsOff", ""), ","))
-		if database.GetSetting(ctx, "hwEncoders", "auto") != "" || database.GetSetting(ctx, "hwAccel", "0") == "1" {
+		if database.GetSetting(ctx, "hwEncoders", "auto") != "" {
 			tools.StartHardwareProbe()
 		}
 	}
@@ -301,7 +307,6 @@ func cmdServe(args []string) int {
 	// install the next one. Nothing in the data folders is ever replaced.
 	progDir := config.ProgramDir()
 	update.Cleanup(progDir)
-	layout.Current().ClearObsolete()
 	protect := []string{cfg.DataDir, cfg.CacheDir, cfg.TranscodeDir, cfg.ImagesDir, cfg.LogDir, cfg.ConfigFile, logs.Dir()}
 	updater := update.New(version, progDir, protect, logging.Calls(library.SafeClient.Transport, "update", "updates"), log)
 	updater.LoadWithdrawals(filepath.Join(cfg.DataDir, "update-withdrawn.json"))

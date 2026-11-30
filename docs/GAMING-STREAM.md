@@ -170,8 +170,8 @@ The server answers with the stream's description, `{"type": "stream", ...}`, and
 A hello that's missing, late or wrong is answered with `{"type": "error", "code": "bad-hello", "text": "..."}`, and the
 connection closes. Send nothing before the hello: most WebSocket libraries send what was queued while the socket was
 opening as soon as it opens, ahead of a hello sent from the open callback, so queue events until the hello has gone and
-drop input (pad states are sent again anyway). Since WittyPlay 0.7.13 the server skips binary messages that arrive
-before the hello, up to 64, so older apps that sent a pad state or a keyframe request first still connect.
+drop input (pad states are sent again anyway). The server skips binary messages that arrive
+before the hello, up to 64, so a pad state or a keyframe request sent first doesn't end the connection.
 
 An error's `text` is for programs and logs. Apps show their own words for a `code`, or none when the connection is
 simply tried again (`bad-hello`, `no-session`, `busy`, `no-codec`, `too-large`, `failed`).
@@ -482,7 +482,9 @@ A game started with `POST /modules/wittyplay/games/{id}/play/emulator` is not a 
   `libretro/sensor_*.go` (the sensor and LED interfaces, several fingers), `host/` (pacing, and carrying them to the core), `web/transport.ts`, `web/arrival.ts` and `web/refresh.ts` (the
   browser's side), `cmd/wittyplay-probe` (measuring, with `-v2`, and `-impair` on TCP as well as UDP).
 - WittyMediaServer: `internal/server/module_routes.go` passes the stream's routes on to WittyPlay (sign-in, the session's
-  owner, a WebSocket from this site only) and tells it which devices count as away (`X-Witty-Away`).
+  owner, a WebSocket from this site only) and tells it which devices count as away (`X-Witty-Away`) and the address
+  each device reached the server by (`X-Witty-Reached`). WittyPlay refuses a browser's stream that didn't come through
+  the server with that address, and offers it to WebRTC behind a container's bridge (`stream/wsv2.go`, `stream/bridge.go`).
 
 ---
 

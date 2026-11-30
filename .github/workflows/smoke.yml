@@ -131,6 +131,11 @@ jobs:
           # pauses, the Play button pauses, a mouse click still does (web/scripts/test-touch.mjs, #894).
           WMS_SERVER="$WMS_URL" WMS_USER="$WMS_NAME" WMS_PASSWORD="$WMS_PASS" node web/scripts/test-touch.mjs "$SMOKE_OUT/touch" 2>&1 | tee "$SMOKE_OUT/34-touch.log"
           [ "${PIPESTATUS[0]}" = 0 ] || { code=1; echo "::error title=Smoke: Touch::see 34-touch.log and touch/*.png"; }
+          # Karaoke: the voice drops within its time budget when karaoke opens (a song with nothing made for it, and one
+          # with separated parts beside it), the song never stops or moves, and the screen says where the voice stands and
+          # which version is playing (web/scripts/test-karaoke.mjs, #950). A shared runner draws late, so the budget is 3 s.
+          WMS_SERVER="$WMS_URL" WMS_USER="$WMS_NAME" WMS_PASSWORD="$WMS_PASS" KARAOKE_BUDGET_MS=3000 node web/scripts/test-karaoke.mjs "$SMOKE_OUT/karaoke" 2>&1 | tee "$SMOKE_OUT/36-karaoke.log"
+          [ "${PIPESTATUS[0]}" = 0 ] || { code=1; echo "::error title=Smoke: Karaoke::see 36-karaoke.log and karaoke/*.png"; }
           exit $code
       - name: Stop the server
         if: always()
@@ -145,6 +150,7 @@ jobs:
             ${{ runner.temp }}/smoke-out/*.log
             ${{ runner.temp }}/smoke-out/*.png
             ${{ runner.temp }}/smoke-out/connect
+            ${{ runner.temp }}/smoke-out/karaoke
             ${{ runner.temp }}/smoke-out/*.txt
             ${{ runner.temp }}/smoke-out/data/logs
           retention-days: 14

@@ -292,7 +292,7 @@ That's for Docker running inside WSL. Docker Desktop passes the card with `--gpu
 
 ## Games
 
-WittyPlay, the games module, runs every game in the container and streams it to the browser or app. It needs nothing extra in Docker: add it in **Settings → Modules**, then the cores in **Settings → Consoles & cores**. The cores are downloaded for the container's processor, amd64 or arm64 (and armv7).
+WittyPlay, the games module, runs every game in the container and streams it to the browser or app. It needs nothing extra in Docker: add it in **Settings → Module store**, then the cores in **Settings → Games & emulators → Consoles & cores**. The cores are downloaded for the container's processor, amd64 or arm64 (and armv7).
 
 ### How the picture gets out
 
@@ -309,9 +309,7 @@ WebRTC is a little quicker to react, and recovers better from a poor Wi-Fi link.
         - "9798:9798/udp"
   ```
 
-  Then, in **Settings → Consoles & cores → Advanced**, set **UDP port for WebRTC** to `9798` and **Public IP addresses** to the NAS's own address on your network (`192.168.1.20`, say). Both are needed: with only one of them WebRTC still can't get through, and WittyPlay keeps to the WebSocket.
-
-Before WittyPlay 0.7.19 the WebSocket didn't work at all, and in Docker no game showed a picture: the player waited on "Connecting to this device…". Update WittyPlay in **Settings → Modules**.
+  Then, in **Settings → Games & emulators → Consoles & cores → How games play → Advanced**, set **UDP port for WebRTC** to `9798`. WittyPlay then offers the address your device reached the server by, such as `192.168.1.20`. An address typed into **Public IP addresses** on the same page comes first, when you want another one. A device that reaches the server by a name rather than an address still gets the WebSocket, unless an address is set there.
 
 ### Without a graphics card
 

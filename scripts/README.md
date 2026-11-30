@@ -9,7 +9,6 @@ Nothing in this folder ships to people, apart from what a build makes. What does
 | `cmd/wittymediaserver` | The server and its command line: `bin/wittymediaserver` in a package |
 | `cmd/wittymediaserver-tray` | The app people open: `WittyMediaServer` in a package |
 | `cmd/wittymediaserver-uninstall` | The uninstaller with windows and buttons, on Windows and macOS |
-| `cmd/wms-forwarder` | Ships as `wms` in the `.zip` and `.tar.gz` only, so a copy of 0.5.2-alpha can update. Goes once that's past |
 | `packaging/windows` | The `.msi`, made with the WiX Toolset |
 | `packaging/linux` | The `.deb` and `.rpm`, made with nFPM. Their service, scripts and repository layout |
 | `packaging/linux/appimage`, `flatpak`, `snap` | The AppImage, the Flatpak and the snap, each made from the same folder by a script of its own. `launcher.sh` is what the first two run. None has been built or run yet |

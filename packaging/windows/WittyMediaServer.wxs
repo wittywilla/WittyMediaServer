@@ -41,6 +41,14 @@
                   DowngradeErrorMessage="A newer version of WittyMediaServer is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
+    <!-- 0.9 can't bring data from before 0.8.0 up to date (the server refuses it at start). A copy
+         older than 0.8.0 installed here means such data: stop before anything is replaced, and say
+         how to get through. FindRelatedProducts sets BEFORE080; LaunchConditions comes after it. -->
+    <Upgrade Id="6f3c2a9e-58d1-4b77-9c1e-2d7a40b5e8c3">
+      <UpgradeVersion Minimum="0.0.0" Maximum="0.8.0" IncludeMinimum="yes" IncludeMaximum="no" OnlyDetect="yes" Property="BEFORE080" />
+    </Upgrade>
+    <Launch Condition="NOT BEFORE080 OR REMOVE" Message="WittyMediaServer older than 0.8.0 is installed here, and its data was made before 0.8.0, which this version can't bring up to date. Install 0.8.5-alpha once and start it, so it brings everything up to date, then install this one. 0.8.5-alpha: https://github.com/wittywilla/WittyMediaServer/releases/tag/v0.8.5-alpha" />
+
     <Icon Id="app.ico" SourceFile="!(bindpath.res)\icon.ico" />
 
     <!-- Hides the MSI's own line in Installed apps: see the note at the top. -->
@@ -96,9 +104,6 @@
            RemoveExistingProducts comes straight after InstallInitialize, and Windows Installer
            refuses a deferred action ahead of it with error 2613 (0.6.1-alpha's MSI did that). -->
       <Custom Action="StopRunningApp" Before="InstallValidate" Condition="(WIX_UPGRADE_DETECTED OR REMOVE) AND NOT UPGRADINGPRODUCTCODE" />
-      <!-- What 0.5.2-alpha left: its setup program's copy, boot task and firewall rule. -->
-      <Custom Action="TakeOverOldCopyUser" After="InstallFiles" Condition="NOT REMOVE" />
-      <Custom Action="TakeOverOldCopyMachine" After="TakeOverOldCopyUser" Condition="NOT REMOVE AND $(var.Everyone)" />
       <!-- Before the service first starts: it holds password hashes and sessions. -->
       <Custom Action="SecureServiceData" Before="StartServices" Condition="NOT REMOVE AND INSTALLSERVICE=&quot;1&quot; AND $(var.Everyone)" />
       <!-- The port into settings.ini, once its folder is secured, and before the service starts. -->
@@ -112,12 +117,6 @@
     <SetProperty Action="SetStopRunningApp" Id="WixQuietExecCmdLine" Before="StopRunningApp" Sequence="execute"
                  Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command &quot;$d='[INSTALLFOLDER]'; $p=Get-Process WittyMediaServer -EA 0 | ?{$_.Path -like ($d+'*')}; $p | Stop-Process -Force; Start-Sleep -Seconds 3; Get-Process wittymediaserver,wms,ffmpeg,ffprobe,wittyplay-game-runner -EA 0 | ?{$_.Path -like ($d+'*')} | Stop-Process -Force&quot;" />
     <CustomAction Id="StopRunningApp" DllEntry="WixQuietExec" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" Execute="immediate" Return="ignore" />
-    <SetProperty Action="SetTakeOverOldCopyUser" Id="TakeOverOldCopyUser" Before="TakeOverOldCopyUser" Sequence="execute"
-                 Value="&quot;[BinFolder]wittymediaserver.exe&quot; --take-over-old-copy" />
-    <CustomAction Id="TakeOverOldCopyUser" DllEntry="WixQuietExec" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" Execute="deferred" Return="ignore" Impersonate="yes" />
-    <SetProperty Action="SetTakeOverOldCopyMachine" Id="TakeOverOldCopyMachine" Before="TakeOverOldCopyMachine" Sequence="execute"
-                 Value="&quot;[BinFolder]wittymediaserver.exe&quot; --take-over-old-copy" />
-    <CustomAction Id="TakeOverOldCopyMachine" DllEntry="WixQuietExec" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" Execute="deferred" Return="ignore" Impersonate="no" />
 
     <SetProperty Action="SetSecureServiceData" Id="SecureServiceData" Before="SecureServiceData" Sequence="execute"
                  Value="&quot;[BinFolder]wittymediaserver.exe&quot; --secure-service-data &quot;[CommonAppDataFolder]WittyMediaServer&quot;" />

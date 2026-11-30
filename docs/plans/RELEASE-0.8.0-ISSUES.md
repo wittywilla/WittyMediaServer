@@ -39,7 +39,7 @@ Decided since (2026-11-12): the peer-to-peer "address book" (public DHT rendezvo
    Sources: HO s4 #9.
 4. **Flatpak's permanent name.** Sources: HO "Waiting on the owner".
 5. **Whether Flatpak or Snap failures hold up a release.** Sources: HO "Waiting on the owner".
-6. **The Switch emulator in the catalogue** (Lichii removed from the catalogue after the Nintendo takedowns; it is added by hand
+6. **The Switch emulator in the catalogue** (Lichii removed from the catalogue; it is added by hand
    and works). Sources: HO "Waiting on the owner", note s5, HO s5 follow-up #11.
 7. **Others' modules on macOS under the `weak-sandbox` override, or refuse them again.** sandbox-exec is deprecated and cannot
    stop reads. Sources: HO s1 #13.

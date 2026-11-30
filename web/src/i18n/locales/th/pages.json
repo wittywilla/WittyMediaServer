@@ -870,7 +870,7 @@
   "A module's screens": "หน้าจอของโมดูล",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "สิ่งที่โมดูลเพิ่มให้ทุกแอปในรูปข้อมูล: หน้า แถว รายการเมนู การตั้งค่า และสี",
   "A module that owns its feature": "โมดูลที่เป็นเจ้าของฟีเจอร์ของตัวเอง",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 5: เส้นทาง หน้าจอ ข้อมูล และการตั้งค่าของโมดูลเอง ที่รวมเข้ากับเซิร์ฟเวอร์เพื่อให้อัปเดตจากร้านค้าได้",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 6: เส้นทาง หน้าจอ ข้อมูล และการตั้งค่าของโมดูลเอง ที่รวมเข้ากับเซิร์ฟเวอร์เพื่อให้อัปเดตจากร้านค้าได้",
   "Who may call what": "ใครเรียกอะไรได้",
   "Every route and the role it needs.": "ทุกเส้นทางและบทบาทที่ต้องใช้",
   "Games API": "Games API",

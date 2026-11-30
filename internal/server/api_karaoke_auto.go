@@ -41,6 +41,7 @@ import (
 //
 //     GET  /api/media/{id}/karaoke           what there is to play now, and what is being made
 //     POST /api/media/{id}/karaoke/prepare   the same answer, after starting what is missing
+//     (with ?quick=0, only the separated version)
 //     GET  /api/karaoke/status               for Settings: what was found on this machine
 func init() {
 	settingKeys = append(settingKeys, "karaokeAuto", "karaokeCacheMB")
@@ -68,8 +69,9 @@ var separatorDiscover = func(ctx context.Context) *separator.Found {
 var karaokeBusy = pace.Busy
 
 const (
-	// Real separations one account may start in an hour, and quick versions.
-	karaokeRealPerHour   = 6
+	// Real separations one account may start in an hour, and quick versions. A song and the one
+	// after it in the queue are asked for as each plays, so an hour of singing is about twenty.
+	karaokeRealPerHour   = 30
 	karaokeApproxPerHour = 40
 	// How long a song whose separation failed isn't tried again by itself.
 	karaokeFailedFor = 6 * time.Hour
@@ -286,10 +288,12 @@ type karaokeAnswer struct {
 	Progress   int  `json:"progress"`
 	CanImprove bool `json:"canImprove"`
 	// Separator is "installable" when there's no separator yet but one could be installed from
-	// Settings (api_separator_install.go), so the player can say so; empty otherwise.
-	Separator string `json:"separator,omitempty"`
-	Reason    string `json:"reason,omitempty"`
-	Message   string `json:"message,omitempty"`
+	// Settings (api_separator_install.go), so the player can say so, and "unsupported" when this
+	// machine can't have one, with SeparatorNote saying why; empty otherwise.
+	Separator     string `json:"separator,omitempty"`
+	SeparatorNote string `json:"separatorNote,omitempty"`
+	Reason        string `json:"reason,omitempty"`
+	Message       string `json:"message,omitempty"`
 	// PollSec: ask again after this many seconds; 0 when nothing will change by itself.
 	PollSec int `json:"pollSec"`
 }
@@ -301,7 +305,7 @@ var karaokeMessages = map[string]string{
 	"not-a-file":   i18n.T("This isn't a file in a library, so there is nothing to make a karaoke version from."),
 	"off":          i18n.T("Making karaoke versions is turned off on this server."),
 	"admin-only":   i18n.T("On this server, an administrator makes karaoke versions. Ask them for this song."),
-	"mono":         i18n.T("This song is mono, so the quick method has nothing to work with. A separator on the server can still do it."),
+	"mono":         i18n.T("This song is mono, so the quick version has nothing to work with. A separator on the server can still do it."),
 	"no-ffmpeg":    i18n.T("This server has neither FFmpeg nor a separator, so it can't make a karaoke version."),
 	"busy":         i18n.T("The server is busy just now. Try again in a little while."),
 	"rate-limited": i18n.T("You've asked for a lot of karaoke versions in the last hour. Try again later."),
@@ -400,8 +404,10 @@ func karaokeVersion(stems []karaokeStem) string {
 func (s *Server) karaokeFor(r *http.Request, it *library.Item, prepare bool) karaokeAnswer {
 	a := s.karaokeAnswerFor(r, it, prepare)
 	if a.Quality != "stems" && s.foundSeparator(r.Context(), false) == nil && (s.Cfg == nil || s.Cfg.StemSeparator == "") {
-		if ok, _ := s.separatorInstallable(); ok {
+		if ok, why := s.separatorInstallable(); ok {
 			a.Separator = "installable"
+		} else if why != "" {
+			a.Separator, a.SeparatorNote = "unsupported", why
 		}
 	}
 	return a
@@ -426,12 +432,18 @@ func (s *Server) karaokeAnswerFor(r *http.Request, it *library.Item, prepare boo
 	tiny := pace.Machine() == pace.Tiny
 	approxKey, realKey := fmt.Sprintf("stems-approx:%d", it.ID), fmt.Sprintf("stems-separate:%d", it.ID)
 
+	// What was being made when this answer began: a job that ends while it's being worked out must
+	// not leave it saying "nothing made" (the mix was read without the parts the job was still
+	// writing, and by the next line the job was gone), which told a player to stop asking.
+	wasMaking := s.mediaJobTask(realKey) != "" || s.mediaJobTask(approxKey) != ""
 	quality, mix, stems := s.karaokeMix(ctx, it, s.mediaJobTask(realKey) != "")
 	wantReal := isFile && quality != "stems" && words != nil && !tiny && s.karaoke.failure("real", it.ID) == ""
 	why := ""
 	if prepare && may && isFile {
-		// The quick version first, so there is something to sing to while the real one is made.
-		if quality == "" && hasFFmpeg && s.karaoke.failure("approx", it.ID) == "" && s.mediaJobTask(approxKey) == "" {
+		// The quick version first, so there is something to sing to while the real one is made. An app
+		// that makes its own as the song plays (the web player does) asks with quick=0, and only the
+		// real one is made.
+		if quality == "" && hasFFmpeg && r.URL.Query().Get("quick") != "0" && s.karaoke.failure("approx", it.ID) == "" && s.mediaJobTask(approxKey) == "" {
 			if !s.karaoke.allow("approx", who.ID, karaokeApproxPerHour) {
 				why = "rate-limited"
 			} else if err := s.startKaraokeApprox(r, it); err != nil && !errors.Is(err, errJobQueued) {
@@ -452,6 +464,11 @@ func (s *Server) karaokeAnswerFor(r *http.Request, it *library.Item, prepare boo
 		}
 	}
 	realTask, approxTask := s.mediaJobTask(realKey), s.mediaJobTask(approxKey)
+	if wasMaking && realTask == "" && approxTask == "" {
+		// It finished meanwhile: what it made is there now.
+		quality, mix, stems = s.karaokeMix(ctx, it, false)
+		wantReal = wantReal && quality != "stems"
+	}
 	a.CanImprove = wantReal && may && realTask == ""
 	if len(stems) > 0 {
 		a.State, a.Quality, a.Mix, a.Stems, a.Version = "ready", quality, mix, stems, karaokeVersion(stems)
@@ -544,40 +561,68 @@ func (s *Server) startKaraokeReal(r *http.Request, it *library.Item, words []str
 
 // compactStems turns the WAV and FLAC files a separator wrote under dir into AAC, when
 // FFmpeg is there to do it, before they are kept. A file that can't be converted stays as
-// it is.
+// it is. The parts are converted side by side (a song has four, and one after another they
+// took longer than the graphics card took to separate them), two at a time on a small machine.
 func (s *Server) compactStems(ctx context.Context, dir string, depth int) {
-	if s.Tools == nil || s.Tools.FFmpeg == "" || depth > 4 {
+	if s.Tools == nil || s.Tools.FFmpeg == "" {
 		return
+	}
+	at := compactAtOnce
+	if pace.Machine() != pace.Roomy {
+		at = 2
+	}
+	turn := make(chan struct{}, at)
+	var wg sync.WaitGroup
+	for _, src := range stemsToCompact(dir, depth) {
+		if pace.Yield(ctx) != nil {
+			break
+		}
+		turn <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer func() { <-turn; wg.Done() }()
+			out := strings.TrimSuffix(src, filepath.Ext(src)) + ".m4a"
+			args := append([]string{"-v", "error", "-nostdin", "-y", "-threads", "1"}, ffmpeg.FileInput(src)...)
+			args = append(args, mediaextras.CompactArgs(out)...)
+			cctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+			_, _, err := ffmpeg.Run(cctx, s.Tools.FFmpeg, args, "for", "compacting a stem")
+			cancel()
+			if fi, serr := os.Stat(out); err != nil || serr != nil || fi.Size() == 0 {
+				os.Remove(out)
+				return
+			}
+			os.Remove(src)
+		}()
+	}
+	wg.Wait()
+}
+
+// compactAtOnce is how many parts are converted at the same time on a machine with room.
+const compactAtOnce = 4
+
+// stemsToCompact lists the WAV and FLAC files under dir, a few folders deep, as a separator
+// leaves them.
+func stemsToCompact(dir string, depth int) []string {
+	if depth > 4 {
+		return nil
 	}
 	entries, _ := os.ReadDir(dir)
 	if len(entries) > 200 {
 		entries = entries[:200]
 	}
+	var out []string
 	for _, e := range entries {
 		src := filepath.Join(dir, e.Name())
 		if e.IsDir() {
-			s.compactStems(ctx, src, depth+1)
+			out = append(out, stemsToCompact(src, depth+1)...)
 			continue
 		}
 		ext := strings.ToLower(filepath.Ext(src))
-		if (ext != ".wav" && ext != ".flac") || !e.Type().IsRegular() {
-			continue
+		if (ext == ".wav" || ext == ".flac") && e.Type().IsRegular() {
+			out = append(out, src)
 		}
-		if pace.Yield(ctx) != nil {
-			return
-		}
-		out := strings.TrimSuffix(src, filepath.Ext(src)) + ".m4a"
-		args := append([]string{"-v", "error", "-nostdin", "-y", "-threads", "1"}, ffmpeg.FileInput(src)...)
-		args = append(args, mediaextras.CompactArgs(out)...)
-		cctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-		_, _, err := ffmpeg.Run(cctx, s.Tools.FFmpeg, args, "for", "compacting a stem")
-		cancel()
-		if fi, serr := os.Stat(out); err != nil || serr != nil || fi.Size() == 0 {
-			os.Remove(out)
-			continue
-		}
-		os.Remove(src)
 	}
+	return out
 }
 
 func (s *Server) karaokeSong(w http.ResponseWriter, r *http.Request) *library.Item {

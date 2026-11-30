@@ -305,7 +305,7 @@ type Inspection struct {
 	ServerVersion string        `json:"serverVersion"`
 	Created       time.Time     `json:"created"`
 	Protected     bool          `json:"protected"`
-	Older         bool          `json:"older"` // made with an older database, which is brought up to date
+	Older         bool          `json:"older"` // made by an earlier 0.8 or 0.9 database, which is brought up to date
 	Parts         []PartContent `json:"parts"`
 	Accounts      []AccountInfo `json:"accounts"`
 	Libraries     []LibraryInfo `json:"libraries"`
@@ -493,6 +493,9 @@ func Inspect(ctx context.Context, archive, password string, f Folders, progress 
 	cur := db.CurrentVersions()
 	if man.Schema.Newer(cur) {
 		return in, &Refusal{Reason: fmt.Sprintf("its database is from a newer version (%s). Update this server first", cleanWords(man.ServerVersion))}
+	}
+	if man.Schema.Before(db.Base) {
+		return in, &Refusal{Reason: "it was made by WittyMediaServer before 0.8.0. Restore it on 0.8.5-alpha and start that once, so it brings everything up to date, then make a new backup there to restore here"}
 	}
 	in.Older = man.Schema != cur
 

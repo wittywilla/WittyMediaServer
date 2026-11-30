@@ -900,7 +900,7 @@
   "A module's screens": "Moduulin näkymät",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "Mitä moduuli lisää jokaiseen sovellukseen datana: sen sivut, rivit, valikkokohdat, asetukset ja värit.",
   "A module that owns its feature": "Moduuli, joka omistaa ominaisuutensa",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Moduuli-API 5: moduulin omat reitit, näkymät, data ja käyttöönotto yhdistettynä palvelimeen, jotta se päivittyy kaupasta.",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Moduuli-API 6: moduulin omat reitit, näkymät, data ja käyttöönotto yhdistettynä palvelimeen, jotta se päivittyy kaupasta.",
   "Who may call what": "Kuka saa kutsua mitäkin",
   "Every route and the role it needs.": "Jokainen reitti ja sen vaatima rooli.",
   "Games API": "Pelien API",

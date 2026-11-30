@@ -930,7 +930,7 @@
   "A module's screens": "Las pantallas de un módulo",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "Lo que un módulo añade a cada aplicación como datos: sus páginas, filas, entradas de menú, ajustes y colores.",
   "A module that owns its feature": "Un módulo dueño de su función",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "API de módulos 5: las rutas, pantallas, datos y configuración propios de un módulo, integrados en el servidor para que se actualice desde la tienda.",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "API de módulos 6: las rutas, pantallas, datos y configuración propios de un módulo, integrados en el servidor para que se actualice desde la tienda.",
   "Who may call what": "Quién puede llamar a qué",
   "Every route and the role it needs.": "Cada ruta y el rol que necesita.",
   "Games API": "API de juegos",

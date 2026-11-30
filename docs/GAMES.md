@@ -182,11 +182,14 @@ Each core also says which server platforms it runs on, and how it draws on yours
 
 Those consoles are drawn on the server's graphics card, and they run on Windows, Linux and macOS servers. Older consoles need no graphics card anywhere.
 
-**On a Mac, FreeBSD, or any server without a card games can use:**
+**On a server without a card games can use** (FreeBSD always):
 
-- **Nintendo 64, PSP and PlayStation 2 still play.** The server's processor draws them instead, at the console's own resolution. A game's page says so before you press Play: they can run slower than with a card, and keep several of the server's processor cores busy. On an Apple M3 Pro, Nintendo 64 games ran at full speed on about one core, a demanding PSP game ran at full speed most of the time, with dips, on three to five, and a PlayStation 2 game ran mostly at full speed, slower in places. PlayStation 2 still needs your own BIOS, below.
-- **Dreamcast and 3DS can't.** Their games stay listed, and their pages, the library and Settings say **Not on this server**, with the reason, instead of offering Play.
+- **Nintendo 64, PSP, PlayStation 2 and 3DS still play.** The server's processor draws them instead, at the console's own resolution. A game's page says so before you press Play: they can run slower than with a card, and keep several of the server's processor cores busy. On an Apple M3 Pro, Nintendo 64 games ran at full speed on about one core, a demanding PSP game ran at full speed most of the time, with dips, on three to five, a PlayStation 2 game ran mostly at full speed, slower in places, and a 3DS game ran at full speed. PlayStation 2 still needs your own BIOS, below.
+- **Dreamcast can't.** Its games stay listed, and their pages, the library and Settings say **Not on this server**, with the reason, instead of offering Play.
+- **GameCube and Wii** play without a card on a Linux server only, and need a fast processor.
 - **PlayStation** plays on PCSX ReARMed, which needs no card. A server that would otherwise choose one of the faster PlayStation cores uses it instead.
+
+**On a Mac** the Mac's own graphics are used. PSP and PlayStation games, and PlayStation 2 games on Play!, are drawn on the card. Nintendo 64 games, 3DS games on Azahar and PlayStation 2 games on LRPS2 are drawn by the processor there, as those cores don't draw correctly with a Mac's graphics, and a game's page says so.
 
 - **Settings → Games & emulators → Consoles & cores → How games play → Advanced** names the card in use, or says why there isn't one. A card simulated on the CPU doesn't count, as it's far too slow.
 - **Running as a Windows service:** a service has no desktop, and consumer graphics drivers often refuse to draw there. Run the server in a signed-in session to play these consoles.
@@ -389,7 +392,7 @@ To see where the time goes, turn on **Settings → On-screen numbers** in the ga
 
 ### Playing away from home
 
-Most homes need nothing. To reach games from outside your network, or from a container, WebRTC needs UDP: set a **UDP port for WebRTC** and **Public IP addresses** under **How games play → Advanced**, and forward that port. Without it, the WebSocket choices work anywhere the app does, with more delay. See [Remote access](REMOTE.md).
+Most homes need nothing. To reach games from outside your network, or from a container, WebRTC needs UDP: set a **UDP port for WebRTC** and **Public IP addresses** under **How games play → Advanced**, and forward that port. In a container reached by its address on your own network, the port alone is enough ([Docker](DOCKER.md#games)). Without it, the WebSocket choices work anywhere the app does, with more delay. See [Remote access](REMOTE.md).
 
 ## Patches and uploads
 
@@ -459,7 +462,7 @@ A core is the usual way to play, and the only one most servers need. Some consol
 
 | Console | Plays on | Notes |
 |---|---|---|
-| GameCube, Wii | Dolphin, or the Dolphin core | Disc images, Dolphin's compressed images (RVZ, WIA, GCZ, CISO, WBFS) and homebrew. On a Mac the core stalls after its first frame for now: play them in Dolphin |
+| GameCube, Wii | Dolphin, or the Dolphin core | Disc images, Dolphin's compressed images (RVZ, WIA, GCZ, CISO, WBFS) and homebrew. The Dolphin core has played both on a Mac from discs, and homebrew on Windows |
 | Wii U | Cemu | `.wud` and `.wux` images need your games' disc keys in the BIOS folder |
 | PlayStation 3 | RPCS3 | Disc images and folder dumps; RPCS3 installs the system software (`PS3UPDAT.PUP`) from the BIOS folder |
 | Xbox | xemu | Needs the boot ROM, BIOS and hard disk image of an Xbox you own |
@@ -498,15 +501,7 @@ Two emulators play them, **Ryujinx** (Switch) and **Lichii** (Switch 2, and Swit
 
 Then, in **Settings → Games & emulators → Standalone emulators**, press **Add it** on the emulator. The server shows what it found where it's usually installed, or takes the program's full path, checks it really is that emulator, and says its version. On a server with no screen, or in Docker, put its **Linux** build (the AppImage, or its unpacked folder) in the folder that page names, on the server's `/config` volume, or name it in the `manual.json` file the page names; the [Standalone emulators guide](https://github.com/wittywilla/WittyPlay/blob/master/docs/STANDALONE-EMULATORS.md#the-switch-and-the-switch-2) has every detail, with what a server in Docker also needs.
 
-Keys and firmware come from your own console, into the same [BIOS folder](#bios-files) as other consoles' files:
-
-| File or folder | What it is |
-|---|---|
-| `prod.keys` | Your console's keys. Required |
-| `title.keys` | Your games' title keys. Some games need them |
-| `switch-firmware/` | Your console's firmware, as the emulator installs it (the contents of its `registered` folder). You can also install it from the emulator's own menu |
-
-The server copies them to where each emulator looks, and the emulator's card and each game's page say which are found. **You're responsible for having the right to the keys, firmware and games you use**: use only what you dumped from a console you own and games you own. Getting round a console's protection may be illegal where you live, and Nintendo has taken action against Switch emulator projects. Neither project is associated with this one or with Nintendo.
+The server supplies no keys, firmware or games for these emulators, downloads none, and decrypts nothing. Whatever an emulator you installed yourself requires is between you and that emulator's own documentation. Files an emulator looks for are read from the same [BIOS folder](#bios-files) as other consoles' files, and the emulator's card and each game's page say what is found. **You're responsible for having the right to every file you use.** Neither project is associated with this one or with any console maker.
 
 ## Console icons
 
@@ -558,7 +553,7 @@ For anything else, the server's log has the core's own words: see [Logging](LOGG
 - **Browsers and devices:** Firefox, Safari, phones and TVs haven't been run with game streaming, and neither has a real controller or TV remote.
 - **Networks:** no real network has been run. Every delay figure is from one machine, as above.
 - **3DS:** no retail game, as above.
-- **macOS and FreeBSD:** games haven't been run on a real Mac or on FreeBSD. On FreeBSD, a running core has limits rather than a sandbox: it can't start programs, and with no graphics card can't open a network connection.
+- **FreeBSD:** games haven't been run on FreeBSD. There, a running core has limits rather than a sandbox: it can't start programs, and with no graphics card can't open a network connection.
 
 ## For developers
 

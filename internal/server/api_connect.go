@@ -80,7 +80,13 @@ type connectOffer struct {
 type connectOffers struct {
 	mu   sync.Mutex
 	open map[string]*connectOffer // by find
+	// replaced are the codes a newer one of the same person's ended, until they would have run out:
+	// a device typing one is told to use the newer code, not that this server never made it.
+	replaced map[string]time.Time
 }
+
+// connectReplacedWords is what a device typing a code that a newer one ended is told.
+const connectReplacedWords = "A newer code was made on the server since this one. Use the newest code."
 
 // sweepLocked drops what has expired or been used. Call with mu held.
 func (co *connectOffers) sweepLocked(now time.Time) {
@@ -89,6 +95,19 @@ func (co *connectOffers) sweepLocked(now time.Time) {
 			delete(co.open, k)
 		}
 	}
+	for k, until := range co.replaced {
+		if now.After(until) {
+			delete(co.replaced, k)
+		}
+	}
+}
+
+// wasReplaced says whether find is a code that a newer one ended, and that hasn't run out since.
+func (co *connectOffers) wasReplaced(find string) bool {
+	co.mu.Lock()
+	defer co.mu.Unlock()
+	until, ok := co.replaced[find]
+	return ok && time.Now().Before(until)
 }
 
 // connectPerPerson is how many offers one person may have open. A new one
@@ -124,6 +143,12 @@ func (co *connectOffers) add(o *connectOffer) ([]*connectOffer, error) {
 		oldest.spent.Store(true)
 		ended = append(ended, oldest)
 		delete(co.open, oldest.find)
+		if co.replaced == nil {
+			co.replaced = map[string]time.Time{}
+		}
+		if len(co.replaced) < 4*connectMaxOpen {
+			co.replaced[oldest.find] = oldest.expires
+		}
 	}
 	if len(co.open) >= connectMaxOpen {
 		return ended, errPairBusy
@@ -571,6 +596,9 @@ func (s *Server) handleConnectOffer(w http.ResponseWriter, r *http.Request) {
 		homes = append([]string{home}, homes...)
 	}
 	out := map[string]any{"code": code, "expiresInSec": int(connectTTL.Seconds()), "user": target, "homeAddresses": homes}
+	if e := s.p2pIDEnding(); e != "" {
+		out["idEnding"] = e // the connection ID's last 8 characters, beside the code (#710)
+	}
 	// From away as well: the link. A profile kept at home has no use for it.
 	away := false
 	if node := s.p2pNode(); node != nil && accessFor(target).Can(library.FeatureRemote) {
@@ -637,6 +665,10 @@ func (s *Server) handleConnectHello(w http.ResponseWriter, r *http.Request) {
 	if o == nil {
 		// Another server on the same network may have made it: that is not a guess, so it costs nothing here.
 		// Codes don't outlive a restart (p2p_pending.go): one shown just before it is told so.
+		if s.connect.wasReplaced(b.Find) {
+			writeJSON(w, 404, map[string]any{"error": connectReplacedWords, "reason": "replaced"})
+			return
+		}
 		if s.p2pCodeEndedByRestart(0) {
 			writeJSON(w, 404, map[string]any{"error": p2pCodeRestartedWords, "reason": "restarted"})
 			return

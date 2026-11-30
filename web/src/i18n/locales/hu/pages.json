@@ -900,7 +900,7 @@
   "A module's screens": "Egy modul képernyői",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "Amit egy modul adatként ad hozzá minden alkalmazáshoz: oldalai, sorai, menüpontjai, beállításai és színei.",
   "A module that owns its feature": "Saját funkcióját birtokló modul",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 5: egy modul saját útvonalai, képernyői, adatai és beállítása, a szerverbe olvasztva, így a boltból frissül.",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module API 6: egy modul saját útvonalai, képernyői, adatai és beállítása, a szerverbe olvasztva, így a boltból frissül.",
   "Who may call what": "Ki mit hívhat",
   "Every route and the role it needs.": "Minden útvonal és a szükséges szerepkör.",
   "Games API": "Játék API",

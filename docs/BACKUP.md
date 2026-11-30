@@ -157,7 +157,7 @@ A reset that keeps a copy leaves the `backups` folder where it is. One that dele
 1. Install the server on the new machine, and restore during first-time setup.
 2. The library's folders are kept as they were. If the drive letters or paths are different, open **Settings → Repair**, and use **Moved a drive?**. See [Moved a drive?](REPAIR.md#moved-a-drive).
 
-Watch history, matches and edits stay. A backup from an older version is brought up to date as it's restored. One from a newer version is refused, so update this server first.
+Watch history, matches and edits stay. A backup from an older version (0.8.0-alpha or later) is brought up to date as it's restored. One made before 0.8.0 is refused: restore it on 0.8.5-alpha, start that once, and make a new backup there. One from a newer version is refused, so update this server first.
 
 ## Why a backup might be refused
 

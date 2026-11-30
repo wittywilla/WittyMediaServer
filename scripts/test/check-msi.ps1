@@ -108,7 +108,6 @@ if (($arp | Where-Object { $_.name -eq 'ProductCode' }).value -ne '[ProductCode]
 $files = Query $db 'SELECT File, Component_, FileName, FileSize FROM File' @('id', 'comp', 'name', 'size')
 Write-Host "Files in the MSI: $($files.Count)"
 $files | ForEach-Object { Write-Host ("  {0,12} {1}" -f $_.size, $_.name) }
-if ($files | Where-Object { $_.name -match '(^|\|)wms\.exe$' }) { Fail "the MSI holds the forwarder" }
 if (-not ($files | Where-Object { $_.name -match '(^|\|)settings\.ini$' })) { Fail "no settings.ini beside the program" } else { Ok "settings.ini is beside the program" }
 
 $actions = Query $db 'SELECT Action, Condition, Sequence FROM InstallExecuteSequence' @('a', 'c', 's') | Sort-Object { [int]$_.s }
@@ -119,8 +118,13 @@ if ($order.SetAUTOSTART -le $order.FindRelatedProducts) { Fail "turning off star
 if ($order.SetScope -ge $order.FindRelatedProducts) { Fail "who it's for is settled after looking for what to upgrade" } else { Ok "settles who it's for before looking for what to upgrade" }
 if ($order.SecureServiceData -ge $order.StartServices) { Fail "the service would start before its folder is made private" } else { Ok "the service's folder is private before it first starts" }
 if (-not $order.CarryPort -or $order.CarryPort -le $order.SecureServiceData -or $order.CarryPort -ge $order.StartServices) { Fail "the service's port isn't carried over between securing its folder and starting it" } else { Ok "carries the service's port over before it starts" }
-if ($order.TakeOverOldCopyUser -le $order.InstallFiles) { Fail "it clears the old copy before the new one's there" }
-if ($order.TakeOverOldCopyUser -ge $order.WriteRegistryValues) { Fail "it would clear the new entries too" } else { Ok "clears the old copy between the new files and the new registry entries" }
+# A copy older than 0.8.0 stops the install before anything changes (0.9 can't bring its data up to date).
+$up = Query $db 'SELECT UpgradeCode, VersionMin, VersionMax, Attributes, ActionProperty FROM Upgrade' @('code', 'min', 'max', 'attr', 'prop')
+$before = $up | Where-Object { $_.prop -eq 'BEFORE080' }
+if (-not $before -or $before.max -ne '0.8.0' -or (([int]$before.attr -band 2) -eq 0) -or (([int]$before.attr -band 512) -ne 0)) { Fail "no detect-only Upgrade row for copies older than 0.8.0: $($before | Out-String)" } else { Ok "finds a copy older than 0.8.0" }
+$lc = Query $db 'SELECT Condition, Description FROM LaunchCondition' @('c', 'd')
+if (-not ($lc | Where-Object { $_.c -match 'BEFORE080' -and $_.d -match '0\.8\.5-alpha' })) { Fail "nothing stops an install over a copy older than 0.8.0" } else { Ok "stops over a copy older than 0.8.0, and says to install 0.8.5-alpha first" }
+if ($order.LaunchConditions -le $order.FindRelatedProducts) { Fail "the launch conditions are checked before older copies are looked for" }
 
 $ca = Query $db 'SELECT Action, Type, Source, Target FROM CustomAction' @('a', 't', 's', 'tgt')
 foreach ($id in "SetScope", "SetAUTOSTART") {

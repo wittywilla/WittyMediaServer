@@ -900,7 +900,7 @@
   "A module's screens": "De schermen van een module",
   "What a module adds to every app as data: its pages, rows, menu entries, settings and colours.": "Wat een module als gegevens aan elke app toevoegt: pagina’s, rijen, menu-items, instellingen en kleuren.",
   "A module that owns its feature": "Een module die zijn eigen functie beheert",
-  "Module API 5: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module-API 5: de eigen routes, schermen, gegevens en installatie van een module, samengevoegd in de server zodat hij via de winkel wordt bijgewerkt.",
+  "Module API 6: a module's own routes, screens, data and setup, merged into the server so it updates from the store.": "Module-API 6: de eigen routes, schermen, gegevens en installatie van een module, samengevoegd in de server zodat hij via de winkel wordt bijgewerkt.",
   "Who may call what": "Wie wat mag aanroepen",
   "Every route and the role it needs.": "Elke route en de rol die ervoor nodig is.",
   "Games API": "Games-API",

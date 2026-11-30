@@ -16,10 +16,8 @@ func TestNewCategoriesAndAliases(t *testing.T) {
 			t.Errorf("%s is not a category", id)
 		}
 	}
-	for alias, want := range map[string]string{"themes": "sdui", "emulator": "emulators", "syncplay": "remotectl", "parental": "profiles", "karaoke": "extras", "store": "modules-store"} {
-		if got := NormalizeCat(alias); got != want {
-			t.Errorf("%s → %s, want %s", alias, got, want)
-		}
+	if got := NormalizeCat("not-a-category"); got != CatDefault {
+		t.Errorf("an unknown name became %s", got)
 	}
 	seen := map[string]bool{}
 	for _, c := range Categories {

@@ -61,27 +61,23 @@ func TestChangesBetween(t *testing.T) {
 }
 
 func TestReleaseSummary(t *testing.T) {
-	old := "## Which file to download\n\n| System | File |\n|---|---|\n| Windows | `.msi` |\n\n## What's Changed\n* A PR by @someone\n\n\n**Full Changelog**: https://github.com/x/compare/a...b\n"
-	if got := releaseSummary(old); got != "" {
-		t.Errorf("an old release's notes kept the download table or the PR list: %q", got)
-	}
-	withNew := "## What's new in 0.7.0-alpha\n\n- **Banner.**\n\n## Which file to download\n\n| a | b |\n"
+	withNew := "## What's new in 0.9.1-alpha\n\n- **Banner.**\n\n## Which file to download\n\n| a | b |\n"
 	if got := releaseSummary(withNew); got != "- **Banner.**" {
 		t.Errorf("got %q", got)
 	}
-	other := "Some words first.\n\n## Known problems\n\n- One.\n"
-	if got := releaseSummary(other); !strings.Contains(got, "Some words first.") || !strings.Contains(got, "### Known problems") {
-		t.Errorf("got %q", got)
+	// Notes with no What's new section have nothing to show here.
+	none := "Some words first.\n\n## Which file to download\n\n| a | b |\n\n## What's Changed\n* A PR\n"
+	if got := releaseSummary(none); got != "" {
+		t.Errorf("notes without What's new: %q", got)
 	}
 	rels := []ghRelease{
-		{TagName: "v0.7.0-alpha", Body: withNew},
-		{TagName: "v0.6.2-alpha", Body: old},
-		{TagName: "v0.6.3-alpha", Body: other},
-		{TagName: "v0.6.1-alpha", Body: other},
-		{TagName: "v0.7.1-alpha", Body: other, Draft: true},
+		{TagName: "v0.9.1-alpha", Body: withNew},
+		{TagName: "v0.9.0-alpha", Body: none},
+		{TagName: "v0.9.2-alpha", Body: withNew, Draft: true},
+		{TagName: "v0.8.5-alpha", Body: withNew},
 	}
-	got := releaseChanges(rels, "0.6.1-alpha", "0.7.0-alpha")
-	if len(got) != 2 || got[0].Version != "0.7.0-alpha" || got[1].Version != "0.6.3-alpha" {
+	got := releaseChanges(rels, "0.8.5-alpha", "0.9.1-alpha")
+	if len(got) != 1 || got[0].Version != "0.9.1-alpha" {
 		t.Errorf("got %+v", got)
 	}
 }

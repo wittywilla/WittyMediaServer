@@ -117,6 +117,8 @@ Detailed steps: this repository's `MAC-FOLLOW-UPS.md`, "0.8.1-alpha: what the Ma
   Expected: `gofmt` prints nothing and everything passes. Count the SKIP lines before calling it green. Leave
   `WMS_TEST_LAN` unset unless the firewall is off. A failure here gets a `bug` issue.
 
+- [ ] **3.0 The installer stops over a copy older than 0.8.0** (#709, 0.9.0-alpha). Steps: "0.9.0-alpha: the
+  installer stops over a copy older than 0.8.0" in MAC-FOLLOW-UPS.md.
 - [ ] **3.2 The installed service exits with 78** (#527). Build the `.pkg`, install it, and check it runs. Then
   uninstall and install again, five times in a row:
 

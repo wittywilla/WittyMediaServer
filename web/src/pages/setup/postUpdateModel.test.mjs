@@ -4,7 +4,7 @@
 //   node --experimental-strip-types --test web/src/pages/setup/postUpdateModel.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { keepsData, keptWords, leftWords, mainLabel, mainOf, rowWords, safeLink, stepsFor, updatable } from './postUpdateModel.ts'
+import { canKeepOff, keepsData, keptOffWords, keptWords, leftWords, mainLabel, mainOf, rowWords, safeLink, stepsFor, updatable } from './postUpdateModel.ts'
 
 const play = { id: 'wittyplay', name: 'WittyPlay', version: '0.8.2', situation: 'needs-update', offer: '0.9.0' }
 const karaoke = { id: 'wittykaraoke', name: 'WittyKaraoke', version: '0.8.0', situation: 'not-ready' }
@@ -52,4 +52,13 @@ test('a card only links inside the app', () => {
 test('Remove says which libraries it kept, waiting for the module', () => {
   assert.equal(keptWords('WittyEbook', ['Books']), 'Your library Books is kept. It waits for WittyEbook and carries on once WittyEbook is installed again.')
   assert.equal(keptWords('WittyEbook', ['Books', 'Manga']), 'Your libraries Books, Manga are kept. They wait for WittyEbook and carry on once WittyEbook is installed again.')
+})
+
+test('Keep it off for now is only for a module with nothing to update it to', () => {
+  const m = (situation, extra = {}) => ({ id: 'x', name: 'WittyKaraoke', version: '0.8.0', situation, ...extra })
+  for (const s of ['not-ready', 'offline', 'refused']) assert.ok(canKeepOff(m(s)), s)
+  assert.ok(!canKeepOff(m('needs-update', { offer: '0.9.0' })), 'one with an update')
+  assert.ok(!canKeepOff(m('withdrawn', { offer: '0.9.1' })), 'a withdrawn one')
+  assert.ok(!canKeepOff(m('not-ready', { keptOff: true })), 'one already kept off')
+  assert.equal(keptOffWords('WittyKaraoke'), 'Kept off for now. Everything else works, and WittyKaraoke is offered here again once there\'s a version for this server.')
 })

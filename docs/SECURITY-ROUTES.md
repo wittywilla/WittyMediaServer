@@ -48,6 +48,7 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `POST /api/setup/complete` | Admin | Marks first run over; apps may connect |
 | `GET /api/setup/post-update` | Admin | Nothing changes: the modules that need a choice and the What's new cards |
 | `POST /api/setup/post-update/modules/{id}/remove` | Admin | Only a module post-update setup lists; keeps its data and the libraries that need it; logged with the admin's name |
+| `POST /api/setup/post-update/modules/{id}/keep-off` | Admin | Only a listed module with nothing to update it to (never a withdrawn one); it stays turned off; logged with the admin's name |
 | `POST /api/setup/post-update/finish` | Admin | Refused (409) while any module still needs a choice; audited, and every administrator is told |
 | `GET /api/me/whatsnew` | Admin | own |
 | `PUT /api/me/whatsnew` | Admin | own. 1 KB body |

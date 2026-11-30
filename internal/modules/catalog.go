@@ -237,10 +237,12 @@ func (e *entry) on() bool {
 	return !e.state.Removed
 }
 
-// onDisk says a version of it is here, whether or not it is turned on.
+// onDisk says a version of it is here, whether or not it is turned on. A module from the store whose version isn't in
+// use (turned off by hand, or made for an older server and turned off after an update) has no e.dir, but its version
+// is still here: Remove has something to take off, and post-update setup can't finish until it has.
 func (e *entry) onDisk() bool {
 	if e.absent {
-		return e.dir != "" || (e.state.Disabled && e.state.Active != "")
+		return e.dir != "" || (e.state.Active != "" && !e.state.Removed)
 	}
 	return !e.state.Removed
 }

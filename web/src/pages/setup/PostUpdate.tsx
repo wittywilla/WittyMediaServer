@@ -9,8 +9,8 @@ import { IconPlug } from '../../icons'
 import { Button, LoadError, Spinner, Switch } from '../../ui'
 import { type Failure } from '../settings/store/storeApi'
 import { installAndWait } from './install'
-import { keepsData, keptWords, leftWords, mainLabel, mainOf, rowWords, safeLink, stepsFor, updatable, type ModuleChoice, type PostUpdateView, type StepId } from './postUpdateModel'
-import { finishPostUpdate, loadPostUpdate, removeModule, saveWhatsNewHidden } from './postUpdateApi'
+import { canKeepOff, keepsData, keptOffWords, keptWords, leftWords, mainLabel, mainOf, rowWords, safeLink, stepsFor, updatable, type ModuleChoice, type PostUpdateView, type StepId } from './postUpdateModel'
+import { finishPostUpdate, keepModuleOff, loadPostUpdate, removeModule, saveWhatsNewHidden } from './postUpdateApi'
 import { t, tx } from '../../i18n'
 import './postupdate.css'
 
@@ -20,7 +20,7 @@ import './postupdate.css'
 // else sees the waiting page (components/PostUpdateWait.tsx). At /setup/modules the same Modules step opens on its
 // own, for a module that broke later (alone: true).
 
-type Busy = { id: string; what: 'update' | 'remove' } | null
+type Busy = { id: string; what: 'update' | 'remove' | 'keep' } | null
 
 function Picture({ m }: { m: ModuleChoice }) {
   const [broken, setBroken] = useState(false)
@@ -101,6 +101,16 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
     setBusy(null)
     await refresh()
   }
+  async function keepOff(m: ModuleChoice) {
+    setBusy({ id: m.id, what: 'keep' })
+    try {
+      setView(await keepModuleOff(m.id))
+      announce(t('{name} is kept off for now', { name: m.name }))
+    } catch (e) {
+      setFailures((f) => ({ ...f, [m.id]: { kind: 'remove', title: t('Not kept off'), message: e instanceof Error ? e.message : String(e), try: [] } }))
+    }
+    setBusy(null)
+  }
   async function updateAll() {
     if (!view) return
     setAll(true)
@@ -111,7 +121,8 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
   if (failed && !view) return <StandaloneCard page label={t('Finish setting up')}><LoadError what={t('post-update setup')} onRetry={() => void refresh()} /></StandaloneCard>
   if (!view) return <StandaloneCard page label={t('Finish setting up')}><Spinner /></StandaloneCard>
 
-  const left = view.modules.length
+  // What still holds setup up: a module kept off for now no longer does, though its row stays.
+  const left = view.left
   const working = !!busy || all
   const stepNo = steps.current.indexOf(step) + 1
 
@@ -125,7 +136,7 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
               ? t('These modules are turned off until you update or remove them.')
               : t('Before anyone can use the server, update or remove the modules made for an older version.')}</p>
           </div>
-          {left === 0 ? (
+          {view.modules.length === 0 ? (
             <p className="pu-ready" role="status">{leftWords(0)}</p>
           ) : (
             <>
@@ -138,11 +149,11 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
                   const f = failures[m.id]
                   const mine = busy?.id === m.id
                   return (
-                    <li key={m.id} className="pu-row" data-module={m.id} data-situation={m.situation}>
+                    <li key={m.id} className="pu-row" data-module={m.id} data-situation={m.situation} data-kept-off={m.keptOff ? '' : undefined}>
                       <Picture m={m} />
                       <div className="pu-text">
                         <div className="pu-name"><b>{m.name}</b> <span className="muted">{m.version}</span></div>
-                        <div className="pu-words">{f ? <span className="pu-fail" role="alert">{tx(f.title)}: {tx(f.message)}</span> : rowWords(m)}</div>
+                        <div className="pu-words">{f ? <span className="pu-fail" role="alert">{tx(f.title)}: {tx(f.message)}</span> : m.keptOff ? keptOffWords(m.name) : rowWords(m)}</div>
                         <div className="pu-keeps" id={`pu-keeps-${m.id}`}>{keepsData(m.name)}</div>
                       </div>
                       <div className="pu-actions">
@@ -153,6 +164,9 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
                         )}
                         {m.situation === 'offline' && (
                           <Button disabled={working} onClick={() => void refresh()}>{t('Try again')}</Button>
+                        )}
+                        {canKeepOff(m) && (
+                          <Button busy={mine && busy?.what === 'keep'} disabled={working} onClick={() => void keepOff(m)}>{t('Keep it off for now')}</Button>
                         )}
                         <Button variant={main === 'remove' ? 'primary' : 'ghost'} busy={mine && busy?.what === 'remove'} disabled={working}
                           aria-describedby={`pu-keeps-${m.id}`} onClick={() => void remove(m)}>{t('Remove')}</Button>

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -356,5 +357,60 @@ func TestPostUpdateRemoveKeepsTheLibrary(t *testing.T) {
 	}
 	if ls, _ := ts.Store.Libraries(ctx); len(ls) != 1 || ls[0].Name != "Discs" {
 		t.Errorf("the library should be kept: %+v", ls)
+	}
+}
+
+// "Keep it off for now": a module with no version for this server yet no longer holds setup up, stays turned off,
+// and needs a choice again (the banner) once a version for this server is out. One with an update or a withdrawn one
+// can't be kept off.
+func TestPostUpdateKeepItOffForNow(t *testing.T) {
+	ts, fit, adminTok, userTok := updatedServer(t)
+	keep := func(id, tok string) *httptest.ResponseRecorder {
+		return ts.do(t, "POST", "/api/setup/post-update/modules/"+id+"/keep-off", tok, nil)
+	}
+	if w := keep("wittykaraoke", userTok); w.Code != 403 && w.Code != 401 {
+		t.Fatalf("someone else keeping it off: %d", w.Code)
+	}
+	if w := keep("wittyplay", adminTok); w.Code != 409 || !strings.Contains(w.Body.String(), "update it or remove it") {
+		t.Fatalf("one with an update: %d %s", w.Code, w.Body)
+	}
+	if w := keep("wittyphotos", adminTok); w.Code != 409 {
+		t.Fatalf("a withdrawn one: %d %s", w.Code, w.Body)
+	}
+	if w := keep("wittyvideo", adminTok); w.Code != 409 {
+		t.Fatalf("one that needs no choice: %d %s", w.Code, w.Body)
+	}
+	w := keep("wittykaraoke", adminTok)
+	var v PostUpdateView
+	_ = json.Unmarshal(w.Body.Bytes(), &v)
+	if w.Code != 200 || v.Left != 2 || len(v.Modules) != 3 {
+		t.Fatalf("kept off: %d %+v", w.Code, v)
+	}
+	for _, c := range v.Modules {
+		if c.KeptOff != (c.ID == "wittykaraoke") {
+			t.Fatalf("kept off: %+v", c)
+		}
+	}
+	fit.resolve("wittyplay", "0.9.0")
+	fit.resolve("wittyphotos", "0.9.1")
+	if w := ts.do(t, "POST", "/api/setup/post-update/finish", adminTok, nil); w.Code != 200 {
+		t.Fatalf("finish with one kept off: %d %s", w.Code, w.Body)
+	}
+	if w := ts.do(t, "GET", "/api/libraries", userTok, nil); w.Code != 200 {
+		t.Fatalf("after finishing, everyone else: %d", w.Code)
+	}
+	// After setup it holds nothing up: the banner has nothing to say.
+	_ = json.Unmarshal(ts.do(t, "GET", "/api/setup/post-update", adminTok, nil).Body.Bytes(), &v)
+	if v.Pending || v.Left != 0 || len(v.Modules) != 1 || !v.Modules[0].KeptOff {
+		t.Fatalf("after setup: %+v", v)
+	}
+	// A version for this server is out: it needs a choice again, and Update is offered.
+	fit.mu.Lock()
+	fit.choices[0].Situation, fit.choices[0].Offer = ChoiceNeedsUpdate, "0.9.0"
+	fit.mu.Unlock()
+	v = PostUpdateView{}
+	_ = json.Unmarshal(ts.do(t, "GET", "/api/setup/post-update", adminTok, nil).Body.Bytes(), &v)
+	if v.Left != 1 || v.Modules[0].KeptOff || v.Modules[0].Offer != "0.9.0" {
+		t.Fatalf("once a version is out: %+v", v)
 	}
 }

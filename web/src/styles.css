@@ -224,7 +224,7 @@ html { scroll-padding-block: calc(var(--bar-space) + var(--sub-bar, 0px) + var(-
    Keep the two rules the same; a CSS rule can't be both a class and a query. */
 html.using-controller { font-size: 125%; --focus-width: 3px; --focus-offset: 3px; --focus-scale: 1.04; --card-w: 200px; --card-wide-w: 340px; --gutter: max(48px, 4vw); }
 @media (pointer: none) { :root { font-size: 125%; --focus-width: 3px; --focus-offset: 3px; --focus-scale: 1.04; --card-w: 200px; --card-wide-w: 340px; --gutter: max(48px, 4vw); } }
-/* The same again for "Big screen mode" in Settings, Appearance. */
+/* The same again for TV mode (html.ten-foot, set with it). */
 /* Across the room the outline has to be the strongest thing on the screen, on any surface. */
 html.using-controller, html.ten-foot { --focus: var(--tv-ring-color); }
 @media (pointer: none) { :root { --focus: var(--tv-ring-color); } }

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../api'
 import { useApp } from '../../state'
 import { currentLook } from '../../theme'
-import { chooseTheme, contrast, FALLBACK_APP, FONT_STACKS, isHex, readableOn, SHAPES, themeById, themeTokens, upgradeSaved, type AppColours, type Colours, type Font, type OwnerLook, type Saved, type Shape, type Slot, type Suggestion, type ThemeId, type Tokens } from './tvThemes'
+import { chooseTheme, contrast, FALLBACK_APP, FONT_STACKS, isHex, readableOn, SHAPES, themeById, themeTokens, readSaved, type AppColours, type Colours, type Font, type OwnerLook, type Saved, type Shape, type Slot, type Suggestion, type ThemeId, type Tokens } from './tvThemes'
 import { t, tk, tx } from '../../i18n'
 
 // How WittyTV looks for this viewer, on every TV screen. It's their own, kept with their account
@@ -54,9 +54,9 @@ export const PREVIEW_SIZES = [{ w: 220, name: tk('Small') }, { w: 320, name: tk(
 export const previewSizeName = (w: number) => tx(PREVIEW_SIZES.find((s) => Math.abs(s.w - w) < 8)?.name) || t('{count} pixels', { count: Math.round(w) })
 
 const EVENT = 'wms-tv-look'
-const OLD_KEY = 'wms.tv.look'
+const LOOK_KEY = 'wms.tv.look' // with .<account> after it once someone is signed in
 const OWNER_KEY = 'wms.tv.owner'
-let userKey = OLD_KEY
+let userKey = LOOK_KEY
 
 // ------------------------------------------------------------ the owner's starting look
 
@@ -85,8 +85,8 @@ export const forgetOwnerLook = () => { ownerAsked = false; askOwner() }
 
 function read(): Saved {
   let raw: Record<string, unknown> = {}
-  try { raw = JSON.parse(localStorage.getItem(userKey) || localStorage.getItem(OLD_KEY) || '{}') } catch { /* nothing usable */ }
-  return upgradeSaved(raw)
+  try { raw = JSON.parse(localStorage.getItem(userKey) || '{}') } catch { /* nothing usable */ }
+  return readSaved(raw)
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined
@@ -207,7 +207,7 @@ function resolve(saved: Saved, suggestion: Suggestion, ownerLook: OwnerLook, app
 
 export function useLook(): Look {
   const { user } = useApp()
-  userKey = user ? `${OLD_KEY}.${user.id}` : OLD_KEY
+  userKey = user ? `${LOOK_KEY}.${user.id}` : LOOK_KEY
   const [saved, setSaved] = useState(read)
   const [ownerLook, setOwner] = useState(owner)
   useEffect(() => {
@@ -222,7 +222,7 @@ export function useLook(): Look {
     if (!user) return
     let on = true
     askOwner()
-    api.get<{ tvLook?: Record<string, unknown> }>('/me/ui').then((u) => { if (on && u.tvLook && !saving) store(upgradeSaved(u.tvLook)) }).catch(() => { /* this device's copy will do */ })
+    api.get<{ tvLook?: Record<string, unknown> }>('/me/ui').then((u) => { if (on && u.tvLook && !saving) store(readSaved(u.tvLook)) }).catch(() => { /* this device's copy will do */ })
     return () => { on = false }
   }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // Read on each drawing, and cheap: the look only changes identity when one of these really has.

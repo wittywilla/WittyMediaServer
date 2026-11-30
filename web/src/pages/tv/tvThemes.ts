@@ -273,16 +273,9 @@ export type Saved = {
 
 export type OwnerLook = { theme?: string }
 
-// Reads what was saved. A saved look from before the preview's side and width were choices becomes those; any
-// other key it doesn't know is dropped, and an unknown theme or shape is ignored.
-export function upgradeSaved(raw: Record<string, unknown>): Saved {
+// Reads what was saved: an unknown theme or shape is ignored.
+export function readSaved(raw: Record<string, unknown>): Saved {
   const out = { ...raw } as Saved & Record<string, unknown>
-  if (typeof raw.previewPos === 'string' && !raw.previewSide) out.previewSide = raw.previewPos === 'tl' || raw.previewPos === 'bl' ? 'left' : 'right'
-  if (typeof raw.previewSize === 'string' && !raw.previewW) {
-    const w = ({ s: 220, m: 320, l: 460 } as Record<string, number>)[raw.previewSize]
-    if (w) out.previewW = w
-  }
-  for (const k of ['previewPos', 'previewSize', 'previewX', 'previewY', 'layout', 'colours', 'customBg', 'customAccent']) delete out[k]
   if (!isThemeId(out.theme)) delete out.theme
   if (out.custom && !isShape(out.custom.shape)) delete out.custom
   return out

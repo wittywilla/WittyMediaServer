@@ -509,8 +509,6 @@ jobs:
       - name: A catalogue with WittyPlay
         env:
           BASE: ${{ github.base_ref }}
-          # Until the modules' 0.9 lines are merged: their made-for-0.9 branches (module API 6).
-          WMS_MODULE_BRANCH: w1/made-for-0.9
         run: |
           scripts/test/clone-modules.sh "$RUNNER_TEMP/repos" WittyModule WittyPlay
           (cd "$RUNNER_TEMP/repos/WittyPlay" && npm ci --ignore-scripts --no-audit --no-fund)

@@ -210,7 +210,7 @@ A test server, filled with openly licensed media to show what it can do. Every w
 
 ## Where it has been run
 
-The server is written for Windows, Linux, macOS and FreeBSD, and runs in Docker.
+The server is written for Windows, Linux, macOS and FreeBSD, and runs in Docker. 0.9.0-alpha was checked by the automated builds and tests, and run by hand on one Windows computer; what follows was run by hand on the versions it names.
 
 - **macOS:** 0.8.0-alpha was built and tested on a Mac with Apple silicon. The `.pkg` has been installed on GitHub's Mac machines, not yet by a person on a real Mac.
 - **Windows and Linux:** run on a real PC for 0.8.0-alpha. The Linux packages are installed, upgraded and removed on Debian, Ubuntu and Fedora before each release.

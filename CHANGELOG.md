@@ -5,7 +5,7 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 
 ## 0.8.8-alpha
 
-Released 2026-11-29.
+Released 2026-11-30.
 
 A fix release for small servers: videos a NAS with no graphics chip has to convert no longer go black when it falls
 behind, 4K is converted at 720p there, and files that were cut off short no longer break a WittyTV channel.

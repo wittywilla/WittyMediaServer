@@ -41,7 +41,7 @@ Each release also has `SHA256SUMS.txt`, a list of every file's checksum, and `SH
 
 ## What has been tested
 
-**0.8.8-alpha** was checked by the automated builds and tests on GitHub's machines, and its playback fixes were played by hand in a container held to 2 and 1.5 processors with no graphics device: nobody installed or ran it on a device of their own before it came out. What the table says was run by hand was run on the versions it names.
+**0.8.8-alpha** was checked by the automated builds and tests on GitHub's machines, and its playback fixes were played by hand in a container held to 2 and 1.5 processors with no graphics device, and the release image was put through the codec matrix (`scripts/codec-matrix`) in Chrome at 2 processors and 2 GB with its samples and 149 real commercials: nobody installed or ran it on a device of their own before it came out. What the table says was run by hand was run on the versions it names.
 
 | System | How far it has been run |
 |---|---|

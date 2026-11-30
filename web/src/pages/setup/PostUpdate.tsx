@@ -11,7 +11,7 @@ import { type Failure } from '../settings/store/storeApi'
 import { installAndWait } from './install'
 import { canKeepOff, keepsData, keptOffWords, keptWords, leftWords, mainLabel, mainOf, rowWords, safeLink, staleLook, stepsFor, updatable, type ModuleChoice, type PostUpdateView, type StepId } from './postUpdateModel'
 import { checkCatalogue, finishPostUpdate, keepModuleOff, loadPostUpdate, removeModule, saveWhatsNewHidden } from './postUpdateApi'
-import { t, tx } from '../../i18n'
+import { date, t, tx } from '../../i18n'
 import './postupdate.css'
 
 // Post-update setup, at /setup/update: a standalone page an administrator goes through after the server updates
@@ -54,20 +54,33 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
       return v
     } catch { setFailed(true); return null }
   }, [])
-  // On an old look at the catalogue, look again first: a version made for this server may have been published since,
-  // and the row then offers Update rather than only Remove.
+  // The step reads the catalogue when it opens on an old look, and again before it is left (Finish), so a version made
+  // for this server published meanwhile shows as Update rather than only Remove. Check again does it by hand.
   const [looking, setLooking] = useState(false)
+  const lookAgain = useCallback(async () => {
+    setLooking(true)
+    await checkCatalogue().catch(() => { /* the rows say offline when it can't be reached */ })
+    const v = await refresh()
+    setLooking(false)
+    return v
+  }, [refresh])
   useEffect(() => {
     let gone = false
     void (async () => {
       const v = await refresh()
-      if (!v || gone || !v.modules.some((m) => mainOf(m) === 'remove') || !staleLook(v.checkedAt, Date.now())) return
-      setLooking(true)
-      await checkCatalogue().catch(() => { /* the rows say offline when it can't be reached */ })
-      if (!gone) { await refresh(); setLooking(false) }
+      if (v && !gone && v.modules.length > 0 && staleLook(v.checkedAt, Date.now())) await lookAgain()
     })()
     return () => { gone = true }
-  }, [refresh])
+  }, [refresh, lookAgain])
+  // Continue on the Modules step: one more look first (a look younger than a minute is reused). When it finds a version
+  // for a module that was kept off, the step stays, with Update on it.
+  const leaveModules = async () => {
+    if (view && view.modules.length > 0) {
+      const v = await lookAgain()
+      if (v && v.left > 0) { announce(t('A version for this server was just found. It is on the list.')); return }
+    }
+    if (steps.current.includes('whatsnew') && !alone) setStep('whatsnew'); else void finish()
+  }
 
   // to: where to go once it's finished ("Show me" on a card opens its page).
   const finish = useCallback(async (to = '/') => {
@@ -150,6 +163,7 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
               : t('Before anyone can use the server, update or remove the modules made for an older version.')}</p>
           </div>
           {looking && <p className="pu-looking" role="status" data-looking>{t('Looking for versions made for this server…')}</p>}
+
           {view.modules.length === 0 ? (
             <p className="pu-ready" role="status">{leftWords(0)}</p>
           ) : (
@@ -195,10 +209,18 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
           {finishErr && <p className="pu-fail" role="alert">{finishErr}</p>}
           <div className="sa-actions">
             <Button variant="primary" disabled={left > 0 || working} busy={finishing}
-              onClick={() => { if (steps.current.includes('whatsnew') && !alone) setStep('whatsnew'); else void finish() }}>
+              onClick={() => void leaveModules()}>
               {alone ? t('Done') : t('Continue')}
             </Button>
-            {left > 0 && <p className="pu-left" aria-live="polite">{leftWords(left)}</p>}
+            {/* How many are left, and when the server last looked at the catalogue, with Check again: one line, so the
+                card still fits without scrolling. */}
+            {view.modules.length > 0 && (
+              <p className="pu-left" data-last-looked>
+                <span aria-live="polite">{left > 0 ? leftWords(left) + ' · ' : ''}</span>
+                {view.checkedAt ? t('Last looked {time}', { time: date(view.checkedAt, { timeStyle: 'short' }) }) : t('Not looked yet')}{' '}
+                <button type="button" className="sa-text-btn pu-look-btn" disabled={working || looking} onClick={() => void lookAgain()}>{t('Check again')}</button>
+              </p>
+            )}
           </div>
         </>
       ) : (

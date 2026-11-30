@@ -214,6 +214,26 @@ try {
     expect('setup finishes with a module kept off', st.finished === finished + 1 && !st.pending)
     page.close()
   }
+  // ---- Before setup is finished, one more look at the catalogue: a version found for a module kept off puts it back
+  // on the step, with Update, rather than finishing without it. The step says when it last looked, with Check again.
+  {
+    st.pending = true; st.modules = fresh().slice(2); st.run = null; st.user = ADMIN; st.checkedAt = Date.now()
+    const page = await browser.open()
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
+    await page.go(base + '/')
+    await page.until(`document.querySelectorAll('.pu-row').length === 1`, 15000, 'the step')
+    expect('the step says when the server last looked, with Check again', /Last looked /.test(await text(page)) && await page.eval(`[...document.querySelectorAll('[data-last-looked] button')].some((b) => b.textContent.trim() === 'Check again')`))
+    await clickIn(page, 'wittykaraoke', 'Keep it off for now')
+    await page.until(`!!document.querySelector('[data-module=wittykaraoke][data-kept-off]')`, 15000, 'kept off')
+    st.onCheck = () => { st.modules = [{ ...fresh()[2], situation: 'needs-update', offer: '0.9.0' }] }
+    const checks = st.checks, finished = st.finished
+    await click(page, 'Continue')
+    await page.until(`[...document.querySelectorAll('.pu-row button')].some((b) => b.textContent.trim() === 'Update')`, 15000, 'Update before finishing')
+    expect('Continue looks at the catalogue once more first', st.checks === checks + 1)
+    expect('and a version it finds keeps the step, with Update, without finishing', st.finished === finished && st.pending)
+    page.close()
+    st.pending = false; st.onCheck = null
+  }
   // ---- Later a version for this server is out: the banner offers it, and Update installs it.
   {
     st.modules = [{ ...fresh()[2], situation: 'needs-update', offer: '0.9.0' }]; st.run = null

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/wittywilla/wittymediaserver/docs/whatsnew"
 	"github.com/wittywilla/wittymediaserver/internal/auth"
@@ -374,6 +375,11 @@ func (s *Server) handlePostUpdate(w http.ResponseWriter, r *http.Request) {
 // POST /api/setup/post-update/finish (administrators): every module that needed a choice has
 // had one; the server is ready for everyone. 409 with how many are left otherwise.
 func (s *Server) handlePostUpdateFinish(w http.ResponseWriter, r *http.Request) {
+	// One more look at the catalogue first (a look younger than 5 minutes is reused): a version made for this server
+	// published since the step opened makes a module kept off need a choice again, rather than finishing without it.
+	if s.Modules != nil && s.postUpdatePending(r.Context()) {
+		s.Modules.Check(r.Context(), 5*time.Minute)
+	}
 	left, err := s.FinishPostUpdate(r.Context(), userFrom(r))
 	if err != nil {
 		writeErr(w, 500, err.Error())

@@ -8,6 +8,21 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 Changes since the last release are kept one to a file in `changes/unreleased/` until the
 release brings them here. `node scripts/changelog.mjs` shows them as they will read.
 
+## 0.9.1-alpha
+
+Released 2026-11-30.
+
+A fix for updating from 0.8: **if you are on 0.9.0-alpha and post-update setup won't let you finish, update to this one.** Removing a module made for 0.8 on the Modules step did nothing, so setup could never be finished and nobody else could use the server. Remove now works, and a module with no 0.9 version yet can be kept turned off for now. Checked by the automated builds and tests on GitHub's machines.
+
+### Fixed
+
+- **Post-update setup can always be finished.** On the Modules step after updating to 0.9, Remove said it had worked
+  but left a module from the store on the list, so setup could never be finished: the module manager took a module
+  made for an older server, which it turns off, for one already gone. Remove now takes it off, keeping its settings,
+  saved data and the libraries that need it (they wait for it). A module with no version for this server yet also has
+  **Keep it off for now**: it stays turned off, everything else works, and once a version for this server is out the
+  banner for administrators offers Update.
+
 ## 0.9.0-alpha
 
 Released 2026-11-30.

@@ -20,16 +20,19 @@ Signing in in a web browser opens `/setup/update`, one card with the server's na
    | Situation | The row says | Buttons |
    |---|---|---|
    | A version for this server is in the catalogue | Made for an older version. {version} is ready for this one. | **Update** · Remove |
-   | No version for this server yet | There's no version of {name} for this server yet. | **Remove** |
+   | No version for this server yet | There's no version of {name} for this server yet. | **Remove** · Keep it off for now |
    | Withdrawn for security, with a replacement | The publisher withdrew this version because of a security problem. | **Switch to {version}** · Remove |
-   | Refused (signature or publisher rules) | The refusal, in plain words | **Remove** |
-   | The catalogue can't be reached | Can't check for updates right now. | Try again · **Remove** |
+   | Refused (signature or publisher rules) | The refusal, in plain words | **Remove** · Keep it off for now |
+   | The catalogue can't be reached | Can't check for updates right now. | Try again · **Remove** · Keep it off for now |
 
    **Update all** updates every module that has an update. Remove keeps the module's settings and saved data, and
    every row says so. A library that needs the module doesn't stop Remove here, because the admin can't reach
    Libraries until setup is done: the library is kept with everything in it, waits for the module, and carries on once
    it is installed again; the step says which libraries it kept. A module another module is built on waits for that
-   one to be removed first. Continue stays off, and says how many modules still need a choice, until none do. When nothing
+   one to be removed first. **Keep it off for now**, for a module with nothing to update it to, leaves it installed and
+   turned off with everything it keeps, and it no longer holds setup up; the row says so. Once a version for this
+   server is out it needs a choice again, and the banner for administrators opens this step on its own to update
+   it. Continue stays off, and says how many modules still need a choice, until none do. When nothing
    needs a choice the step says "All your modules are ready for this version" and moves on by itself.
 2. **What's new** (optional). Cards about the release, from `docs/whatsnew/<minor>.json` ([whatsnew/README.md](whatsnew/README.md)),
    with **Don't show what's new after updates**, a switch that is each administrator's own. It is also in

@@ -8,7 +8,7 @@ import { t, tn } from '../settings/store/words.ts'
 // from the page, so postUpdateModel.test.mjs can hold them to the plan.
 
 export type Situation = 'needs-update' | 'not-ready' | 'withdrawn' | 'refused' | 'offline'
-export type ModuleChoice = { id: string; name: string; icon?: string; version: string; situation: Situation; offer?: string; why?: string }
+export type ModuleChoice = { id: string; name: string; icon?: string; version: string; situation: Situation; offer?: string; why?: string; keptOff?: boolean }
 export type WhatsNewCard = { id: string; title: string; body: string; link?: string; linkLabel?: string; image?: string; version: string }
 export type PostUpdateView = {
   pending: boolean; from?: string; version: string; server: string
@@ -28,6 +28,13 @@ export function mainOf(c: ModuleChoice): Main {
   if (c.situation === 'withdrawn' && c.offer) return 'switch'
   return 'remove'
 }
+
+// "Keep it off for now": only for a module with nothing to update it to. One with an update waits for Update or Remove,
+// and a withdrawn one for Switch or Remove (it was taken back for security).
+export const canKeepOff = (c: ModuleChoice) => !c.keptOff && (c.situation === 'not-ready' || c.situation === 'offline' || c.situation === 'refused')
+
+// What a kept-off row says instead.
+export const keptOffWords = (name: string) => t('Kept off for now. Everything else works, and {name} is offered here again once there\'s a version for this server.', { name })
 
 // What the row says, in plain words.
 export function rowWords(c: ModuleChoice): string {

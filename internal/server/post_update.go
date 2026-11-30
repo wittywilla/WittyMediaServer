@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -42,6 +43,9 @@ const (
 	settingPostUpdateModules = "postUpdateModules"
 	// settingWhatsNewHidden + an administrator's id is "1" once they turned off What's new.
 	settingWhatsNewHidden = "whatsNewHidden."
+	// settingPostUpdateKeptOff is the modules an administrator chose to keep turned off for now, as a JSON list of ids:
+	// ones with no version for this server yet. They no longer hold setup up; once a version is out, they ask again.
+	settingPostUpdateKeptOff = "postUpdateKeptOff"
 )
 
 // firstPostUpdateMinor is the minor that brought post-update setup: a server that never wrote
@@ -62,6 +66,26 @@ type ModuleChoice struct {
 	Offer     string `json:"offer,omitempty"`
 	// Why is the module code's own plain words, when it has some.
 	Why string `json:"why,omitempty"`
+	// KeptOff: the administrator chose "Keep it off for now" (only when there is nothing to update it to). It stays
+	// turned off and no longer holds setup up, until a version for this server is out (Situation needs-update).
+	KeptOff bool `json:"keptOff,omitempty"`
+}
+
+// canKeepOff: a module with nothing to update it to may be kept turned off for now instead of removed. One with an
+// update waits for Update or Remove, and a withdrawn one for Switch or Remove: it was taken back for security.
+func canKeepOff(c ModuleChoice) bool {
+	return c.Situation == ChoiceNotReady || c.Situation == ChoiceOffline || c.Situation == ChoiceRefused
+}
+
+// waiting is the choices that still hold setup up: all but the ones kept off.
+func waiting(list []ModuleChoice) []ModuleChoice {
+	out := []ModuleChoice{}
+	for _, c := range list {
+		if !c.KeptOff {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // The situations of a ModuleChoice.
@@ -263,6 +287,7 @@ func (s *Server) postUpdateRoutes(m *http.ServeMux) {
 	m.Handle("GET /api/setup/post-update", ad(s.handlePostUpdate))
 	m.Handle("POST /api/setup/post-update/finish", ad(s.handlePostUpdateFinish))
 	m.Handle("POST /api/setup/post-update/modules/{id}/remove", ad(s.handlePostUpdateRemove))
+	m.Handle("POST /api/setup/post-update/modules/{id}/keep-off", ad(s.handlePostUpdateKeepOff))
 	m.Handle("GET /api/me/whatsnew", ad(s.handleWhatsNewPref))
 	m.Handle("PUT /api/me/whatsnew", ad(s.handleWhatsNewPrefPut))
 }
@@ -275,7 +300,7 @@ type PostUpdateView struct {
 	From    string `json:"from,omitempty"`
 	Version string `json:"version"`
 	Server  string `json:"server"`
-	// Modules is every module that needs a choice; Left how many still do.
+	// Modules is every module that needs a choice; Left how many still hold setup up (those not kept off).
 	Modules []ModuleChoice `json:"modules"`
 	Left    int            `json:"left"`
 	// WhatsNew: the cards of every minor updated across, newest first; empty when there are
@@ -287,7 +312,7 @@ type PostUpdateView struct {
 func (s *Server) postUpdateView(r *http.Request) PostUpdateView {
 	ctx := r.Context()
 	v := PostUpdateView{Pending: s.postUpdatePending(ctx), Version: s.Version, Server: s.ServerName(ctx), Modules: s.moduleChoices(), WhatsNew: []whatsnew.Card{}}
-	v.Left = len(v.Modules)
+	v.Left = len(waiting(v.Modules))
 	if v.Pending {
 		v.From = s.DB.GetSetting(ctx, settingPostUpdateFrom, "")
 		s.keepPostUpdateModules(ctx, v.Modules)
@@ -302,12 +327,28 @@ func (s *Server) postUpdateView(r *http.Request) PostUpdateView {
 }
 
 func (s *Server) moduleChoices() []ModuleChoice {
+	list := []ModuleChoice{}
 	if f := s.moduleFit(); f != nil {
-		if list := f.NeedingChoice(); list != nil {
-			return list
+		if l := f.NeedingChoice(); l != nil {
+			list = l
 		}
 	}
-	return []ModuleChoice{}
+	off := s.keptOff(context.Background())
+	for i := range list {
+		list[i].KeptOff = off[list[i].ID] && canKeepOff(list[i])
+	}
+	return list
+}
+
+// keptOff is the modules an administrator chose to keep turned off for now.
+func (s *Server) keptOff(ctx context.Context) map[string]bool {
+	var ids []string
+	_ = json.Unmarshal([]byte(s.DB.GetSetting(ctx, settingPostUpdateKeptOff, "")), &ids)
+	out := map[string]bool{}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out
 }
 
 // keepPostUpdateModules remembers the first list setup showed, once, for finishing's summary.
@@ -350,7 +391,7 @@ func (s *Server) FinishPostUpdate(ctx context.Context, by *auth.User) (left []Mo
 	if !s.postUpdatePending(ctx) {
 		return nil, nil
 	}
-	if left = s.moduleChoices(); len(left) > 0 {
+	if left = waiting(s.moduleChoices()); len(left) > 0 {
 		return left, nil
 	}
 	updated, removed := s.postUpdateSummary(ctx)
@@ -423,6 +464,44 @@ func (s *Server) handlePostUpdateRemove(w http.ResponseWriter, r *http.Request) 
 	}
 	s.Log.InfoContext(r.Context(), "module changed", "cat", "modules-store", "action", "remove", "module", id, "by", adminName(r), "librariesKept", kept)
 	writeJSON(w, 200, map[string]any{"kept": kept})
+}
+
+// POST /api/setup/post-update/modules/{id}/keep-off: "Keep it off for now" on the Modules step, for a module with no
+// version for this server yet. It stays turned off with everything it keeps, the rest of the server works, and setup
+// can be finished; once a version for this server is out, it needs a choice again (the banner for administrators).
+// Answers the step as GET /api/setup/post-update does.
+func (s *Server) handlePostUpdateKeepOff(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := r.PathValue("id")
+	var choice *ModuleChoice
+	list := s.moduleChoices()
+	for i := range list {
+		if list[i].ID == id {
+			choice = &list[i]
+		}
+	}
+	switch {
+	case choice == nil:
+		writeErr(w, 409, i18n.T("This module doesn't need a choice."))
+		return
+	case !canKeepOff(*choice):
+		writeErr(w, 409, i18n.T("This module has a version to update or switch to: update it or remove it."))
+		return
+	}
+	off := s.keptOff(ctx)
+	off[id] = true
+	ids := make([]string, 0, len(off))
+	for k := range off {
+		ids = append(ids, k)
+	}
+	sort.Strings(ids)
+	b, _ := json.Marshal(ids)
+	if err := s.DB.SetSetting(ctx, settingPostUpdateKeptOff, string(b)); err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	s.Log.InfoContext(ctx, "module changed", "cat", "modules-store", "action", "keep-off", "module", id, "by", adminName(r))
+	writeJSON(w, 200, s.postUpdateView(r))
 }
 
 // RemoveModuleKeepingData takes a module off the server as Remove in setup does: its settings and saved data stay,

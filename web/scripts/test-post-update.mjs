@@ -7,7 +7,9 @@
 //
 // Admin: Continue stays off and says how many are left; Update, Switch and Remove each take a module off the list;
 // What's new shows, its toggle turns it off for this admin, and Done finishes. A second update: What's new is left
-// out for that admin. Everyone else: the waiting page, which carries on by itself once setup is finished. First-time
+// out for that admin. A module with no version for this server yet can be kept off for now, which lets setup finish;
+// once a version is out, the banner offers Update. Everyone else: the waiting page, which carries on by itself once
+// setup is finished. First-time
 // setup's own Modules step has the same address, /setup/modules, and the wizard draws it there, not this page (#1009).
 // No window opens.
 //
@@ -38,7 +40,9 @@ const fresh = () => [
 ]
 
 // The stand-in's state, as the server keeps it.
-const st = { pending: true, onboarding: false, modules: fresh(), hidden: false, user: ADMIN, finished: 0, installs: [], removes: [], run: null, asked: 0 }
+const st = { pending: true, onboarding: false, modules: fresh(), hidden: false, user: ADMIN, finished: 0, installs: [], removes: [], keptOff: [], run: null, asked: 0 }
+// What GET /api/setup/post-update answers: left counts only what still holds setup up, not a module kept off.
+const view = () => ({ pending: st.pending, from: '0.8.5-alpha', version: '0.9.0-alpha', server: SERVER, modules: st.modules, left: st.modules.filter((x) => !x.keptOff).length, whatsNew: st.hidden ? [] : CARDS, whatsNewHidden: st.hidden })
 function api(path, method, body, res) {
   const json = (code, b) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(b)) }
   const state = st.pending ? 'post-update' : 'done'
@@ -54,10 +58,19 @@ function api(path, method, body, res) {
   if (st.pending && !open && !admin) return json(503, { error: 'post_update_required', code: 'post_update_required', server: SERVER, finishAt: '/setup/update' })
   if (path === '/api/setup/post-update') {
     if (!admin) return json(403, { error: 'admin only' })
-    return json(200, { pending: st.pending, from: '0.8.5-alpha', version: '0.9.0-alpha', server: SERVER, modules: st.modules, left: st.modules.length, whatsNew: st.hidden ? [] : CARDS, whatsNewHidden: st.hidden })
+    return json(200, view())
+  }
+  // Keep it off for now: only a module with nothing to update it to. It stays listed, and no longer holds setup up.
+  const ko = /^\/api\/setup\/post-update\/modules\/([a-z0-9-]+)\/keep-off$/.exec(path)
+  if (ko && method === 'POST') {
+    const m = st.modules.find((x) => x.id === ko[1])
+    if (!m || !['not-ready', 'offline', 'refused'].includes(m.situation)) return json(409, { error: 'This module has a version to update or switch to: update it or remove it.' })
+    m.keptOff = true; st.keptOff.push(m.id)
+    return json(200, view())
   }
   if (path === '/api/setup/post-update/finish' && method === 'POST') {
-    if (st.modules.length) return json(409, { error: `${st.modules.length} modules still need a choice`, left: st.modules.length })
+    const left = st.modules.filter((x) => !x.keptOff).length
+    if (left) return json(409, { error: `${left} modules still need a choice`, left })
     st.pending = false; st.finished++
     return json(200, { pending: false, modules: [], left: 0, whatsNew: [], whatsNewHidden: st.hidden, version: '0.9.0-alpha', server: SERVER })
   }
@@ -158,6 +171,42 @@ try {
     expect("finishing skips What's new", st.finished === 2 && !st.pending)
     page.close()
   }
+  // ---- Nothing to update it to yet: Keep it off for now, and setup can be finished. Nothing is removed.
+  {
+    st.pending = true; st.modules = fresh().slice(2); st.run = null; st.user = ADMIN
+    const removes = st.removes.length, finished = st.finished
+    const page = await browser.open()
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
+    await page.go(base + '/')
+    await page.until(`document.querySelectorAll('.pu-row').length === 1`, 15000, 'the Modules step with one not ready')
+    expect('Continue is off until it has a choice', await continueOff(page) === true)
+    expect('Keep it off for now on the one with no version', await clickIn(page, 'wittykaraoke', 'Keep it off for now'))
+    await page.until(`!!document.querySelector('[data-module=wittykaraoke][data-kept-off]')`, 15000, 'kept off')
+    await shot(page, '6-kept-off')
+    expect('the row says it is kept off, and nothing was removed', /Kept off for now/.test(await text(page)) && st.removes.length === removes && st.keptOff.includes('wittykaraoke'))
+    expect('Continue is on with it kept off', await continueOff(page) === false && !/still needs? a choice/.test(await text(page)))
+    await click(page, 'Continue')
+    await page.until(`location.pathname === '/' && !document.querySelector('.pu-row')`, 15000, 'finished with it kept off')
+    expect('setup finishes with a module kept off', st.finished === finished + 1 && !st.pending)
+    page.close()
+  }
+  // ---- Later a version for this server is out: the banner offers it, and Update installs it.
+  {
+    st.modules = [{ ...fresh()[2], situation: 'needs-update', offer: '0.9.0' }]; st.run = null
+    const installs = st.installs.length
+    const page = await browser.open()
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
+    await page.go(base + '/settings/libraries')
+    await page.until(`document.querySelector('[data-module-choice-banner]')`, 15000, 'the banner for the update')
+    expect('the banner says the kept-off module needs a choice again', /1 module needs your choice/.test(await text(page)))
+    await click(page, 'Choose')
+    await page.until(`document.querySelectorAll('.pu-row').length === 1`, 15000, 'its row')
+    expect('it offers Update, and no Keep it off', /0\.9\.0 is ready for this one/.test(await text(page)) && !/Keep it off/.test(await text(page)))
+    expect('Update', await clickIn(page, 'wittykaraoke', 'Update'))
+    await page.until(`/All your modules are ready/.test((document.body?.innerText || ''))`, 15000, 'updated')
+    expect('Update went through the store', st.installs.length === installs + 1 && st.installs.at(-1) === 'wittykaraoke')
+    page.close()
+  }
   // ---- Everyone else: the waiting page, which carries on by itself.
   {
     st.pending = true; st.modules = fresh(); st.user = SAM
@@ -211,6 +260,7 @@ try {
   // ---- After setup, a module that breaks later: a banner for admins only, opening the Modules step on its own.
   {
     st.pending = false; st.modules = fresh().slice(1, 2); st.user = ADMIN; st.run = null
+    const finishedBefore = st.finished
     const page = await browser.open()
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
     await page.go(base + '/settings/libraries')
@@ -224,7 +274,7 @@ try {
     await clickIn(page, 'wittyphotos', 'Switch to 0.9.1')
     await page.until(`/All your modules are ready/.test((document.body ? document.body.innerText : ''))`, 15000, 'switched')
     await page.until(`location.pathname === '/'`, 15000, 'back home')
-    expect('it goes back by itself, without finishing anything on the server', st.finished === 2)
+    expect('it goes back by itself, without finishing anything on the server', st.finished === finishedBefore)
     page.close()
   }
   {

@@ -10,4 +10,6 @@ export const loadWhatsNewHidden = () => api.get<{ hidden: boolean }>('/me/whatsn
 export const saveWhatsNewHidden = (hidden: boolean) => api.put<{ hidden: boolean }>('/me/whatsnew', { hidden })
 // Remove keeps the module's data: installing it again picks it up. A library that needs it doesn't stop it there (the
 // step must never leave an admin stuck); kept names the libraries left waiting for it.
+// Keep it off for now: a module with no version for this server yet stays turned off and no longer holds setup up.
+export const keepModuleOff = (id: string) => api.post<PostUpdateView>(`/setup/post-update/modules/${encodeURIComponent(id)}/keep-off`)
 export const removeModule = (id: string) => api.post<{ kept?: string[] }>(`/setup/post-update/modules/${encodeURIComponent(id)}/remove`).then((r) => r.kept || [])

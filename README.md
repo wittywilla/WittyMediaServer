@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wittywilla/WittyMediaServer/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-0.8.0--alpha-6d4aff?style=for-the-badge"></a>
+  <a href="https://github.com/wittywilla/WittyMediaServer/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-0.9.0--alpha-6d4aff?style=for-the-badge"></a>
   <a href="https://wittymediaserver.com"><img alt="Website" src="https://img.shields.io/badge/Website-wittymediaserver.com-1f1d2b?style=for-the-badge"></a>
   <a href="docs/GETTING_STARTED.md"><img alt="Get started" src="https://img.shields.io/badge/Get%20started-guide-1f1d2b?style=for-the-badge"></a>
 </p>
@@ -30,13 +30,13 @@
 <table align="center">
 <tr>
 <td align="center"><b>Streaming at home</b><br>free</td>
-<td align="center"><b>Streaming from anywhere</b><br>free</td>
+<td align="center"><b>Streaming away from home</b><br>free</td>
 <td align="center"><b>Every feature, for everyone</b><br>free</td>
 </tr>
 </table>
 
 > [!NOTE]
-> **Alpha.** 0.8.x-alpha is still changing quickly. It can fail or lose data. Keep backups, and back up your data folder before you upgrade.
+> **Alpha.** 0.9.x-alpha is still changing quickly. It can fail or lose data. Keep backups, and back up your data folder before you upgrade.
 
 ## What it does
 
@@ -67,13 +67,15 @@ The server runs on a computer you already have. Every other screen reaches it in
 | The server runs on | Watch, listen and read on |
 |---|---|
 | **Windows** 10 and 11 | **Any web browser:** computers, phones, tablets and TVs. Nothing to install |
-| **macOS** 11 and newer | **Android:** phones and tablets |
+| **macOS** 11 and newer | **Android:** phones and tablets, with ARM or x86 processors |
 | **Linux:** Debian, Ubuntu, Fedora and most others | **Android TV and Fire TV:** an app made for the remote, with game controllers and QR sign-in. Google TV too |
 | **FreeBSD** 14 and newer | **Apple:** iPhone, iPad and Apple TV |
-| **Docker and NAS:** any NAS or server that runs Docker | **Desktop:** Windows, macOS, Linux and Plasma Bigscreen |
+| **Docker and NAS:** any NAS or server that runs Docker | **Desktop:** Windows, macOS, Linux, FreeBSD and Plasma Bigscreen |
 
 > [!TIP]
 > The apps aren't in the app stores yet: for now, each one is installed by hand (sideloaded) from the [WittyMediaClient releases page](https://github.com/wittywilla/WittyMediaClient/releases/latest). App store listings are coming soon.
+
+WittyMediaClient 0.7.0 goes with WittyMediaServer 0.9.0-alpha. An older app says it needs a newer version.
 
 ## Install
 
@@ -94,13 +96,25 @@ Then go through setup: your account, a name, your language and time zone, a layo
 
 ## Your server, away from home
 
-**New in 0.8.0-alpha.** Turn on **Use this server away from home** in **Settings → Remote Access**, and the app on your phone, TV or laptop finds its own way home: no port forwarding, no rented server, and no account with anyone.
+Turn on **Use this server away from home** in **Settings → Remote access**, and the app on your phone, TV or laptop finds its own way home: no port forwarding, no rented server, and no account with anyone.
 
 - Encrypted from end to end, to a key only your server holds.
 - Only devices you approved can connect, and they still sign in.
+- **Connect a device** shows a QR code to scan, at home or away from home, and a short code to type at home.
 - A TV that has never been home joins with a code it shows.
+- On a network that lets no direct connection through, your own WittyRelay can carry it. It's optional and free, and it can't read what it carries.
 
 Until you choose a way in, the server answers on your home network only. See [Remote access](docs/REMOTE.md).
+
+## New in 0.9.0-alpha
+
+- **Apps 0.7.0 or newer.** WittyMediaClient 0.7.0 is the oldest app this server works with.
+- **Setup after an update.** After a big update, an administrator deals with the modules before anyone else comes in. A module made for an older server needs an update: it's turned off, never deleted, until it's updated or removed. Without a browser, `wittymediaserver setup --post-update` does the same in a terminal. See [Post-update setup](docs/POST-UPDATE-SETUP.md).
+- **Away from home, said one way.** Settings, Repair, the logs and the guides all say *away from home*, and a connection made that way is a *private connection*.
+- **Phone players.** A tap on the picture shows the controls and never pauses. A double-tap skips.
+- **Steadier live TV** on a slow connection, and HDR programmes on a channel keep their colours.
+
+The [Changelog](CHANGELOG.md) has everything.
 
 ## Karaoke night
 
@@ -247,4 +261,4 @@ The app's own **Legal** page (*Settings → Legal*, or `/legal` on any server) h
 
 ---
 
-<p align="center"><sub>WittyMediaServer 0.8.0-alpha · AGPL-3.0-or-later · Made by <a href="https://github.com/wittywilla">WittyWilla</a> · <a href="https://wittymediaserver.com">wittymediaserver.com</a></sub></p>
+<p align="center"><sub>WittyMediaServer 0.9.0-alpha · AGPL-3.0-or-later · Made by <a href="https://github.com/wittywilla">WittyWilla</a> · <a href="https://wittymediaserver.com">wittymediaserver.com</a></sub></p>

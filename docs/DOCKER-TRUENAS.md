@@ -61,7 +61,7 @@ services:
       - no-new-privileges:true
     ports:
       - "9797:9797"
-      - "9796:9796/tcp" # private connections, for devices away from home (Settings → Remote Access)
+      - "9796:9796/tcp" # private connections, for devices away from home (Settings → Remote access)
       - "9796:9796/udp"
     volumes:
       - /mnt/tank/apps/wittymediaserver:/config   # <- your pool

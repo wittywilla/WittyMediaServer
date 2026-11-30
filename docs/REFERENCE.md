@@ -41,6 +41,18 @@ wittymediaserver config port            the port, where it comes from, and where
 wittymediaserver config port <port>     save a port in settings.ini, for the next start
 ```
 
+**After an update,** with the server stopped. See [Post-update setup](POST-UPDATE-SETUP.md).
+
+```text
+wittymediaserver setup --post-update [-data <dir>]
+                                        say whether setup waits, and list every module that
+                                        needs a choice
+  --update <module>                     install the version made for this server (goes online)
+  --remove <module>                     remove it. Its settings and saved data are kept
+  --remove-all                          remove every module that needs a choice
+  --finish                              finish setup once no module needs a choice
+```
+
 **Sign-in:**
 
 ```text
@@ -142,7 +154,7 @@ The installers run two more themselves, and there's no reason to use them by han
 
 ## Flags
 
-Flags go after `wittymediaserver serve`. Each of them, with its variable and its name in `wms.json`, is in [What you can set](CONFIG.md#what-you-can-set): `-config`, `-data`, `-listen`, `-ffmpeg`, `-ffprobe`, `-java`, `-log`, `-log-dir`, `-max-transcodes`, `-max-connections`, `-public-url`, `-remote-access`, `-trusted-proxies`, `-setup-from-home`, `-allow-network-paths`, `-gaming-custom-cores`, `-stem-separator`, `-open-browser`, `-watch-stdin` and `-dev`.
+Flags go after `wittymediaserver serve`. Each of them, with its variable and its name in `wms.json`, is in [What you can set](CONFIG.md#what-you-can-set): `-config`, `-data`, `-listen`, `-ffmpeg`, `-ffprobe`, `-java`, `-log`, `-log-dir`, `-max-transcodes`, `-max-connections`, `-p2p-port`, `-public-url`, `-remote-access`, `-trusted-proxies`, `-setup-from-home`, `-allow-network-paths`, `-gaming-custom-cores`, `-stem-separator`, `-open-browser`, `-watch-stdin` and `-dev`.
 
 The port is also in [settings.ini](CONFIG.md#the-port) beside the program, which **Settings → Network** changes; `-listen` wins over it.
 

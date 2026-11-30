@@ -10,7 +10,7 @@ independent audit. For what to do about exposure, read [REMOTE.md](REMOTE.md).
 
 | Who | What they can do | What should stop them |
 |---|---|---|
-| **Stranger on the internet** | Reach whatever the owner opened | Nothing answers from outside until Remote Access is on, and then only over HTTPS or a VPN. Sign-in limits, optional two-factor sign-in, connection and request limits |
+| **Stranger on the internet** | Reach whatever the owner opened | Nothing answers from outside until Remote access is on, and then only over HTTPS or a VPN. Sign-in limits, optional two-factor sign-in, connection and request limits |
 | **Stranger on the home network** | Reach every port, and get there before the owner on a fresh server | Setup takes a code only the machine shows, away from the server's own desktop, and so does restoring a backup on a new server, as a backup brings its own accounts. Password-free profiles give only what a Kids or Guest profile may see |
 | **A web page in the browser of someone at home** | Send requests from inside the home, with DNS rebinding to get round names | A page elsewhere never counts as being at home, whatever it sends. Cookies aren't honoured across origins, and a `Host` that isn't a local name isn't trusted |
 | **Kids, Guest or limited accounts** | Ask for anything by number or name, and upload where allowed | Limits are checked on every route that returns a title, a picture, a stream, a count or a comment. Hidden titles answer "not found". Each route's rule is listed, and a test fails for a new route with none |

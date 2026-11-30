@@ -47,7 +47,7 @@ The audit starts with everything that happens when someone plays a song with onl
 |---|---|---|
 | Reading lyrics from the file's own tags | `localLyrics` runs ffprobe (15 s limit) and reads ID3. A huge or damaged tag, or a file on a sleeping drive | Songs with 50 MB embedded art, broken tags, on a USB drive that sleeps |
 | The online lookup | 12 s per request to LRCLIB or the mirror, several sources in turn, retried? From many tabs or devices at once? | Point the sources at a test server that accepts and never answers, answers slowly, sends a huge body, sends invalid JSON |
-| Saving what was found | `os.WriteFile` beside the music when `saveMetadata` is on (it was on), into `D:\ServerMedia\Music`. A read-only file, a locked file, an antivirus scan holding it | Read-only folder, file open in another program |
+| Saving what was found | `os.WriteFile` beside the music when `saveMetadata` is on (it was on), into the music library's own folder. A read-only file, a locked file, an antivirus scan holding it | Read-only folder, file open in another program |
 | Database writes | Lyrics saved, offsets, play history, all on SQLite with one writer. Anything holding a write transaction while doing network or disk work blocks every other write, and with a busy timeout, every request waiting on it | Trace transaction lengths under load; look for I/O inside transactions |
 | The audio stream itself | Transcoding a song while lyrics load; FFmpeg's pipe filling if nobody reads it | Play while the lookup hangs |
 | The browser side | The music page polling lyrics or position fast enough to exhaust the server's connection limit (`max-connections 2048`) or a per-user limiter | Count requests per second from the player; watch with two tabs |

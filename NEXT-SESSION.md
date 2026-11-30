@@ -93,8 +93,9 @@ Written 2026-11-15, when the 0.8.0-alpha work was finished on macOS. Read this f
 
 ## Rules that still apply
 
-- **Test media:** test only with the owner's real media on `/Volumes/STUFF/ServerMedia` (on Windows,
-  wherever the owner puts it).
+- **Test media:** a private test library may be used for testing on the machine itself. Pictures, and anything
+  else that goes into a repository, a pull request or the website, come only from the demo media
+  (`D:\WittyDemoMedia` on Windows).
   - Read-only, and set `saveMetadata=0` before adding a library.
   - Never put anything from it in a repository, docs, the website or release images.
   - Generated media is only for pictures in docs and on the website.

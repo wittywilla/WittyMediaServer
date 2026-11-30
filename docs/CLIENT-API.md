@@ -1310,8 +1310,8 @@ file is sent. Nothing is earned or tracked yet, so show every achievement as not
 The first answer for a console can take several seconds, while its list of games is fetched; after that they're quick.
 
 A game item can carry `titles`: `{native, english, romanized}`, each only when known. `native` is the name in the
-game's own script (A列車で行こう), `english` its English release's name (A-Train), and `romanized` the `title` as
-listed (A Ressha de Ikou). `title` and `sortTitle` keep their meaning, so lists sort as before, and searches
+game's own script (ウィッティの大冒険), `english` its English release's name (Witty's Great Adventure), and `romanized` the `title` as
+listed (Witty no Daibouken). `title` and `sortTitle` keep their meaning, so lists sort as before, and searches
 (`search=`) match every one of these names. A profile chooses which to show in `/me/ui` under `gameTitles`:
 `romanized` (the default, also when the key is absent), `native`, `english`, or `both` (the native name with the
 English one, else the title, under it in smaller text); whichever isn't known falls back to `title`. WittyPlay's
@@ -1542,7 +1542,7 @@ Paths are relative to `/api/v1`. Full request and response shapes are in `openap
 | `POST /repair/remap` | admin | A library's folder moved: `{from, to}` says what would change, and adds `{apply: true, password, code}` to do it. |
 | `POST /repair/restart` | admin | Restart, for a fix that waits for the next start. 409 if none is waiting. |
 | `GET /network` | admin | The port: `{port, host, from, settingsFile, saveFile, locked, docker, next, canRestart, problems, addresses, discoveryPort, httpsPort}`. `from` is `flag`, `env`, `config`, `settings` or `default`; `locked` says where the port is set when this can't change it; `next` is the port after a restart. See [The port](CONFIG.md#the-port). |
-| `POST /network/check` | admin | `{port}`: whether the server could move there, `{port, ok, current, problems, warnings}`. In range, not a port browsers refuse, not Remote Access's HTTPS port, and free here, tried by listening for a moment. Saves nothing. |
+| `POST /network/check` | admin | `{port}`: whether the server could move there, `{port, ok, current, problems, warnings}`. In range, not a port browsers refuse, not Remote access's HTTPS port, and free here, tried by listening for a moment. Saves nothing. |
 | `PUT /network` | admin | `{port}`: save it in settings.ini for the next start, after the same checks; 400 with the first problem. 409 when `-listen`, `WMS_LISTEN`, `wms.json` or Docker set the port. Answers as `GET /network`. |
 | `POST /network/restart` | admin | Restart, on the saved port. 202, then nothing answers until it's back, at the new port. 409 when it can't restart itself. |
 | `GET /update` | admin | What is installed and what is available (404 in builds that can't update themselves). With a newer version, `beforeYouUpdate` lists the modules it would turn off until they're updated (`modules`: `id`, `name`, `from`, `to`, `ready`, `line`), with the words to show (`title`, `message`, `button`: "Update everything", or "Update anyway" when some have no version for it yet, `notNow`); absent when there are none. `POST /update/check` and `/update/apply` answer the same. |

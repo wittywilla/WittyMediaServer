@@ -327,7 +327,7 @@ var (
 	placeSetting  = regexp.MustCompile(`(?i)(path|dir|folder|exe|binary|command|cmd|program)$`)
 	alwaysDropped = map[string]bool{"remoteAccess": true, "trustedProxies": true, "publicUrl": true, "portMapping": true, "backupKey": true, "backupFolder": true, "backupLast": true,
 		// Peer-to-peer connections reach out to the internet and ask the router for a port:
-		// like Remote Access, off after a restore until someone turns them on. The key stays,
+		// like Remote access, off after a restore until someone turns them on. The key stays,
 		// so the server keeps its ID; the devices add themselves to its list again at home.
 		"p2p": true}
 	// Settings that hold addresses the server will contact. Kept only from a protected
@@ -388,7 +388,7 @@ func sanitizeSettings(ctx context.Context, d *sql.DB, in *Inspection) error {
 		in.Dropped = append(in.Dropped, i18n.F("Settings that name a program or folder on the old machine, which you set again here: {places}.", "places", strings.Join(places, ", ")))
 	}
 	if len(offs) > 0 {
-		in.Notes = append(in.Notes, i18n.T("Remote Access stays off after a restore until you turn it on again from home."))
+		in.Notes = append(in.Notes, i18n.T("Remote access stays off after a restore until you turn it on again from home."))
 	}
 	if len(addrs) > 0 {
 		in.Dropped = append(in.Dropped, i18n.F("Settings holding web addresses, since this backup has no password to prove nobody changed them: {addrs}.", "addrs", strings.Join(addrs, ", ")))

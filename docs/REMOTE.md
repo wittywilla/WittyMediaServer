@@ -94,9 +94,9 @@ A good defense starts by naming the attacker. These are the realistic ones, most
 
 **If you aren't sure, choose Tailscale.** It's easier than port forwarding, and it also works when your internet provider shares one address between customers, where port forwarding can't work at all.
 
-**WittyRelay**, shown greyed out on the page, doesn't exist yet. It's planned as a free service, and nothing on your server uses it.
+A hosted **WittyRelay** that needs no setup is planned as a free service, and doesn't exist yet. [Your own WittyRelay](#your-own-wittyrelay) is optional and free: private connections work without one, and it helps on networks where a direct connection can't be made.
 
-**The master switch:** **Settings → Remote Access** starts as **Home network only**. While that's chosen, the server refuses every connection from outside your home network, including through a VPN, even if your router or firewall lets it through. Devices at home aren't affected. The page has three choices, each saying who it lets in:
+**The master switch:** **Settings → Remote access** starts as **Home network only**. While that's chosen, the server refuses every connection from outside your home network, including through a VPN, even if your router or firewall lets it through. Devices at home aren't affected. The page starts with **Connect a device**. Everything else on it, the three choices included, is under **Advanced and other ways in**, which opens when you click it. Each choice says who it lets in:
 
 | Choice | Who can connect |
 |---|---|
@@ -134,7 +134,7 @@ Ask this honestly, because every option below adds risk you don't have at home.
 
 Do all of this **before** you let devices away from home in.
 
-1. **Use a long, unique password on every adult account.** Four or more unrelated random words is good, or better, let a password manager make one. **Remote Access** warns about a weak password, but it only learns how strong a password is when someone signs in with it, so an account shows as *Not checked yet* until then.
+1. **Use a long, unique password on every adult account.** Four or more unrelated random words is good, or better, let a password manager make one. **Remote access** warns about a weak password, but it only learns how strong a password is when someone signs in with it, so an account shows as *Not checked yet* until then.
 2. **Turn on two-factor sign-in.** This is the most useful thing you can do after a good password.
    1. Install an authenticator app on your phone, such as Aegis, Ente Auth, Google Authenticator or Microsoft Authenticator.
    2. Go to **Settings → Sign-in & security → Two-factor sign-in** and follow the steps.
@@ -177,9 +177,9 @@ Assume that one day someone gets in. These decide how bad that day is.
 2. **Keep it running.**
    - **Windows with Tailscale:** in its tray menu, turn on *Run unattended*, so it stays connected when nobody is signed in to the computer.
    - **Tailscale:** by default a device's sign-in expires after some months. In its admin console, turn off key expiry for the server, or remote access will stop by itself while you're away.
-3. **Find the server's new address.** **Settings → Remote Access** notices the VPN once you choose **Home and away, through a private network**, and shows its address at the top of the page, such as `100.101.102.103`.
+3. **Find the server's new address.** **Settings → Remote access** notices the VPN once you choose **Home and away, through a private network**, and shows its address in the status card, such as `100.101.102.103`.
 4. **On your phone or laptop**, install the same app and sign in with the **same account**.
-5. **In Settings → Remote Access**, choose **Home and away, through a private network**, then Tailscale or NetBird.
+5. **In Settings → Remote access**, choose **Home and away, through a private network**, then Tailscale or NetBird.
 6. **On your phone, with the VPN app on,** open `http://100.101.102.103:9797`, using your own address. Bookmark it, or enter it in [the app](APPS.md#typing-the-address).
 7. **[Test it](#testing-it-from-outside).**
 
@@ -209,7 +209,7 @@ The app on your phone, TV or laptop finds its own way to your server and connect
 | Set up on the router | Nothing | Nothing | A forwarded port |
 | An account with a company | Yes | No | No |
 | Who helps devices find each other | That company's servers | Volunteers' computers on a public network | Nobody: you give out an address |
-| How proven | Used by millions, audited | **New in this release, never audited** | As old as the internet, and attacked constantly |
+| How proven | Used by millions, audited | **New, never audited** | As old as the internet, and attacked constantly |
 | Works from a web browser | Yes | **No: it needs the app** | Yes |
 | Works with every router | Nearly | With most. Not when both ends have a strict router and nobody offers a relay: see below | If your provider gives you a real address |
 
@@ -231,16 +231,16 @@ Read this before turning it on. It's the honest list.
 
 **Before you start:** do [Step 2](#step-2-lock-down-your-accounts) and [Step 3](#step-3-reduce-what-an-intruder-would-get). A paired device still needs a password, and it should be a good one.
 
-1. Go to **Settings → Remote Access → Private connections**. The page lists everyone who'll be contacted. Tick the box and choose **Turn on private connections**. Every way of connecting starts on, the **Public address book** among them: it's how your apps find your server by its ID. In the address book your server announces only its connection ID and its internet address and port, never what's on it or what anyone watches. Each way has its own switch under **Private connection options**, and one you turn off stays off.
+1. Go to **Settings → Remote access**, open **Advanced and other ways in**, and find **Private connections**. The page lists everyone who'll be contacted. Tick the box and choose **Turn on private connections**. **Use this server away from home…**, on the **Connect a device** card at the top of the page, does the same. Every way of connecting starts on, the **Public address book** among them: it's how your apps find your server by its ID. In the address book your server announces only its connection ID and its internet address and port, never what's on it or what anyone watches. Each way has its own switch under **Private connection options**, and one you turn off stays off.
 2. **Pair your devices while they're at home.** Open the app on each phone, TV and laptop while it's on your home network and signed in. Within a minute it adds itself to **Devices that may connect**. That's all: from then on, when the app can't find your server at home, it connects this way by itself.
-3. **A device that isn't at home** (yours while travelling, or a relative's): at the top of **Settings → Remote Access**, under **Connect a device**, press **Show a code**. Scan the QR code with the device, or send it the link under **More options**; in the app they choose **Add a server → Paste a link**. It works once, for fifteen minutes, and signs the device in as you, so send it the way you'd send a password.
+3. **A device that isn't at home** (yours while travelling, or a relative's): at the top of **Settings → Remote access**, under **Connect a device**, press **Show a code**. Scan the QR code with the device, or send it the link under **More options**; in the app they choose **Add a server → Paste a link**. It works once, for fifteen minutes, and signs the device in as you, so send it the way you'd send a password.
 4. **A device at home** can use the code shown beside it instead: **Add a server → Enter a code**.
 5. **[Test it](#testing-private-connections)**, or follow [Try it yourself](#try-it-yourself) step by step.
 
 ![Connect a device: devices at home can connect, devices away from home can't yet, and a button to let them](images/away.webp)
 *The page a device away from home is sent to, before anything is set up.*
 
-You don't have to change the three choices at the top of the page. Private connections work with **Home network only** chosen, which keeps every other way in closed.
+You don't have to change the three choices on the page. Private connections work with **Home network only** chosen, which keeps every other way in closed.
 
 ### What the page tells you
 
@@ -265,7 +265,7 @@ Each line says how one way of connecting is doing. The app tries them best first
 
 1. On your phone, open the app while you're on your home Wi-Fi and signed in. Wait a minute.
 2. **Turn off Wi-Fi**, so the phone uses mobile data, and open the app again.
-3. It should connect within about half a minute the first time. In **Settings → Remote Access**, the device shows as **Connected directly** or **Connected through a relay**.
+3. It should connect within about half a minute the first time. In **Settings → Remote access**, the device shows as **Connected directly** or **Connected through a relay**.
 
 On a computer, the desktop app's title bar says how it's connected: **direct**, or **through a relay**.
 
@@ -276,7 +276,7 @@ About fifteen minutes, with a phone (or a second computer) that has the WittyMed
 **On the server** (the computer WittyMediaServer runs on):
 
 1. Open WittyMediaServer in a web browser and sign in as the administrator.
-2. Go to **Settings → Remote Access** and open **Private connections**.
+2. Go to **Settings → Remote access**, open **Advanced and other ways in**, and find **Private connections**.
 3. Read the list of who is contacted. Tick **I've read who is contacted, and I want this on**, then choose **Turn on private connections**. That's all the setup.
 4. Wait about five minutes. The box at the top of the section changes from **Still finding out** to one of these:
    - **Direct connection works**: your devices will connect straight to your server. Go on to the phone.
@@ -297,7 +297,7 @@ About fifteen minutes, with a phone (or a second computer) that has the WittyMed
 
 **Somebody else's device** (a relative's TV, a laptop that has never been at home): on the server choose **Connect a device → Show a code** and send them the link under **More options**, or let them scan the QR code. See [Turning it on](#turning-it-on), step 3.
 
-If anything goes differently, the server's log has every step under **Settings → Logs**, category *p2p*: each device connecting, which way, and every refusal with its reason.
+If anything goes differently, the server's log has every step under **Settings → WittyLog**, in the area **Private connections**: each device connecting, which way, and every refusal with its reason.
 
 ### Your own WittyRelay
 
@@ -325,7 +325,7 @@ A hosted WittyRelay is planned as a **free** service. Until it exists, and whene
 
    The address looks like `/dns4/relay.example.com/udp/4001/quic-v1/p2p/12D3KooW…`.
 
-**Use it**, on your server, in **Settings → Remote Access → Private connections → Your own WittyRelay**:
+**Use it**, on your server, in **Settings → Remote access → Private connections → Your own WittyRelay**:
 
 6. Paste the address, and the access key.
 7. Choose **Check**. The page asks the relay what it allows and shows it, for example *Up to 8 Mbit/s per connection, 50 Mbit/s for everyone together, pictures up to 1080p.* Read it before going on: that is what your devices get when they use it.
@@ -347,7 +347,7 @@ Every relay that carries whole connections says what it allows **before** it is 
 
 ### Taking a device off
 
-**Settings → Remote Access → Private connections → Devices that may connect** lists every device, whose it is, when it was added and when it last connected. **Remove** cuts it off at once. It stays signed in, so it still works at home: to stop that too, sign it out under **Sign-in & security**.
+**Settings → Remote access → Private connections → Devices that may connect** lists every device, whose it is, when it was added and when it last connected. **Remove** cuts it off at once. It stays signed in, so it still works at home: to stop that too, sign it out under **Sign-in & security**.
 
 - **Lost a phone?** Remove it here and sign it out, then change that account's password.
 - **Think your connection ID got out?** Under **More**, **Make a new ID** gives the server a new one. Every device then needs to learn it: the apps do that by themselves next time they're at home.
@@ -377,7 +377,7 @@ Visitors reach the rented server, and it passes them on over a private tunnel. N
 2. On the rented server: install updates, turn on automatic security updates, allow SSH sign-in by key only, and turn on a firewall that allows only ports 22, 80 and 443.
 3. Install Tailscale or NetBird on both machines (or WireGuard, if you know it).
 4. On the rented server, install Caddy, and pass visitors to your home computer's private address, as shown below.
-5. In **Settings → Remote Access**, choose **Home and away, through the internet**, then **A rented server (VPS)**. Enter the outside address, and the rented server's address on the private network as the proxy.
+5. In **Settings → Remote access**, choose **Home and away, through the internet**, then **A rented server (VPS)**. Enter the outside address, and the rented server's address on the private network as the proxy.
 6. [Test it](#testing-it-from-outside).
 
 The Caddy file for step 4:
@@ -405,7 +405,7 @@ There's no home network to set it up from. Your media and accounts then live on 
 
 > **Advanced, and on the internet.** This is for people who already run a reverse proxy and keep it updated. **Your sign-in page is public, and everything under [port forwarding](#forwarding-a-port-on-your-router) about passwords and attacks applies here too.** Getting the trusted proxy setting wrong can make strangers look like they're at home.
 
-Your proxy handles HTTPS and passes requests to the server's home port. In **Settings → Remote Access**, choose **Home and away, through the internet**, then **A reverse proxy you already run**. Two settings matter:
+Your proxy handles HTTPS and passes requests to the server's home port. In **Settings → Remote access**, choose **Home and away, through the internet**, then **A reverse proxy you already run**. Two settings matter:
 
 - **The outside address**, such as `https://media.example.com`.
 - **The proxy's address, as this server sees it.** On the same machine, that's `127.0.0.1`. Forwarded addresses are believed from these machines **only, and from nobody by default**. Until yours is listed, everyone behind it counts as one visitor from the internet: safe, but sign-in limits then hit everybody at once. The page offers to trust a proxy when it sees one at home.
@@ -470,7 +470,7 @@ If you go ahead, do **all** of this. Do [Step 2](#step-2-lock-down-your-accounts
 
 The server enforces one part itself: it refuses unencrypted connections from the internet.
 
-In **Settings → Remote Access**, choose **Home and away, through the internet**, then **A port on your router**.
+In **Settings → Remote access**, choose **Home and away, through the internet**, then **A port on your router**.
 
 1. **Check that it can work at all.** Press **Check my router**. This only asks the router what it can do, and changes nothing. If it says your outside address is shared (CGNAT), port forwarding can't work. [Use a private network](#the-recommended-way-a-private-network).
 2. **Give this computer a fixed home address.** Otherwise the router may later send the internet to a different device.
@@ -506,7 +506,7 @@ The test page shows nothing about your server. A test from your home network is 
 
 ### Reading the status
 
-The card at the top of **Settings → Remote Access** answers one question: who can connect right now, and from where. It never says only "on" or "off". It shows what the server has really seen, and says a phone on mobile data can connect only after a passed check or a real connection from outside. The same words are on the setup wizard's last page, in the tray icon's menu and in the apps.
+The first card under **Advanced and other ways in**, in **Settings → Remote access**, answers one question: who can connect right now, and from where. It never says only "on" or "off". It shows what the server has really seen, and says a phone on mobile data can connect only after a passed check or a real connection from outside. The same words are on the setup wizard's last page, in the tray icon's menu and in the apps.
 
 | The card says | Colour | What it means |
 |---|---|---|
@@ -527,9 +527,9 @@ Each of these exists for a reason, and each one gives something up. Leave them o
 
 | Setting | Where | What it risks | Do this instead |
 |---|---|---|---|
-| **Allow unencrypted connections away from home** | **Remote Access** | **Passwords, sign-ins, stream addresses and what you watch cross the internet readable and changeable by anyone on the way.** See [Unencrypted connections away from home](#unencrypted-connections-away-from-home) | A private network, or HTTPS |
-| **Also count as my home network** | **Remote Access → Advanced** | **Anyone from those addresses is treated as family**: they see profile names and can use password-free profiles, with no HTTPS requirement. A wrong range can mean strangers | List only networks you fully control. Most people should leave it empty |
-| **Trusted reverse proxies**, listed too widely | **Remote Access → Advanced** | **Those machines can claim any visitor address**, so an attacker can claim to be at home and avoid sign-in limits | Only your proxy's exact address |
+| **Allow unencrypted connections away from home** | **Remote access** | **Passwords, sign-ins, stream addresses and what you watch cross the internet readable and changeable by anyone on the way.** See [Unencrypted connections away from home](#unencrypted-connections-away-from-home) | A private network, or HTTPS |
+| **Also count as my home network** | **Remote access → Advanced** | **Anyone from those addresses is treated as family**: they see profile names and can use password-free profiles, with no HTTPS requirement. A wrong range can mean strangers | List only networks you fully control. Most people should leave it empty |
+| **Trusted reverse proxies**, listed too widely | **Remote access → Advanced** | **Those machines can claim any visitor address**, so an attacker can claim to be at home and avoid sign-in limits | Only your proxy's exact address |
 | **`-remote-access`, `WMS_REMOTE_ACCESS=1`, `remoteAccess`, or `publicUrl`** | Start-up options and [config file](CONFIG.md) | Devices away from home are let in, and **Home network only** can't be chosen on the page | Choose on the page instead. See [A rented server](#a-rented-server-vps) |
 | **Custom game cores** | `WMS_GAMING_CUSTOM_CORES=1` on the machine, then **Settings → Games & emulators → Consoles & cores** | They're programs from outside this project, running on your server. A sandbox limits them, but limits can have bugs | Leave it off, or only use cores you trust, and never from a stranger's link |
 | **Modules from someone's fork, or from another store** | **Settings → Modules** | You're trusting that person with code on your server. The project doesn't check it | Use the project's own modules. If this server is someone else's to run, `WMS_NO_MODULE_FORKS=1` keeps forks off |
@@ -541,7 +541,7 @@ Each of these exists for a reason, and each one gives something up. Leave them o
 |---|---|---|---|
 | **`allowNetworkPaths`** | Config file, `-allow-network-paths`, `WMS_ALLOW_NETWORK_PATHS=1` | On Windows, naming a network share makes the server sign in there with its own account, so a stolen admin session could send those credentials to any machine | Add shares on the server's own desktop, or map a drive |
 | **Show profiles outside your home** | **Settings → Profiles → Signing in** | Strangers can see who lives in your house, and names help password guessing | Leave it off. People can type their name |
-| **Do this automatically** (port mapping) | **Remote Access** | You may forget a port is open | [Forward by hand](#forwarding-a-port-on-your-router), or don't |
+| **Do this automatically** (port mapping) | **Remote access** | You may forget a port is open | [Forward by hand](#forwarding-a-port-on-your-router), or don't |
 | **Game PCs: who may connect, PCs on this server's own network, PCs over the internet** | **Settings → Game PCs** | By default, any adult with no limits can make the server connect to a Sunshine PC on your home network or the internet, and it then handles data from a machine it doesn't control | If you've invited people, allow only admins, and turn off what you don't use |
 | **Ports other than Sunshine's usual one** | **Settings → Game PCs** | Lets adult accounts make the server knock on other services on your network | Leave it off |
 | **UDP port for games** | **Settings → Games & emulators → Consoles & cores**, **Settings → Game PCs** | A second port open on the internet | Leave it empty unless games won't connect. See [Games away from home](#games-away-from-home) |
@@ -559,7 +559,7 @@ Each of these exists for a reason, and each one gives something up. Leave them o
 
 > **Leave this off unless you can say exactly why you need it.** With it on, anyone between a device and your server can read and change what passes, and nothing on the screen will show they did.
 
-This server refuses unencrypted (`http://`) connections from the internet. **Allow unencrypted connections away from home**, under **Settings → Remote Access**, lets them in. It's for people who reach their server through a network or tunnel of their own that the server can't recognise, and who accept the risk. **It doesn't change "never forward port 9797"**: forwarding the home port to the internet with this on puts your password on every network between you and home.
+This server refuses unencrypted (`http://`) connections from the internet. **Allow unencrypted connections away from home**, under **Settings → Remote access**, lets them in. It's for people who reach their server through a network or tunnel of their own that the server can't recognise, and who accept the risk. **It doesn't change "never forward port 9797"**: forwarding the home port to the internet with this on puts your password on every network between you and home.
 
 **What anyone on the way can do while it's on**, on a café's or hotel's Wi-Fi, the mobile network, or any network on the route that someone has broken into:
 
@@ -571,7 +571,7 @@ This server refuses unencrypted (`http://`) connections from the internet. **All
 **What the server still does:**
 
 - It's **off by default, for administrators only**, and turning it on asks you to accept the risk in plain words and type your password (and code, with two-factor sign-in).
-- While it's on, **the status at the top of Remote Access, a bar at the top of every page for administrators, and the server log** say so, and the log says so again at every start. A sign-in page reached this way says the connection isn't encrypted.
+- While it's on, **the status card in Remote access, a bar at the top of every page for administrators, and the server log** say so, and the log says so again at every start. A sign-in page reached this way says the connection isn't encrypted.
 - **Every sign-in that crosses the internet unencrypted is marked**, in **People connected from outside** as *Signed in unencrypted*, and **lasts a day at most**. One button signs them all out, and **turning this off signs them all out** too.
 - Cookies sent this way are `HttpOnly` and `SameSite=Strict`, and last a day. They can't be `Secure` without HTTPS.
 - Requests to read a page are still sent to your `https://` address, if you have one.
@@ -587,7 +587,7 @@ Everyone you invite adds a password you don't control and devices you can't see.
 - **Prefer a private network for family.** On Tailscale, share only this machine, and use their access controls to allow only port 9797.
 - **Kids and Guest profiles with no password work only at home.** That's on purpose. To use one away from home, give it a password.
 - **Approve sign-in codes only if you started them.** A TV showing a code asks you to approve it, and approving signs that device in as the account you choose. Someone can send you their code and ask you to "just approve this". Say no.
-- **When someone stops using it**, delete their account or sign out their devices, under **Remote Access → People connected from outside**.
+- **When someone stops using it**, delete their account or sign out their devices, under **Remote access → People connected from outside**.
 - **You're responsible for what you share and who you share it with**, including having the rights to do so. See **Settings → Legal**.
 
 ## Regular checks
@@ -595,7 +595,7 @@ Everyone you invite adds a password you don't control and devices you can't see.
 **Once a month, or after anything looks odd:**
 
 1. **Update** the server, your computer and your router.
-2. **Look at Remote Access → People connected from outside.** Do you recognize every device and place? Sign out anything you don't.
+2. **Look at Remote access → People connected from outside.** Do you recognize every device and place? Sign out anything you don't.
 3. **Look at Sign-in protection.** A few wrong sign-ins are normal once you're on the internet. A sudden flood, or wrong tries for a name only you use, deserves a closer look.
 4. **Read Settings → WittyLog** for sign-ins and warnings you can't explain.
 5. **Check your router's forwarding rules.** Only what you meant to open should be there.
@@ -607,7 +607,7 @@ Everyone you invite adds a password you don't control and devices you can't see.
 
 Signs include a device or sign-in you don't recognize, an account you didn't make, settings you didn't change, a share link you didn't create, files missing or changed, or sign-ins from an unexpected place. Move quickly, and in this order.
 
-1. **Cut it off.** Choose **Home network only** in **Remote Access** and remove any forward on your router. If you can't reach the settings, unplug the computer from the network. **Don't delete anything yet.**
+1. **Cut it off.** Choose **Home network only** in **Remote access** and remove any forward on your router. If you can't reach the settings, unplug the computer from the network. **Don't delete anything yet.**
 2. **Save the evidence.** Download the logs from **Settings → WittyLog → Download logs**, with **Sanitize for sharing** off so you have the full addresses for yourself, and note the date and what you saw.
 3. **From a different, clean device, change passwords** for your email and your private network's account, and anything that shared a password with this server.
 4. **Check the computer.** Run a full malware scan, and look for programs and accounts you don't recognize. A scan finding nothing doesn't prove the machine is clean. **If you have any real reason to think programs were run on it, the only trustworthy fix is to reinstall the system from scratch** and restore your media from a backup you trust.
@@ -641,7 +641,7 @@ Signs include a device or sign-in you don't recognize, an account you didn't mak
 
 ## Limits for viewers away from home
 
-Home connections are often slow when sending. Under **Settings → Remote Access**, **Highest resolution** and **Most data per stream** apply to anyone away from home, including over a VPN. Playback at home is never affected.
+Home connections are often slow when sending. Under **Settings → Remote access**, **Highest resolution** and **Most data per stream** apply to anyone away from home, including over a VPN. Playback at home is never affected.
 
 - Video over the limit is converted, with every encoder told in the way it really obeys: hardware encoders switch from constant quality to a target bitrate when limited. [Expert options](TRANSCODING.md) can't lift the limit, though options that make an encoder ignore limits may.
 - A file over the limit isn't sent as it is, unless it fits.
@@ -657,8 +657,8 @@ For viewers on poor connections, also consider **Robust** streaming under **Sett
 The apps ask for your server's address: see [Apps and devices](APPS.md#typing-the-address).
 
 - **They refuse an unencrypted `http://` address on the internet**, because your password would travel unencrypted. Use `https://`. Private addresses, including Tailscale and NetBird ones, are fine. [Allow unencrypted connections away from home](#unencrypted-connections-away-from-home) is for the server only: it doesn't change what the apps accept.
-- **Desktop app:** **Change server** in the title bar. **Android:** **Change server** on the sign-in screen and on your Profile.
-- **Two-factor accounts on phone and TV apps** can't type their code at a password sign-in yet. Sign in with a code instead.
+- **Desktop app:** **Change server** in the title bar. **Android and Apple:** **Change server** on the sign-in screen and under **You**.
+- **Two-factor accounts:** after the password, the app asks for the six digits from your authenticator app.
 
 Check a device's address before you sign in on it, and sign out of any device you don't own.
 
@@ -690,8 +690,8 @@ Nothing else for remote access. The outside test uses your phone. Metadata servi
 
 Who counts as at home decides who gets trusted, so it's worth understanding.
 
-![The Remote Access page in Settings](images/settings-remote.webp)
-*Settings, Remote Access. The address is an example.*
+![The Remote access page in Settings](images/settings-remote.webp)
+*Settings, Remote access. The address is an example.*
 
 - **At home:** this computer, private addresses (`192.168.x.x`, `10.x.x.x`, `172.16.x.x` to `172.31.x.x`, `fc00::/7`, link-local), and IPv6 addresses on this computer's own network, if that network card also has a private IPv4 address.
 - **VPN:** `100.64.0.0/10` and `fd7a:115c:a1e0::/48`, the addresses Tailscale and NetBird use.

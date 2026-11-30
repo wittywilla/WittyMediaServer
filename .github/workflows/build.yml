@@ -508,7 +508,8 @@ jobs:
           node-version: 24
       - name: A catalogue with WittyPlay
         env:
-          BASE: ${{ github.base_ref }}
+          # As in ci.yml's with-modules: a PR's base, or this release line by name.
+          BASE: ${{ github.base_ref || 'v0.9.0-alpha' }}
         run: |
           scripts/test/clone-modules.sh "$RUNNER_TEMP/repos" WittyModule WittyPlay
           (cd "$RUNNER_TEMP/repos/WittyPlay" && npm ci --ignore-scripts --no-audit --no-fund)

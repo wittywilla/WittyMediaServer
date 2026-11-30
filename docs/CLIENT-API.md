@@ -541,6 +541,12 @@ speed) plays smoothly: ask again with one, at the position, or tell the viewer. 
 made after 50 seconds is answered `503` with `Retry-After`: ask again, it's coming. Wait at least a
 minute for a segment before counting a timeout.
 
+Say `DELETE /hls/{id}` when the viewer is done with a stream: until then the server goes on converting for
+90 s, which a small server's next film waits for. When the app or page is closing, add `?gone=1` (the web player
+sends it on `pagehide`, with `keepalive`): the stream then ends 3 s later, unless it is asked for again (the same
+film on the same device is the same stream, so a reloaded page keeps it). A segment request still waiting when
+the stream ends is answered `410`.
+
 ### Robust streaming
 
 Every video answer has `streaming`, which says how it is sent and what the player should do for that:

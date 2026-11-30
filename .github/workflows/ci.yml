@@ -584,8 +584,6 @@ jobs:
       - name: A catalogue from every module's own repository
         env:
           BASE: ${{ github.base_ref }}
-          # Until the modules' 0.9 lines are merged: their made-for-0.9 branches (module API 6).
-          WMS_MODULE_BRANCH: w1/made-for-0.9
         run: |
           scripts/test/clone-modules.sh "$RUNNER_TEMP/repos" WittyModule WittyPhotos WittyIntegratedFileBrowser WittyDVD WittyBluray WittyCD WittyTuner WittyPlay WittyCouch WittyCouchHost WittyRigs WittyInk WittyEbook WittyPDF WittyComics WittyVisualizer WittyStats
           scripts/make-test-catalog.sh "$RUNNER_TEMP/catalog" "$RUNNER_TEMP/repos"

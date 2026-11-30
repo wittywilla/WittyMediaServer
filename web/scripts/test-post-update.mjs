@@ -38,11 +38,12 @@ const fresh = () => [
 ]
 
 // The stand-in's state, as the server keeps it.
-const st = { pending: true, onboarding: false, modules: fresh(), hidden: false, user: ADMIN, finished: 0, installs: [], removes: [], run: null }
+const st = { pending: true, onboarding: false, modules: fresh(), hidden: false, user: ADMIN, finished: 0, installs: [], removes: [], run: null, asked: 0 }
 function api(path, method, body, res) {
   const json = (code, b) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(b)) }
   const state = st.pending ? 'post-update' : 'done'
   if (path === '/api/status') return json(200, { name: 'WittyMediaServer', version: '0.9.0-alpha', setupRequired: false, onboarding: st.onboarding, pickerLocal: true, user: st.user, brandName: SERVER, legalAck: true, setupState: state })
+  if (path === '/api/capabilities') st.asked++
   if (path === '/api/capabilities') return json(200, { setupState: state, setupRequired: st.pending })
   if (path === '/api/me/whatsnew') {
     if (method === 'PUT') st.hidden = !!JSON.parse(body || '{}').hidden
@@ -184,8 +185,13 @@ try {
     await page.go(base + '/library/1')
     await page.until(`/An admin needs to finish setting it up/.test((document.body?.innerText || ''))`, 15000, 'the waiting page again')
     st.pending = false
+    // "At once" is the press asking the server there and then, not at the page's next 15-second look. Carrying on is
+    // a reload of the app, which a slow machine (CI's browser draws without a graphics chip) can take a while over.
+    const asked = st.asked
     await page.eval(`[...document.querySelectorAll('[data-standalone-card] button')].find((b) => b.textContent.trim() === 'Check again').click()`)
-    await page.until(`!/An admin needs to finish setting it up/.test((document.body?.innerText || ''))`, 5000, 'carrying on at once').then(() => true, () => false).then((ok) => expect('Check again carries on at once once setup is finished', ok))
+    for (let i = 0; i < 30 && st.asked === asked; i++) await new Promise((d) => setTimeout(d, 100))
+    expect('Check again asks the server at once', st.asked > asked)
+    await page.until(`!/An admin needs to finish setting it up/.test((document.body?.innerText || ''))`, 25000, 'carrying on').then(() => true, () => false).then((ok) => expect('and carries on once setup is finished', ok))
     page.close()
   }
   // ---- First-time setup's Modules step is at /setup/modules too: the wizard draws it there, not the post-update page

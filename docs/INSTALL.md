@@ -41,6 +41,8 @@ Each release also has `SHA256SUMS.txt`, a list of every file's checksum, and `SH
 
 ## What has been tested
 
+**0.9.0-alpha** was checked by the automated builds and tests on GitHub's machines, and the server was run by hand on one Windows 11 computer: nobody installed or ran it on a device of their own before it came out. The table says what was run by hand on the versions it names.
+
 | System | How far it has been run |
 |---|---|
 | **Windows** | 0.8.0-alpha has been built and run on a Windows 11 PC. The `.msi` has been installed on Windows 11, and upgraded and removed under Wine. Before each release it's installed over the one before on GitHub's Windows machines, for everyone, for one account and as a service, with the server running. The ARM64 `.msi` was built once and hasn't been checked |

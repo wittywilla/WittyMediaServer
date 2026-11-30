@@ -8,6 +8,335 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 Changes since the last release are kept one to a file in `changes/unreleased/` until the
 release brings them here. `node scripts/changelog.mjs` shows them as they will read.
 
+## 0.9.0-alpha
+
+Released 2026-11-30.
+
+The 0.9 line: everything kept only for versions before 0.8 is gone, and a good deal is new. **Before you update, be on 0.8.5-alpha or later**: data made before 0.8.0 is refused with a sentence saying so, and modules must be made for 0.9 (module API 6), so after the update an administrator is asked once to update or remove any that aren't. Reaching your server away from home has one name and one switch, and a device is connected by scanning a QR code. On a phone a tap on the picture shows the controls and never pauses. Karaoke takes the voice out at once. The apps for this version are WittyMediaClient 0.7.0.
+
+This version was checked by the automated builds and tests (Linux, Windows, macOS, FreeBSD and the container image, on GitHub's machines), by a pairing lab across simulated networks, and by sessions that ran the server, WittyPlay and the desktop app on one Windows computer. Nobody has run it on a phone, a television or a Mac of their own yet.
+
+### Added
+
+- **Before you update.** Settings, About and the update banner list the modules a newer server would turn off
+  until they're updated, and whether each one's update is ready ("WittyPlay 0.7.20 → 0.8.0", or "not ready yet"),
+  so nothing goes missing by surprise. The install question says it too, and its button reads Update everything, or
+  Update anyway when some aren't ready (`beforeYouUpdate` on `GET /api/update`).
+- **The codec matrix** (#848). Every kind of video found in a real library of 2,953 files (91 combinations of
+  container, codec, profile, bit depth, HDR, GOP, frame rate, interlacing, sound and odd streams), made small by
+  FFmpeg, is played in normal playback and on a live channel as a programme, joined part way and between programmes
+  in CI; `scripts/codec-matrix` plays a running server's own libraries the same way in a real browser.
+- **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
+  it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
+  and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.
+
+### Changed
+
+- **The module store, Installed, Browse and Updates on one page** (#698): plain words for every state, and a store
+  or entry that can't be read never takes the page down.
+- **Modules have to be made for 0.9.** The server takes module API 6 only, built with WittyModule 0.6.0 for
+  0.9.0-alpha or later (`maxServer: 0.9.x`), and the server now calls itself 0.9.0-alpha. Nothing widens a module's range any more: "Made for an older server",
+  its pop-up, "Install anyway" and `confirmOlder` are gone. An installed module made for an older server is turned
+  off, never deleted, and says **WittyPlay needs an update**, with **Update WittyPlay**, or **isn't ready for this
+  server yet**, with **Check again**, in Settings, the store and on its own pages (`needsUpdate` on its status). Every
+  store card carries one `fit.kind`, sentence and `fit.action`; the kinds `needs-update`, `not-ready` and `blocked`
+  are new and `older-server` is gone. The server's own parts say the 0.9 series. The kit's tokens have `--bar-space`
+  and `--sub-bar` in place of `--topbar-h`.
+- **Data from before 0.8.0 is refused, plainly.** The database now starts from 0.8.0-alpha's schema in one step
+  instead of replaying every change since the first version. A data folder or a backup made before 0.8.0 isn't
+  touched: the server says "This data was made by WittyMediaServer before 0.8.0. Install 0.8.5-alpha once and start
+  it, so it brings everything up to date, then install 0.9." Data from 0.8.0 and later carries on as before (#707).
+- **The installers stop over a copy older than 0.8.0.** 0.9 can't bring data from before 0.8.0 up to date, so the
+  Windows installer, the `.deb` and `.rpm`, and the Mac installer now stop before replacing anything when
+  WittyMediaServer 0.7 or older is installed, and say to install 0.8.5-alpha once and start it first, with the link (#709).
+- **The connection ID is in the log at start, with its data folder.** A server started on another data folder (a
+  portable copy, a test server, a new data location) has another connection ID under the same name, and devices
+  paired with one can't reach the other; the line "peer-to-peer connections are on" now says which ID and folder.
+  Invites and Connect a device codes carry `idEnding`, the ID's last 8 characters (#710).
+- **Your own WittyRelay is as dependable as the rest, and stays optional.** Each relay is registered with on its own,
+  so one that is down no longer holds up the others, an invite waiting for its device to be listed, or the search for
+  public relays (an unanswering relay used to hold all three for up to 30 s). When a relay restarts, the server hears
+  the connection drop and registers again in seconds, not at the 5-minute renewal, so devices away from home aren't
+  locked out meanwhile. A busy relay is asked again when it says (`retryAfterSec`, WittyRelay 0.3.0), and a wrong
+  access key is no longer sent again on every change to the device list. An invite running out no longer costs a
+  registration of its own (#711).
+- **4K on a small server is converted to 720p** (#848). Decoding 4K HEVC 10-bit alone takes most of two processors,
+  so at 1080p even the fastest setting made only 0.9 seconds of film a second, in normal playback and on WittyTV; at
+  720p it keeps up. A graphics chip passed to the container (`/dev/dri`) still converts 4K at 1080p.
+- **Away from home, said one way in settings, repair and help.** Reaching the server when you're not on its
+  network had been named "from away", "from anywhere" and "peer to peer" in different places. Settings, Check
+  connection, Repair, the log viewer, the help guides, the reasons a device couldn't connect and the server's own
+  messages now say **away from home**, and a connection made that way is a **private connection**. The section of
+  Remote access is **Private connections**, the log area and Follow's choice are named to match, and the status card
+  reads "Reachable away from home: yes". Nothing changes in how it works, in the API or in the settings file.
+  Translations of the sentences that only swapped "from away" keep their place; the ones that named peer to peer
+  show in English until they are translated again.
+- **One Voice control in karaoke: Off, Guide or On,** on the bar and in the Mix, in place of three buttons with two
+  names; V goes round them. A label over the bar says which version is playing and how far along the separated one
+  is. The close button stays in view, and a remote's arrows pass along the bar without changing the voice (#951).
+- **Karaoke's separated version in seconds, not minutes.** With Demucs on a graphics card, a song's first separated
+  version took 78 to 164 s to be heard on a busy server, of which the card's own work was 8 s: Python and the model
+  were started again for every song, at low priority, and the four parts were converted one at a time. Demucs now
+  stays running between songs (and leaves after ten minutes idle), the parts are converted side by side, and the
+  next song in the queue is made ahead: 34 s for the first song of a sitting, 12 s for the next (#970).
+- **Account numbers are never reused.** A removed account's number is never given to an account made later. The
+  database rebuilds its accounts table once, on the first start of this version, keeping every account, profile and
+  what belongs to them.
+- **Apps 0.7.0 or newer.** The app contract is reset for 0.9: `apiRevision` is 20, the baseline every 0.9 server
+  has, and `features` lists only the optional parts (discs, games, live TV, karaoke and intros, peer to peer, remote
+  control, watch parties). Apps older than 0.7.0 say "This server needs a newer version of the app". `GET
+  /api/remote` no longer sends `state` (read `level`), and a new server name sent without its colouring is refused
+  instead of being re-split. A server set up from 0.9 signs devices in with a PIN from the start; servers set up
+  before keep their choice.
+- **Live TV's automatic quality keeps home and away apart.** The quality step was kept once for the device, so a
+  phone that settled low away from home started low at home too, and climbed back with a fresh tune-in each step (and
+  the other way round). The step is now kept for each kind of link: the home network (peer to peer across it included,
+  which the server now tells the player), peer to peer from away, through a relay, and away some other way. A change
+  goes straight to the step that fits rather than one tune-in at a time, never to a step the server's own limit would
+  answer with the same stream, and the player says "Changing the quality to suit your connection…" while it does.
+  The jump back to live after a long stall, which a thin buffer always cancelled, is made.
+- **Pairing from away through your own WittyRelay takes seconds, not 20.** An app with an invite waited 20 s for
+  its own connection before showing the invite through the relay, though a server reached only through your own
+  relay can't let it in until the invite has listed it. With a relay known, the invite now goes through it after
+  3 s, while the app keeps waiting for its own connection. Measured in the network simulator: connected in 9.3 s
+  (was 26.4 s).
+
+### Fixed
+
+- **A code that a newer one ended says so.** Connect a device keeps up to 3 of a person's codes open; past that, the
+  oldest ends. A device typing that one was told this server never made it. It now gets `replaced`: "A newer code was
+  made on the server since this one. Use the newest code." (#712)
+- **A device that never connected doesn't stay on the list.** A join that failed on the way left a device an invite
+  added on the Remote access list for good, and on your WittyRelay's list too. It is still shown as invited and not
+  yet connected, and now it is taken off an hour after it was added if it never made a request (#713). A device
+  added while signed in at home stays, as it may not connect from away until its owner is away.
+- **A code from away reaches the owner's WittyRelay, not a public relay.** A TV or phone that joined by a code knew
+  the server's addresses through every relay it was on, with nothing saying which was the owner's. When an ordinary
+  public relay answered first, the device stayed there, where no page can pass, and said the server could be reached
+  only through a public relay. It now asks the other relays which of them carry whole connections and moves to one
+  (#728). The server also tells the address book about a waiting code in 30 s tries for as long as the code waits,
+  rather than four tries of 90 s, and an address book that found nobody at the start is woken at once rather than
+  two minutes later: in the pairing lab a code typed just after a start was found only after 108 s, or not at all.
+- **Recordings and the guide** (#825). A recording whose title and sub-title made a file name too long for the disk
+  looked for a free name for ever, holding its tuner; one whose file couldn't be written (folder gone, disk full)
+  opened the channel again every few seconds to the end and was then marked done. A guide refresh that failed
+  part way took most of the guide already there with it. Cancelling one airing of a series recording didn't last:
+  it was scheduled again within minutes. Two guide entries that overlapped by a few minutes showed as one. While
+  WittyTuner was restarting, each playing channel asked it about its stream hundreds of times a second. On
+  Windows, "cancel and delete" of a running recording failed and left it marked done.
+- **The connection test says what is true for a network that blocks direct connections.** It said a relay would be
+  used "when WittyRelay is available"; it now says that away from home, devices need your own WittyRelay, since the
+  public relays only introduce devices (#829).
+- **Notifications and screen time** (#840). A notification you cleared could come back: the note of an update
+  returned, and was mailed again, every half hour. More time given to a profile late in the evening ended at
+  midnight, however much of it was left, and the last few seconds of screen time before a restart weren't counted.
+- **Files that end early** (#848). A download or copy that was cut off still gives its whole length in its header,
+  so a channel scheduled all of it, and joining it past where its picture really ends made a broken segment that
+  players failed on before the channel's card came. The scan now reads where the picture ends and keeps that as the
+  length, WittyTV checks the same for files scanned before, and **Library health** lists them as **Files that end
+  early**.
+- **WittyTV converts a programme it can't copy** (#848). A copied picture that fails (a file damaged part way) is
+  converted from the next try on, rather than failing the same way until the channel gives up.
+- **Videos a small server converts no longer go black when it falls behind** (#848). On a NAS with 2 to 4
+  processors and no graphics chip, a video the browser can't play as it is (HEVC in Firefox, for one) was converted
+  with the slower setting first; when that fell behind, the player moved to a smaller picture by starting a new
+  stream, and the screen was black for 7 to 10 seconds while it started (measured on 1080p HEVC 10-bit at 2
+  processors). Now a small server converts with the faster setting from the start, as WittyTV already did there; a
+  step down to a smaller picture keeps the last picture on the screen until the new one comes; and the stream it
+  stepped down from stops at once, so a viewer never has two conversions of one film going. Closing the tab stops
+  its conversion within a few seconds too, rather than a couple of minutes later; reloading the page, or opening the
+  same film again, keeps it.
+- **Four smaller faults** (#864). A channel's stream folder left by a crash or a power cut is cleared at the next
+  start; it stayed for good, a time-shift buffer's worth each. Restoring a backup during first-time setup from
+  another device no longer says "too many wrong setup codes" after five requests with the right one. Changing your
+  password keeps you signed in on the device you changed it on, whatever else that device sends. A database being
+  repaired or restored loses its rows without a parent in every table, not only most of them.
+- **Undoing a restore can no longer lose what the restore replaced** (#867). After the data folder had moved, Undo
+  put nothing back, said it had, and deleted the copy of what was there before. A restore cut off by a power cut
+  at the wrong moment did the same at the next start. Undo now follows a data folder that has moved, a restore
+  cut off is put back by what is on the disk, and a safety copy that still holds anything is never deleted.
+- **A backup schedule catches up before its first backup too** (#871): on a machine never on at the chosen hour, a
+  new schedule never made one at all.
+- **A tuner is no longer left taken when a channel is started twice at the same moment** (#873). The channel later
+  said every tuner was in use, until a restart.
+- **A viewer is told in words when a library channel or a start-over stream fails** (#879), not sent FFmpeg's own
+  lines with the file's path in them. Administrators still see the detail.
+- **Restarting the server during a scan no longer reports "the scan failed"** (#887).
+- **Live channels stop in order at shutdown** (#917). Stopping every channel came straight back while one could
+  still be asking the database what to play next; the server now waits for each, five seconds at most.
+- **A backup is never made without its database** (#925). If the copy of the database couldn't be read, the backup
+  was made anyway with a note among its problems, and a scheduled one then removed the older, whole ones. It now
+  fails. A restore that has to move files to another drive no longer depends on Windows being set to English, and
+  a restore can't be taken back while its backup is still being unpacked.
+- **What you type is no longer lost a few seconds after a page opens.** With WittyPlay installed, the web app drew
+  every page again from scratch once WittyPlay's part of it arrived, which on a busy server came seconds after the
+  page opened: a folder being typed under Backup's Schedule, a search, an open menu were all lost. The page now
+  stays as it is and only the game cards change.
+- **Karaoke takes the voice out at once.** The first karaoke of a song left the voice in for most of a minute on a busy
+  server (50 to 68 s measured), and about 3 s every time after, while the server made a quick version. The browser now
+  makes it as the song plays: the voice drops as karaoke opens, and the song never stops or loses its place. The
+  separated version takes over with a short fade when it's ready. A mono recording says there's nothing to take out.
+  The first key after the player's controls fade is no longer lost (#950).
+- **A film you left stays stopped.** When a viewer left a converted film, the page's last segment request, still
+  waiting as the page went, started FFmpeg again in a stream the server had already ended, and nothing could stop
+  it: on a one-processor NAS the next film shared the processor with one nobody watched (a skip took 9.4 s to show
+  a picture). An ended stream now starts nothing (#956).
+- **A module's own view can draw the page heading.** The SDUI catalogue lists `ownHeading` on NativeView, which the
+  web app already reads, so a module page such as WittyStats's no longer shows its title twice while it loads (#959).
+  The web app's module host says web host API 5 again, as the server offers it (`Offers()`) and modules ask for it
+  (`"web": ">=5"`); the module API it loads bundles of is 6, now named `MODULE_API`. The module guide is titled for
+  module API 6.
+- **A scan no longer renames games back to their file names.** Every scan after the first gave each game the name
+  its file has again ("µCity" became "ucity"), dropping the name, tagline and year its module had found for it,
+  until a full scan put them back. A scan now leaves those as they are for a file that hasn't changed; a new or
+  changed file, and every file in a full scan, is still named and looked up afresh. This is for libraries a module
+  scans and describes, such as games.
+- **Scheduled backups in a shared folder are pruned only by the server that made them** (#968). Two servers saving
+  to one folder each removed the other's older backups. Each scheduled backup's name now carries a mark made from its
+  server, and a server prunes only its own.
+- **Backup keeps the tab you chose.** Settings › Backup went back to its first tab, Back up, whenever the page was
+  drawn again: on a reload, or when the app drew it anew while the server was busy, which could happen just as you
+  started typing a folder under Schedule. The tab is now part of the page's address (`?tab=schedule` or
+  `?tab=restore`), so it stays, and a link can open it.
+- **HDR programmes on a channel are no longer washed out.** A live channel converted an HDR10 or HLG film to an
+  ordinary picture without mapping its colours, as the film player does. Now the graphics chip maps them wherever
+  it can, and a larger machine's processor does otherwise. A small server with no graphics chip still sends them
+  as they are, because its processor can't map them in time (measured on 2 CPUs: 0.94× real time at 1080p), and
+  the player's stream information says so.
+- **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
+  the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the
+  owner's path it stalled 11 s a minute and the player abandoned segments half loaded. Live TV's Auto quality now
+  starts a device reached peer to peer at 720p and 3 Mbit/s, steps down when the stream needs more than the link gives
+  or keeps stalling, up again once there's room, and remembers the step on the device. A copied channel over the cap
+  is converted to it. Measured at 5 Mbit/s and 50 ms through the connector: no stalls in 76 s (was 11 s in 60 s).
+  The remote smoke test checks it through a 5 Mbit/s upload and WittyRelay.
+- **Live TV no longer freezes for a second with the sound behind.** To keep everyone at the same moment, the player
+  jumped ahead whenever it was 3 s behind. On a slow link that landed past what it had loaded, so it dropped the
+  segment on its way, stalled, fell behind and jumped again: at 5 Mbit/s and 50 ms, 49 freezes and 125 s frozen in
+  5 minutes. Live TV now only catches up by playing 3 to 5% faster or slower, never faster with under a segment in
+  hand, and jumps only when a real stall has left it 30 s or more out. Measured the same way for 10 minutes: no
+  stalls after tune-in and no jumps. The web smoke tests watch a channel for 10 minutes on 2 CPUs and 2 GB behind a
+  5 Mbit/s link.
+- **The Mac installer always installs to Applications.** When macOS knew another copy of the app (one left in
+  Downloads, say), the installer updated that copy instead, said it had worked, and the service then failed to
+  start. The apps in the package are no longer relocatable.
+- **A scan keeps what it couldn't look at.** A folder inside a library that couldn't be listed once a scan was
+  under way (a share that dropped, a change of permissions) had everything in it marked missing, as if deleted.
+  Those folders now keep their titles, as a drive that is away does. Search also notices titles going missing and
+  coming back (it could keep or lack one until something else in the library changed), and on Windows a library
+  rule's "extra" is attached to the only film in its folder, which never happened.
+
+### Removed
+
+- **Old setting names and leftovers from before 0.7 are gone.** The server no longer reads the `hwAccel` setting
+  (the list of encoders in Settings → Live transcoding replaced it), setup step names from 0.8.0 to 0.8.2, old log
+  area names (`dvd`, `ffmpeg`, `signin` and the rest: a log level saved under one goes back to its default), or the
+  fixer for titles an earlier name parser got wrong. The Windows installer no longer clears a 0.5.2 copy, and the
+  `.zip` and `.tar.gz` no longer carry the `wms` forwarder for one: uninstall 0.5.x before installing. **If `wms.json`
+  says `"listen": ":9797"`** (written by `config init` before 0.7.0), delete that line, or Settings can't change the
+  port (#702).
+- **Karaoke's by-hand routes.** `POST /media/{id}/stems/approximate` and `…/stems/separate`, the `separation` part of
+  `GET /media/{id}/stems`, and the feature names `stems-approximate` and `stems-separate` are gone: opening karaoke
+  (`POST /media/{id}/karaoke/prepare`) is the one way a karaoke version is made, as every app already does. Settings
+  and Repair say "quick version", as the player does (#980).
+- **The web app no longer carries code for an older server.** It always comes with its own server, so the menu
+  worked out in the browser, the hand-drawn pages an older server got instead of server-driven ones, and the
+  notes about what an older server lacks are gone. The menu arrangement saved in the browser before menus were
+  server-driven is no longer moved over. Player choices saved by versions before 0.9 (3D kept for everything, the
+  old remote switch) are brought up to date once, the first time a player opens.
+
+### Security
+
+- **Removing an account ends the invites made for it.** Account numbers are used again, so an invite link, a TV's
+  code or a Connect a device code made for a profile that was then removed could sign its device in to the next
+  account made, an administrator's included. They now end with the account (#845).
+- **A sign-in code ends with the account it was made for** (#891). The codes typed on a device, and pairings
+  approved and not yet collected, outlived a removed account and could be used for the next account created.
+- **Smaller safeguards** (#893). One part of a module route's address can't hold a slash. A folder on another
+  machine is recognised in one more of the ways Windows writes it. Two values used while signing a device in or
+  joining a watch party are left out of the request log. A module's name is checked before its pictures are
+  served. What an interrupted backup left in a backup folder you chose is cleared at the next start.
+- **A profile kept on its device needs the parents' PIN to sign its other devices out** (#939), as it does to sign
+  out or switch profile.
+- **A proxy that doesn't say who the visitor is isn't taken for the visitor** (#943). A reverse proxy that sent
+  headers of its own (`X-Real-IP`, `X-Forwarded-Proto`, `Via` and the like) but no `X-Forwarded-For` passed
+  everyone on as itself: this computer, or a machine at home. Such a visitor is now an unknown one from the
+  internet, from a listed proxy too, and a claim of HTTPS from a proxy that isn't listed counts only when that
+  proxy is at home or on this machine. If your proxy is set up by hand, see that it sends `X-Forwarded-For` and
+  is listed under trusted proxies in Settings, Remote Access; the common ones need nothing.
+
+## 0.8.7-alpha
+
+Released 2026-11-29.
+
+A fix release for 0.8.6 with security fixes: **everyone on 0.8.6 or earlier should update.** Sign-in codes and
+invites now end with the account they were made for, a reverse proxy that doesn't say who the visitor is no longer
+passes everyone on as someone at home, a profile kept on its device needs the parents' PIN to sign its other devices
+out, and a backup is never made without its database. Live TV also plays over a home connection's upload without
+stalling. If you reach the server through a reverse proxy you set up by hand, read the entry about proxies
+below before updating.
+
+This version was checked by the automated builds and tests only (Linux, Windows, macOS, FreeBSD and the container
+image, on GitHub's machines). Nobody installed or ran it on a device of their own before it came out.
+
+- **WittyTV plays over a home connection's upload.** Live TV reached peer to peer from away (as the apps do) came at
+  the channel's full rate, 6 to 7 Mbit/s for a 1080p channel on a small server, above a 5 Mbit/s home upload: on the
+  owner's path it stalled 11 s a minute and the player abandoned segments half loaded. Live TV's Auto quality now
+  starts a device reached peer to peer at 720p and 3 Mbit/s, steps down when the stream needs more than the link gives
+  or keeps stalling, up again once there's room, and remembers the step on the device. A copied channel over the cap
+  is converted to it. Measured at 5 Mbit/s and 50 ms through the connector: no stalls in 76 s (was 11 s in 60 s).
+  The remote smoke test checks it through a 5 Mbit/s upload and WittyRelay.
+- **Live TV no longer freezes for a second with the sound behind.** To keep everyone at the same moment, the player
+  jumped ahead whenever it was 3 s behind. On a slow link that landed past what it had loaded, so it dropped the
+  segment on its way, stalled, fell behind and jumped again: at 5 Mbit/s and 50 ms, 49 freezes and 125 s frozen in
+  5 minutes. Live TV now only catches up by playing 3 to 5% faster or slower, never faster with under a segment in
+  hand, and jumps only when a real stall has left it 30 s or more out. Measured the same way for 10 minutes: no
+  stalls after tune-in and no jumps. The web smoke tests watch a channel for 10 minutes on 2 CPUs and 2 GB behind a
+  5 Mbit/s link.
+- **A proxy that doesn't say who the visitor is isn't taken for the visitor.** A reverse proxy that sent headers of
+  its own (`X-Real-IP`, `X-Forwarded-Proto`, `Via` and the like) but no `X-Forwarded-For` passed everyone on as
+  itself: this computer, or a machine at home. Such a visitor is now an unknown one from the internet, from a
+  listed proxy too, and a claim of HTTPS from a proxy that isn't listed counts only when that proxy is at home or
+  on this machine. If your proxy is set up by hand, see that it sends `X-Forwarded-For` and is listed under
+  trusted proxies in Settings, Remote Access; the common ones need nothing.
+- **A profile kept on its device needs the parents' PIN to sign its other devices out**, as it does to sign out
+  or switch profile.
+- **Smaller safeguards.** One part of a module route's address can't hold a slash. A folder on another machine is
+  recognised in one more of the ways Windows writes it. Two values used while signing a device in or joining a
+  watch party are left out of the request log. A module's name is checked before its pictures are served. What
+  an interrupted backup left in a backup folder you chose is cleared at the next start.
+- **A backup is never made without its database.** If the copy of the database couldn't be read, the backup was
+  made anyway with a note among its problems, and a scheduled one then removed the older, whole ones. It now fails.
+  A restore that has to move files to another drive no longer depends on Windows being set to English, and a
+  restore can't be taken back while its backup is still being unpacked.
+- **The Mac installer always installs to Applications.** When macOS knew another copy of the app (one left in
+  Downloads, say), the installer updated that copy instead, said it had worked, and the service then failed to
+  start. The apps in the package are no longer relocatable.
+- **Live TV's automatic quality keeps home and away apart.** The quality step was kept once for the device, so a
+  phone that settled low away from home started low at home too, and climbed back with a fresh tune-in each step (and
+  the other way round). The step is now kept for each kind of link: the home network (peer to peer across it included,
+  which the server now tells the player), peer to peer from away, through a relay, and away some other way. A change
+  goes straight to the step that fits rather than one tune-in at a time, never to a step the server's own limit would
+  answer with the same stream, and the player says "Changing the quality to suit your connection…" while it does.
+  The jump back to live after a long stall, which a thin buffer always cancelled, is made.
+- **Copy playback report**, in the live player's quality menu: the last segments (when each was asked for, how long
+  it took, its size), the buffers, stalls, how the device reaches the server, the quality step, the server's version
+  and the encoder, as plain text to paste into a message. Nothing that signs in or finds the server is in it.
+- **Sound and picture back together after 4× is checked on every build again.** The A/V test measures the return to
+  1× against a fresh start at the same place, and on CI's one-processor runner it is back within 40 ms, so the check
+  fails the build again (0.8.6 only reported it). Start checks average each start's flashes, keeping a flat 40 ms.
+- **Apps can say what connecting is doing.** Each step in `pkg/connectsteps/steps.json` gains `doing`, the words an
+  app shows while on it ("Looking for a way to reach your server…"), and the file gains `slow`, a hint shown after ten
+  seconds ("This can take up to a minute the first time from away."), for WittyMediaClient's connecting screen
+  (wittywilla/WittyMediaClient#173).
+- **Live TV fills a tablet's width.** The page's margins left 23 px at each side of the guide on a tablet, either
+  way up, as they did on a phone before 0.8.6. Live TV now runs to the edges up to 1180 wide, and on a touch screen
+  up to 1366. A TV keeps its overscan margin. The smoke's layout check now fails at tablet sizes too when Live TV
+  doesn't reach both sides.
+- **Removing an account ends the invites made for it.** Account numbers are used again, so an invite link, a TV's
+  code or a Connect a device code made for a profile that was then removed could sign its device in to the next
+  account made, an administrator's included. They now end with the account (#845).
+
 ## 0.8.6-alpha
 
 Released 2026-11-25.

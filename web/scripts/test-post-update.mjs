@@ -7,7 +7,8 @@
 //
 // Admin: Continue stays off and says how many are left; Update, Switch and Remove each take a module off the list;
 // What's new shows, its toggle turns it off for this admin, and Done finishes. A second update: What's new is left
-// out for that admin. Everyone else: the waiting page, which carries on by itself once setup is finished.
+// out for that admin. Everyone else: the waiting page, which carries on by itself once setup is finished. First-time
+// setup's own Modules step has the same address, /setup/modules, and the wizard draws it there, not this page (#1009).
 // No window opens.
 //
 //   npm run build && node scripts/test-post-update.mjs [out-folder]
@@ -37,11 +38,11 @@ const fresh = () => [
 ]
 
 // The stand-in's state, as the server keeps it.
-const st = { pending: true, modules: fresh(), hidden: false, user: ADMIN, finished: 0, installs: [], removes: [], run: null }
+const st = { pending: true, onboarding: false, modules: fresh(), hidden: false, user: ADMIN, finished: 0, installs: [], removes: [], run: null }
 function api(path, method, body, res) {
   const json = (code, b) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(b)) }
   const state = st.pending ? 'post-update' : 'done'
-  if (path === '/api/status') return json(200, { name: 'WittyMediaServer', version: '0.9.0-alpha', setupRequired: false, onboarding: false, pickerLocal: true, user: st.user, brandName: SERVER, legalAck: true, setupState: state })
+  if (path === '/api/status') return json(200, { name: 'WittyMediaServer', version: '0.9.0-alpha', setupRequired: false, onboarding: st.onboarding, pickerLocal: true, user: st.user, brandName: SERVER, legalAck: true, setupState: state })
   if (path === '/api/capabilities') return json(200, { setupState: state, setupRequired: st.pending })
   if (path === '/api/me/whatsnew') {
     if (method === 'PUT') st.hidden = !!JSON.parse(body || '{}').hidden
@@ -68,6 +69,8 @@ function api(path, method, body, res) {
     return json(202, st.run)
   }
   if (path === '/api/modulestore/run') return json(200, st.run ? { run: st.run } : {})
+  // First-time setup draws its Modules step when the server answers with its modules.
+  if (path === '/api/modules' && st.onboarding) return json(200, { modules: [] })
   // Remove on the step: a library that needs WittyKaraoke is kept, waiting for it.
   const rm = /^\/api\/setup\/post-update\/modules\/([a-z0-9-]+)\/remove$/.exec(path)
   if (rm && method === 'POST') { st.removes.push(rm[1]); st.modules = st.modules.filter((x) => x.id !== rm[1]); return json(200, { kept: rm[1] === 'wittykaraoke' ? ['Karaoke nights'] : [] }) }
@@ -184,6 +187,20 @@ try {
     await page.eval(`[...document.querySelectorAll('[data-standalone-card] button')].find((b) => b.textContent.trim() === 'Check again').click()`)
     await page.until(`!/An admin needs to finish setting it up/.test((document.body?.innerText || ''))`, 5000, 'carrying on at once').then(() => true, () => false).then((ok) => expect('Check again carries on at once once setup is finished', ok))
     page.close()
+  }
+  // ---- First-time setup's Modules step is at /setup/modules too: the wizard draws it there, not the post-update page
+  // (#1009: the post-update page came first, and the wizard's Modules step couldn't be reached).
+  {
+    st.pending = false; st.onboarding = true; st.modules = []; st.user = ADMIN; st.run = null
+    const page = await browser.open()
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
+    await page.go(base + '/setup/modules')
+    await page.until(`/Modules/.test(document.querySelector('.oobe-steps [aria-current=step]')?.textContent || '')`, 15000, "first-time setup's Modules step")
+    await shot(page, '5-first-time-modules')
+    expect("first-time setup's Modules step opens at /setup/modules", (await page.eval('location.pathname')) === '/setup/modules')
+    expect('it is the wizard, not the post-update page', !(await page.eval(`!!document.querySelector('.pu-card')`)) && !/Modules that need your choice/.test(await text(page)))
+    page.close()
+    st.onboarding = false
   }
   // ---- After setup, a module that breaks later: a banner for admins only, opening the Modules step on its own.
   {

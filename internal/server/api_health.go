@@ -305,6 +305,7 @@ func (s *Server) healthSummary(ctx context.Context) []string {
 		library.HealthNFO:        {i18n.T("NFO file can't be read"), i18n.T("NFO files can't be read")},
 		library.HealthArtwork:    {"title has no artwork", "titles have no artwork"},
 		library.HealthUnreadable: {"file can't be read", "files can't be read"},
+		library.HealthEndsEarly:  {"file ends early", "files end early"},
 	}
 	var out []string
 	for _, sec := range rep.Sections {

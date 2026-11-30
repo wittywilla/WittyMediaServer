@@ -325,3 +325,26 @@ func TestACodeWaitsOnlySoLongAndOnlyWithAnAddressBook(t *testing.T) {
 		t.Fatalf("with no address book: %v", err)
 	}
 }
+
+// The code's own key has no address book. A server found with no addresses was then looked up in it, and
+// the device's app crashed (the full pairing lab, public-cone.fresh.on.upgrade.code): it waits for the next
+// round instead.
+func TestAServerFoundWithNoAddressesDoesNotCrashTheCodesOwnKey(t *testing.T) {
+	h, err := NewHost(HostConfig{Seed: testSeed(3), Local: true, Listen: loopbackListen})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	if h.DHT != nil {
+		t.Fatal("this test needs a host without an address book")
+	}
+	server, err := peer.Decode("12D3KooWQP6jrVs25CR97vQm858nroULMX2uVSJ7rhuE9vZ63yoE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, v := joinWith(ctx, h, peer.AddrInfo{ID: server}, deriveJoin("ABCD-EFGH"), JoinConfig{}, testSeed(4)); v != joinLater {
+		t.Fatalf("verdict %d, want joinLater", v)
+	}
+}

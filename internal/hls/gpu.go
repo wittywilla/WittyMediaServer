@@ -190,6 +190,8 @@ func (m *Manager) whyProcessor(sp Spec, hc hwChoice) string {
 		switch {
 		case !st.Compiled:
 			why = append(why, st.Label+": not in this FFmpeg")
+		case st.Working && st.NoCap && sp.Quality.CapRate != "":
+			why = append(why, st.Label+": "+st.CapReason)
 		case st.Working && m.atCap(st.Name):
 			why = append(why, st.Label+": running as many streams as it can")
 		case !st.Working && st.Reason != "":

@@ -168,6 +168,26 @@ func TestStreamThreads(t *testing.T) {
 	}
 }
 
+// An encoder that works at a constant quality but not within a bitrate limit (Intel's low-power
+// encoders without the HuC firmware) is passed over for streams with a limit, and only for them.
+func TestPlanSkipsEncoderThatCantCap(t *testing.T) {
+	tools := &Tools{Encoders: map[string]bool{"libx264": true, "h264_qsv": true, "h264_vaapi": true}}
+	defer PretendTested(
+		HWStatus{HWEncoder: HWEncoder{Name: "h264_qsv", Vendor: "intel"}, Compiled: true, Working: true, NoCap: true},
+		HWStatus{HWEncoder: HWEncoder{Name: "h264_vaapi", Vendor: "vaapi"}, Compiled: true, Working: true},
+	)()
+	hwList := []string{"h264_qsv", "h264_vaapi"}
+	if p := tools.Plan(Quality{HW: hwList}); p.Name != "h264_qsv" {
+		t.Errorf("no limit: %s, want h264_qsv", p.Name)
+	}
+	if p := tools.Plan(Quality{HW: hwList}.WithCap("4M")); p.Name != "h264_vaapi" {
+		t.Errorf("with a limit: %s, want the next encoder, h264_vaapi", p.Name)
+	}
+	if p := tools.Plan(Quality{HW: []string{"h264_qsv"}}.WithCap("4M")); p.Name != "libx264" {
+		t.Errorf("with a limit and no other encoder: %s, want libx264", p.Name)
+	}
+}
+
 // A keyframe forced at a segment's start must be a real one for Quick Sync and NVENC, or the HLS
 // muxer cuts segments at the encoder's own interval instead (#1035). VA-API does it by itself.
 func TestForcedKeyframesAreIDR(t *testing.T) {

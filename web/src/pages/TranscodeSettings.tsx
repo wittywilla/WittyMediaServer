@@ -13,7 +13,7 @@ import { t, tk, tx } from '../i18n'
 // can't play the file as it is. Files aren't changed. Converting them ahead of time is
 // Library transcoding, a page of its own.
 
-type HW = { name: string; label: string; vendor: string; compiled: boolean; tested: boolean; working: boolean; error?: string; reason?: string; device?: string }
+type HW = { name: string; label: string; vendor: string; compiled: boolean; tested: boolean; working: boolean; error?: string; reason?: string; device?: string; noCap?: boolean; capReason?: string }
 // A graphics device the server found, and why it can't use one (Linux and FreeBSD).
 type GPU = { path: string; vendor?: string; driver?: string; group: number; mode?: string; usable: boolean; problem?: string; fix?: string }
 type Check = { ok: boolean; detail?: string }
@@ -59,7 +59,7 @@ export default function TranscodeSettings() {
   const named = (id?: string) => hw.find((h) => h.name === id)?.label || tx(paths.find((p) => p.id === id)?.label) || id
   const save = () => st.save()
   const status = (h: HW) => !h.compiled ? t('Not included in this FFmpeg build')
-    : h.working ? (h.device ? t('Working on this machine ({device})', { device: h.device }) : t('Working on this machine'))
+    : h.working ? (h.device ? t('Working on this machine ({device})', { device: h.device }) : t('Working on this machine')) + (h.noCap && h.capReason ? ' ' + h.capReason : '')
       : h.reason ? h.reason
         : !h.tested ? (hwDone ? t('Not supported on this operating system') : t('Testing…'))
           : t('Not found on this machine')

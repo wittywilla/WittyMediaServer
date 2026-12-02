@@ -66,6 +66,12 @@ func GPUPipeFor(encoder, codec, pixFmt string) (GPUPipe, bool) {
 	default:
 		return GPUPipe{}, false
 	}
+	if family == "qsv" || family == "vaapi" {
+		// What this generation of chip decodes, when its driver said (vainfo.go).
+		if ok, known := vaDecodes(codec, pixFmt == "yuv420p10le" || pixFmt == "p010le"); known && !ok {
+			return GPUPipe{}, false
+		}
+	}
 	switch family {
 	case "cuda":
 		return GPUPipe{id: "pipeline:cuda", family: "cuda", Input: []string{"-hwaccel", "cuda", "-hwaccel_output_format", "cuda"}, deint: "bwdif_cuda"}, true

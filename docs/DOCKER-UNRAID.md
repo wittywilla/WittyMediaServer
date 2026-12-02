@@ -60,6 +60,9 @@ Then tick the encoder in **Settings → Live transcoding**. Check from the termi
 docker exec wittymediaserver wittymediaserver hardware
 ```
 
+To see how playback starts with the graphics chip and with the processor (a minute or two), add `--test`.
+[Checking it on your NAS](DOCKER.md#checking-it-on-your-nas-start-times-sound-and-picture) says what it prints, and [The transcode folder on a slow disk](DOCKER.md#the-transcode-folder-on-a-slow-disk) what to do when segments are slow to write.
+
 ## As a compose file
 
 With the **Docker Compose Manager** plugin, add a stack and use [the Intel and AMD file](https://github.com/wittywilla/WittyMediaServer/blob/master/deploy/docker/compose.intel-amd.yml) or [the NVIDIA file](https://github.com/wittywilla/WittyMediaServer/blob/master/deploy/docker/compose.nvidia.yml), with `user: "99:100"` and these volumes. Both files publish ports 9797 and 9796 already:
@@ -80,7 +83,7 @@ Open an issue on [GitHub](https://github.com/wittywilla/WittyMediaServer/issues)
 
 ```sh
 ls -ln /dev/dri
-docker exec wittymediaserver wittymediaserver hardware
+docker exec wittymediaserver wittymediaserver hardware --test
 ```
 
 ---

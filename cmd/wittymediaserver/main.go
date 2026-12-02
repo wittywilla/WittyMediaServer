@@ -150,9 +150,10 @@ usage:
                              server won't start. Without --fix it only looks. wittymediaserver doctor help says more
   wittymediaserver doctor remap --from <old> --to <new> [--fix]
                              a library's drive or folder moved: rewrite the paths
-  wittymediaserver hardware [--json]
+  wittymediaserver hardware [--json] [--test]
                              which graphics devices the server can use and which hardware encoders work,
-                             and what to change when one can't be used (docker exec wittymediaserver ...)
+                             and what to change when one can't be used (docker exec wittymediaserver ...);
+                             --test also times a film and a channel with each encoder and the processor
   wittymediaserver health
                              exits 0 if the server on this machine answers: the container's health check
   wittymediaserver version

@@ -101,6 +101,15 @@ sudo docker exec wittymediaserver wittymediaserver hardware
 | *No graphics device was passed to the container* | The `devices:` lines are missing |
 | *can see /dev/dri/renderD128 but isn't allowed to use it* | `/dev/dri` was added as a volume instead of a device |
 | *The VA-API driver for this graphics chip isn't installed* | You're on an old image: pull `:alpha` again |
+| *not within a bitrate limit here* (under a working encoder) | The chip needs Intel's HuC firmware for streams away from home: see [What the server knows about Intel chips](DOCKER.md#what-the-server-knows-about-intel-chips) |
+
+To see how playback starts with the chip, and with the processor (a minute or two):
+
+```sh
+sudo docker exec wittymediaserver wittymediaserver hardware --test
+```
+
+[Checking it on your NAS](DOCKER.md#checking-it-on-your-nas-start-times-sound-and-picture) says what each column means. If the transcode folder is slow to write to (hundreds of milliseconds), put it on the M.2 SSD volume, if you made one, or in memory: [The transcode folder on a slow disk](DOCKER.md#the-transcode-folder-on-a-slow-disk).
 
 ## 5. Games on the graphics chip
 
@@ -134,7 +143,7 @@ Open an issue on [GitHub](https://github.com/wittywilla/WittyMediaServer/issues)
 
 ```sh
 ls -ln /dev/dri
-sudo docker exec wittymediaserver wittymediaserver hardware
+sudo docker exec wittymediaserver wittymediaserver hardware --test
 ```
 
 ---

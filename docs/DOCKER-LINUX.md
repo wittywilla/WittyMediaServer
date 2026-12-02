@@ -92,6 +92,9 @@ Then tick the encoder in **Settings → Live transcoding**, and check:
 docker exec wittymediaserver wittymediaserver hardware
 ```
 
+To see how playback starts with the graphics chip and with the processor (a minute or two), add `--test`.
+[Checking it on your NAS](DOCKER.md#checking-it-on-your-nas-start-times-sound-and-picture) says what it prints, and [The transcode folder on a slow disk](DOCKER.md#the-transcode-folder-on-a-slow-disk) what to do when segments are slow to write.
+
 ## Updating
 
 ```sh

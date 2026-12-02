@@ -5,6 +5,8 @@ package ffmpeg
 
 import (
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -183,5 +185,36 @@ func TestPlanSkipsEncoderThatCantCap(t *testing.T) {
 	}
 	if p := tools.Plan(Quality{HW: []string{"h264_qsv"}}.WithCap("4M")); p.Name != "libx264" {
 		t.Errorf("with a limit and no other encoder: %s, want libx264", p.Name)
+	}
+}
+
+// A keyframe forced at a segment's start must be a real one for Quick Sync and NVENC, or the HLS
+// muxer cuts segments at the encoder's own interval instead (#1035). VA-API does it by itself.
+func TestForcedKeyframesAreIDR(t *testing.T) {
+	tools := &Tools{Encoders: map[string]bool{"h264_qsv": true, "h264_nvenc": true, "h264_vaapi": true}}
+	for _, c := range []struct {
+		name, opt string
+		q         Quality
+	}{
+		{"h264_qsv", "-forced_idr", Quality{}},
+		{"h264_qsv", "-forced_idr", Quality{CapRate: "4M"}}, // capArgs starts the list again
+		{"h264_nvenc", "-forced-idr", Quality{}},
+		{"h264_nvenc", "-forced-idr", Quality{CapRate: "4M"}},
+	} {
+		args := tools.planFor(c.name, c.q).Args
+		if i := slices.Index(args, c.opt); i < 0 || args[i+1] != "1" {
+			t.Errorf("%s %+v: no %s 1 in %v", c.name, c.q, c.opt, args)
+		}
+	}
+	if args := tools.planFor("h264_vaapi", Quality{}).Args; slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "-forced") }) {
+		t.Errorf("VA-API needs no forced IDR option: %v", args)
+	}
+	// The owner's expert options win.
+	args := tools.planFor("h264_qsv", Quality{VideoArgs: []string{"-forced_idr", "0"}}).Args
+	if !slices.Equal(args, []string{"-forced_idr", "0"}) {
+		t.Errorf("expert options: %v", args)
+	}
+	if err := CheckExpertArgs([]string{"-forced_idr", "1", "-forced-idr", "1"}); err != nil {
+		t.Error(err)
 	}
 }

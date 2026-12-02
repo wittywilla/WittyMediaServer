@@ -65,6 +65,7 @@ type hwState struct {
 	// paths are the other ways of using the chip (see GPUPath), pathsOff those the owner turned off.
 	paths    map[string]*GPUPath
 	pathsOff map[string]bool
+	vainfo   VAInfo // what vainfo said about the VA-API node, when it was run
 }
 
 var hw = &hwState{status: map[string]*HWStatus{}, paths: map[string]*GPUPath{}}
@@ -109,6 +110,15 @@ func (t *Tools) ProbeHardware(ctx context.Context) {
 	hw.mu.Lock()
 	hw.gpus, hw.vaapi, hw.qsv = gpus, vaapi, qsv
 	hw.mu.Unlock()
+	if d, ok := pickRender(gpus, ""); ok && unixGPU && (d.Vendor == "intel" || d.Vendor == "amd") {
+		v := readVAInfo(ctx, d.Path)
+		hw.mu.Lock()
+		hw.vainfo = v
+		hw.mu.Unlock()
+		if len(v.Decode) > 0 {
+			log.Info("VA-API driver", "device", v.Device, "driver", v.Driver, "decodes", len(v.Decode), "lowPowerOnly", v.LowPowerOnly)
+		}
+	}
 	if unixGPU && len(gpus) == 0 {
 		log.Info("no graphics device found: " + whyNoRender(nil, "", "", container))
 	}
@@ -507,7 +517,22 @@ func (t *Tools) planFor(name string, q Quality) Plan {
 	if q.CapRate != "" {
 		p.Args = capArgs(name, p.Args, q)
 	}
+	p.Args = append(p.Args, forcedIDR(name, p.Args)...)
 	return p
+}
+
+// forcedIDR makes a keyframe the stream asks for (-force_key_frames, at every segment's start)
+// a real one. Quick Sync and NVENC make an ordinary I-frame of it unless told, and FFmpeg's HLS
+// muxer cuts segments only at real keyframes: segments meant to be 4 s came out at the encoder's
+// own interval (4.8 s at 25 frames a second), while a film's playlist says 4 s each, so seeking
+// landed in the wrong place (#1035). VA-API makes an IDR frame of it by itself. Not added when
+// the expert options say themselves.
+func forcedIDR(name string, args []string) []string {
+	opt := map[string]string{"h264_qsv": "-forced_idr", "h264_nvenc": "-forced-idr"}[name]
+	if opt == "" || slices.Contains(args, opt) {
+		return nil
+	}
+	return []string{opt, "1"}
 }
 
 // capArgs gives an encoder a hard bitrate limit. libx264 and NVENC keep their
@@ -639,7 +664,7 @@ var expertOptions = map[string]bool{
 	"b:v": true, "minrate": true, "maxrate": true, "bufsize": true, "rc": true, "multipass": true,
 	"g": true, "bf": true, "refs": true, "keyint_min": true, "sc_threshold": true, "threads": true, "pix_fmt": true,
 	"rc-lookahead": true, "look_ahead": true, "look_ahead_depth": true, "spatial-aq": true, "spatial_aq": true, "temporal-aq": true, "temporal_aq": true,
-	"aq-strength": true, "b_ref_mode": true, "nonref_p": true, "global_quality": true, "async_depth": true, "quality": true, "realtime": true,
+	"aq-strength": true, "forced_idr": true, "forced-idr": true, "b_ref_mode": true, "nonref_p": true, "global_quality": true, "async_depth": true, "quality": true, "realtime": true,
 	"coder": true, "x264-params": true, "x265-params": true, "b:a": true, "ac": true, "ar": true, "max_muxing_queue_size": true, "movflags": true,
 }
 

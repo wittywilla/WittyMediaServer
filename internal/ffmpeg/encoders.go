@@ -61,6 +61,7 @@ type hwState struct {
 	// paths are the other ways of using the chip (see GPUPath), pathsOff those the owner turned off.
 	paths    map[string]*GPUPath
 	pathsOff map[string]bool
+	vainfo   VAInfo // what vainfo said about the VA-API node, when it was run
 }
 
 var hw = &hwState{status: map[string]*HWStatus{}, paths: map[string]*GPUPath{}}
@@ -105,6 +106,15 @@ func (t *Tools) ProbeHardware(ctx context.Context) {
 	hw.mu.Lock()
 	hw.gpus, hw.vaapi, hw.qsv = gpus, vaapi, qsv
 	hw.mu.Unlock()
+	if d, ok := pickRender(gpus, ""); ok && unixGPU && (d.Vendor == "intel" || d.Vendor == "amd") {
+		v := readVAInfo(ctx, d.Path)
+		hw.mu.Lock()
+		hw.vainfo = v
+		hw.mu.Unlock()
+		if len(v.Decode) > 0 {
+			log.Info("VA-API driver", "device", v.Device, "driver", v.Driver, "decodes", len(v.Decode), "lowPowerOnly", v.LowPowerOnly)
+		}
+	}
 	if unixGPU && len(gpus) == 0 {
 		log.Info("no graphics device found: " + whyNoRender(nil, "", "", container))
 	}

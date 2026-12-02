@@ -1391,6 +1391,7 @@ func (s *Session) commandLine(fromSeg int) (args []string, encoder, dir string, 
 		var vf []string
 		// burn: something is drawn into the picture, which only the processor does.
 		burn := sp.SubtitleIndex >= 0
+		bitmapBurn := burn && !sp.SubtitleText
 		onChip := hc.onGPU && hc.pipe.OnChip()
 		toneMap := func(maxHeight int) string {
 			if hc.placebo {
@@ -1445,17 +1446,23 @@ func (s *Session) commandLine(fromSeg int) (args []string, encoder, dir string, 
 			vf = append(vf, "setsar=1") // still on the chip, in the encoder's own format
 		} else {
 			vf = append(vf, "setsar=1", "format="+plan.PixFmt)
-			if plan.Upload != "" {
+			if plan.Upload != "" && !bitmapBurn {
 				vf = append(vf, plan.Upload)
 			}
 		}
-		if sp.SubtitleIndex >= 0 && !sp.SubtitleText {
-			// Burn bitmap subtitles in via a filter graph.
+		if bitmapBurn {
+			// Burn bitmap subtitles in via a filter graph. The overlay takes pictures in the
+			// computer's memory, so VA-API's upload to the chip comes after it: before it, FFmpeg
+			// refused the graph and the stream went on with the processor (#1037).
 			pics := fmt.Sprintf("[0:s:%d]", sp.SubtitleIndex)
 			if bitmapFile {
 				pics = "[1:s:0]"
 			}
-			graph := fmt.Sprintf("[0:v:%d]%s[v0];%sscale=iw:ih[s0];[v0][s0]overlay=shortest=0:eof_action=pass[vout]", sp.VideoIndex, strings.Join(vf, ","), pics)
+			after := ""
+			if plan.Upload != "" {
+				after = ",format=" + plan.PixFmt + "," + plan.Upload
+			}
+			graph := fmt.Sprintf("[0:v:%d]%s[v0];%sscale=iw:ih[s0];[v0][s0]overlay=shortest=0:eof_action=pass%s[vout]", sp.VideoIndex, strings.Join(vf, ","), pics, after)
 			args = append(args, "-filter_complex", graph, "-map", fmt.Sprintf("-0:v:%d", sp.VideoIndex), "-map", "[vout]")
 		} else {
 			args = append(args, "-vf", strings.Join(vf, ","))

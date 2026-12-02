@@ -227,3 +227,30 @@ func TestLiveGPUPipeline(t *testing.T) {
 		t.Error("a tuner's picture isn't known ahead, so it isn't sent to the chip's decoder")
 	}
 }
+
+// Picture subtitles are overlaid on frames in the computer's memory, so VA-API's upload to the chip
+// comes after the overlay: before it, FFmpeg refused the graph and the stream fell back to the
+// processor (#1037). The chip still decodes and resizes when it can.
+func TestVAAPIBitmapSubtitlesUploadAfterOverlay(t *testing.T) {
+	m := gpuManager()
+	pics := gpuBase
+	pics.SubtitleIndex, pics.SubtitleText = 0, false
+	for _, paths := range [][]string{allPaths, {"h264_vaapi"}} { // decoded on the chip, and by the processor
+		func() {
+			defer ffmpeg.PretendWorking(paths...)()
+			got, _ := line(t, m, "h264_vaapi", pics)
+			graph := got[strings.Index(got, "-filter_complex ")+len("-filter_complex "):]
+			graph = graph[:strings.Index(graph, " ")]
+			over := strings.Index(graph, "overlay=")
+			up := strings.LastIndex(graph, "hwupload")
+			if over < 0 || up < over || strings.Count(graph, "hwupload") != 1 || !strings.HasSuffix(graph, "overlay=shortest=0:eof_action=pass,format=nv12,hwupload[vout]") {
+				t.Errorf("paths %v: the upload must come once, after the overlay:\n%s", paths, graph)
+			}
+		}()
+	}
+	// Quick Sync and NVENC take frames in memory: no upload anywhere.
+	defer ffmpeg.PretendWorking("h264_qsv")()
+	if got, _ := line(t, m, "h264_qsv", pics); strings.Contains(got, "hwupload") || !strings.Contains(got, "overlay=shortest=0:eof_action=pass[vout]") {
+		t.Errorf("Quick Sync:\n%s", got)
+	}
+}

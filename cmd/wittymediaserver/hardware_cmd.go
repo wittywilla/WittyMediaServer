@@ -81,6 +81,9 @@ func cmdHardware(args []string) int {
 				dev = " (" + h.Device + ")"
 			}
 			fmt.Printf("  %-18s %s%s\n", h.Name, state, dev)
+			if h.NoCap {
+				fmt.Printf("  %-18s with a bitrate limit: not used. %s\n", "", h.CapReason)
+			}
 		}
 		g := tools.GraphicsStatus()
 		fmt.Println("\nWhat the graphics chip is used for:")

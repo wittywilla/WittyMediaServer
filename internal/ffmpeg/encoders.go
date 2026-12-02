@@ -48,6 +48,10 @@ type HWStatus struct {
 	Error    string `json:"error,omitempty"`  // the end of FFmpeg's message
 	Reason   string `json:"reason,omitempty"` // why it can't be used, in plain words
 	Device   string `json:"device,omitempty"` // the device it uses or was tried on
+	// NoCap: it works at a constant quality but failed its test with a bitrate limit, which
+	// streams away from home and the player's quality choices use (see testCap). CapReason says why.
+	NoCap     bool   `json:"noCap,omitempty"`
+	CapReason string `json:"capReason,omitempty"`
 }
 
 type hwState struct {
@@ -124,6 +128,9 @@ func (t *Tools) ProbeHardware(ctx context.Context) {
 				break
 			}
 			t.testEncoder(ctx, log, st, container)
+			if st.Working {
+				t.testCap(ctx, log, st)
+			}
 		}
 		hw.mu.Lock()
 		hw.status[e.Name] = st
@@ -182,16 +189,7 @@ func missingDevice(vendor string, gpus []GPUDevice, container bool) string {
 func (t *Tools) testEncoder(ctx context.Context, log *slog.Logger, st *HWStatus, container bool) {
 	plan := t.planFor(st.Name, Quality{})
 	st.Device = planDevice(plan)
-	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
-	args = append(args, plan.InputArgs...)
-	args = append(args, "-f", "lavfi", "-i", "color=c=black:s=320x240:r=25:d=0.4")
-	vf := "format=" + plan.PixFmt
-	if plan.Upload != "" {
-		vf += "," + plan.Upload
-	}
-	args = append(args, "-vf", vf, "-c:v", plan.Name)
-	args = append(args, plan.Args...)
-	args = append(args, "-f", "null", "-")
+	args := testArgs(plan)
 	// A test takes a second or two, but starting FFmpeg on a machine busy with other work (or
 	// waking a laptop's graphics card) can take far longer: with every core busy, each test here
 	// took 21 seconds, ran out of a 20-second limit, and the server then converted everything on
@@ -246,6 +244,55 @@ func (t *Tools) testEncoder(ctx context.Context, log *slog.Logger, st *HWStatus,
 	}
 	st.Error = msg
 	log.Info("hardware encoder can't be used", "encoder", st.Name, "device", st.Device, "reason", st.Reason, "err", msg)
+}
+
+// testArgs is a test encode with a plan: a few black frames, thrown away.
+func testArgs(plan Plan) []string {
+	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
+	args = append(args, plan.InputArgs...)
+	args = append(args, "-f", "lavfi", "-i", "color=c=black:s=320x240:r=25:d=0.4")
+	vf := "format=" + plan.PixFmt
+	if plan.Upload != "" {
+		vf += "," + plan.Upload
+	}
+	args = append(args, "-vf", vf, "-c:v", plan.Name)
+	args = append(args, plan.Args...)
+	return append(args, "-f", "null", "-")
+}
+
+// capTestRate is the bitrate limit testCap tries.
+const capTestRate = "2M"
+
+// testCap tries a working Intel or VA-API encoder again with a bitrate limit, the options a stream
+// away from home (or at a quality chosen in the player) gets. The chips that encode only in their
+// low-power mode (Celeron and Pentium N5105 and the like, Arc, Core Ultra) keep to a bitrate only
+// with Intel's HuC firmware loaded, which the host's kernel doesn't always do: there the encoder
+// passed its constant-quality test, every stream with a limit failed on the chip at its start, and
+// went on with the processor. Found here instead, such streams go to the next encoder, or the
+// processor, from the start, and Settings says why. A test that runs out of time says nothing,
+// and changes nothing.
+func (t *Tools) testCap(ctx context.Context, log *slog.Logger, st *HWStatus) {
+	if st.Vendor != "intel" && st.Vendor != "vaapi" {
+		return
+	}
+	plan := t.planFor(st.Name, Quality{CapRate: capTestRate})
+	stderr := &logging.Tail{}
+	cctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	cmd := Command(cctx, t.FFmpeg, testArgs(plan)...)
+	cmd.Stderr = stderr
+	err := cmd.Run()
+	if err == nil || cctx.Err() != nil {
+		return
+	}
+	msg := lastLines(stderr.String(), 300)
+	st.NoCap, st.Error = true, msg
+	st.CapReason = i18n.T("It encodes at a constant quality but not within a bitrate limit here, so streams with a limit (away from home, or a quality chosen in the player) use the next encoder or the processor.")
+	onIntel := st.Vendor == "intel" || slices.ContainsFunc(GPUs(), func(d GPUDevice) bool { return d.Path == st.Device && d.Vendor == "intel" })
+	if onIntel {
+		st.CapReason += " " + i18n.T("On Intel chips that encode only in low-power mode this needs the HuC firmware: on the host, add i915.enable_guc=2 to the kernel's options (or the NAS's own setting for it) and restart.")
+	}
+	log.Info("hardware encoder can't keep to a bitrate limit", "encoder", st.Name, "device", st.Device, "err", msg)
 }
 
 // planDevice is the device a plan's input options name, if any.
@@ -304,6 +351,14 @@ func (t *Tools) HardwareStatus() (list []HWStatus, done bool) {
 		}
 	}
 	return list, hw.done
+}
+
+// hwNoCap says the encoder was found unable to keep to a bitrate limit here.
+func hwNoCap(name string) bool {
+	hw.mu.Lock()
+	defer hw.mu.Unlock()
+	st, ok := hw.status[name]
+	return ok && st.NoCap
 }
 
 func hwWorking(name string) bool {
@@ -388,7 +443,7 @@ var (
 // Plan picks the encoder for a quality profile.
 func (t *Tools) Plan(q Quality) Plan {
 	for _, name := range q.HW {
-		if t.Encoders[name] && hwWorking(name) {
+		if t.Encoders[name] && hwWorking(name) && (q.CapRate == "" || !hwNoCap(name)) {
 			return t.planFor(name, q)
 		}
 	}

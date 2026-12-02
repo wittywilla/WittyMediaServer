@@ -20,10 +20,14 @@ import (
 // encoders work, the same test Settings shows, without a server running. In a
 // container: docker exec wittymediaserver wittymediaserver hardware
 //
-//	wittymediaserver hardware [-config file] [-ffmpeg path] [--json]
+//	wittymediaserver hardware [-config file] [-ffmpeg path] [--json] [--test]
+//
+// --test also plays a film and a channel through the server's own stream code with each encoder
+// that works and with the processor, and times them (hardware_check.go).
 func cmdHardware(args []string) int {
 	asJSON := slices.Contains(args, "--json") || slices.Contains(args, "-json")
-	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--json" || a == "-json" })
+	check := slices.Contains(args, "--test") || slices.Contains(args, "-test")
+	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--json" || a == "-json" || a == "--test" || a == "-test" })
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	cfg, err := config.ParseOnly(args)
 	if err != nil {
@@ -94,6 +98,9 @@ func cmdHardware(args []string) int {
 				fmt.Printf("  %-20s no: %s\n", c.name, c.c.Detail)
 			}
 		}
+	}
+	if check && !asJSON {
+		hardwareCheck(os.Stdout, cfg, tools, list)
 	}
 	if !working {
 		return 1

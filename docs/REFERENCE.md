@@ -26,10 +26,12 @@ wittymediaserver health                 exits 0 if the server on this machine an
 
 ```text
 wittymediaserver hardware [--json]      which graphics devices the server can use, which hardware
-                                        encoders work, and what to change when one can't be used
+                 [--test]               encoders work, and what to change when one can't be used;
+                                        --test also plays a film and a channel with each encoder
+                                        and the processor, and times them
 ```
 
-In Docker, run it inside the container: `docker exec wittymediaserver wittymediaserver hardware`. See [Live transcoding](TRANSCODING.md).
+In Docker, run it inside the container: `docker exec wittymediaserver wittymediaserver hardware`. See [Live transcoding](TRANSCODING.md), and for what `--test` prints, [Docker](DOCKER.md#checking-it-on-your-nas-start-times-sound-and-picture).
 
 **Config:**
 

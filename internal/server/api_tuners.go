@@ -24,6 +24,7 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/livetv"
 	"github.com/wittywilla/wittymediaserver/internal/logging"
 	"github.com/wittywilla/wittymediaserver/internal/tuner"
+	"github.com/wittywilla/wittymediaserver/internal/tuner/mpegts"
 )
 
 // Tuners, their guide data and recordings. See docs/CHANNELS.md.
@@ -616,7 +617,9 @@ func (s *Server) tunerInput(ctx context.Context, o *livetv.Opened, copyOK bool) 
 		}
 	}
 	if o.Stream.Reader != nil {
-		rr := &refusalReader{ReadCloser: o.Stream.Reader, name: o.Channel.Name}
+		// Started at its first keyframe, with the sound from there: a tuner joins a broadcast part way
+		// through, and the picture standing still while the sound plays, at every tune-in, was this (#1034).
+		rr := &refusalReader{ReadCloser: mpegts.KeyframeStart(o.Stream.Reader), name: o.Channel.Name}
 		if o.Stream.Guard != nil {
 			rr.fatal = o.Stream.Guard.Fatal
 		}

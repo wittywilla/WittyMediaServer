@@ -419,7 +419,10 @@ func (t *Tools) planFor(name string, q Quality) Plan {
 	case "h264_qsv":
 		p.PixFmt = "nv12"
 		p.InputArgs = DeviceArgs("qsv")
-		p.Args = []string{"-preset", qsvPreset(q.Preset), "-global_quality", strconv.Itoa(crf + 2)}
+		// -forced_idr: a keyframe asked for (-force_key_frames, at each segment's start) is one a player may
+		// start from. Without it Quick Sync makes an I picture that isn't marked as a keyframe, so the HLS
+		// muxer can't cut there: a live channel's first segment wasn't done for half a minute (#1034).
+		p.Args = []string{"-preset", qsvPreset(q.Preset), "-global_quality", strconv.Itoa(crf + 2), "-forced_idr", "1"}
 	case "h264_videotoolbox":
 		if !VideoToolboxQuality {
 			p.Args = []string{"-b:v", "6M", "-realtime", "1"} // as libopenh264's, for want of a quality setting
@@ -472,7 +475,7 @@ func capArgs(name string, args []string, q Quality) []string {
 	case "libx264", "h264_nvenc":
 		return append(args, limit...)
 	case "h264_qsv":
-		return append([]string{"-preset", qsvPreset(q.Preset), "-b:v", target}, limit...)
+		return append([]string{"-preset", qsvPreset(q.Preset), "-b:v", target, "-forced_idr", "1"}, limit...)
 	case "h264_videotoolbox":
 		return append([]string{"-b:v", target, "-realtime", "1"}, limit...)
 	case "h264_amf":

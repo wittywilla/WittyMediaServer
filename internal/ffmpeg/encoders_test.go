@@ -5,6 +5,7 @@ package ffmpeg
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -162,6 +163,19 @@ func TestStreamThreads(t *testing.T) {
 		numCPU, hostCPU = func() int { return c.cpus }, func() int { return c.host }
 		if d, e := StreamThreads(c.height); d != c.decode || e != c.encode {
 			t.Errorf("%d threads, %d lines: %d and %d, want %d and %d", c.cpus, c.height, d, e, c.decode, c.encode)
+		}
+	}
+}
+
+// Quick Sync makes each keyframe asked for an IDR picture, in both of its modes: without it the keyframes at
+// segment starts weren't marked as keyframes, so the HLS muxer couldn't cut there, and a live channel's first
+// segment took half a minute (#1034).
+func TestQuickSyncKeyframesCanStartASegment(t *testing.T) {
+	tools := &Tools{Encoders: map[string]bool{"h264_qsv": true}}
+	for _, q := range []Quality{{}, {MaxRate: "4000k"}} {
+		args := strings.Join(tools.planFor("h264_qsv", q).Args, " ")
+		if !strings.Contains(args, "-forced_idr 1") {
+			t.Errorf("Quick Sync (%+v) without -forced_idr 1: %s", q, args)
 		}
 	}
 }

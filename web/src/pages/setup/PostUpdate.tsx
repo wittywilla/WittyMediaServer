@@ -217,7 +217,7 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
             {view.modules.length > 0 && (
               <p className="pu-left" data-last-looked>
                 <span aria-live="polite">{left > 0 ? leftWords(left) + ' · ' : ''}</span>
-                {view.checkedAt ? t('Last looked {time}', { time: date(view.checkedAt, { timeStyle: 'short' }) }) : t('Not looked yet')}{' '}
+                <span className="pu-look-time">{view.checkedAt ? t('Last looked {time}', { time: date(view.checkedAt, { timeStyle: 'short' }) }) : t('Not looked yet')}{' '}</span>
                 <button type="button" className="sa-text-btn pu-look-btn" disabled={working || looking} onClick={() => void lookAgain()}>{t('Check again')}</button>
               </p>
             )}

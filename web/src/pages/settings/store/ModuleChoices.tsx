@@ -6,7 +6,7 @@ import { t, tn } from '../../../i18n'
 import { toast } from '../../../state'
 import { Button, Dialog } from '../../../ui'
 import { compat, type Compat } from './compat'
-import { FailureNotice, ModuleIcon, type StoreViewState } from './parts'
+import { FailureNotice, LastLooked, ModuleIcon, type StoreViewState } from './parts'
 import { failureOf, installModule, isBusy, startUpdateAll, type Failure, type StoreItem } from './storeApi'
 import { InPlaceProgress } from './ItemCard'
 
@@ -73,6 +73,8 @@ export function ModuleChoiceRow({ choice, store, offline }: { choice: ModuleChoi
         <div className="st-choice-act">
           {act && <Button size="sm" variant="primary" aria-label={act.aria} aria-busy={busy || undefined} onClick={busy ? undefined : update}>{busy ? t('Working…') : act.label}</Button>}
           {offline && !act && <Button size="sm" onClick={() => void store.check()} aria-busy={store.checking || undefined}>{t('Try again')}</Button>}
+          {/* Not available yet only means "not when the server last looked": look now. */}
+          {!offline && !act && <Button size="sm" onClick={store.checking ? undefined : () => void store.check()} aria-busy={store.checking || undefined}>{store.checking ? t('Checking…') : t('Check now')}</Button>}
           <Button size="sm" variant={act ? 'ghost' : 'primary'} aria-label={t('Remove {name}', { name: item.name })} onClick={busy ? undefined : () => setAsking(true)}>{t('Remove')}</Button>
         </div>
       </div>
@@ -108,6 +110,7 @@ export function ModuleChoiceList({ store, title, onLeft, showEmpty }: { store: S
           <p role="status">{tn('{count} module still needs a choice', '{count} modules still need a choice', list.length)}</p></div>
         {updatable > 1 && <Button size="sm" variant="primary" aria-busy={starting || undefined} onClick={starting ? undefined : updateAll}>{t('Update all')}</Button>}
       </header>
+      {list.length > updatable && <div className="set-card-body"><LastLooked store={store} /></div>}
       <ul className="set-card-body st-choice-list">{list.map((x) => <ModuleChoiceRow key={x.item.key} choice={x} store={store} offline={offline} />)}</ul>
     </section>
   )

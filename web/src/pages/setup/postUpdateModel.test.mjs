@@ -4,7 +4,7 @@
 //   node --experimental-strip-types --test web/src/pages/setup/postUpdateModel.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canKeepOff, keepsData, keptOffWords, keptWords, leftWords, mainLabel, mainOf, rowWords, safeLink, stepsFor, updatable } from './postUpdateModel.ts'
+import { canKeepOff, staleLook, STALE_LOOK, keepsData, keptOffWords, keptWords, leftWords, mainLabel, mainOf, rowWords, safeLink, stepsFor, updatable } from './postUpdateModel.ts'
 
 const play = { id: 'wittyplay', name: 'WittyPlay', version: '0.8.2', situation: 'needs-update', offer: '0.9.0' }
 const karaoke = { id: 'wittykaraoke', name: 'WittyKaraoke', version: '0.8.0', situation: 'not-ready' }
@@ -61,4 +61,11 @@ test('Keep it off for now is only for a module with nothing to update it to', ()
   assert.ok(!canKeepOff(m('withdrawn', { offer: '0.9.1' })), 'a withdrawn one')
   assert.ok(!canKeepOff(m('not-ready', { keptOff: true })), 'one already kept off')
   assert.equal(keptOffWords('WittyKaraoke'), 'Kept off for now. Everything else works, and WittyKaraoke is offered here again once there\'s a version for this server.')
+})
+
+test('the step looks at the catalogue again on a look older than five minutes, or none', () => {
+  const now = 1_800_000_000_000
+  assert.ok(staleLook(undefined, now), 'no look since the server started')
+  assert.ok(staleLook(now - STALE_LOOK - 1, now), 'an old look')
+  assert.ok(!staleLook(now - 60_000, now), 'a look a minute ago')
 })

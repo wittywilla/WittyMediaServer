@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/wittywilla/wittymediaserver/docs/whatsnew"
 	"github.com/wittywilla/wittymediaserver/internal/auth"
@@ -307,12 +308,18 @@ type PostUpdateView struct {
 	// none or this administrator turned the step off (WhatsNewHidden).
 	WhatsNew       []whatsnew.Card `json:"whatsNew"`
 	WhatsNewHidden bool            `json:"whatsNewHidden"`
+	// CheckedAt is when the server last looked at the catalogue (Unix milliseconds), 0 when it hasn't since it started:
+	// the step looks again when it opens on an old look, so a version published since shows as Update.
+	CheckedAt int64 `json:"checkedAt,omitempty"`
 }
 
 func (s *Server) postUpdateView(r *http.Request) PostUpdateView {
 	ctx := r.Context()
 	v := PostUpdateView{Pending: s.postUpdatePending(ctx), Version: s.Version, Server: s.ServerName(ctx), Modules: s.moduleChoices(), WhatsNew: []whatsnew.Card{}}
 	v.Left = len(waiting(v.Modules))
+	if s.Modules != nil {
+		v.CheckedAt = s.Modules.Report().CheckedAt
+	}
 	if v.Pending {
 		v.From = s.DB.GetSetting(ctx, settingPostUpdateFrom, "")
 		s.keepPostUpdateModules(ctx, v.Modules)
@@ -368,6 +375,11 @@ func (s *Server) handlePostUpdate(w http.ResponseWriter, r *http.Request) {
 // POST /api/setup/post-update/finish (administrators): every module that needed a choice has
 // had one; the server is ready for everyone. 409 with how many are left otherwise.
 func (s *Server) handlePostUpdateFinish(w http.ResponseWriter, r *http.Request) {
+	// One more look at the catalogue first (a look younger than 5 minutes is reused): a version made for this server
+	// published since the step opened makes a module kept off need a choice again, rather than finishing without it.
+	if s.Modules != nil && s.postUpdatePending(r.Context()) {
+		s.Modules.Check(r.Context(), 5*time.Minute)
+	}
 	left, err := s.FinishPostUpdate(r.Context(), userFrom(r))
 	if err != nil {
 		writeErr(w, 500, err.Error())
@@ -423,6 +435,9 @@ func (s *Server) FinishPostUpdate(ctx context.Context, by *auth.User) (left []Mo
 		"post-update:"+s.Version)
 	return nil, nil
 }
+
+// PostUpdateWaiting says post-update setup waits for an administrator, for the module manager's looks at the catalogue.
+func (s *Server) PostUpdateWaiting(ctx context.Context) bool { return s.postUpdatePending(ctx) }
 
 // PostUpdateState is what post-update setup waits on: whether it does, the version it came from, and
 // every module that needs a choice. For `wittymediaserver setup --post-update`.

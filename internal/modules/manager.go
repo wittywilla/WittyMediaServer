@@ -60,6 +60,37 @@ const PinBuiltin = "builtin"
 // firstCheck is the pause before the first look for updates after a start.
 var firstCheck = 3 * time.Minute
 
+// eagerChecks: while a module waits for a version made for this server (it was turned off after a server update and
+// none is known yet), or post-update setup waits, the catalogue is looked at again after these pauses in turn, the
+// last one repeating, rather than twice a day: the version is usually published within hours of the server's own.
+var eagerChecks = []time.Duration{15 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour}
+
+// regularCheck is the pause between looks the rest of the time.
+const regularCheck = 12 * time.Hour
+
+// eagerMaxAge: a look younger than this is reused while something waits, the same guard as the Check now button.
+var eagerMaxAge = time.Minute
+
+// nextCheck is the pause before the next look, and the next step of eagerChecks: eager while something waits for a
+// version, back to twice a day once nothing does.
+func nextCheck(waiting bool, step int) (time.Duration, int) {
+	if !waiting {
+		return regularCheck, 0
+	}
+	return eagerChecks[min(step, len(eagerChecks)-1)], step + 1
+}
+
+// WaitingForVersion says whether an installed module was turned off for being made for an older server and no version
+// made for this one is known yet: what "Not available yet" means in the store.
+func (m *Manager) WaitingForVersion() bool {
+	for _, st := range m.Report().Modules {
+		if st.NeedsUpdate != nil && st.NeedsUpdate.Update == "" && st.Installed {
+			return true
+		}
+	}
+	return false
+}
+
 const (
 	// failLimit is how many calls in a row may fail before a version is given up on.
 	failLimit = 3
@@ -277,6 +308,9 @@ type Config struct {
 	// happens on its own.
 	CheckEnabled func() bool
 	AutoInstall  func() bool
+	// Waiting says the server itself waits on its modules (post-update setup): the catalogue is looked at sooner, as
+	// while a module waits for a version (eagerChecks).
+	Waiting func() bool
 	// Launcher is this server's own program, which boxes a helper in before it runs
 	// (Linux; see RunSandboxed). Without it helpers have the rest of their limits.
 	Launcher string
@@ -1278,20 +1312,29 @@ func (m *Manager) Close() {
 }
 
 // Run looks for updates after a pause at start and then twice a day, while the
-// owner's settings allow it, and installs them if the settings say so too.
+// owner's settings allow it, and installs them if the settings say so too. While a module
+// waits for a version made for this server, or post-update setup waits, it looks far sooner
+// (eagerChecks), so "Not available yet" doesn't outlast the version's release by half a day.
 func (m *Manager) Run(ctx context.Context) {
-	wait := firstCheck
+	wait, step := firstCheck, 0
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(wait):
 		}
-		wait = 12 * time.Hour
 		if m.cfg.CheckEnabled == nil || !m.cfg.CheckEnabled() || !wittymodule.Valid(m.cfg.Server) {
+			wait, step = regularCheck, 0
 			continue
 		}
-		m.Check(ctx, 6*time.Hour)
+		waiting := m.WaitingForVersion() || m.cfg.Waiting != nil && m.cfg.Waiting()
+		maxAge := 6 * time.Hour
+		if waiting {
+			maxAge = eagerMaxAge
+		}
+		m.Check(ctx, maxAge)
+		// What the look found decides the next pause: a version found ends the hurry.
+		wait, step = nextCheck(m.WaitingForVersion() || m.cfg.Waiting != nil && m.cfg.Waiting(), step)
 		if m.cfg.AutoInstall != nil && m.cfg.AutoInstall() {
 			if m.autoRun != nil {
 				m.autoRun()

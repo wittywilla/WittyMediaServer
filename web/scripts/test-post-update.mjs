@@ -40,9 +40,9 @@ const fresh = () => [
 ]
 
 // The stand-in's state, as the server keeps it.
-const st = { pending: true, onboarding: false, modules: fresh(), hidden: false, user: ADMIN, finished: 0, installs: [], removes: [], keptOff: [], run: null, asked: 0 }
+const st = { pending: true, onboarding: false, modules: fresh(), hidden: false, user: ADMIN, finished: 0, installs: [], removes: [], keptOff: [], run: null, asked: 0, checkedAt: Date.now(), checks: 0, onCheck: null }
 // What GET /api/setup/post-update answers: left counts only what still holds setup up, not a module kept off.
-const view = () => ({ pending: st.pending, from: '0.8.5-alpha', version: '0.9.0-alpha', server: SERVER, modules: st.modules, left: st.modules.filter((x) => !x.keptOff).length, whatsNew: st.hidden ? [] : CARDS, whatsNewHidden: st.hidden })
+const view = () => ({ pending: st.pending, from: '0.8.5-alpha', version: '0.9.0-alpha', server: SERVER, modules: st.modules, left: st.modules.filter((x) => !x.keptOff).length, whatsNew: st.hidden ? [] : CARDS, whatsNewHidden: st.hidden, checkedAt: st.checkedAt })
 function api(path, method, body, res) {
   const json = (code, b) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(b)) }
   const state = st.pending ? 'post-update' : 'done'
@@ -83,6 +83,8 @@ function api(path, method, body, res) {
     return json(202, st.run)
   }
   if (path === '/api/modulestore/run') return json(200, st.run ? { run: st.run } : {})
+  // Check now: the server looks at the catalogue; onCheck is what that look finds.
+  if (path === '/api/modules/check' && method === 'POST') { st.checks++; st.checkedAt = Date.now(); st.onCheck?.(); st.onCheck = null; return json(200, {}) }
   // First-time setup draws its Modules step when the server answers with its modules.
   if (path === '/api/modules' && st.onboarding) return json(200, { modules: [] })
   // Remove on the step: a library that needs WittyKaraoke is kept, waiting for it.
@@ -171,6 +173,28 @@ try {
     expect("finishing skips What's new", st.finished === 2 && !st.pending)
     page.close()
   }
+  // ---- The step opens on an old look at the catalogue: it looks again first, and a version published since shows as
+  // Update. On a fresh look it doesn't ask.
+  {
+    st.pending = true; st.modules = fresh().slice(2); st.run = null; st.user = ADMIN
+    st.checkedAt = Date.now() - 60 * 60_000
+    st.onCheck = () => { st.modules = [{ ...fresh()[2], situation: 'needs-update', offer: '0.9.0' }] }
+    const checks = st.checks
+    const page = await browser.open()
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
+    await page.go(base + '/')
+    await page.until(`[...document.querySelectorAll('.pu-row button')].some((b) => b.textContent.trim() === 'Update')`, 15000, 'Update after the look')
+    expect('on an old look, the step looks at the catalogue when it opens', st.checks === checks + 1)
+    expect('and a version published since is offered as Update', await page.eval(`document.querySelector('.pu-row').dataset.situation`) === 'needs-update')
+    page.close()
+    st.modules = fresh().slice(2); st.onCheck = null
+    const page2 = await browser.open()
+    await page2.go(base + '/')
+    await page2.until(`document.querySelectorAll('.pu-row').length === 1`, 15000, 'the step on a fresh look')
+    await new Promise((d) => setTimeout(d, 1500))
+    expect('on a fresh look, it does not ask again', st.checks === checks + 1)
+    page2.close()
+  }
   // ---- Nothing to update it to yet: Keep it off for now, and setup can be finished. Nothing is removed.
   {
     st.pending = true; st.modules = fresh().slice(2); st.run = null; st.user = ADMIN
@@ -189,6 +213,26 @@ try {
     await page.until(`location.pathname === '/' && !document.querySelector('.pu-row')`, 15000, 'finished with it kept off')
     expect('setup finishes with a module kept off', st.finished === finished + 1 && !st.pending)
     page.close()
+  }
+  // ---- Before setup is finished, one more look at the catalogue: a version found for a module kept off puts it back
+  // on the step, with Update, rather than finishing without it. The step says when it last looked, with Check again.
+  {
+    st.pending = true; st.modules = fresh().slice(2); st.run = null; st.user = ADMIN; st.checkedAt = Date.now()
+    const page = await browser.open()
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
+    await page.go(base + '/')
+    await page.until(`document.querySelectorAll('.pu-row').length === 1`, 15000, 'the step')
+    expect('the step says when the server last looked, with Check again', /Last looked /.test(await text(page)) && await page.eval(`[...document.querySelectorAll('[data-last-looked] button')].some((b) => b.textContent.trim() === 'Check again')`))
+    await clickIn(page, 'wittykaraoke', 'Keep it off for now')
+    await page.until(`!!document.querySelector('[data-module=wittykaraoke][data-kept-off]')`, 15000, 'kept off')
+    st.onCheck = () => { st.modules = [{ ...fresh()[2], situation: 'needs-update', offer: '0.9.0' }] }
+    const checks = st.checks, finished = st.finished
+    await click(page, 'Continue')
+    await page.until(`[...document.querySelectorAll('.pu-row button')].some((b) => b.textContent.trim() === 'Update')`, 15000, 'Update before finishing')
+    expect('Continue looks at the catalogue once more first', st.checks === checks + 1)
+    expect('and a version it finds keeps the step, with Update, without finishing', st.finished === finished && st.pending)
+    page.close()
+    st.pending = false; st.onCheck = null
   }
   // ---- Later a version for this server is out: the banner offers it, and Update installs it.
   {

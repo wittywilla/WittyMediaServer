@@ -9,7 +9,9 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/wittywilla/wittymodule"
 )
@@ -50,6 +52,9 @@ func TestRemovingAStoreModuleMadeForAnOlderServer(t *testing.T) {
 	if st.NeedsUpdate == nil || !st.Installed || st.Enabled {
 		t.Fatalf("after the update, turned off and needing a choice: %+v", st)
 	}
+	if !m.WaitingForVersion() {
+		t.Fatal("a module turned off with no version for this server isn't waiting for one")
+	}
 
 	// A library needs it: Remove names it, and the library is kept, waiting for the module.
 	books := map[string][]string{"books": {"Books"}}
@@ -63,6 +68,9 @@ func TestRemovingAStoreModuleMadeForAnOlderServer(t *testing.T) {
 	st = reportOf(m, "wittyink")
 	if st.Installed || st.NeedsUpdate != nil {
 		t.Fatalf("Remove left it on the server: %+v", st)
+	}
+	if m.WaitingForVersion() {
+		t.Fatal("still waiting for a version of a module that was removed")
 	}
 	m.Close()
 
@@ -120,6 +128,9 @@ func TestUpdatingAStoreModuleMadeForAnOlderServer(t *testing.T) {
 	if st.NeedsUpdate == nil || st.NeedsUpdate.Kind != FitNeedsUpdate || st.NeedsUpdate.Update != "0.3.0" || st.Enabled {
 		t.Fatalf("after the update, Update is offered: %+v %+v", st, st.NeedsUpdate)
 	}
+	if m.WaitingForVersion() {
+		t.Fatal("waiting for a version that is offered")
+	}
 	s = NewStores(StoresConfig{Manager: m, Dir: dir, Log: cfg.Log})
 	if _, err := s.InstallWithNeeds("wittyink", "admin"); err != nil {
 		t.Fatal(err)
@@ -133,6 +144,28 @@ func TestUpdatingAStoreModuleMadeForAnOlderServer(t *testing.T) {
 	}
 	if b, err := os.ReadFile(saved); err != nil || string(b) != `{"kept":true}` {
 		t.Fatalf("what it saved: %q %v", b, err)
+	}
+}
+
+// While a module waits for a version, the catalogue is looked at after 15 minutes, then less and less often down to
+// every 2 hours; once nothing waits, twice a day again.
+func TestLooksSoonerWhileAModuleWaitsForAVersion(t *testing.T) {
+	var got []time.Duration
+	step := 0
+	for range 7 {
+		var d time.Duration
+		d, step = nextCheck(true, step)
+		got = append(got, d)
+	}
+	want := []time.Duration{15 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour, 2 * time.Hour, 2 * time.Hour}
+	if !slices.Equal(got, want) {
+		t.Fatalf("pauses while waiting: %v", got)
+	}
+	if d, s := nextCheck(false, step); d != 12*time.Hour || s != 0 {
+		t.Fatalf("once nothing waits: %v, step %d", d, s)
+	}
+	if d, _ := nextCheck(true, 0); d != 15*time.Minute {
+		t.Fatalf("waiting again starts over: %v", d)
 	}
 }
 

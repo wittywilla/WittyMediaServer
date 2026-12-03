@@ -5,6 +5,7 @@ package hls
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -235,5 +236,109 @@ func TestTunedCommercialBreakKeepsTheSoundInStep(t *testing.T) {
 		if d := a[0] - v[0]; d > 0.1 || d < -0.1 {
 			t.Errorf("%s: the sound starts %.3f s from the picture", filepath.Base(seg), d)
 		}
+	}
+}
+
+// A commercial break that comes on other streams: the advert has its own PIDs, its own PMT and its own service, as a
+// channel stitched together from separate feeds carries one. The live conversion maps the stream's first picture
+// and sound, which the advert doesn't use, so FFmpeg dropped the whole break: in a browser the picture stopped for
+// 6 to 10 s at every break. Through the tuner's reader (mpegts.Steady) the advert comes on the programme's own
+// PIDs, and picture and sound go on through it.
+func TestTunedBreakOnOtherStreamsKeepsThePicture(t *testing.T) {
+	bin := os.Getenv("WMS_FFMPEG")
+	if bin == "" {
+		var err error
+		if bin, err = exec.LookPath("ffmpeg"); err != nil {
+			t.Skip("no ffmpeg here")
+		}
+	}
+	probe := filepath.Join(filepath.Dir(bin), "ffprobe"+filepath.Ext(bin))
+	if _, err := os.Stat(probe); err != nil {
+		if probe, err = exec.LookPath("ffprobe"); err != nil {
+			t.Skip("no ffprobe here")
+		}
+	}
+	if enc, _ := exec.Command(bin, "-hide_banner", "-encoders").Output(); !bytes.Contains(enc, []byte("libx264")) {
+		t.Skip("this ffmpeg has no libx264")
+	}
+	dir := t.TempDir()
+	part := func(name, card string, secs, offset int, mux ...string) []byte {
+		p := filepath.Join(dir, name+".ts")
+		args := []string{"-hide_banner", "-loglevel", "error", "-y",
+			"-f", "lavfi", "-i", card + "=size=640x360:rate=30000/1001", "-f", "lavfi", "-i", "sine=f=1000:b=4:r=48000", "-t", strconv.Itoa(secs),
+			"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "30",
+			"-c:a", "ac3", "-ac", "2", "-output_ts_offset", strconv.Itoa(offset)}
+		args = append(append(args, mux...), "-f", "mpegts", p)
+		if out, err := exec.Command(bin, args...).CombinedOutput(); err != nil {
+			t.Fatalf("making %s: %v\n%s", name, err, out)
+		}
+		b, _ := os.ReadFile(p)
+		return b
+	}
+	advert := part("ad", "testsrc", 8, 10, "-mpegts_service_id", "7", "-mpegts_pmt_start_pid", "0x400", "-mpegts_start_pid", "0x300")
+	broadcast := append(append(part("show", "testsrc2", 10, 0), advert...), part("show2", "testsrc2", 10, 18)...)
+
+	lost := func(steady bool) float64 {
+		m := liveTestManager(t)
+		m.tools = &ffmpeg.Tools{FFmpeg: bin, Encoders: map[string]bool{"libx264": true}}
+		name := map[bool]string{true: "steady", false: "plain"}[steady]
+		s := m.newLive(LiveSpec{ID: "otherpids-" + name})
+		if err := os.MkdirAll(s.Dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		li := &LiveInput{AudioIndex: 0, Realtime: true, VideoFilter: "bwdif=mode=send_frame:parity=auto:deint=interlaced",
+			InputArgs: []string{"-fflags", "+genpts+discardcorrupt", "-analyzeduration", "3M", "-probesize", "5M", "-f", "mpegts", "-i", "pipe:0"}}
+		var in io.ReadCloser = io.NopCloser(bytes.NewReader(broadcast))
+		if steady {
+			in = mpegts.Steady(in)
+		}
+		cmd := exec.Command(bin, nostdinOff(s.liveArgs(li, 1, false))...)
+		cmd.Stdin = mpegts.KeyframeStart(in)
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s: the live conversion failed: %v\n%s", name, err, b)
+		}
+		// What came out, against the 28 s that went in: a break the conversion doesn't follow is left out whole, and
+		// in a live stream that is as long a wait for the next segment (the picture stops; the browser showed 6-10 s).
+		pl, err := os.ReadFile(filepath.Join(s.Dir, "r00001.m3u8"))
+		if err != nil {
+			t.Fatalf("%s: no playlist: %v", name, err)
+		}
+		total := 0.0
+		for _, m := range regexp.MustCompile(`#EXTINF:([0-9.]+)`).FindAllSubmatch(pl, -1) {
+			v, _ := strconv.ParseFloat(string(m[1]), 64)
+			total += v
+		}
+		// And the longest stretch of one picture shown over and over: a lost break between two parts on one clock
+		// comes out as the programme's last picture, repeated until the programme comes back.
+		segs, _ := filepath.Glob(filepath.Join(s.Dir, "r00001-*.ts"))
+		sort.Strings(segs)
+		list := filepath.Join(s.Dir, "all.txt")
+		var b bytes.Buffer
+		for _, seg := range segs {
+			fmt.Fprintf(&b, "file '%s'\n", filepath.ToSlash(seg))
+		}
+		if err := os.WriteFile(list, b.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.Command(bin, "-hide_banner", "-nostdin", "-f", "concat", "-safe", "0", "-i", list, "-map", "0:v:0",
+			"-vf", "freezedetect=n=0.001:d=0.5", "-f", "null", "-").CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: measuring: %v\n%s", name, err, out)
+		}
+		frozen := 0.0
+		for _, m := range regexp.MustCompile(`freeze_duration: ([0-9.]+)`).FindAllSubmatch(out, -1) {
+			v, _ := strconv.ParseFloat(string(m[1]), 64)
+			frozen = max(frozen, v)
+		}
+		return 28 - total + frozen
+	}
+	plain, steady := lost(false), lost(true)
+	t.Logf("of 28 s, missing or one picture repeated: %.2f s as the tuner gives it, %.2f s through Steady", plain, steady)
+	if steady > 1 {
+		t.Errorf("a break on other streams isn't shown: %.2f s of 28 missing or standing still (want under 1 s)", steady)
+	}
+	// The check itself: without Steady the break must be lost, or this test proves nothing.
+	if plain < 4 {
+		t.Errorf("the stream as the tuner gives it kept its break (%.2f s missing): the test no longer reproduces the stall", plain)
 	}
 }

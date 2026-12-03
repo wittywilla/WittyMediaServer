@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+package mpegts
+
+import (
+	"bytes"
+	"io"
+)
+
+// A channel made from separate feeds can bring a commercial break on streams of its own: other PIDs, another
+// PMT, even another service in the PAT. A set-top box follows the tables and goes on playing. The live conversion
+// can't: FFmpeg's command line picks the stream's first picture and first sound when it starts, and the break's
+// come to it as new streams it never reads. The whole break was left out, and in a live stream that is as long
+// with no new picture: the programme's last picture over and over, or nothing at all (6 to 10 s in a browser).
+//
+// Steady keeps the programme's streams where they started. It keeps the first PAT and the programme's first PMT,
+// and when the tables change to name other streams, it moves each one onto the PID of the stream that had its
+// place (the picture onto the picture's, the first sound onto the first sound's, where the kind of stream is the
+// same), and sends the first PAT and PMT in place of the new ones. To FFmpeg it is one programme whose streams
+// carried a break. When the programme's own tables come back, everything passes as it is again. A stream it
+// can't place (another kind of picture) passes as it came, as before.
+
+// Steady wraps a transport stream so a programme's streams keep their PIDs (see above).
+func Steady(r io.ReadCloser) io.ReadCloser {
+	s := &steady{r: r, pmtPID: -1, now: -1, remap: map[int]int{}}
+	s.dem = NewDemux(PIDPAT)
+	s.dem.OnSec = s.section
+	return s
+}
+
+type esInfo struct {
+	pid, typ int
+}
+
+type steady struct {
+	r     io.ReadCloser
+	carry []byte
+	out   []byte
+	dem   *Demux
+
+	pat, pmt []byte   // the first PAT and the programme's first PMT, whole sections
+	pmtPID   int      // the programme's PMT PID
+	streams  []esInfo // its streams, in the PMT's order
+	now      int      // the PMT PID on the air now
+	remap    map[int]int
+	moved    bool // the tables on the air aren't the first ones: the first are sent instead
+	cc       [2]byte
+}
+
+func (s *steady) Read(p []byte) (int, error) {
+	for len(s.out) == 0 {
+		buf := make([]byte, 64*PacketSize)
+		n, err := s.r.Read(buf)
+		if n > 0 {
+			s.feed(buf[:n])
+		}
+		if err != nil {
+			if len(s.out) > 0 {
+				break
+			}
+			return 0, err
+		}
+	}
+	n := copy(p, s.out)
+	s.out = s.out[n:]
+	if len(s.out) == 0 {
+		s.out = nil
+	}
+	return n, nil
+}
+
+func (s *steady) Close() error { return s.r.Close() }
+
+func (s *steady) feed(b []byte) {
+	if len(s.carry) > 0 {
+		need := PacketSize - len(s.carry)
+		if len(b) < need {
+			s.carry = append(s.carry, b...)
+			return
+		}
+		s.carry = append(s.carry, b[:need]...)
+		s.packet(s.carry)
+		s.carry = s.carry[:0]
+		b = b[need:]
+	}
+	for len(b) >= PacketSize {
+		if b[0] != 0x47 {
+			i := 1
+			for i < len(b) && b[i] != 0x47 {
+				i++
+			}
+			b = b[i:]
+			continue
+		}
+		s.packet(b[:PacketSize])
+		b = b[PacketSize:]
+	}
+	if len(b) > 0 {
+		s.carry = append(s.carry[:0], b...)
+	}
+}
+
+func (s *steady) packet(p []byte) {
+	h, ok := ParsePacket(p)
+	if !ok {
+		s.out = append(s.out, p...) // damaged: as it came, and FFmpeg decides
+		return
+	}
+	if h.PID == PIDPAT || h.PID == s.pmtPID || h.PID == s.now {
+		s.dem.Feed(h)
+		if s.moved {
+			// The first tables in place of the ones on the air, once for each table that starts here.
+			if h.Start {
+				if h.PID == PIDPAT {
+					s.emit(PIDPAT, 0, s.pat)
+				} else {
+					s.emit(s.pmtPID, 1, s.pmt)
+				}
+			}
+			return
+		}
+		s.out = append(s.out, p...)
+		return
+	}
+	if to, ok := s.remap[h.PID]; ok && to != h.PID {
+		q := append([]byte(nil), p...)
+		q[1] = q[1]&0xe0 | byte(to>>8&0x1f)
+		q[2] = byte(to)
+		s.out = append(s.out, q...)
+		return
+	}
+	s.out = append(s.out, p...)
+}
+
+// emit sends a table section in packets of its own, with continuity counters of its own.
+func (s *steady) emit(pid, k int, sec []byte) {
+	data := append([]byte{0}, sec...) // the pointer field
+	first := true
+	for len(data) > 0 {
+		p := make([]byte, PacketSize)
+		p[0] = 0x47
+		p[1] = byte(pid >> 8 & 0x1f)
+		if first {
+			p[1] |= 0x40
+		}
+		p[2] = byte(pid)
+		p[3] = 0x10 | s.cc[k]&0x0f
+		s.cc[k]++
+		n := copy(p[4:], data)
+		for i := 4 + n; i < PacketSize; i++ {
+			p[i] = 0xff
+		}
+		data = data[n:]
+		first = false
+		s.out = append(s.out, p...)
+	}
+}
+
+func (s *steady) section(pid int, sec []byte) {
+	if len(sec) < 12 {
+		return
+	}
+	end := 3 + (int(sec[1]&0x0f)<<8 | int(sec[2])) - 4
+	switch {
+	case pid == PIDPAT && sec[0] == 0x00:
+		pmt := -1
+		for i := 8; i+4 <= end && i+4 <= len(sec); i += 4 {
+			if prog := int(sec[i])<<8 | int(sec[i+1]); prog != 0 {
+				pmt = int(sec[i+2]&0x1f)<<8 | int(sec[i+3])
+				break
+			}
+		}
+		if pmt < 0 {
+			return
+		}
+		if s.pat == nil {
+			s.pat, s.pmtPID = append([]byte(nil), sec...), pmt
+		}
+		if pmt != s.now {
+			s.now = pmt
+			s.dem.Add(pmt)
+		}
+		if pmt != s.pmtPID && s.pmt != nil {
+			s.moved = true // another programme's tables: from this PAT on, the programme's are sent instead
+		}
+	case sec[0] == 0x02 && (pid == s.pmtPID || pid == s.now):
+		list := pmtStreams(sec, end)
+		if s.pmt == nil {
+			if pid == s.pmtPID {
+				s.pmt, s.streams = append([]byte(nil), sec...), list
+			}
+			return
+		}
+		if pid == s.pmtPID && bytes.Equal(sec, s.pmt) {
+			s.moved = false // the programme's own tables again
+			clear(s.remap)
+			return
+		}
+		s.place(list)
+	}
+}
+
+// place moves the streams a new PMT names onto the programme's: each onto the first of the programme's streams of
+// the same type not yet taken, in order.
+func (s *steady) place(list []esInfo) {
+	clear(s.remap)
+	used := map[int]bool{}
+	for _, st := range list {
+		for _, was := range s.streams {
+			if !used[was.pid] && was.typ == st.typ {
+				used[was.pid] = true
+				s.remap[st.pid] = was.pid
+				break
+			}
+		}
+	}
+	s.moved = true
+}
+
+func pmtStreams(sec []byte, end int) []esInfo {
+	var out []esInfo
+	i := 12 + (int(sec[10]&0x0f)<<8 | int(sec[11]))
+	for i+5 <= end && i+5 <= len(sec) {
+		out = append(out, esInfo{pid: int(sec[i+1]&0x1f)<<8 | int(sec[i+2]), typ: int(sec[i])})
+		i += 5 + (int(sec[i+3]&0x0f)<<8 | int(sec[i+4]))
+	}
+	return out
+}

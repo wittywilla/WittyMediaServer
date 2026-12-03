@@ -619,7 +619,8 @@ func (s *Server) tunerInput(ctx context.Context, o *livetv.Opened, copyOK bool) 
 	if o.Stream.Reader != nil {
 		// Started at its first keyframe, with the sound from there: a tuner joins a broadcast part way
 		// through, and the picture standing still while the sound plays, at every tune-in, was this (#1034).
-		rr := &refusalReader{ReadCloser: mpegts.KeyframeStart(o.Stream.Reader), name: o.Channel.Name}
+		// Kept on the programme's own streams: a break that comes on streams of its own was left out whole.
+		rr := &refusalReader{ReadCloser: mpegts.KeyframeStart(mpegts.Steady(o.Stream.Reader)), name: o.Channel.Name}
 		if o.Stream.Guard != nil {
 			rr.fatal = o.Stream.Guard.Fatal
 		}

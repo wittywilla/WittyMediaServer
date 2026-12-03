@@ -10,8 +10,8 @@
 #     <build folder>: scripts/smoke/build.sh's (bin/wittymediaserver built with -tags updatetest, catalog/).
 #     fast: Chromium and Firefox, cold tune-in held through a break, channel up and down, a pause (the pull request
 #     check). all: also the throttled link, a phone's screen, and every broadcast (nightly).
-#   LIVEAV_BROWSERS="chromium firefox", LIVEAV_HEADLESS=1 (the default where there is no display), FFMPEG (default: on
-#   the PATH), SMOKE_OUT (results, logs, recordings).
+#   LIVEAV_BROWSERS="chromium firefox", LIVEAV_BCAST (a built bcast), LIVEAV_HEADLESS=1 (the default where there is no
+#   display), FFMPEG (default: on the PATH), SMOKE_OUT (results, logs, recordings).
 set -uo pipefail
 build=$(cd "${1:?build folder}" && pwd)
 set=${2:-fast}
@@ -28,8 +28,8 @@ teardown() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; sleep 1; for
 trap teardown EXIT
 
 step "Test broadcasts and the stand-in tuner"
-bc=$SMOKE_OUT/liveav-bin/bcast
-(cd "$root" && go build -o "$bc" ./scripts/test/liveav/bcast) >>"$LOG" 2>&1 || fail "building bcast"
+bc=${LIVEAV_BCAST:-$SMOKE_OUT/liveav-bin/bcast}
+[ -n "${LIVEAV_BCAST:-}" ] || (cd "$root" && go build -o "$bc" ./scripts/test/liveav/bcast) >>"$LOG" 2>&1 || fail "building bcast"
 media=${LIVEAV_MEDIA:-$SMOKE_OUT/liveav-media}
 bash "$here/broadcasts.sh" "$FF" "$bc" "$media" "$set" >>"$LOG" 2>&1 || fail "making the broadcasts"
 chans=(-channel "2.1=WLAV|$media/h264-720p5994.ts|$media/break-480p2997.ts|40|12" -channel "4.1=KLAV|$media/mpeg2-1080i2997.ts")

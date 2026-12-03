@@ -69,7 +69,9 @@ rig() { # rig <name> <browser> <args...>
   node "$here/rig.mjs" "$br" "$SMOKE_OUT/liveav/$name.json" --ref "$media/ref.mp4" "$@" >"$SMOKE_OUT/liveav/$name.result.json" 2>>"$LOG"
   local code=$?
   node -e '
-    const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
+    const text = require("fs").readFileSync(process.argv[1], "utf8")
+    if (!text.trim()) { console.log(`FAIL ${process.argv[2]}: the browser run itself failed (its error is in the step log)`); process.exit(0) }
+    const a = JSON.parse(text)
     for (const s of a.steps) console.log(`${s.fails.length ? "FAIL" : "ok  "} ${process.argv[2]} ${s.step}: picture ${s.firstPictureMs} ms, moving ${s.firstMovingMs} ms, still with sound ${s.frozenWithSoundMs} ms, sound vs picture ${s.av.median} ms [${s.av.min}, ${s.av.max}] over ${s.av.pairs} flashes${s.fails.length ? " | " + s.fails.join("; ") : ""}`)
   ' "$SMOKE_OUT/liveav/$name.result.json" "$name" 2>&1 | tee -a "$SMOKE_OUT/liveav.txt"
   return $code

@@ -143,7 +143,10 @@ type LiveSession struct {
 	stopd   bool
 	ready   chan struct{} // closed when the first segments exist
 	isRdy   bool
-	runs    int
+	// realtime: the run going on reads an input that arrives at viewing speed (a tuner), with no
+	// start-up burst ahead of the clock.
+	realtime bool
+	runs     int
 	// nextDisc: the next segment follows a change of input.
 	nextDisc bool
 	// endRun ends the run going now; restarted says that was asked for, so
@@ -518,6 +521,7 @@ func (s *LiveSession) loop() {
 		s.runs++
 		run := s.runs
 		s.endRun = endRun
+		s.realtime = in.Realtime
 		if s.air.IsZero() || at.After(s.air) {
 			s.air = at
 		}
@@ -879,9 +883,14 @@ func (s *LiveSession) liveArgsHW(in *LiveInput, run int, burst bool) ([]string, 
 	// a video's stream: a disc on a channel is read across its cells, and a
 	// tuner's stream drops what arrives damaged, so a lost sound frame would
 	// otherwise be stretched back slowly, out of step with the picture.
+	//
+	// A tuner's sound keeps its own times (no first_pts): when a commercial changes the sound's layout (5.1 in the
+	// programme, stereo in the break), FFmpeg builds the filter again, and first_pts=0 started its times again
+	// from nothing. The sound after the break then went backward in time, jumbled for seconds, and out of step
+	// with the picture (#1034, "commercials bug out").
 	af := "aresample=async=1:min_hard_comp=0.01:first_pts=0"
-	if in.fromKeyframe {
-		af = "aresample=async=1:min_hard_comp=0.01" // the sound from the keyframe, as the picture
+	if in.fromKeyframe || in.Realtime {
+		af = "aresample=async=1:min_hard_comp=0.01" // the sound from the keyframe, as the picture; a tuner's on its own clock
 	}
 	args = append(args, "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", firstNonEmpty(sp.AudioRate, sp.Quality.AudioRate, "160k"), "-af", af)
 	if in.Duration > 0 {
@@ -1071,10 +1080,13 @@ func (s *LiveSession) addSegment(file string, dur float64) {
 		}
 	}
 	s.segs = s.segs[drop:]
-	// Ready once there are two segments, or one of a small machine's short ones: the first run is made
-	// ahead of real time (its start-up burst), so the next comes well before a player needs it.
+	// Ready once there are two segments, or one of a small machine's short ones when the run is made ahead
+	// of real time (its start-up burst), so the next comes well before a player needs it. A tuner's stream
+	// comes at viewing speed: started on one segment, the player has nothing in hand, runs out of picture
+	// at once (a hardware encoder's picture ends a little before its sound at each cut), and the sound
+	// plays on over a picture standing still (#1034). It waits for two, as everywhere else.
 	need := 2
-	if s.Spec.SegmentSec <= smallLiveSegmentSec {
+	if s.Spec.SegmentSec <= smallLiveSegmentSec && !s.realtime {
 		need = 1
 	}
 	if !s.isRdy && len(s.segs) >= need {

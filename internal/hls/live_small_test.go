@@ -55,3 +55,34 @@ func TestLiveOnASmallMachine(t *testing.T) {
 		t.Errorf("a larger machine is as before:\n%s", bargs)
 	}
 }
+
+// A small machine's library channel is ready on its first short segment: its first run is made ahead of
+// the clock, so the next is already coming. A tuner's isn't: it comes at viewing speed, and a player started
+// on one segment had nothing in hand and ran out of picture while the sound played on (#1034).
+func TestLiveReadyOnASmallMachine(t *testing.T) {
+	m := liveTestManager(t)
+	m.smallMachine = func() bool { return true }
+	isReady := func(s *LiveSession) bool {
+		select {
+		case <-s.ready:
+			return true
+		default:
+			return false
+		}
+	}
+	lib := m.newLive(LiveSpec{ID: "lib", WindowSec: 100})
+	lib.addSegment("a.ts", 2)
+	if !isReady(lib) {
+		t.Error("a library channel made ahead of the clock isn't ready on its first segment")
+	}
+	tuner := m.newLive(LiveSpec{ID: "tuner", WindowSec: 100})
+	tuner.realtime = true
+	tuner.addSegment("a.ts", 2)
+	if isReady(tuner) {
+		t.Error("a tuner's stream is ready on one segment of 2 s, with nothing behind it")
+	}
+	tuner.addSegment("b.ts", 2)
+	if !isReady(tuner) {
+		t.Error("a tuner's stream isn't ready on its second segment")
+	}
+}

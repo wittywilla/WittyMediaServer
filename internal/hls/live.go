@@ -877,6 +877,14 @@ func (s *LiveSession) liveArgsHW(in *LiveInput, run int, burst bool) ([]string, 
 			args = append(args, "-tune", "zerolatency")
 		}
 		args = append(args, "-force_key_frames", fmt.Sprintf("expr:gte(t,n_forced*%g)", sp.SegmentSec), "-g", strconv.Itoa(int(sp.SegmentSec*30)), "-sc_threshold", "0")
+		if in.Realtime {
+			// A tuner's stream changes frame rate at a break (a 59.94 programme, a 29.97 advert), all in one run. At a
+			// constant frame rate FFmpeg keeps the first feed's rate and time grid for the whole run: a programme after
+			// a break at another rate had its pictures dropped or repeated onto that grid, landing up to two frames
+			// late, so the sound stayed 50 to 85 ms ahead of the picture until the run ended, and a tune-in during a
+			// 29.97 advert halved a 59.94 programme's frames. Each picture keeps its own time instead, on a 90 kHz grid.
+			args = append(args, "-fps_mode:v", "vfr", "-enc_time_base:v", "1:90000")
+		}
 	}
 	// The same audio throughout, so a stream stays playable across programmes
 	// and devices. A gap of 10 ms or more is filled or cut there and then, as in

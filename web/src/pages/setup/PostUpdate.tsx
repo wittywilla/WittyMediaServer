@@ -162,8 +162,6 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
               ? t('These modules are turned off until you update or remove them.')
               : t('Before anyone can use the server, update or remove the modules made for an older version.')}</p>
           </div>
-          {looking && <p className="pu-looking" role="status" data-looking>{t('Looking for versions made for this server…')}</p>}
-
           {view.modules.length === 0 ? (
             <p className="pu-ready" role="status">{leftWords(0)}</p>
           ) : (
@@ -217,7 +215,10 @@ export default function PostUpdate({ alone }: { alone?: boolean }) {
             {view.modules.length > 0 && (
               <p className="pu-left" data-last-looked>
                 <span aria-live="polite">{left > 0 ? leftWords(left) + ' · ' : ''}</span>
-                <span className="pu-look-time">{view.checkedAt ? t('Last looked {time}', { time: date(view.checkedAt, { timeStyle: 'short' }) }) : t('Not looked yet')}{' '}</span>
+                {/* While it looks, the line says so in place of the time, so the card doesn't grow. */}
+                {looking
+                  ? <span className="pu-looking-now" role="status" data-looking>{t('Looking for versions made for this server…')}{' '}</span>
+                  : <span className="pu-look-time">{view.checkedAt ? t('Last looked {time}', { time: date(view.checkedAt, { timeStyle: 'short' }) }) : t('Not looked yet')}{' '}</span>}
                 <button type="button" className="sa-text-btn pu-look-btn" disabled={working || looking} onClick={() => void lookAgain()}>{t('Check again')}</button>
               </p>
             )}

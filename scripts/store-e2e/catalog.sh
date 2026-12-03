@@ -33,7 +33,9 @@ rm -rf "$next/.git" "$next/node_modules" "$next/_wt" "$next/.claude"
 ver=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$next/module.json" | head -1)
 IFS=. read -r ma mi pa <<<"${ver%%-*}"
 nver="$ma.$mi.$((pa + 1))"
-sed -i "0,/\"version\": *\"$ver\"/s//\"version\": \"$nver\"/" "$next/module.json" "$next/package.json"
+# perl, not sed -i: GNU and BSD (macOS) sed disagree on -i, and only GNU has 0,/re/. -0 reads the
+# whole file, so without /g only the first match in each file changes.
+VER="$ver" NVER="$nver" perl -0pi -e 's/"version": *"\Q$ENV{VER}\E"/"version": "$ENV{NVER}"/' "$next/module.json" "$next/package.json"
 printf '## %s\n\n- Store test: a newer version, to update to.\n\n' "$nver" | cat - "$next/CHANGELOG.md" >"$next/CHANGELOG.new" && mv "$next/CHANGELOG.new" "$next/CHANGELOG.md"
 
 # State b starts as a copy of a, then lists the next version.

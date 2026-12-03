@@ -19,7 +19,9 @@ import (
 // place (the picture onto the picture's, the first sound onto the first sound's, where the kind of stream is the
 // same), and sends the first PAT and PMT in place of the new ones. To FFmpeg it is one programme whose streams
 // carried a break. When the programme's own tables come back, everything passes as it is again. A stream it
-// can't place (another kind of picture) passes as it came, as before.
+// can't place (another kind of picture) is left out: FFmpeg couldn't read it as the programme's anyway. So are
+// packets on PIDs nobody has placed (the programme's own before its tables come, a break's after it ended), which
+// FFmpeg would take as new streams, and a PID's continuity counter carries on across a change of what feeds it.
 
 // Steady wraps a transport stream so a programme's streams keep their PIDs (see above).
 func Steady(r io.ReadCloser) io.ReadCloser {
@@ -48,6 +50,7 @@ type steady struct {
 	// patIsProgramme: the PAT on the air names the programme's PMT, so it goes out as it came.
 	patIsProgramme bool
 	cc             [2]byte
+	ccs            map[int]*ccState // the continuity counter of each PID going out
 }
 
 func (s *steady) Read(p []byte) (int, error) {
@@ -125,14 +128,67 @@ func (s *steady) packet(p []byte) {
 		s.out = append(s.out, p...)
 		return
 	}
-	if to, ok := s.remap[h.PID]; ok && to != h.PID {
-		q := append([]byte(nil), p...)
-		q[1] = q[1]&0xe0 | byte(to>>8&0x1f)
-		q[2] = byte(to)
-		s.out = append(s.out, q...)
+	if s.pmt == nil || h.PID < 0x20 || h.PID == PIDPSIP || h.PID == 0x1fff {
+		s.out = append(s.out, p...) // before the programme is known, and the network's own tables, guide and stuffing
 		return
 	}
-	s.out = append(s.out, p...)
+	// The programme's streams go out on their own PIDs. While the tables on the air are another's, only the streams
+	// placed on the programme's go out, moved there; anything else (the programme's own packets before its tables
+	// come, a break's last packets after it ended) would reach FFmpeg as new streams, or mixed into a placed one.
+	to, placed := s.remap[h.PID]
+	if !s.moved {
+		to, placed = h.PID, s.own(h.PID)
+	}
+	if !placed {
+		return
+	}
+	q := append([]byte(nil), p...)
+	q[1] = q[1]&0xe0 | byte(to>>8&0x1f)
+	q[2] = byte(to)
+	s.count(q, h.PID, to)
+	s.out = append(s.out, q...)
+}
+
+// own: one of the programme's streams.
+func (s *steady) own(pid int) bool {
+	for _, st := range s.streams {
+		if st.pid == pid {
+			return true
+		}
+	}
+	return false
+}
+
+// count keeps a PID's continuity counter going when what feeds it changes (the programme to a break moved onto its
+// PIDs, and back): FFmpeg takes a jump in the counter for lost packets, and drops them as damaged. Within one source
+// the counter's own steps, gaps included, are kept.
+func (s *steady) count(q []byte, from, to int) {
+	if s.ccs == nil {
+		s.ccs = map[int]*ccState{}
+	}
+	c := s.ccs[to]
+	if c == nil {
+		c = &ccState{src: from}
+		s.ccs[to] = c
+	}
+	cc := q[3] & 0x0f
+	if c.src != from && c.seen {
+		next := c.last
+		if q[3]&0x10 != 0 { // a packet with a payload moves the counter on
+			next = (c.last + 1) & 0x0f
+		}
+		c.delta = (next - cc) & 0x0f
+		c.src = from
+	}
+	cc = (cc + c.delta) & 0x0f
+	q[3] = q[3]&0xf0 | cc
+	c.last, c.seen = cc, true
+}
+
+type ccState struct {
+	src         int
+	last, delta byte
+	seen        bool
 }
 
 // emit sends a table section in packets of its own, with continuity counters of its own.

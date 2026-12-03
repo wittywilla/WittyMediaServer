@@ -146,3 +146,94 @@ func stillAtStart(t *testing.T, bin, seg string) float64 {
 	}
 	return 0
 }
+
+// A commercial break as a channel carries one: the same streams, the sound going from 5.1 in the programme to
+// stereo in the break and back. FFmpeg builds its sound filter again at each change; the sound must go on in
+// step with the picture, never backward in time or bunched up (#1034, "commercials bug out": with first_pts=0
+// the segment after the break held 1032 sound frames in 4 s, its times jumping back up to 4.5 s).
+func TestTunedCommercialBreakKeepsTheSoundInStep(t *testing.T) {
+	bin := os.Getenv("WMS_FFMPEG")
+	if bin == "" {
+		var err error
+		if bin, err = exec.LookPath("ffmpeg"); err != nil {
+			t.Skip("no ffmpeg here")
+		}
+	}
+	probe := filepath.Join(filepath.Dir(bin), "ffprobe"+filepath.Ext(bin))
+	if _, err := os.Stat(probe); err != nil {
+		if probe, err = exec.LookPath("ffprobe"); err != nil {
+			t.Skip("no ffprobe here")
+		}
+	}
+	if enc, _ := exec.Command(bin, "-hide_banner", "-encoders").Output(); !bytes.Contains(enc, []byte("libx264")) {
+		t.Skip("this ffmpeg has no libx264")
+	}
+	dir := t.TempDir()
+	part := func(name, card string, secs, offset, channels int) []byte {
+		p := filepath.Join(dir, name+".ts")
+		out, err := exec.Command(bin, "-hide_banner", "-loglevel", "error", "-y",
+			"-f", "lavfi", "-i", card+"=size=640x360:rate=30000/1001", "-f", "lavfi", "-i", "sine=f=1000:b=4:r=48000", "-t", strconv.Itoa(secs),
+			"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "30",
+			"-c:a", "ac3", "-ac", strconv.Itoa(channels), "-output_ts_offset", strconv.Itoa(offset), "-f", "mpegts", p).CombinedOutput()
+		if err != nil {
+			t.Fatalf("making %s: %v\n%s", name, err, out)
+		}
+		b, _ := os.ReadFile(p)
+		return b
+	}
+	broadcast := append(append(part("show", "testsrc2", 10, 0, 6), part("ad", "testsrc", 8, 10, 2)...), part("show2", "testsrc2", 10, 18, 6)...)
+
+	m := liveTestManager(t)
+	m.tools = &ffmpeg.Tools{FFmpeg: bin, Encoders: map[string]bool{"libx264": true}}
+	s := m.newLive(LiveSpec{ID: "break"})
+	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	li := &LiveInput{AudioIndex: 0, Realtime: true, VideoFilter: "bwdif=mode=send_frame:parity=auto:deint=interlaced",
+		InputArgs: []string{"-fflags", "+genpts+discardcorrupt", "-analyzeduration", "3M", "-probesize", "5M", "-f", "mpegts", "-i", "pipe:0"}}
+	cmd := exec.Command(bin, nostdinOff(s.liveArgs(li, 1, false))...)
+	cmd.Stdin = mpegts.KeyframeStart(io.NopCloser(bytes.NewReader(broadcast)))
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("the live conversion failed: %v\n%s", err, b)
+	}
+	segs, _ := filepath.Glob(filepath.Join(s.Dir, "r00001-*.ts"))
+	sort.Strings(segs)
+	if len(segs) < 6 {
+		t.Fatalf("%d segments for 28 s, want 7", len(segs))
+	}
+	times := func(seg, stream string) []float64 {
+		out, err := exec.Command(probe, "-v", "error", "-select_streams", stream, "-show_entries", "packet=pts_time", "-of", "csv=p=0", seg).Output()
+		if err != nil {
+			t.Fatalf("ffprobe %s: %v", seg, err)
+		}
+		var ts []float64
+		for _, l := range bytes.Fields(out) {
+			if v, err := strconv.ParseFloat(string(bytes.TrimRight(l, ",")), 64); err == nil {
+				ts = append(ts, v)
+			}
+		}
+		return ts
+	}
+	for _, seg := range segs {
+		a, v := times(seg, "a"), times(seg, "v")
+		if len(a) == 0 || len(v) == 0 {
+			t.Errorf("%s: %d sound and %d picture frames", filepath.Base(seg), len(a), len(v))
+			continue
+		}
+		sort.Float64s(v)
+		// AAC at 48 kHz is 46.9 frames a second: a 4 s segment holds about 188.
+		if len(a) > 220 {
+			t.Errorf("%s: %d sound frames in one segment, bunched up (about 188 wanted)", filepath.Base(seg), len(a))
+		}
+		back := 0.0
+		for i := 1; i < len(a); i++ {
+			back = max(back, a[i-1]-a[i])
+		}
+		if back > 0.05 {
+			t.Errorf("%s: the sound goes %.3f s backward in time", filepath.Base(seg), back)
+		}
+		if d := a[0] - v[0]; d > 0.1 || d < -0.1 {
+			t.Errorf("%s: the sound starts %.3f s from the picture", filepath.Base(seg), d)
+		}
+	}
+}

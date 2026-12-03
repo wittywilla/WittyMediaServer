@@ -883,9 +883,14 @@ func (s *LiveSession) liveArgsHW(in *LiveInput, run int, burst bool) ([]string, 
 	// a video's stream: a disc on a channel is read across its cells, and a
 	// tuner's stream drops what arrives damaged, so a lost sound frame would
 	// otherwise be stretched back slowly, out of step with the picture.
+	//
+	// A tuner's sound keeps its own times (no first_pts): when a commercial changes the sound's layout (5.1 in the
+	// programme, stereo in the break), FFmpeg builds the filter again, and first_pts=0 started its times again
+	// from nothing. The sound after the break then went backward in time, jumbled for seconds, and out of step
+	// with the picture (#1034, "commercials bug out").
 	af := "aresample=async=1:min_hard_comp=0.01:first_pts=0"
-	if in.fromKeyframe {
-		af = "aresample=async=1:min_hard_comp=0.01" // the sound from the keyframe, as the picture
+	if in.fromKeyframe || in.Realtime {
+		af = "aresample=async=1:min_hard_comp=0.01" // the sound from the keyframe, as the picture; a tuner's on its own clock
 	}
 	args = append(args, "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", firstNonEmpty(sp.AudioRate, sp.Quality.AudioRate, "160k"), "-af", af)
 	if in.Duration > 0 {

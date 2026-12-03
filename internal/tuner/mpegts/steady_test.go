@@ -110,3 +110,37 @@ func FuzzSteady(f *testing.F) {
 		_, _ = io.ReadAll(Steady(&stream{data: b}))
 	})
 }
+
+// After a break, the programme comes back with tables of a new version and a sound track added: it is the programme
+// (its picture is where it was), so its new tables go out as they are and nothing is moved.
+func TestSteadyHandsBackToAChangedProgramme(t *testing.T) {
+	es := func(pid int) []byte { return packet(pid, true, false, -1, []byte{0, 0, 1, 0xe0}) }
+	var in []byte
+	add := func(ps ...[]byte) {
+		for _, p := range ps {
+			in = append(in, p...)
+		}
+	}
+	add(patFor(1, 0x1000), pmtFor(1, 0x1000, [2]int{0x1b, 0x100}, [2]int{0x81, 0x101}), es(0x100))
+	add(patFor(7, 0x400), pmtFor(7, 0x400, [2]int{0x1b, 0x300}, [2]int{0x81, 0x301}), es(0x300))
+	back := len(in)
+	add(patFor(1, 0x1000), pmtFor(1, 0x1000, [2]int{0x1b, 0x100}, [2]int{0x81, 0x101}, [2]int{0x81, 0x102}), es(0x100), es(0x101), es(0x102))
+	add(es(0x300)) // a late packet of the break's, after it ended: left where it is
+	out, _ := io.ReadAll(Steady(&stream{data: in}))
+	if !bytes.Equal(out[back:], in[back:]) {
+		t.Errorf("after the break the programme's own changed tables and streams were altered:\nout %x\nin  %x", pids(out[back:]), pids(in[back:]))
+	}
+}
+
+// Within the programme, its PMT changes (a new version naming another sound track) with no break: passed as it is.
+func TestSteadyFollowsTheProgrammesOwnChanges(t *testing.T) {
+	es := func(pid int) []byte { return packet(pid, true, false, -1, []byte{0, 0, 1, 0xe0}) }
+	in := append(patFor(1, 0x1000), pmtFor(1, 0x1000, [2]int{0x1b, 0x100}, [2]int{0x81, 0x101})...)
+	in = append(in, es(0x100)...)
+	in = append(in, pmtFor(1, 0x1000, [2]int{0x1b, 0x100}, [2]int{0x0f, 0x105})...)
+	in = append(in, es(0x105)...)
+	out, _ := io.ReadAll(Steady(&stream{data: in}))
+	if !bytes.Equal(out, in) {
+		t.Errorf("the programme's own change was altered: %x", pids(out))
+	}
+}

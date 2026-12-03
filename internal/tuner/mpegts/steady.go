@@ -45,7 +45,9 @@ type steady struct {
 	now      int      // the PMT PID on the air now
 	remap    map[int]int
 	moved    bool // the tables on the air aren't the first ones: the first are sent instead
-	cc       [2]byte
+	// patIsProgramme: the PAT on the air names the programme's PMT, so it goes out as it came.
+	patIsProgramme bool
+	cc             [2]byte
 }
 
 func (s *steady) Read(p []byte) (int, error) {
@@ -109,7 +111,7 @@ func (s *steady) packet(p []byte) {
 	}
 	if h.PID == PIDPAT || h.PID == s.pmtPID || h.PID == s.now {
 		s.dem.Feed(h)
-		if s.moved {
+		if s.moved && !(h.PID == PIDPAT && s.patIsProgramme) {
 			// The first tables in place of the ones on the air, once for each table that starts here.
 			if h.Start {
 				if h.PID == PIDPAT {
@@ -181,6 +183,7 @@ func (s *steady) section(pid int, sec []byte) {
 			s.now = pmt
 			s.dem.Add(pmt)
 		}
+		s.patIsProgramme = pmt == s.pmtPID
 		if pmt != s.pmtPID && s.pmt != nil {
 			s.moved = true // another programme's tables: from this PAT on, the programme's are sent instead
 		}
@@ -192,8 +195,11 @@ func (s *steady) section(pid int, sec []byte) {
 			}
 			return
 		}
-		if pid == s.pmtPID && bytes.Equal(sec, s.pmt) {
-			s.moved = false // the programme's own tables again
+		if pid == s.pmtPID && (bytes.Equal(sec, s.pmt) || samePicture(list, s.streams)) {
+			// The programme's own tables again, or the programme itself changed (a new version, a sound track added):
+			// its picture is where it was. They become the tables to keep, and everything passes as it is.
+			s.pmt, s.streams = append([]byte(nil), sec...), list
+			s.moved = false
 			clear(s.remap)
 			return
 		}
@@ -226,4 +232,18 @@ func pmtStreams(sec []byte, end int) []esInfo {
 		i += 5 + (int(sec[i+3]&0x0f)<<8 | int(sec[i+4]))
 	}
 	return out
+}
+
+// samePicture: both lists carry their (first) picture on the same PID.
+func samePicture(a, b []esInfo) bool {
+	pic := func(l []esInfo) int {
+		for _, s := range l {
+			if videoType(s.typ) {
+				return s.pid
+			}
+		}
+		return -1
+	}
+	p := pic(a)
+	return p >= 0 && p == pic(b)
 }

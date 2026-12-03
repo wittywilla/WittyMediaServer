@@ -141,3 +141,25 @@ func TestOnlyToneMappingUsesVulkan(t *testing.T) {
 		}
 	}
 }
+
+// A Mac lists no graphics device: its chip shows only as VideoToolbox passing its test encode.
+// Settings and the hardware command must call that video encoding on the chip, not "no device".
+func TestVideoToolboxIsVideoEncodingOnTheChip(t *testing.T) {
+	hw.mu.Lock()
+	savedStatus, savedDone, savedGPUs := hw.status, hw.done, hw.gpus
+	hw.status = map[string]*HWStatus{"h264_videotoolbox": {HWEncoder: HWEncoders[2], Compiled: true, Tested: true, Working: true}}
+	hw.done, hw.gpus = true, nil
+	hw.mu.Unlock()
+	defer func() {
+		hw.mu.Lock()
+		hw.status, hw.done, hw.gpus = savedStatus, savedDone, savedGPUs
+		hw.mu.Unlock()
+	}()
+	if HWEncoders[2].Name != "h264_videotoolbox" {
+		t.Fatalf("HWEncoders changed order: %+v", HWEncoders[2])
+	}
+	tools := &Tools{Encoders: map[string]bool{"h264_videotoolbox": true}}
+	if g := tools.GraphicsStatus(); !g.VAAPI.OK || g.VAAPI.Detail != "Apple VideoToolbox" {
+		t.Errorf("VideoToolbox works, yet video encoding says %+v", g.VAAPI)
+	}
+}

@@ -349,6 +349,13 @@ func cmdServe(args []string) int {
 			return v == "1"
 		},
 		AutoInstall: func() bool { return database.GetSetting(context.Background(), "moduleAutoInstall", "0") == "1" },
+		// Post-update setup waits on the modules: look at the catalogue sooner meanwhile.
+		Waiting: func() bool {
+			if s := settingsFrom.Load(); s != nil {
+				return s.PostUpdateWaiting(context.Background())
+			}
+			return false
+		},
 		OnReady: func(id string) {
 			licenses.Reload()
 			scanFor(context.Background(), store, scanner, id, log)

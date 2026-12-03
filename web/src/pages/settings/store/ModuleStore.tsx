@@ -9,7 +9,7 @@ import SpecPage from '../../../spec/SpecPage'
 import { handledIds } from '../../../spec/model'
 import { storeSearchSpec } from '../../../spec/specs/store'
 import { ItemCard } from './ItemCard'
-import { FailureNotice, type StoreViewState } from './parts'
+import { FailureNotice, LastLooked, type StoreViewState } from './parts'
 import { MODULE_KINDS, moduleKindTitle, passesExtra, readFilters, STATUSES, statusTitle } from './overrides'
 import { t, tn } from '../../../i18n'
 import { CATEGORIES, categoryOf, categoryTitle, matches, platformName, rank, type StoreItem } from './storeApi'
@@ -73,6 +73,8 @@ export default function ModuleStore({ store }: { store: StoreViewState }) {
   const count = filtered ? tn('{count} module found', '{count} modules found', shown.length) : tn('{count} module', '{count} modules', shown.length)
   const clear = () => { setQ(''); setParams({}, { replace: true }) }
   const broken = view.stores.filter((s) => s.problem)
+  // "Not available yet" is only as fresh as the server's last look: say when that was, with Check now.
+  const notYet = (items || []).filter((i) => ['not-yet', 'not-ready'].includes(compat(i, server).state)).length
   const searchPage = storeSearchSpec({
     q, cats: categories.map((c) => ({ id: c.id, title: c.title, n: c.n })), cat,
     publishers, publisher, platforms: platforms.map((p) => ({ value: p, label: p === view.platform ? t('{platform} (this server)', { platform: platformName(p) }) : platformName(p) })), platform,
@@ -97,6 +99,11 @@ export default function ModuleStore({ store }: { store: StoreViewState }) {
         : <Notice key={s.id} tone={s.problem!.kind === 'key-changed' ? 'danger' : 'warn'} title={`${s.name} (${s.host}): ${s.problem!.title}`} action={<LinkButton size="sm" to="/settings/modules/stores">{t('See this store')}</LinkButton>}>{s.problem!.message}</Notice>
       )}
       {view.checkError && !broken.some((s) => s.official) && <Notice tone="warn" title={t('The last check didn’t work')}>{view.checkError} {t('Everything keeps working as it is.')}</Notice>}
+      {notYet > 0 && !view.checkError && (
+        <Notice title={tn('{count} module isn’t available for this server yet', '{count} modules aren’t available for this server yet', notYet)}>
+          <LastLooked store={store} />
+        </Notice>
+      )}
 
       <div ref={results} className="st-results" role="region" aria-label={t('Modules')}>
         <p className="st-count" role="status">{count}{filtered && <> · <button type="button" className="st-link" onClick={clear}>{t('Clear search and filters')}</button></>}</p>

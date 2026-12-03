@@ -59,6 +59,22 @@ export function useStoreView() {
 }
 export type StoreViewState = ReturnType<typeof useStoreView>
 
+// lastLookedWords: when the server last looked for new versions, for "Not available yet", which only ever means "not
+// when it last looked".
+export const lastLookedWords = (at?: number) => at
+  ? t('The server last looked for new versions {when}.', { when: date(at, { dateStyle: 'medium', timeStyle: 'short' }) })
+  : t('The server hasn’t looked for new versions since it started.')
+
+// LastLooked: that line, with Check now, the store's own check (the server looks at most once a minute).
+export function LastLooked({ store }: { store: StoreViewState }) {
+  return (
+    <p className="st-last-looked" data-last-looked>
+      <span>{lastLookedWords(store.view?.checkedAt)}</span>{' '}
+      <Button size="sm" aria-busy={store.checking || undefined} onClick={store.checking ? undefined : () => void store.check()}>{store.checking ? t('Checking…') : t('Check now')}</Button>
+    </p>
+  )
+}
+
 // ------------------------------------------------------------------- labels
 
 // A picture from the store's pages, which are for admins. It's asked for with a header, as an

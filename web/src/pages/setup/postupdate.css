@@ -17,6 +17,13 @@
 .pu-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }
 .pu-kept { margin: 0; padding: 0; list-style: none; color: var(--fg-2); font-size: var(--text-sm); text-align: center; }
 .pu-left { margin: 0; color: var(--fg-2); font-size: var(--text-sm); text-align: center; }
+.pu-left .pu-look-btn { display: inline-flex; align-items: center; font-size: var(--text-sm); }
+/* On a phone the time goes, so the line stays one line and the card fits without scrolling; Check again stays. */
+@media (max-width: 480px) {
+  .pu-left .pu-look-time { display: none; }
+  /* Still read out, but not drawn: the disabled Check again shows it is looking. */
+  .pu-left .pu-looking-now { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 .pu-new { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg); }
 .pu-new h2 { margin: 0 0 var(--sp-1); font-size: var(--text-md); }
 .pu-new p { margin: 0; color: var(--fg-2); font-size: var(--text-sm); line-height: var(--leading-snug, 1.45); }
@@ -29,4 +36,6 @@
   .pu-row { grid-template-columns: auto minmax(0, 1fr); }
   .pu-actions { grid-column: 1 / -1; justify-content: stretch; }
   .pu-actions .btn { flex: 1; justify-content: center; }
+  /* The list scrolls a little sooner, leaving room for the Check again line under it whatever the fonts. */
+  .pu-list, .pu-cards { max-height: min(36vh, 26rem); max-height: min(36dvh, 26rem); }
 }

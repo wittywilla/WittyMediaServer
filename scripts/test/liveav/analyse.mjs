@@ -119,7 +119,7 @@ export function analyseStep(tm, t0, t1, base) {
 export function analyse(res) {
   const tm = res.tm
   const at = (i) => res.steps[i + 1]?.t0 ?? Infinity
-  let base = null
+  let base = res.baseMs ?? null
   res.steps.forEach((st, i) => {
     if (st.kind === 'ref') base = med(pairs(tm.frames.filter((f) => f.at >= st.t0 && f.at < at(i)), tm.beeps).map((p) => p.d))
   })

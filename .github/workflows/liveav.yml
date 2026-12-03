@@ -1,0 +1,93 @@
+name: liveav
+# The live A/V suite (scripts/test/liveav/README.md): live TV as a viewer gets it, in real browsers. Tune in, change
+# channel, sit through a commercial break, pause; a test broadcast joined part way through by a stand-in network
+# tuner; the picture and sound measured as they come out. A pull request that touches live TV runs the fast set;
+# the whole set runs every night, and by hand (on a release commit before it is tagged).
+on:
+  pull_request:
+    branches: ['v0.*']
+    paths:
+      - 'internal/hls/**'
+      - 'internal/livetv/**'
+      - 'internal/tuner/**'
+      - 'internal/ffmpeg/**'
+      - 'internal/server/api_tuners.go'
+      - 'internal/server/api_channels.go'
+      - 'web/src/player/**'
+      - 'web/src/pages/tv/**'
+      - 'scripts/test/liveav/**'
+      - '.github/workflows/liveav.yml'
+  # A schedule runs only from the default branch's copy of this file.
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+    inputs:
+      set:
+        description: fast or all
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SMOKE_MODULE_REF: ${{ github.base_ref || 'v0.9.0-alpha' }}
+
+jobs:
+  liveav:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - name: The rules, on made-up recordings
+        run: node --test scripts/test/liveav/analyse.test.mjs
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/smoke-ffmpeg
+          key: smoke-ffmpeg-${{ hashFiles('scripts/ffmpeg.lock') }}
+      - name: FFmpeg
+        timeout-minutes: 8
+        run: bash scripts/smoke/ffmpeg.sh "$RUNNER_TEMP/smoke-ffmpeg"
+      - name: Build the server and a catalogue with WittyTuner
+        run: bash scripts/smoke/build.sh "$RUNNER_TEMP/smoke-build"
+      # The browsers get a screen and a sound card of their own: Xvfb, and PulseAudio with a sink that goes nowhere.
+      # Firefox plays no sound at all without one, and the meter listens to it.
+      - name: A screen and a sound card
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb pulseaudio >/dev/null
+          pulseaudio -D --exit-idle-time=-1 --system=false
+          pactl load-module module-null-sink sink_name=liveav
+          pactl set-default-sink liveav
+      - name: Live TV, as a viewer gets it
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/liveav-out
+          LIVEAV_CHROMIUM: /usr/bin/google-chrome
+          LIVEAV_FIREFOX: /usr/bin/firefox
+          LIVEAV_HEADLESS: "0"
+          MOZ_CRASHREPORTER_DISABLE: "1"
+        run: |
+          chmod +x "$RUNNER_TEMP"/smoke-build/bin/*
+          set=${{ github.event_name == 'pull_request' && 'fast' || (inputs.set || 'all') }}
+          xvfb-run -a -s "-screen 0 1600x1000x24" bash scripts/test/liveav/run.sh "$RUNNER_TEMP/smoke-build" "$set"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: liveav
+          path: |
+            ${{ runner.temp }}/liveav-out/*.log
+            ${{ runner.temp }}/liveav-out/*.txt
+            ${{ runner.temp }}/liveav-out/liveav
+            ${{ runner.temp }}/liveav-out/liveav-data/logs
+          retention-days: 14

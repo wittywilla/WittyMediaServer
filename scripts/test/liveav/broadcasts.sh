@@ -34,8 +34,9 @@ make() {
   echo "$name.ts"
 }
 
-# 720p at 59.94, H.264 with a 2 s group of pictures, AAC stereo, the picture a second ahead.
-make h264-720p5994 1.0 -f lavfi -i "$(card 1280 720 60000/1001)" -f lavfi -i "$(tone stereo)" -t "$SECS" \
+# 720p at 59.94, H.264 with a 2 s group of pictures, AAC 5.1 (the break's stereo is a change of layout), the picture a
+# second ahead.
+make h264-720p5994 1.0 -f lavfi -i "$(card 1280 720 60000/1001)" -f lavfi -i "$(tone 5.1)" -t "$SECS" \
   -c:v libx264 -preset veryfast -b:v 3M -maxrate 4M -bufsize 4M -g 120 -keyint_min 120 -sc_threshold 0 -bf 2 -pix_fmt yuv420p \
   -c:a aac -b:a 128k -mpegts_service_id 1
 # 1080i at 29.97, MPEG-2 with a 2 s group, AC-3 5.1, the picture 0.8 s ahead (an ATSC 1.0 station).
@@ -51,8 +52,14 @@ if [ "$set" = all ]; then
   make h264-720p50 0.5 -f lavfi -i "$(card 1280 720 50)" -f lavfi -i "$(tone 5.1)" -t "$SECS" \
     -c:v libx264 -preset veryfast -b:v 3M -g 150 -keyint_min 150 -sc_threshold 0 -bf 2 -pix_fmt yuv420p \
     -c:a aac -b:a 192k -mpegts_service_id 1
-  # The commercial break: 480p at 29.97, stereo, other PIDs, sound from half a second in.
-  make break-480p2997 1.0 -f lavfi -i "$(card 854 480 30000/1001)" -f lavfi -i "$(tone stereo)" -t 30 -af atrim=start=0.5 \
-    -c:v libx264 -preset veryfast -b:v 1500k -g 60 -sc_threshold 0 -bf 2 -pix_fmt yuv420p \
-    -c:a aac -b:a 96k -mpegts_service_id 7 -mpegts_pmt_start_pid 0x0400 -mpegts_start_pid 0x0300
+fi
+# The commercial break: 480p at 29.97, stereo, other PIDs, sound from half a second in.
+make break-480p2997 1.0 -f lavfi -i "$(card 854 480 30000/1001)" -f lavfi -i "$(tone stereo)" -t 30 -af atrim=start=0.5 \
+  -c:v libx264 -preset veryfast -b:v 1500k -g 60 -sc_threshold 0 -bf 2 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -mpegts_service_id 7 -mpegts_pmt_start_pid 0x0400 -mpegts_start_pid 0x0300
+# The reference clip: the same card and tone as a plain file, played as it is: the measuring path's own delay.
+if [ ! -s "$out/ref.mp4" ]; then
+  "$ff" -hide_banner -loglevel error -y -f lavfi -i "$(card 1280 720 60000/1001)" -f lavfi -i "$(tone stereo)" -t 40 \
+    -c:v libx264 -preset veryfast -g 60 -pix_fmt yuv420p -c:a aac -movflags +faststart "$out/ref.mp4"
+  echo ref.mp4
 fi

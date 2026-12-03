@@ -90,6 +90,9 @@ In **Settings → Live transcoding**, *Intel Quick Sync* and *VAAPI* should say 
 sudo docker exec wittymediaserver wittymediaserver hardware
 ```
 
+To see how playback starts with the graphics chip and with the processor (a minute or two), add `--test`.
+[Checking it on your NAS](DOCKER.md#checking-it-on-your-nas-start-times-sound-and-picture) says what it prints, and [The transcode folder on a slow disk](DOCKER.md#the-transcode-folder-on-a-slow-disk) what to do when segments are slow to write.
+
 ## Updating
 
 **Container Manager → Project → wittymediaserver → Action → Build** pulls the newest `:alpha` and starts it again. Or **Image → ghcr.io/wittywilla/wittymediaserver → Update**. Your data stays in `docker/wittymediaserver`.
@@ -100,7 +103,7 @@ Open an issue on [GitHub](https://github.com/wittywilla/WittyMediaServer/issues)
 
 ```sh
 ls -ln /dev/dri
-sudo docker exec wittymediaserver wittymediaserver hardware
+sudo docker exec wittymediaserver wittymediaserver hardware --test
 ```
 
 ---

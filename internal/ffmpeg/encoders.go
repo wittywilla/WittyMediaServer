@@ -48,6 +48,10 @@ type HWStatus struct {
 	Error    string `json:"error,omitempty"`  // the end of FFmpeg's message
 	Reason   string `json:"reason,omitempty"` // why it can't be used, in plain words
 	Device   string `json:"device,omitempty"` // the device it uses or was tried on
+	// NoCap: it works at a constant quality but failed its test with a bitrate limit, which
+	// streams away from home and the player's quality choices use (see testCap). CapReason says why.
+	NoCap     bool   `json:"noCap,omitempty"`
+	CapReason string `json:"capReason,omitempty"`
 }
 
 type hwState struct {
@@ -61,6 +65,7 @@ type hwState struct {
 	// paths are the other ways of using the chip (see GPUPath), pathsOff those the owner turned off.
 	paths    map[string]*GPUPath
 	pathsOff map[string]bool
+	vainfo   VAInfo // what vainfo said about the VA-API node, when it was run
 }
 
 var hw = &hwState{status: map[string]*HWStatus{}, paths: map[string]*GPUPath{}}
@@ -105,6 +110,15 @@ func (t *Tools) ProbeHardware(ctx context.Context) {
 	hw.mu.Lock()
 	hw.gpus, hw.vaapi, hw.qsv = gpus, vaapi, qsv
 	hw.mu.Unlock()
+	if d, ok := pickRender(gpus, ""); ok && unixGPU && (d.Vendor == "intel" || d.Vendor == "amd") {
+		v := readVAInfo(ctx, d.Path)
+		hw.mu.Lock()
+		hw.vainfo = v
+		hw.mu.Unlock()
+		if len(v.Decode) > 0 {
+			log.Info("VA-API driver", "device", v.Device, "driver", v.Driver, "decodes", len(v.Decode), "lowPowerOnly", v.LowPowerOnly)
+		}
+	}
 	if unixGPU && len(gpus) == 0 {
 		log.Info("no graphics device found: " + whyNoRender(nil, "", "", container))
 	}
@@ -124,6 +138,9 @@ func (t *Tools) ProbeHardware(ctx context.Context) {
 				break
 			}
 			t.testEncoder(ctx, log, st, container)
+			if st.Working {
+				t.testCap(ctx, log, st)
+			}
 		}
 		hw.mu.Lock()
 		hw.status[e.Name] = st
@@ -182,16 +199,7 @@ func missingDevice(vendor string, gpus []GPUDevice, container bool) string {
 func (t *Tools) testEncoder(ctx context.Context, log *slog.Logger, st *HWStatus, container bool) {
 	plan := t.planFor(st.Name, Quality{})
 	st.Device = planDevice(plan)
-	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
-	args = append(args, plan.InputArgs...)
-	args = append(args, "-f", "lavfi", "-i", "color=c=black:s=320x240:r=25:d=0.4")
-	vf := "format=" + plan.PixFmt
-	if plan.Upload != "" {
-		vf += "," + plan.Upload
-	}
-	args = append(args, "-vf", vf, "-c:v", plan.Name)
-	args = append(args, plan.Args...)
-	args = append(args, "-f", "null", "-")
+	args := testArgs(plan)
 	// A test takes a second or two, but starting FFmpeg on a machine busy with other work (or
 	// waking a laptop's graphics card) can take far longer: with every core busy, each test here
 	// took 21 seconds, ran out of a 20-second limit, and the server then converted everything on
@@ -246,6 +254,55 @@ func (t *Tools) testEncoder(ctx context.Context, log *slog.Logger, st *HWStatus,
 	}
 	st.Error = msg
 	log.Info("hardware encoder can't be used", "encoder", st.Name, "device", st.Device, "reason", st.Reason, "err", msg)
+}
+
+// testArgs is a test encode with a plan: a few black frames, thrown away.
+func testArgs(plan Plan) []string {
+	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
+	args = append(args, plan.InputArgs...)
+	args = append(args, "-f", "lavfi", "-i", "color=c=black:s=320x240:r=25:d=0.4")
+	vf := "format=" + plan.PixFmt
+	if plan.Upload != "" {
+		vf += "," + plan.Upload
+	}
+	args = append(args, "-vf", vf, "-c:v", plan.Name)
+	args = append(args, plan.Args...)
+	return append(args, "-f", "null", "-")
+}
+
+// capTestRate is the bitrate limit testCap tries.
+const capTestRate = "2M"
+
+// testCap tries a working Intel or VA-API encoder again with a bitrate limit, the options a stream
+// away from home (or at a quality chosen in the player) gets. The chips that encode only in their
+// low-power mode (Celeron and Pentium N5105 and the like, Arc, Core Ultra) keep to a bitrate only
+// with Intel's HuC firmware loaded, which the host's kernel doesn't always do: there the encoder
+// passed its constant-quality test, every stream with a limit failed on the chip at its start, and
+// went on with the processor. Found here instead, such streams go to the next encoder, or the
+// processor, from the start, and Settings says why. A test that runs out of time says nothing,
+// and changes nothing.
+func (t *Tools) testCap(ctx context.Context, log *slog.Logger, st *HWStatus) {
+	if st.Vendor != "intel" && st.Vendor != "vaapi" {
+		return
+	}
+	plan := t.planFor(st.Name, Quality{CapRate: capTestRate})
+	stderr := &logging.Tail{}
+	cctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	cmd := Command(cctx, t.FFmpeg, testArgs(plan)...)
+	cmd.Stderr = stderr
+	err := cmd.Run()
+	if err == nil || cctx.Err() != nil {
+		return
+	}
+	msg := lastLines(stderr.String(), 300)
+	st.NoCap, st.Error = true, msg
+	st.CapReason = i18n.T("It encodes at a constant quality but not within a bitrate limit here, so streams with a limit (away from home, or a quality chosen in the player) use the next encoder or the processor.")
+	onIntel := st.Vendor == "intel" || slices.ContainsFunc(GPUs(), func(d GPUDevice) bool { return d.Path == st.Device && d.Vendor == "intel" })
+	if onIntel {
+		st.CapReason += " " + i18n.T("On Intel chips that encode only in low-power mode this needs the HuC firmware: on the host, add i915.enable_guc=2 to the kernel's options (or the NAS's own setting for it) and restart.")
+	}
+	log.Info("hardware encoder can't keep to a bitrate limit", "encoder", st.Name, "device", st.Device, "err", msg)
 }
 
 // planDevice is the device a plan's input options name, if any.
@@ -304,6 +361,14 @@ func (t *Tools) HardwareStatus() (list []HWStatus, done bool) {
 		}
 	}
 	return list, hw.done
+}
+
+// hwNoCap says the encoder was found unable to keep to a bitrate limit here.
+func hwNoCap(name string) bool {
+	hw.mu.Lock()
+	defer hw.mu.Unlock()
+	st, ok := hw.status[name]
+	return ok && st.NoCap
 }
 
 func hwWorking(name string) bool {
@@ -388,7 +453,7 @@ var (
 // Plan picks the encoder for a quality profile.
 func (t *Tools) Plan(q Quality) Plan {
 	for _, name := range q.HW {
-		if t.Encoders[name] && hwWorking(name) {
+		if t.Encoders[name] && hwWorking(name) && (q.CapRate == "" || !hwNoCap(name)) {
 			return t.planFor(name, q)
 		}
 	}
@@ -419,10 +484,7 @@ func (t *Tools) planFor(name string, q Quality) Plan {
 	case "h264_qsv":
 		p.PixFmt = "nv12"
 		p.InputArgs = DeviceArgs("qsv")
-		// -forced_idr: a keyframe asked for (-force_key_frames, at each segment's start) is one a player may
-		// start from. Without it Quick Sync makes an I picture that isn't marked as a keyframe, so the HLS
-		// muxer can't cut there: a live channel's first segment wasn't done for half a minute (#1034).
-		p.Args = []string{"-preset", qsvPreset(q.Preset), "-global_quality", strconv.Itoa(crf + 2), "-forced_idr", "1"}
+		p.Args = []string{"-preset", qsvPreset(q.Preset), "-global_quality", strconv.Itoa(crf + 2)}
 	case "h264_videotoolbox":
 		if !VideoToolboxQuality {
 			p.Args = []string{"-b:v", "6M", "-realtime", "1"} // as libopenh264's, for want of a quality setting
@@ -455,7 +517,22 @@ func (t *Tools) planFor(name string, q Quality) Plan {
 	if q.CapRate != "" {
 		p.Args = capArgs(name, p.Args, q)
 	}
+	p.Args = append(p.Args, forcedIDR(name, p.Args)...)
 	return p
+}
+
+// forcedIDR makes a keyframe the stream asks for (-force_key_frames, at every segment's start)
+// a real one. Quick Sync and NVENC make an ordinary I-frame of it unless told, and FFmpeg's HLS
+// muxer cuts segments only at real keyframes: segments meant to be 4 s came out at the encoder's
+// own interval (4.8 s at 25 frames a second), while a film's playlist says 4 s each, so seeking
+// landed in the wrong place (#1035). VA-API makes an IDR frame of it by itself. Not added when
+// the expert options say themselves.
+func forcedIDR(name string, args []string) []string {
+	opt := map[string]string{"h264_qsv": "-forced_idr", "h264_nvenc": "-forced-idr"}[name]
+	if opt == "" || slices.Contains(args, opt) {
+		return nil
+	}
+	return []string{opt, "1"}
 }
 
 // capArgs gives an encoder a hard bitrate limit. libx264 and NVENC keep their
@@ -475,7 +552,7 @@ func capArgs(name string, args []string, q Quality) []string {
 	case "libx264", "h264_nvenc":
 		return append(args, limit...)
 	case "h264_qsv":
-		return append([]string{"-preset", qsvPreset(q.Preset), "-b:v", target, "-forced_idr", "1"}, limit...)
+		return append([]string{"-preset", qsvPreset(q.Preset), "-b:v", target}, limit...)
 	case "h264_videotoolbox":
 		return append([]string{"-b:v", target, "-realtime", "1"}, limit...)
 	case "h264_amf":
@@ -587,7 +664,7 @@ var expertOptions = map[string]bool{
 	"b:v": true, "minrate": true, "maxrate": true, "bufsize": true, "rc": true, "multipass": true,
 	"g": true, "bf": true, "refs": true, "keyint_min": true, "sc_threshold": true, "threads": true, "pix_fmt": true,
 	"rc-lookahead": true, "look_ahead": true, "look_ahead_depth": true, "spatial-aq": true, "spatial_aq": true, "temporal-aq": true, "temporal_aq": true,
-	"aq-strength": true, "b_ref_mode": true, "nonref_p": true, "global_quality": true, "async_depth": true, "quality": true, "realtime": true,
+	"aq-strength": true, "forced_idr": true, "forced-idr": true, "b_ref_mode": true, "nonref_p": true, "global_quality": true, "async_depth": true, "quality": true, "realtime": true,
 	"coder": true, "x264-params": true, "x265-params": true, "b:a": true, "ac": true, "ar": true, "max_muxing_queue_size": true, "movflags": true,
 }
 

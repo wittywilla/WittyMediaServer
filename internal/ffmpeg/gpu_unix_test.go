@@ -6,6 +6,8 @@
 package ffmpeg
 
 import (
+	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,5 +58,33 @@ func TestFindGPUsIn(t *testing.T) {
 	}
 	if d, ok := pickRender(got, "intel"); !ok || d.Path != "/dev/dri/renderD129" {
 		t.Errorf("picked %+v", d)
+	}
+}
+
+// testCap runs the encoder with the options a stream with a bitrate limit gets, and marks it when
+// that fails though the constant-quality test passed (a stand-in FFmpeg that refuses -maxrate).
+func TestCapTestFindsEncoderThatCantCap(t *testing.T) {
+	dir := t.TempDir()
+	fake := filepath.Join(dir, "ffmpeg")
+	script := "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = -maxrate ] && { echo 'Driver does not support VBR RC mode (supported modes: CQP).' >&2; exit 1; }; done\nexit 0\n"
+	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tools := &Tools{FFmpeg: fake, Encoders: map[string]bool{"h264_vaapi": true, "h264_amf": true}}
+	log := slog.New(slog.DiscardHandler)
+	st := &HWStatus{HWEncoder: HWEncoder{Name: "h264_vaapi", Vendor: "vaapi"}, Compiled: true}
+	tools.testEncoder(context.Background(), log, st, false)
+	if !st.Working {
+		t.Fatalf("constant quality should pass: %+v", st)
+	}
+	tools.testCap(context.Background(), log, st)
+	if !st.NoCap || st.CapReason == "" || !strings.Contains(st.Error, "VBR") {
+		t.Errorf("the limit's failure should be noted: %+v", st)
+	}
+	// Only Intel's and VA-API's encoders are tried again.
+	amf := &HWStatus{HWEncoder: HWEncoder{Name: "h264_amf", Vendor: "amd"}, Compiled: true, Working: true}
+	tools.testCap(context.Background(), log, amf)
+	if amf.NoCap {
+		t.Error("AMF isn't tested with a limit")
 	}
 }

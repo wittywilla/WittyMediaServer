@@ -246,6 +246,57 @@ chmod 0666 /dev/dri/renderD128     # anyone on the NAS may use it
 
 Either is undone at the next restart of the NAS, so run it from a task that runs at boot as root. The NAS guides say where that is.
 
+#### Checking it on your NAS: start times, sound and picture
+
+```sh
+docker exec wittymediaserver wittymediaserver hardware --test
+```
+
+After the usual report, it plays a 20-second film and a broadcast-like channel (1080i, keyframes 4 s apart, joined both at a keyframe and between two, as a tuner joins a broadcast) through the server's own stream code, once with each encoder that works and once with the processor, writing in the transcode folder as the server does. It takes a minute or two and changes nothing. For each it prints:
+
+| Column | What it is | Something's wrong when |
+|---|---|---|
+| `first` / `ready` | How long the first segment took | It takes several seconds longer with an encoder than with the processor: that encoder is slow to start here |
+| `A/V` | Where the picture starts against the sound, `+` = picture later | It's more than a few hundredths of a second |
+| `still` | How long the picture stands still at the start | There's any for the film or the keyframe join |
+| `seg` | The first segment's length | It isn't 4.00 |
+
+It also prints the kernel, whether Intel's driver loads the HuC firmware (`enable_guc`), and how long a segment takes to write to the transcode folder. If you report a playback problem with the graphics chip, paste the whole output into the issue.
+
+#### What the server knows about Intel chips
+
+- **Older chips (before the 11th generation: Tiger Lake, Jasper Lake):** Quick Sync there needs Intel's Media SDK, which Debian no longer carries; VA-API works on them and is used instead, by itself.
+- **Chips that encode only in low-power mode** (Celeron N5105 and similar, Arc, Core Ultra) keep to a bitrate only when the host loads Intel's HuC firmware. The server tests that: when it fails, streams with a bitrate limit (away from home, a quality chosen in the player) use the next encoder or the processor, and Settings says so. To fix it, add `i915.enable_guc=2` to the host's kernel options (or the NAS's own setting for it) and restart the NAS.
+- **What the chip decodes** depends on its generation (AV1 from the 11th, 10-bit HEVC from the 7th). The server asks the driver (`vainfo`) and decodes the rest on the processor, still encoding on the chip.
+- **The driver:** the image has both of Intel's, `iHD` (Broadwell and newer) and `i965` (older), and VA-API picks the right one by itself. Don't set `LIBVA_DRIVER_NAME` unless the report shows the wrong one was picked.
+
+### The transcode folder on a slow disk
+
+While a film or channel is converted, every segment is written to the transcode folder (`/config/transcode` in the image) and read back at once. On a NAS that is often a RAID of spinning disks: a disk that is asleep or busy with other work makes the first segment late. `hardware --test` shows how long a segment takes to write there (a few milliseconds is right; hundreds is slow).
+
+Faster, best first:
+
+1. **An SSD volume** (a NAS's M.2 slot): mount a folder of it as the transcode folder.
+
+   ```yaml
+       environment:
+         - WMS_TRANSCODE_DIR=/transcode
+       volumes:
+         - /path/on/the/ssd/wms-transcode:/transcode
+   ```
+
+2. **Memory (tmpfs)**, if the NAS has memory to spare (8 GB or more):
+
+   ```yaml
+       environment:
+         - WMS_TRANSCODE_DIR=/transcode
+       tmpfs:
+         - /tmp
+         - /transcode:size=4g,uid=1000,gid=1000,mode=0750
+   ```
+
+   Allow about 2 GB for each stream that may run at once: the server keeps up to 6 minutes converted ahead of each viewer and 10 minutes behind, and a channel keeps 5 minutes for pausing. What's in it counts against the container's memory limit, if you set one, and is gone when the container restarts (nothing is lost: it's made again). `uid` and `gid` are the user the container runs as.
+
 ### NVIDIA
 
 1. On the host: NVIDIA's driver, and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). `docker run --rm --gpus all ubuntu nvidia-smi` should list your card.

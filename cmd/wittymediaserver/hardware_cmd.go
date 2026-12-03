@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/wittywilla/wittymediaserver/internal/config"
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
@@ -20,10 +22,14 @@ import (
 // encoders work, the same test Settings shows, without a server running. In a
 // container: docker exec wittymediaserver wittymediaserver hardware
 //
-//	wittymediaserver hardware [-config file] [-ffmpeg path] [--json]
+//	wittymediaserver hardware [-config file] [-ffmpeg path] [--json] [--test]
+//
+// --test also plays a film and a channel through the server's own stream code with each encoder
+// that works and with the processor, and times them (hardware_check.go).
 func cmdHardware(args []string) int {
 	asJSON := slices.Contains(args, "--json") || slices.Contains(args, "-json")
-	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--json" || a == "-json" })
+	check := slices.Contains(args, "--test") || slices.Contains(args, "-test")
+	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--json" || a == "-json" || a == "--test" || a == "-test" })
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	cfg, err := config.ParseOnly(args)
 	if err != nil {
@@ -38,9 +44,10 @@ func cmdHardware(args []string) int {
 	tools.ProbeHardware(context.Background())
 	list, _ := tools.HardwareStatus()
 	gpus := ffmpeg.GPUs()
+	va, _ := ffmpeg.VAInfoFound()
 	working := slices.ContainsFunc(list, func(h ffmpeg.HWStatus) bool { return h.Working })
 	if asJSON {
-		out, _ := json.MarshalIndent(map[string]any{"container": ffmpeg.InContainer(), "user": os.Getuid(), "groups": ffmpeg.OwnGroups(), "gpus": gpus, "encoders": list, "graphics": tools.GraphicsStatus()}, "", "  ")
+		out, _ := json.MarshalIndent(map[string]any{"container": ffmpeg.InContainer(), "user": os.Getuid(), "groups": ffmpeg.OwnGroups(), "gpus": gpus, "encoders": list, "graphics": tools.GraphicsStatus(), "vainfo": va}, "", "  ")
 		fmt.Println(string(out))
 	} else {
 		fmt.Printf("FFmpeg: %s\nRunning as user %d, groups %v", tools.FFmpeg, os.Getuid(), ffmpeg.OwnGroups())
@@ -63,6 +70,23 @@ func cmdHardware(args []string) int {
 				}
 			}
 		}
+		if va.Device != "" {
+			fmt.Printf("\nVA-API driver on %s (vainfo):\n", va.Device)
+			switch {
+			case len(va.Decode) > 0:
+				fmt.Printf("  %s\n  decodes: %s\n  encodes: %s\n", orDash(va.Driver), strings.Join(slices.Sorted(maps.Keys(va.Decode)), " "), strings.Join(slices.Sorted(maps.Keys(va.Encode)), " "))
+				if va.LowPowerOnly {
+					fmt.Println("  H.264 is encoded in low-power mode only: a bitrate limit needs the HuC firmware (i915.enable_guc=2 on the host)")
+				}
+			case va.Error != "":
+				fmt.Println("  vainfo failed:", va.Error)
+			default:
+				fmt.Println("  vainfo isn't installed")
+			}
+			if d := os.Getenv("LIBVA_DRIVER_NAME"); d != "" {
+				fmt.Println("  LIBVA_DRIVER_NAME is set to", d, "(unset it to let VA-API choose iHD or i965 by itself)")
+			}
+		}
 		fmt.Println("\nHardware encoders:")
 		for _, h := range list {
 			state := "works"
@@ -81,6 +105,9 @@ func cmdHardware(args []string) int {
 				dev = " (" + h.Device + ")"
 			}
 			fmt.Printf("  %-18s %s%s\n", h.Name, state, dev)
+			if h.NoCap {
+				fmt.Printf("  %-18s with a bitrate limit: not used. %s\n", "", h.CapReason)
+			}
 		}
 		g := tools.GraphicsStatus()
 		fmt.Println("\nWhat the graphics chip is used for:")
@@ -94,6 +121,9 @@ func cmdHardware(args []string) int {
 				fmt.Printf("  %-20s no: %s\n", c.name, c.c.Detail)
 			}
 		}
+	}
+	if check && !asJSON {
+		hardwareCheck(os.Stdout, cfg, tools, list)
 	}
 	if !working {
 		return 1

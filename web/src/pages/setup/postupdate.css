@@ -36,4 +36,6 @@
   .pu-row { grid-template-columns: auto minmax(0, 1fr); }
   .pu-actions { grid-column: 1 / -1; justify-content: stretch; }
   .pu-actions .btn { flex: 1; justify-content: center; }
+  /* The list scrolls a little sooner, leaving room for the Check again line under it whatever the fonts. */
+  .pu-list, .pu-cards { max-height: min(36vh, 26rem); max-height: min(36dvh, 26rem); }
 }

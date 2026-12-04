@@ -12,6 +12,8 @@ release brings them here. `node scripts/changelog.mjs` shows them as they will r
 
 Released 2026-12-04.
 
+Live TV and Intel graphics fixes, above all for a server in Docker on a NAS. **A channel now starts with picture and sound together**, instead of a picture standing still for one to three seconds while the sound played, and **commercial breaks play in step**: no lost or frozen breaks, and no sound left ahead of the picture after one. On Intel chips, films the chip can't decode start straight away, streams with a bitrate limit no longer fail on low-power encoders, and `wittymediaserver hardware --test` checks playback on your own machine. Modules that say "Not available yet" after an update are looked for again within minutes. Checked by the automated builds and tests on GitHub's machines, including a new test that plays live TV in Chromium and Firefox and measures what a viewer sees and hears; the Android TV and Apple TV apps on a channel whose adverts change frame rate are not yet tried.
+
 ### Added
 
 - **`wittymediaserver hardware --test` checks playback on your own hardware.** It plays a film and a channel

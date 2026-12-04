@@ -5,6 +5,7 @@ package hls
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -81,17 +82,19 @@ func TestTuneInStartsWithAMovingPicture(t *testing.T) {
 			t.Fatalf("%s: no segments", name)
 		}
 		sort.Strings(segs)
-		return stillAtStart(t, bin, segs[0])
+		// The sound with nothing to see: a picture standing still while it plays (constant frame rate repeats the first
+		// one), or no picture at all before the first (each picture at its own time).
+		return stillAtStart(t, bin, segs[0]) + soundFirst(t, bin, segs[0])
 	}
 
 	plain, fixed := still(false), still(true)
-	t.Logf("picture standing still at the start: %.2f s as the tuner gives it, %.2f s from its first keyframe", plain, fixed)
+	t.Logf("sound with no moving picture at the start: %.2f s as the tuner gives it, %.2f s from its first keyframe", plain, fixed)
 	if fixed > 0.2 {
-		t.Errorf("a tuned channel starts with its picture standing still for %.2f s while the sound plays (want under 0.2 s)", fixed)
+		t.Errorf("a tuned channel starts with %.2f s of sound and no moving picture (want under 0.2 s)", fixed)
 	}
 	// The check itself: the same stream without the reader must show the fault, or this test proves nothing.
 	if plain < 0.5 {
-		t.Errorf("the stream as the tuner gives it stood still only %.2f s: the test broadcast no longer reproduces #1034", plain)
+		t.Errorf("the stream as the tuner gives it had only %.2f s of sound with no moving picture: the test broadcast no longer reproduces #1034", plain)
 	}
 }
 
@@ -115,6 +118,32 @@ func joinAt(t *testing.T, data []byte, sec float64) int {
 	}
 	t.Fatal("the broadcast is shorter than the join point")
 	return 0
+}
+
+// soundFirst is how long a segment's sound starts before its first picture.
+func soundFirst(t *testing.T, bin, seg string) float64 {
+	t.Helper()
+	probe := filepath.Join(filepath.Dir(bin), "ffprobe"+filepath.Ext(bin))
+	if _, err := os.Stat(probe); err != nil {
+		var err error
+		if probe, err = exec.LookPath("ffprobe"); err != nil {
+			t.Skip("no ffprobe here")
+		}
+	}
+	first := func(stream string) float64 {
+		out, err := exec.Command(probe, "-v", "error", "-select_streams", stream, "-show_entries", "packet=pts_time", "-of", "csv=p=0", seg).Output()
+		if err != nil {
+			t.Fatalf("ffprobe %s: %v", seg, err)
+		}
+		lo := -1.0
+		for _, l := range bytes.Fields(out) {
+			if v, err := strconv.ParseFloat(string(bytes.TrimRight(l, ",")), 64); err == nil && (lo < 0 || v < lo) {
+				lo = v
+			}
+		}
+		return lo
+	}
+	return max(0, first("v")-first("a"))
 }
 
 var freezeRe = regexp.MustCompile(`freeze_(start|duration): ([0-9.]+)`)
@@ -235,5 +264,213 @@ func TestTunedCommercialBreakKeepsTheSoundInStep(t *testing.T) {
 		if d := a[0] - v[0]; d > 0.1 || d < -0.1 {
 			t.Errorf("%s: the sound starts %.3f s from the picture", filepath.Base(seg), d)
 		}
+	}
+}
+
+// A commercial break that comes on other streams: the advert has its own PIDs, its own PMT and its own service, as a
+// channel stitched together from separate feeds carries one. The live conversion maps the stream's first picture
+// and sound, which the advert doesn't use, so FFmpeg dropped the whole break: in a browser the picture stopped for
+// 6 to 10 s at every break. Through the tuner's reader (mpegts.Steady) the advert comes on the programme's own
+// PIDs, and picture and sound go on through it.
+func TestTunedBreakOnOtherStreamsKeepsThePicture(t *testing.T) {
+	bin := os.Getenv("WMS_FFMPEG")
+	if bin == "" {
+		var err error
+		if bin, err = exec.LookPath("ffmpeg"); err != nil {
+			t.Skip("no ffmpeg here")
+		}
+	}
+	probe := filepath.Join(filepath.Dir(bin), "ffprobe"+filepath.Ext(bin))
+	if _, err := os.Stat(probe); err != nil {
+		if probe, err = exec.LookPath("ffprobe"); err != nil {
+			t.Skip("no ffprobe here")
+		}
+	}
+	if enc, _ := exec.Command(bin, "-hide_banner", "-encoders").Output(); !bytes.Contains(enc, []byte("libx264")) {
+		t.Skip("this ffmpeg has no libx264")
+	}
+	dir := t.TempDir()
+	part := func(name, card string, secs, offset int, mux ...string) []byte {
+		p := filepath.Join(dir, name+".ts")
+		args := []string{"-hide_banner", "-loglevel", "error", "-y",
+			"-f", "lavfi", "-i", card + "=size=640x360:rate=30000/1001", "-f", "lavfi", "-i", "sine=f=1000:b=4:r=48000", "-t", strconv.Itoa(secs),
+			"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "30",
+			"-c:a", "ac3", "-ac", "2", "-output_ts_offset", strconv.Itoa(offset)}
+		args = append(append(args, mux...), "-f", "mpegts", p)
+		if out, err := exec.Command(bin, args...).CombinedOutput(); err != nil {
+			t.Fatalf("making %s: %v\n%s", name, err, out)
+		}
+		b, _ := os.ReadFile(p)
+		return b
+	}
+	advert := part("ad", "testsrc", 8, 10, "-mpegts_service_id", "7", "-mpegts_pmt_start_pid", "0x400", "-mpegts_start_pid", "0x300")
+	broadcast := append(append(part("show", "testsrc2", 10, 0), advert...), part("show2", "testsrc2", 10, 18)...)
+
+	lost := func(steady bool) float64 {
+		m := liveTestManager(t)
+		m.tools = &ffmpeg.Tools{FFmpeg: bin, Encoders: map[string]bool{"libx264": true}}
+		name := map[bool]string{true: "steady", false: "plain"}[steady]
+		s := m.newLive(LiveSpec{ID: "otherpids-" + name})
+		if err := os.MkdirAll(s.Dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		li := &LiveInput{AudioIndex: 0, Realtime: true, VideoFilter: "bwdif=mode=send_frame:parity=auto:deint=interlaced",
+			InputArgs: []string{"-fflags", "+genpts+discardcorrupt", "-analyzeduration", "3M", "-probesize", "5M", "-f", "mpegts", "-i", "pipe:0"}}
+		var in io.ReadCloser = io.NopCloser(bytes.NewReader(broadcast))
+		if steady {
+			in = mpegts.Steady(in)
+		}
+		cmd := exec.Command(bin, nostdinOff(s.liveArgs(li, 1, false))...)
+		cmd.Stdin = mpegts.KeyframeStart(in)
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s: the live conversion failed: %v\n%s", name, err, b)
+		}
+		// What came out, against the 28 s that went in: a break the conversion doesn't follow is left out whole, and
+		// in a live stream that is as long a wait for the next segment (the picture stops; the browser showed 6-10 s).
+		pl, err := os.ReadFile(filepath.Join(s.Dir, "r00001.m3u8"))
+		if err != nil {
+			t.Fatalf("%s: no playlist: %v", name, err)
+		}
+		total := 0.0
+		for _, m := range regexp.MustCompile(`#EXTINF:([0-9.]+)`).FindAllSubmatch(pl, -1) {
+			v, _ := strconv.ParseFloat(string(m[1]), 64)
+			total += v
+		}
+		// And the longest stretch of one picture shown over and over: a lost break between two parts on one clock
+		// comes out as the programme's last picture, repeated until the programme comes back.
+		segs, _ := filepath.Glob(filepath.Join(s.Dir, "r00001-*.ts"))
+		sort.Strings(segs)
+		list := filepath.Join(s.Dir, "all.txt")
+		var b bytes.Buffer
+		for _, seg := range segs {
+			fmt.Fprintf(&b, "file '%s'\n", filepath.ToSlash(seg))
+		}
+		if err := os.WriteFile(list, b.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.Command(bin, "-hide_banner", "-nostdin", "-f", "concat", "-safe", "0", "-i", list, "-map", "0:v:0",
+			"-vf", "freezedetect=n=0.001:d=0.5", "-f", "null", "-").CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: measuring: %v\n%s", name, err, out)
+		}
+		frozen := 0.0
+		for _, m := range regexp.MustCompile(`freeze_duration: ([0-9.]+)`).FindAllSubmatch(out, -1) {
+			v, _ := strconv.ParseFloat(string(m[1]), 64)
+			frozen = max(frozen, v)
+		}
+		return 28 - total + frozen
+	}
+	plain, steady := lost(false), lost(true)
+	t.Logf("of 28 s, missing or one picture repeated: %.2f s as the tuner gives it, %.2f s through Steady", plain, steady)
+	if steady > 1 {
+		t.Errorf("a break on other streams isn't shown: %.2f s of 28 missing or standing still (want under 1 s)", steady)
+	}
+	// The check itself: without Steady the break must be lost, or this test proves nothing.
+	if plain < 4 {
+		t.Errorf("the stream as the tuner gives it kept its break (%.2f s missing): the test no longer reproduces the stall", plain)
+	}
+}
+
+// A tuner's stream changes frame rate at its breaks, all in one run. Tuned during a 29.97 advert, the 59.94 programme
+// after it must keep all its pictures, each at its own time: at a constant frame rate FFmpeg kept the advert's rate
+// and time grid for the whole run, so the programme came out at half its frames, placed up to two frames late (the
+// sound 50 to 85 ms ahead of the picture until the run ended).
+func TestTunedFrameRateChangeKeepsItsPictures(t *testing.T) {
+	bin := os.Getenv("WMS_FFMPEG")
+	if bin == "" {
+		var err error
+		if bin, err = exec.LookPath("ffmpeg"); err != nil {
+			t.Skip("no ffmpeg here")
+		}
+	}
+	probe := filepath.Join(filepath.Dir(bin), "ffprobe"+filepath.Ext(bin))
+	if _, err := os.Stat(probe); err != nil {
+		if probe, err = exec.LookPath("ffprobe"); err != nil {
+			t.Skip("no ffprobe here")
+		}
+	}
+	if enc, _ := exec.Command(bin, "-hide_banner", "-encoders").Output(); !bytes.Contains(enc, []byte("libx264")) {
+		t.Skip("this ffmpeg has no libx264")
+	}
+	dir := t.TempDir()
+	part := func(name, rate string, secs, offset int, mux ...string) []byte {
+		p := filepath.Join(dir, name+".ts")
+		args := []string{"-hide_banner", "-loglevel", "error", "-y",
+			"-f", "lavfi", "-i", "testsrc2=size=640x360:rate=" + rate, "-f", "lavfi", "-i", "sine=f=1000:b=4:r=48000", "-t", strconv.Itoa(secs),
+			"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "60",
+			"-c:a", "ac3", "-ac", "2", "-output_ts_offset", strconv.Itoa(offset)}
+		args = append(append(args, mux...), "-f", "mpegts", p)
+		if out, err := exec.Command(bin, args...).CombinedOutput(); err != nil {
+			t.Fatalf("making %s: %v\n%s", name, err, out)
+		}
+		b, _ := os.ReadFile(p)
+		return b
+	}
+	advert := part("ad", "30000/1001", 6, 0, "-mpegts_service_id", "7", "-mpegts_pmt_start_pid", "0x400", "-mpegts_start_pid", "0x300")
+	broadcast := append(advert, part("show", "60000/1001", 10, 6)...)
+
+	// pictures converts the broadcast through the live conversion (with or without each picture keeping its own time)
+	// and counts the pictures that came out of the programme's 10 s.
+	pictures := func(ownTime bool) int {
+		m := liveTestManager(t)
+		m.tools = &ffmpeg.Tools{FFmpeg: bin, Encoders: map[string]bool{"libx264": true}}
+		name := map[bool]string{true: "own", false: "grid"}[ownTime]
+		s := m.newLive(LiveSpec{ID: "rate-" + name})
+		if err := os.MkdirAll(s.Dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		li := &LiveInput{AudioIndex: 0, Realtime: true, VideoFilter: "bwdif=mode=send_frame:parity=auto:deint=interlaced",
+			InputArgs: []string{"-fflags", "+genpts+discardcorrupt", "-analyzeduration", "3M", "-probesize", "5M", "-f", "mpegts", "-i", "pipe:0"}}
+		args := nostdinOff(s.liveArgs(li, 1, false))
+		if !ownTime {
+			var kept []string
+			for i := 0; i < len(args); i++ {
+				if args[i] == "-fps_mode:v" || args[i] == "-enc_time_base:v" {
+					i++
+					continue
+				}
+				kept = append(kept, args[i])
+			}
+			args = kept
+		}
+		cmd := exec.Command(bin, args...)
+		cmd.Stdin = mpegts.KeyframeStart(mpegts.Steady(io.NopCloser(bytes.NewReader(broadcast))))
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s: the live conversion failed: %v\n%s", name, err, b)
+		}
+		segs, _ := filepath.Glob(filepath.Join(s.Dir, "r00001-*.ts"))
+		var ts []float64
+		for _, seg := range segs {
+			out, err := exec.Command(probe, "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "csv=p=0", seg).Output()
+			if err != nil {
+				t.Fatalf("ffprobe %s: %v", seg, err)
+			}
+			for _, l := range bytes.Fields(out) {
+				if v, err := strconv.ParseFloat(string(bytes.TrimRight(l, ",")), 64); err == nil {
+					ts = append(ts, v)
+				}
+			}
+		}
+		sort.Float64s(ts)
+		if len(ts) == 0 {
+			t.Fatalf("%s: no pictures", name)
+		}
+		// The programme is the last 10 s of what came out.
+		n := 0
+		for _, v := range ts {
+			if v > ts[len(ts)-1]-9.5 {
+				n++
+			}
+		}
+		return n
+	}
+	grid, own := pictures(false), pictures(true)
+	t.Logf("pictures in the programme's last 9.5 s (570 at 59.94): %d at the advert's frame rate, %d each at its own time", grid, own)
+	if own < 540 {
+		t.Errorf("the 59.94 programme after a 29.97 advert came out with %d pictures in 9.5 s (want about 570)", own)
+	}
+	// The check itself: at a constant frame rate the programme must lose pictures, or this test proves nothing.
+	if grid > 400 {
+		t.Errorf("at the advert's constant frame rate the programme kept %d pictures: the test no longer reproduces the fault", grid)
 	}
 }

@@ -167,7 +167,7 @@ export function analysePages(res) {
 let base = server
 const proxy = THROTTLE ? await throttleProxy(server) : null
 if (proxy) base = `http://127.0.0.1:${proxy.address().port}`
-const ref = PLAN.includes('ref') ? await refServer() : null
+const ref = PLAN.some((p) => p.split('@')[0] === 'ref') ? await refServer() : null
 const b = browser === 'firefox' ? await firefox() : await chromium(browser === 'edge' ? 'edge' : 'chromium')
 const result = { browser: b.name, throttle: THROTTLE, phone: PHONE, headless: HEADLESS, secs: SECS, plan: PLAN, pages: [] }
 // Each page load starts a new page clock and record: what one page saw is kept before the next loads.

@@ -8,6 +8,64 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 Changes since the last release are kept one to a file in `changes/unreleased/` until the
 release brings them here. `node scripts/changelog.mjs` shows them as they will read.
 
+## 0.9.2-alpha
+
+Released 2026-12-04.
+
+### Added
+
+- **`wittymediaserver hardware --test` checks playback on your own hardware.** It plays a film and a channel
+  through the server with each graphics encoder that works and with the processor, and says how long each
+  took to start, whether picture and sound start together, whether the picture stands still at the start, and
+  how long a segment takes to write to the transcode folder. The Docker guides say how to read it, and how to
+  put the transcode folder on an SSD or in memory when the disk is slow (#1043).
+
+### Fixed
+
+- **Commercial breaks keep the sound in step.** When the sound changed layout at a break (5.1 in the
+  programme, stereo in the advert), the sound's times started again from nothing: for seconds after the
+  break it was jumbled and out of step with the picture. A tuner's sound now keeps its own times (#1034).
+- **Channels start with picture and sound together.** A tuner joins a broadcast part way through, with the
+  sound sent ahead of the picture, and the converted stream showed the first picture standing still for one
+  to three seconds while the sound played. A channel now starts at its first complete picture, with the
+  sound from the same moment. On small servers a channel also waits for two segments before it plays, as a
+  tuner sends at viewing speed and the player otherwise ran out of picture at once (#1034).
+- **Quick Sync and NVENC cut segments where they should.** These two encoders made an ordinary picture, not
+  a keyframe, of the keyframe asked for at every segment's start, so segments meant to be 4 seconds came out
+  at 4.8 and seeking in a film converted on the graphics chip landed in the wrong place. They're now told to
+  make real keyframes there (#1035).
+- **Picture subtitles with VA-API stay on the graphics chip.** A film whose DVD, Blu-ray or DVB subtitles were
+  drawn into the picture failed its first try on VA-API (Intel and AMD on Linux), because the picture went to
+  the chip before the subtitle was laid over it, and the film then went on converting on the processor. The
+  subtitle is now laid over first (#1037).
+- **Intel chips that can't keep to a bitrate are found at the start.** On Intel chips that encode only in
+  low-power mode (N5105 and similar NAS chips, Arc, Core Ultra) without the HuC firmware, a stream with a
+  bitrate limit, away from home or at a quality chosen in the player, failed on the chip and then went on with
+  the processor. The hardware test now tries a bitrate limit too: such streams use the next encoder or the
+  processor from the start, and Settings and `wittymediaserver hardware` say why, with the fix
+  (`i915.enable_guc=2` on the host) (#1039).
+- **Films an Intel or AMD chip can't decode start straight away.** On Linux, an AV1 or 10-bit HEVC film on
+  a chip too old to decode it was still sent to the chip's decoder, failed its first try, and only then
+  decoded on the processor. The server now asks the graphics driver (vainfo) what the chip decodes, and
+  `wittymediaserver hardware` lists it (#1041).
+- **Sound stays with the picture after a break at another frame rate.** A channel's adverts often run at
+  another frame rate than its programmes (29.97 against 59.94). The live conversion kept the first rate it
+  saw for the whole stream, so after such a break the picture came out up to two frames late, with the sound
+  50 to 85 ms ahead until the channel was tuned again, and a channel tuned during an advert played its
+  programmes at half their frame rate. Each picture now keeps its own time. Splices into and out of a break
+  also start from a whole picture, with no damaged pictures in between (#1046).
+- **A commercial break on streams of its own plays.** A channel made from separate feeds can bring its
+  breaks on other streams (other PIDs, another service). The live conversion followed only the programme's
+  streams, so the whole break was left out and the picture stopped for its length, 6 to 10 seconds. A
+  tuner's break now plays on the programme's own streams (#1046).
+- **"Not available yet" doesn't outlast a module's release by half a day.** The server looked at the module catalogue
+  3 minutes after starting and then twice a day, so a server that looked just before the 0.9 modules were published
+  said "Not available yet" for up to 12 hours. While a module waits for a version made for this server, or setup
+  after an update waits, it now looks again after 15 minutes, then 15, 30 and 60, and every 2 hours until one is out.
+  The store says when the server last looked, with **Check now** on each module that isn't available yet. Setup after
+  an update reads the catalogue when its Modules step opens on a look over 5 minutes old and again before it is
+  finished, so Update shows without a restart, and it says when it last looked, with **Check again** (#1031).
+
 ## 0.9.1-alpha
 
 Released 2026-11-30.

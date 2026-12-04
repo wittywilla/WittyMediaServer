@@ -14,6 +14,8 @@ Released 2026-12-04.
 
 Live TV and Intel graphics fixes, above all for a server in Docker on a NAS. **A channel now starts with picture and sound together**, instead of a picture standing still for one to three seconds while the sound played, and **commercial breaks play in step**: no lost or frozen breaks, and no sound left ahead of the picture after one. On Intel chips, films the chip can't decode start straight away, streams with a bitrate limit no longer fail on low-power encoders, and `wittymediaserver hardware --test` checks playback on your own machine. Modules that say "Not available yet" after an update are looked for again within minutes. Checked by the automated builds and tests on GitHub's machines, including a new test that plays live TV in Chromium and Firefox and measures what a viewer sees and hears; the Android TV and Apple TV apps on a channel whose adverts change frame rate are not yet tried.
 
+**Known in this version.** On a server with a slow processor, live TV's picture can still stop for a few seconds soon after tuning in, while the conversion catches up (#1052). In Chromium-based browsers the new live TV test measures the sound 45 to 60 ms ahead of the picture on some channels, though not in Firefox; it may be how the test measures each browser rather than what you hear (#1050). Sound running ahead of the picture at 2× to 4× speed hasn't been reproduced yet and isn't fixed here.
+
 ### Added
 
 - **`wittymediaserver hardware --test` checks playback on your own hardware.** It plays a film and a channel

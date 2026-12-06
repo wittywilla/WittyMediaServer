@@ -26,6 +26,7 @@ the server keeps the games as items. [The design](GAMING.md) explains it.
    messages for every device. The game starts once a viewer is connected.
 7. Send controller states. Show a menu of your own for saving, loading and quitting.
 8. `DELETE /modules/wittyplay/play/{sid}` saves and stops it. The answer comes once everything is written.
+   `?save=false` stops it without writing the resume state (Quit without saving).
 
 An account plays one game at a time: starting another saves and ends the first, on any device. A game
 is stopped and saved after 60 seconds with nobody connected, and after 30 minutes with no controller
@@ -81,14 +82,15 @@ Each emulator's settings are data: `GET /modules/wittyplay/docker/emulators/{id}
 | `GET /modules/wittyplay/game-controllers` | user | Controllers known by vendor and product. Browsers need it; an app usually doesn't |
 | `GET`, `PUT`, `DELETE /modules/wittyplay/game-background`; `GET`, `PUT /modules/wittyplay/game-background/image` | user | The account's own picture behind the controller screen |
 | `POST /modules/wittyplay/games/{id}/play` | user | Starts a game. Body: `{"resume": bool, "client": "native"}` |
-| `GET /modules/wittyplay/games/{id}/saves` | user | This account's saved states: `[{slot, updatedAt, size, hasThumb, core}]` |
+| `GET /modules/wittyplay/games/{id}/saves` | user | This account's saved states: `[{slot, updatedAt, size, hasThumb, core, name}]`. `name` is there when the person gave the save one |
+| `PATCH /modules/wittyplay/games/{id}/saves/{slot}` | user | `{"name": "..."}` renames a state in slots 1 to 99, at most 80 characters; an empty name takes it away. Answers the state as listed; 404 when the slot is empty |
 | `GET /modules/wittyplay/games/{id}/saves/{slot}/thumb` | user | A state's picture (PNG) |
 | `DELETE /modules/wittyplay/games/{id}/saves/{slot}` | user | Deletes a state |
 | `GET /modules/wittyplay/play/{sid}` | owner | The session |
 | `POST /modules/wittyplay/play/{sid}/stream` | owner | Connects over WebRTC. Body `{"hello": {...}, "sdp": offer}`; answers `{"stream": {...}, "sdp": answer}`. [The stream](GAMING-STREAM.md) |
 | `GET /modules/wittyplay/play/{sid}/stream` | owner | The stream's WebSocket, the same messages: the hello first, as text |
-| `POST /modules/wittyplay/play/{sid}/action` | owner | `{"type": "save" or "load", "slot": n}`, `{"type": "reset"}`, `{"type": "pause", "on": bool}`, `{"type": "disc", "slot": n}` to change disc, from 0, in a game whose session says it has `discs` above 1, `{"type": "device", "port": n, "device": id}`. [More while a game is running](#while-a-game-is-running) |
-| `DELETE /modules/wittyplay/play/{sid}` | owner | Saves and stops |
+| `POST /modules/wittyplay/play/{sid}/action` | owner | `{"type": "save" or "load", "slot": n}` (a save may carry `"name"`, at most 80 characters; without one the new state has none), `{"type": "reset"}`, `{"type": "pause", "on": bool}`, `{"type": "disc", "slot": n}` to change disc, from 0, in a game whose session says it has `discs` above 1, `{"type": "device", "port": n, "device": id}`. [More while a game is running](#while-a-game-is-running) |
+| `DELETE /modules/wittyplay/play/{sid}` | owner | Saves and stops. `?save=false` stops without writing the resume state; the game's battery save is still kept |
 | `POST /modules/wittyplay/play/{sid}/invite` | owner | A code others can join this game with: `{code, expiresAt}`, four letters, ten minutes. See [Seats](#seats) |
 | `POST /modules/wittyplay/play/join` | user | `{code}` joins someone's game: `{sid, seat, itemId, title, console, host}` |
 | `GET /modules/wittyplay/play/{sid}/seats` | owner or joined | `{host, seats, code?}`: the host, who joined and their seats; the code for the host only |

@@ -232,7 +232,7 @@ All of these belong to your account, so everyone on the server has their own. Th
 
 - **Battery saves** are what a game saves by itself, written within 5 seconds of changing.
 - **Memory cards:** the PlayStation 2 has its own cards for each game and each account. A new card is unformatted, as a new card was on a real console, and the game offers to format it the first time it saves. These have been seen working on Windows. A real PS2 save hasn't been tried under the Linux sandbox yet.
-- **Save states** are a snapshot of the whole game, in slots 1 to 99, each with a picture. Open the game menu and press **Save** or **Load**, or use **Quick save** and **Quick load**.
+- **Save states** are a snapshot of the whole game, in slots 1 to 99, each with a picture. Open the game menu and press **Save** or **Load**, or use **Quick save** and **Quick load**. **Save** asks for a name first, the date and time to start with, then a slot. Choosing a slot that already has a save asks before replacing it, naming the one that goes. A name is kept with the save on the server, so every device shows it. **Rename, download or delete…** under the slots renames one, as does the pencil beside a save on the game's page. A quick save has no name, and is called by its slot.
 - **The automatic save** is written when you leave. **Resume** and **Pick up where you left off** go back to it. **Start over** begins again and keeps the old automatic save, listed as **Before starting over**.
 
 A state that won't load leaves the game as it was and says so. **More → Undo load** puts back what you were playing before the last load.
@@ -315,7 +315,7 @@ Press `Esc`, Start and Select together, or the button in the corner. The game pa
 ![The My game settings page](images/settings-games.webp)
 *Settings, My game settings.*
 
-The tiles include **Save**, **Load**, **Rewind**, **Fast forward**, **Screenshot**, **Controllers**, **Settings**, **More** and **Save and quit**. **Rewind** is on by default for the 8-bit, 16-bit and older handheld consoles, whose games take little memory to rewind, and off for the others until you turn it on, as it costs the server memory all the time. An administrator can turn it off for everyone under **Everyone**. Fast-forward and slow motion have no sound.
+The tiles include **Save**, **Load**, **Rewind**, **Fast forward**, **Screenshot**, **Controllers**, **Settings**, **More**, **Save and quit** and **Quit without saving**. **Quit without saving** asks first: everything since your last save is lost, and the game starts next time from wherever it was last saved. The game's own saves are kept. **Rewind** is on by default for the 8-bit, 16-bit and older handheld consoles, whose games take little memory to rewind, and off for the others until you turn it on, as it costs the server memory all the time. An administrator can turn it off for everyone under **Everyone**. Fast-forward and slow motion have no sound.
 
 Games can contain flashing images, and fast-forward can make them flash quickly. **Tube flicker**, under **Picture**, makes the picture flicker. It's off by default, and stays off when your device asks for reduced motion.
 

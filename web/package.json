@@ -14,6 +14,7 @@
     "test:links": "node scripts/test-links.mjs",
     "test:names": "node scripts/test-button-names.mjs",
     "test:cards": "node scripts/test-module-cards.mjs",
+    "test:credits": "node scripts/test-credits.mjs",
     "test:setup": "node scripts/test-setup.mjs",
     "test:connect": "node scripts/test-connect.mjs",
     "test:standalone": "node scripts/test-standalone.mjs",

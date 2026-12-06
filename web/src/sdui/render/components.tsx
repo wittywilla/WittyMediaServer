@@ -778,20 +778,10 @@ function PortraitRow({ views, label, labelledBy, reducedMotion }: { views: View[
   )
 }
 
-// One department's people: each a link to their page, the name over the job.
-function CrewPerson({ view }: { view: View }) {
-  const text = view.text || {}
-  return (
-    <Pressable view={view} className="sdui-crew-person" label={[text.title, text.subtitle].filter(Boolean).join(', ')}>
-      <span className="sdui-crew-name">{text.title}</span>
-      {text.subtitle && <span className="sdui-crew-job">{text.subtitle}</span>}
-    </Pressable>
-  )
-}
-
-// Who is in a title and who made it (docs/SDUI.md, "Cast and crew"): the cast and the guest
-// stars as rows of portraits, then each department as a heading and its people; Show all asks
-// for everyone in place of the first few.
+// Who is in a title and who made it (docs/SDUI.md, "Cast and crew"): every part of it (the cast,
+// the guest stars, then each department of the crew) as a heading and one row of the same person
+// cards, the picture or initials over the name and the part played or the job, each opening that
+// person's page. Show all asks for everyone in place of the first few.
 function CreditsView({ view, depth }: { view: View; depth: number }) {
   const page = usePage()
   const p = view.node.props || {}
@@ -804,8 +794,7 @@ function CreditsView({ view, depth }: { view: View; depth: number }) {
   }
   const busy = page.busy(view.id)
   const failed = view.state === 'error' || page.failed(view.id)
-  const rows = groups.filter((g) => g.role !== 'crew' && byGroup.get(g.id)?.length)
-  const crew = groups.filter((g) => g.role === 'crew' && byGroup.get(g.id)?.length)
+  const rows = groups.filter((g) => byGroup.get(g.id)?.length)
   const more = view.hasMore && !failed
   const title = view.text?.title
   return (
@@ -815,37 +804,23 @@ function CreditsView({ view, depth }: { view: View; depth: number }) {
         <div className="sdui-head-text">{title && <h2 id={id} className="sdui-clamp" style={clamp(view.lines?.title)}>{title}</h2>}</div>
         {more && <button type="button" className="btn sm" onClick={() => page.more(view.id)} disabled={busy} aria-label={title ? t('Show all of {title}', { title }) : t('Show all of the cast and crew')}>{view.buttons?.[0] || t('Show all')}</button>}
       </div>
-      {failed ? <StateLine view={view} /> : (
-        <>
-          {rows.map((g) => {
-            const hid = `${id}-${g.id}`
-            // The cast needs no heading of its own under "Cast and crew"; guest stars do.
-            const own = g.id !== 'cast' || rows.length > 1
-            return (
-              <div key={g.id} className="sdui-credits-part">
-                {own && <h3 id={hid} className="sdui-credits-sub">{g.label}</h3>}
-                <PortraitRow views={byGroup.get(g.id) || []} label={g.label} labelledBy={own ? hid : undefined} reducedMotion={page.reducedMotion} />
+      {failed ? <StateLine view={view} /> : rows.map((g) => {
+        const hid = `${id}-${g.id}`
+        // A cast with nothing else needs no heading of its own under "Cast and crew"; every other part has one.
+        const own = g.id !== 'cast' || rows.length > 1
+        const hidden = g.total - g.shown
+        return (
+          <div key={g.id} className="sdui-credits-part" data-credits-part={g.id}>
+            {own && (
+              <div className="sdui-credits-subhead">
+                <h3 id={hid} className="sdui-credits-sub">{g.label}</h3>
+                {hidden > 0 && !busy && <span className="sdui-credits-more muted">{tn('{count} more', '{count} more', hidden)}</span>}
               </div>
-            )
-          })}
-          {crew.length > 0 && (
-            <div className="sdui-crew">
-              {crew.map((g) => {
-                const hid = `${id}-${g.id}`
-                return (
-                  <div key={g.id} className="sdui-dept">
-                    <h3 id={hid} className="sdui-credits-sub">{g.label}</h3>
-                    <ul className="sdui-dept-list" aria-labelledby={hid} data-nav-group>
-                      {(byGroup.get(g.id) || []).map((c) => <li key={c.id}><CrewPerson view={c} /></li>)}
-                    </ul>
-                    {g.total > g.shown && !busy && <span className="sdui-dept-more muted">{tn('{count} more', '{count} more', g.total - g.shown)}</span>}
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </>
-      )}
+            )}
+            <PortraitRow views={byGroup.get(g.id) || []} label={g.label} labelledBy={own ? hid : undefined} reducedMotion={page.reducedMotion} />
+          </div>
+        )
+      })}
     </section>
   )
 }

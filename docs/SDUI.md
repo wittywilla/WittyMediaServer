@@ -799,6 +799,12 @@ when any part holds more, `props.more` is `{url, label: "Show all"}`: its
 answer has everyone, with `replace` true, in place of the cards you have.
 `parts` and `departments` choose what is shown.
 
+Every client draws every part the same way: a heading (the part's label;
+the cast's is left out when it is the only part) and one row of these person
+cards, the picture or initials over the name and the part played or the job.
+The crew is not a list of names: a director is a card like an actor, and
+each card is a link to that person's page.
+
 Where the people come from, and what a profile may see: the source reads a
 title only after the title itself was found visible to the profile, and a
 season's guest stars only from the episodes it may see. On an episode's page
@@ -2102,7 +2108,7 @@ Focus: its children take focus, and it is their group. Accessibility: Role: list
 
 #### Credits
 
-*Cast and crew.* Who is in a title and who made it: the cast as a row of portraits with the part each played, then the crew by department (Directing, Writing, Production, Camera, Editing, Sound, Art, Costume & Make-Up, Visual Effects ...), with Show all when there are more. Each person opens their own page.
+*Cast and crew.* Who is in a title and who made it: every part of it (the cast, the guest stars, then each crew department: Directing, Writing, Production, Camera, Editing, Sound, Art, Costume & Make-Up, Visual Effects ...) as a heading and one row of the same person cards, each a picture or initials over the name and the part played or the job, with Show all when there are more. Each card opens that person's page, with what they did below them.
 
 Sources: `credits` only.
 
@@ -2117,10 +2123,10 @@ Sources: `credits` only.
 
 How it is drawn:
 
-- **Television.** The title at the heading size, then the cast as one row of round portraits 40 points apart that scrolls sideways under focus, name under each and the part played under that; then the guest stars the same way; then each department as a heading and a row of focusable name-and-job chips. Show all is a final card of the cast row and asks props.more.url.
-- **Phone.** The title with a Show all chevron, the cast as a row of round portraits that bleeds off both edges, then each department as a caption-sized heading and a wrapping list of "<name>, <job>" lines, each one a link.
+- **Television.** The title at the heading size, then each part (the cast, the guest stars, then each department) as a heading and one row of round person cards 40 points apart that scrolls sideways under focus, the name under each and the part played or the job under that. Up and down move between parts. Show all is a final card of the first row and asks props.more.url.
+- **Phone.** The title with a Show all chevron, then each part as a caption-sized heading and one row of round person cards that bleeds off both edges, the name under each and the part played or the job under that.
 - **Tablet.** As a phone with 16-point gaps.
-- **Desktop and web.** The title and a Show all button at its end; the cast row with arrow buttons on hover; the crew in columns of departments (as many as fit, at least 220 points each), each a heading and its people, name in body and job in caption.
+- **Desktop and web.** The title and a Show all button at its end, then each part as a heading (with how many more there are, when not all were sent) and one row of round person cards with arrow buttons on hover, the name under each and the part played or the job under that.
 
 States:
 
@@ -2129,7 +2135,7 @@ States:
 - **error.** The heading and one line, "Couldn't load this", with a Retry button that asks props.more.url again.
 - **loading.** Its heading, and as many grey placeholder cards of the card's size as fit, pulsing unless the device asks for reduced motion.
 
-Focus: its children take focus, and it is their group. Accessibility: Role: region labelled by the title. The cast row is a list labelled "Cast"; each card's label is "<name>, <part>". Each department is a list labelled by its name; each person's label is "<name>, <job>". A person without a photo shows their initials on token bg3, hidden from assistive technology.
+Focus: its children take focus, and it is their group. Accessibility: Role: region labelled by the title. Each part (the cast, the guest stars, each department) is a list labelled by its name; each card is a link labelled "<name>, <part or job>" that opens the person's page. A person without a photo shows their initials on token bg3, hidden from assistive technology.
 
 ```json
 {

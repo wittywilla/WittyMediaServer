@@ -91,6 +91,8 @@ test('the preview starts well above the old 320, in every theme, and always fits
   assert.ok(previewAuto('modern', 1920, 1016, false) >= 700, 'TV')
   assert.ok(previewAuto('cinema', 1142, 836, false) >= 500, 'big picture')
   assert.ok(previewAuto('modern', 358, 700, true) >= 300, 'phone')
+  // A mid-size window keeps room beside the preview for the programme's buttons and the clock.
+  for (const w of [760, 784, 900, 1024]) assert.ok(w - previewLimit(w, 942, false) >= 440, `${w} across leaves the words no room`)
 })
 
 test('rows keep room for a thumb on a phone', () => {

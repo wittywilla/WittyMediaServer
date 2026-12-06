@@ -254,3 +254,29 @@ func TestVAAPIBitmapSubtitlesUploadAfterOverlay(t *testing.T) {
 		t.Errorf("Quick Sync:\n%s", got)
 	}
 }
+
+// A picture the chip decodes keeps its own times (-fps_mode vfr): at HLS's constant frame rate FFmpeg
+// started Quick Sync's and VA-API's pictures 40 frames late on its grid and filled the gap with the
+// first one, so every channel tune-in and film start on an Intel NAS stood still for about 1.7 s while
+// the sound played. The processor's decoder never did, and its command lines don't change.
+func TestChipDecodedPicturesKeepTheirTimes(t *testing.T) {
+	defer ffmpeg.PretendWorking(allPaths...)()
+	m := gpuManager()
+	for _, enc := range []string{"h264_qsv", "h264_vaapi", "h264_nvenc"} {
+		if got, hc := line(t, m, enc, gpuBase); !hc.onGPU || strings.Count(got, "-fps_mode:v vfr") != 1 {
+			t.Errorf("film, %s on the chip:\n%s", enc, got)
+		}
+		s := m.newLive(LiveSpec{ID: "v-" + enc, SegmentSec: 4, MaxHeight: 720, Quality: ffmpeg.Quality{HW: []string{enc}}})
+		in := &LiveInput{InputArgs: ffmpeg.FileInput("/m/a.mkv"), AudioIndex: 0, VideoCodec: "h264", PixFmt: "yuv420p", Duration: 60}
+		if args, hc := s.liveArgsHW(in, 1, true); !hc.onGPU || strings.Count(strings.Join(args, " "), "-fps_mode:v vfr") != 1 {
+			t.Errorf("channel, %s on the chip:\n%s", enc, strings.Join(args, " "))
+		}
+	}
+	if got, hc := line(t, m, "libx264", gpuBase); hc.onGPU || strings.Contains(got, "-fps_mode") {
+		t.Errorf("the processor's decoder is left as it was:\n%s", got)
+	}
+	copied := &LiveInput{InputArgs: ffmpeg.FileInput("/m/ad.mp4"), AudioIndex: 0, VideoCodec: "h264", PixFmt: "yuv420p", CopyVideo: true, Duration: 22}
+	if args, _ := m.newLive(LiveSpec{ID: "c", SegmentSec: 4, Quality: ffmpeg.Quality{HW: []string{"h264_qsv"}}}).liveArgsHW(copied, 1, true); strings.Contains(strings.Join(args, " "), "-fps_mode") {
+		t.Errorf("a copied picture isn't converted at all:\n%s", strings.Join(args, " "))
+	}
+}

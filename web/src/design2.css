@@ -47,6 +47,11 @@ html.tv-mode .dock { padding-block: 24px; }
 /* ---- the key legend: glyphs for the input in use; the component draws nothing on touch ---- */
 .key-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-m); margin: 0; padding: 0; list-style: none; color: var(--fg-2); font-size: var(--text-sm); }
 .key-legend li { display: inline-flex; align-items: center; gap: var(--space-s); }
+/* Its Hide button (a person's own choice, ui/keyLegendPref.ts): a quiet round button after the last key. */
+.key-legend-hide-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: var(--r-full); background: transparent; color: var(--fg-2); cursor: pointer; }
+.key-legend-hide-btn:hover, .key-legend-hide-btn:focus-visible { color: var(--fg); border-color: var(--border-strong); background: var(--hover); }
+@media (pointer: coarse) { .key-legend-hide-btn { width: 44px; height: 44px; } }
+.key-help-legend { display: flex; align-items: center; justify-content: space-between; gap: var(--space-m); margin-top: var(--space-l); padding-top: var(--space-m); border-top: 1px solid var(--border); }
 html.tv-mode .key-legend { font-size: var(--text-xl); }
 html.tv-mode .key-legend kbd { font-size: var(--text-lg); }
 /* TV mode: the keys are in a dialog, opened by one button (ui/KeyLegend.tsx KeyInfoButton), never a bar of keycaps. */

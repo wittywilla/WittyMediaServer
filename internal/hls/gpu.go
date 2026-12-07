@@ -205,3 +205,17 @@ func (m *Manager) whyProcessor(sp Spec, hc hwChoice) string {
 	}
 	return strings.Join(why, "; ")
 }
+
+// chipFrameTimes keeps each picture's own time when the graphics chip decodes it. At the constant
+// frame rate FFmpeg otherwise uses for HLS, a picture decoded on the chip (Quick Sync or VA-API, seen
+// on an Intel NAS in Docker) started 40 frames late on FFmpeg's grid, though every picture came with
+// its right time: FFmpeg filled the gap with the first picture over and over, so a channel's or a
+// film's picture stood still for about 1.7 seconds while the sound played, out of step. Kept as
+// they come, the pictures move from the second frame, with the sound. The processor's decoder
+// never did this, and its streams are left as they were.
+func chipFrameTimes(hc hwChoice) []string {
+	if !hc.onGPU {
+		return nil
+	}
+	return []string{"-fps_mode:v", "vfr"}
+}

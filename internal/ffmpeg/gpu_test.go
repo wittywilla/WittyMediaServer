@@ -155,3 +155,16 @@ func TestDeviceArgsFollowTheDeviceFound(t *testing.T) {
 		t.Errorf("Quick Sync on renderD128: %q", p.InputArgs)
 	}
 }
+
+// The chip's tone map brings its picture off as RGBA, one plane, made YUV by the processor in BT.709:
+// brought off as NV12, Intel's Vulkan driver copied the brightness plane alone and every HDR picture
+// came out green (U and V all zero, on an Intel NAS in Docker).
+func TestPlaceboChainComesOffTheChipInOnePlane(t *testing.T) {
+	for _, rng := range []string{"pq", "hlg"} {
+		c := placeboChain(rng, 720)
+		if !strings.Contains(c, ":format=rgba,hwdownload,format=rgba,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,") ||
+			strings.Contains(c, "format=nv12") || strings.Contains(c, "format=yuv420p,hwdownload") {
+			t.Errorf("%s: %s", rng, c)
+		}
+	}
+}

@@ -154,6 +154,12 @@ html.tv-mode .ctv-legals.one-line .ctv-legal { white-space: normal; }
 .ctv-name { min-width: 0; font-weight: 700; font-size: var(--text-md); line-height: 1.1; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
 .ctv-logo { flex: none; width: 56px; height: 34px; object-fit: contain; }
 .ctv-logo.plate { padding: 2px 4px; border-radius: var(--r-xs); background: var(--on-image); }
+/* In a guide row the logo fills the room between the number and the cell's end (a favourite's star or the lock
+   sits after it), centred in it, as tall as the row allows less a margin: at a fixed 104 by 46 it sat against the
+   number with most of a wide cell empty. Every guide style, and the sofa's sizes, go by this; an opaque logo on its
+   plate keeps the plate's size, centred, rather than a plate the width of the cell. */
+.ctv .ctv-row > .ctv-ch > .ctv-logo { flex: 1 1 0; min-width: 0; width: auto; align-self: center; height: calc(100% - 16px); max-height: 64px; object-fit: contain; object-position: center; }
+.ctv .ctv-row > .ctv-ch > .ctv-logo.plate { flex: 0 1 auto; max-width: 100%; height: min(calc(100% - 16px), 40px); margin-inline: auto; }
 .ctv-lock { flex: none; font-size: var(--text-xs); margin-left: auto; }
 .ctv-fav { flex: none; margin-left: auto; color: var(--ctv-accent); }
 .ctv-track { position: relative; flex: 1; min-width: 0; }
@@ -247,6 +253,9 @@ html.tv-mode .ctv-legals.one-line .ctv-legal { white-space: normal; }
   .ctv-ch { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; padding-inline: 8px 6px; }
   .ctv-ch .ctv-num { min-width: 0; text-align: start; font-size: var(--text-sm); line-height: 1.1; }
   .ctv-ch .ctv-name { max-inline-size: 100%; font-size: var(--text-sm); overflow-wrap: break-word; hyphens: auto; }
+  /* Under the number, the column's whole width. */
+  .ctv .ctv-row > .ctv-ch > .ctv-logo { flex: 0 0 auto; align-self: stretch; width: 100%; height: 26px; }
+  .ctv .ctv-row > .ctv-ch > .ctv-logo.plate { align-self: center; width: auto; height: 24px; margin-inline: 0; }
   .ctv-hero { gap: var(--sp-3); }
   .ctv-hero-title { font-size: var(--text-lg); }
   .ctv-hero-actions .ctv-btn, .ctv-chip, .ctv-link-btn, .ctv-field select, .ctv-btn.sm { min-height: 48px; }

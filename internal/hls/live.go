@@ -483,6 +483,23 @@ const (
 	copyBurst  = 24
 )
 
+// burstFor is how many seconds a first run of this input reads ahead of real time.
+func burstFor(in *LiveInput) int {
+	if in.CopyVideo {
+		return copyBurst
+	}
+	return startBurst
+}
+
+// runAhead is how many seconds of the input a run reads at once, before it keeps to real time: a
+// run may end that much sooner than its programme.
+func (s *LiveSession) runAhead(in *LiveInput, burst bool) float64 {
+	if !burst || in.Realtime || s.m.tools == nil || !s.m.burstSupported() {
+		return 0
+	}
+	return float64(burstFor(in))
+}
+
 // clock is the moment on the air now: the wall clock, less the session's shift.
 func (s *LiveSession) clock() time.Time { return time.Now().Add(-s.Spec.Shift) }
 
@@ -535,6 +552,7 @@ func (s *LiveSession) loop() {
 		if runner == nil {
 			runner = runLiveFFmpeg
 		}
+		ahead := s.runAhead(in, burst && !in.Realtime)
 		err = runner(runCtx, s, in, run, burst && !in.Realtime)
 		endRun()
 		in.release()
@@ -555,7 +573,9 @@ func (s *LiveSession) loop() {
 		case restarted:
 			// Ended on purpose: what the run said as it was stopped isn't a failure.
 			retries = 0
-		case err != nil || (time.Since(start) < 2*time.Second && !in.Slate && (in.Duration == 0 || in.Duration >= 3)):
+		case err != nil || (time.Since(start) < 2*time.Second && !in.Slate && (in.Duration == 0 || in.Duration >= 3) && !(in.Duration > 0 && in.Duration <= ahead+1)):
+			// (A programme that fits in the run's head start, a commercial at tune-in, is all read at
+			// once and ends at once, done: not a failure, and its picture is still copied next time.)
 			// Failed, or ended at once. Give up after a few tries in a row: a
 			// stream that does not work must not keep FFmpeg spinning.
 			retries++
@@ -787,11 +807,7 @@ func (s *LiveSession) liveArgsHW(in *LiveInput, run int, burst bool) ([]string, 
 	}
 	if !in.Realtime {
 		if burst && s.m.burstSupported() {
-			ahead := startBurst
-			if in.CopyVideo {
-				ahead = copyBurst
-			}
-			args = append(args, "-readrate", "1", "-readrate_initial_burst", strconv.Itoa(ahead))
+			args = append(args, "-readrate", "1", "-readrate_initial_burst", strconv.Itoa(burstFor(in)))
 		} else {
 			args = append(args, "-re")
 		}
@@ -884,6 +900,8 @@ func (s *LiveSession) liveArgsHW(in *LiveInput, run int, burst bool) ([]string, 
 			// late, so the sound stayed 50 to 85 ms ahead of the picture until the run ended, and a tune-in during a
 			// 29.97 advert halved a 59.94 programme's frames. Each picture keeps its own time instead, on a 90 kHz grid.
 			args = append(args, "-fps_mode:v", "vfr", "-enc_time_base:v", "1:90000")
+		} else {
+			args = append(args, chipFrameTimes(hc)...)
 		}
 	}
 	// The same audio throughout, so a stream stays playable across programmes

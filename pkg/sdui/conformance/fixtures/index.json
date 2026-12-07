@@ -250,6 +250,12 @@
    "formFactor": "desktop"
   },
   {
+   "id": "detail-show-playlist-no-pictures",
+   "file": "detail-show-playlist-no-pictures.json",
+   "title": "A show's episodes as a playlist, its pictures turned off",
+   "formFactor": "desktop"
+  },
+  {
    "id": "detail-show-tv",
    "file": "detail-show-tv.json",
    "title": "A show's page on a television",

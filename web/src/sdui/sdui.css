@@ -151,6 +151,10 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
 .sdui-seasons .episode .t { background: none; border: 0; padding: 0; text-align: start; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .sdui-episode-list { display: grid; }
 .sdui-episode-list .episode.compact { grid-template-columns: minmax(0, 1fr); padding: var(--sp-3) var(--sp-2); }
+/* A playlist row's still: 16:9, 112 points wide at the left, as in the apps. */
+.sdui-episode-list .episode.compact.has-still { grid-template-columns: calc(var(--sdui-pt, 1) * 112px) minmax(0, 1fr); align-items: start; gap: var(--sp-3); }
+.sdui-episode-list .episode.compact .thumb { border-radius: var(--r-sm); cursor: pointer; }
+.sdui-episode-list .episode.compact.seen .thumb img { opacity: .72; }
 .sdui-episode-list > * + * { box-shadow: 0 -1px var(--border); }
 /* Episodes as cards: a grid, more columns the wider the page and one or two on a phone. Each card is
    its still (running time and progress on it), the episode's number, its name, and a short synopsis.

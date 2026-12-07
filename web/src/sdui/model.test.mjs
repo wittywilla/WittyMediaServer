@@ -7,7 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { applyItems, buildPage, creditGroups, gridColumns, initials, normalise, plainText } from './model.ts'
+import { applyItems, buildPage, creditGroups, creditLines, creditMatches, gridColumns, initials, normalise, plainText } from './model.ts'
 
 const dir = fileURLToPath(new URL('../../../pkg/sdui/conformance/fixtures/', import.meta.url))
 const files = readdirSync(dir).filter((f) => f.endsWith('.json') && f !== 'index.json').sort()
@@ -112,4 +112,24 @@ test('the built-in card styles match the conformance kit\'s table', async () => 
     assert.ok(got, `style ${want.style}`)
     assert.deepEqual([got.shape, got.aspect, got.shows, got.titleLines, got.subtitleLines], [want.shape, want.aspect, want.shows, want.titleLines, want.subtitleLines], want.style)
   }
+})
+
+test('cast and crew: small parts share a line, a wide part has its own', () => {
+  const parts = [{ id: 'cast', cards: 20 }, { id: 'writing', cards: 1 }, { id: 'production', cards: 6 }, { id: 'editing', cards: 1 }, { id: 'sound', cards: 1 }, { id: 'art', cards: 1 }, { id: 'crew', cards: 1 }]
+  // 1350 points: 140-point cards 16 apart, 33 for a divider.
+  assert.deepEqual(creditLines(parts, 1350, 140, 16, 33), [['cast'], ['writing', 'production', 'editing'], ['sound', 'art', 'crew']])
+  // A narrow screen: each part on its own line.
+  assert.deepEqual(creditLines(parts.slice(1, 4), 300, 140, 16, 33), [['writing'], ['production'], ['editing']])
+  // Nothing measured yet (no width): a line each, as before.
+  assert.deepEqual(creditLines(parts.slice(1, 3), 0, 140, 16, 33), [['writing'], ['production']])
+  // A part with no cards takes no room.
+  assert.deepEqual(creditLines([{ id: 'a', cards: 1 }, { id: 'b', cards: 0 }, { id: 'c', cards: 1 }], 1000, 140, 16, 33), [['a', 'c']])
+})
+
+test('cast and crew: the find box matches names and parts, any case or accent, every word', () => {
+  assert.equal(creditMatches('Noël Wells', 'Ensign D\'Vana Tendi', 'noel'), true)
+  assert.equal(creditMatches('Noël Wells', 'Ensign D\'Vana Tendi', 'TENDI'), true)
+  assert.equal(creditMatches('Aaron Baiers', 'Producer', 'producer aaron'), true)
+  assert.equal(creditMatches('Aaron Baiers', 'Producer', 'producer kim'), false)
+  assert.equal(creditMatches('Ann Kim', 'Producer', '   '), true)
 })

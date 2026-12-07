@@ -513,13 +513,13 @@ func buildComponents() []ComponentSpec {
 				propCardSize,
 			},
 			Renders: map[string]string{
-				"tv":      "The title at the heading size, then each part (the cast, the guest stars, then each department) as a heading and one row of round person cards 40 points apart that scrolls sideways under focus, the name under each and the part played or the job under that. Up and down move between parts. Show all is a final card of the first row and asks props.more.url.",
-				"phone":   "The title with a Show all chevron, then each part as a caption-sized heading and one row of round person cards that bleeds off both edges, the name under each and the part played or the job under that.",
+				"tv":      "The title at the heading size, then each part (the cast, the guest stars, then each department) as a heading and round person cards 40 points apart, the name under each and the part played or the job under that. Parts that fit side by side share a line with a thin rule between them; a part wider than the screen has its own row that scrolls sideways under focus. Left and right move along a line, across the parts on it; up and down between lines. Show all is a final card of the first row and asks props.more.url.",
+				"phone":   "The title with a Show all chevron, then each part as a caption-sized heading and round person cards, the name under each and the part played or the job under that; parts that fit side by side share a line with a thin rule between them, a wider part has its own row that bleeds off both edges.",
 				"tablet":  "As a phone with 16-point gaps.",
-				"desktop": "The title and a Show all button at its end, then each part as a heading (with how many more there are, when not all were sent) and one row of round person cards with arrow buttons on hover, the name under each and the part played or the job under that.",
+				"desktop": "The title and a Show all button at its end, then each part as a heading (with how many more there are, when not all were sent, a button that asks for everyone) and round person cards, the name under each and the part played or the job under that; parts that fit side by side share a line with a thin rule between them, a wider part has its own row with arrow buttons on hover.",
 			},
 			States:  statesData,
-			A11y:    "Role: region labelled by the title. Each part (the cast, the guest stars, each department) is a list labelled by its name; each card is a link labelled \"<name>, <part or job>\" that opens the person's page. A person without a photo shows their initials on token bg3, hidden from assistive technology.",
+			A11y:    "Role: region labelled by the title. Each part (the cast, the guest stars, each department) is a list labelled by its name; each card is a link labelled \"<name>, <part or job>\" that opens the person's page; the rule between parts is hidden from assistive technology. A part's \"<n> more\" is a button labelled \"Show all of <part>\". With more than 24 people, a search field labelled \"Find in the cast and crew\" filters every part by name, part or job, and a status line says how many match. A person without a photo shows their initials on token bg3, hidden from assistive technology.",
 			Example: example(`{"id":"credits","component":"Credits","source":{"type":"credits","item":"$item"}}`)},
 
 		{Type: "Track", Label: "Track", Icon: "music", Category: "detail", Since: 2, Data: "none", Focus: "item",

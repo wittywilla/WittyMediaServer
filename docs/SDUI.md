@@ -800,12 +800,29 @@ answer has everyone, with `replace` true, in place of the cards you have.
 `parts` and `departments` choose what is shown.
 
 Every client draws every part the same way: a heading (the part's label;
-the cast's is left out when it is the only part) and one row of these person
-cards, the picture or initials over the name and the part played or the job.
-The crew is not a list of names: a director is a card like an actor, and
-each card is a link to that person's page. The document puts every card in
-the one focus group `credits`; a client makes each part's row a stop of its
-own, so left and right move along a part and up and down between parts.
+the cast's is left out when it is the only part) and these person cards, the
+picture or initials over the name and the part played or the job. The crew is
+not a list of names: a director is a card like an actor, and each card is a
+link to that person's page.
+
+Parts share lines, by one rule every client follows so they look alike:
+taking the parts in order, a part joins the line it follows when its cards
+(a card's width each, the row's gap between them, Show all's card counted)
+fit beside what is already on it, a rule one point wide with a gap each side
+between them; otherwise it starts the next line. A part wider than the line
+is a line of its own, a row that scrolls sideways. So a Writing part of one
+person sits beside the Production part instead of leaving a line empty. When
+a part holds more than was sent, its heading says how many more, a button
+that asks for everyone (as Show all does).
+
+With more than 24 people, a search field ("Find in the cast and crew")
+filters every part to the people whose name, part or job holds every word
+typed, in any case and ignoring accents; typing first asks for everyone, and
+a status line says how many match.
+
+The document puts every card in the one focus group `credits`; a client
+makes each line a stop of its own, so left and right move along a line,
+across the parts on it, and up and down between lines.
 
 Where the people come from, and what a profile may see: the source reads a
 title only after the title itself was found visible to the profile, and a
@@ -2125,10 +2142,10 @@ Sources: `credits` only.
 
 How it is drawn:
 
-- **Television.** The title at the heading size, then each part (the cast, the guest stars, then each department) as a heading and one row of round person cards 40 points apart that scrolls sideways under focus, the name under each and the part played or the job under that. Up and down move between parts. Show all is a final card of the first row and asks props.more.url.
-- **Phone.** The title with a Show all chevron, then each part as a caption-sized heading and one row of round person cards that bleeds off both edges, the name under each and the part played or the job under that.
+- **Television.** The title at the heading size, then each part (the cast, the guest stars, then each department) as a heading and round person cards 40 points apart, the name under each and the part played or the job under that. Parts that fit side by side share a line with a thin rule between them; a part wider than the screen has its own row that scrolls sideways under focus. Left and right move along a line, across the parts on it; up and down between lines. Show all is a final card of the first row and asks props.more.url.
+- **Phone.** The title with a Show all chevron, then each part as a caption-sized heading and round person cards, the name under each and the part played or the job under that; parts that fit side by side share a line with a thin rule between them, a wider part has its own row that bleeds off both edges.
 - **Tablet.** As a phone with 16-point gaps.
-- **Desktop and web.** The title and a Show all button at its end, then each part as a heading (with how many more there are, when not all were sent) and one row of round person cards with arrow buttons on hover, the name under each and the part played or the job under that.
+- **Desktop and web.** The title and a Show all button at its end, then each part as a heading (with how many more there are, when not all were sent, a button that asks for everyone) and round person cards, the name under each and the part played or the job under that; parts that fit side by side share a line with a thin rule between them, a wider part has its own row with arrow buttons on hover.
 
 States:
 
@@ -2137,7 +2154,7 @@ States:
 - **error.** The heading and one line, "Couldn't load this", with a Retry button that asks props.more.url again.
 - **loading.** Its heading, and as many grey placeholder cards of the card's size as fit, pulsing unless the device asks for reduced motion.
 
-Focus: its children take focus, and it is their group. Accessibility: Role: region labelled by the title. Each part (the cast, the guest stars, each department) is a list labelled by its name; each card is a link labelled "<name>, <part or job>" that opens the person's page. A person without a photo shows their initials on token bg3, hidden from assistive technology.
+Focus: its children take focus, and it is their group. Accessibility: Role: region labelled by the title. Each part (the cast, the guest stars, each department) is a list labelled by its name; each card is a link labelled "<name>, <part or job>" that opens the person's page; the rule between parts is hidden from assistive technology. A part's "<n> more" is a button labelled "Show all of <part>". With more than 24 people, a search field labelled "Find in the cast and crew" filters every part by name, part or job, and a status line says how many match. A person without a photo shows their initials on token bg3, hidden from assistive technology.
 
 ```json
 {

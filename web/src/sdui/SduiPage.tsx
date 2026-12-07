@@ -157,7 +157,7 @@ export function PageView({ doc, device, handlers, width, children }: { doc: Docu
       if (at && map.stopOf[at] !== undefined) left.current[map.stops[map.stopOf[at]].id] = at
     }
     el.addEventListener('focusin', onFocus)
-    const release = setPageMove(el, (cur, dir, focus) => movePage(el, cur, dir, focus, focusMap(doc.root, (id, sent) => cols.current[id] || sent), left.current))
+    const release = setPageMove(el, (cur, dir, focus) => movePage(el, cur, dir, focus, focusMap(doc.root, (id, sent) => cols.current[id] || sent, (id) => creditLinesIn(el, id)), left.current))
     return () => { el.removeEventListener('focusin', onFocus); release() }
   }, [doc.root, inert])
 
@@ -202,6 +202,13 @@ export function PageView({ doc, device, handlers, width, children }: { doc: Docu
 // movePage: one press of an arrow on a server-driven page. true: focus moved (or stays,
 // at the end of a row); undefined: nothing on this page that way, so whatever is around
 // the page may have the key.
+// Which parts of a Credits section share each line, as drawn (render/components.tsx, CreditsView).
+function creditLinesIn(page: HTMLElement, id: string): string[][] | undefined {
+  const section = page.querySelector(`[data-credits-for="${CSS.escape(id)}"]`)
+  if (!section) return undefined
+  return Array.from(section.querySelectorAll<HTMLElement>('[data-credits-line]')).map((l) => Array.from(l.querySelectorAll<HTMLElement>('[data-credits-part]')).map((p) => p.dataset.creditsPart || ''))
+}
+
 function movePage(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTMLElement) => void, map: ReturnType<typeof focusMap>, left: Record<string, string>): boolean | undefined {
   const byId = (id: string) => page.querySelector<HTMLElement>(`[data-sdui-focus="${CSS.escape(id)}"]`)
   const parts = (stop: HTMLElement) => Array.from(stop.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled])')).filter((el) => !el.hasAttribute('data-nav-skip') && el.tabIndex >= 0 && el.getClientRects().length > 0)

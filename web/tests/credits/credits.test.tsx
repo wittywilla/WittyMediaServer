@@ -101,3 +101,15 @@ test("a film's and a show's cast and crew are drawn with the same markup", () =>
   assert.equal(cardOf('detail-film-credits', filmCrew), cardOf('detail-show', showCrew))
   assert.equal(cardOf('detail-film-credits', 'cast'), cardOf('detail-film-credits', filmCrew))
 })
+
+test('a long cast and crew has a box to find someone; a short one does not', () => {
+  const film = draw('detail-film-credits') // 39 people
+  assert.match(film.html, /role="search"[^>]*>[\s\S]*?<input[^>]*type="search"[^>]*aria-label="Find in the cast and crew"/)
+  assert.match(film.html, /role="status"/, 'what it finds is read out')
+  assert.doesNotMatch(draw('detail-show').html, /type="search"/) // 12 people
+})
+
+test("a part's \"N more\" is a button that shows everyone, named for its part", () => {
+  const { html } = draw('detail-film-credits')
+  assert.match(html, /<button type="button" class="sdui-credits-more" aria-label="Show all of Cast">6 more<\/button>/)
+})

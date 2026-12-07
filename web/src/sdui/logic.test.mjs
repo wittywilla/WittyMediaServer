@@ -131,6 +131,19 @@ test('focus: cast and crew are a row for each part, and up and down move between
   }
 })
 
+test('focus: parts of the cast and crew that share a line are one stop, left and right crossing between them', () => {
+  const doc = fixture('detail-show')
+  const map = focusMap(doc.root, undefined, (id) => (id === 'credits' ? [['cast'], ['directing', 'writing', 'sound'], ['art']] : undefined))
+  const parts = map.stops.filter((s) => s.id.startsWith('credits/'))
+  assert.deepEqual(parts.map((s) => s.id), ['credits/cast', 'credits/directing', 'credits/art'])
+  const shared = parts[1]
+  assert.equal(shared.members.length, 3)
+  assert.equal(next(map, shared.members[0], 'right'), shared.members[1])
+  assert.equal(next(map, shared.members[2], 'right'), null)
+  assert.equal(next(map, shared.members[1], 'down'), parts[2].members[0])
+  assert.equal(next(map, parts[0].members[0], 'down'), shared.members[0])
+})
+
 test('focus: a grid moves by row and column', () => {
   const lib = fixture('library-films-tv')
   const map = focusMap(lib.root)

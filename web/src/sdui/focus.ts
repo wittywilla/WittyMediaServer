@@ -20,7 +20,9 @@ const SIDEWAYS = new Set(['Shelf', 'Tabs'])
 
 // focusMap: the page's stops in order. `columns` says how many columns a grid is drawn
 // with now, which the page knows and the document only suggests.
-export function focusMap(root: Node, columns: (gridId: string, sent: number) => number = (_id, sent) => sent): FocusMap {
+// `lines` says, for a Credits section, which of its parts share a line as drawn (creditLines); without it each part
+// is a line of its own.
+export function focusMap(root: Node, columns: (gridId: string, sent: number) => number = (_id, sent) => sent, lines: (sectionId: string) => string[][] | undefined = () => undefined): FocusMap {
   // Document order is reading order, and is what `focus.order` numbers; cards that arrived
   // later joined their group at the end, where the document has them.
   const focusable: { node: Node }[] = []
@@ -45,10 +47,12 @@ export function focusMap(root: Node, columns: (gridId: string, sent: number) => 
       continue
     }
     const holder = holders.get(f.group)
-    // Cast and crew are one group in the document, drawn as a row for each part (the cast, the guest stars, each
-    // department): each row is a stop of its own, so up and down move between the parts (docs/SDUI.md, Credits).
+    // Cast and crew are one group in the document, drawn as lines of parts (the cast, the guest stars, each
+    // department): each line is a stop of its own, so left and right move along it, across the parts that share it,
+    // and up and down between lines (docs/SDUI.md, Credits). A line is named for its first part.
     const part = holder?.type === 'Credits' && typeof node.props?.group === 'string' ? node.props.group : ''
-    const key = part ? f.group + '/' + part : f.group
+    const line = part ? lines(f.group)?.find((l) => l.includes(part)) : undefined
+    const key = part ? f.group + '/' + (line ? line[0] : part) : f.group
     let at = byGroup.get(key)
     if (at === undefined) {
       // A show's episodes are a grid of cards, or a playlist of one column (render/components.tsx).

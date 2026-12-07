@@ -326,15 +326,15 @@ html.tv-mode .ctv-legals.one-line .ctv-legal { white-space: normal; }
 /* The handle: the corner that faces the words, the one with room to grow into. */
 /* The full-screen guide's little player (CornerPlayer.tsx): over the guide, where its handle put it, the bottom right
    to start with. The rows scroll clear of the foot of the guide, so nothing under a player left there is out of reach. */
-.ctv-corner-player { position: fixed; z-index: 30; left: -9999px; top: 0; }
-.ctv-corner-player .ctv-preview { box-shadow: var(--ctv-bevel), 0 6px 24px rgb(0 0 0 / .5); }
-.ctv-corner-move { position: absolute; z-index: 3; top: 6px; left: 6px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--ctv-line); border-radius: 50%;
-  background: color-mix(in srgb, var(--ctv-panel) 85%, transparent); color: var(--ctv-text); cursor: grab; touch-action: none; box-shadow: 0 2px 8px rgb(0 0 0 / .45); }
+.ctv-corner-player { position: fixed; z-index: var(--z-sticky); left: -9999px; top: 0; }
+.ctv-corner-player .ctv-preview { box-shadow: var(--ctv-bevel), var(--elev-3-shadow); }
+.ctv-corner-move { position: absolute; z-index: 3; top: var(--sp-2); left: var(--sp-2); display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--ctv-line); border-radius: 50%;
+  background: color-mix(in srgb, var(--ctv-panel) 85%, transparent); color: var(--ctv-text); cursor: grab; touch-action: none; box-shadow: var(--elev-2-shadow); }
 .ctv-corner-move:active { cursor: grabbing; }
 .ctv-corner-move:hover, .ctv-corner-move:focus-visible { background: var(--ctv-hi); color: var(--ctv-hi-text); border-color: var(--ctv-hi); outline: none; }
 @media (pointer: coarse) { .ctv-corner-move { width: 44px; height: 44px; } }
 .ctv-page.guide-full .ctv-rows { padding-bottom: calc(var(--ctv-mini-h) + var(--sp-3)); }
-.ctv-preview-now { display: grid; gap: 1px; padding: 4px 8px 6px; background: var(--ctv-panel); color: var(--ctv-text); font-size: var(--text-xs); line-height: 1.3; }
+.ctv-preview-now { display: grid; gap: 1px; padding: var(--sp-1) var(--sp-2) var(--sp-2); background: var(--ctv-panel); color: var(--ctv-text); font-size: var(--text-xs); line-height: 1.3; }
 .ctv-preview-now b { font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ctv-preview-now span { color: var(--ctv-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ctv-preview-handle { position: absolute; bottom: 0; width: 26px; height: 26px; cursor: nwse-resize; touch-action: none; }

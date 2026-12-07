@@ -132,9 +132,16 @@ func placeboChain(rng string, maxHeight int) string {
 	}
 	// Told what the frames are first, as for the processor's chain (a file may only say so in its
 	// container), and that what comes out is an ordinary picture afterwards.
+	//
+	// The picture comes off the chip as RGBA, one plane, and is made YUV by the processor. Brought off
+	// as NV12, Intel's Vulkan driver (Mesa's ANV: "support more multi-planar formats with DRM
+	// modifiers") copied the brightness plane alone, and every HDR film or channel came out green,
+	// its colour planes all zero. RGBA and the conversion keep up: 3.3 times real time for 4K HDR
+	// brought to 720p on an i5-1235U, as with NV12.
 	return "setparams=color_primaries=bt2020:color_trc=" + trc + ":colorspace=bt2020nc," +
-		"libplacebo=" + size + "tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format=nv12," +
-		"hwdownload,format=nv12,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709"
+		"libplacebo=" + size + "tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format=rgba," +
+		"hwdownload,format=rgba,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p," +
+		"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
 }
 
 // vulkanSelected finds the device FFmpeg chose in its verbose output; cpu or software (FFmpeg 7.1 says

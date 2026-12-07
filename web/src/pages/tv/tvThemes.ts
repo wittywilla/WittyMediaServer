@@ -299,10 +299,14 @@ export function chooseTheme(saved: Saved, suggestion: Suggestion, owner: OwnerLo
 
 export const PREVIEW_MIN = 180
 
+// Beside the preview, the programme's words and buttons need about 17rem and the clock
+// another 8rem with the gaps, or Watch full screen runs over the picture in a mid-size window.
+const BESIDE_PREVIEW = 440
+
 // What the page can spare: never so much that the words beside it or the guide below have no
 // room. A phone gives it the whole width, on a line of its own.
 export function previewLimit(pageW: number, pageH: number, narrow: boolean, gutter = 16): number {
-  const byWidth = narrow ? pageW - gutter * 2 : pageW * 0.6
+  const byWidth = narrow ? pageW - gutter * 2 : Math.min(pageW * 0.6, pageW - BESIDE_PREVIEW)
   const byHeight = (pageH * (narrow ? 0.34 : 0.46) - 44) * (16 / 9)
   return Math.round(Math.max(PREVIEW_MIN, Math.min(byWidth, byHeight)))
 }

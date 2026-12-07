@@ -502,3 +502,48 @@ func TestLiveRestartWhileTheFeedAnswers(t *testing.T) {
 		t.Fatal("the out-of-date answer should be let go")
 	}
 }
+
+// A commercial shorter than a first run's head start is read and copied all at once, so its run
+// ends within a second, done. That isn't a copy that failed: the next run comes without the wait
+// for a retry, and the commercial's picture is still copied next time (it was converted from then
+// on, and the stream's first break stalled for a retry's wait, on an Intel NAS).
+func TestLiveShortProgrammeInTheHeadStartIsNotAFailure(t *testing.T) {
+	m := liveTestManager(t)
+	readrateOnce.Do(func() {})
+	hasBurst = true
+	defer func() { hasBurst = false }()
+	ad := []string{"-i", "ad.mp4"}
+	var feeds atomic.Int32
+	runs := make(chan *LiveInput, 8)
+	feed := func(ctx context.Context, _ time.Time) (*LiveInput, error) {
+		feeds.Add(1)
+		return &LiveInput{InputArgs: ad, CopyVideo: true, Duration: 22, AudioIndex: 0}, nil
+	}
+	s := startFake(t, m, LiveSpec{ID: "ad", SegmentSec: 4, WindowSec: 60, Feed: feed}, func(ctx context.Context, s *LiveSession, in *LiveInput, run int, burst bool) error {
+		runs <- &LiveInput{CopyVideo: in.CopyVideo, Duration: in.Duration}
+		if run == 1 {
+			name := "r1.ts"
+			_ = os.WriteFile(filepath.Join(s.Dir, name), []byte("x"), 0o644)
+			s.addSegment(name, 4)
+			return nil // all of it at once, under the burst
+		}
+		<-ctx.Done()
+		return nil
+	})
+	first := <-runs
+	var second *LiveInput
+	select {
+	case second = <-runs:
+	case <-time.After(900 * time.Millisecond): // a retry would wait a whole second first
+		t.Fatal("the next run waited as if the first had failed")
+	}
+	if !first.CopyVideo || !second.CopyVideo {
+		t.Fatalf("the commercial's picture should still be copied: first %v, second %v", first.CopyVideo, second.CopyVideo)
+	}
+	s.mu.Lock()
+	failed := len(s.copyFailed)
+	s.mu.Unlock()
+	if failed != 0 {
+		t.Fatalf("marked as a failed copy: %v", s.copyFailed)
+	}
+}

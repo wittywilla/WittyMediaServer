@@ -18,6 +18,11 @@
 .ctv[data-shape="box"] .ctv-ch { border-right-width: 3px; }
 .ctv[data-shape="box"] .ctv-num { font-size: var(--text-lg); }
 .ctv[data-shape="box"] .ctv-preview { border-width: 3px; }
+/* The cable box's clock sits beside the preview on the programme's side, as on the old channel, not at the screen's
+   edge past it. */
+.ctv[data-shape="box"] .ctv-hero.side-right { grid-template-columns: minmax(0, 1fr) auto auto; }
+.ctv[data-shape="box"] .ctv-hero.side-right > .ctv-clock { order: 1; }
+.ctv[data-shape="box"] .ctv-hero.side-right > :not(.ctv-hero-main, .ctv-clock) { order: 2; }
 .ctv[data-shape="box"] .ctv-dock { border-top-width: 3px; }
 
 /* ------------------------------------------------- Modern: quiet, round, big picture up top.

@@ -532,7 +532,8 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
           </div>
         )}
       </PageView>
-      {(canCustomise || user?.isAdmin) && (
+      {/* Live TV is WittyTV's own screen from edge to edge: it changes in Settings, Pages and menu, not from under it. */}
+      {(canCustomise || user?.isAdmin) && doc.page.kind !== 'livetv' && (
         <div className="home-foot sdui-foot">
           {canCustomise && <button type="button" className="btn sm ghost" data-tv-options aria-haspopup="dialog" onClick={() => setCustomising(true)} title={t('Rearrange, hide or pin the sections of this page')}><IconTune /> {t('Customise this page')}</button>}
           {user?.isAdmin && !device.capabilities.includes('touch') && device.formFactor !== 'tv' && <Link className="btn sm ghost" to={`/settings/pages/${encodeURIComponent(doc.page.id)}`} title={t('Change this page for everyone')}>{t('Edit for everyone')}</Link>}

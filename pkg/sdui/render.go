@@ -338,7 +338,8 @@ func (r *renderer) personalise(top []instance) ([]instance, *PersonalInfo) {
 		return top, nil
 	}
 	info := &PersonalInfo{Editable: ctx.CanPersonalise, URL: ctx.BasePath + "/pages/" + r.page.ID + "/personal"}
-	if ctx.CanPersonalise {
+	// Live TV is WittyTV's own screen, the guide from edge to edge: nothing on it is the profile's to move or hide.
+	if ctx.CanPersonalise && r.page.Kind != "livetv" {
 		if r.page.Personal == nil {
 			info.Allow = append([]string(nil), PersonalKinds...)
 		} else {

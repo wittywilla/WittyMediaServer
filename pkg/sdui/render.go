@@ -1466,6 +1466,10 @@ func (r *renderer) seasons(n *Node, in instance) bool {
 	}
 	n.Props["seasons"] = seasons
 	n.Props["style"] = propStr(p, "style", "cards")
+	// Sent only when off: an app draws the stills in a playlist unless told not to.
+	if !propBool(p, "playlistPictures", true) {
+		n.Props["playlistPictures"] = false
+	}
 	n.Props["title"] = "Episodes"
 	m := r.l.Cards["episode"]
 	n.Props["card"] = map[string]any{"width": m.Width["m"], "height": aspectHeight(m.Width["m"], m.Aspect), "aspect": m.Aspect, "shape": m.Shape}

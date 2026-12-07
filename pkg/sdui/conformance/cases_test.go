@@ -580,6 +580,16 @@ func cases() []kase {
 		{id: "detail-show", title: "A show's page", in: detail("detail-show", "desktop", map[string]string{"show": "1"}, showData(), nil),
 			checks: []string{"the season the source chose is selected", "each season has a URL of its own", "episode cards: \"<n>. <title>\", running time, synopsis", "Play starts the next episode (nextId)"},
 			more:   []SectionAnswer{{Section: "episodes", Cursor: 0, Season: "1"}, {Section: "episodes", Cursor: 50, Season: "2"}}},
+		{id: "detail-show-playlist-no-pictures", title: "A show's episodes as a playlist, its pictures turned off", in: detail("detail-show", "desktop", map[string]string{"show": "1"}, showData(), func(in *Input) {
+			for i := range in.Page.Sections {
+				if in.Page.Sections[i].Component == "SeasonList" {
+					if in.Page.Sections[i].Props == nil {
+						in.Page.Sections[i].Props = map[string]any{}
+					}
+					in.Page.Sections[i].Props["style"], in.Page.Sections[i].Props["playlistPictures"] = "list", false
+				}
+			}
+		}), checks: []string{"style list: one row per episode", "playlistPictures false: no still beside a row; without it (or true) each row has its still at the left, 16:9, 112 points wide", "the episode cards still carry their image, for Cards"}},
 		{id: "detail-show-tv", title: "A show's page on a television", in: detail("detail-show", "tv", map[string]string{"show": "1"}, showData(), nil), checks: []string{"thirty episodes in the first page, the rest by cursor"}},
 		{id: "detail-album", title: "An album's page", in: detail("detail-album", "desktop", albumVars, albumData(), nil),
 			checks: []string{"the header uses the square cover", "tracks numbered, with lengths", "a track's label: Track 1, Song 1, 3 minutes"}},

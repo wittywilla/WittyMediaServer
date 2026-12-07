@@ -917,7 +917,7 @@ function SeasonListView({ view }: { view: View }) {
       <StateLine view={view} />
       <div ref={box} className={list ? 'sdui-episode-list' : 'sdui-episode-grid'} role="list" aria-label={t('Episodes')} data-nav-group aria-busy={page.busy(view.id) || undefined}>
         {waiting ? Array.from({ length: list ? 4 : 6 }, (_, k) => <div key={k} className={'episode sdui-ph' + (list ? '' : ' ep-card')} aria-hidden="true"><span className="thumb"><i className="skel" /></span><div className="info" /></div>)
-          : view.children.map((c) => <div role="listitem" key={c.id}><EpisodeRow view={c} compact={list} synopsis={p.showSynopsis !== false} /></div>)}
+          : view.children.map((c) => <div role="listitem" key={c.id}><EpisodeRow view={c} compact={list} synopsis={p.showSynopsis !== false} picture={p.playlistPictures !== false} /></div>)}
       </div>
       {view.hasMore && !waiting && <Near onNear={() => page.more(view.id)} />}
     </section>
@@ -955,16 +955,25 @@ function episodeLabel(p: Props, title: string): { number: string; name: string }
 }
 
 // One episode. As a card: its still (which plays it) with the running time and how far it was
-// watched on it, then its number, its name and a short synopsis. In a playlist: one line of text.
-function EpisodeRow({ view, compact, synopsis }: { view: View; compact: boolean; synopsis: boolean }) {
+// watched on it, then its number, its name and a short synopsis. In a playlist: a row, with a small still at the
+// left (how far through and the watched tick on it) unless the page turns playlistPictures off.
+function EpisodeRow({ view, compact, synopsis, picture }: { view: View; compact: boolean; synopsis: boolean; picture: boolean }) {
   const page = usePage()
   const p = view.node.props || {}
   const text = view.text || {}
   const playId = str(p, 'playId')
   const watched = view.shows?.includes('watched')
+  const still = (
+    <>
+      <Picture image={obj(p, 'image')} kind={p.kind} />
+      {view.progress !== undefined && view.progress > 0 && <span className="progress"><i style={{ width: Math.min(100, view.progress) + '%' }} /></span>}
+      {watched && <span className="badge seen"><IconCheck /></span>}
+    </>
+  )
   if (compact) {
     return (
-      <div className="episode compact">
+      <div className={'episode compact' + (picture ? ' has-still' : '') + (watched ? ' seen' : '')}>
+        {picture && <button type="button" className="thumb" tabIndex={-1} aria-hidden="true" onClick={() => !page.inert && (playId ? page.act({ type: 'play', item: playId }, view) : page.act(view.node.action, view))}>{still}</button>}
         <div className="info">
           <Pressable view={view} className="t">{text.title}</Pressable>
           {text.subtitle && <div className="sub">{text.subtitle}{watched ? ' · ' + t('watched') : ''}</div>}
@@ -977,11 +986,9 @@ function EpisodeRow({ view, compact, synopsis }: { view: View; compact: boolean;
   return (
     <div className={'episode ep-card' + (watched ? ' seen' : '')}>
       <button type="button" className="thumb" tabIndex={-1} aria-hidden="true" onClick={() => !page.inert && (playId ? page.act({ type: 'play', item: playId }, view) : page.act(view.node.action, view))}>
-        <Picture image={obj(p, 'image')} kind={p.kind} />
+        {still}
         {playId && <span className="play"><span><IconPlay /></span></span>}
         {text.subtitle && <span className="ep-time">{text.subtitle}</span>}
-        {view.progress !== undefined && view.progress > 0 && <span className="progress"><i style={{ width: Math.min(100, view.progress) + '%' }} /></span>}
-        {watched && <span className="badge seen"><IconCheck /></span>}
       </button>
       <div className="info">
         {number && <div className="ep-num">{number}</div>}

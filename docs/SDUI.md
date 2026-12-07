@@ -2032,9 +2032,11 @@ Sources: `episodes` only.
 |---|---|---|---|
 | `style` | enum: cards, list | `cards` | Episodes as. Cards with a still and synopsis, or a compact list. |
 | `showSynopsis` | bool | `true` | Show each synopsis |
+| `playlistPictures` | bool | `true` | Pictures in the playlist. Each episode's still beside it when the episodes are a playlist. |
 
 How it is drawn:
 
+- **Everywhere.** Episodes as a playlist (style list, or the viewer's choice): one row each, the still 16:9 and 112 points wide at the left with the progress strip and the watched tick on it, unless playlistPictures is false, then the title, the running time and the synopsis.
 - **Television.** A row of season pills, then the episodes as a row of episode cards (still, "<n>. <title>", runtime, two lines of synopsis) that scrolls sideways; focus starts on the next episode to watch.
 - **Phone.** A season menu button, then the episodes as a vertical list: still at the left with a progress bar, title, runtime and two lines of synopsis.
 - **Desktop and web.** Season tabs, then a vertical list (style list) or a wrapping grid of episode cards (style cards): the still with the running time and progress on it, the episode's number ("S2 · E5"), its name and two lines of synopsis; more columns the wider the window, two on a phone without the synopsis. Focus moves by row and column.

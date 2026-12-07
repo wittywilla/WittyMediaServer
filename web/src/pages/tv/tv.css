@@ -16,6 +16,10 @@
    screen across the room allows for overscan: a TV can crop up to about 5% off each edge. */
 .ctv-page { --ctv-top: max(var(--sp-6), 3vh); --ctv-edge: var(--sp-5); --ctv-grid-edge: 0px; --ctv-foot: 0px; }
 @media (max-width: 720px) { .ctv-page { --ctv-top: var(--sp-5); --ctv-edge: var(--sp-4); } }
+/* An ultrawide screen (21:9, 32:9): the programme, the clock and the preview gather towards the middle, about as wide
+   as a 2.2:1 screen of the same height, rather than at the far ends with the whole width empty between them. The
+   guide's rows still use the whole width, for more hours. */
+@media (min-aspect-ratio: 21/9) and (min-width: 1800px) { .ctv-page { --ctv-hero-edge: max(var(--ctv-edge), calc((100% - 220dvh) / 2)); } }
 html.ten-foot .ctv-page, html.using-controller .ctv-page { --ctv-top: max(48px, 5.5vh); --ctv-edge: max(48px, 5vw); --ctv-grid-edge: var(--ctv-edge); --ctv-foot: max(27px, 5vh); }
 @media (pointer: none) { .ctv-page { --ctv-top: max(48px, 5.5vh); --ctv-edge: max(48px, 5vw); --ctv-grid-edge: var(--ctv-edge); --ctv-foot: max(27px, 5vh); } }
 
@@ -66,7 +70,7 @@ html.ten-foot .ctv-page .ctv-btn.icon, html.using-controller .ctv-page .ctv-btn.
 /* The top of the page: the highlighted programme, with the preview in its own
    column beside it, so that at any size nothing lies under it. */
 .ctv-hero {
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: var(--sp-4); padding: var(--ctv-top) var(--ctv-edge) var(--sp-4); flex: none; overflow: hidden;
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: var(--sp-4); padding: var(--ctv-top) var(--ctv-hero-edge, var(--ctv-edge)) var(--sp-4); flex: none; overflow: hidden;
   background: linear-gradient(180deg, var(--ctv-panel-2), var(--ctv-panel)); border-bottom: 2px solid var(--ctv-line);
 }
 .ctv-hero.side-left { grid-template-columns: auto minmax(0, 1fr) auto; }

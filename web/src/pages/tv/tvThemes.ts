@@ -32,6 +32,8 @@ export type ShapeInfo = {
   rows: [number, number, number]
   // How much of the page's width the preview starts at, and the side it starts on.
   preview: number
+  // How much of the page's height the preview may take (0.46 if not said): the cable box's is the screen's centrepiece.
+  tall?: number
   side: 'right' | 'left'
   art: boolean // the programme's picture and title art at the top
   details: boolean // cells say time, year and genre, rather than the episode
@@ -41,7 +43,7 @@ export type ShapeInfo = {
 }
 
 export const SHAPES: Record<Shape, ShapeInfo> = {
-  box: { name: tk('Cable box'), rows: [56, 64, 72], preview: 0.34, side: 'right', art: false, details: false, rowHighlight: false },
+  box: { name: tk('Cable box'), rows: [56, 64, 72], preview: 0.46, tall: 0.5, side: 'right', art: false, details: false, rowHighlight: false },
   modern: { name: tk('Modern'), rows: [64, 76, 80], preview: 0.38, side: 'right', art: true, details: true, rowHighlight: true },
   receiver: { name: tk('Receiver'), rows: [56, 58, 70], preview: 0.34, side: 'right', art: false, details: false, rowHighlight: false },
   teletext: { name: tk('Teletext'), rows: [52, 50, 64], preview: 0.34, side: 'right', art: false, details: false, rowHighlight: false },
@@ -305,9 +307,9 @@ const BESIDE_PREVIEW = 440
 
 // What the page can spare: never so much that the words beside it or the guide below have no
 // room. A phone gives it the whole width, on a line of its own.
-export function previewLimit(pageW: number, pageH: number, narrow: boolean, gutter = 16): number {
+export function previewLimit(pageW: number, pageH: number, narrow: boolean, gutter = 16, shape?: Shape): number {
   const byWidth = narrow ? pageW - gutter * 2 : Math.min(pageW * 0.6, pageW - BESIDE_PREVIEW)
-  const byHeight = (pageH * (narrow ? 0.34 : 0.46) - 44) * (16 / 9)
+  const byHeight = (pageH * (narrow ? 0.34 : (shape && SHAPES[shape].tall) || 0.46) - 44) * (16 / 9)
   return Math.round(Math.max(PREVIEW_MIN, Math.min(byWidth, byHeight)))
 }
 
@@ -315,7 +317,7 @@ export function previewLimit(pageW: number, pageH: number, narrow: boolean, gutt
 // what someone gets until they choose a size, and the window can change it, so it reads the
 // same on a laptop and across the room.
 export function previewAuto(shape: Shape, pageW: number, pageH: number, narrow: boolean, gutter = 16): number {
-  const max = previewLimit(pageW, pageH, narrow, gutter)
+  const max = previewLimit(pageW, pageH, narrow, gutter, shape)
   if (narrow) return shape === 'compact' ? Math.round(Math.min(max, pageW * 0.6)) : max
   return Math.round(Math.min(max, Math.max(PREVIEW_MIN, pageW * SHAPES[shape].preview)))
 }

@@ -640,7 +640,7 @@ export default function GuidePage() {
   const narrow = pageSizeBox.w < 760
   // On a TV the preview starts at most 440 of 1920 across, so the guide below it keeps five whole rows; a size someone
   // chooses with + still stays, up to what the page can spare.
-  const previewMax = previewLimit(pageSizeBox.w, pageSizeBox.h, narrow)
+  const previewMax = previewLimit(pageSizeBox.w, pageSizeBox.h, narrow, 16, look.shape)
   const previewStart = tvMode ? Math.min(previewAuto(look.shape, pageSizeBox.w, pageSizeBox.h, narrow), Math.round(pageSizeBox.w * TV_PREVIEW)) : previewAuto(look.shape, pageSizeBox.w, pageSizeBox.h, narrow)
 
   const shell = (children: React.ReactNode) => (

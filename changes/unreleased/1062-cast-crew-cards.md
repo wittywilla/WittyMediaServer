@@ -7,4 +7,4 @@ Fixed
   department of one person no longer leaves a wide empty gap. A part with more people than fit says how many more
   and opens the full list. When the cast and crew has more than 24 people, a find field narrows it to the people
   whose name, part or job matches. A remote or a game pad moves along a line and up and down between them, and the
-  web, Apple and Android apps draw it the same way.
+  web, Apple and Android apps draw it the same way. (#1062)

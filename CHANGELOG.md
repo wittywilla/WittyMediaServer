@@ -8,6 +8,54 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 Changes since the last release are kept one to a file in `changes/unreleased/` until the
 release brings them here. `node scripts/changelog.mjs` shows them as they will read.
 
+## 0.9.3-alpha
+
+Released 2026-12-07.
+
+Live TV and film fixes for a server that decodes on an Intel chip, above all in Docker on a NAS. **A channel, a film's start and a seek now move from the first moment, with the sound**, instead of a picture standing still for about 1.7 seconds while the sound played; **HDR programmes are no longer green**; and **short commercials play** instead of being taken for a failure and skipped. In the web app, the guide's channel logos fill their space, the preview leaves room for the programme beside it, the key legend can be hidden, and a show's playlist has its pictures again, with a switch to turn them off. Checked by the automated builds and tests on GitHub's machines and by hand in Docker on a UGREEN NAS with an Intel i5-1235U.
+
+**Known in this version.** The live TV test that plays channels in Chromium and Firefox on GitHub's machines still measures the sound 50 to 130 ms out of step on some channel changes, as in 0.9.2 (#1050, #1052). The Apple and Android apps don't yet draw the pictures in a show's playlist.
+
+### Added
+
+- **The key legend can be hidden.** The row of keys along the bottom of the screen has a Hide button, and a switch
+  in the Keys dialog (?) and in Settings, Appearance turns it off and on again. The choice follows you to your
+  other devices, and the keys keep working with it off.
+- **Pictures in a show's playlist.** With a show's episodes as a Playlist, each row has the episode's still at the left again,
+  with how far through it is and the watched tick. Customise this page has a switch, Pictures in the playlist, to turn
+  them off.
+
+### Changed
+
+**WittyPlay**
+
+- **The game menu's tiles line up, a game can be left without saving, and save states have names.** (#1060, wittywilla/WittyPlay#181) A tile with no
+  second line (Resume, Fast forward, Screenshot, More) sat a line lower than the tile beside it; every tile now has its
+  icon and title at the same height. **Quit without saving**, beside **Save and quit**, asks first and leaves without
+  writing the resume state. **Save** asks for a name (the date and time to start with) and, before writing over a save,
+  names the one it replaces; names are kept with the saves on the server, so every device shows them, and can be
+  changed. Needs WittyPlay with named saves; the apps show them from WittyMediaClient's next version.
+
+### Fixed
+
+- **Channel logos in the guide fill their space.** A channel's logo sat at a fixed small size against its
+  number, with most of a wide channel cell empty. It now fills the room beside the number, centred, in every
+  guide style.
+- **The guide's preview leaves room for the programme beside it.** In a mid-size window the preview took so
+  much width that Watch full screen ran over the picture. It now always leaves the programme's words, buttons
+  and the clock their room.
+- **Picture and sound start together when the graphics chip decodes.** With Intel Quick Sync or VA-API decoding, a
+  channel's tune-in, a film's start and every seek showed the first picture standing still for about 1.7 seconds
+  while the sound played, out of step: FFmpeg placed the chip's pictures late on a constant frame rate and
+  filled the gap with the first one. Pictures decoded on the chip now keep their own times.
+- **HDR films and channels are no longer green on Intel graphics in Docker.** The picture mapped from HDR on the
+  graphics chip came back without its colour (Intel's Vulkan driver copied only the brightness of a two-plane
+  picture). It now comes back as one RGBA plane and is turned into an ordinary picture by the processor, at the
+  same speed.
+- **Commercials play when a channel is tuned to during a break.** A commercial shorter than a channel's head start
+  was read all at once and ended at once, which the server took for a failed copy: the next commercial waited for a
+  retry, and that commercial was converted rather than copied from then on.
+
 ## 0.9.2-alpha
 
 Released 2026-12-04.

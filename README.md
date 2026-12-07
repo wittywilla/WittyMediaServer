@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wittywilla/WittyMediaServer/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-0.9.0--alpha-6d4aff?style=for-the-badge"></a>
+  <a href="https://github.com/wittywilla/WittyMediaServer/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-0.9.3--alpha-6d4aff?style=for-the-badge"></a>
   <a href="https://wittymediaserver.com"><img alt="Website" src="https://img.shields.io/badge/Website-wittymediaserver.com-1f1d2b?style=for-the-badge"></a>
   <a href="docs/GETTING_STARTED.md"><img alt="Get started" src="https://img.shields.io/badge/Get%20started-guide-1f1d2b?style=for-the-badge"></a>
 </p>
@@ -75,7 +75,7 @@ The server runs on a computer you already have. Every other screen reaches it in
 > [!TIP]
 > The apps aren't in the app stores yet: for now, each one is installed by hand (sideloaded) from the [WittyMediaClient releases page](https://github.com/wittywilla/WittyMediaClient/releases/latest). App store listings are coming soon.
 
-WittyMediaClient 0.7.0 goes with WittyMediaServer 0.9.0-alpha. An older app says it needs a newer version.
+WittyMediaClient 0.7.0 goes with WittyMediaServer 0.9.3-alpha. An older app says it needs a newer version.
 
 ## Install
 
@@ -106,13 +106,15 @@ Turn on **Use this server away from home** in **Settings → Remote access**, an
 
 Until you choose a way in, the server answers on your home network only. See [Remote access](docs/REMOTE.md).
 
-## New in 0.9.0-alpha
+## New in 0.9.3-alpha
 
-- **Apps 0.7.0 or newer.** WittyMediaClient 0.7.0 is the oldest app this server works with.
-- **Setup after an update.** After a big update, an administrator deals with the modules before anyone else comes in. A module made for an older server needs an update: it's turned off, never deleted, until it's updated or removed. Without a browser, `wittymediaserver setup --post-update` does the same in a terminal. See [Post-update setup](docs/POST-UPDATE-SETUP.md).
-- **Away from home, said one way.** Settings, Repair, the logs and the guides all say *away from home*, and a connection made that way is a *private connection*.
-- **Phone players.** A tap on the picture shows the controls and never pauses. A double-tap skips.
-- **Steadier live TV** on a slow connection, and HDR programmes on a channel keep their colours.
+- **Live TV on Intel graphics in Docker.** On a NAS that decodes on its Intel chip, a channel, a film's start and a seek no longer stand still for a second or two while the sound plays, HDR programmes are no longer green, and short commercials play instead of being skipped.
+- **The guide.** Channel logos fill their space, centred, and the preview leaves room for the programme beside it in a mid-size window.
+- **Keys you can hide.** The key legend at the foot of the web app has a ✕, and a switch in **?** and in **Settings → Appearance** brings it back.
+- **Pictures in a show's playlist.** A show's episodes as a Playlist have their stills again, with a switch in **Customise this page** to turn them off.
+- **Game menu.** The WittyPlay guides cover named save states and **Quit without saving**, which come with WittyPlay's next version.
+
+Also since 0.9.0-alpha: post-update setup can always be finished (0.9.1), and live TV starts with picture and sound together, with commercial breaks in step (0.9.2).
 
 The [Changelog](CHANGELOG.md) has everything.
 
@@ -210,7 +212,7 @@ A test server, filled with openly licensed media to show what it can do. Every w
 
 ## Where it has been run
 
-The server is written for Windows, Linux, macOS and FreeBSD, and runs in Docker. 0.9.0-alpha was checked by the automated builds and tests, and run by hand on one Windows computer; what follows was run by hand on the versions it names.
+The server is written for Windows, Linux, macOS and FreeBSD, and runs in Docker. 0.9.3-alpha was checked by the automated builds and tests, and its live TV and guide fixes were run by hand in Docker on a UGREEN NAS with an Intel chip; what follows was run by hand on the versions it names.
 
 - **macOS:** 0.8.0-alpha was built and tested on a Mac with Apple silicon. The `.pkg` has been installed on GitHub's Mac machines, not yet by a person on a real Mac.
 - **Windows and Linux:** run on a real PC for 0.8.0-alpha. The Linux packages are installed, upgraded and removed on Debian, Ubuntu and Fedora before each release.
@@ -261,4 +263,4 @@ The app's own **Legal** page (*Settings → Legal*, or `/legal` on any server) h
 
 ---
 
-<p align="center"><sub>WittyMediaServer 0.9.0-alpha · AGPL-3.0-or-later · Made by <a href="https://github.com/wittywilla">WittyWilla</a> · <a href="https://wittymediaserver.com">wittymediaserver.com</a></sub></p>
+<p align="center"><sub>WittyMediaServer 0.9.3-alpha · AGPL-3.0-or-later · Made by <a href="https://github.com/wittywilla">WittyWilla</a> · <a href="https://wittymediaserver.com">wittymediaserver.com</a></sub></p>

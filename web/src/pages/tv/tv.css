@@ -137,6 +137,13 @@ html .ctv-page.tvm, html.ten-foot .ctv-page.tvm, html.using-controller .ctv-page
 .ctv-grid.tight .ctv-cell-text b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 .ctv-page.tvm .ctv-rows { scroll-behavior: auto; overflow-anchor: none; }
 .ctv-page.tvm .ctv-grid { flex: none; min-height: 0; }
+/* On a computer the page itself never scrolls: the preview, the bar and the keys stay put and only the guide's rows
+   move, the guide giving up height to make room. A phone, or a window too short for even a small guide, still
+   scrolls the page as a whole. */
+@media (min-width: 721px) and (min-height: 560px) {
+  .ctv-page:not(.tvm) { overflow-y: clip; }
+  .ctv-page:not(.tvm) .ctv-grid:not(.list) { flex: 1 1 0; min-height: 150px; }
+}
 .ctv-legals.one-line .ctv-legal { white-space: nowrap; overflow: clip; text-overflow: ellipsis; }
 /* On a TV its Legal link is a place the remote lands, so the line wraps and the link is in view: a cut line moved
    sideways to show a focused link at its end, hiding how it starts (#679). */
@@ -161,8 +168,12 @@ html.tv-mode .ctv-legals.one-line .ctv-legal { white-space: normal; }
    plate keeps the plate's size, centred, rather than a plate the width of the cell. */
 .ctv .ctv-row > .ctv-ch > .ctv-logo { flex: 1 1 0; min-width: 0; width: auto; align-self: center; height: calc(100% - 16px); max-height: 64px; object-fit: contain; object-position: center; }
 .ctv .ctv-row > .ctv-ch > .ctv-logo.plate { flex: 0 1 auto; max-width: 100%; height: min(calc(100% - 16px), 40px); margin-inline: auto; }
-.ctv-lock { flex: none; font-size: var(--text-xs); margin-left: auto; }
-.ctv-fav { flex: none; margin-left: auto; color: var(--ctv-accent); }
+/* A favourite's star and the lock sit in the cell's corners, over its padding, not in the line: beside the name they
+   took its room, and a two-word name broke onto two cramped lines with the star hanging after it. */
+.ctv-row > .ctv-ch { position: relative; }
+.ctv-lock { position: absolute; right: 4px; bottom: 3px; font-size: var(--text-xs); line-height: 1; }
+.ctv-fav { position: absolute; top: 3px; right: 4px; display: flex; color: var(--ctv-accent); line-height: 1; }
+.ctv-fav svg { width: 11px; height: 11px; }
 .ctv-track { position: relative; flex: 1; min-width: 0; }
 .ctv-nowline { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; padding: 0; background: var(--ctv-accent); z-index: 4; pointer-events: none; box-shadow: 0 0 4px var(--scrim); }
 .ctv-nowline span { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: var(--ctv-r); background: var(--ctv-accent); color: var(--ctv-accent-text); font-size: var(--text-xs); font-weight: 700; white-space: nowrap; }

@@ -27,6 +27,7 @@ import { makeTheme, themeColors, themeCss, type MakerInput } from '../ui/themeMa
 import { tiltBlocked } from '../ui/tilt'
 import { setTvMode, useTvMode } from '../tvmode/mode'
 import { useUserPref } from '../ui/userPrefs'
+import { useKeyLegendShown } from '../ui/keyLegendPref'
 import { jumpTo } from './settings/jump'
 import { LAYOUT_EVENT } from '../shell/layoutEvent'
 import { LayoutThumb } from '../ui/LayoutThumb'
@@ -392,6 +393,7 @@ function DensityRow() {
 function MotionSection() {
   const [tilt, setTilt] = useUserPref('posterTilt', true)
   const [canvases, setCanvases] = useUserPref('canvases', true)
+  const [keys, setKeys] = useKeyLegendShown()
   const tv = useTvMode()
   const go = useNavigate()
   const blocked = tiltBlocked()
@@ -402,6 +404,9 @@ function MotionSection() {
       </Row>
       <Row label={t('Moving backgrounds')} desc={t("A song, album or title that has a canvas plays it behind the page: a short, silent, looping video. Off shows the still artwork. It's also left out when this device is set to reduce motion or save data, and away from home when streams are limited. Follows you to your other devices.")}>
         <Switch label={t('Moving backgrounds')} checked={canvases} onChange={(on) => setCanvases(on).catch(() => toast(t('Could not save that'), { tone: 'danger' }))} />
+      </Row>
+      <Row label={t('Key legend')} desc={t('The keys for the keyboard or controller in use, along the bottom of the screen. Off hides them; the keys still work, and ? lists them. Follows you to your other devices.')}>
+        <Switch label={t('Key legend')} checked={keys} onChange={(on) => setKeys(on).catch(() => toast(t('Could not save that'), { tone: 'danger' }))} />
       </Row>
       <Row label={t('TV mode')} desc={t('Laid out and driven like the Apple TV and Android TV apps, with a remote or a controller, for a screen across the room. Only on this device.')}>
         <Switch label={t('TV mode')} checked={tv} onChange={(on) => { setTvMode(on); if (on) go('/') }} />

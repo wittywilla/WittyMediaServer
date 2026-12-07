@@ -1480,6 +1480,7 @@ func (s *Session) commandLine(fromSeg int) (args []string, encoder, dir string, 
 			args = append(args, "-tune", "zerolatency")
 		}
 		args = append(args, "-force_key_frames", fmt.Sprintf("expr:gte(t,n_forced*%g)", sp.SegmentSec), "-g", strconv.Itoa(int(sp.SegmentSec*30)), "-sc_threshold", "0")
+		args = append(args, chipFrameTimes(hc)...)
 	}
 	// Audio
 	if sp.AudioIndex >= 0 && sp.CopyAudio {

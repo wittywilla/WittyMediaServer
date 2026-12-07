@@ -803,7 +803,9 @@ Every client draws every part the same way: a heading (the part's label;
 the cast's is left out when it is the only part) and one row of these person
 cards, the picture or initials over the name and the part played or the job.
 The crew is not a list of names: a director is a card like an actor, and
-each card is a link to that person's page.
+each card is a link to that person's page. The document puts every card in
+the one focus group `credits`; a client makes each part's row a stop of its
+own, so left and right move along a part and up and down between parts.
 
 Where the people come from, and what a profile may see: the source reads a
 title only after the title itself was found visible to the profile, and a

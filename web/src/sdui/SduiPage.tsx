@@ -274,9 +274,12 @@ function movePage(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTM
     if (dir === 'right') return true
     return undefined
   }
-  // Up out of a group's first row: its own heading first, where that has something to press.
-  if (dir === 'up' && map.stopOf[to] !== map.stopOf[id]) {
-    const own = byId(id)?.closest('[data-sdui-section], .sdui-tabs')?.querySelector<HTMLElement>(':scope > [data-sdui-head]')
+  // Up out of a group's first row: its own heading first, where that has something to press. A section of several
+  // rows (cast and crew, a row for each part) goes up its own rows before that.
+  const section = byId(id)?.closest('[data-sdui-section], .sdui-tabs')
+  const target = byId(to)
+  if (dir === 'up' && map.stopOf[to] !== map.stopOf[id] && !(target && section?.contains(target))) {
+    const own = section?.querySelector<HTMLElement>(':scope > [data-sdui-head]')
     const pressable = own ? parts(own) : []
     if (pressable.length) { focus(pressable.find((x) => x.matches('.active, [aria-selected=true], [aria-checked=true], [aria-pressed=true]')) || pressable[0]); return true }
   }

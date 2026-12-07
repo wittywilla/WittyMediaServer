@@ -44,16 +44,20 @@ export function focusMap(root: Node, columns: (gridId: string, sent: number) => 
       stops.push({ id: node.id, kind: 'single', members: [node.id], columns: 1 })
       continue
     }
-    let at = byGroup.get(f.group)
+    const holder = holders.get(f.group)
+    // Cast and crew are one group in the document, drawn as a row for each part (the cast, the guest stars, each
+    // department): each row is a stop of its own, so up and down move between the parts (docs/SDUI.md, Credits).
+    const part = holder?.type === 'Credits' && typeof node.props?.group === 'string' ? node.props.group : ''
+    const key = part ? f.group + '/' + part : f.group
+    let at = byGroup.get(key)
     if (at === undefined) {
-      const holder = holders.get(f.group)
       // A show's episodes are a grid of cards, or a playlist of one column (render/components.tsx).
       const grid = holder?.type === 'Grid' || holder?.type === 'List' || holder?.type === 'TrackList' || holder?.type === 'SeasonList'
       const sent = typeof holder?.props?.columns === 'number' ? holder.props.columns as number : 1
       const cols = holder?.type === 'Grid' || holder?.type === 'SeasonList' ? Math.max(1, columns(f.group, sent)) : 1
       at = stops.length
-      byGroup.set(f.group, at)
-      stops.push({ id: f.group, kind: grid ? 'grid' : holder && !SIDEWAYS.has(holder.type) && holder.type !== 'Stack' ? 'row' : 'row', members: [], columns: cols })
+      byGroup.set(key, at)
+      stops.push({ id: key, kind: grid ? 'grid' : holder && !SIDEWAYS.has(holder.type) && holder.type !== 'Stack' ? 'row' : 'row', members: [], columns: cols })
     }
     stopOf[node.id] = at
     stops[at].members.push(node.id)

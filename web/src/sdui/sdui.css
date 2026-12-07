@@ -332,6 +332,22 @@ a.sdui-row:hover, button.sdui-row:hover { background: var(--hover); }
 .sdui-credits-more { font-size: var(--text-sm); flex: none; }
 .sdui-portraits .card .sub { color: var(--fg-2); white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .sdui-portraits .card .ph b { font-size: calc(var(--card-w, 140px) * 0.3); letter-spacing: 0.02em; }
+.sdui-portraits .sdui-item { flex: none; inline-size: var(--card-w, 140px); }
+/* A person in the credits is a tile: the round portrait the card's width, the name and the part or job centred under it.
+   (The same card style in a lobby is a row with a presence dot: play.css.) */
+.sdui-portraits .sdui-person { flex-direction: column; align-items: center; gap: var(--sp-2); inline-size: var(--card-w, 140px); min-block-size: 0; padding: 0; background: none; border-radius: var(--r-md); text-align: center; text-decoration: none; }
+.sdui-portraits .sdui-person .sdui-person-art { inline-size: var(--card-w, 140px); block-size: var(--card-w, 140px); background: var(--bg-3); border-radius: 50%; transition: transform var(--dur-1, 120ms) ease; }
+.sdui-portraits .sdui-person .ph b { font-size: calc(var(--card-w, 140px) * 0.3); letter-spacing: 0.02em; }
+.sdui-portraits .sdui-person .sdui-dot { display: none; }
+.sdui-portraits .sdui-person-text { justify-items: center; gap: 2px; inline-size: 100%; }
+.sdui-portraits .sdui-person-text b, .sdui-portraits .sdui-person-text span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.sdui-portraits .sdui-person:hover .sdui-person-art { box-shadow: 0 0 0 3px var(--hover); }
+.sdui-portraits .sdui-person:focus-visible { outline: none; background: none; }
+.sdui-portraits .sdui-person:focus-visible .sdui-person-art { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
+@media (prefers-reduced-motion: no-preference) { html.tv-mode .sdui-portraits .sdui-person:focus .sdui-person-art { transform: scale(1.06); } }
+html.tv-mode .sdui-portraits .sdui-person:focus .sdui-person-art { outline: var(--tv-ring) solid var(--focus); outline-offset: var(--focus-offset); }
+html.tv-mode .sdui-portraits .sdui-person-text b { font-size: var(--tv-secondary); }
+html.tv-mode .sdui-portraits .sdui-person-text span { font-size: var(--tv-caption); }
 html.tv-mode .sdui-credits-sub { font-size: var(--tv-body); }
 html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 

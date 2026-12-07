@@ -114,6 +114,23 @@ test('focus: the page\'s order decides where the arrows go, never geometry', () 
   assert.deepEqual(map.stops.flatMap((s) => s.members).length, Object.keys(map.stopOf).length)
 })
 
+test('focus: cast and crew are a row for each part, and up and down move between them (a show and a film alike)', () => {
+  for (const name of ['detail-show', 'detail-film-credits']) {
+    const map = focusMap(fixture(name).root)
+    const parts = map.stops.filter((s) => s.id.startsWith('credits/'))
+    const doc = fixture(name)
+    const find = (x) => x.type === 'Credits' ? x : (x.children || []).map(find).find(Boolean)
+    const sent = [...new Set(find(doc.root).children.map((c) => c.props.group))]
+    assert.deepEqual(parts.map((s) => s.id), sent.map((g) => 'credits/' + g), name + ': one stop per part, in order')
+    const cast = parts[0], crew = parts[1]
+    // Along the cast and stopping at its end, not running on into the crew.
+    assert.equal(next(map, cast.members.at(-1), 'right'), null)
+    // Down from the cast is the first crew row; up comes back to where the cast was left.
+    assert.equal(next(map, cast.members[1], 'down'), crew.members[0])
+    assert.equal(next(map, crew.members[0], 'up', { [cast.id]: cast.members[1] }), cast.members[1])
+  }
+})
+
 test('focus: a grid moves by row and column', () => {
   const lib = fixture('library-films-tv')
   const map = focusMap(lib.root)

@@ -143,7 +143,7 @@ func TestBannerTimes(t *testing.T) {
 	}
 	cur := &Programme{Start: 1000, End: 2980, Kind: KindShow, ItemID: 7}
 	u := UpNext{Banner: BannerBoth, BannerSec: 10}
-	got := BannerTimes(u, list, cur)
+	got := BannerTimes(u, list, cur, 0)
 	// Halfway through 1800 s of programme is 895 s in: past the break, so 1720+295.
 	// Near the end: 1800-30-10 = 1760 s in, so 1720+1160.
 	want := []int64{2015, 2880}
@@ -151,24 +151,52 @@ func TestBannerTimes(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 	u.Banner = BannerEnd
-	if got := BannerTimes(u, list, cur); !slices.Equal(got, want[1:]) {
+	if got := BannerTimes(u, list, cur, 0); !slices.Equal(got, want[1:]) {
 		t.Errorf("end only: %v", got)
 	}
 	u.Banner = BannerMiddle
-	if got := BannerTimes(u, list, cur); !slices.Equal(got, want[:1]) {
+	if got := BannerTimes(u, list, cur, 0); !slices.Equal(got, want[:1]) {
 		t.Errorf("middle only: %v", got)
 	}
 	u.Banner = BannerOff
-	if got := BannerTimes(u, list, cur); got != nil {
+	if got := BannerTimes(u, list, cur, 0); got != nil {
 		t.Errorf("off: %v", got)
 	}
 	// Too short to carry one, and not a programme at all.
 	short := []Programme{{Start: 0, End: 90, Kind: KindShow, ItemID: 1}}
-	if got := BannerTimes(UpNext{Banner: BannerBoth}, short, &short[0]); got != nil {
+	if got := BannerTimes(UpNext{Banner: BannerBoth}, short, &short[0], 0); got != nil {
 		t.Errorf("a 90 s programme: %v", got)
 	}
 	slate := &Programme{Start: 0, End: 3600, Kind: KindSlate}
-	if got := BannerTimes(UpNext{Banner: BannerEnd}, []Programme{*slate}, slate); got != nil {
+	if got := BannerTimes(UpNext{Banner: BannerEnd}, []Programme{*slate}, slate, 0); got != nil {
 		t.Errorf("a slate: %v", got)
+	}
+}
+
+func TestBannerOverTheCredits(t *testing.T) {
+	list := []Programme{
+		{Start: 1000, End: 1600, Kind: KindShow, ItemID: 7},
+		{Start: 1600, End: 1720, Kind: KindFiller, Role: RoleBreak},
+		{Start: 1720, End: 2920, Kind: KindShow, ItemID: 7, Offset: 600},
+	}
+	cur := &Programme{Start: 1000, End: 2920, Kind: KindShow, ItemID: 7}
+	// Credits 1700 s into the title: after the break, so 1720 + 1100, and 3 s into them.
+	if got := BannerTimes(UpNext{Banner: BannerEnd, BannerSec: 10}, list, cur, 1700); !slices.Equal(got, []int64{2823}) {
+		t.Errorf("banner over the credits: %v", got)
+	}
+	// Credits too near the end for the banner to fit: the usual guess.
+	if got := BannerTimes(UpNext{Banner: BannerEnd, BannerSec: 10}, list, cur, 1795); !slices.Equal(got, []int64{2880}) {
+		t.Errorf("credits at the very end: %v", got)
+	}
+	from, to, ok := CreditsSpan(list, cur, 1700)
+	if !ok || from != 2820 || to != 2920 {
+		t.Errorf("credits span: %d %d %v", from, to, ok)
+	}
+	// Credits in a part that was cut (the programme lost its end): none.
+	if _, _, ok := CreditsSpan(list, cur, 1850); ok {
+		t.Error("credits that don't play should have no span")
+	}
+	if _, _, ok := CreditsSpan(list, cur, 0); ok {
+		t.Error("unknown credits should have no span")
 	}
 }

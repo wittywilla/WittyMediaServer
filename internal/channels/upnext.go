@@ -16,8 +16,10 @@ const bannerTail = 30
 // in order. cur is the programme as the guide tells it (GuideNow), list the schedule
 // that covers it. Times are in the programme itself, never in a break inside it: what
 // is said is "after this", so it's said over this. A programme too short to carry a
-// banner gets none.
-func BannerTimes(u UpNext, list []Programme, cur *Programme) []int64 {
+// banner gets none. credits is how far into the title its end credits start, where that
+// is known (0 = not known): the banner near the end then shows as they start, rather
+// than a guess at the last minute.
+func BannerTimes(u UpNext, list []Programme, cur *Programme, credits int64) []int64 {
 	if cur == nil || cur.Kind != KindShow || u.Banner == "" || u.Banner == BannerOff {
 		return nil
 	}
@@ -47,10 +49,39 @@ func BannerTimes(u UpNext, list []Programme, cur *Programme) []int64 {
 	if (u.Banner == BannerMiddle || u.Banner == BannerBoth) && total >= 5*60 {
 		out = append(out, at(total/2-sec/2))
 	}
-	if (u.Banner == BannerEnd || u.Banner == BannerBoth) && total >= 2*sec+bannerTail+60 {
-		out = append(out, at(total-bannerTail-sec))
+	if u.Banner == BannerEnd || u.Banner == BannerBoth {
+		switch {
+		case credits > 60 && credits+creditsLead+sec <= total:
+			out = append(out, at(credits+creditsLead))
+		case total >= 2*sec+bannerTail+60:
+			out = append(out, at(total-bannerTail-sec))
+		}
 	}
 	return out
+}
+
+// creditsLead: the banner over the credits waits this long into them, so it doesn't land on
+// the last frame of the story.
+const creditsLead = 3
+
+// CreditsSpan is when a programme's end credits play, as Unix seconds, from credits (how
+// far into the title they start) to the end of the programme's last stretch; ok is false
+// when they aren't known, or were cut to keep to the timetable.
+func CreditsSpan(list []Programme, cur *Programme, credits int64) (from, to int64, ok bool) {
+	if cur == nil || cur.Kind != KindShow || credits <= 60 {
+		return 0, 0, false
+	}
+	for _, p := range list {
+		if p.Kind != KindShow || p.ItemID != cur.ItemID || p.Start < cur.Start || p.Start >= cur.End {
+			continue
+		}
+		n := p.End - p.Start
+		if credits >= p.Offset && credits < p.Offset+n {
+			from = p.Start + credits - p.Offset
+		}
+		to = p.End
+	}
+	return from, to, from > 0 && to-from >= 10
 }
 
 // ResolveUpNext is the "coming up next" a channel uses: its own, or else def, the

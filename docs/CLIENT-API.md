@@ -719,10 +719,11 @@ follow. Ask `tune` again at `partEnd`: during a break `countProgress` is false, 
 carries on from where the programme stopped.
 
 On a library channel with **coming up next** (docs/CHANNELS.md), `tune` and `startover` carry `upNext`:
-`{at: [<Unix seconds>], sec, logo?, poster?}`. Show an "Up next" strip naming `next` (its title, `sub` and start
+`{at: [<Unix seconds>], sec, logo?, poster?, credits?}`. Show an "Up next" strip naming `next` (its title, `sub` and start
 time) while the moment of the schedule the picture is at (from the program date-times) is within `sec` of one of
 `at`; `logo` is the next programme's clear logo and `poster` its poster, where the library has them. Draw it centred
-along the bottom, clear of the corners. The What's next screen needs nothing of a player: it is a `filler` with
+along the bottom, clear of the corners. `credits: {start, end}` (Unix seconds) is when the programme's end credits
+play, where they are known; `at` may then be empty. The What's next screen needs nothing of a player: it is a `filler` with
 `role: "next"` in the schedule (`playing` while it's on), and the stream shows it.
 
 Everything about a channel's ticket works as in [Stream tokens](#stream-tokens), and every request checks again

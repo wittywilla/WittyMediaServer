@@ -49,6 +49,9 @@ type upNextView struct {
 	// them; with neither, the player says its title.
 	Logo   string `json:"logo,omitempty"`
 	Poster string `json:"poster,omitempty"`
+	// Credits is when the programme's end credits play, where they are known (from its
+	// chapters, its files, a person, or listening to the season: credits_auto.go).
+	Credits *span `json:"credits,omitempty"`
 }
 
 // programmeArt is what the library has to show a programme by: where each picture is
@@ -105,12 +108,35 @@ func (s *Server) upNextFor(ctx context.Context, c *channels.Channel, shown, next
 	if err != nil {
 		return nil
 	}
-	at := channels.BannerTimes(u, list, shown)
-	if len(at) == 0 {
+	credits := s.creditsAt(ctx, shown)
+	at := channels.BannerTimes(u, list, shown, credits)
+	view := &upNextView{At: at, Sec: u.BannerLen()}
+	if from, to, ok := channels.CreditsSpan(list, shown, credits); ok {
+		view.Credits = &span{Start: from, End: to}
+	}
+	if len(at) == 0 && view.Credits == nil {
 		return nil
 	}
 	a := s.artOf(ctx, next.ShowID, next.ItemID)
-	return &upNextView{At: at, Sec: u.BannerLen(), Logo: a.Logo, Poster: a.Poster}
+	view.Logo, view.Poster = a.Logo, a.Poster
+	return view
+}
+
+// creditsAt is how far into a programme's title its end credits start, in whole seconds;
+// 0 when that isn't known. A scene from a disc has none of its own.
+func (s *Server) creditsAt(ctx context.Context, p *channels.Programme) int64 {
+	if p.ItemID == 0 || p.Clip != nil {
+		return 0
+	}
+	it, err := s.Store.Item(ctx, p.ItemID)
+	if err != nil {
+		return 0
+	}
+	m := s.mediaMarkers(ctx, it)
+	if m.Credits == nil || m.Credits.StartSec <= 0 {
+		return 0
+	}
+	return int64(m.Credits.StartSec)
 }
 
 // ---------------------------------------------------------------------------

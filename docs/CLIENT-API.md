@@ -718,6 +718,23 @@ since `serverTime`, but only up to `partEnd`, when this stretch of the programme
 follow. Ask `tune` again at `partEnd`: during a break `countProgress` is false, and after it `positionSec`
 carries on from where the programme stopped.
 
+**Logo over the picture.** A library channel can show its logo (its `logo`, or else its `brand` from the logo
+service) in a corner over the picture, the way a broadcaster's is. The player draws it; it is never in the
+stream. When it shows over anything, `tune` sends `bug` and `screens`:
+
+- `bug`: `{"on": true, "corner": "top-left" | "top-right" | "bottom-left" | "bottom-right", "opacity": 10–100,
+  "size": 4–20, "over": [...]}`. `opacity` is in percent; `size` is the logo's height as a percent of the
+  picture's (keep its width to three times that). `over` names what it shows over: `programme`, `commercial`,
+  `bumper`, `slate`.
+- `screens`: `[{"start", "end", "screen"}]`, Unix seconds, the stretches of the schedule from as far back as a
+  viewer can pause until a few hours ahead, each `screen` one of the four above.
+
+Show the logo while the stretch at the moment the picture is at (its `EXT-X-PROGRAM-DATE-TIME`, not the clock)
+is one `over` names; with no program date-time yet, use the moment on the air. Fade it in and out over about half
+a second. Without `bug`, draw none. The owner sets a default for every channel (`tvLogoBug` in
+`PUT /tv/settings`, the same object as JSON in a string) and each channel can keep its own (`look.bug` on the
+channel; leaving it out follows the default). A start-over answer sends them too, from the moment it starts.
+
 Everything about a channel's ticket works as in [Stream tokens](#stream-tokens), and every request checks again
 that the account may watch that channel. An encrypted broadcast is refused with `security` saying why; this
 server never decrypts one.

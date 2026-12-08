@@ -1,0 +1,2 @@
+Added
+- WittyTV can show a library channel's logo in a corner of the picture while it plays, as a broadcaster's does. Choose the corner, how see-through it is (10 to 100 %), its size, and what it shows over: programmes, commercials, bumpers and filler, and slates. By default it shows over programmes and leaves for commercials and bumpers, following the moment the picture is at, so it is right behind live and after starting over too. Set it for every channel in Settings, Library channels & WittyTV, or give a channel its own in its editor, with a preview of each.

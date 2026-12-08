@@ -364,7 +364,7 @@ func TestClonedDayKeepsToTheClock(t *testing.T) {
 			}
 			played[p.ItemID] += p.End - p.Start
 		}
-		if p.Role == RoleBreak {
+		if p.Role == RoleAd && i > 0 && progs[i-1].Kind == KindShow && i+1 < len(progs) && progs[i+1].Kind == KindFiller {
 			breaks[progs[i-1].ItemID]++
 		}
 		if p.Kind == KindFiller && p.Start >= at(20, 0) && p.Start < at(20, 30) {

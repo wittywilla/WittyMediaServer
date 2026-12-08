@@ -20,6 +20,8 @@ import { useLogo } from '../../components/BrandLogo'
 import LegalNote from '../../components/LegalNote'
 import BackgroundPlayChoice from './BackgroundPlayChoice'
 import { ChannelLogo } from './ChannelLogo'
+import { PictureBug } from './BugOverlay'
+import { bugShows } from './logoBug'
 import { channelVars, previousChannel, rememberChannel, surfaceOf, themeRoot, useLook, type Look } from './look'
 import MoreInfo from './MoreInfo'
 import MiniGuide from './MiniGuide'
@@ -458,6 +460,9 @@ export default function TvPlayer() {
     <div className={'player ctv-player'} ref={root} tabIndex={-1} {...taps.root} onDoubleClick={taps.twice(() => toggleFullscreen(root.current))} {...playerRoot}>{/* design-ok: a mouse's click on the picture is its shortcut for Play and Pause; a finger's tap shows the controls */}
       <h1 className="sr-only">{info ? t('Channel {number}, {name}', { number: info.number, name: info.name }) : t('Live TV')}</h1>
       <div className="stage" ref={stage} />
+      {/* The channel's logo in its corner, over what the owner chose, at the moment the picture is at. */}
+      {info?.bug && picture && <PictureBug bug={info.bug} ch={info} look={look} stage={stage} video={video.current}
+        shown={bugShows(info.bug, info.screens, win.sched ?? liveNow(), info.playing ?? info.now)} />}
       {!picture && !err && !needClick && <div className="center-spinner"><div className="spinner" /></div>}
       <SkipMark mark={taps.mark} />
       {/* A phone or tablet: channel up and down beside the picture while the controls show, one press each. */}

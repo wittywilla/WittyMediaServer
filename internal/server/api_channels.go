@@ -622,6 +622,9 @@ var tvSettings = map[string]string{
 	// and skip its breaks, each on a stream of their own ("0" = off, for a server that can't
 	// spare the FFmpeg).
 	"tvStartOver": "1",
+	// tvLogoBug: the channel logo over the picture, as JSON (channels.Bug), for every channel
+	// that doesn't choose its own.
+	"tvLogoBug": defaultBugJSON(),
 	// tvNewAds…: the commercials a new channel starts with (channels.NewChannelAds). Libraries
 	// is a comma-separated list of commercials libraries, "" for all of them.
 	"tvNewAds":              "1",
@@ -722,6 +725,13 @@ func (s *Server) handlePutTVSettings(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, 400, "bad value")
 				return
 			}
+		case "tvLogoBug":
+			clean, err := checkBugSetting(v)
+			if err != nil {
+				writeErr(w, 400, err.Error())
+				return
+			}
+			v = clean
 		case "dvrFolder":
 			if err := s.checkAdminPaths(r, []string{v}, []string{s.tvSetting(r.Context(), "dvrFolder")}); err != nil {
 				writeErr(w, 400, err.Error())
@@ -1055,6 +1065,10 @@ type tuneInfo struct {
 	// Timeline says where its programme and breaks are.
 	StartOver bool      `json:"startOver,omitempty"`
 	Timeline  *timeline `json:"timeline,omitempty"`
+	// Bug: the channel's logo over the picture, when it shows over anything; Screens are the
+	// stretches of the schedule from this moment on, which say when (api_logobug.go).
+	Bug     *channels.Bug `json:"bug,omitempty"`
+	Screens []screenPart  `json:"screens,omitempty"`
 }
 
 func parseKey(key string) (kind string, id int64, ok bool) {
@@ -1145,6 +1159,8 @@ func (s *Server) handleTune(w http.ResponseWriter, r *http.Request) {
 		info.Playing = &p
 	}
 	info.BufferSec = float64(s.tvSettingInt(r.Context(), "tvLibraryBufferMin") * 60)
+	// From as far back as a viewer can pause, so the logo is right behind live too.
+	s.addBug(r.Context(), &info, c, now.Add(-time.Duration(info.BufferSec)*time.Second))
 	info.StartOver = s.startOverOn(r.Context())
 	info.BackgroundPlay = s.backgroundPlay(r.Context())
 	if err := s.addLiveTicket(r, &info); err != nil {

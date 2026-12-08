@@ -132,6 +132,9 @@ function Options() {
       <Row label={t('Coming up next')} desc={t("What's on next, for every library channel that doesn't choose its own: a banner over the programme and a short screen before the next one.")} stack>
         <div id="coming-up-next"><UpNextFields name="server-upnext" value={parseUpNext(s.tvUpNext)} onChange={(u) => void set('tvUpNext', JSON.stringify(u))} /></div>
       </Row>
+      <Row label={t('Find intros and credits after scans')} desc={t("Listens to new episodes in the background after a scan, so the banner can show as the credits start. Episodes whose credits are already known are left alone.")}>
+        <Switch checked={s.tvFindCredits !== '0'} label={t('Find intros and credits after scans')} onChange={(v) => void set('tvFindCredits', v ? '1' : '0')} />
+      </Row>
       <Row label={t('Pause buffer, library channels (minutes)')} desc={t('How far back viewers can pause and rewind. Kept on disk only while someone is watching.')}>
         <input className="input tvs-short" type="number" min={1} max={240} defaultValue={s.tvLibraryBufferMin} onBlur={(e) => void set('tvLibraryBufferMin', e.target.value)} />
       </Row>

@@ -569,6 +569,9 @@ var tvSettings = map[string]string{
 	// and skip its breaks, each on a stream of their own ("0" = off, for a server that can't
 	// spare the FFmpeg).
 	"tvStartOver": "1",
+	// tvFindCredits: after a scan, listen to new episodes for their intros and credits, in the
+	// background (credits_auto.go), so "coming up next" can show over the credits.
+	"tvFindCredits": "1",
 	// tvUpNext: the "coming up next" banner and What's next screen of every channel that
 	// follows the server's default, as JSON (channels.UpNext); "" = channels.DefaultUpNext.
 	channels.UpNextSetting: "",
@@ -641,7 +644,7 @@ func (s *Server) handlePutTVSettings(w http.ResponseWriter, r *http.Request) {
 			}
 			b, _ := json.Marshal(u)
 			v = string(b)
-		case "tvCopyVideo", "tvBackgroundPlay", "tvStartOver":
+		case "tvCopyVideo", "tvBackgroundPlay", "tvStartOver", "tvFindCredits":
 			if v != "0" && v != "1" {
 				writeErr(w, 400, "bad value")
 				return

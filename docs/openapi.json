@@ -15567,6 +15567,28 @@
                       "null"
                     ]
                   },
+                  "credits": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "end": {
+                            "type": "integer"
+                          },
+                          "start": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "end",
+                          "start"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "logo": {
                     "type": "string"
                   },

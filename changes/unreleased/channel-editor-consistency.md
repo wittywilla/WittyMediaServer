@@ -1,2 +1,0 @@
-Fixed
-- Making a channel looks like the rest of the app: one **On this page** bar instead of two with different names, the colour and logo fields laid out like the others (also on a phone, where **Use it** no longer drops onto a line of its own), the four ways to set it up in one row, **Commercials** straight after **What it plays**, **All of them** and **Only these** as the app's usual switch, real numbers in **What it will look like**, a **Channels** back link like the channel list's, and a hint in the save bar until the channel has a name.

@@ -8,6 +8,48 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 Changes since the last release are kept one to a file in `changes/unreleased/` until the
 release brings them here. `node scripts/changelog.mjs` shows them as they will read.
 
+## 0.9.4-alpha
+
+Released 2026-12-08.
+
+A WittyTV release. Live TV fills the screen and has a full-screen guide with a small player you can move. Channels can show their logo in a corner and an "Up next" banner, with a What's next screen and end credits found by themselves. A channel keeps playing in the mini player, new channels start with commercials, and channel suggestions appear almost at once. Live always stays on screen, and watch parties gain Sync. Shows also get cast and crew cards.
+
+### Added
+
+- A **Full-screen guide** button in Live TV's guide bar: the guide takes the whole page, with a small player showing what's on in the bottom right. Its four-arrow handle drags it anywhere over the guide (or moves it with the arrow keys), and it stays where you put it. In every look, on a computer and a phone.
+- New channels start with commercials. Out of the box a channel gets every commercials library, two commercials after each show and a break of two every 15 minutes, whether it's made in the editor, with one click from a suggestion or from any app. The editor shows them already filled in under **Commercials**, so you only change what you want different. Change the default, or turn it off, in **Settings → Library channels & WittyTV → Commercials on new channels**.
+- Watch parties have a Sync button that brings you straight back in step with the room.
+- WittyTV can show a library channel's logo in a corner of the picture while it plays, as a broadcaster's does. Choose the corner, how see-through it is (10 to 100 %), its size, and what it shows over: programmes, commercials, bumpers and filler, and slates. By default it shows over programmes and leaves for commercials and bumpers, following the moment the picture is at, so it is right behind live and after starting over too. Set it for every channel in Settings, Library channels & WittyTV, or give a channel its own in its editor, with a preview of each.
+- WittyTV channels can tell viewers what's on next: an **"Up next"** banner along the bottom of the picture near the end of a programme (or halfway through, or both) with the next programme's logo and start time, and a short **What's next** screen between programmes, after the commercials, showing the next programme and the one after it. The screen is part of the schedule, so every app shows it and the timetable holds. Each channel chooses under **Coming up next** in its editor, or follows the server's setting in **Settings → Channels**: banner near the end and the What's next screen, to start with.
+- After a scan finds new episodes, the server listens to their seasons for intros and end credits by itself, in the background, as a task that can be stopped, and each episode only once. WittyTV's **"Up next"** banner then shows as a programme's credits start rather than at a guess near its end. Turn it off with **Find intros and credits after scans** in **Settings → Channels**.
+- A WittyTV channel plays on in the app's mini player, the same one films and episodes use, while you browse: press **Mini** in the channel's player (or **Keep playing in a corner** in Options), the mini player button on the guide's preview, or just leave the channel for another page. The mini player shows the channel's number and name and what's on now, with a line for how far through the programme it is, channel up and down, pause, **Full player** to go back to the channel full screen, and **Stop**, which lets the channel go at once. Back to the guide still hands the channel to the guide's preview, and starting a film ends the channel.
+
+### Changed
+
+- In the Classic look the preview is bigger, up to half the page's height, and the programme's buttons line up with the foot of the picture.
+- In the Classic look, the clock sits to the left of the preview, level with the channel's number and name, instead of at the screen's edge.
+- On a computer, scrolling Live TV moves only the guide: the preview and the programme above it stay where they are.
+- On an ultrawide screen (21:9, 32:9), Live TV's programme, clock and preview gather towards the middle instead of sitting at the far ends; the guide still uses the whole width.
+
+### Fixed
+
+- **Cast and crew are cards you can open, on a show's page as on a film's.** A show's page drew its crew as columns
+  of names (a long list on shows with many producers) beside a row of small cast pills. Every part of the credits
+  (the cast, the guest stars, then each department) is now a heading and a row of the same tiles: the person's
+  picture, or their initials, with their name and their part or job under it. Each tile opens that person's page,
+  which lists what else of theirs is in the library. Short parts share a line, with a thin rule between them, so a
+  department of one person no longer leaves a wide empty gap. A part with more people than fit says how many more
+  and opens the full list. When the cast and crew has more than 24 people, a find field narrows it to the people
+  whose name, part or job matches. A remote or a game pad moves along a line and up and down between them, and the
+  web, Apple and Android apps draw it the same way. (#1062)
+- WittyTV's one-click channel suggestions (networks, decades, genres, studios, marathons) now appear almost at once. The server used to read the whole library again for every channel it considered, hundreds of times per visit: on a library of 26,000 titles that took about 27 seconds. It now reads the library once, counts every candidate from that one read, and keeps the result until something in the library changes. On that large library the first visit takes 0.3 s and later visits 0.1 s. On a home library of about 1,500 titles a visit went from 60–300 ms to about 5 ms. The suggestions themselves are unchanged. The server also makes them in the background after each scan, so they're ready before the Channels page asks.
+- Making a channel looks like the rest of the app: one **On this page** bar instead of two with different names, the colour and logo fields laid out like the others (also on a phone, where **Use it** no longer drops onto a line of its own), the four ways to set it up in one row, **Commercials** straight after **What it plays**, **All of them** and **Only these** as the app's usual switch, real numbers in **What it will look like**, a **Channels** back link like the channel list's, and a hint in the save bar until the channel has a name.
+- On a phone, **Find a channel** in the guide is no longer cut off.
+- In the guide, a favourite's star and the lock sit in the corner of the channel's cell, so a two-word channel name keeps to one line instead of being squeezed onto two.
+- The Live TV guide moves on with the clock: a half hour that's over drops off the front instead of staying until you reload.
+- Live TV always shows its Live button, so anyone who drifts off the channel's time can get back in step with one tap.
+- Live TV fills the space under the top bar from edge to edge, instead of sitting in a box with margins, and no longer shows **Customise this page** or **Edit for everyone** under it. Live TV still changes in **Settings → Pages and menu**.
+
 ## 0.9.3-alpha
 
 Released 2026-12-07.

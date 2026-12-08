@@ -18,6 +18,19 @@
 .ctv[data-shape="box"] .ctv-ch { border-right-width: 3px; }
 .ctv[data-shape="box"] .ctv-num { font-size: var(--text-lg); }
 .ctv[data-shape="box"] .ctv-preview { border-width: 3px; }
+/* The cable box's clock sits beside the preview on the programme's side, as on the old channel, not at the screen's
+   edge past it. */
+.ctv[data-shape="box"] .ctv-hero.side-right { grid-template-columns: minmax(0, 1fr) auto auto; }
+.ctv[data-shape="box"] .ctv-hero.side-right > .ctv-clock { order: 1; }
+.ctv[data-shape="box"] .ctv-hero.side-right > :not(.ctv-hero-main, .ctv-clock) { order: 2; }
+/* With the preview the screen's centrepiece, the programme's words keep to the top and its buttons line up with the
+   foot of the picture, rather than leaving a gap under them. */
+@media (min-width: 761px) {
+  .ctv[data-shape="box"] .ctv-hero { align-items: stretch; }
+  .ctv[data-shape="box"] .ctv-hero > .ctv-clock { align-self: start; }
+  .ctv[data-shape="box"] .ctv-hero-main { display: flex; flex-direction: column; }
+  .ctv[data-shape="box"] .ctv-hero-main > .ctv-hero-actions { margin-top: auto; padding-top: var(--sp-3); }
+}
 .ctv[data-shape="box"] .ctv-dock { border-top-width: 3px; }
 
 /* ------------------------------------------------- Modern: quiet, round, big picture up top.

@@ -4,7 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, ApiError, episodeLabel, fitWidth, getToken, langName, leaveStream, mediaUrl, posterUrl, serverBase, sized, type Item, type PlaybackAnswer, type Show, type StreamWork } from '../api'
 import { holdPicture, partReady } from './handover'
-import { IconBack, IconClose, IconDevices, IconExpand, IconMini, IconNext, IconPause, IconPlay, IconRemote, IconUsers } from '../icons'
+import { IconBack, IconClose, IconDevices, IconExpand, IconMini, IconNext, IconPause, IconPlay, IconRefresh, IconRemote, IconUsers } from '../icons'
 import { browserCapabilities } from './capabilities'
 import PlayInfoPanel from './PlayInfoPanel'
 import { toast } from '../state'
@@ -765,6 +765,8 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
             <button className="ibtn" onClick={chrome.minimize} title={t('Back (keeps playing in the mini player)')}><IconBack /></button>
             <div className="grow"><h1>{item.title}</h1><div className="sub">{[subtitle || item.year, info && tx(MODE_WORDS[info.decision])].filter(Boolean).map(bidi).join(' · ')}</div></div>
             {!compact && (may.party || party.room) && <button className={'cbtn' + (party.active ? ' on' : '')} onClick={() => setPartyOpen((o) => !o)} title={t('Watch party')} aria-expanded={partyOpen} aria-haspopup="dialog" aria-label={party.room ? tn('Watch party, {count} watching', 'Watch party, {count} watching', party.room.members.length) : t('Watch party')}><IconUsers /><span className="lbl">{t('Party')}</span></button>}
+            {/* In a party, Sync puts this player straight back where the room is, for anyone who has drifted or stalled. */}
+            {party.active && <button className="cbtn" onClick={party.sync} title={t('Back in step with the party')} aria-label={t('Sync with the watch party')}><IconRefresh /><span className="lbl">{t('Sync')}</span></button>}
             {may.playOn && <button className="cbtn" onClick={() => openOver('device')} title={t('Play on another device')} aria-label={t('Play on another device')}><IconDevices /><span className="lbl">{t('Play on…')}</span></button>}
             {hasNext && (!party.active || party.room?.canControl) && <button className="cbtn" onClick={() => goNext(true)} title={party.active ? t('Next for everyone in the party') : t('Next episode')}><IconNext /><span className="lbl">{item.showId != null ? t('Next episode') : t('Next')}</span></button>}
             {!compact && <button className="cbtn" onClick={chrome.minimize} title={t('Mini player')} aria-label={t('Mini player')}><IconMini /><span className="lbl">{t('Mini')}</span></button>}
@@ -811,6 +813,7 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
             subtitles={info?.subtitles.map((s) => ({ id: s.index, label: trackLabel(s), active: s.index === sub }))}
             onAudio={(id) => switchTrack('audio', id)} onSubtitle={(id) => switchTrack('sub', id)} onPick={(k) => { if (k !== 'angle') setPicker((p) => (p === k ? null : k)) }}
             compact={compact} pauseForScenes={prefs.scenesPause === 'always' || touchOrTv} sheetItems={[
+              ...(party.active ? [{ key: 'sync', icon: <IconRefresh />, label: t('Sync with the watch party'), onClick: party.sync }] : []),
               ...((may.party || party.room) ? [{ key: 'party', icon: <IconUsers />, label: t('Watch party'), value: party.room ? tn('{count} watching', '{count} watching', party.room.members.length) : undefined, on: party.active, onClick: () => setPartyOpen(true) }] : []),
               { key: 'mini', icon: <IconMini />, label: t('Keep playing in a corner'), onClick: chrome.minimize },
             ]}

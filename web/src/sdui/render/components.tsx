@@ -24,7 +24,7 @@ import { DockView } from './DockView'
 import { useList } from '../gridView'
 import { KeyLegend } from '../../ui/KeyLegend'
 import { safeLink as safeHref } from '../../safeLink'
-import { buttonsOf, cardGap, creditGroups, factsOf, fieldOf, gridColumns, initials, type ButtonSpec, type View } from '../model'
+import { buttonsOf, cardGap, CREDITS_FIND_FROM, creditGroups, creditLines, creditMatches, factsOf, fieldOf, gridColumns, initials, type ButtonSpec, type View } from '../model'
 import { arrangeTabs, consolesOf, dotFor, focusedOf } from '../playModel'
 import { plan } from '../routes'
 import type { Action, Node, Props } from '../types'
@@ -778,73 +778,100 @@ function PortraitRow({ views, label, labelledBy, reducedMotion }: { views: View[
   )
 }
 
-// One department's people: each a link to their page, the name over the job.
-function CrewPerson({ view }: { view: View }) {
-  const text = view.text || {}
-  return (
-    <Pressable view={view} className="sdui-crew-person" label={[text.title, text.subtitle].filter(Boolean).join(', ')}>
-      <span className="sdui-crew-name">{text.title}</span>
-      {text.subtitle && <span className="sdui-crew-job">{text.subtitle}</span>}
-    </Pressable>
-  )
-}
-
-// Who is in a title and who made it (docs/SDUI.md, "Cast and crew"): the cast and the guest
-// stars as rows of portraits, then each department as a heading and its people; Show all asks
-// for everyone in place of the first few.
+// Who is in a title and who made it (docs/SDUI.md, "Cast and crew"): every part of it (the cast,
+// the guest stars, then each department of the crew) as a heading and a row of the same person
+// cards, the picture or initials over the name and the part played or the job, each opening that
+// person's page. Parts that fit side by side share a line, a thin rule between them (creditLines,
+// the same rule on every client); a part wider than the line has its own row that scrolls sideways.
+// Show all asks for everyone in place of the first few.
 function CreditsView({ view, depth }: { view: View; depth: number }) {
   const page = usePage()
   const p = view.node.props || {}
   const id = 'sdui-h-' + view.id
   const groups = creditGroups(p)
+  const busy = page.busy(view.id)
+  const failed = view.state === 'error' || page.failed(view.id)
+  const more = view.hasMore && !failed
+  const title = view.text?.title
+  // With many people, a box finds someone by name, part or job across every part. Typing asks for everyone first
+  // (Show all), so no one is missed for not having been sent yet.
+  const total = Math.max(num(p, 'total') || 0, view.children.length)
+  const findable = total > CREDITS_FIND_FROM && !failed
+  const [query, setQuery] = useState('')
+  const finding = findable && query.trim() !== ''
+  const asked = useRef(false)
+  useEffect(() => {
+    if (finding && more && !busy && !asked.current) { asked.current = true; page.more(view.id) }
+  }, [finding, more, busy, page, view.id])
   const byGroup = new Map<string, View[]>()
   for (const c of view.children) {
+    if (finding && !creditMatches(c.text?.title || '', c.text?.subtitle || '', query)) continue
     const g = str(c.node.props, 'group')
     byGroup.set(g, [...(byGroup.get(g) || []), c])
   }
-  const busy = page.busy(view.id)
-  const failed = view.state === 'error' || page.failed(view.id)
-  const rows = groups.filter((g) => g.role !== 'crew' && byGroup.get(g.id)?.length)
-  const crew = groups.filter((g) => g.role === 'crew' && byGroup.get(g.id)?.length)
-  const more = view.hasMore && !failed
-  const title = view.text?.title
+  const rows = groups.filter((g) => byGroup.get(g.id)?.length)
+  const found = rows.reduce((n, g) => n + (byGroup.get(g.id)?.length || 0), 0)
+  // The room the lines have, and the space between cards as drawn (a row's gap); a divider takes a gap each side.
+  const body = useRef<HTMLDivElement | null>(null)
+  const [room, setRoom] = useState({ width: 0, gap: 0 })
+  useLayoutEffect(() => {
+    const el = body.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const measure = () => {
+      const row = el.querySelector('.row')
+      const gap = row ? parseFloat(getComputedStyle(row).columnGap) || 0 : 0
+      setRoom((r) => (r.width === el.clientWidth && r.gap === gap ? r : { width: el.clientWidth, gap }))
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const card = (view.cardWidth || 140) * page.pt
+  const lines = creditLines(rows.map((g) => ({ id: g.id, cards: byGroup.get(g.id)?.length || 0 })), room.width, card, room.gap, room.gap * 2 + 1)
+  const label = (g: string) => rows.find((r) => r.id === g)!
+  const part = (gid: string, shared: boolean) => {
+    const g = label(gid)
+    const hid = `${id}-${g.id}`
+    // A cast with nothing else needs no heading of its own under "Cast and crew"; every other part has one.
+    const own = g.id !== 'cast' || rows.length > 1
+    const hidden = finding ? 0 : g.total - g.shown
+    const n = byGroup.get(g.id)?.length || 0
+    return (
+      <div key={g.id} className="sdui-credits-part" data-credits-part={g.id} style={shared ? { width: Math.min(room.width, n * card + (n - 1) * room.gap) } : undefined}>
+        {own && (
+          <div className="sdui-credits-subhead">
+            <h3 id={hid} className="sdui-credits-sub">{g.label}</h3>
+            {hidden > 0 && !busy && more && <button type="button" className="sdui-credits-more" onClick={() => page.more(view.id)} aria-label={t('Show all of {title}', { title: g.label })}>{tn('{count} more', '{count} more', hidden)}</button>}
+          </div>
+        )}
+        <PortraitRow views={byGroup.get(g.id) || []} label={g.label} labelledBy={own ? hid : undefined} reducedMotion={page.reducedMotion} />
+      </div>
+    )
+  }
   return (
     <section className="hub sdui-credits" style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-scope={view.scope} data-sdui-section={depth === 1 ? view.id : undefined}
-      role="region" aria-labelledby={title ? id : undefined} aria-label={title ? undefined : t('Cast and crew')} aria-busy={busy || undefined}>
+      data-credits-for={view.id} role="region" aria-labelledby={title ? id : undefined} aria-label={title ? undefined : t('Cast and crew')} aria-busy={busy || undefined}>
       <div className="hub-head" data-sdui-head>
         <div className="sdui-head-text">{title && <h2 id={id} className="sdui-clamp" style={clamp(view.lines?.title)}>{title}</h2>}</div>
-        {more && <button type="button" className="btn sm" onClick={() => page.more(view.id)} disabled={busy} aria-label={title ? t('Show all of {title}', { title }) : t('Show all of the cast and crew')}>{view.buttons?.[0] || t('Show all')}</button>}
+        {findable && (
+          <div className="sdui-credits-find" role="search">
+            <IconSearch aria-hidden="true" />
+            <input className="input" type="search" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery('') } }}
+              aria-label={t('Find in the cast and crew')} placeholder={t('Find in the cast and crew')} autoComplete="off" spellCheck={false} disabled={page.inert} />
+          </div>
+        )}
+        {more && !finding && <button type="button" className="btn sm" onClick={() => page.more(view.id)} disabled={busy} aria-label={title ? t('Show all of {title}', { title }) : t('Show all of the cast and crew')}>{view.buttons?.[0] || t('Show all')}</button>}
       </div>
+      {findable && <p className="sdui-credits-found muted" role="status">{finding && !busy ? (found ? t('Matches: {count}', { count: found }) : t('No one in the cast and crew matches “{query}”.', { query: query.trim() })) : ''}</p>}
       {failed ? <StateLine view={view} /> : (
-        <>
-          {rows.map((g) => {
-            const hid = `${id}-${g.id}`
-            // The cast needs no heading of its own under "Cast and crew"; guest stars do.
-            const own = g.id !== 'cast' || rows.length > 1
-            return (
-              <div key={g.id} className="sdui-credits-part">
-                {own && <h3 id={hid} className="sdui-credits-sub">{g.label}</h3>}
-                <PortraitRow views={byGroup.get(g.id) || []} label={g.label} labelledBy={own ? hid : undefined} reducedMotion={page.reducedMotion} />
-              </div>
-            )
-          })}
-          {crew.length > 0 && (
-            <div className="sdui-crew">
-              {crew.map((g) => {
-                const hid = `${id}-${g.id}`
-                return (
-                  <div key={g.id} className="sdui-dept">
-                    <h3 id={hid} className="sdui-credits-sub">{g.label}</h3>
-                    <ul className="sdui-dept-list" aria-labelledby={hid} data-nav-group>
-                      {(byGroup.get(g.id) || []).map((c) => <li key={c.id}><CrewPerson view={c} /></li>)}
-                    </ul>
-                    {g.total > g.shown && !busy && <span className="sdui-dept-more muted">{tn('{count} more', '{count} more', g.total - g.shown)}</span>}
-                  </div>
-                )
-              })}
+        <div className="sdui-credits-body" ref={body}>
+          {lines.map((line) => (
+            <div key={line.join(' ')} className="sdui-credits-line" data-credits-line data-shared={line.length > 1 || undefined}>
+              {line.map((gid, i) => <Fragment key={gid}>{i > 0 && <span className="sdui-credits-sep" aria-hidden="true" style={{ marginInline: room.gap }} />}{part(gid, line.length > 1)}</Fragment>)}
             </div>
-          )}
-        </>
+          ))}
+        </div>
       )}
     </section>
   )

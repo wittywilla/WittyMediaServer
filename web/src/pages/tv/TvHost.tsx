@@ -175,8 +175,9 @@ export default function TvHost() {
       // durations, as HLS asks. A stream running late (a server that can't make it at full
       // speed) can't be caught up, so everyone waits for it there, together.
       const nearest = details?.edge != null ? details.edge - target : v.currentTime
-      // How far Back to live would move this player: the watch view shows Live from this, paused or not.
-      setLiveCatchUp(Math.max(0, Math.min(nearest, v.currentTime + behind) - v.currentTime))
+      // How far Live would move this player, back if it has got ahead of the server's clock: the watch view shows
+      // Live from this, paused or not, and Live puts it where everyone on the channel is.
+      setLiveCatchUp(Math.min(nearest, v.currentTime + behind) - v.currentTime)
       if (v.paused || v.seeking || liveNow().away) {
         if (nudging) { v.playbackRate = 1; nudging = false }
         return

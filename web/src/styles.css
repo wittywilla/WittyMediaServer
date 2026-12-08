@@ -418,7 +418,7 @@ input[type=range] { accent-color: var(--accent); }
 .linkish { background: none; border: 0; padding: 0; color: var(--accent-text); font-weight: 600; }
 .linkish:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* Text links inside running text are always underlined, so colour isn't the only sign. */
-.set-prose a, .set-head p a, .set-row-desc a, .set-card-head p a, .set-empty a, .legal a, .overview a, .fine-print a, .panel p a, .op-steps a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: from-font; }
+.set-prose a, .set-head p a, .set-row-desc a, .tvs-note a, .set-card-body > p.muted a, .set-card-head p a, .set-empty a, .legal a, .overview a, .fine-print a, .panel p a, .op-steps a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: from-font; }
 
 /* ---------------------------------------------------------------- the line of facts under a title */
 .meta { display: flex; flex-wrap: wrap; align-items: center; color: var(--fg-2); font-size: var(--text-md); gap: 2px var(--sp-4); overflow: hidden; }

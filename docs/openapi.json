@@ -18878,6 +18878,37 @@
         "x-wms-auth": "admin"
       }
     },
+    "/channels/new-defaults": {
+      "get": {
+        "operationId": "getChannelsNewDefaults",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The filler a new channel gets."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What a new channel starts with: its default commercials, as `{filler}`.",
+        "tags": [
+          "Channels and live TV"
+        ],
+        "x-wms-auth": "admin"
+      }
+    },
     "/channels/preview": {
       "post": {
         "operationId": "postChannelsPreview",

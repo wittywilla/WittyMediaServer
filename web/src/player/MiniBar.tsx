@@ -26,7 +26,7 @@ export default function MiniBar({ line, title, sub, onExpand, onClose, children,
           <i style={{ width: Math.max(0, Math.min(100, (line.now / line.max) * 100)) + '%' }} />
         </div>
       )}
-      <div className="mini-info" onClick={onExpand}>
+      <div className="mini-info" onClick={onExpand}>{/* design-ok: a mouse's shortcut; the Full player button beside it does the same for a remote */}
         <div className="mini-title">{title}</div>
         <div className="mini-sub">{sub}</div>
       </div>

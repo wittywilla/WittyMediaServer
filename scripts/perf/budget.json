@@ -22,7 +22,8 @@
     "/api/browse/facets?library={id}": 12,
     "/api/items?limit=60&search=film": 7,
     "/api/items?library={id}&limit=60": 7,
-    "/api/music/home?library={id}": 16
+    "/api/music/home?library={id}": 16,
+    "/api/channels/suggestions": 12
   },
   "transcodeStartSeconds": 8
 }

@@ -2077,10 +2077,11 @@ The contract is [SDUI.md](SDUI.md): the model, every component and data source, 
 | `GET /time` | user | The server's clock, `{"now": <milliseconds>}`, for keeping to the same moment on a channel. See "Live channels". |
 | `GET /tv/{key}/logo` | user | A tuner channel's logo, fetched and kept by the server, so the site a playlist names never sees the viewer. The `logo` in `/guide` and `/tune` is this address. |
 | `GET /tv/settings` | admin | TV settings. |
-| `PUT /tv/settings` | admin | Put TV settings. `tvBackgroundPlay` (`"1"` or `"0"`) is what a device that hasn't chosen does in the background; see "Playing in the background". |
+| `PUT /tv/settings` | admin | Put TV settings. `tvBackgroundPlay` (`"1"` or `"0"`) is what a device that hasn't chosen does in the background; see "Playing in the background". `tvNewAds` (`"1"`/`"0"`), `tvNewAdsLibraries` (comma-separated commercials library ids, `""` for all), `tvNewAdsBetween` (0–5), `tvNewAdsMaxSeconds`, `tvNewAdsBreakEveryMin` (0 or 5–240) and `tvNewAdsBreakAds` (1–5) are the commercials a new channel starts with. |
 | `PUT /libraries/{id}/main` | admin | Library show main. |
 | `GET /channels` | user | Library channels, each with `canRecord: false`. |
-| `POST /channels` | admin | Create channel. |
+| `POST /channels` | admin | Create channel. A body whose `definition.filler` has no `commercials` key gets the owner's default commercials (`GET /channels/new-defaults`); send `"commercials": []` for none. |
+| `GET /channels/new-defaults` | admin | What a new channel starts with, for an editor to show before it is made: `{filler}`, the default commercials from the `tvNewAds…` settings (empty when they are off or there is no commercials library). |
 | `POST /channels/preview` | admin | Channel preview. |
 | `GET /channels/suggestions` | admin | Channel suggestions. |
 | `GET /channels/options` | admin | Channel options. |

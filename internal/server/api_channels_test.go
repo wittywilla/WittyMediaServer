@@ -75,7 +75,7 @@ func TestTVRoutesNeedTheRightAccount(t *testing.T) {
 	h, admin, kid, _ := tvServer(t)
 	adminOnly := []struct{ method, path string }{
 		{"POST", "/api/channels"}, {"GET", "/api/channels/1"}, {"PUT", "/api/channels/1"}, {"DELETE", "/api/channels/1"},
-		{"POST", "/api/channels/preview"}, {"GET", "/api/channels/suggestions"}, {"GET", "/api/channels/options"},
+		{"POST", "/api/channels/preview"}, {"GET", "/api/channels/suggestions"}, {"GET", "/api/channels/options"}, {"GET", "/api/channels/new-defaults"},
 		{"POST", "/api/channels/from-network"}, {"POST", "/api/channels/networks/refresh"}, {"POST", "/api/channels/1/rebuild"},
 		{"GET", "/api/channels/1/history"}, {"POST", "/api/channels/1/restore"}, {"PUT", "/api/channels/1/logo"}, {"DELETE", "/api/channels/1/logo"},
 		{"GET", "/api/tv/settings"}, {"PUT", "/api/tv/settings"},
@@ -211,5 +211,82 @@ func TestNoAudioDecoderReadsFFmpeg(t *testing.T) {
 	}
 	if noAudioDecoder("Connection reset by peer") {
 		t.Error("other failures are not about sound")
+	}
+}
+
+// A channel made without its commercials gets the owner's default ones; one that sets
+// them, none included, keeps what it says. The default can be changed or turned off.
+func TestNewChannelGetsDefaultCommercials(t *testing.T) {
+	h, admin, _, s := tvServer(t)
+	ctx := context.Background()
+	ads, err := s.Store.CreateLibrary(ctx, "Ads", library.CommercialsType, []string{t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	more, _ := s.Store.CreateLibrary(ctx, "More ads", library.CommercialsType, []string{t.TempDir()})
+	if _, err := s.Store.CreateLibrary(ctx, "Films", "movies", []string{t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	type out struct {
+		ID         int64 `json:"id"`
+		Definition struct {
+			Filler struct {
+				Commercials   []struct{ Library int64 } `json:"commercials"`
+				Between       int                       `json:"between"`
+				BreakEveryMin int                       `json:"breakEveryMin"`
+				BreakAds      int                       `json:"breakAds"`
+				Rules         any                       `json:"rules"`
+			} `json:"filler"`
+		} `json:"definition"`
+	}
+	create := func(body string) out {
+		t.Helper()
+		w := tvCall(h, "POST", "/api/channels", admin, body)
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", body, w.Code, w.Body)
+		}
+		var o out
+		if err := json.Unmarshal(w.Body.Bytes(), &o); err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+
+	// What the editor shows before a channel is made.
+	w := tvCall(h, "GET", "/api/channels/new-defaults", admin, "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"breakEveryMin":15`) {
+		t.Fatalf("new-defaults: %d %s", w.Code, w.Body)
+	}
+
+	o := create(`{"name":"Plain","definition":{"filler":{"rules":{"genres":["Ident"]}}}}`)
+	f := o.Definition.Filler
+	if len(f.Commercials) != 2 || f.Commercials[0].Library != ads.ID || f.Commercials[1].Library != more.ID || f.Between != 2 || f.BreakEveryMin != 15 || f.BreakAds != 2 || f.Rules == nil {
+		t.Fatalf("default commercials: %+v", f)
+	}
+	if o := create(`{"name":"Quiet","definition":{"filler":{"commercials":[]}}}`); len(o.Definition.Filler.Commercials) != 0 || o.Definition.Filler.BreakEveryMin != 0 {
+		t.Fatalf("a channel made with none: %+v", o.Definition.Filler)
+	}
+	if o := create(`{"name":"Own","definition":{"filler":{"commercials":[{"library":` + itoa(more.ID) + `}],"between":1}}}`); len(o.Definition.Filler.Commercials) != 1 || o.Definition.Filler.Between != 1 || o.Definition.Filler.BreakEveryMin != 0 {
+		t.Fatalf("a channel with its own: %+v", o.Definition.Filler)
+	}
+
+	// Only one library, a break every half hour of three.
+	if w := tvCall(h, "PUT", "/api/tv/settings", admin, `{"tvNewAdsLibraries":"`+itoa(more.ID)+`","tvNewAdsBreakEveryMin":"30","tvNewAdsBreakAds":"3","tvNewAdsBetween":"0"}`); w.Code != 200 {
+		t.Fatalf("settings: %d %s", w.Code, w.Body)
+	}
+	if f := create(`{"name":"Half hours","definition":{}}`).Definition.Filler; len(f.Commercials) != 1 || f.Commercials[0].Library != more.ID || f.BreakEveryMin != 30 || f.BreakAds != 3 || f.Between != 0 {
+		t.Fatalf("changed default: %+v", f)
+	}
+	// Off.
+	if w := tvCall(h, "PUT", "/api/tv/settings", admin, `{"tvNewAds":"0"}`); w.Code != 200 {
+		t.Fatalf("off: %d %s", w.Code, w.Body)
+	}
+	if f := create(`{"name":"No ads","definition":{}}`).Definition.Filler; len(f.Commercials) != 0 {
+		t.Fatalf("default off: %+v", f)
+	}
+	for _, b := range []string{`{"tvNewAdsBetween":"6"}`, `{"tvNewAdsBreakEveryMin":"2"}`, `{"tvNewAdsBreakAds":"x"}`, `{"tvNewAdsLibraries":"a,b"}`, `{"tvNewAds":"yes"}`} {
+		if w := tvCall(h, "PUT", "/api/tv/settings", admin, b); w.Code != 400 {
+			t.Errorf("%s: %d", b, w.Code)
+		}
 	}
 }

@@ -96,6 +96,8 @@ jobs:
         run: cd web && npm run test:pads
       - name: Module screens are drawn once, inside their card Provider
         run: cd web && npm run test:cards
+      - name: Cast and crew are rows of person cards, the same on a film's page and a show's
+        run: cd web && npm run test:credits
       - name: The player keeps its picture while it steps down (handover)
         run: node --experimental-strip-types --test web/src/player/handover.test.mjs
       - name: A sign-in stays out of media addresses

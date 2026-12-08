@@ -325,33 +325,53 @@ a.sdui-row:hover, button.sdui-row:hover { background: var(--hover); }
 .sdui:not(.ff-tv) .hero.bare { height: auto; min-height: 0; max-height: none !important; padding-top: calc(var(--bar-space) + var(--sp-6)); display: flex; flex-direction: column; justify-content: flex-end; }
 .sdui:not(.ff-tv) .hero.bare .info, .sdui:not(.ff-tv) .hero.bare .dots { position: relative; left: auto; right: auto; top: auto; bottom: auto; margin: 0 var(--gutter) var(--sp-4); width: auto; }
 
-/* Cast and crew (Credits): the cast and guest stars as rows of round portraits, then the crew in
-   columns of departments. A person with no picture shows their initials. */
-.sdui-credits { display: flex; flex-direction: column; gap: var(--sdui-s); min-width: 0; }
+/* Cast and crew (Credits): every part (the cast, guest stars, each department) as a heading and a
+   row of the same round portrait cards. A person with no picture shows their initials. */
+.sdui-credits { position: relative; display: flex; flex-direction: column; gap: var(--sdui-s); min-width: 0; }
 .sdui-credits .hub-head { margin-bottom: 0; }
 .sdui-credits .hub-head .btn { flex: none; }
 .sdui-credits-part { min-width: 0; }
-.sdui-credits-sub { margin: 0 0 var(--sp-1); font-size: var(--text-md); font-weight: 600; color: var(--fg); }
+/* Parts that fit side by side share a line (creditLines), a thin rule between them; a part alone on its line fills it
+   and its row scrolls sideways, edge to edge as every row does. The rule's margins are the rows' gap (set where drawn). */
+.sdui-credits-body { display: flex; flex-direction: column; gap: var(--sdui-s); min-width: 0; }
+.sdui-credits-line { display: flex; align-items: stretch; min-width: 0; }
+.sdui-credits-line > .sdui-credits-part { flex: 1 1 auto; }
+.sdui-credits-line[data-shared] > .sdui-credits-part { flex: none; max-width: 100%; }
+.sdui-credits-line[data-shared] .row { margin-inline: 0; padding-inline: 0; overflow: visible; }
+.sdui-credits-line[data-shared] .sdui-credits-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sdui-credits-sep { flex: none; inline-size: 1px; background: var(--border); }
+.sdui-credits-subhead { display: flex; align-items: baseline; gap: var(--sp-2); margin: 0 0 var(--sp-1); min-width: 0; }
+.sdui-credits-sub { margin: 0; font-size: var(--text-md); font-weight: 600; color: var(--fg); }
+.sdui-credits-more { flex: none; font: inherit; font-size: var(--text-sm); color: var(--fg-2); background: none; border: 0; padding: 2px var(--sp-1); margin: -2px 0; border-radius: var(--r-sm); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.sdui-credits-more:hover { color: var(--fg); background: var(--hover); }
+.sdui-credits-more:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
+/* Finding someone among many: a box in the heading line, and how many it found (read out as it changes). */
+.sdui-credits .hub-head { flex-wrap: wrap; }
+.sdui-credits-find { position: relative; flex: 1 1 14rem; max-inline-size: 22rem; margin-inline-start: auto; }
+.sdui-credits-find svg { position: absolute; inset-inline-start: var(--sp-2); inset-block-start: 50%; translate: 0 -50%; inline-size: 1.1rem; block-size: 1.1rem; color: var(--fg-3); pointer-events: none; }
+.sdui-credits-find .input { inline-size: 100%; padding-inline-start: calc(var(--sp-2) * 2 + 1.1rem); }
+.sdui-credits-found { margin: 0; font-size: var(--text-sm); min-block-size: 0; }
+.sdui-credits-found:empty { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .sdui-portraits .card .sub { color: var(--fg-2); white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .sdui-portraits .card .ph b { font-size: calc(var(--card-w, 140px) * 0.3); letter-spacing: 0.02em; }
-.sdui-crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sdui-m) var(--sdui-l); margin-top: var(--sdui-s); }
-.sdui.bp-compact .sdui-crew { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sdui-m); }
-.sdui-dept { min-width: 0; }
-.sdui-dept-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.sdui-crew-person { display: flex; flex-direction: column; justify-content: center; min-height: 40px; padding: var(--sp-1) var(--sp-2); margin-inline: calc(-1 * var(--sp-2)); border-radius: var(--r-md); color: var(--fg); text-decoration: none; }
-.sdui-crew-person:hover { background: var(--hover); }
-.sdui-crew-person:active { background: var(--pressed); }
-.sdui-crew-person:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: 0; }
-.sdui-crew-name { font-size: var(--text-base); overflow-wrap: anywhere; }
-.sdui-crew-job { font-size: var(--text-sm); color: var(--fg-3); overflow-wrap: anywhere; }
-.sdui-dept-more { display: block; margin-top: var(--sp-1); font-size: var(--text-sm); }
-@media (pointer: coarse) { .sdui-crew-person { min-height: 44px; } }
+.sdui-portraits .sdui-item { flex: none; inline-size: var(--card-w, 140px); }
+/* A person in the credits is a tile: the round portrait the card's width, the name and the part or job centred under it.
+   (The same card style in a lobby is a row with a presence dot: play.css.) */
+.sdui-portraits .sdui-person { flex-direction: column; align-items: center; gap: var(--sp-2); inline-size: var(--card-w, 140px); min-block-size: 0; padding: 0; background: none; border-radius: var(--r-md); text-align: center; text-decoration: none; }
+.sdui-portraits .sdui-person .sdui-person-art { inline-size: var(--card-w, 140px); block-size: var(--card-w, 140px); background: var(--bg-3); border-radius: 50%; transition: transform var(--dur-1, 120ms) ease; }
+.sdui-portraits .sdui-person .ph b { font-size: calc(var(--card-w, 140px) * 0.3); letter-spacing: 0.02em; }
+.sdui-portraits .sdui-person .sdui-dot { display: none; }
+.sdui-portraits .sdui-person-text { justify-items: center; gap: 2px; inline-size: 100%; }
+.sdui-portraits .sdui-person-text b, .sdui-portraits .sdui-person-text span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.sdui-portraits .sdui-person:hover .sdui-person-art { box-shadow: 0 0 0 3px var(--hover); }
+.sdui-portraits .sdui-person:focus-visible { outline: none; background: none; }
+.sdui-portraits .sdui-person:focus-visible .sdui-person-art { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
+@media (prefers-reduced-motion: no-preference) { html.tv-mode .sdui-portraits .sdui-person:focus .sdui-person-art { transform: scale(1.06); } }
+html.tv-mode .sdui-portraits .sdui-person:focus .sdui-person-art { outline: var(--tv-ring) solid var(--focus); outline-offset: var(--focus-offset); }
+html.tv-mode .sdui-portraits .sdui-person-text b { font-size: var(--tv-secondary); }
+html.tv-mode .sdui-portraits .sdui-person-text span { font-size: var(--tv-caption); }
 html.tv-mode .sdui-credits-sub { font-size: var(--tv-body); }
-html.tv-mode .sdui-crew { grid-template-columns: repeat(auto-fill, minmax(calc(var(--tvu) * 360), 1fr)); gap: calc(var(--tvu) * 24) calc(var(--tvu) * 40); padding: 0 var(--tv-gutter); margin-inline: calc(-1 * var(--tv-gutter)); }
-html.tv-mode .sdui-crew-person { min-height: var(--tv-quiet-h); padding: calc(var(--tvu) * 8) calc(var(--tvu) * 16); border-radius: var(--tv-r-key); }
-html.tv-mode .sdui-crew-person:focus { outline: var(--tv-ring) solid var(--focus); background: var(--bg-3); }
-html.tv-mode .sdui-crew-name { font-size: var(--tv-secondary); }
-html.tv-mode .sdui-crew-job, html.tv-mode .sdui-dept-more { font-size: var(--tv-caption); }
+html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 
 /* An empty section that says what to do: the message, a line of advice, one button (calm column) */
 .sdui-empty-state { display: grid; justify-items: start; gap: var(--sp-2, 8px); padding: var(--sp-3, 12px) 0; }

@@ -226,6 +226,11 @@ func (s *Server) StartMetadata() {
 	s.startNotifications(context.Background())
 	s.startKaraokeLibrary()
 	s.Scanner.OnScanned = func() {
+		logging.Go("channel suggestions", func() { // ready before the channels page asks
+			if err := s.Channels.WarmSuggestions(context.Background()); err != nil {
+				s.Log.Warn("could not make channel suggestions", "cat", "channels", "err", err)
+			}
+		}, "cat", "channels")
 		s.logos().Kick()
 		s.Scanner.KickListings()
 		s.hostEvents().publish("scan.finished", nil) // modules of API 5 hear of it (host_api.go)

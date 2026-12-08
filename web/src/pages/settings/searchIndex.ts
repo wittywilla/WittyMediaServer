@@ -63,6 +63,7 @@ export const ENTRIES: Entry[] = [
   { page: 'quality', title: tk('Video quality'), section: tk('Your profile'), words: 'quality resolution bitrate 4k 1080p 720p 480p data mobile away home device auto original' },
   { page: 'channels', title: tk('WittyTV theme for new viewers'), words: 'tv guide look default' },
   { page: 'channels', title: tk('Tuners and IPTV'), section: tk('Tuners and IPTV'), words: 'm3u playlist hdhomerun antenna live tv' },
+  { page: 'channels', title: tk('Commercials on new channels'), section: tk('Commercials on new channels'), words: 'adverts ads breaks default new channel wittytv' },
   { page: 'transcoding', title: tk('Hardware encoders'), section: tk('Hardware encoders'), words: 'gpu nvenc quick sync vaapi amf videotoolbox acceleration' },
   { page: 'transcoding', title: tk('Picture quality'), section: tk('Picture quality'), words: 'bitrate encoder speed preset crf' },
   { page: 'transcoding', title: tk('Allow direct play'), section: tk('Playback'), words: 'maximum resolution sound format' },

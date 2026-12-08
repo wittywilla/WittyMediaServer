@@ -15642,6 +15642,46 @@
           "bufferSec": {
             "type": "number"
           },
+          "bug": {
+            "anyOf": [
+              {
+                "properties": {
+                  "corner": {
+                    "type": "string"
+                  },
+                  "on": {
+                    "type": "boolean"
+                  },
+                  "opacity": {
+                    "type": "integer"
+                  },
+                  "over": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "size": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "corner",
+                  "on",
+                  "opacity",
+                  "over",
+                  "size"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "canRecord": {
             "type": "boolean"
           },
@@ -15814,6 +15854,31 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "screens": {
+            "items": {
+              "properties": {
+                "end": {
+                  "type": "integer"
+                },
+                "screen": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "end",
+                "screen",
+                "start"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
             ]
           },
           "security": {
@@ -18863,6 +18928,37 @@
           }
         ],
         "summary": "Channel options.",
+        "tags": [
+          "Channels and live TV"
+        ],
+        "x-wms-auth": "admin"
+      }
+    },
+    "/channels/new-defaults": {
+      "get": {
+        "operationId": "getChannelsNewDefaults",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The filler a new channel gets."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What a new channel starts with: its default commercials, as `{filler}`.",
         "tags": [
           "Channels and live TV"
         ],
@@ -42695,6 +42791,7 @@
     },
     "/setup/post-update/finish": {
       "post": {
+        "description": "409 while any module still needs a choice.",
         "operationId": "postSetupPostUpdateFinish",
         "parameters": [],
         "responses": {
@@ -42721,53 +42818,12 @@
         "tags": [
           "Setup"
         ],
-        "x-wms-auth": "admin",
-        "description": "409 while any module still needs a choice."
-      }
-    },
-    "/setup/post-update/modules/{id}/remove": {
-      "post": {
-        "operationId": "postSetupPostUpdateModulesIdRemove",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Remove a module on the post-update Modules step",
-        "tags": [
-          "Setup"
-        ],
-        "x-wms-auth": "admin",
-        "description": "Keeps its data, and the libraries that need it, which wait for it. Answers kept: the libraries' names. 409 for a module the step doesn't list."
+        "x-wms-auth": "admin"
       }
     },
     "/setup/post-update/modules/{id}/keep-off": {
       "post": {
+        "description": "For a module with nothing to update it to (not-ready, offline or refused): it stays turned off and no longer holds setup up, until a version for this server is out. Answers the step, as GET /setup/post-update. 409 for a module the step does not list, or one with an update or withdrawn.",
         "operationId": "postSetupPostUpdateModulesIdKeepOff",
         "parameters": [
           {
@@ -42803,8 +42859,48 @@
         "tags": [
           "Setup"
         ],
-        "x-wms-auth": "admin",
-        "description": "For a module with nothing to update it to (not-ready, offline or refused): it stays turned off and no longer holds setup up, until a version for this server is out. Answers the step, as GET /setup/post-update. 409 for a module the step does not list, or one with an update or withdrawn."
+        "x-wms-auth": "admin"
+      }
+    },
+    "/setup/post-update/modules/{id}/remove": {
+      "post": {
+        "description": "Keeps its data, and the libraries that need it, which wait for it. Answers kept: the libraries' names. 409 for a module the step doesn't list.",
+        "operationId": "postSetupPostUpdateModulesIdRemove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove a module on the post-update Modules step",
+        "tags": [
+          "Setup"
+        ],
+        "x-wms-auth": "admin"
       }
     },
     "/setup/state": {

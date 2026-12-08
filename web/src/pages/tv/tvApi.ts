@@ -4,6 +4,7 @@ import { api, ApiError, mediaUrl, serverBase, getToken, type QualityView } from 
 import { lineupFresh, parseCatchupKey, type TvSet } from './guideLogic'
 import { isLibraryKey, type Timeline } from './timeshift'
 import type { UpNextPlan } from './upNext'
+import type { LogoBug, ScreenPart } from './logoBug'
 import { date, t } from '../../i18n'
 
 // What the TV pages talk to the server about. See docs/CHANNELS.md.
@@ -36,7 +37,7 @@ export type GuideChannel = {
 }
 // The name a channel's logo goes by in the logo service.
 export type ChannelBrand = { kind: 'network' | 'studio'; name: string }
-export type ChannelLook = { accent?: string; logoKind?: '' | 'network' | 'studio' | 'none'; logoName?: string }
+export type ChannelLook = { accent?: string; logoKind?: '' | 'network' | 'studio' | 'none'; logoName?: string; bug?: LogoBug }
 export type GuidePage = {
   now: number; from: number; to: number; total: number; offset: number; channels: GuideChannel[]; groups: string[]; theme?: string
   // Which set it is of (tv-sets), and where the channel asked for with locate= is in it, -1 when it isn't.
@@ -60,6 +61,9 @@ export type TuneInfo = {
   timeline?: Timeline
   // "Coming up next" (upNext.ts): when the "Up next" strip shows over now, naming next.
   upNext?: UpNextPlan
+  // The channel's logo over the picture, and the stretches of the schedule that say when (logoBug.ts).
+  bug?: LogoBug
+  screens?: ScreenPart[]
 }
 
 export type Rules = {

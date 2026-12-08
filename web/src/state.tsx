@@ -61,6 +61,8 @@ const Ctx: React.Context<AppState> = import.meta.hot
   ? ((import.meta.hot.data.appContext as React.Context<AppState> | undefined) ??= createContext<AppState>(null!))
   : createContext<AppState>(null!)
 export const useApp = () => useContext(Ctx)
+// For a test that draws a part of the app without the whole of it (web/tests).
+export const AppContext = Ctx
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUserState] = useState<User | null>(null)

@@ -252,6 +252,7 @@ func (s *Server) handleStartOver(w http.ResponseWriter, r *http.Request) {
 		PositionSec: float64(from - cur.Start + cur.Offset), ServerTime: now.Unix(), CanRecord: false,
 		BackgroundPlay: s.backgroundPlay(r.Context()), BufferSec: float64(s.tvSettingInt(r.Context(), "tvLibraryBufferMin") * 60),
 		Now: &tl.Programme, Timeline: tl, StartOver: true}
+	s.addBug(r.Context(), &info, c, time.Unix(from, 0))
 	if c.Logo != "" {
 		info.Logo = fmt.Sprintf("/api/channels/%d/logo?v=%s", c.ID, c.Logo)
 	}

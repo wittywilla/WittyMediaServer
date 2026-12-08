@@ -274,6 +274,8 @@ To use them:
 2. In a channel's editor, under **Commercials**, tick one or more libraries, and for each choose **All of them** or **Only these**. **Only these** shows how many you've chosen, and **Choose videos** opens a list you can search, a page at a time, in a dialog of its own.
 3. Choose **After each show, play** 0 to 5 commercials, and optionally **During a programme, a break every** so many minutes, with 1 to 5 commercials.
 
+**New channels start with commercials.** A channel you make, in the editor, with one click from a suggestion or from any app, starts with the server's default commercials: out of the box, every commercials library, two after each show and a break of two every 15 minutes. The editor shows them already filled in under **Commercials** when you make a channel, so you only change what you want different. Change the default, or turn it off, in **Settings → Library channels & WittyTV → Commercials on new channels**; channels you already have keep their own.
+
 They also fill gaps to the time grid, and never count as watched. No break comes so near the end that you'd just wait for the programme to finish. The guide shows one programme with its breaks inside it, and its times are when it really starts and ends.
 
 Commercials are picked at random, but one that played lately waits until up to 24 others have (half of them, in a small library), unless it's the only one short enough for a gap. Commercials come only from the channel's commercials libraries, unless you turn on **Commercials may also come from the bumper libraries**. A video in the channel's bumper libraries, or one a bumper rule names itself, is a bumper on that channel, and isn't played as a commercial as well (say, promos chosen as bumpers out of the same collection), unless that switch is on or the bumpers are all the commercials it has.
@@ -682,7 +684,7 @@ Definition
 | `PUT` and `DELETE /api/channels/{id}/logo`, `GET` (signed in) | Admin | The owner's own logo |
 | `GET` and `POST /api/recordings`, `DELETE /api/recordings/{id}` | May use tuner channels | Recordings. Each person sees and cancels their own, an administrator all of them |
 | `GET` and `POST /api/recording-rules`, `DELETE /api/recording-rules/{id}` | May use tuner channels | Every airing of a title |
-| `GET` and `PUT /api/tv/settings` | Admin | Buffers, recordings folder, conversion limits |
+| `GET` and `PUT /api/tv/settings` | Admin | Buffers, recordings folder, conversion limits, commercials on new channels |
 
 Tuners, their channels, checks, duplicates and guide sources, and the encrypted-channels page, are WittyTuner's own routes under `/api/modules/wittytuner/`: see [CLIENT-API.md](CLIENT-API.md) and WittyTuner's `integration.json`. WittyTuner fetches each guide source and hands the guide to the server (host API `POST /tv/guide/{source}`), which keeps it.
 

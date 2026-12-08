@@ -80,7 +80,7 @@ export type Trim = { on?: boolean; ads?: TrimChoice; bumpers?: TrimChoice; minKe
 export type BumperPlan = { rules?: BumperRule[]; trim?: Trim; libraries?: CommercialPick[]; fromCommercials?: boolean; upNext?: UpNext }
 // "Coming up next" (UpNextFields.tsx); a channel without its own follows the server's (TV settings, tvUpNext).
 export type UpNextBanner = 'off' | 'end' | 'middle' | 'both'
-export type UpNext = { banner: UpNextBanner; bannerSec?: number; screen: boolean; screenSec?: number }
+export type UpNext = { banner: UpNextBanner; bannerSec?: number; screen: boolean; screenSec?: number; squeeze?: boolean }
 export type Definition = {
   mode: 'simple' | 'rules' | 'timetable' | 'clone'; rules: Rules; order: Order; blocks: Block[] | null
   // fromBumpers: commercials may also come from the bumper libraries.

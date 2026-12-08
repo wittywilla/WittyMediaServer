@@ -723,7 +723,9 @@ On a library channel with **coming up next** (docs/CHANNELS.md), `tune` and `sta
 time) while the moment of the schedule the picture is at (from the program date-times) is within `sec` of one of
 `at`; `logo` is the next programme's clear logo and `poster` its poster, where the library has them. Draw it centred
 along the bottom, clear of the corners. `credits: {start, end}` (Unix seconds) is when the programme's end credits
-play, where they are known; `at` may then be empty. The What's next screen needs nothing of a player: it is a `filler` with
+play, where they are known; `at` may then be empty. With `squeeze: true`, shrink the picture into a box at the top right
+while it is within `credits` (back to full size 1.5 s before `end`) and name `next` around it; the banner doesn't
+show then. The What's next screen needs nothing of a player: it is a `filler` with
 `role: "next"` in the schedule (`playing` while it's on), and the stream shows it.
 
 Everything about a channel's ticket works as in [Stream tokens](#stream-tokens), and every request checks again

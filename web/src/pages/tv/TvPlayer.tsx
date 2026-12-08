@@ -24,7 +24,7 @@ import { channelVars, previousChannel, rememberChannel, surfaceOf, themeRoot, us
 import MoreInfo from './MoreInfo'
 import MiniGuide from './MiniGuide'
 import Slate from './Slate'
-import { upNextArt, upNextAt } from './upNext'
+import { squeezing, upNextArt, upNextAt } from './upNext'
 import { useLiveTracks } from './tracks'
 import { liveCatchUp, liveHls, liveVideo, retune, setLive, setLiveCatchUp, useLive } from './live'
 import QualityMenu, { StreamInfo } from '../../player/QualityMenu'
@@ -453,13 +453,16 @@ export default function TvPlayer() {
   const shiftBehind = shifted && win.sched != null ? Math.max(0, liveNow() - win.sched) : 0
 
   // "Up next" over the picture, at the moments of the schedule the server chose: never over the channel's own banner.
-  const upAt = picture && !err && !banner && !mini ? upNextAt(info?.upNext, win.sched ?? liveNow() - win.behind) : null
+  const schedAt = win.sched ?? liveNow() - win.behind
+  // Over the end credits, the picture shrinks into a box and the next programme fills the rest (squeeze-back).
+  const squeezed = picture && !err && !mini && !!info?.next && squeezing(info?.upNext, schedAt)
+  const upAt = picture && !err && !banner && !mini && !squeezed ? upNextAt(info?.upNext, schedAt) : null
 
   const root_ = themeRoot(look)
   const playerRoot = { ...root_, style: { ...root_.style, ...channelVars(info?.accent, look.bg) } }
 
   return (
-    <div className={'player ctv-player'} ref={root} tabIndex={-1} {...taps.root} onDoubleClick={taps.twice(() => toggleFullscreen(root.current))} {...playerRoot}>{/* design-ok: a mouse's click on the picture is its shortcut for Play and Pause; a finger's tap shows the controls */}
+    <div className={'player ctv-player' + (squeezed ? ' ctv-squeezed' : '')} ref={root} tabIndex={-1} {...taps.root} onDoubleClick={taps.twice(() => toggleFullscreen(root.current))} {...playerRoot}>{/* design-ok: a mouse's click on the picture is its shortcut for Play and Pause; a finger's tap shows the controls */}
       <h1 className="sr-only">{info ? t('Channel {number}, {name}', { number: info.number, name: info.name }) : t('Live TV')}</h1>
       <div className="stage" ref={stage} />
       {!picture && !err && !needClick && <div className="center-spinner"><div className="spinner" /></div>}
@@ -489,6 +492,7 @@ export default function TvPlayer() {
       )}
       {info?.now?.kind === 'slate' && !err && <Slate name={info.name} next={info.next} />}
       {upAt != null && info?.next && <UpNextStrip key={upAt} info={info} look={look} />}
+      {squeezed && info && <SqueezePromo info={info} look={look} />}
       {dial && <div className="ctv-osd-dial" role="status">{dial}<span className="ctv-blink">_</span></div>}
       {inBreak && picture && (
         <button type="button" className="ctv-btn ctv-skip-break" onClick={(e) => { e.stopPropagation(); skipBreak() }} aria-label={t('Skip this break')}>
@@ -604,6 +608,30 @@ function UpNextStrip({ info, look }: { info: TuneInfo; look: Look }) {
         </div>
         <div className="ctv-upnext-ch"><ChannelLogo ch={info} look={look} on="dark" fallback={<b>{info.number}</b>} /></div>
       </div>
+    </div>
+  )
+}
+
+// Squeeze-back: while the end credits roll in their box (top right), the rest of the screen says what's on next, as
+// stations did. The picture itself is the stage, shrunk by CSS; this is what fills the space around it.
+function SqueezePromo({ info, look }: { info: TuneInfo; look: Look }) {
+  const next = info.next
+  const [broken, setBroken] = useState(false)
+  if (!next || !info.upNext) return null
+  const art = upNextArt(info.upNext)
+  return (
+    <div className="ctv-squeeze" role="status" aria-live="polite">
+      <div className="ctv-squeeze-ch"><ChannelLogo ch={info} look={look} on="dark" fallback={<b>{info.number} {info.name}</b>} /></div>
+      <div className="ctv-squeeze-main">
+        <div className="ctv-squeeze-label">{t('Up next')}</div>
+        {art.kind === 'logo' && !broken
+          ? <img className="ctv-squeeze-logo" src={mediaUrl(art.src)} alt={next.title} onError={() => setBroken(true)} />
+          : <div className="ctv-squeeze-title">{next.title}</div>}
+        {next.sub && <div className="ctv-squeeze-sub">{next.sub}</div>}
+        <div className="ctv-squeeze-when">{fmtClock(next.start)}</div>
+      </div>
+      {art.kind === 'poster' && !broken && <img className="ctv-squeeze-poster" src={mediaUrl(art.src)} alt="" onError={() => setBroken(true)} />}
+      {art.kind === 'logo' && info.upNext.poster && <img className="ctv-squeeze-poster" src={mediaUrl(info.upNext.poster)} alt="" />}
     </div>
   )
 }

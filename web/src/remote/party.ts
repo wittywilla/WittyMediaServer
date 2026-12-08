@@ -251,6 +251,8 @@ export function usePartySync(media: React.RefObject<HTMLMediaElement | null>, it
   const latest = useRef(hooks)
   latest.current = hooks
   const roomId = active ? r!.id : ''
+  // Sync: straight to where the room is now, whatever this player thinks of how near it already is.
+  const force = useRef<() => void>(() => {})
 
   useEffect(() => {
     if (!roomId) return
@@ -329,6 +331,19 @@ export function usePartySync(media: React.RefObject<HTMLMediaElement | null>, it
       if (cur.canControl) partyCommand('play').catch(() => {})
       else notYours()
     }
+    force.current = () => {
+      const cur = mine()
+      if (!cur || !latest.current.loaded()) return
+      const h = latest.current
+      const s = cur.state
+      const going = !s.paused && !s.waiting && serverNow() >= s.atMs
+      const to = positionAt(s, serverNow())
+      nudging = false
+      v.playbackRate = s.rate
+      memo.to = to; memo.at = performance.now(); memo.tries = 0
+      quiet(() => h.seek(seekAim(memo, to, going, h.duration?.() || 0)))
+      if (going && v.paused) quiet(() => { v.play().catch((e) => { if (e?.name === 'NotAllowedError') h.blocked?.() }) })
+    }
     v.addEventListener('pause', onPause)
     v.addEventListener('play', onPlay)
     // Reaching the end, or having loaded, is acted on at once rather than at the next tick.
@@ -346,6 +361,7 @@ export function usePartySync(media: React.RefObject<HTMLMediaElement | null>, it
       v.removeEventListener('play', onPlay)
       soon.forEach((e) => v.removeEventListener(e, tick))
       v.playbackRate = v.defaultPlaybackRate || 1
+      force.current = () => {}
       if (following === itemId) following = 0
       // Closing the player is leaving the party; the party moving on to something else,
       // which opens another player, is not.
@@ -370,5 +386,6 @@ export function usePartySync(media: React.RefObject<HTMLMediaElement | null>, it
     if (controls()) partyStepQueue('next').catch((e) => toast((e as Error).message))
   }
   const hasNext = active && r!.state.index < r!.queue.length - 1
-  return { active, room: active ? r : null, seek, next, hasNext }
+  const sync = () => force.current()
+  return { active, room: active ? r : null, seek, next, hasNext, sync }
 }

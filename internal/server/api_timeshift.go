@@ -255,6 +255,14 @@ func (s *Server) handleStartOver(w http.ResponseWriter, r *http.Request) {
 	if c.Logo != "" {
 		info.Logo = fmt.Sprintf("/api/channels/%d/logo?v=%s", c.ID, c.Logo)
 	}
+	// From the start, the banner still says what follows, at the same moments as live.
+	if shown, after, err := s.Channels.GuideNow(r.Context(), c, time.Unix(from, 0)); err == nil && shown != nil {
+		info.UpNext = s.upNextFor(r.Context(), c, shown, after)
+		if after != nil {
+			n := fromSchedule(*after)
+			info.Next = &n
+		}
+	}
 	if err := s.addLiveTicket(r, &info); err != nil {
 		writeErr(w, 500, err.Error())
 		return

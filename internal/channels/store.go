@@ -509,7 +509,7 @@ func (s *Store) Rebuild(ctx context.Context, id int64, reseed bool) error {
 		state.Cursors = map[string]*cursor{}
 	}
 	before := State{Cursors: cloneCursors(state.Cursors)}
-	progs, next, err := GenerateDay(&c.Definition, c.Seed, today, s.loc(), state, s.loader(ctx), nil)
+	progs, next, err := GenerateDay(s.planned(ctx, c), c.Seed, today, s.loc(), state, s.loader(ctx), nil)
 	if err != nil {
 		return err
 	}
@@ -598,7 +598,7 @@ func (s *Store) Day(ctx context.Context, c *Channel, day int) ([]Programme, erro
 	var progs []Programme
 	for d := from; d <= day; d++ {
 		before := State{Cursors: cloneCursors(state.Cursors)}
-		out, next, err := GenerateDay(&c.Definition, c.Seed, d, s.loc(), state, load, cache)
+		out, next, err := GenerateDay(s.planned(ctx, c), c.Seed, d, s.loc(), state, load, cache)
 		if err != nil {
 			return nil, err
 		}

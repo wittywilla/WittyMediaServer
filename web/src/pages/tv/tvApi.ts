@@ -3,6 +3,7 @@
 import { api, ApiError, mediaUrl, serverBase, getToken, type QualityView } from '../../api'
 import { lineupFresh, parseCatchupKey, type TvSet } from './guideLogic'
 import { isLibraryKey, type Timeline } from './timeshift'
+import type { UpNextPlan } from './upNext'
 import { date, t } from '../../i18n'
 
 // What the TV pages talk to the server about. See docs/CHANNELS.md.
@@ -57,6 +58,8 @@ export type TuneInfo = {
   // answer, timeline says where its programme and breaks are (timeshift.ts).
   startOver?: boolean
   timeline?: Timeline
+  // "Coming up next" (upNext.ts): when the "Up next" strip shows over now, naming next.
+  upNext?: UpNextPlan
 }
 
 export type Rules = {
@@ -74,7 +77,10 @@ export type TrimChoice = '' | 'cut' | 'drop' | 'keep'
 export type Trim = { on?: boolean; ads?: TrimChoice; bumpers?: TrimChoice; minKeepSec?: number; tailSec?: number }
 // libraries: the channel's bumper libraries. fromCommercials: bumpers may also
 // come from its commercials libraries.
-export type BumperPlan = { rules?: BumperRule[]; trim?: Trim; libraries?: CommercialPick[]; fromCommercials?: boolean }
+export type BumperPlan = { rules?: BumperRule[]; trim?: Trim; libraries?: CommercialPick[]; fromCommercials?: boolean; upNext?: UpNext }
+// "Coming up next" (UpNextFields.tsx); a channel without its own follows the server's (TV settings, tvUpNext).
+export type UpNextBanner = 'off' | 'end' | 'middle' | 'both'
+export type UpNext = { banner: UpNextBanner; bannerSec?: number; screen: boolean; screenSec?: number }
 export type Definition = {
   mode: 'simple' | 'rules' | 'timetable' | 'clone'; rules: Rules; order: Order; blocks: Block[] | null
   // fromBumpers: commercials may also come from the bumper libraries.

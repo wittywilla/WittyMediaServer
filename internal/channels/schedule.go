@@ -27,6 +27,9 @@ const (
 	RoleAd      = "ad"      // commercials after a programme
 	RoleBetween = "between" // between commercials
 	RolePad     = "pad"     // filling a gap up to the next start time
+	// RoleNext is the What's next screen: no file of the owner's, but a picture the
+	// server draws of the programmes that follow it (see UpNext).
+	RoleNext = "next"
 )
 
 // minSlate: gaps shorter than this are not worth starting FFmpeg for.
@@ -916,10 +919,13 @@ func (g *generator) play(seg segment, t int64, e *Entry, dur int64, marathon boo
 		return n
 	}
 
+	// The What's next screen leads into the next programme, so it counts as what
+	// must play: commercials give way to it.
+	card := g.screenLen(marathon)
 	var target int64 // the start time being kept to, 0 = none
 	var room int64
 	if trim.On {
-		base := t + dur + bumpers(true)
+		base := t + dur + bumpers(true) + card
 		target = nextStart(base, grid, seg)
 		// Could the programme make the start time before that by losing no
 		// more than it is allowed to? Then it does, rather than leave a long gap.
@@ -932,7 +938,7 @@ func (g *generator) play(seg segment, t int64, e *Entry, dur int64, marathon boo
 			room = target - base - bumpers(false)
 		}
 	} else {
-		room = limit - t - dur - bumpers(true) - bumpers(false)
+		room = limit - t - dur - bumpers(true) - bumpers(false) - card
 	}
 	choosing := Trim{Ads: TrimDrop}
 	if trim.On && target > 0 {
@@ -1012,8 +1018,20 @@ func (g *generator) play(seg segment, t int64, e *Entry, dur int64, marathon boo
 		if target >= t {
 			next = target
 		}
-		if next > t {
-			t = g.pad(t, min(next, limit))
+		next = min(next, limit)
+		// The What's next screen takes the end of the gap, right before the next start
+		// time; a gap too short for it goes without.
+		screen := card > 0 && next-t >= minUpNextSec
+		stop := next
+		if screen {
+			stop = max(next-card, t)
+		}
+		if stop > t {
+			t = g.pad(t, stop)
+		}
+		if screen {
+			// From wherever the filler stopped: a moment it couldn't fill goes to the screen.
+			t = g.placeNext(t, next)
 		}
 		// Keeping to the timetable means exactly: a moment too short for a card
 		// goes to what is playing, rather than the next programme starting early.
@@ -1021,8 +1039,27 @@ func (g *generator) play(seg segment, t int64, e *Entry, dur int64, marathon boo
 			g.out[len(g.out)-1].End = target
 			t = target
 		}
+	} else if card > 0 {
+		t = g.placeNext(t, t+card)
 	}
 	return t
+}
+
+// screenLen is how long the What's next screen plays after a programme: 0 when the
+// channel has none, and in a marathon, where programmes run straight on.
+func (g *generator) screenLen(marathon bool) int64 {
+	if marathon || g.def.Bumpers.UpNext == nil {
+		return 0
+	}
+	return g.def.Bumpers.UpNext.ScreenLen()
+}
+
+// placeNext puts the What's next screen at [t, end). What it shows is whatever the
+// schedule has next when it plays, so it needs nothing more here.
+func (g *generator) placeNext(t, end int64) int64 {
+	pr := g.place(t, end, KindFiller, nil)
+	pr.Title, pr.Role, pr.Mandatory = "What's next", RoleNext, true
+	return end
 }
 
 func piecesLen(list []piece) (n int64) {

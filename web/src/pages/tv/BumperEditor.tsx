@@ -11,6 +11,7 @@ import { channelVideos, uploadBumper, type Bumper, type VideoPage, type BumperPl
 import './tveditor.css'
 import { ACCEPT_VIDEO } from '../../mediaTypes.generated'
 import { LibraryPicks, useShortLibraries, VideoPicker } from './VideoPicks'
+import { describeUpNext, parseUpNext, UpNextFields } from './UpNextFields'
 import { num, t, tk, tn } from '../../i18n'
 
 // Bumpers, in sentences: a rule reads as "Before each programme, play one of these,
@@ -219,6 +220,9 @@ export function BumperSection({ def, setDef, opts, id }: { def: Definition; setD
   useEffect(() => {
     api.get<{ items: Item[] }>('/items?noEpisodes=1&limit=1000&sort=title').then((r) => setFilms(r.items.map((i) => ({ id: i.id, title: i.title })))).catch(() => {})
   }, [])
+  // The server's "coming up next", for a channel that follows it.
+  const [serverUpNext, setServerUpNext] = useState(() => parseUpNext(''))
+  useEffect(() => { api.get<Record<string, string>>('/tv/settings').then((s) => setServerUpNext(parseUpNext(s.tvUpNext))).catch(() => {}) }, [])
   const plan: BumperPlan = def.bumpers || {}
   const rules = plan.rules || []
   const setPlan = (p: Partial<BumperPlan>) => setDef({ bumpers: { ...plan, ...p } })
@@ -299,6 +303,13 @@ export function BumperSection({ def, setDef, opts, id }: { def: Definition; setD
             <p className="muted tve-sub">{t('Mandatory bumpers and programmes are never touched, apart from the end of a programme if you allow it above.')}</p>
           </div>
         )}
+      </Section>
+      <Section id={id ? id + '-upnext' : undefined} title={tk('Coming up next')} desc={t('Tell viewers what is on next: a banner over the programme, and a short screen before the next one.')}>
+        <div className="tve-trim-switch">
+          <Switch checked={!plan.upNext} label={t("Use the server's setting")} onChange={(v) => setPlan({ upNext: v ? undefined : { ...serverUpNext } })} />
+          <div><b>{t("Use the server's setting")}</b><span>{describeUpNext(serverUpNext)} <Link to="/settings/channels#coming-up-next">{t('Change it in TV settings')}</Link></span></div>
+        </div>
+        {plan.upNext && <UpNextFields name="channel-upnext" value={plan.upNext} onChange={(u) => setPlan({ upNext: u })} />}
       </Section>
     </>
   )

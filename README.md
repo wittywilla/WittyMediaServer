@@ -106,15 +106,17 @@ Turn on **Use this server away from home** in **Settings → Remote access**, an
 
 Until you choose a way in, the server answers on your home network only. See [Remote access](docs/REMOTE.md).
 
-## New in 0.9.3-alpha
+## New in 0.9.4-alpha
 
-- **Live TV on Intel graphics in Docker.** On a NAS that decodes on its Intel chip, a channel, a film's start and a seek no longer stand still for a second or two while the sound plays, HDR programmes are no longer green, and short commercials play instead of being skipped.
-- **The guide.** Channel logos fill their space, centred, and the preview leaves room for the programme beside it in a mid-size window.
-- **Keys you can hide.** The key legend at the foot of the web app has a ✕, and a switch in **?** and in **Settings → Appearance** brings it back.
-- **Pictures in a show's playlist.** A show's episodes as a Playlist have their stills again, with a switch in **Customise this page** to turn them off.
-- **Game menu.** The WittyPlay guides cover named save states and **Quit without saving**, which come with WittyPlay's next version.
+- **Live TV fills the screen.** Only the guide scrolls, and the guide moves on with the clock. A **Full-screen guide** button gives the whole page to the guide, with a small player you can drag anywhere.
+- **Classic look.** The preview is bigger, and the clock sits beside it. Ultrawide screens keep everything towards the middle.
+- **On-screen logo.** A channel can show its logo in a corner. You choose how see-through it is and what it shows over.
+- **Up next.** A banner tells viewers what's on next, with a What's next screen between programmes. After a scan, the server finds where end credits start.
+- **Keep watching.** A channel plays on in the app's mini player. Live is always on screen, and watch parties have a **Sync** button.
+- **Channels.** New channels start with commercials, making a channel looks like the rest of the app, and channel suggestions appear almost at once.
+- **Cast and crew.** On a show's page, the cast and crew are cards you can open.
 
-Also since 0.9.0-alpha: post-update setup can always be finished (0.9.1), and live TV starts with picture and sound together, with commercial breaks in step (0.9.2).
+Also since 0.9.0-alpha: post-update setup can always be finished (0.9.1); live TV starts with picture and sound together (0.9.2); and Live TV works on Intel graphics in Docker (0.9.3).
 
 The [Changelog](CHANGELOG.md) has everything.
 
@@ -212,7 +214,7 @@ A test server, filled with openly licensed media to show what it can do. Every w
 
 ## Where it has been run
 
-The server is written for Windows, Linux, macOS and FreeBSD, and runs in Docker. 0.9.3-alpha was checked by the automated builds and tests, and its live TV and guide fixes were run by hand in Docker on a UGREEN NAS with an Intel chip; what follows was run by hand on the versions it names.
+The server is written for Windows, Linux, macOS and FreeBSD, and runs in Docker. 0.9.4-alpha was checked by the automated builds and tests; what follows was run by hand on the versions it names.
 
 - **macOS:** 0.8.0-alpha was built and tested on a Mac with Apple silicon. The `.pkg` has been installed on GitHub's Mac machines, not yet by a person on a real Mac.
 - **Windows and Linux:** run on a real PC for 0.8.0-alpha. The Linux packages are installed, upgraded and removed on Debian, Ubuntu and Fedora before each release.

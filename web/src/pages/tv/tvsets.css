@@ -24,6 +24,9 @@ html.ten-foot .ctv-page .ctv-find input, html.using-controller .ctv-page .ctv-fi
   .ctv-bar:has(.ctv-find) > .ctv-bar-group:first-child { flex: 1 1 100%; flex-wrap: wrap; }
   .ctv-bar:has(.ctv-find) > .ctv-bar-time { flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; }
   .ctv-bar:has(.ctv-find) .ctv-find { flex: 1 1 7.5rem; min-width: 0; }
+  /* The words in the empty field are smaller than what's typed (which keeps to 1rem so Safari doesn't zoom), so
+     "Find a channel" fits beside the set on a phone instead of being cut off. */
+  .ctv-find input::placeholder { font-size: var(--text-sm); text-overflow: ellipsis; }
 }
 /* On a touch screen a text field under 16px makes Safari zoom in when it's tapped, which pushes the page and the
    set picker wider than the phone. These fields keep to 1rem there. */

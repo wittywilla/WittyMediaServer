@@ -255,7 +255,7 @@ export default function TvPlayer() {
       if (!v || !v.seekable.length) return
       const start = v.seekable.start(0), end = v.seekable.end(v.seekable.length - 1)
       const sync = liveHls()?.liveSyncPosition
-      const behind = liveCatchUp() ?? Math.max(0, (sync ?? end) - v.currentTime)
+      const behind = Math.max(0, liveCatchUp() ?? (sync ?? end) - v.currentTime)
       setWin({ start, end, behind, sched: schedOf(v.currentTime) })
     }, 1000)
     return () => clearInterval(t)
@@ -513,11 +513,11 @@ export default function TvPlayer() {
         live liveAhead={shifted ? shiftBehind : win.behind} compact={compact}
         // On a phone, Start over and the way back to live stay on the bar itself, not only in Options (#717).
         compactActions={<>
-          {(fromStart || isBehind) && <button className="ibtn" onClick={goLive} aria-label={t('Back to live')} title={t('Back to live')}><IconTv /></button>}
+          <button className={'ibtn' + (fromStart || isBehind ? '' : ' at-live')} onClick={goLive} aria-label={fromStart || isBehind ? t('Back to live') : t('Live: back in step with the channel')} title={fromStart || isBehind ? t('Back to live') : t('Live')}><IconTv /></button>
           {canStartOver && <button className="ibtn" onClick={startOver} aria-label={t('Start this programme over')} title={t('Start over')}><IconRefresh /></button>}
         </>}
         sheetItems={[
-          ...(fromStart || isBehind ? [{ key: 'live', icon: <IconTv />, label: t('Back to live'), onClick: goLive }] : []),
+          { key: 'live', icon: <IconTv />, label: fromStart || isBehind ? t('Back to live') : t('Live'), onClick: goLive },
           // The compact bar shows only this sheet, so Start over is here too (#648).
           ...(canStartOver ? [{ key: 'startover', icon: <IconRefresh />, label: t('Start over'), onClick: startOver }] : []),
           { key: 'chup', icon: <IconUp />, label: t('Channel up'), onClick: () => void step(1) },
@@ -528,7 +528,9 @@ export default function TvPlayer() {
         ]}
         extra={<>
           {fromStart ? <button className="btn sm primary" onClick={goLive} title={tv ? undefined : t('Back to live (L)')}>● {t('Back to live')}</button>
-            : isBehind && <button className="btn sm" onClick={goLive} title={tv ? undefined : t('Back to live (L)')}>● {t('Live')}</button>}
+            // Always there, even at the live edge: it puts this player back where the server's clock says, so two people
+            // watching the same channel side by side see the same moment.
+            : <button className={'btn sm' + (isBehind ? '' : ' ctv-at-live')} onClick={goLive} aria-label={isBehind ? t('Back to live') : t('Live: back in step with the channel')} title={tv ? undefined : t('Back in step with the channel (L)')}>● {t('Live')}</button>}
           {canStartOver && <button className="btn sm" onClick={startOver} aria-label={t('Start this programme over')}>⟲ {t('Start over')}</button>}
           <button className="btn sm" onClick={() => void step(-1)} title={t('Channel down (Page Down)')} aria-label={t('Channel down')}>{t('CH −')}</button>
           <button className="btn sm" onClick={() => void step(1)} title={t('Channel up (Page Up)')} aria-label={t('Channel up')}>{t('CH +')}</button>

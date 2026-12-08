@@ -81,13 +81,15 @@ test('the preview starts well above the old 320, in every theme, and always fits
   for (const shape of Object.keys(SHAPES)) {
     for (const [w, h, narrow] of [[1142, 836, false], [1656, 1016, false], [1920, 1016, false], [1024, 600, false], [358, 700, true], [760, 500, false]]) {
       const auto = previewAuto(shape, w, h, narrow)
-      const max = previewLimit(w, h, narrow)
+      const max = previewLimit(w, h, narrow, 16, shape)
       assert.ok(auto <= max, `${shape} at ${w}x${h}: ${auto} over ${max}`)
       assert.ok(auto >= PREVIEW_MIN)
       assert.ok(Math.round(auto * 9 / 16) + 44 <= h * 0.55 || narrow, `${shape} at ${w}x${h} leaves the guide no room`)
     }
   }
   assert.ok(previewAuto('modern', 1142, 836, false) >= 400, 'desktop')
+  assert.ok(previewAuto('box', 1920, 1016, false) >= 800, 'the cable box makes the preview its centrepiece')
+  assert.ok(previewAuto('box', 1500, 716, false) >= 540, 'and in a laptop window')
   assert.ok(previewAuto('modern', 1920, 1016, false) >= 700, 'TV')
   assert.ok(previewAuto('cinema', 1142, 836, false) >= 500, 'big picture')
   assert.ok(previewAuto('modern', 358, 700, true) >= 300, 'phone')

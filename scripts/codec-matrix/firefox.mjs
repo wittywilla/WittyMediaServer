@@ -15,6 +15,7 @@ export async function launch({ width = 1280, height = 720 } = {}) {
   // autoplay with sound allowed, as a person who pressed Play
   writeFileSync(join(dir, 'user.js'), [
     'user_pref("media.autoplay.default", 0);', 'user_pref("media.autoplay.blocking_policy", 0);',
+    'user_pref("media.volume_scale", "0.0");', // silent at the speakers: the page still plays and decodes the sound
     'user_pref("browser.shell.checkDefaultBrowser", false);', 'user_pref("datareporting.policy.dataSubmissionEnabled", false);',
     'user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);', 'user_pref("app.update.disabledForTesting", true);',
   ].join('\n'))

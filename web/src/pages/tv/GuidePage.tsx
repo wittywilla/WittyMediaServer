@@ -5,7 +5,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../../api'
 import { announce } from '../../a11y'
-import { IconLeft, IconRight, IconSearch, IconSettings, IconStar, IconTv } from '../../icons'
+import { IconExpand, IconLeft, IconRight, IconSearch, IconSettings, IconStar, IconTv } from '../../icons'
 import { toast, useApp } from '../../state'
 import { featureOff, useMyLimits } from '../../myLimits'
 import { lookupLogo } from '../../components/BrandLogo'
@@ -17,6 +17,7 @@ import { ChannelMark } from './ChannelLogo'
 import DetailsDialog from './Details'
 import MoreInfo from './MoreInfo'
 import Hero from './Hero'
+import CornerPlayer from './CornerPlayer'
 import SearchPanel from './SearchPanel'
 import SetPicker, { SetButton } from './SetPicker'
 import AddToSet from './AddToSet'
@@ -134,6 +135,15 @@ export default function GuidePage() {
   const [prefs, setPrefs] = useGuidePrefs()
   const pageSize: PageSize = prefs.pageSize
   const [from, setFrom] = useState(() => floorSlot(Date.now() / 1000))
+  // A guide left on "now" moves along with the clock: once a half hour is over, it drops off the front. A guide
+  // someone has moved to another time stays where they put it.
+  const nowSlot = floorSlot(now)
+  const lastSlot = useRef(nowSlot)
+  useEffect(() => {
+    const was = lastSlot.current
+    lastSlot.current = nowSlot
+    if (nowSlot !== was) setFrom((f) => (f === was ? nowSlot : f))
+  }, [nowSlot])
   const [sets, setSets] = useState<SetList | null>(null)
   const [setsFailed, setSetsFailed] = useState(false)
   // Finding a channel: what's typed, and what the rows are asked for, a moment later.
@@ -640,11 +650,16 @@ export default function GuidePage() {
   const narrow = pageSizeBox.w < 760
   // On a TV the preview starts at most 440 of 1920 across, so the guide below it keeps five whole rows; a size someone
   // chooses with + still stays, up to what the page can spare.
-  const previewMax = previewLimit(pageSizeBox.w, pageSizeBox.h, narrow)
+  const previewMax = previewLimit(pageSizeBox.w, pageSizeBox.h, narrow, 16, look.shape)
   const previewStart = tvMode ? Math.min(previewAuto(look.shape, pageSizeBox.w, pageSizeBox.h, narrow), Math.round(pageSizeBox.w * TV_PREVIEW)) : previewAuto(look.shape, pageSizeBox.w, pageSizeBox.h, narrow)
 
+  // The full-screen guide: no programme at the top, and the preview small in the guide's corner with a line on what's on.
+  const full = look.guideFull
+  const miniW = narrow ? Math.round(Math.min(pageSizeBox.w * 0.5, 240)) : Math.round(Math.max(260, Math.min(380, pageSizeBox.w * 0.2)))
+  const themed = themeRoot(look)
+  const root = full ? { ...themed, style: { ...themed.style, '--ctv-mini-h': Math.round(miniW * 9 / 16) + 76 + 'px' } as React.CSSProperties } : themed
   const shell = (children: React.ReactNode) => (
-    <div ref={page} className={'ctv ctv-page' + (narrow ? ' narrow' : '') + (short ? ' short' : '') + (tvMode ? ' tvm' : '')} {...themeRoot(look)}>{children}</div>
+    <div ref={page} className={'ctv ctv-page' + (narrow ? ' narrow' : '') + (short ? ' short' : '') + (tvMode ? ' tvm' : '') + (full ? ' guide-full' : '')} {...root}>{children}</div>
   )
   if (total === 0 && noFilter) {
     // Nothing to show yet, so the guide's own colours have nothing to dress up.
@@ -710,10 +725,10 @@ export default function GuidePage() {
   return shell(
     <>
       <h1 className="sr-only">{t('TV guide')}</h1>
-      <Hero ch={cur} p={panel} next={nextShow} look={short ? { ...look, preview: 'off' } : look} now={now} previewKey={previewKey} previewName={previewName} previewMax={previewMax} previewStart={previewStart}
+      {!full && <Hero ch={cur} p={panel} next={nextShow} look={short ? { ...look, preview: 'off' } : look} now={now} previewKey={previewKey} previewName={previewName} previewMax={previewMax} previewStart={previewStart}
         onWatch={watch} onDetails={() => { if (cur && curCell) setDetails({ ch: cur, p: curCell }) }} onDay={() => { if (cur && curCell) setDetails({ ch: cur, p: curCell, day: true }) }}
         onFav={() => { if (cur) void toggleFav(cur) }} onUp={() => moveRow(focus.row + 1)} onDown={() => moveRow(focus.row - 1)} onRecord={() => { if (cur && panel) void record(cur, panel) }}
-        onFromStart={hasCatchup ? (ch, p) => watchFromStart(ch, p) : undefined} />
+        onFromStart={hasCatchup ? (ch, p) => watchFromStart(ch, p) : undefined} />}
 
       <div className="ctv-bar">
         <div className="ctv-bar-group">
@@ -734,6 +749,7 @@ export default function GuidePage() {
           <button className={'ctv-btn sm' + (floorSlot(now) === from ? ' on' : '')} onClick={goNow}>{t('Now')}</button>
           <button className="ctv-btn sm icon" onClick={() => shiftTime(SLOT)} aria-label={t('Half an hour later')} title={t('Half an hour later')}><IconRight size={16} /></button>
           <button className="ctv-btn sm icon" onClick={openSearch} aria-haspopup="dialog" aria-label={t('Search the schedule')} title={t('Search the schedule (S)')}><IconSearch size={16} /></button>
+          <button className={'ctv-btn sm icon' + (full ? ' on' : '')} aria-pressed={full} onClick={() => setLook({ guideFull: !full })} aria-label={t('Full-screen guide')} title={full ? t('Show the programme and preview at the top') : t('Full-screen guide')}><IconExpand size={16} /></button>
           {user?.isAdmin && <Link className="ctv-btn sm" to="/tv/channels" aria-label={t('Edit channels')}><IconSettings size={16} /> <span className="hide-narrow">{t('Edit channels')}</span></Link>}
         </div>
       </div>
@@ -763,6 +779,7 @@ export default function GuidePage() {
           </div>
         </div>
       </div>
+      {full && <CornerPlayer area={grid} channel={previewKey} label={previewName} look={look} width={miniW} />}
       {total === 0 && <div className="ctv-err">{emptyWords}</div>}
       {pageSize > 0 && total != null && total > 0 && (
         <div className="ctv-pager" role="group" aria-label={t('Pages of channels')} data-nav-group>

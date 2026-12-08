@@ -10,6 +10,8 @@ import type { Channel } from './tvApi'
 import { PageHead, Row, Section, Switch } from '../settings/ui'
 import { forgetOwnerLook } from './look'
 import { THEMES } from './tvThemes'
+import { BugControls } from './LogoBugEditor'
+import { cleanBug, DEFAULT_BUG, type LogoBug } from './logoBug'
 import './tvsettings.css'
 import LegalNote from '../../components/LegalNote'
 import { t, tk, tn } from '../../i18n'
@@ -105,6 +107,24 @@ function OwnerTheme({ s, set }: { s: Record<string, string>; set: (k: string, v:
   )
 }
 
+// The channel logo over the picture, for every channel that doesn't keep its own. Saved a moment
+// after the last change, so dragging a slider doesn't send a value for every step.
+function DefaultBug({ s, set }: { s: Record<string, string>; set: (k: string, v: string) => Promise<void> }) {
+  const [bug, setBug] = useState<LogoBug>(() => { try { return cleanBug(JSON.parse(s.tvLogoBug || 'null') || DEFAULT_BUG) } catch { return DEFAULT_BUG } })
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const change = (b: LogoBug) => {
+    setBug(b)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => void set('tvLogoBug', JSON.stringify(b)), 400)
+  }
+  return (
+    <Row stack label={t('Channel logo over the picture')} desc={t("Each library channel's logo in a corner of the picture while it plays, as a broadcaster's. This is for every channel; a channel can keep its own in its editor.")}>
+      <BugControls bug={bug} set={change} ch={{ name: t('Your channel') }} />
+    </Row>
+  )
+}
+
 function Options() {
   const { libraries } = useApp()
   const [s, setS] = useState<Record<string, string> | null>(null)
@@ -119,6 +139,7 @@ function Options() {
   return (
     <Section title={tk('Options')}>
       <OwnerTheme s={s} set={set} />
+      <DefaultBug s={s} set={set} />
       <Row label={t('Pass H.264 through')} desc={t('Video the browser can already play is sent as it is. Much lighter on the machine; turn it off only if channels stutter when shows change.')}>
         <Switch checked={s.tvCopyVideo === '1'} label={t('Pass H.264 through')} onChange={(v) => void set('tvCopyVideo', v ? '1' : '0')} />
       </Row>

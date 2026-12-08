@@ -17,6 +17,7 @@ import { audienceSpec, basicsSpec, moreSpec } from '../../spec/specs/channelEdit
 import DiscScenes from './DiscScenes'
 import CloneStation from './CloneStation'
 import { resetChannel } from './resetChannel'
+import ChannelBugChoice from './LogoBugEditor'
 import './tveditor.css'
 import { brandOf, dayNames, emptyDefinition, type ChannelLook, type CommercialPick, fmtClock, forgetLineup, uploadLogo, type Block, type Channel, type Definition, type EditorOptions, type Order, type PoolStats, type Programme, type Rules, type Suggestion, type Visibility } from './tvApi'
 import { date, t, tc, tk, tn, tx } from '../../i18n'
@@ -193,6 +194,8 @@ export default function ChannelEditor() {
               {draft.look.accent && <button type="button" className="btn sm ghost" onClick={() => setDraft({ ...draft, look: { ...draft.look, accent: undefined } })}>{t("Use the guide's colours")}</button>}
             </div>) }} />
         {opts && <LogoChoice look={draft.look} def={def} opts={opts} ownLogo={!!logo} set={(l) => setDraft({ ...draft, look: { ...draft.look, ...l } })} />}
+        <ChannelBugChoice bug={draft.look.bug} set={(bug) => setDraft({ ...draft, look: { ...draft.look, bug } })}
+          ch={{ name: draft.name, logo: id && logo ? `/api/channels/${id}/logo?v=${logo}` : undefined, brand: brandOf(def, draft.look) }} />
       </Section>
 
       <nav className="tve-jump" aria-label={t('Parts of this channel')}>

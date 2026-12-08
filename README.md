@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wittywilla/WittyMediaServer/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-0.9.3--alpha-6d4aff?style=for-the-badge"></a>
+  <a href="https://github.com/wittywilla/WittyMediaServer/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-0.9.4--alpha-6d4aff?style=for-the-badge"></a>
   <a href="https://wittymediaserver.com"><img alt="Website" src="https://img.shields.io/badge/Website-wittymediaserver.com-1f1d2b?style=for-the-badge"></a>
   <a href="docs/GETTING_STARTED.md"><img alt="Get started" src="https://img.shields.io/badge/Get%20started-guide-1f1d2b?style=for-the-badge"></a>
 </p>
@@ -75,7 +75,7 @@ The server runs on a computer you already have. Every other screen reaches it in
 > [!TIP]
 > The apps aren't in the app stores yet: for now, each one is installed by hand (sideloaded) from the [WittyMediaClient releases page](https://github.com/wittywilla/WittyMediaClient/releases/latest). App store listings are coming soon.
 
-WittyMediaClient 0.7.0 goes with WittyMediaServer 0.9.3-alpha. An older app says it needs a newer version.
+WittyMediaClient 0.7.0 goes with WittyMediaServer 0.9.4-alpha. An older app says it needs a newer version.
 
 ## Install
 
@@ -263,4 +263,4 @@ The app's own **Legal** page (*Settings → Legal*, or `/legal` on any server) h
 
 ---
 
-<p align="center"><sub>WittyMediaServer 0.9.3-alpha · AGPL-3.0-or-later · Made by <a href="https://github.com/wittywilla">WittyWilla</a> · <a href="https://wittymediaserver.com">wittymediaserver.com</a></sub></p>
+<p align="center"><sub>WittyMediaServer 0.9.4-alpha · AGPL-3.0-or-later · Made by <a href="https://github.com/wittywilla">WittyWilla</a> · <a href="https://wittymediaserver.com">wittymediaserver.com</a></sub></p>

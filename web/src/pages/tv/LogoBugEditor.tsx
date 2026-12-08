@@ -57,7 +57,7 @@ function Preview({ bug, ch, onCorner }: { bug: LogoBug; ch: Mark; onCorner?: (c:
           <BugMark bug={bug} ch={ch} look={look} shown={shown} fallback={<span className="ctv-bug-name">{ch.name || t('Channel')}</span>} />
         </div>
         {/* The corners can be picked on the picture itself, too. */}
-        {onCorner && CORNERS.map((c) => <button key={c} type="button" tabIndex={-1} aria-hidden="true" className="tve-bug-hit" data-corner={c} onClick={() => onCorner(c)} />)}
+        {onCorner && CORNERS.map((c) => <button key={c} type="button" tabIndex={-1} aria-hidden="true" aria-label={t(CORNER_NAMES[c])} title={t(CORNER_NAMES[c])} className="tve-bug-hit" data-corner={c} onClick={() => onCorner(c)} />)}
         <span className="tve-bug-what">{what === 'programme' ? t('A programme') : what === 'commercial' ? t('A commercial') : what === 'bumper' ? t('A bumper') : t('A slate')}</span>
       </div>
       <figcaption>

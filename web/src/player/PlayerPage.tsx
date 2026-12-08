@@ -8,8 +8,10 @@ import { PlayerChromeContext, usePlayerChrome, type PlayerChrome } from './chrom
 import { queued } from '../remote/videoQueue'
 import { ModulePlayer } from '../moduleRegistry'
 import { t } from '../i18n'
+import { setDockTv, useDockTv } from './dock'
 
 const VideoPlayer = lazy(() => import('./VideoPlayer'))
+const TvMini = lazy(() => import('../pages/tv/TvMini'))
 const loading = <div className="player"><div className="center-spinner"><div className="spinner" /></div></div>
 
 type Playing = { id: string; search: string }
@@ -19,16 +21,27 @@ type Playing = { id: string; search: string }
 // stream and disc session) running as a mini player in the corner. It is
 // rendered at a fixed spot in the app tree so React never remounts it when
 // the page around it changes.
+//
+// A WittyTV channel goes in the same corner (player/dock.ts, pages/tv/TvMini): its watch view
+// (/tv/watch/:key) is the TV section's own, and leaving it for anywhere but the guide keeps the
+// channel playing here. One thing plays at a time: a film or episode ends a channel in the dock,
+// and a channel ends a film's.
 export function PlayerDock() {
   const loc = useLocation()
   const nav = useNavigate()
   const match = loc.pathname.match(/^\/play\/([^/]+)/)
+  const tvMatch = loc.pathname.match(/^\/tv\/watch\/([^/]+)/)
   const [session, setSession] = useState<Playing | null>(null)
+  const tv = useDockTv()
   const fromUrl = match ? { id: match[1], search: loc.search } : null
   useEffect(() => {
-    if (fromUrl) setSession((s) => (s && s.id === fromUrl.id && s.search === fromUrl.search ? s : fromUrl))
+    if (fromUrl) { setDockTv(null); setSession((s) => (s && s.id === fromUrl.id && s.search === fromUrl.search ? s : fromUrl)) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromUrl?.id, fromUrl?.search])
+  const tvKey = tvMatch ? decodeURIComponent(tvMatch[1]) : null
+  useEffect(() => {
+    if (tvKey) { setSession(null); setDockTv({ key: tvKey, search: loc.search }) }
+  }, [tvKey, loc.search])
   const cur = fromUrl || session
   const full = !!fromUrl
   const chrome = useMemo<PlayerChrome | null>(() => {
@@ -45,6 +58,7 @@ export function PlayerDock() {
       close: () => { setSession(null); if (full) leave() },
     }
   }, [cur?.id, cur?.search, full, nav]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (tv && !tvKey && !cur) return <Suspense fallback={null}><TvMini tv={tv} /></Suspense>
   if (!cur || !chrome) return null
   return (
     <PlayerChromeContext.Provider value={chrome}>

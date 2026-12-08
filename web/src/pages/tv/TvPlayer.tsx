@@ -6,7 +6,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import Hls from 'hls.js'
 import { api, mediaUrl, type StreamWork } from '../../api'
 import { announce } from '../../a11y'
-import { IconBack, IconChannels, IconDown, IconHistory, IconPlay, IconRefresh, IconTv, IconUp } from '../../icons'
+import { IconBack, IconChannels, IconDown, IconHistory, IconMini, IconPlay, IconRefresh, IconTv, IconUp } from '../../icons'
 import { Controls, useCompactBar } from '../../player/Controls'
 import { haveHls, toggleFullscreen, useIdle } from '../../player/hooks'
 import { usePictureTaps } from '../../player/pictureTaps'
@@ -38,6 +38,7 @@ import { fmtClock, fmtSpan, getLineup, type Alternative, type GuideChannel, type
 import { catchupKey } from './guideLogic'
 import { breakAt, isLibraryKey, knownEndAfter, LIVE_EDGE_SEC, liveNowFrom, planSeek, resumePlan, startOverPath, type Timeline } from './timeshift'
 import { useTvRemote } from '../../remote/tvTarget'
+import { setDockTv } from '../../player/dock'
 import './tv.css'
 import './tvthemes.css'
 import { t, tx } from '../../i18n'
@@ -369,7 +370,10 @@ export default function TvPlayer() {
   // Back to the guide this came from, or to one in this player's place: leaving a guide opened from
   // here mustn't lead back into the player, or Back could never get out.
   const [more, setMore] = useState(false)
-  const guide = () => { if (from?.fromGuide) nav(-1); else nav('/tv', { replace: true }) }
+  // The guide's own preview carries the channel on, so it isn't kept in the mini player as well.
+  const guide = () => { setDockTv(null); if (from?.fromGuide) nav(-1); else nav('/tv', { replace: true }) }
+  // The mini player (player/dock.ts): back to where the viewer came from, with the channel playing on in the corner.
+  const toMini = () => { if ((window.history.state?.idx ?? 0) > 0) nav(-1); else nav('/', { replace: true }) }
   const tuneTo = (k: string) => { setMini(false); if (k !== key) nav(`/tv/watch/${k}`, { replace: true, state: from }) }
   const setRemoteOn = (on: boolean) => { setRemoteOnState(on); try { localStorage.setItem(REMOTE_KEY, on ? '1' : '0') } catch { /* ignore */ } }
 
@@ -503,6 +507,7 @@ export default function TvPlayer() {
       <div className="top" onClick={(e) => e.stopPropagation()}>
         <button className="ibtn" onClick={guide} title={t('Guide (G)')} aria-label={t('Back to the guide')}><IconBack /></button>
         <div className="grow"><h2>{info ? `${info.number} ${info.name}` : mine && live.changing ? t('Changing the quality to suit your connection…') : t('Tuning…')}</h2><div className="sub">{shifted && shiftBehind ? behindBy(shiftBehind) : fromStart ? t('From the start') : isBehind ? behindText : t('Live')}</div></div>
+        {!compact && <button className="cbtn" onClick={toMini} title={t('Mini player')} aria-label={t('Mini player')}><IconMini /><span className="lbl">{t('Mini')}</span></button>}
       </div>
       {remoteOn && <Remote onKey={onRemote} enabled={remoteEnabled} onClose={() => setRemoteOn(false)} label="WittyTV" />}
       {banner && !mini && (info ? <Banner info={info} look={look} fromStart={fromStart} onMore={() => setMore(true)} /> : zap && <ZapBanner ch={zap} look={look} />)}
@@ -535,6 +540,7 @@ export default function TvPlayer() {
           ...(lastKey.current ? [{ key: 'last', icon: <IconHistory />, label: t('Last channel'), onClick: last }] : []),
           { key: 'mini', icon: <IconChannels />, label: t('Now and next'), onClick: () => setMini(true) },
           { key: 'guide', icon: <IconChannels />, label: t('The full guide'), onClick: guide },
+          { key: 'tomini', icon: <IconMini />, label: t('Keep playing in a corner'), onClick: toMini },
         ]}
         extra={<>
           {fromStart ? <button className="btn sm primary" onClick={goLive} title={tv ? undefined : t('Back to live (L)')}>● {t('Back to live')}</button>

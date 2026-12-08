@@ -6,6 +6,8 @@ import { BACKGROUND_KEY, STILL_HERE_MS, keepsPlaying, letGo, readChoice, resumeO
 import { leaveChannel, makeViewer, preflight, tune, type TuneInfo } from './tvApi'
 import { deviceChoice } from '../../player/quality'
 import { autoChoice, linkOf, noteLink } from './liveAuto'
+import { pickSlot } from './miniLogic'
+import { dockTv } from '../../player/dock'
 
 // One player for the whole TV section: one <video>, one stream, for as long as someone stays
 // on a channel. The guide's preview and the watch view are only places to draw it (slots), so
@@ -24,6 +26,11 @@ import { autoChoice, linkOf, noteLink } from './liveAuto'
 // slow down the way they do a background page's, so the server never takes a quiet background
 // player for one that has gone. Turned off, the channel is left when the page is hidden, and
 // tuned again when it's shown.
+//
+// The app's mini player (TvMini, in the player dock) is a place too, and comes first while it has
+// a channel: it plays on over every page, the guide's preview included. Between the watch view
+// going and the mini player arriving, a channel in the dock (player/dock.ts) is kept, with its
+// sound, rather than left.
 
 export const LEAVE_MS = 3000
 
@@ -171,7 +178,7 @@ let hlsRef: React.RefObject<Hls | null> | null = null
 export const lendHls = (r: React.RefObject<Hls | null> | null) => { hlsRef = r }
 export const liveHls = () => hlsRef?.current ?? null
 
-type Slot = { id: number; key: string; el: HTMLElement | null }
+type Slot = { id: number; key: string; el: HTMLElement | null; mini: boolean }
 const slots: Slot[] = []
 let seq = 0
 
@@ -189,8 +196,7 @@ function place(el: HTMLElement | null) {
 }
 
 function settle(leaveNow = false) {
-  let top: Slot | undefined
-  for (let i = slots.length - 1; i >= 0 && !top; i--) if (slots[i].key) top = slots[i]
+  let top = pickSlot(slots)
   // Hidden, on a device that doesn't keep playing: the channel goes now, and comes back when shown.
   if (letGo(hidden, bg.keep)) { top = undefined; leaveNow = true }
   place(top?.el || null)
@@ -201,6 +207,8 @@ function settle(leaveNow = false) {
     return
   }
   if (!live.key) return
+  // On its way to the mini player: kept, sound and all.
+  if (dockTv() && !letGo(hidden, bg.keep)) { clearTimeout(leaveTimer); leaveTimer = undefined; return }
   if (leaveNow) { clearTimeout(leaveTimer); stop(); return }
   if (leaveTimer === undefined) {
     liveVideo().muted = true
@@ -250,12 +258,24 @@ function stop() {
 // choice was Auto's, for the connection, so the page can say so rather than look like a channel that broke.
 export function retune(auto = false) { if (live.key) start(live.key, false, auto) }
 
+// The mini player closed: its channel is left at once (a tuner is free for the next), unless a
+// page still wants one, which then has it.
+export function leaveMini() {
+  clearTimeout(leaveTimer)
+  leaveTimer = undefined
+  const top = pickSlot(slots.filter((s) => !s.mini))
+  if (top) { place(top.el); if (top.key !== live.key) start(top.key); return }
+  place(null)
+  if (live.key) stop()
+}
+
 // A page's place for the picture. `key` is the channel it wants, or '' for none yet; `slot`
-// is the element the video goes in while this is the page that wants it.
-export function useLive(key: string, slot: React.RefObject<HTMLElement | null>): Live {
+// is the element the video goes in while this is the page that wants it. `mini`: the app's
+// mini player, which comes first.
+export function useLive(key: string, slot: React.RefObject<HTMLElement | null>, mini = false): Live {
   const me = useRef<Slot | null>(null)
   useLayoutEffect(() => {
-    const s: Slot = { id: ++seq, key: '', el: slot.current }
+    const s: Slot = { id: ++seq, key: '', el: slot.current, mini }
     me.current = s
     slots.push(s)
     return () => {
@@ -264,7 +284,7 @@ export function useLive(key: string, slot: React.RefObject<HTMLElement | null>):
       me.current = null
       settle()
     }
-  }, [slot])
+  }, [slot, mini])
   useLayoutEffect(() => {
     const s = me.current
     if (!s) return

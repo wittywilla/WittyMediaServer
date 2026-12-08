@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The channel logo over the picture (LogoBugEditor.tsx): the controls beside a preview of it. */
+.tve-bug-wrap { display: grid; gap: var(--sp-2); margin-top: var(--sp-4); }
+.tve-bug { display: flex; flex-wrap: wrap; gap: var(--sp-4); align-items: flex-start; }
+.tve-bug-controls { flex: 1 1 20rem; min-width: 0; display: grid; gap: var(--sp-3); }
+.tve-bug-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); font-weight: 600; }
+.tve-bug-set { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: var(--sp-2); }
+.tve-bug-set:disabled { opacity: .5; }
+.tve-bug-set legend { padding: 0; margin-bottom: var(--sp-1); font-size: var(--text-sm); font-weight: 600; }
+.tve-bug-set .seg { flex-wrap: wrap; }
+.tve-bug-slider { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-1) var(--sp-2); align-items: center; font-size: var(--text-sm); }
+.tve-bug-slider label { grid-column: 1 / -1; font-weight: 600; }
+.tve-bug-slider input { width: 100%; accent-color: var(--accent); }
+.tve-bug-slider output { min-width: 3.5em; text-align: end; font-variant-numeric: tabular-nums; }
+.tve-bug-over { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: var(--sp-2); }
+.tve-bug-check { display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--bg-3); cursor: pointer; }
+.tve-bug-check input { margin-top: .2em; accent-color: var(--accent); }
+.tve-bug-check span { display: grid; }
+.tve-bug-check small { color: var(--fg-2); font-size: var(--text-xs); }
+.tve-bug-preview { flex: 1 1 18rem; max-width: 30rem; margin: 0; display: grid; gap: var(--sp-2); }
+.tve-bug-follow .tve-bug-preview { max-width: 24rem; }
+/* A drawn picture, never the owner's media: a programme is a dusk sky, a commercial a bright card. */
+.tve-bug-picture { position: relative; aspect-ratio: 16 / 9; border-radius: var(--r-sm); overflow: hidden; background: linear-gradient(160deg, #1d2b4f 0%, #3a3f6b 45%, #c06c4a 100%); } /* design-ok: a stand-in picture, the same in every theme */
+.tve-bug-picture.commercial { background: linear-gradient(120deg, #f2c14e 0%, #f78154 60%, #4d9078 100%); } /* design-ok: a stand-in picture */
+.tve-bug-picture.bumper { background: radial-gradient(circle at 50% 50%, #5b5f97 0%, #1b1d36 70%); } /* design-ok: a stand-in picture */
+.tve-bug-picture.slate { background: #101216; } /* design-ok: a stand-in picture */
+.tve-bug-what { position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: 2px 8px; border-radius: var(--r-xs); background: rgb(0 0 0 / .45); color: #fff; font-size: var(--text-xs); } /* design-ok: a label on the stand-in picture */
+.tve-bug-hit { position: absolute; width: 50%; height: 50%; padding: 0; border: 0; background: none; cursor: pointer; }
+.tve-bug-hit[data-corner^="top"] { top: 0; }
+.tve-bug-hit[data-corner^="bottom"] { bottom: 0; }
+.tve-bug-hit[data-corner$="left"] { left: 0; }
+.tve-bug-hit[data-corner$="right"] { right: 0; }
+.ctv-bug-name { align-self: center; padding: 0 .6em; font-weight: 800; font-size: calc(var(--bug-size) * .7cqh); line-height: 1.2; color: #fff; white-space: nowrap; } /* design-ok: white over any picture, like the logo */
+.tve-bug-preview figcaption { display: grid; gap: var(--sp-1); }
+.tve-bug-preview figcaption .seg { flex-wrap: wrap; }

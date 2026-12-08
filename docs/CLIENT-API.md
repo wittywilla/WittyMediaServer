@@ -718,6 +718,23 @@ since `serverTime`, but only up to `partEnd`, when this stretch of the programme
 follow. Ask `tune` again at `partEnd`: during a break `countProgress` is false, and after it `positionSec`
 carries on from where the programme stopped.
 
+**Logo over the picture.** A library channel can show its logo (its `logo`, or else its `brand` from the logo
+service) in a corner over the picture, the way a broadcaster's is. The player draws it; it is never in the
+stream. When it shows over anything, `tune` sends `bug` and `screens`:
+
+- `bug`: `{"on": true, "corner": "top-left" | "top-right" | "bottom-left" | "bottom-right", "opacity": 10–100,
+  "size": 4–20, "over": [...]}`. `opacity` is in percent; `size` is the logo's height as a percent of the
+  picture's (keep its width to three times that). `over` names what it shows over: `programme`, `commercial`,
+  `bumper`, `slate`.
+- `screens`: `[{"start", "end", "screen"}]`, Unix seconds, the stretches of the schedule from as far back as a
+  viewer can pause until a few hours ahead, each `screen` one of the four above.
+
+Show the logo while the stretch at the moment the picture is at (its `EXT-X-PROGRAM-DATE-TIME`, not the clock)
+is one `over` names; with no program date-time yet, use the moment on the air. Fade it in and out over about half
+a second. Without `bug`, draw none. The owner sets a default for every channel (`tvLogoBug` in
+`PUT /tv/settings`, the same object as JSON in a string) and each channel can keep its own (`look.bug` on the
+channel; leaving it out follows the default). A start-over answer sends them too, from the moment it starts.
+
 Everything about a channel's ticket works as in [Stream tokens](#stream-tokens), and every request checks again
 that the account may watch that channel. An encrypted broadcast is refused with `security` saying why; this
 server never decrypts one.
@@ -2077,10 +2094,11 @@ The contract is [SDUI.md](SDUI.md): the model, every component and data source, 
 | `GET /time` | user | The server's clock, `{"now": <milliseconds>}`, for keeping to the same moment on a channel. See "Live channels". |
 | `GET /tv/{key}/logo` | user | A tuner channel's logo, fetched and kept by the server, so the site a playlist names never sees the viewer. The `logo` in `/guide` and `/tune` is this address. |
 | `GET /tv/settings` | admin | TV settings. |
-| `PUT /tv/settings` | admin | Put TV settings. `tvBackgroundPlay` (`"1"` or `"0"`) is what a device that hasn't chosen does in the background; see "Playing in the background". |
+| `PUT /tv/settings` | admin | Put TV settings. `tvBackgroundPlay` (`"1"` or `"0"`) is what a device that hasn't chosen does in the background; see "Playing in the background". `tvNewAds` (`"1"`/`"0"`), `tvNewAdsLibraries` (comma-separated commercials library ids, `""` for all), `tvNewAdsBetween` (0–5), `tvNewAdsMaxSeconds`, `tvNewAdsBreakEveryMin` (0 or 5–240) and `tvNewAdsBreakAds` (1–5) are the commercials a new channel starts with. |
 | `PUT /libraries/{id}/main` | admin | Library show main. |
 | `GET /channels` | user | Library channels, each with `canRecord: false`. |
-| `POST /channels` | admin | Create channel. |
+| `POST /channels` | admin | Create channel. A body whose `definition.filler` has no `commercials` key gets the owner's default commercials (`GET /channels/new-defaults`); send `"commercials": []` for none. |
+| `GET /channels/new-defaults` | admin | What a new channel starts with, for an editor to show before it is made: `{filler}`, the default commercials from the `tvNewAds…` settings (empty when they are off or there is no commercials library). |
 | `POST /channels/preview` | admin | Channel preview. |
 | `GET /channels/suggestions` | admin | Channel suggestions. |
 | `GET /channels/options` | admin | Channel options. |

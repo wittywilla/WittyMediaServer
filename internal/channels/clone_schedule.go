@@ -95,7 +95,7 @@ func (g *generator) fillBreak(t, budget int64) int64 {
 		if e == nil {
 			break
 		}
-		g.place(t, t+e.Dur, KindFiller, e).Role = RoleBreak
+		g.place(t, t+e.Dur, KindFiller, e).Role = RoleAd
 		t += e.Dur
 	}
 	return t

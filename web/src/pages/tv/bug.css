@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The channel's logo over the picture (BugOverlay.tsx): in a box the size of the picture, its height a share of the
+   picture's, 5% in from the edges as a broadcaster's sits, fading in and out with what plays. */
+.ctv-bugbox { position: absolute; container-type: size; pointer-events: none; z-index: 1; }
+.ctv-bug { position: absolute; display: flex; height: calc(var(--bug-size) * 1cqh); max-width: calc(var(--bug-size) * 3cqh); transition: opacity .5s ease; filter: drop-shadow(0 0 .3cqh rgb(0 0 0 / .45)); } /* design-ok: a shadow under a logo on any picture */
+.ctv-bug[data-corner^="top"] { top: 5cqh; }
+.ctv-bug[data-corner^="bottom"] { bottom: 5cqh; }
+.ctv-bug[data-corner$="left"] { left: 5cqh; }
+.ctv-bug[data-corner$="right"] { right: 5cqh; justify-content: flex-end; }
+.ctv-bugbox .ctv-bug > .ctv-logo.ctv-logo { width: auto; height: 100%; max-width: 100%; object-fit: contain; }
+.ctv-bugbox .ctv-bug[data-corner$="right"] > .ctv-logo.ctv-logo { object-position: right center; }
+.ctv-bugbox .ctv-bug[data-corner$="left"] > .ctv-logo.ctv-logo { object-position: left center; }
+@media (prefers-reduced-motion: reduce) { .ctv-bug { transition: none; } }

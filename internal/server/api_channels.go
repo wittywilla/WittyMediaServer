@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -53,6 +54,7 @@ func (s *Server) channelRoutes(m *http.ServeMux) {
 	m.Handle("POST /api/channels/preview", ad(s.handleChannelPreview))
 	m.Handle("GET /api/channels/suggestions", ad(s.handleChannelSuggestions))
 	m.Handle("GET /api/channels/options", ad(s.handleChannelOptions))
+	m.Handle("GET /api/channels/new-defaults", ad(s.handleNewChannelDefaults))
 	m.Handle("POST /api/channels/from-network", ad(s.handleChannelFromNetwork))
 	m.Handle("POST /api/channels/networks/refresh", ad(s.handleRefreshNetworks))
 	m.Handle("GET /api/channels/networks/refresh", ad(s.handleRefreshNetworksProgress))
@@ -160,10 +162,17 @@ func channelError(w http.ResponseWriter, err error) {
 }
 
 func (s *Server) handleCreateChannel(w http.ResponseWriter, r *http.Request) {
+	var raw json.RawMessage
 	var c channels.Channel
-	if err := readJSONUpTo(r, &c, maxChannelBody); err != nil {
+	if err := readJSONUpTo(r, &raw, maxChannelBody); err != nil || json.Unmarshal(raw, &c) != nil {
 		writeErr(w, 400, "that channel could not be read")
 		return
+	}
+	// A channel made without saying anything about its commercials gets the owner's
+	// default ones (WittyTV's settings), whichever app or one-click suggestion made it.
+	// An editor that shows them sends what the owner left there, none included.
+	if !saysCommercials(raw) {
+		c.Definition.ApplyNewChannelAds(s.newChannelAds(r.Context()), s.commercialsLibraries(r.Context()))
 	}
 	s.fillWatchedBy(&c, r)
 	if err := s.Channels.Create(r.Context(), &c, userFrom(r).ID); err != nil {
@@ -172,6 +181,55 @@ func (s *Server) handleCreateChannel(w http.ResponseWriter, r *http.Request) {
 	}
 	s.noteChannelLogo(r.Context(), &c)
 	writeJSON(w, 200, s.libraryChannelOut(r, &c))
+}
+
+// saysCommercials: whether a new channel's body sets its commercials, even to none.
+func saysCommercials(raw json.RawMessage) bool {
+	var probe struct {
+		Definition struct {
+			Filler map[string]json.RawMessage `json:"filler"`
+		} `json:"definition"`
+	}
+	if json.Unmarshal(raw, &probe) != nil {
+		return false
+	}
+	_, ok := probe.Definition.Filler["commercials"]
+	return ok
+}
+
+// newChannelAds is the owner's default commercials for new channels.
+func (s *Server) newChannelAds(ctx context.Context) channels.NewChannelAds {
+	libs, _ := channels.ParseIDs(s.tvSetting(ctx, "tvNewAdsLibraries"))
+	return channels.NewChannelAds{
+		On:            s.tvSetting(ctx, "tvNewAds") != "0",
+		Libraries:     libs,
+		Between:       s.tvSettingInt(ctx, "tvNewAdsBetween"),
+		MaxSeconds:    s.tvSettingInt(ctx, "tvNewAdsMaxSeconds"),
+		BreakEveryMin: s.tvSettingInt(ctx, "tvNewAdsBreakEveryMin"),
+		BreakAds:      s.tvSettingInt(ctx, "tvNewAdsBreakAds"),
+	}
+}
+
+// commercialsLibraries are the libraries of the commercials kind, in the server's order.
+func (s *Server) commercialsLibraries(ctx context.Context) []int64 {
+	libs, err := s.Store.Libraries(ctx)
+	if err != nil {
+		return nil
+	}
+	var out []int64
+	for _, l := range libs {
+		if l.Type == "commercials" {
+			out = append(out, l.ID)
+		}
+	}
+	return out
+}
+
+// handleNewChannelDefaults is what a new channel starts with, for an editor to show
+// before it is made: today, its commercials.
+func (s *Server) handleNewChannelDefaults(w http.ResponseWriter, r *http.Request) {
+	f := s.newChannelAds(r.Context()).Filler(s.commercialsLibraries(r.Context()))
+	writeJSON(w, 200, map[string]any{"filler": f})
 }
 
 // fillWatchedBy: "watched" and "unwatched" rules go by the person who wrote
@@ -564,8 +622,19 @@ var tvSettings = map[string]string{
 	// and skip its breaks, each on a stream of their own ("0" = off, for a server that can't
 	// spare the FFmpeg).
 	"tvStartOver": "1",
-	"dvrFolder":   "", // "" = recordings in the data folder
-	"dvrLibrary":  "", // a library to rescan after recording
+	// tvLogoBug: the channel logo over the picture, as JSON (channels.Bug), for every channel
+	// that doesn't choose its own.
+	"tvLogoBug": defaultBugJSON(),
+	// tvNewAds…: the commercials a new channel starts with (channels.NewChannelAds). Libraries
+	// is a comma-separated list of commercials libraries, "" for all of them.
+	"tvNewAds":              "1",
+	"tvNewAdsLibraries":     "",
+	"tvNewAdsBetween":       strconv.Itoa(channels.DefaultNewChannelAds.Between),
+	"tvNewAdsMaxSeconds":    "0",
+	"tvNewAdsBreakEveryMin": strconv.Itoa(channels.DefaultNewChannelAds.BreakEveryMin),
+	"tvNewAdsBreakAds":      strconv.Itoa(channels.DefaultNewChannelAds.BreakAds),
+	"dvrFolder":             "", // "" = recordings in the data folder
+	"dvrLibrary":            "", // a library to rescan after recording
 }
 
 func (s *Server) tvSetting(ctx context.Context, k string) string {
@@ -625,11 +694,44 @@ func (s *Server) handlePutTVSettings(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, 400, "unknown WittyTV theme")
 				return
 			}
-		case "tvCopyVideo", "tvBackgroundPlay", "tvStartOver":
+		case "tvNewAdsBetween", "tvNewAdsMaxSeconds", "tvNewAdsBreakEveryMin", "tvNewAdsBreakAds":
+			n, err := strconv.Atoi(v)
+			var a channels.NewChannelAds
+			switch k {
+			case "tvNewAdsBetween":
+				a.Between = n
+			case "tvNewAdsMaxSeconds":
+				a.MaxSeconds = n
+			case "tvNewAdsBreakEveryMin":
+				a.BreakEveryMin = n
+			case "tvNewAdsBreakAds":
+				a.BreakAds = n
+			}
+			if err != nil {
+				writeErr(w, 400, "bad number")
+				return
+			}
+			if err := a.Validate(); err != nil {
+				writeErr(w, 400, err.Error())
+				return
+			}
+		case "tvNewAdsLibraries":
+			if _, ok := channels.ParseIDs(v); !ok {
+				writeErr(w, 400, "bad library")
+				return
+			}
+		case "tvCopyVideo", "tvBackgroundPlay", "tvStartOver", "tvNewAds":
 			if v != "0" && v != "1" {
 				writeErr(w, 400, "bad value")
 				return
 			}
+		case "tvLogoBug":
+			clean, err := checkBugSetting(v)
+			if err != nil {
+				writeErr(w, 400, err.Error())
+				return
+			}
+			v = clean
 		case "dvrFolder":
 			if err := s.checkAdminPaths(r, []string{v}, []string{s.tvSetting(r.Context(), "dvrFolder")}); err != nil {
 				writeErr(w, 400, err.Error())
@@ -963,6 +1065,10 @@ type tuneInfo struct {
 	// Timeline says where its programme and breaks are.
 	StartOver bool      `json:"startOver,omitempty"`
 	Timeline  *timeline `json:"timeline,omitempty"`
+	// Bug: the channel's logo over the picture, when it shows over anything; Screens are the
+	// stretches of the schedule from this moment on, which say when (api_logobug.go).
+	Bug     *channels.Bug `json:"bug,omitempty"`
+	Screens []screenPart  `json:"screens,omitempty"`
 }
 
 func parseKey(key string) (kind string, id int64, ok bool) {
@@ -1053,6 +1159,8 @@ func (s *Server) handleTune(w http.ResponseWriter, r *http.Request) {
 		info.Playing = &p
 	}
 	info.BufferSec = float64(s.tvSettingInt(r.Context(), "tvLibraryBufferMin") * 60)
+	// From as far back as a viewer can pause, so the logo is right behind live too.
+	s.addBug(r.Context(), &info, c, now.Add(-time.Duration(info.BufferSec)*time.Second))
 	info.StartOver = s.startOverOn(r.Context())
 	info.BackgroundPlay = s.backgroundPlay(r.Context())
 	if err := s.addLiveTicket(r, &info); err != nil {

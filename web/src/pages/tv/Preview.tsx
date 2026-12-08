@@ -9,6 +9,7 @@ import { liveNow, liveVideo, useBackgroundPlay, useLive } from './live'
 import { letGo } from './backgroundPlay'
 import Slate from './Slate'
 import { setDockTv, useDockTv } from '../../player/dock'
+import { fmtClock } from './tvApi'
 import { t, tx } from '../../i18n'
 
 // The little TV on the guide. It waits for the highlight to settle before
@@ -34,7 +35,8 @@ const SNAP_WITHIN = 18
 
 const snap = (w: number) => PREVIEW_SIZES.find((s) => Math.abs(s.w - w) <= SNAP_WITHIN)?.w ?? w
 
-export default function Preview({ channel, label, look, max, start }: { channel: string; label: string; look: Look; max: number; start: number }) {
+// `mini` is the full-screen guide's little player in the corner: a set size, and what's on under it, in a line or two.
+export default function Preview({ channel, label, look, max, start, mini }: { channel: string; label: string; look: Look; max: number; start: number; mini?: boolean }) {
   const nav = useNavigate()
   const box = useRef<HTMLDivElement | null>(null)
   const screen = useRef<HTMLDivElement | null>(null)
@@ -87,7 +89,7 @@ export default function Preview({ channel, label, look, max, start }: { channel:
 
   // Below what the controls need, a preview can't be used at all.
   const least = Math.min(PREVIEW_MIN, max)
-  const width = Math.max(least, Math.min(max, look.previewW ?? start))
+  const width = mini ? start : Math.max(least, Math.min(max, look.previewW ?? start))
   const setWidth = (w: number) => setLook({ previewW: Math.round(Math.max(least, Math.min(max, w))) })
 
   // Dragging changes only this element, so nothing else redraws on every move.
@@ -129,7 +131,7 @@ export default function Preview({ channel, label, look, max, start }: { channel:
     e.preventDefault(); e.stopPropagation()
   }
   return (
-    <div className={'ctv-preview side-' + look.previewSide} ref={box} style={{ width }} role="group" aria-label={t('Preview: {channel}', { channel: label || t('no channel') })}>
+    <div className={'ctv-preview side-' + look.previewSide + (mini ? ' mini' : '')} ref={box} style={{ width }} role="group" aria-label={t('Preview: {channel}', { channel: label || t('no channel') })}>
       <div className="ctv-preview-screen">
         <div className="ctv-preview-slot" ref={screen} />
         {state === 'playing' && info?.now?.kind === 'slate' && <Slate name={info.name} next={info.next} />}
@@ -139,19 +141,27 @@ export default function Preview({ channel, label, look, max, start }: { channel:
             {state === 'docked' ? <><small>{t('Playing in the mini player')}</small> <button type="button" className="ctv-btn sm" onClick={() => setDockTv(null)}>{t('Watch it here')}</button></> : state === 'failed' ? <small>{msg.length > 90 ? t('Not available') : tx(msg) || t('Not available')}</small> : state === 'tuning' ? <small aria-hidden="true">{info ? t('Tuning…') : label}</small> : <small aria-hidden="true">{hidden ? t('Paused while this page is in the background') : t('No preview for this channel')}</small>}
           </div>
         )}
-        <span className="ctv-preview-handle" role="slider" tabIndex={0} aria-label={t('Preview size')} aria-orientation="horizontal"
+        {!mini && <span className="ctv-preview-handle" role="slider" tabIndex={0} aria-label={t('Preview size')} aria-orientation="horizontal"
           aria-valuemin={Math.round(least)} aria-valuemax={Math.round(max)} aria-valuenow={Math.round(width)} aria-valuetext={previewSizeName(width)}
-          title={t('Drag to resize, or use the arrow keys')} onPointerDown={onDrag} onKeyDown={onKey} />
+          title={t('Drag to resize, or use the arrow keys')} onPointerDown={onDrag} onKeyDown={onKey} />}
       </div>
       <div className="ctv-preview-bar">
         <span className="ctv-preview-name">{label}</span>
-        <button type="button" className="ctv-preview-size" onClick={down} disabled={width <= least} aria-label={t('Smaller preview')} title={t('Smaller')}>−</button>
-        <button type="button" className="ctv-preview-size" onClick={up} disabled={width >= max} aria-label={t('Larger preview')} title={t('Larger')}>+</button>
+        {!mini && <button type="button" className="ctv-preview-size" onClick={down} disabled={width <= least} aria-label={t('Smaller preview')} title={t('Smaller')}>−</button>}
+        {!mini && <button type="button" className="ctv-preview-size" onClick={up} disabled={width >= max} aria-label={t('Larger preview')} title={t('Larger')}>+</button>}
         <button type="button" onClick={() => setLook({ previewSound: !look.previewSound })} aria-pressed={look.previewSound} aria-label={t('Preview sound')} title={look.previewSound ? t('Sound on') : t('Sound off')}>{look.previewSound ? <IconVolume size={15} /> : <IconMute size={15} />}</button>
         <button type="button" disabled={!channel || docked} onClick={() => setDockTv({ key: channel, search: '' })} aria-label={t('Play {channel} in the mini player', { channel: label })} title={t('Mini player')}><IconMini size={15} /></button>
         <button type="button" disabled={!channel} onClick={() => nav(`/tv/watch/${channel}`, { state: { fromGuide: true } })} aria-label={t('Watch {channel} full screen', { channel: label })} title={t('Full screen')}><IconFull size={15} /></button>
-        <button type="button" onClick={() => setLook({ preview: 'off' })} aria-label={t('Hide the preview')} title={t('Hide the preview')}><IconClose size={15} /></button>
+        {mini
+          ? <button type="button" onClick={() => setLook({ guideFull: false })} aria-label={t('Leave the full-screen guide')} title={t('Leave the full-screen guide')}><IconClose size={15} /></button>
+          : <button type="button" onClick={() => setLook({ preview: 'off' })} aria-label={t('Hide the preview')} title={t('Hide the preview')}><IconClose size={15} /></button>}
       </div>
+      {mini && info?.now && (
+        <div className="ctv-preview-now">
+          <b>{info.now.title}</b>
+          <span>{t('{start} to {end}', { start: fmtClock(info.now.start), end: fmtClock(info.now.end) })}{info.next ? ' · ' + t('Next: {title}', { title: info.next.title }) : ''}</span>
+        </div>
+      )}
     </div>
   )
 }

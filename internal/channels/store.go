@@ -49,6 +49,7 @@ type Store struct {
 	DB  *db.DB
 	Loc *time.Location // the guide's time zone; nil = the server's
 	mu  sync.Mutex     // one schedule generated at a time; each takes milliseconds
+	sug suggestCache   // the last suggestions, and what they were made from
 }
 
 // ErrNotFound: no such channel.
@@ -71,6 +72,8 @@ type Look struct {
 	// worked out from what the channel plays. LogoKind "none": never a logo.
 	LogoKind string `json:"logoKind,omitempty"` // network | studio | none
 	LogoName string `json:"logoName,omitempty"`
+	// Bug is the logo over the picture while the channel plays; nil follows the server's default.
+	Bug *Bug `json:"bug,omitempty"`
 }
 
 // Brand is the name a channel's logo goes by, in the logo service: chosen by the
@@ -241,6 +244,11 @@ func (c *Channel) Check() error {
 	}
 	if len(c.Look.LogoName) > maxTextLen {
 		return errors.New("the logo's name is too long")
+	}
+	if c.Look.Bug != nil {
+		if err := c.Look.Bug.Validate(); err != nil {
+			return err
+		}
 	}
 	return c.Visibility.validate()
 }

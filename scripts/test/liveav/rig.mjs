@@ -86,7 +86,8 @@ async function chromium(kind) {
   const exe = find(CHROMIUM[kind])
   if (!exe) throw new Error(`no ${kind} found: set LIVEAV_CHROMIUM`)
   const dir = mkdtempSync(join(process.env.LIVEAV_TMP || tmpdir(), 'liveav-'))
-  const proc = spawn(exe, [`--user-data-dir=${dir}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required',
+  // Muted at the speakers (--mute-audio): the meter reads the sound inside the page, through Web Audio, before it gets there.
+  const proc = spawn(exe, [`--user-data-dir=${dir}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', '--mute-audio',
     '--disable-crash-reporter', '--disable-breakpad', '--disable-sync', '--disable-background-networking', '--disable-dev-shm-usage',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
     ...(HEADLESS ? ['--headless=new'] : []), `--window-size=${width + 16},${height + 120}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env: quiet })
@@ -120,6 +121,8 @@ async function firefox() {
   const dir = mkdtempSync(join(process.env.LIVEAV_TMP || tmpdir(), 'liveav-ff-'))
   writeFileSync(join(dir, 'user.js'), [
     'user_pref("media.autoplay.default", 0);', 'user_pref("media.autoplay.blocking_policy", 0);', 'user_pref("media.autoplay.block-webaudio", false);',
+    // Silent at the speakers; the meter still reads the sound inside the page, through Web Audio.
+    'user_pref("media.volume_scale", "0.0");',
     'user_pref("browser.shell.checkDefaultBrowser", false);', 'user_pref("datareporting.policy.dataSubmissionEnabled", false);', 'user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);',
     'user_pref("browser.aboutwelcome.enabled", false);', 'user_pref("browser.startup.homepage_override.mstone", "ignore");', 'user_pref("browser.crashReports.unsubmittedCheck.autoSubmit2", false);',
   ].join('\n'))

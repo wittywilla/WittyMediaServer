@@ -271,6 +271,8 @@ export type Saved = {
   previewW?: number
   previewSound?: boolean
   previewBar?: 'bar' | 'over'
+  guideFull?: boolean
+  miniAt?: { x: number; y: number }
 }
 
 export type OwnerLook = { theme?: string }

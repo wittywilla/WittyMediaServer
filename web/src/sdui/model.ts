@@ -453,6 +453,44 @@ export function creditGroups(p: Props): CreditGroup[] {
   }).filter((g) => g.id !== '')
 }
 
+// CREDITS_FIND_FROM: a Credits section with more people than this has a box to find someone in it.
+export const CREDITS_FIND_FROM = 24
+
+// fold: text for matching what someone types: any case, accents and marks ignored ("Noël" is found by "noel").
+const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase()
+
+// creditMatches: whether a person card is found by what was typed in the find box: their name or their part or job
+// holds every word typed, in any order.
+export function creditMatches(name: string, part: string, query: string): boolean {
+  const words = fold(query).split(/\s+/).filter(Boolean)
+  if (!words.length) return true
+  const hay = fold(name + ' ' + part)
+  return words.every((w) => hay.includes(w))
+}
+
+// creditLines: which parts of a Credits section share a line (docs/SDUI.md, Cast and crew), the same rule on every
+// client. Parts are taken in order; a part joins the line it follows when its cards fit beside what is already there,
+// a separator's width between them; otherwise it starts the next line. A part wider than the line is a line of its
+// own and scrolls sideways. `cards` counts each part's cards (Show all's included), `width` is the room for the
+// line, `card` and `gap` a card's width and the space between cards, `separator` the room a divider takes.
+export function creditLines(parts: { id: string; cards: number }[], width: number, card: number, gap: number, separator: number): string[][] {
+  const lines: string[][] = []
+  let used = 0
+  for (const p of parts) {
+    if (p.cards <= 0) continue
+    const own = Math.min(width, p.cards * card + (p.cards - 1) * gap)
+    const line = lines[lines.length - 1]
+    if (line && used > 0 && width > 0 && used + separator + own <= width) {
+      line.push(p.id)
+      used += separator + own
+    } else {
+      lines.push([p.id])
+      used = own
+    }
+  }
+  return lines
+}
+
 // focusModel: everything that can take focus, in the order Tab visits it, where focus
 // starts, and each focus group's members.
 export function focusModel(root: Node): FocusModel {

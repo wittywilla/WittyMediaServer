@@ -41,12 +41,16 @@ export type Look = {
   // theme. The page holds either to what fits.
   previewW?: number
   previewSound: boolean
+  // The guide takes the whole page, with the preview small in its corner and the programme's words left out.
+  guideFull: boolean
+  // Where the full-screen guide's player was moved to: shares of the room across and down (CornerPlayer).
+  miniAt?: { x: number; y: number }
   previewBar: PreviewBar
   surfaces: { bg: 'dark' | 'light'; hi: 'dark' | 'light' }
 }
 
-const SETTINGS: Required<Pick<Saved, 'density' | 'hours' | 'nowLine' | 'progress' | 'subtitles' | 'logos' | 'art' | 'preview' | 'previewSound' | 'previewBar'>> = {
-  density: 'normal', hours: 0, nowLine: true, progress: true, subtitles: true, logos: true, art: true, preview: 'highlight', previewSound: true, previewBar: 'bar',
+const SETTINGS: Required<Pick<Saved, 'density' | 'hours' | 'nowLine' | 'progress' | 'subtitles' | 'logos' | 'art' | 'preview' | 'previewSound' | 'previewBar' | 'guideFull'>> = {
+  density: 'normal', hours: 0, nowLine: true, progress: true, subtitles: true, logos: true, art: true, preview: 'highlight', previewSound: true, previewBar: 'bar', guideFull: false,
 }
 
 // The sizes the preview snaps to, and their names. Any size between works too.

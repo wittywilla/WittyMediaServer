@@ -119,6 +119,13 @@ var dayParts = []struct {
 // styles, limited to some years when asked. It returns what fits the data:
 // a style the library cannot support falls back to all day.
 func (s *Store) BuildNetwork(ctx context.Context, network, style string, yearFrom, yearTo int) (Definition, error) {
+	return s.buildNetwork(ctx, func(r Rules) (PoolStats, error) { return s.Stats(ctx, r) }, network, style, yearFrom, yearTo)
+}
+
+// statsFunc counts what rules choose: the database, or a titleIndex read once.
+type statsFunc func(Rules) (PoolStats, error)
+
+func (s *Store) buildNetwork(ctx context.Context, stats statsFunc, network, style string, yearFrom, yearTo int) (Definition, error) {
 	base := Rules{Networks: []string{network}, YearFrom: yearFrom, YearTo: yearTo}
 	def := Definition{Mode: "simple", Rules: base, Order: Order{Mode: "rotate"}, AlignMin: 30}
 	switch style {
@@ -126,7 +133,7 @@ func (s *Store) BuildNetwork(ctx context.Context, network, style string, yearFro
 		for _, dp := range dayParts {
 			r := base
 			r.Genres = dp.Genres
-			st, err := s.Stats(ctx, r)
+			st, err := stats(r)
 			if err != nil {
 				return def, err
 			}
@@ -231,14 +238,63 @@ func blockID(name string) string { return strings.ReplaceAll(strings.ToLower(nam
 
 // Suggest lists channels the library can fill, best first. Nothing here needs
 // an owner to know how the editor works.
+//
+// The library is read once. When nothing they are made from has changed since
+// the last time, the suggestions are the same and are not made again.
 func (s *Store) Suggest(ctx context.Context) ([]Suggestion, error) {
+	ix, err := s.loadTitleIndex(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.sug.mu.Lock()
+	list, hit := s.sug.list, s.sug.list != nil && s.sug.sum == ix.sum
+	s.sug.mu.Unlock()
+	if !hit {
+		if list, err = s.makeSuggestions(ctx, ix); err != nil {
+			return nil, err
+		}
+		s.sug.mu.Lock()
+		s.sug.sum, s.sug.list = ix.sum, list
+		s.sug.mu.Unlock()
+	}
+	return s.markExisting(ctx, list)
+}
+
+// markExisting returns a copy of the suggestions, each marked when a channel of its name is there.
+func (s *Store) markExisting(ctx context.Context, list []Suggestion) ([]Suggestion, error) {
+	existing, err := s.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]bool{}
+	for _, c := range existing {
+		names[strings.ToLower(c.Name)] = true
+	}
+	out := make([]Suggestion, len(list))
+	copy(out, list)
+	for i := range out {
+		out[i].Exists = names[strings.ToLower(out[i].Name)]
+	}
+	return out, nil
+}
+
+func (s *Store) makeSuggestions(ctx context.Context, ix *titleIndex) ([]Suggestion, error) {
+	stats := func(r Rules) (PoolStats, error) {
+		if ix.covers(r) {
+			return ix.stats(r), nil
+		}
+		return s.Stats(ctx, r)
+	}
 	var out []Suggestion
+	addCounted := func(key, group, name, desc string, def Definition, st PoolStats) {
+		out = append(out, Suggestion{Key: key, Group: group, Name: name, Description: desc, Definition: def, Stats: st})
+	}
 	add := func(key, group, name, desc string, def Definition) error {
-		st, err := s.Stats(ctx, def.Rules)
+		st, err := stats(def.Rules)
 		if err != nil {
 			return err
 		}
-		out = append(out, Suggestion{Key: key, Group: group, Name: name, Description: desc, Definition: def, Stats: st})
+		addCounted(key, group, name, desc, def, st)
 		return nil
 	}
 	nets, err := s.Networks(ctx)
@@ -249,7 +305,7 @@ func (s *Store) Suggest(ctx context.Context) ([]Suggestion, error) {
 		if n.Episodes < 6 {
 			continue
 		}
-		def, _ := s.BuildNetwork(ctx, n.Name, StyleAllDay, 0, 0)
+		def, _ := s.buildNetwork(ctx, stats, n.Name, StyleAllDay, 0, 0)
 		desc := fmt.Sprintf("%d %s that aired on %s, all day", n.Shows, plural(n.Shows, "show", "shows"), n.Name)
 		if err := add("network:"+n.Name, "network", n.Name, desc, def); err != nil {
 			return nil, err
@@ -258,27 +314,25 @@ func (s *Store) Suggest(ctx context.Context) ([]Suggestion, error) {
 			if len(n.Decades) < 2 {
 				break
 			}
-			def, _ := s.BuildNetwork(ctx, n.Name, StyleAllDay, d, d+9)
-			st, err := s.Stats(ctx, def.Rules)
+			def, _ := s.buildNetwork(ctx, stats, n.Name, StyleAllDay, d, d+9)
+			st, err := stats(def.Rules)
 			if err != nil {
 				return nil, err
 			}
 			if st.Titles < 6 {
 				continue
 			}
-			if err := add(fmt.Sprintf("network:%s:%d", n.Name, d), "network", fmt.Sprintf("%s %ds", n.Name, d), i18n.F("What aired on {name} in the {d}s", "name", n.Name, "d", d), def); err != nil {
-				return nil, err
-			}
+			addCounted(fmt.Sprintf("network:%s:%d", n.Name, d), "network", fmt.Sprintf("%s %ds", n.Name, d), i18n.F("What aired on {name} in the {d}s", "name", n.Name, "d", d), def, st)
 		}
 		if n.Shows >= 3 {
-			if def, _ := s.BuildNetwork(ctx, n.Name, StyleDayParts, 0, 0); def.Mode == "rules" && len(def.Blocks) >= 2 {
+			if def, _ := s.buildNetwork(ctx, stats, n.Name, StyleDayParts, 0, 0); def.Mode == "rules" && len(def.Blocks) >= 2 {
 				if err := add("network:"+n.Name+":dayparts", "network", n.Name+" through the day", "Morning, afternoon, early evening, prime time and late night, by genre", def); err != nil {
 					return nil, err
 				}
 			}
 		}
 		if n.Slots >= 2 {
-			if def, _ := s.BuildNetwork(ctx, n.Name, StyleAsAired, 0, 0); def.Mode == "timetable" {
+			if def, _ := s.buildNetwork(ctx, stats, n.Name, StyleAsAired, 0, 0); def.Mode == "timetable" {
 				if err := add("network:"+n.Name+":asaired", "network", n.Name+" as it aired", i18n.T("Each show in the day and time it aired, where the metadata knows it"), def); err != nil {
 					return nil, err
 				}
@@ -288,14 +342,12 @@ func (s *Store) Suggest(ctx context.Context) ([]Suggestion, error) {
 	// Decades of everything.
 	for d := 1950; d <= 2030; d += 10 {
 		def := Definition{Mode: "simple", Rules: Rules{Decades: []int{d}}, Order: Order{Mode: "rotate"}, AlignMin: 30}
-		st, err := s.Stats(ctx, def.Rules)
+		st, err := stats(def.Rules)
 		if err != nil {
 			return nil, err
 		}
 		if st.Titles >= minChannelTitles {
-			if err := add(fmt.Sprintf("era:%d", d), "era", fmt.Sprintf("The %ds", d), i18n.F("Everything from the {d}s", "d", d), def); err != nil {
-				return nil, err
-			}
+			addCounted(fmt.Sprintf("era:%d", d), "era", fmt.Sprintf("The %ds", d), i18n.F("Everything from the {d}s", "d", d), def, st)
 		}
 	}
 	// Genres, biggest first.
@@ -342,21 +394,17 @@ func (s *Store) Suggest(ctx context.Context) ([]Suggestion, error) {
 	}
 	// Films, with evening starts on the half hour.
 	films := Definition{Mode: "simple", Rules: Rules{Kinds: []string{"movies", "discs"}}, Order: Order{Mode: "shuffle"}, AlignMin: 30}
-	if st, err := s.Stats(ctx, films.Rules); err == nil && st.Titles >= minChannelTitles {
-		if err := add("classic:movies", "classic", "Movie Channel", i18n.T("Your films, shuffled, starting on the half hour"), films); err != nil {
-			return nil, err
-		}
+	if st, err := stats(films.Rules); err == nil && st.Titles >= minChannelTitles {
+		addCounted("classic:movies", "classic", "Movie Channel", i18n.T("Your films, shuffled, starting on the half hour"), films, st)
 	}
 	// Children's morning at the weekend.
 	age := 7
 	cartoon := Rules{Genres: []string{"Animation", "Children", "Kids"}, MaxAge: &age, AllowUnrated: true}
-	if st, err := s.Stats(ctx, cartoon); err == nil && st.Titles >= minChannelTitles {
+	if st, err := stats(cartoon); err == nil && st.Titles >= minChannelTitles {
 		def := Definition{Mode: "rules", Rules: cartoon, Order: Order{Mode: "rotate"}, AlignMin: 30, Blocks: []Block{
 			{ID: "saturday-morning", Name: "Saturday morning", Days: []int{6}, Start: "07:00", End: "12:00", Rules: &cartoon},
 		}}
-		if err := add("classic:saturday", "classic", "Saturday Morning", i18n.T("Cartoons all day, with the big block on Saturday morning"), def); err != nil {
-			return nil, err
-		}
+		addCounted("classic:saturday", "classic", "Saturday Morning", i18n.T("Cartoons all day, with the big block on Saturday morning"), def, st)
 	}
 	// Marathons of long-running shows.
 	marathons, err := s.longShows(ctx)
@@ -369,16 +417,8 @@ func (s *Store) Suggest(ctx context.Context) ([]Suggestion, error) {
 			return nil, err
 		}
 	}
-	existing, err := s.List(ctx)
-	if err != nil {
-		return nil, err
-	}
-	names := map[string]bool{}
-	for _, c := range existing {
-		names[strings.ToLower(c.Name)] = true
-	}
-	for i := range out {
-		out[i].Exists = names[strings.ToLower(out[i].Name)]
+	if out == nil {
+		out = []Suggestion{}
 	}
 	return out, nil
 }

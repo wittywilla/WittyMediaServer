@@ -49,6 +49,7 @@ type Store struct {
 	DB  *db.DB
 	Loc *time.Location // the guide's time zone; nil = the server's
 	mu  sync.Mutex     // one schedule generated at a time; each takes milliseconds
+	sug suggestCache   // the last suggestions, and what they were made from
 }
 
 // ErrNotFound: no such channel.

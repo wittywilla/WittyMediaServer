@@ -652,7 +652,7 @@ func (s *server) waitScan(sc *Scan, before vars, t0 time.Time, was int64) {
 // allocates meanwhile is that route's.
 func (s *server) routes() []Route {
 	paths := []string{"/api/status", "/api/me", "/api/libraries", "/api/home", "/api/sdui/pages/home", "/api/settings", "/api/modules", "/api/system", "/api/media-types", "/api/views", "/api/prefs",
-		"/api/items?search=film&limit=60", "/api/shows?search=film", "/api/items?search=zzzz&limit=60"}
+		"/api/items?search=film&limit=60", "/api/shows?search=film", "/api/items?search=zzzz&limit=60", "/api/channels/suggestions"}
 	_, b := s.call("GET", "/api/libraries", nil)
 	var ls []struct {
 		ID   int64

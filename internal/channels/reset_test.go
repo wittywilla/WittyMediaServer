@@ -30,8 +30,14 @@ func TestResetStartsTheNewScheduleNow(t *testing.T) {
 	if err := s.Create(ctx, c, 1); err != nil {
 		t.Fatal(err)
 	}
+	// A channel has short screens between programmes (What's next, commercials): look from inside the programme
+	// that's on now or next, so the clock never lands on one of those.
 	now := time.Now()
 	before, _, err := s.Now(ctx, c, now)
+	for i := 0; err == nil && before.Kind != KindShow && i < 10; i++ {
+		now = time.Unix(before.End, 0).Add(time.Second)
+		before, _, err = s.Now(ctx, c, now)
+	}
 	if err != nil || before.Title != "Noughties Kids" {
 		t.Fatalf("on now before: %+v %v", before, err)
 	}
@@ -51,7 +57,7 @@ func TestResetStartsTheNewScheduleNow(t *testing.T) {
 	if after.Rev != c.Rev+1 || after.Seed != seed {
 		t.Fatalf("rev %d→%d, seed changed %v", c.Rev, after.Rev, after.Seed != seed)
 	}
-	cur, next, err := s.Now(ctx, after, time.Now())
+	cur, next, err := s.Now(ctx, after, now)
 	if err != nil || cur.Kind == KindSlate || cur.Title == "Noughties Kids" || cur.Start > now.Unix() || cur.End <= now.Unix() {
 		t.Fatalf("on now after a reset: %+v %v", cur, err)
 	}

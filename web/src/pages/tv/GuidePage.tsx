@@ -135,6 +135,15 @@ export default function GuidePage() {
   const [prefs, setPrefs] = useGuidePrefs()
   const pageSize: PageSize = prefs.pageSize
   const [from, setFrom] = useState(() => floorSlot(Date.now() / 1000))
+  // A guide left on "now" moves along with the clock: once a half hour is over, it drops off the front. A guide
+  // someone has moved to another time stays where they put it.
+  const nowSlot = floorSlot(now)
+  const lastSlot = useRef(nowSlot)
+  useEffect(() => {
+    const was = lastSlot.current
+    lastSlot.current = nowSlot
+    if (nowSlot !== was) setFrom((f) => (f === was ? nowSlot : f))
+  }, [nowSlot])
   const [sets, setSets] = useState<SetList | null>(null)
   const [setsFailed, setSetsFailed] = useState(false)
   // Finding a channel: what's typed, and what the rows are asked for, a moment later.

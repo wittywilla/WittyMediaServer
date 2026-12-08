@@ -4,7 +4,7 @@ import { getTvMode } from '../../tvmode/mode'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Hls from 'hls.js'
-import { api, type StreamWork } from '../../api'
+import { api, mediaUrl, type StreamWork } from '../../api'
 import { announce } from '../../a11y'
 import { IconBack, IconChannels, IconDown, IconHistory, IconMini, IconPlay, IconRefresh, IconTv, IconUp } from '../../icons'
 import { Controls, useCompactBar } from '../../player/Controls'
@@ -26,6 +26,7 @@ import { channelVars, previousChannel, rememberChannel, surfaceOf, themeRoot, us
 import MoreInfo from './MoreInfo'
 import MiniGuide from './MiniGuide'
 import Slate from './Slate'
+import { upNextArt, upNextAt } from './upNext'
 import { useLiveTracks } from './tracks'
 import { liveCatchUp, liveHls, liveVideo, retune, setLive, setLiveCatchUp, useLive } from './live'
 import QualityMenu, { StreamInfo } from '../../player/QualityMenu'
@@ -457,6 +458,9 @@ export default function TvPlayer() {
   const prog = shifted && tl && win.sched != null ? tl.programme : null
   const shiftBehind = shifted && win.sched != null ? Math.max(0, liveNow() - win.sched) : 0
 
+  // "Up next" over the picture, at the moments of the schedule the server chose: never over the channel's own banner.
+  const upAt = picture && !err && !banner && !mini ? upNextAt(info?.upNext, win.sched ?? liveNow() - win.behind) : null
+
   const root_ = themeRoot(look)
   const playerRoot = { ...root_, style: { ...root_.style, ...channelVars(info?.accent, look.bg) } }
 
@@ -493,6 +497,7 @@ export default function TvPlayer() {
         </div>
       )}
       {info?.now?.kind === 'slate' && !err && <Slate name={info.name} next={info.next} />}
+      {upAt != null && info?.next && <UpNextStrip key={upAt} info={info} look={look} />}
       {dial && <div className="ctv-osd-dial" role="status">{dial}<span className="ctv-blink">_</span></div>}
       {inBreak && picture && (
         <button type="button" className="ctv-btn ctv-skip-break" onClick={(e) => { e.stopPropagation(); skipBreak() }} aria-label={t('Skip this break')}>
@@ -587,6 +592,29 @@ function Banner({ info, look, fromStart, onMore }: { info: TuneInfo; look: Look;
         {p && <button type="button" className="ctv-btn sm ctv-banner-more" onClick={() => onMore()} aria-label={t('More info')}>{t('More info')}{!getTvMode() && <> <kbd aria-hidden="true">I</kbd></>}</button>}
       </div>
       <div className="ctv-banner-clock">{fmtClock(now)}</div>
+    </div>
+  )
+}
+
+// "Up next": a strip along the bottom of the picture naming the next programme, by its logo where the library has
+// one, with when it starts and the channel's logo. Centred, so a logo in either bottom corner stays clear.
+function UpNextStrip({ info, look }: { info: TuneInfo; look: Look }) {
+  const next = info.next
+  const [broken, setBroken] = useState(false)
+  if (!next || !info.upNext) return null
+  const art = upNextArt(info.upNext)
+  const pic = art.kind !== 'title' && !broken
+  return (
+    <div className="ctv-upnext-box">
+      <div className="ctv-upnext" role="status" aria-live="polite">
+        <div className="ctv-upnext-label">{t('Up next')}</div>
+        {pic && <img className={'ctv-upnext-art ' + art.kind} src={mediaUrl(art.src)} alt={next.title} onError={() => setBroken(true)} />}
+        <div className="ctv-upnext-main">
+          {(!pic || art.kind === 'poster') && <div className="ctv-upnext-title">{next.title}</div>}
+          <div className="ctv-upnext-when">{next.sub ? next.sub + ' · ' : ''}{fmtClock(next.start)}</div>
+        </div>
+        <div className="ctv-upnext-ch"><ChannelLogo ch={info} look={look} on="dark" fallback={<b>{info.number}</b>} /></div>
+      </div>
     </div>
   )
 }

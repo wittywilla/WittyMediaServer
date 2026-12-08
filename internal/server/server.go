@@ -134,6 +134,7 @@ type Server struct {
 	pair        pairings
 	connect     connectOffers       // a code and a link for one device: api_connect.go
 	introJob    introJob            // finding intros by ear: one run at a time
+	credits     creditsSearch       // finding credits after scans (credits_auto.go)
 	convertJobs convertJobs         // converting to and from .wittyinfo and .wittyaudio: one run of each at a time
 	mediaJobs   mediaJobs           // stems and canvases being made: one at a time
 	karaoke     karaokeAuto         // the separator found, and who asked for what lately
@@ -243,6 +244,7 @@ func (s *Server) StartMetadata() {
 		s.afterModuleScan(id)
 		s.kickSearch() // the scanned library's part of the search index, rebuilt
 		s.noteNewEpisodes(id)
+		s.findCreditsAfterScan(id)
 	}
 	s.kickSearch() // the search index, read from every library once
 	if s.DB.GetSetting(context.Background(), "music.linksMatched", "") == "" {

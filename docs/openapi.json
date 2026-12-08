@@ -15554,6 +15554,62 @@
       },
       "TuneInfo": {
         "properties": {
+          "upNext": {
+            "anyOf": [
+              {
+                "properties": {
+                  "at": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "credits": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "end": {
+                            "type": "integer"
+                          },
+                          "start": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "end",
+                          "start"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "logo": {
+                    "type": "string"
+                  },
+                  "poster": {
+                    "type": "string"
+                  },
+                  "sec": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "at",
+                  "sec"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "accent": {
             "type": "string"
           },

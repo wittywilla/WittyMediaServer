@@ -201,6 +201,8 @@ An administrator starts it for a show with **Find intros and credits** on the sh
 
 It needs a season with at least two episodes, and it finds nothing for a show whose episodes each have different music, or none. It doesn't find recaps: those differ in every episode. Nothing is sent anywhere, and no fingerprint is kept once the run ends.
 
+**After a scan, by itself.** When a scan of a library finds episodes nobody has listened to yet, the server listens to their seasons in the background, the same way, one show at a time, as a task called **Finding intros and credits** that can be stopped (the rest waits for the next scan). Episodes whose credits their chapters, a file beside them or a person already give are left alone, and each episode is listened to once, found or not: **Find intros and credits** on a show's page still runs it again. WittyTV uses the credits to show "coming up next" as they start (see [Coming up next](CHANNELS.md#coming-up-next)). Turn it off with **Find intros and credits after scans** in **Settings, Channels, Options** (`tvFindCredits`).
+
 ## What's next
 
 In the last 30 seconds, a card offers what to watch next. At the end of an episode it counts down from 8 seconds, then plays the next episode. **Dismiss** stops it. After a film or the last episode, it suggests something else instead, and doesn't start by itself.

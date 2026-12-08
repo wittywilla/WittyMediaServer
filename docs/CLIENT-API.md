@@ -718,6 +718,14 @@ since `serverTime`, but only up to `partEnd`, when this stretch of the programme
 follow. Ask `tune` again at `partEnd`: during a break `countProgress` is false, and after it `positionSec`
 carries on from where the programme stopped.
 
+On a library channel with **coming up next** (docs/CHANNELS.md), `tune` and `startover` carry `upNext`:
+`{at: [<Unix seconds>], sec, logo?, poster?, credits?}`. Show an "Up next" strip naming `next` (its title, `sub` and start
+time) while the moment of the schedule the picture is at (from the program date-times) is within `sec` of one of
+`at`; `logo` is the next programme's clear logo and `poster` its poster, where the library has them. Draw it centred
+along the bottom, clear of the corners. `credits: {start, end}` (Unix seconds) is when the programme's end credits
+play, where they are known; `at` may then be empty. The What's next screen needs nothing of a player: it is a `filler` with
+`role: "next"` in the schedule (`playing` while it's on), and the stream shows it.
+
 **Logo over the picture.** A library channel can show its logo (its `logo`, or else its `brand` from the logo
 service) in a corner over the picture, the way a broadcaster's is. The player draws it; it is never in the
 stream. When it shows over anything, `tune` sends `bug` and `screens`:

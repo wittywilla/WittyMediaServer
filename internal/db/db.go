@@ -90,6 +90,9 @@ var migrations = []string{
 	// because it had accounts. It's written down once, so that is all first run reads.
 	`INSERT INTO settings(key, value) SELECT 'setupDone', '1'
 	   WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key = 'setupDone') AND EXISTS (SELECT 1 FROM users);`,
+	// 45: when an episode's intro and credits were last listened for (internal/introdetect), found
+	// or not, so the background search after a scan does each episode once.
+	`ALTER TABLE media_markers ADD COLUMN detected_at INTEGER NOT NULL DEFAULT 0;`,
 }
 
 func (d *DB) migrate(ctx context.Context) error {

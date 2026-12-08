@@ -420,8 +420,12 @@ func (s *Server) handleChannelPreview(w http.ResponseWriter, r *http.Request) {
 	today := channels.DayNumber(time.Now(), time.Local)
 	var state channels.State
 	var progs []channels.Programme
+	// As the channel would play it: with the server's "coming up next" when it follows that.
+	planned := b.Definition
+	upNext := planned.ResolveUpNext(s.Channels.UpNextDefault(r.Context()))
+	planned.Bumpers.UpNext = &upNext
 	for d := 0; d <= b.Day; d++ {
-		progs, state, err = channels.GenerateDay(&b.Definition, 1, today+d, time.Local, state, loader, cache)
+		progs, state, err = channels.GenerateDay(&planned, 1, today+d, time.Local, state, loader, cache)
 		if err != nil {
 			writeErr(w, 500, err.Error())
 			return
@@ -622,6 +626,12 @@ var tvSettings = map[string]string{
 	// and skip its breaks, each on a stream of their own ("0" = off, for a server that can't
 	// spare the FFmpeg).
 	"tvStartOver": "1",
+	// tvFindCredits: after a scan, listen to new episodes for their intros and credits, in the
+	// background (credits_auto.go), so "coming up next" can show over the credits.
+	"tvFindCredits": "1",
+	// tvUpNext: the "coming up next" banner and What's next screen of every channel that
+	// follows the server's default, as JSON (channels.UpNext); "" = channels.DefaultUpNext.
+	channels.UpNextSetting: "",
 	// tvLogoBug: the channel logo over the picture, as JSON (channels.Bug), for every channel
 	// that doesn't choose its own.
 	"tvLogoBug": defaultBugJSON(),
@@ -694,6 +704,14 @@ func (s *Server) handlePutTVSettings(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, 400, "unknown WittyTV theme")
 				return
 			}
+		case channels.UpNextSetting:
+			u, err := channels.ParseUpNext(v)
+			if err != nil {
+				writeErr(w, 400, err.Error())
+				return
+			}
+			b, _ := json.Marshal(u)
+			v = string(b)
 		case "tvNewAdsBetween", "tvNewAdsMaxSeconds", "tvNewAdsBreakEveryMin", "tvNewAdsBreakAds":
 			n, err := strconv.Atoi(v)
 			var a channels.NewChannelAds
@@ -720,7 +738,7 @@ func (s *Server) handlePutTVSettings(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, 400, "bad library")
 				return
 			}
-		case "tvCopyVideo", "tvBackgroundPlay", "tvStartOver", "tvNewAds":
+		case "tvCopyVideo", "tvBackgroundPlay", "tvStartOver", "tvFindCredits", "tvNewAds":
 			if v != "0" && v != "1" {
 				writeErr(w, 400, "bad value")
 				return
@@ -747,9 +765,17 @@ func (s *Server) handlePutTVSettings(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		was := s.tvSetting(r.Context(), k)
 		if err := s.DB.SetSetting(r.Context(), k, v); err != nil {
 			writeErr(w, 500, err.Error())
 			return
+		}
+		// The channels that follow the default make the rest of their schedule again.
+		if k == channels.UpNextSetting && was != v {
+			if err := s.Channels.RebuildDefaultFollowers(r.Context()); err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
 		}
 	}
 	s.handleTVSettings(w, r)
@@ -1065,6 +1091,8 @@ type tuneInfo struct {
 	// Timeline says where its programme and breaks are.
 	StartOver bool      `json:"startOver,omitempty"`
 	Timeline  *timeline `json:"timeline,omitempty"`
+	// UpNext: when to show the "Up next" banner over Now, on a library channel that has it.
+	UpNext *upNextView `json:"upNext,omitempty"`
 	// Bug: the channel's logo over the picture, when it shows over anything; Screens are the
 	// stretches of the schedule from this moment on, which say when (api_logobug.go).
 	Bug     *channels.Bug `json:"bug,omitempty"`
@@ -1154,6 +1182,7 @@ func (s *Server) handleTune(w http.ResponseWriter, r *http.Request) {
 		n := fromSchedule(*after)
 		info.Next = &n
 	}
+	info.UpNext = s.upNextFor(r.Context(), c, shown, after)
 	if cur.Kind == channels.KindFiller {
 		p := fromSchedule(*cur)
 		info.Playing = &p
@@ -1323,6 +1352,13 @@ func (s *Server) shiftedFeed(id int64, q ffmpeg.Quality, maxHeight int, copyOK b
 		}
 		lastEnd = cur.End
 		off, remain := runSpan(cur, at)
+		if cur.Kind == channels.KindFiller && cur.Role == channels.RoleNext {
+			in, err := s.nextCardInput(ctx, c, cur, remain)
+			if err == nil {
+				return in, nil
+			}
+			s.Log.Warn("could not make the What's next screen", "cat", "playback", "channel", c.Name, "err", err)
+		}
 		if cur.Kind != channels.KindSlate && cur.ItemID != 0 {
 			in, err := s.itemLiveInput(ctx, cur, off, remain, q, maxHeight, copyOK)
 			if err == nil {

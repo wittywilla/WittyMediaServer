@@ -417,6 +417,28 @@ html.tv-mode .ctv-legals.one-line .ctv-legal { white-space: normal; }
 @media (max-width: 600px) { .ctv-skip-break { right: 16px; bottom: 220px; font-size: var(--text-md); } } /* design-ok: above the phone's taller controls (time, bar and two rows of buttons) */
 @media (pointer: coarse) { .ctv-skip-break kbd { display: none; } }
 html.tv-mode .ctv-skip-break { right: var(--space-xl); bottom: 200px; padding: var(--space-m) var(--space-xl); font-size: var(--text-xl); } /* design-ok: above TV mode's bigger two-row controls, sized for the room */
+/* "Up next" (TvPlayer's UpNextStrip): a lower third in a box the size of the player, sized by it. Centred and at most
+   about two thirds of the width, so a channel logo in either bottom corner stays clear; above the controls while they show. */
+.ctv-upnext-box { position: absolute; inset: 0; z-index: 2; container-type: size; pointer-events: none; }
+.ctv-upnext {
+  position: absolute; left: 50%; bottom: 7cqh; translate: -50% 0; display: flex; align-items: center; gap: 2cqh; width: max-content; max-width: min(66cqw, 1100px); height: clamp(48px, 11cqh, 130px); padding: 0 2cqh 0 0;
+  font-family: var(--ctv-font); color: var(--on-image); background: linear-gradient(90deg, rgb(8 10 16 / .92), rgb(8 10 16 / .78)); border-bottom: .6cqh solid var(--ctv-accent); border-radius: var(--r-sm); box-shadow: 0 1cqh 3cqh var(--scrim); overflow: hidden; /* design-ok: always over the picture, in its dark */
+  animation: ctv-upnext-in .45s ease-out both;
+}
+.ctv-player:not(.controls-hidden) .ctv-upnext { bottom: max(7cqh, 104px); }
+html.tv-mode .ctv-player:not(.controls-hidden) .ctv-upnext { bottom: max(7cqh, 210px); }
+.ctv-upnext-label { align-self: stretch; display: grid; place-items: center; padding: 0 2.2cqh; background: var(--ctv-accent); color: var(--ctv-accent-text); font-size: clamp(12px, 2.6cqh, 30px); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.ctv-upnext-art { flex: none; height: 78%; object-fit: contain; }
+.ctv-upnext-art.logo { max-width: 26cqh; filter: drop-shadow(0 0 .4cqh rgb(0 0 0 / .6)); } /* design-ok: a shadow under a logo on any picture */
+.ctv-upnext-art.poster { aspect-ratio: 2 / 3; border-radius: var(--r-xs); }
+.ctv-upnext-main { min-width: 0; }
+.ctv-upnext-title { font-size: clamp(14px, 3.4cqh, 40px); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctv-upnext-when { font-size: clamp(11px, 2.4cqh, 28px); opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.ctv-upnext-ch { flex: none; display: grid; place-items: center; height: 55%; padding-left: 2cqh; border-left: 1px solid rgb(255 255 255 / .25); font-size: clamp(14px, 3cqh, 34px); } /* design-ok: a hairline on the picture's dark */
+.ctv-upnext-ch .ctv-logo { height: 100%; max-width: 16cqh; object-fit: contain; }
+.ctv-upnext-ch b { color: var(--ctv-accent); }
+@keyframes ctv-upnext-in { from { opacity: 0; translate: -50% 2cqh; } to { opacity: 1; translate: -50% 0; } }
+@media (prefers-reduced-motion: reduce) { .ctv-upnext { animation: none; } }
 .ctv-msg-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .ctv-slate { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; pointer-events: none; font-family: var(--ctv-font); }
 .ctv-slate-card { padding: 22px 34px; text-align: center; color: var(--on-image); }

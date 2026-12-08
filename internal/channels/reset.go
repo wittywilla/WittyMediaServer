@@ -84,7 +84,7 @@ func (s *Store) reset(ctx context.Context, id int64, today int, startOver bool) 
 	}
 	c.Rev, c.AnchorDay = rev, today
 	before := State{Cursors: cloneCursors(cursors)}
-	progs, next, err := GenerateDay(&c.Definition, c.Seed, today, s.loc(), State{Cursors: cursors}, s.loader(ctx), nil)
+	progs, next, err := GenerateDay(s.planned(ctx, c), c.Seed, today, s.loc(), State{Cursors: cursors}, s.loader(ctx), nil)
 	if err != nil {
 		return err
 	}

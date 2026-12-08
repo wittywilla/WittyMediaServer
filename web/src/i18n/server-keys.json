@@ -2036,6 +2036,7 @@
   "What's at that address is much larger than a list of modules can be, so this server stopped reading it.",
   "What's in it goes away when the container is replaced.",
   "What's in this folder",
+  "What's next",
   "Where information comes from, and the terms it comes with. Each is only asked if it's turned on, or has a key.",
   "Which modules are on and how each one updates. Their programs aren't kept: they install again from their signed releases.",
   "Who can connect, and from where. Click to change it.",

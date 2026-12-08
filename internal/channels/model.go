@@ -150,6 +150,85 @@ type BumperPlan struct {
 	Libraries []CommercialPick `json:"libraries,omitempty"`
 	// FromCommercials: bumpers may also come from the channel's commercials.
 	FromCommercials bool `json:"fromCommercials,omitempty"`
+	// UpNext is this channel's "coming up next" promotion. Nil follows the server's
+	// default (the tvUpNext setting), which the store fills in before making a schedule.
+	UpNext *UpNext `json:"upNext,omitempty"`
+}
+
+// When the "Up next" banner shows over a programme.
+const (
+	BannerOff    = "off"
+	BannerEnd    = "end"    // near the end of the programme
+	BannerMiddle = "middle" // once, halfway through
+	BannerBoth   = "both"   // halfway through, and near the end
+)
+
+// UpNext is "coming up next": a strip along the bottom of the picture that names the
+// next programme, drawn by the player over the video at times the server works out
+// (see UpNextTimes); and a short What's next screen that plays before each programme,
+// after the commercials. The screen is part of the schedule (a filler with RoleNext), so
+// it keeps to the timetable and every player shows it: the server draws it as a picture.
+type UpNext struct {
+	Banner    string `json:"banner"`              // off | end | middle | both
+	BannerSec int    `json:"bannerSec,omitempty"` // how long it stays up (default 10)
+	Screen    bool   `json:"screen"`
+	ScreenSec int    `json:"screenSec,omitempty"` // how long the screen plays (default 10)
+}
+
+// DefaultUpNext is what a server starts with: the banner near the end of a programme,
+// and the What's next screen before the next.
+var DefaultUpNext = UpNext{Banner: BannerEnd, BannerSec: 10, Screen: true, ScreenSec: 10}
+
+const (
+	minUpNextSec = 5
+	maxUpNextSec = 30
+	defUpNextSec = 10
+)
+
+// BannerLen is how long the banner stays up, in seconds.
+func (u UpNext) BannerLen() int64 {
+	if u.BannerSec == 0 {
+		return defUpNextSec
+	}
+	return int64(u.BannerSec)
+}
+
+// ScreenLen is how long the What's next screen plays, in seconds; 0 when it's off.
+func (u UpNext) ScreenLen() int64 {
+	if !u.Screen {
+		return 0
+	}
+	if u.ScreenSec == 0 {
+		return defUpNextSec
+	}
+	return int64(u.ScreenSec)
+}
+
+var banners = map[string]bool{BannerOff: true, BannerEnd: true, BannerMiddle: true, BannerBoth: true}
+
+// Validate refuses what the editor could not have chosen.
+func (u UpNext) Validate() error {
+	if !banners[u.Banner] {
+		return errors.New("up next: the banner shows near the end, halfway through, both or never")
+	}
+	for _, n := range []int{u.BannerSec, u.ScreenSec} {
+		if n != 0 && (n < minUpNextSec || n > maxUpNextSec) {
+			return fmt.Errorf("up next: from %d to %d seconds", minUpNextSec, maxUpNextSec)
+		}
+	}
+	return nil
+}
+
+// ParseUpNext reads the tvUpNext setting: "" is DefaultUpNext.
+func ParseUpNext(v string) (UpNext, error) {
+	if strings.TrimSpace(v) == "" {
+		return DefaultUpNext, nil
+	}
+	var u UpNext
+	if err := json.Unmarshal([]byte(v), &u); err != nil {
+		return DefaultUpNext, errors.New("up next: bad setting")
+	}
+	return u, u.Validate()
 }
 
 // When a bumper rule plays.
@@ -410,6 +489,11 @@ func (p *BumperPlan) validate() error {
 	}
 	if err := validatePicks(p.Libraries, "bumper"); err != nil {
 		return err
+	}
+	if p.UpNext != nil {
+		if err := p.UpNext.Validate(); err != nil {
+			return err
+		}
 	}
 	t := &p.Trim
 	if !trims[t.Ads] || !trims[t.Bumpers] {

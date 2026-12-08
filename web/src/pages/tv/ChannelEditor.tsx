@@ -3,15 +3,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { fmtDateTime, api, fmtRuntime, mediaUrl, type UserView } from '../../api'
-import { IconPlus, IconTrash } from '../../icons'
+import { IconLeft, IconPlus, IconTrash } from '../../icons'
 import { toast, useApp } from '../../state'
-import { ask } from '../../ui'
+import { ask, Field, Input, Select } from '../../ui'
 import { PageHead, Section } from '../settings/ui'
 import BrandLogo from '../../components/BrandLogo'
 import { ChangeLogoButton, LogoConsentHint } from '../../components/edit/LogoChooser'
 import LegalNote from '../../components/LegalNote'
 import { BumperSection } from './BumperEditor'
 import { LibraryPicks, useShortLibraries } from './VideoPicks'
+import AdFields from './AdFields'
 import SpecPage from '../../spec/SpecPage'
 import { audienceSpec, basicsSpec, moreSpec } from '../../spec/specs/channelEditor'
 import DiscScenes from './DiscScenes'
@@ -60,10 +61,6 @@ export default function ChannelEditor() {
   const baseline = useRef('')
   const catsLoaded = useRef(false)
   useEffect(() => { if (draft && !catsLoaded.current) { catsLoaded.current = true; setCategories((draft.categories || []).join(', ')) } }, [draft])
-  const jump = (target: string) => (e: React.MouseEvent) => {
-    e.preventDefault()
-    document.getElementById(target)?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-  }
 
   useEffect(() => { api.get<EditorOptions>('/channels/options').then(setOpts).catch((e) => toast(e.message)) }, [])
   useEffect(() => {
@@ -87,7 +84,14 @@ export default function ChannelEditor() {
       const d = blankDraft()
       if (st?.clone) d.definition.mode = 'clone'
       if (s) { d.name = s.name; d.description = s.description; d.definition = { ...emptyDefinition(), ...s.definition, blocks: s.definition.blocks || [] } }
-      finish(d)
+      // A new channel starts with the server's default commercials, shown under Commercials
+      // so they can be changed before it is made.
+      const sugAds = s?.definition.filler?.commercials
+      if (sugAds !== undefined) { finish(d); return }
+      api.get<{ filler: Definition['filler'] }>('/channels/new-defaults')
+        .then((n) => { d.definition.filler = { ...d.definition.filler, ...n.filler, commercials: n.filler.commercials || [] } })
+        .catch(() => { /* the server fills them in on create */ })
+        .finally(() => finish(d))
     }
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
   // A closed tab, or a browser that crashes, loses nothing.
@@ -135,7 +139,9 @@ export default function ChannelEditor() {
   const save = async () => {
     if (!draft) return
     setBusy(true); setErr('')
-    const body = { ...draft, definition: { ...draft.definition, rules: clean(draft.definition.rules), blocks: draft.definition.blocks || [] } }
+    // What the editor shows under Commercials is what the channel gets, none included.
+    const filler = id ? draft.definition.filler : { ...draft.definition.filler, commercials: draft.definition.filler.commercials || [] }
+    const body = { ...draft, definition: { ...draft.definition, filler, rules: clean(draft.definition.rules), blocks: draft.definition.blocks || [] } }
     try {
       if (id) await api.put(`/channels/${id}`, body)
       else await api.post('/channels', body)
@@ -180,34 +186,37 @@ export default function ChannelEditor() {
   ]
   return (
     <>
-      <PageHead title={id ? (saved?.name ? t('Edit {name}', { name: saved.name }) : t('Edit channel')) : t('New channel')} desc={t('Set as little or as much as you like. Moving between the levels below never loses anything.')}
-        actions={<Link className="btn" to="/tv/channels" onClick={(e) => { if (cameFrom) { e.preventDefault(); back() } }}>{t('Back')}</Link>} />
+      <div className="tvc-back">
+        <Link className="back-link" to="/tv/channels" onClick={(e) => { if (cameFrom) { e.preventDefault(); back() } }}><IconLeft size={18} /><span>{t('Channels')}</span></Link>
+      </div>
+      <PageHead title={id ? (saved?.name ? t('Edit {name}', { name: saved.name }) : t('Edit channel')) : t('New channel')} desc={t('Set as little or as much as you like. Moving between the levels below never loses anything.')} />
       {restored && <p className="tvs-note" role="status">{t('Your unsaved changes from last time are back.')} <button className="btn sm ghost" onClick={discard}>{t('Discard them')}</button></p>}
 
       <Section title={tk('The channel')}>
         <SpecPage embedded bare page={basicsSpec({ name: draft.name, number: draft.number, description: draft.description, categories })} handled={new Set()}
           onField={(f, v) => { const x = String(v); if (f === 'name') setDraft({ ...draft, name: x.slice(0, 200) }); else if (f === 'number') setDraft({ ...draft, number: x.slice(0, 12) }); else if (f === 'description') setDraft({ ...draft, description: x.slice(0, 2000) }); else if (f === 'categories') { setCategories(x); setDraft({ ...draft, categories: x.split(',').map((y) => y.trim()).filter(Boolean) }) } }}
           after={{ 0: (
-            <div className="tve-accent">
-              <label>{t("The channel's own colour")}<input type="color" value={draft.look.accent || '#3478f6'} onChange={(e) => setDraft({ ...draft, look: { ...draft.look, accent: e.target.value } })} /></label>
-              {draft.look.accent && <button type="button" className="btn sm ghost" onClick={() => setDraft({ ...draft, look: { ...draft.look, accent: undefined } })}>{t("Use the guide's colours")}</button>}
+            <div className="field-row tve-accent">
+              <Field label={t("The channel's own colour")} hint={draft.look.accent ? undefined : t("Until you choose one, it uses the guide's colours.")}>
+                <input type="color" className="tve-swatch" value={draft.look.accent || '#3478f6'} onChange={(e) => setDraft({ ...draft, look: { ...draft.look, accent: e.target.value } })} />
+              </Field>
+              {draft.look.accent && <button type="button" className="btn sm" onClick={() => setDraft({ ...draft, look: { ...draft.look, accent: undefined } })}>{t("Use the guide's colours")}</button>}
             </div>) }} />
         {opts && <LogoChoice look={draft.look} def={def} opts={opts} ownLogo={!!logo} set={(l) => setDraft({ ...draft, look: { ...draft.look, ...l } })} />}
       </Section>
 
-      <nav className="tve-jump" aria-label={t('Parts of this channel')}>
-        <a href="#ch-plays" onClick={jump('ch-plays')}>{t('What it plays')}</a>
-        {def.mode !== 'clone' && <a href="#ch-discs" onClick={jump('ch-discs')}>{t('Discs and scenes')}</a>}
-        <a href="#ch-commercials" onClick={jump('ch-commercials')}>{t('Commercials')}</a>
-        <a href="#ch-bumpers" onClick={jump('ch-bumpers')}>{t('Bumpers')}</a>
-        <a href="#ch-bumpers-trim" onClick={jump('ch-bumpers-trim')}>{t('Timetable')}</a>
-        <a href="#ch-schedule" onClick={jump('ch-schedule')}>{tc('programmes', 'Schedule')}</a>
-        <a href="#ch-who" onClick={jump('ch-who')}>{t('Who sees it')}</a>
-      </nav>
-
-      <div className="tvs-levels" id="ch-plays" role="radiogroup" aria-label={t('How much do you want to set up?')}>
+      <div className="tvs-levels" id="ch-plays" role="radiogroup" aria-label={t('How much do you want to set up?')}
+        onKeyDown={(e) => {
+          const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key as string]
+          if (!step) return
+          e.preventDefault()
+          const at = levels.findIndex((l) => l.v === def.mode)
+          const next = levels[(at + step + levels.length) % levels.length]
+          setDef({ mode: next.v })
+          requestAnimationFrame(() => (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus())
+        }}>
         {levels.map((l) => (
-          <button key={l.v} type="button" role="radio" aria-checked={def.mode === l.v} className={'tvs-level' + (def.mode === l.v ? ' on' : '')} onClick={() => setDef({ mode: l.v })}>
+          <button key={l.v} type="button" role="radio" aria-checked={def.mode === l.v} tabIndex={def.mode === l.v ? 0 : -1} className={'tvs-level' + (def.mode === l.v ? ' on' : '')} onClick={() => setDef({ mode: l.v })}>
             <b>{l.label}</b><span>{l.hint}</span>
           </button>
         ))}
@@ -218,8 +227,8 @@ export default function ChannelEditor() {
       {def.mode === 'timetable' && opts && <TimetableLevel def={def} setDef={setDef} setRules={setRules} opts={opts} />}
       {def.mode === 'clone' && <CloneStation def={def} setDef={setDef} name={draft.name} setName={(n) => setDraft((d) => (d && !d.name.trim() ? { ...d, name: n.slice(0, 200) } : d))} />}
 
+      <CommercialsSection def={def} setDef={setDef} clone={def.mode === 'clone'} isNew={!id} />
       {def.mode !== 'clone' && <DiscScenes id="ch-discs" rules={def.rules} set={setRules} />}
-      <CommercialsSection def={def} setDef={setDef} clone={def.mode === 'clone'} />
       {def.mode !== 'simple' && def.mode !== 'clone' && opts && <FillerSection def={def} setDef={setDef} opts={opts} />}
       {opts && <BumperSection id="ch-bumpers" def={def} setDef={setDef} opts={opts} />}
 
@@ -243,7 +252,7 @@ export default function ChannelEditor() {
       {err && <p className="tvs-error" role="alert">{err}</p>}
       {(dirty || !id) && (
         <div className="set-savebar" role="region" aria-label={t('Save this channel')}>
-          <span>{dirty && <><i className="set-dot" />{t('Unsaved changes, kept in this browser')}</>}</span>
+          <span>{!draft.name.trim() ? <span className="tve-save-hint">{t('Give the channel a name to create it')}</span> : dirty && <><i className="set-dot" />{t('Unsaved changes, kept in this browser')}</>}</span>
           {dirty && <button className="btn ghost sm" onClick={discard} disabled={busy}>{t('Discard')}</button>}
           <button className="btn primary sm" onClick={() => void save()} disabled={busy || !draft.name.trim()}>{busy ? t('Saving…') : id ? t('Save changes') : t('Create the channel')}</button>
         </div>
@@ -262,8 +271,8 @@ function LogoChoice({ look, def, opts, ownLogo, set }: { look: ChannelLook; def:
   const [typing, setTyping] = useState('')
   return (
     <div className="tve-logo">
-      <label>{t('Logo')}
-        <select className="select" value={value} onChange={(e) => {
+      <Field label={t('Logo')} hint={(ownLogo ? t('Your own uploaded logo comes first, while you have one.') + ' ' : '') + t("Without one the guide uses the channel's name.")}>
+        <Select value={value} onChange={(e) => {
           const v = e.target.value
           if (v === '') set({ logoKind: undefined, logoName: undefined })
           else if (v === 'none') set({ logoKind: 'none', logoName: undefined })
@@ -274,15 +283,18 @@ function LogoChoice({ look, def, opts, ownLogo, set }: { look: ChannelLook; def:
           {other && <option value={value}>{look.logoName}</option>}
           {opts.networks.length > 0 && <optgroup label={t('Networks')}>{opts.networks.map((n) => <option key={n.name} value={`network|${n.name}`}>{n.name}</option>)}</optgroup>}
           {opts.studios.length > 0 && <optgroup label={t('Studios')}>{opts.studios.map((n) => <option key={n} value={`studio|${n}`}>{n}</option>)}</optgroup>}
-        </select>
-        <small className="tvs-help">{ownLogo ? t('Your own uploaded logo comes first, while you have one.') + ' ' : ''}{t("Without one the guide uses the channel's name.")}</small>
-      </label>
-      <form className="tve-logo-name" onSubmit={(e) => { e.preventDefault(); if (typing.trim()) { set({ logoKind: 'network', logoName: typing.trim().slice(0, 120) }); setTyping('') } }}>
-        <label>{t('Or another name')}<input className="input" value={typing} maxLength={120} placeholder={t('Any network or studio')} onChange={(e) => setTyping(e.target.value)} /></label>
-        <button className="btn sm" disabled={!typing.trim()}>{t('Use it')}</button>
+        </Select>
+      </Field>
+      <form className="field-row tve-logo-name" onSubmit={(e) => { e.preventDefault(); if (typing.trim()) { set({ logoKind: 'network', logoName: typing.trim().slice(0, 120) }); setTyping('') } }}>
+        <Field label={t('Or another name')}><Input value={typing} maxLength={120} placeholder={t('Any network or studio')} onChange={(e) => setTyping(e.target.value)} /></Field>
+        <button className="btn" disabled={!typing.trim()}>{t('Use it')}</button>
       </form>
-      {brand && <span className="tve-logo-show"><BrandLogo kind={brand.kind} name={brand.name} /></span>}
-      {brand && <ChangeLogoButton kind={brand.kind} name={brand.name} label={t('Search, upload or choose none')} />}
+      {brand && (
+        <div className="tve-logo-brand">
+          <span className="tve-logo-show"><BrandLogo kind={brand.kind} name={brand.name} /></span>
+          <ChangeLogoButton kind={brand.kind} name={brand.name} label={t('Search, upload or choose none')} />
+        </div>
+      )}
       <LogoConsentHint compact />
     </div>
   )
@@ -314,15 +326,25 @@ const showOpts = (o: EditorOptions) => o.shows.map((s) => ({ v: String(s.id), la
 
 function OrderPick({ order, onChange }: { order: Order; onChange: (o: Order) => void }) {
   return (
-    <div className="tvs-two">
-      <label>{t('How it plays')}
-        <select className="select" value={order.mode || 'rotate'} onChange={(e) => onChange({ ...order, mode: e.target.value as Order['mode'] })}>
-          {ORDERS.map((o) => <option key={o.v} value={o.v} title={t(o.hint)}>{t(o.label)}</option>)}
-        </select>
-        <small className="tvs-help">{tx(ORDERS.find((o) => o.v === (order.mode || 'rotate'))?.hint)}</small>
-      </label>
+    <>
+      <Field label={t('How it plays')} hint={tx(ORDERS.find((o) => o.v === (order.mode || 'rotate'))?.hint)}>
+        <Select value={order.mode || 'rotate'} onChange={(e) => onChange({ ...order, mode: e.target.value as Order['mode'] })}>
+          {ORDERS.map((o) => <option key={o.v} value={o.v}>{t(o.label)}</option>)}
+        </Select>
+      </Field>
       {order.mode === 'shuffle' && <label className="check-row"><input type="checkbox" checked={!!order.keepEpisodeOrder} onChange={(e) => onChange({ ...order, keepEpisodeOrder: e.target.checked })} /> {t("Keep each show's episodes in order")}</label>}
-    </div>
+    </>
+  )
+}
+
+// When programmes start: on a grid, like real TV, or back to back.
+function AlignPick({ value, onChange, hint }: { value: number; onChange: (v: number) => void; hint?: string }) {
+  return (
+    <Field label={t('Shows start')} hint={hint}>
+      <Select value={value} onChange={(e) => onChange(Number(e.target.value))}>
+        {ALIGN.map((a) => <option key={a.v} value={a.v}>{t(a.label)}</option>)}
+      </Select>
+    </Field>
   )
 }
 
@@ -336,56 +358,51 @@ function SimpleLevel({ def, setRules, setDef, opts }: { def: Definition; setRule
   }
   return (
     <Section title={tk('What it plays')}>
-      <div className="form" style={{ maxWidth: 'none' }}>
-        <label>{t('Play')}
-          <select className="select" value={kind} onChange={(e) => change(e.target.value)}>
+      <div className="form">
+        <Field label={t('Play')}>
+          <Select value={kind} onChange={(e) => change(e.target.value)}>
             <option value="all">{t('Everything')}</option>
             {opts.networks.length > 0 && <option value="network">{t('One TV network')}</option>}
             <option value="genre">{t('A genre')}</option>
             <option value="decade">{t('A decade')}</option>
             <option value="show">{t('One show')}</option>
             <option value="movies">{t('Movies')}</option>
-          </select>
-        </label>
+          </Select>
+        </Field>
         {kind === 'network' && (
-          <label>{t('Network')}
-            <select className="select" value={r.networks?.[0] || ''} onChange={(e) => setRules({ networks: e.target.value ? [e.target.value] : undefined })}>
+          <Field label={t('Network')}>
+            <Select value={r.networks?.[0] || ''} onChange={(e) => setRules({ networks: e.target.value ? [e.target.value] : undefined })}>
               <option value="">{t('Choose…')}</option>
               {opts.networks.map((n) => <option key={n.name} value={n.name}>{n.name} ({tn('{count} show', '{count} shows', n.shows)}, {tn('{count} episode', '{count} episodes', n.episodes)})</option>)}
-            </select>
-          </label>
+            </Select>
+          </Field>
         )}
         {kind === 'genre' && (
-          <label>{t('Genre')}
-            <select className="select" value={r.genres?.[0] || ''} onChange={(e) => setRules({ genres: e.target.value ? [e.target.value] : undefined })}>
+          <Field label={t('Genre')}>
+            <Select value={r.genres?.[0] || ''} onChange={(e) => setRules({ genres: e.target.value ? [e.target.value] : undefined })}>
               <option value="">{t('Choose…')}</option>
               {opts.genres.map((g) => <option key={g} value={g}>{g}</option>)}
-            </select>
-          </label>
+            </Select>
+          </Field>
         )}
         {kind === 'decade' && (
-          <label>{t('Decade')}
-            <select className="select" value={r.decades?.[0] || ''} onChange={(e) => setRules({ decades: e.target.value ? [Number(e.target.value)] : undefined })}>
+          <Field label={t('Decade')}>
+            <Select value={r.decades?.[0] || ''} onChange={(e) => setRules({ decades: e.target.value ? [Number(e.target.value)] : undefined })}>
               <option value="">{t('Choose…')}</option>
               {opts.decades.map((d) => <option key={d} value={d}>{t('{decade}s', { decade: String(d) })}</option>)}
-            </select>
-          </label>
+            </Select>
+          </Field>
         )}
         {kind === 'show' && (
-          <label>{t('Show')}
-            <select className="select" value={r.shows?.[0] || ''} onChange={(e) => setRules({ shows: e.target.value ? [Number(e.target.value)] : undefined })}>
+          <Field label={t('Show')}>
+            <Select value={r.shows?.[0] || ''} onChange={(e) => setRules({ shows: e.target.value ? [Number(e.target.value)] : undefined })}>
               <option value="">{t('Choose…')}</option>
               {opts.shows.map((s) => <option key={s.id} value={s.id}>{s.title}{s.year ? ` (${s.year})` : ''}</option>)}
-            </select>
-          </label>
+            </Select>
+          </Field>
         )}
         <OrderPick order={def.order} onChange={(o) => setDef({ order: o })} />
-        <label>{t('Shows start')}
-          <select className="select" value={def.alignMin} onChange={(e) => setDef({ alignMin: Number(e.target.value) })}>
-            {ALIGN.map((a) => <option key={a.v} value={a.v}>{t(a.label)}</option>)}
-          </select>
-          <small className="tvs-help">{t("Real TV starts on the half hour. The gaps get a “We'll be right back” card, or your own bumpers (under Rules).")}</small>
-        </label>
+        <AlignPick value={def.alignMin} onChange={(v) => setDef({ alignMin: v })} hint={t("Real TV starts on the half hour. The gaps get a “We'll be right back” card, or your own bumpers (under Rules).")} />
       </div>
     </Section>
   )
@@ -396,7 +413,7 @@ function RuleFields({ r, set, opts, compact }: { r: Rules; set: (p: Partial<Rule
   const num = (k: keyof Rules) => (e: React.ChangeEvent<HTMLInputElement>) => set({ [k]: e.target.value === '' ? undefined : Number(e.target.value) } as Partial<Rules>)
   const val = (v?: number) => (v === undefined || v === 0 ? '' : v)
   return (
-    <div className="form" style={{ maxWidth: 'none' }}>
+    <div className="form full">
       {!compact && libraries.length > 1 && <Multi label={t('Libraries')} options={libraries.map((l) => ({ v: String(l.id), label: l.name }))} value={strs(r.libraries)} onChange={(v) => set({ libraries: v.map(Number) })} />}
       <Multi label={t('Kind of title')} options={[{ v: 'episodes', label: t('TV episodes') }, { v: 'movies', label: t('Movies') }, { v: 'discs', label: t('DVDs and Blu-rays') }]} value={r.kinds || []} onChange={(v) => set({ kinds: v })} />
       <Multi label={t("TV networks (or a movie's studio)")} options={opts.networks.map((n) => ({ v: n.name, label: `${n.name} (${n.shows})` }))} value={r.networks || []} onChange={(v) => set({ networks: v })} />
@@ -442,13 +459,9 @@ function RulesLevel({ def, setRules, setDef, opts }: { def: Definition; setRules
         <RuleFields r={def.rules} set={setRules} opts={opts} />
       </Section>
       <Section title={tk('How it plays')}>
-        <div className="form" style={{ maxWidth: 'none' }}>
+        <div className="form">
           <OrderPick order={def.order} onChange={(o) => setDef({ order: o })} />
-          <label>{t('Shows start')}
-            <select className="select" value={def.alignMin} onChange={(e) => setDef({ alignMin: Number(e.target.value) })}>
-              {ALIGN.map((a) => <option key={a.v} value={a.v}>{t(a.label)}</option>)}
-            </select>
-          </label>
+          <AlignPick value={def.alignMin} onChange={(v) => setDef({ alignMin: v })} />
         </div>
       </Section>
       <DayParts def={def} setDef={setDef} opts={opts} />
@@ -630,13 +643,15 @@ function BlockEditor({ n, b, opts, up, remove, copy }: { n: number; b: Block; op
 }
 
 // Commercials: any number of libraries of them, each whole or only the videos
-// chosen here, per channel.
-function CommercialsSection({ def, setDef, clone }: { def: Definition; setDef: (p: Partial<Definition>) => void; clone?: boolean }) {
+// chosen here, per channel. A new channel starts with the server's default ones.
+function CommercialsSection({ def, setDef, clone, isNew }: { def: Definition; setDef: (p: Partial<Definition>) => void; clone?: boolean; isNew?: boolean }) {
   const libs = useShortLibraries()
   const f = def.filler || {}
   const picks = f.commercials || []
   const bumperLibs = def.bumpers?.libraries || []
-  const setPicks = (next: CommercialPick[]) => setDef({ filler: { ...f, commercials: next, between: picks.length === 0 && next.length > 0 ? f.between || 2 : f.between } })
+  const setF = (p: Partial<Definition['filler']>) => setDef({ filler: { ...f, ...p } })
+  const setPicks = (next: CommercialPick[]) => setF({ commercials: next, between: picks.length === 0 && next.length > 0 ? f.between || 2 : f.between })
+  const fromSettings = <Link to="/settings/channels#commercials-on-new-channels">{t('Library channels & WittyTV')}</Link>
   if (libs.length === 0) {
     return (
       <Section id="ch-commercials" title={tk('Commercials')} desc={t('Your own ads between shows.')}>
@@ -647,39 +662,21 @@ function CommercialsSection({ def, setDef, clone }: { def: Definition; setDef: (
   const inUse = picks.length > 0 || (!!f.fromBumpers && bumperLibs.length > 0)
   return (
     <Section id="ch-commercials" title={tk('Commercials')} desc={t('Play your own ads between shows and in the gaps. Tick as many commercials libraries as you like, each whole or only the videos you choose.')}>
+      {isNew && <p className="tvs-note" role="note">{withLink(picks.length > 0 ? t('A new channel starts with the commercials set in {link}. Change them here for this channel.') : t('New channels start without commercials, as set in {link}. Tick a library to add them to this one.'), fromSettings)}</p>}
       <LibraryPicks label={t('Commercials libraries')} picks={picks} onChange={setPicks} note={(id) => (bumperLibs.some((p) => p.library === id) ? t('a bumper library here') : '')} />
       <label className="check-row">
-        <input type="checkbox" checked={!!f.fromBumpers} onChange={(e) => setDef({ filler: { ...f, fromBumpers: e.target.checked || undefined } })} /> {t('Commercials may also come from the bumper libraries')}
+        <input type="checkbox" checked={!!f.fromBumpers} onChange={(e) => setF({ fromBumpers: e.target.checked || undefined })} /> {t('Commercials may also come from the bumper libraries')}
       </label>
       {f.fromBumpers && bumperLibs.length === 0 && <p className="tvs-note" role="status">{t('This channel has no bumper libraries yet: choose them under Bumpers.')}</p>}
       {clone && <p className="tvs-note">{t('On a cloned station, commercials fill the time each programme leaves: some in breaks through it, the rest after it. Choose how many breaks under Advanced options.')}</p>}
-      {inUse && !clone && (
-        <div className="tvs-three">
-          <label>{t('After each show, play')}
-            <select className="select" value={f.between || 0} onChange={(e) => setDef({ filler: { ...f, between: Number(e.target.value) } })}>
-              {[0, 1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n === 0 ? t('Only in gaps') : tn('{count} commercial', '{count} commercials', n)}</option>)}
-            </select>
-          </label>
-          <label>{t('No longer than (seconds)')}<input className="input" type="number" min={0} value={f.maxSeconds || ''} onChange={(e) => setDef({ filler: { ...f, maxSeconds: Number(e.target.value) || 0 } })} /></label>
-          <label>{t('During a programme, a break every')}
-            <select className="select" value={f.breakEveryMin || 0} onChange={(e) => { const m = Number(e.target.value); setDef({ filler: { ...f, breakEveryMin: m, breakAds: m ? f.breakAds || 2 : 0 } }) }}>
-              {[0, 10, 15, 20, 30, 45, 60].map((m) => <option key={m} value={m}>{m === 0 ? t('No breaks') : tn('{count} minute', '{count} minutes', m)}</option>)}
-            </select>
-          </label>
-          {!!f.breakEveryMin && (
-            <label>{t('With')}
-              <select className="select" value={f.breakAds || 2} onChange={(e) => setDef({ filler: { ...f, breakAds: Number(e.target.value) } })}>
-                {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{tn('{count} commercial', '{count} commercials', n)}</option>)}
-              </select>
-            </label>
-          )}
-        </div>
-      )}
-      {!!f.breakEveryMin && !clone && <p className="muted" style={{ fontSize: 13 }}>{t("No break comes so near the end that you'd just wait for the programme to finish. With “Cut commercials short” on, these give way too, once those after the programme have.")}</p>}
-      <p className="muted" style={{ fontSize: 13 }}>{t("Commercials count as part of the channel for parental limits. A Kids profile won't see this channel unless these videos have a suitable rating (edit a video to give it one).")}</p>
+      {inUse && !clone && <AdFields f={f} set={setF} />}
+      <p className="hint">{t("Commercials count as part of the channel for parental limits. A Kids profile won't see this channel unless these videos have a suitable rating (edit a video to give it one).")}</p>
     </Section>
   )
 }
+
+// A sentence with a link in it: {link} marks where it goes.
+const withLink = (words: string, link: React.ReactNode) => { const [a, b = ''] = words.split('{link}'); return <>{a}{link}{b}</> }
 
 function FillerSection({ def, setDef, opts }: { def: Definition; setDef: (p: Partial<Definition>) => void; opts: EditorOptions }) {
   const { libraries } = useApp()
@@ -688,7 +685,7 @@ function FillerSection({ def, setDef, opts }: { def: Definition; setDef: (p: Par
   const setF = (p: Partial<Definition['filler']>) => setDef({ filler: { ...f, ...p } })
   return (
     <Section title={tk('Other filler')} desc={t('Anything else from your files to play between shows: station idents or trailers from any library, chosen by the rules below. They never count as watched.')}>
-      <div className="form" style={{ maxWidth: 'none' }}>
+      <div className="form full">
         <label className="check-row"><input type="checkbox" checked={!!rules} onChange={(e) => setF({ rules: e.target.checked ? {} : undefined })} /> {t('Use filler from my files')}</label>
         {rules && (
           <>
@@ -754,19 +751,20 @@ function Preview({ def }: { def: Definition }) {
   const fmtCut = (n: number) => (n >= 60 ? t('{m}m {s}s', { m: Math.floor(n / 60), s: n % 60 }) : t('{s}s', { s: n }))
   return (
     <Section id="ch-schedule" title={tk('What it will look like')} desc={data ? tn('The rules choose {count} title ({length}).', 'The rules choose {count} titles ({length}).', data.stats.titles, { length: fmtRuntime(data.stats.seconds) || t('no time') }) : undefined}
-      actions={<>
-        <label className="check-row tvs-inline"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> {t('Bumpers and commercials')}</label>
-        <label className="tvs-inline">{t('Day')}<select className="select sm" value={day} onChange={(e) => setDay(Number(e.target.value))}>{Array.from({ length: 8 }, (_, i) => <option key={i} value={i}>{i === 0 ? t('Today') : date(Date.now() + i * 86400000, { weekday: 'long' })}</option>)}</select></label>
-      </>}>
+      actions={
+        <div className="tve-preview-bar">
+          <Select inputSize="sm" aria-label={t('Day')} value={day} onChange={(e) => setDay(Number(e.target.value))}>{Array.from({ length: 8 }, (_, i) => <option key={i} value={i}>{i === 0 ? t('Today') : date(Date.now() + i * 86400000, { weekday: 'long' })}</option>)}</Select>
+          <label className="check-row"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> {t('Show bumpers and commercials')}</label>
+        </div>}>
       {err && <p className="tvs-error" role="alert">{err}</p>}
       {empty && <p className="tvs-note" role="status">{t("Nothing in your library matches these rules, so the channel would show a “We'll be right back” card.")}</p>}
       {list.length > 0 && (
         <div className="tve-summary" role="group" aria-label={t('This day in numbers')}>
-          <div className="tve-stat">{tn('{count} programme', '{count} programmes', shows.length + leads.length)}</div>
-          <div className="tve-stat">{t('{length} of bumpers and commercials', { length: fmtRuntime(secs((p) => p.kind === 'filler')) || '0' })}</div>
-          <div className="tve-stat">{t('{count} cut short, {length} in all', { count: cuts.length, length: fmtCut(cuts.reduce((n, p) => n + (p.trimmed || 0), 0)) })}</div>
-          {lost.length > 0 && <div className="tve-stat">{tn('{count} programme lost {length} from its end', '{count} programmes lost {length} from their ends', lost.length, { length: fmtCut(lost.reduce((n, p) => n + (p.trimmed || 0), 0)) })}</div>}
-          {grid > 0 && <div className="tve-stat">{t('{count} started off the timetable', { count: offGrid })}</div>}
+          <div className="tve-stat"><b>{shows.length + leads.length}</b>{tn('programme', 'programmes', shows.length + leads.length)}</div>
+          <div className="tve-stat"><b>{fmtRuntime(secs((p) => p.kind === 'filler')) || '0'}</b>{t('of bumpers and commercials')}</div>
+          <div className="tve-stat"><b>{cuts.length}</b>{t('cut short, {length} in all', { length: fmtCut(cuts.reduce((n, p) => n + (p.trimmed || 0), 0)) })}</div>
+          {lost.length > 0 && <div className="tve-stat"><b>{lost.length}</b>{tn('programme lost {length} from its end', 'programmes lost {length} from their ends', lost.length, { length: fmtCut(lost.reduce((n, p) => n + (p.trimmed || 0), 0)) })}</div>}
+          {grid > 0 && <div className="tve-stat"><b>{offGrid}</b>{t('started off the timetable')}</div>}
         </div>
       )}
       {strip.length > 0 && (

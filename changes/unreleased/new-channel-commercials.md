@@ -1,0 +1,2 @@
+Added
+- New channels start with commercials. Out of the box a channel gets every commercials library, two commercials after each show and a break of two every 15 minutes, whether it's made in the editor, with one click from a suggestion or from any app. The editor shows them already filled in under **Commercials**, so you only change what you want different. Change the default, or turn it off, in **Settings → Library channels & WittyTV → Commercials on new channels**.

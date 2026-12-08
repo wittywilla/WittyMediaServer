@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { fmtRuntime } from '../../api'
 import { toast, useApp } from '../../state'
-import { Button, Dialog, Input } from '../../ui'
+import { Button, Dialog, Input, Segmented } from '../../ui'
 import { channelVideos, type Bumper, type CommercialPick } from './tvApi'
 import { num, t, tn } from '../../i18n'
 
@@ -39,10 +39,8 @@ export function LibraryPicks({ label, picks, onChange, note: noteOf }: { label: 
             </label>
             {p && (
               <>
-                <div className="tvs-days" role="radiogroup" aria-label={t('What to use from {name}', { name: l.name })}>
-                  <button type="button" role="radio" aria-checked={!p.only} className={'tvs-day' + (!p.only ? ' on' : '')} onClick={() => change(l.id, { only: false })}>{t('All of them')}</button>
-                  <button type="button" role="radio" aria-checked={!!p.only} className={'tvs-day' + (p.only ? ' on' : '')} onClick={() => change(l.id, { only: true })}>{t('Only these…')}</button>
-                </div>
+                <Segmented label={t('What to use from {name}', { name: l.name })} value={p.only ? 'only' : 'all'} onChange={(v) => change(l.id, { only: v === 'only' })}
+                  options={[{ value: 'all', label: t('All of them') }, { value: 'only', label: t('Only these…') }]} />
                 {p.only && (
                   <>
                     <VideoPicker label={t('Videos from {name}', { name: l.name })} libraries={[l.id]} value={p.items || []} onChange={(items) => change(l.id, { items })} />

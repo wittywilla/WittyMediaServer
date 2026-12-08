@@ -10,6 +10,8 @@ import type { Channel } from './tvApi'
 import { PageHead, Row, Section, Switch } from '../settings/ui'
 import { forgetOwnerLook } from './look'
 import { THEMES } from './tvThemes'
+import AdFields, { type AdCounts } from './AdFields'
+import { useShortLibraries } from './VideoPicks'
 import './tvsettings.css'
 import LegalNote from '../../components/LegalNote'
 import { t, tk, tn } from '../../i18n'
@@ -37,6 +39,7 @@ function Overview() {
       <PageHead title={t('Library channels & WittyTV')} desc={t("Channels from your library and WittyTV's options. Tuners and IPTV, with their guide data, are under Live TV & tuners, and sit beside these in one guide.")}
         actions={<Link className="btn" to="/tv"><IconTv /> {t('Open the guide')}</Link>} />
       <LibraryChannels />
+      <NewChannelAds />
       <TunersElsewhere />
       <Options />
       <LegalNote kind="tv" className="set-legal" />
@@ -59,6 +62,61 @@ function LibraryChannels() {
       <Row label={t('Your channels')} desc={err ? t("The list couldn't be read: {error}", { error: err }) : list === null ? '' : list.length === 0 ? t('None yet.') : tn('{count} channel, {on} on the air.', '{count} channels, {on} on the air.', list.length, { on })}>
         <Link className="btn sm primary" to="/tv/channels"><IconEdit /> {t('Open the channel list')}</Link>
       </Row>
+    </Section>
+  )
+}
+
+// The commercials a new channel starts with, whichever app or suggestion makes it. The server
+// applies them on create; the channel editor shows them filled in, to change for that channel.
+function NewChannelAds() {
+  const libs = useShortLibraries()
+  const [s, setS] = useState<Record<string, string> | null>(null)
+  useEffect(() => { api.get<Record<string, string>>('/tv/settings').then(setS).catch((e) => toast(e.message)) }, [])
+  const put = async (patch: Record<string, string>) => {
+    const before = s
+    setS((x) => ({ ...(x || {}), ...patch }))
+    try { setS(await api.put<Record<string, string>>('/tv/settings', patch)) } catch (e: any) { toast(e.message); setS(before) }
+  }
+  if (!s) return null
+  const on = s.tvNewAds !== '0'
+  const chosen = (s.tvNewAdsLibraries || '').split(',').map(Number).filter(Boolean)
+  const all = chosen.length === 0
+  // The last one stays ticked: none at all is the switch above.
+  const ticked = all ? libs.length : chosen.length
+  const toggle = (id: number, yes: boolean) => {
+    const base = all ? libs.map((l) => l.id) : chosen
+    const next = yes ? [...base, id] : base.filter((x) => x !== id)
+    void put({ tvNewAdsLibraries: next.length === libs.length ? '' : next.join(',') })
+  }
+  const counts: AdCounts = { between: Number(s.tvNewAdsBetween), maxSeconds: Number(s.tvNewAdsMaxSeconds), breakEveryMin: Number(s.tvNewAdsBreakEveryMin), breakAds: Number(s.tvNewAdsBreakAds) }
+  const setCounts = (p: AdCounts) => {
+    const out: Record<string, string> = {}
+    if (p.between !== undefined) out.tvNewAdsBetween = String(p.between)
+    if (p.maxSeconds !== undefined) out.tvNewAdsMaxSeconds = String(p.maxSeconds)
+    if (p.breakEveryMin !== undefined) out.tvNewAdsBreakEveryMin = String(p.breakEveryMin)
+    if (p.breakAds !== undefined) out.tvNewAdsBreakAds = String(p.breakAds)
+    void put(out)
+  }
+  return (
+    <Section title={tk('Commercials on new channels')} desc={t('What a channel starts with when it is made: in the editor, with one click from a suggestion, or from any app. Each channel can change its own afterwards; channels you already have keep theirs.')}>
+      <Row label={t('Start new channels with commercials')} desc={libs.length === 0 ? withLink(t('There is no commercials library yet. Add one in {link}, choosing the kind called Commercials.'), <Link to="/settings/libraries">{t('Libraries')}</Link>) : undefined}>
+        <Switch checked={on} label={t('Start new channels with commercials')} onChange={(v) => void put({ tvNewAds: v ? '1' : '0' })} />
+      </Row>
+      {on && libs.length > 0 && (
+        <>
+          <Row label={t('From these libraries')} desc={all ? t('All of your commercials libraries, including ones you add later.') : tn('{count} of {total} library', '{count} of {total} libraries', chosen.length, { total: libs.length })} stack>
+            <div className="tvs-chips" role="group" aria-label={t('From these libraries')}>
+              {libs.map((l) => {
+                const yes = all || chosen.includes(l.id)
+                return <label key={l.id} className={'tvs-chip' + (yes ? ' on' : '')}><input type="checkbox" checked={yes} disabled={yes && ticked === 1} onChange={(e) => toggle(l.id, e.target.checked)} /> {l.name}</label>
+              })}
+            </div>
+          </Row>
+          <Row label={t('How many, and where')} stack>
+            <AdFields f={counts} set={setCounts} />
+          </Row>
+        </>
+      )}
     </Section>
   )
 }

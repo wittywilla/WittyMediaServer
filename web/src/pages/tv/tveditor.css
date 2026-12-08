@@ -2,11 +2,14 @@
 /* Copyright (C) 2026 WittyWilla and contributors */
 /* The channel editor's bigger parts: discs and scenes, bumpers, the timetable and
    the schedule preview. Settings pages follow the app's theme and tokens. */
-.tve-jump { position: sticky; top: 0; z-index: 5; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 var(--sp-3); padding: 8px 0; background: var(--bg); }
-.tve-jump a { flex: none; padding: 6px 12px; min-height: 36px; display: inline-flex; align-items: center; border-radius: var(--r-full); background: var(--bg-3); color: var(--fg); font-size: var(--text-sm); font-weight: 600; text-decoration: none; }
-.tve-jump a:hover, .tve-jump a:focus-visible { background: var(--bg-4); outline: 2px solid var(--focus); outline-offset: 1px; }
 .tve-sub { margin: -4px 0 8px; font-size: var(--text-sm); }
 .tve-find { margin-bottom: 10px; max-width: 320px; }
+
+/* Commercials: how many and where they fall */
+.tve-adfields { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: var(--sp-3) var(--sp-4); align-items: start; }
+.tve-adfields-note { grid-column: 1 / -1; margin: 0; }
+#ch-commercials .set-card-body { display: grid; gap: var(--sp-3); }
+#ch-commercials .set-card-body > :is(p, ul) { margin: 0; }
 
 /* Discs */
 .tve-discs { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
@@ -116,7 +119,10 @@
 /* What the schedule will be */
 .tve-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .tve-stat { flex: 1 1 120px; display: grid; padding: 8px 12px; border-radius: var(--r-md); background: var(--bg-3); font-size: var(--text-xs); color: var(--fg-2); }
-.tve-stat b { font-size: var(--text-xl); color: var(--fg); font-variant-numeric: tabular-nums; }
+.tve-stat b { font-size: var(--text-xl); line-height: 1.2; color: var(--fg); font-variant-numeric: tabular-nums; }
+.tve-preview-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2) var(--sp-4); }
+.tve-preview-bar .check-row { font-size: var(--text-sm); }
+.set-savebar .tve-save-hint { font-weight: 400; font-size: var(--text-sm); color: var(--fg-2); }
 .tve-strip { display: flex; height: 28px; margin-bottom: 4px; border-radius: var(--r-sm); overflow: hidden; background: var(--bg-3); }
 .tve-strip i { display: block; min-width: 1px; border-right: 1px solid var(--bg); }
 .tve-strip i.show { background: var(--accent); }
@@ -136,8 +142,11 @@
 .tve-sched .main { flex: 1; min-width: 0; }
 .tve-sched small { color: var(--fg-2); font-weight: 400; }
 
-.tve-accent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.tve-accent input[type=color] { width: 44px; height: 36px; padding: 0; border: 1px solid var(--bg-4); border-radius: var(--r-sm); background: none; }
+/* The channel's colour and logo: fields like the ones above them, in the same column */
+.tve-accent, .tve-logo { max-width: 32rem; }
+.tve-accent > .ui-field { flex: none; }
+.tve-swatch { display: block; width: 88px; height: var(--control-h); padding: 4px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-2); cursor: pointer; }
+.tve-swatch:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .tve-season { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
 .tve-season label { display: grid; gap: 3px; font-size: var(--text-sm); }
 .tve-season .input { width: 92px; }
@@ -147,8 +156,13 @@
   .tve-chapters { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: none; }
   .tve-nudge .btn { min-height: 44px; min-width: 44px; }
 }
-.tve-logo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
-.tve-logo label { flex: 1 1 18rem; min-width: 0; }
+.tve-logo { display: grid; gap: var(--sp-4); margin-top: var(--sp-4); }
+.tve-logo-brand { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
 .tve-logo-show { display: grid; place-items: center; width: 8rem; height: 3.5rem; padding: var(--sp-2); border-radius: var(--r-sm); background: var(--bg-3); font-size: var(--text-sm); overflow: hidden; }
 .tve-logo-show img { max-height: 100%; }
-.tve-logo-name { display: flex; align-items: end; flex-wrap: wrap; gap: var(--sp-2); }
+.tve-libpicks .seg { justify-self: start; max-width: 100%; }
+.tvc-page .form:not(.full) { max-width: 32rem; }
+.tve-logo-name > .ui-field { flex: 1 1 10rem; }
+@media (max-width: 720px) {
+  .tve-preview-bar { justify-content: flex-start; }
+}

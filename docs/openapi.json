@@ -15597,6 +15597,9 @@
                   },
                   "sec": {
                     "type": "integer"
+                  },
+                  "squeeze": {
+                    "type": "boolean"
                   }
                 },
                 "required": [

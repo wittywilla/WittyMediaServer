@@ -302,11 +302,12 @@ A break every so many minutes splits the programme into stretches, with the bump
 
 ## Coming up next
 
-**Coming up next** in a channel's editor, under its bumpers, tells viewers what is on next, in two ways:
+**Coming up next** in a channel's editor, under its bumpers, tells viewers what is on next, in three ways:
 
 | Part | What it does |
 |---|---|
 | **"Up next" banner** | A strip along the bottom of the picture with the next programme's logo (else its poster, else its title), when it starts and the channel's logo. It shows **near the end** of a programme (as its end credits start where they are known, else 30 seconds before the programme's own end), **halfway through**, **both**, or **never**, for 5 to 30 seconds. It is drawn by the player over the picture, never into it, only over the programme itself (not a break inside it), and centred so that a channel logo in a bottom corner stays clear. A programme too short for it has none |
+| **Squeeze the end credits into a box** | While a programme's end credits roll, where they are known, the picture shrinks into a framed box at the top right and the rest of the screen says what's on next: the channel, the next programme's logo or title, its episode and start time, and its poster. The picture grows back just before the credits end. The player does it, so nothing is cut from the programme, and the sound carries on. On to start with |
 | **What's next screen** | A screen of 5 to 30 seconds after the commercials, right before the next programme: its backdrop, logo or title, poster and start time, and along the bottom the programme after it and the channel. Not in a marathon block, or on a cloned station |
 
 The What's next screen is part of the schedule, like a bumper, rather than something a player adds. So it shows on every app the same way, start over can skip it like any break, and the timetable holds: with **Cut commercials short to keep to the timetable** it counts as mandatory and commercials give way to it; without, it takes the end of the gap up to the next start time when there's room for it, and on a channel that plays back to back it plays straight after the commercials. The server draws the screen as a picture from the library's artwork when it plays, so it always names what really comes next. Its words are in English for now.

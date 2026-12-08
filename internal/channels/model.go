@@ -173,11 +173,14 @@ type UpNext struct {
 	BannerSec int    `json:"bannerSec,omitempty"` // how long it stays up (default 10)
 	Screen    bool   `json:"screen"`
 	ScreenSec int    `json:"screenSec,omitempty"` // how long the screen plays (default 10)
+	// Squeeze: over a programme's end credits, where they are known, the player shrinks the
+	// picture into a box and fills the rest of the screen with the next programme.
+	Squeeze bool `json:"squeeze"`
 }
 
 // DefaultUpNext is what a server starts with: the banner near the end of a programme,
 // and the What's next screen before the next.
-var DefaultUpNext = UpNext{Banner: BannerEnd, BannerSec: 10, Screen: true, ScreenSec: 10}
+var DefaultUpNext = UpNext{Banner: BannerEnd, BannerSec: 10, Screen: true, ScreenSec: 10, Squeeze: true}
 
 const (
 	minUpNextSec = 5

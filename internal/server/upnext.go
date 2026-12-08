@@ -52,6 +52,9 @@ type upNextView struct {
 	// Credits is when the programme's end credits play, where they are known (from its
 	// chapters, its files, a person, or listening to the season: credits_auto.go).
 	Credits *span `json:"credits,omitempty"`
+	// Squeeze: over the credits, shrink the picture into a box and show the next programme
+	// around it (the channel's choice; only with Credits).
+	Squeeze bool `json:"squeeze,omitempty"`
 }
 
 // programmeArt is what the library has to show a programme by: where each picture is
@@ -113,6 +116,7 @@ func (s *Server) upNextFor(ctx context.Context, c *channels.Channel, shown, next
 	view := &upNextView{At: at, Sec: u.BannerLen()}
 	if from, to, ok := channels.CreditsSpan(list, shown, credits); ok {
 		view.Credits = &span{Start: from, End: to}
+		view.Squeeze = u.Squeeze
 	}
 	if len(at) == 0 && view.Credits == nil {
 		return nil

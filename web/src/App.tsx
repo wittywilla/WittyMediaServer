@@ -20,6 +20,7 @@ import { usePageRegions } from './sdui/regions'
 import { StatusBar, SystemDock } from './shell/Regions'
 import { ModuleCards, ModuleFrame, ModuleRouteView, matchModuleRoute, takeoverFor, useModuleWeb } from './moduleRegistry'
 import { PlayerDock } from './player/PlayerPage'
+import { useDockTv } from './player/dock'
 import { Announcer, useDialogs } from './a11y'
 import LegalNote, { legalAckText } from './components/LegalNote'
 import { KeyHelp } from './ui/KeyHelp'
@@ -109,6 +110,8 @@ function Shell() {
   const { user, loading, setupRequired, postUpdate, onboarding, needServer, unreachable, libraries } = useApp()
   const loc = useLocation()
   const tvMode = useTvMode()
+  // A channel playing on in the mini player keeps the TV section's player (TvHost) going.
+  const tvDocked = !!useDockTv()
   // Screens modules of API 5 draw themselves (moduleRegistry.tsx): a full-window one takes the
   // place of the app's frame, as the app's own players and WittyPlay's frame do.
   const moduleWeb = useModuleWeb()
@@ -160,6 +163,7 @@ function Shell() {
         <ModuleCards hold fallback={<Spinner />}><ModuleFrame match={moduleFull} fallback={<Spinner />} /></ModuleCards>
         <PlayerDock />
         <RemoteHost />
+        {tvDocked && <Suspense fallback={null}><TvHost /></Suspense>}
         <ReminderWatcher />
       </AudioProvider>
     )
@@ -172,7 +176,7 @@ function Shell() {
         : isPlayer ? null : tvMode ? <ModuleCards><Suspense fallback={<Spinner />}><TvFrame pages={<PageRoutes />} /></Suspense></ModuleCards> : <ModuleCards><AppFrame /></ModuleCards>}
       <PlayerDock />
       <RemoteHost />
-      {isTv && <Suspense fallback={null}><TvHost /></Suspense>}
+      {(isTv || tvDocked) && <Suspense fallback={null}><TvHost /></Suspense>}
       <ReminderWatcher />
     </AudioProvider>
   )

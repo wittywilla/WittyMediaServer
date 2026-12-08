@@ -414,6 +414,9 @@ html[data-fx-glass] .modal.over-picture { background: var(--bg-2); background-im
 .mini-title { font-weight: 700; font-size: var(--text-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-sub { font-size: var(--text-xs); color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-btns { display: flex; align-items: center; gap: 2px; }
+/* A WittyTV channel in the mini player (pages/tv/TvMini): its number, and Live with the dot every live view has. */
+.tv-mini-num { font-variant-numeric: tabular-nums; }
+.tv-mini-live::before { content: '\25CF\00A0'; color: var(--danger); }
 .mini-btns .ibtn { width: 34px; height: 34px; }
 .mini-btns .ibtn svg { width: 20px; height: 20px; }
 .mini-btns .ibtn.big svg { width: 26px; height: 26px; }

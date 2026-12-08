@@ -2,12 +2,13 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { IconClose, IconFull, IconMute, IconVolume } from '../../icons'
+import { IconClose, IconFull, IconMini, IconMute, IconVolume } from '../../icons'
 import { PREVIEW_SIZES, previewSizeName, setLook, type Look } from './look'
 import { PREVIEW_MIN } from './tvThemes'
 import { liveNow, liveVideo, useBackgroundPlay, useLive } from './live'
 import { letGo } from './backgroundPlay'
 import Slate from './Slate'
+import { setDockTv, useDockTv } from '../../player/dock'
 import { t, tx } from '../../i18n'
 
 // The little TV on the guide. It waits for the highlight to settle before
@@ -22,6 +23,10 @@ import { t, tx } from '../../i18n'
 // a size that suits the theme and the window (`start`). Someone can make it any width
 // from small up to what the page can spare (`max`), by dragging its handle or with the
 // keys on it, and it snaps to the named sizes. A size someone chose is theirs to keep.
+//
+// Its mini player button sends the channel to the app's mini player (player/dock.ts), to keep
+// watching it while browsing elsewhere. While a channel plays there the picture is the mini
+// player's, and this says so, with a way to have it back here.
 
 const SETTLE_MS = 1500
 const STEP = 24
@@ -40,7 +45,8 @@ export default function Preview({ channel, label, look, max, start }: { channel:
   // when it's the one already playing.
   const [want, setWant] = useState(() => (channel && channel === liveNow().key ? channel : ''))
   const live = useLive(want, screen)
-  const mine = !!want && live.key === want
+  const docked = !!useDockTv()
+  const mine = !!want && live.key === want && !docked
   const [shown, setShown] = useState(false)
 
   useEffect(() => {
@@ -75,7 +81,7 @@ export default function Preview({ channel, label, look, max, start }: { channel:
   }, [mine, live.ready]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (mine) liveVideo().muted = !look.previewSound }, [mine, look.previewSound])
   const failed = mine && !!live.err
-  const state = !channel || away ? 'idle' : failed ? 'failed' : mine && shown && live.playing ? 'playing' : 'tuning'
+  const state = docked ? 'docked' : !channel || away ? 'idle' : failed ? 'failed' : mine && shown && live.playing ? 'playing' : 'tuning'
   const msg = failed ? live.err : ''
   const info = mine ? live.info : null
 
@@ -130,7 +136,7 @@ export default function Preview({ channel, label, look, max, start }: { channel:
         {state !== 'playing' && (
           <div className="ctv-preview-msg" aria-live="polite">
             {/* Only a failure is said aloud: moving through the guide already says each channel, and "Tuning…" on every move is noise. */}
-            {state === 'failed' ? <small>{msg.length > 90 ? t('Not available') : tx(msg) || t('Not available')}</small> : state === 'tuning' ? <small aria-hidden="true">{info ? t('Tuning…') : label}</small> : <small aria-hidden="true">{hidden ? t('Paused while this page is in the background') : t('No preview for this channel')}</small>}
+            {state === 'docked' ? <><small>{t('Playing in the mini player')}</small> <button type="button" className="ctv-btn sm" onClick={() => setDockTv(null)}>{t('Watch it here')}</button></> : state === 'failed' ? <small>{msg.length > 90 ? t('Not available') : tx(msg) || t('Not available')}</small> : state === 'tuning' ? <small aria-hidden="true">{info ? t('Tuning…') : label}</small> : <small aria-hidden="true">{hidden ? t('Paused while this page is in the background') : t('No preview for this channel')}</small>}
           </div>
         )}
         <span className="ctv-preview-handle" role="slider" tabIndex={0} aria-label={t('Preview size')} aria-orientation="horizontal"
@@ -142,6 +148,7 @@ export default function Preview({ channel, label, look, max, start }: { channel:
         <button type="button" className="ctv-preview-size" onClick={down} disabled={width <= least} aria-label={t('Smaller preview')} title={t('Smaller')}>−</button>
         <button type="button" className="ctv-preview-size" onClick={up} disabled={width >= max} aria-label={t('Larger preview')} title={t('Larger')}>+</button>
         <button type="button" onClick={() => setLook({ previewSound: !look.previewSound })} aria-pressed={look.previewSound} aria-label={t('Preview sound')} title={look.previewSound ? t('Sound on') : t('Sound off')}>{look.previewSound ? <IconVolume size={15} /> : <IconMute size={15} />}</button>
+        <button type="button" disabled={!channel || docked} onClick={() => setDockTv({ key: channel, search: '' })} aria-label={t('Play {channel} in the mini player', { channel: label })} title={t('Mini player')}><IconMini size={15} /></button>
         <button type="button" disabled={!channel} onClick={() => nav(`/tv/watch/${channel}`, { state: { fromGuide: true } })} aria-label={t('Watch {channel} full screen', { channel: label })} title={t('Full screen')}><IconFull size={15} /></button>
         <button type="button" onClick={() => setLook({ preview: 'off' })} aria-label={t('Hide the preview')} title={t('Hide the preview')}><IconClose size={15} /></button>
       </div>

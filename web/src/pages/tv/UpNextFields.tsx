@@ -9,7 +9,7 @@ import './tveditor.css'
 // next. The same fields for one channel (the channel editor's bumpers) and for the server's default (TV settings).
 
 // What a server starts with, as channels.DefaultUpNext.
-export const DEFAULT_UP_NEXT: UpNext = { banner: 'end', bannerSec: 10, screen: true, screenSec: 10 }
+export const DEFAULT_UP_NEXT: UpNext = { banner: 'end', bannerSec: 10, screen: true, screenSec: 10, squeeze: true }
 
 const BANNERS: { v: UpNextBanner; label: string; hint: string }[] = [
   { v: 'end', label: tk('Near the end'), hint: tk('As the credits start') },
@@ -28,7 +28,7 @@ export function parseUpNext(v: string | undefined): UpNext {
 // In a sentence, for a channel that follows the server's.
 export function describeUpNext(u: UpNext): string {
   const banner = u.banner === 'off' ? t('No "Up next" banner') : t('"Up next" banner {when}, for {n} s', { when: t(BANNERS.find((b) => b.v === u.banner)?.label || '').toLowerCase(), n: u.bannerSec || 10 })
-  return banner + '. ' + (u.screen ? t("What's next screen for {n} s before each programme.", { n: u.screenSec || 10 }) : t("No What's next screen."))
+  return banner + '. ' + (u.squeeze ? t('End credits squeezed into a box.') + ' ' : '') + (u.screen ? t("What's next screen for {n} s before each programme.", { n: u.screenSec || 10 }) : t("No What's next screen."))
 }
 
 export function UpNextFields({ value, onChange, name }: { value: UpNext; onChange: (u: UpNext) => void; name: string }) {
@@ -53,6 +53,10 @@ export function UpNextFields({ value, onChange, name }: { value: UpNext; onChang
           </label>
         </div>
       )}
+      <div className="tve-trim-switch">
+        <Switch checked={!!value.squeeze} label={t('Squeeze the end credits into a box')} onChange={(v) => set({ squeeze: v })} />
+        <div><b>{t('Squeeze the end credits into a box')}</b><span>{t("While a programme's end credits roll, they shrink into a box and the rest of the screen says what's on next. Only where the credits are known: from the file's chapters or markers, or found by listening to the season after a scan.")}</span></div>
+      </div>
       <div className="tve-trim-switch">
         <Switch checked={value.screen} label={t("What's next screen between programmes")} onChange={(v) => set({ screen: v })} />
         <div><b>{t("What's next screen between programmes")}</b><span>{t('After the commercials, before the next programme: what it is and when it starts, and what follows it. Part of the schedule, so every app shows it and the timetable holds.')}</span></div>

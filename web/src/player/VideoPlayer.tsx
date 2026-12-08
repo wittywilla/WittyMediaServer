@@ -4,11 +4,12 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, ApiError, episodeLabel, fitWidth, getToken, langName, leaveStream, mediaUrl, posterUrl, serverBase, sized, type Item, type PlaybackAnswer, type Show, type StreamWork } from '../api'
 import { holdPicture, partReady } from './handover'
-import { IconBack, IconClose, IconDevices, IconExpand, IconMini, IconNext, IconPause, IconPlay, IconRefresh, IconRemote, IconUsers } from '../icons'
+import { IconBack, IconDevices, IconMini, IconNext, IconPause, IconPlay, IconRefresh, IconRemote, IconUsers } from '../icons'
 import { browserCapabilities } from './capabilities'
 import PlayInfoPanel from './PlayInfoPanel'
 import { toast } from '../state'
 import { usePlayerChrome } from './chrome'
+import MiniBar from './MiniBar'
 import PickIntroBar from './PickIntroBar'
 import { skipAt, type Markers } from './markers'
 import AutoSkip from './AutoSkip'
@@ -743,22 +744,14 @@ export default function VideoPlayer({ item, startAt }: { item: Item; startAt: nu
       <AutoSkip itemId={item.id} video={video} markers={inForce} now={now} duration={item.runtimeSec || 0} live={!!info && st.playing && !st.waiting && !pickIntro && !editInfo} mini={mini}
         party={party.active ? (party.room?.canControl ? 'control' : 'follow') : 'none'} seek={seek} nextHref={item.nextId ? nextHref : null} />
       {mini ? (
-        <div className="mini-bar" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-          {duration > 0 && <div className="mini-progress" role="progressbar" aria-label={t('Position')} aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(now)}><i style={{ width: Math.min(100, (now / duration) * 100) + '%' }} /></div>}
-          <div className="mini-info" onClick={chrome.expand}>
-            <div className="mini-title">{item.showTitle || item.title}</div>
-            <div className="mini-sub">{item.showTitle ? [episodeLabel(item), item.title].filter(Boolean).map(bidi).join(' · ') : item.year}</div>
-          </div>
-          <div className="mini-btns">
-            <button className="ibtn mini-step" onClick={() => onRemote('rew')} title={t('Back 10 seconds')} aria-label={t('Back 10 seconds')}><span aria-hidden="true">−10</span></button>
-            <button className="ibtn big" onClick={togglePlay} title={st.playing ? t('Pause') : t('Play')} aria-label={st.playing ? t('Pause') : t('Play')}>{st.playing ? <IconPause /> : <IconPlay />}</button>
-            {hasNext && (!party.active || party.room?.canControl) ? <button className="ibtn" onClick={() => goNext()} title={party.active ? t('Next for everyone in the party') : t('Next episode')} aria-label={party.active ? t('Next for everyone in the party') : t('Next episode')}><IconNext /></button> : <span />}
-            <button className={'ibtn keep' + (remoteOn ? ' on' : '')} onClick={() => setRemoteOn(!remoteOn)} title={t('Remote')} aria-label={t('Remote')} aria-pressed={remoteOn}><IconRemote /></button>
-            <button className="ibtn" onClick={chrome.expand} title={t('Full player')} aria-label={t('Full player')}><IconExpand /></button>
-            <button className="ibtn" onClick={chrome.close} title={t('Stop')} aria-label={t('Stop')}><IconClose /></button>
-          </div>
-          {remoteOn && <RemoteSheet docked onKey={onRemote} enabled={remoteEnabled} onClose={() => setRemoteOn(false)} label={label} note={keysNote} />}
-        </div>
+        <MiniBar line={duration > 0 ? { label: t('Position'), max: duration, now } : null} onExpand={chrome.expand} onClose={chrome.close}
+          title={item.showTitle || item.title} sub={item.showTitle ? [episodeLabel(item), item.title].filter(Boolean).map(bidi).join(' · ') : item.year}
+          after={remoteOn && <RemoteSheet docked onKey={onRemote} enabled={remoteEnabled} onClose={() => setRemoteOn(false)} label={label} note={keysNote} />}>
+          <button className="ibtn mini-step" onClick={() => onRemote('rew')} title={t('Back 10 seconds')} aria-label={t('Back 10 seconds')}><span aria-hidden="true">−10</span></button>
+          <button className="ibtn big" onClick={togglePlay} title={st.playing ? t('Pause') : t('Play')} aria-label={st.playing ? t('Pause') : t('Play')}>{st.playing ? <IconPause /> : <IconPlay />}</button>
+          {hasNext && (!party.active || party.room?.canControl) ? <button className="ibtn" onClick={() => goNext()} title={party.active ? t('Next for everyone in the party') : t('Next episode')} aria-label={party.active ? t('Next for everyone in the party') : t('Next episode')}><IconNext /></button> : <span />}
+          <button className={'ibtn keep' + (remoteOn ? ' on' : '')} onClick={() => setRemoteOn(!remoteOn)} title={t('Remote')} aria-label={t('Remote')} aria-pressed={remoteOn}><IconRemote /></button>
+        </MiniBar>
       ) : (
         <>
           <div className="top" onClick={(e) => e.stopPropagation()}>

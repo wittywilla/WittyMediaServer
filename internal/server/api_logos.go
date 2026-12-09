@@ -4,6 +4,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"github.com/wittywilla/wittymediaserver/internal/i18n"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 
 	"github.com/wittywilla/wittymediaserver/internal/library"
+	"github.com/wittywilla/wittymediaserver/internal/logging"
 )
 
 // The logo service's routes (docs/METADATA.md#the-logo-service). Anyone signed in can
@@ -22,6 +24,13 @@ import (
 func (s *Server) logos() *library.Logos {
 	s.logoOnce.Do(func() {
 		s.logoSvc = &library.Logos{Store: s.Store, Dir: filepath.Join(s.Cfg.ImagesDir, "logos"), Source: &library.WikimediaLogos{}, Log: s.Log, Tasks: s.Tasks}
+		// Logos kept before the white and dark pictures were drawn a better way are drawn again.
+		l := s.logoSvc
+		logging.Go("logo redraw", func() {
+			if err := l.RemakeVariants(context.Background()); err != nil {
+				s.Log.Warn("could not redraw the kept logos", "err", err)
+			}
+		}, "cat", "library")
 	})
 	return s.logoSvc
 }

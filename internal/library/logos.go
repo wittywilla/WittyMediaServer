@@ -645,6 +645,25 @@ func (l *Logos) store(ctx context.Context, g *Logo, b []byte, c LogoCandidate) e
 	}
 	version := g.Version + 1
 	file := fmt.Sprintf("%d-%d", g.ID, version) // the name is ours alone: nothing from a source is in it
+	if err := l.writeVariants(file, set); err != nil {
+		return err
+	}
+	old := g.file
+	opaque := 0
+	if set.opaque {
+		opaque = 1
+	}
+	if _, err := l.Store.DB.ExecContext(ctx, `UPDATE logos SET status = ?, source = ?, source_id = ?, source_url = ?, license = ?, license_url = ?, credit = ?, file = ?, opaque = ?, version = ?, tried_at = ? WHERE id = ?`,
+		LogoFound, c.Source, c.SourceID, c.PageURL, c.License, c.LicenseURL, c.Credit, file, opaque, version, db.Now(), g.ID); err != nil {
+		return err
+	}
+	l.removeFiles(old)
+	g.Version, g.file = version, file
+	return nil
+}
+
+// writeVariants saves a logo's three pictures under file.
+func (l *Logos) writeVariants(file string, set *logoVariants) error {
 	for v, data := range map[string][]byte{"original": set.original, "white": set.white, "dark": set.dark} {
 		tmp, err := os.CreateTemp(l.Dir, "tmp-*")
 		if err != nil {
@@ -663,17 +682,105 @@ func (l *Logos) store(ctx context.Context, g *Logo, b []byte, c LogoCandidate) e
 			return werr
 		}
 	}
-	old := g.file
+	return nil
+}
+
+// withClearMargin readies a kept original to be drawn again. Only a logo cut out by its
+// transparency changes when the drawing does, so anything with no clear pixel is left
+// alone (ok is false). The kept original was trimmed to the logo's edges, so it gets a
+// clear margin back, to be read again as a logo on a clear background.
+func withClearMargin(b []byte) (out []byte, ok bool, err error) {
+	src, err := png.Decode(bytes.NewReader(b))
+	if err != nil {
+		return nil, false, err
+	}
+	m := toNRGBA(src)
+	clear := false
+	for i := 3; i < len(m.Pix); i += 4 {
+		if m.Pix[i] < 250 {
+			clear = true
+			break
+		}
+	}
+	if !clear {
+		return nil, false, nil
+	}
+	w, h := m.Bounds().Dx(), m.Bounds().Dy()
+	pad := max(w, h)/10 + 1
+	big := image.NewNRGBA(image.Rect(0, 0, w+2*pad, h+2*pad))
+	xdraw.Draw(big, image.Rect(pad, pad, pad+w, pad+h), m, image.Point{}, xdraw.Src)
+	out, err = encodePNG(big)
+	return out, err == nil, err
+}
+
+// logoMatteVersion goes up whenever makeLogoVariants changes how it draws the white and
+// dark pictures, so the logos already kept are drawn again the new way.
+const logoMatteVersion = "2"
+
+// RemakeVariants draws the white and dark pictures of every kept logo again from its
+// original, once after makeLogoVariants changes. Each logo's version goes up, so screens
+// fetch the new pictures. It's quick and needs nothing from the internet.
+func (l *Logos) RemakeVariants(ctx context.Context) error {
+	if l.Store.DB.GetSetting(ctx, "logoMatteVersion", "") == logoMatteVersion {
+		return nil
+	}
+	rows, err := l.Store.DB.QueryContext(ctx, `SELECT `+logoCols+` FROM logos WHERE file != ''`)
+	if err != nil {
+		return err
+	}
+	var all []*Logo
+	for rows.Next() {
+		g, err := scanLogo(rows)
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		all = append(all, g)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, g := range all {
+		if err := l.remake(ctx, g); err != nil {
+			l.log().Warn("could not redraw a logo", "kind", g.Kind, "name", g.Name, "err", err)
+		}
+	}
+	return l.Store.DB.SetSetting(ctx, "logoMatteVersion", logoMatteVersion)
+}
+
+func (l *Logos) remake(ctx context.Context, g *Logo) error {
+	b, err := os.ReadFile(l.pathFor(g.file, "original"))
+	if err != nil {
+		return err
+	}
+	b, ok, err := withClearMargin(b)
+	if err != nil || !ok {
+		return err
+	}
+	set, err := makeLogoVariants(b)
+	if err != nil {
+		return err
+	}
+	version := g.Version + 1
+	file := fmt.Sprintf("%d-%d", g.ID, version)
+	if err := l.writeVariants(file, set); err != nil {
+		return err
+	}
 	opaque := 0
 	if set.opaque {
 		opaque = 1
 	}
-	if _, err := l.Store.DB.ExecContext(ctx, `UPDATE logos SET status = ?, source = ?, source_id = ?, source_url = ?, license = ?, license_url = ?, credit = ?, file = ?, opaque = ?, version = ?, tried_at = ? WHERE id = ?`,
-		LogoFound, c.Source, c.SourceID, c.PageURL, c.License, c.LicenseURL, c.Credit, file, opaque, version, db.Now(), g.ID); err != nil {
+	res, err := l.Store.DB.ExecContext(ctx, `UPDATE logos SET file = ?, opaque = ?, version = ? WHERE id = ? AND file = ?`, file, opaque, version, g.ID, g.file)
+	if err != nil {
+		l.removeFiles(file)
 		return err
 	}
-	l.removeFiles(old)
-	g.Version, g.file = version, file
+	if n, _ := res.RowsAffected(); n == 0 { // changed meanwhile: keep what's there now
+		l.removeFiles(file)
+		return nil
+	}
+	l.removeFiles(g.file)
 	return nil
 }
 
@@ -794,10 +901,11 @@ func lum(c color.NRGBA) float64 {
 
 // logoMatte works out which pixels are the logo, for painting it in one colour.
 //
-//   - A transparent background goes by its transparency. If what's left is in two
-//     clearly different tones (a dark shield with light letters), the larger tone
-//     becomes the logo and the smaller is cut out of it, so the letters stay readable
-//     once everything is one colour.
+//   - A transparent background goes by its transparency. Inside it, a patch of colour
+//     closed in by a clearly different one is cut out (see holesByColour), so light
+//     letters on a dark disc, or red letters on a black backdrop, stay readable once
+//     everything is one colour. A patch that reaches the clear background is a piece of
+//     the logo of its own (an emblem beside a word, a frame, an outline) and stays.
 //   - A plain background (all four corners alike) goes by how far each pixel is from it.
 //   - Anything else, such as a photo, can't be cut out: opaque is true and the
 //     picture stays as it is, to sit on a plate of its own.
@@ -814,33 +922,14 @@ func logoMatte(m *image.NRGBA) (matte *image.Alpha, opaque bool) {
 		}
 	}
 	if see*50 >= w*h { // at least 2% can be seen through
-		var dark, light int
+		holes := holesByColour(m)
 		for y := 0; y < h; y++ {
 			for x := 0; x < w; x++ {
-				if c := m.NRGBAAt(x, y); c.A > 128 {
-					if lum(c) < 0.5 {
-						dark++
-					} else {
-						light++
-					}
+				a := m.NRGBAAt(x, y).A
+				if holes[y*w+x] {
+					a = 0
 				}
-			}
-		}
-		solid := dark + light
-		twoTone := solid > 0 && min(dark, light)*100 >= solid*8
-		major, minor := 0.0, 1.0
-		if light > dark {
-			major, minor = 1, 0
-		}
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
-				c := m.NRGBAAt(x, y)
-				a := float64(c.A)
-				if twoTone {
-					d := (lum(c) - minor) / (major - minor)
-					a *= clamp01(d*1.6 - 0.1)
-				}
-				matte.SetAlpha(x, y, color.Alpha{uint8(a)})
+				matte.SetAlpha(x, y, color.Alpha{a})
 			}
 		}
 		return matte, false
@@ -858,6 +947,169 @@ func logoMatte(m *image.NRGBA) (matte *image.Alpha, opaque bool) {
 		}
 	}
 	return matte, false
+}
+
+// The patches a logo is made of, for cutting it out in one colour.
+const (
+	patchStep = 0.12 // pixels this close in colour to where a patch began are in it
+	layerGap  = 0.2  // patches further apart than this in colour are drawn as different layers
+)
+
+// holesByColour marks the solid pixels to cut out of a logo on a clear background, so
+// it keeps its shape in one colour.
+//
+// The solid pixels fall into patches of one colour (a blend falls into bands), and the thin
+// slivers along each edge, where one colour fades into the next, go with the patch
+// they're nearest in colour. A patch that reaches the clear background is the logo's
+// outside and stays. Going inward, each clear change of colour is one layer deeper:
+// the second layer is cut out (red letters on a black backdrop, light letters on a
+// dark disc), the third stays (the middle of an O), and so on. Neighbouring patches of
+// nearly the same colour are one layer.
+func holesByColour(m *image.NRGBA) []bool {
+	b := m.Bounds()
+	w, h := b.Dx(), b.Dy()
+	at := func(i int) color.NRGBA { return m.NRGBAAt(b.Min.X+i%w, b.Min.Y+i/w) }
+	solid := func(i int) bool { return at(i).A > 128 }
+	dirs := [4][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
+	near := func(i int, f func(j int)) { // f(-1) for outside the picture
+		x, y := i%w, i/w
+		for _, d := range dirs {
+			nx, ny := x+d[0], y+d[1]
+			if nx < 0 || ny < 0 || nx >= w || ny >= h {
+				f(-1)
+			} else {
+				f(ny*w + nx)
+			}
+		}
+	}
+
+	// The patches.
+	label := make([]int32, w*h)
+	for i := range label {
+		label[i] = -1
+	}
+	var queue []int
+	n := int32(0)
+	for start := range w * h {
+		if label[start] >= 0 || !solid(start) {
+			continue
+		}
+		label[start] = n
+		seed := at(start)
+		queue = append(queue[:0], start)
+		for len(queue) > 0 {
+			i := queue[len(queue)-1]
+			queue = queue[:len(queue)-1]
+			near(i, func(j int) {
+				if j >= 0 && label[j] < 0 && solid(j) && colorDist(seed, at(j)) < patchStep {
+					label[j] = n
+					queue = append(queue, j)
+				}
+			})
+		}
+		n++
+	}
+	// Each patch's colour, and whether it's more than a sliver: some pixel of it has
+	// the patch all round.
+	sum := make([][4]float64, n)
+	thick := make([]bool, n)
+	for i, p := range label {
+		if p < 0 {
+			continue
+		}
+		c := at(i)
+		sum[p][0] += float64(c.R)
+		sum[p][1] += float64(c.G)
+		sum[p][2] += float64(c.B)
+		sum[p][3]++
+		if !thick[p] {
+			all := true
+			near(i, func(j int) { all = all && j >= 0 && label[j] == p })
+			thick[p] = all
+		}
+	}
+	mean := make([]color.NRGBA, n)
+	for p := range n {
+		mean[p] = color.NRGBA{uint8(sum[p][0] / sum[p][3]), uint8(sum[p][1] / sum[p][3]), uint8(sum[p][2] / sum[p][3]), 255}
+	}
+	// Slivers go with the neighbouring patch nearest in colour.
+	root := make([]int32, n)
+	gap := make([]float64, n)
+	for p := range n {
+		root[p], gap[p] = p, 2
+	}
+	for i, p := range label {
+		if p < 0 || thick[p] {
+			continue
+		}
+		near(i, func(j int) {
+			if j < 0 {
+				return
+			}
+			if q := label[j]; q >= 0 && q != p && thick[q] {
+				if d := colorDist(mean[p], mean[q]); d < gap[p] {
+					gap[p], root[p] = d, q
+				}
+			}
+		})
+	}
+	// Which patches reach the clear background, and which meet which.
+	outside := make([]bool, n)
+	next := make([]map[int32]bool, n)
+	for i, p := range label {
+		if p < 0 {
+			continue
+		}
+		p = root[p]
+		near(i, func(j int) {
+			if j < 0 || label[j] < 0 {
+				outside[p] = true
+				return
+			}
+			if q := root[label[j]]; q != p {
+				if next[p] == nil {
+					next[p] = map[int32]bool{}
+				}
+				next[p][q] = true
+			}
+		})
+	}
+	// How deep each patch is: a clear change of colour is a step, a near one isn't.
+	depth := make([]int, n)
+	var deque []int32
+	for p := range n {
+		depth[p] = -1
+		if root[p] == p && outside[p] {
+			depth[p] = 1
+			deque = append(deque, p)
+		}
+	}
+	for len(deque) > 0 {
+		p := deque[0]
+		deque = deque[1:]
+		for q := range next[p] {
+			step := 0
+			if colorDist(mean[p], mean[q]) >= layerGap {
+				step = 1
+			}
+			if d := depth[p] + step; depth[q] < 0 || d < depth[q] {
+				depth[q] = d
+				if step == 0 {
+					deque = append([]int32{q}, deque...)
+				} else {
+					deque = append(deque, q)
+				}
+			}
+		}
+	}
+	holes := make([]bool, w*h)
+	for i, p := range label {
+		if p >= 0 {
+			d := depth[root[p]]
+			holes[i] = d > 0 && d%2 == 0
+		}
+	}
+	return holes
 }
 
 func clamp01(f float64) float64 {

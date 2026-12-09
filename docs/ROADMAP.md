@@ -28,7 +28,7 @@ The plans and designs for what comes after, each with what's done, in progress o
 | What | State |
 |---|---|
 | **Blu-ray:** mixing in secondary audio and picture-in-picture | Not built |
-| **3D Blu-rays in real 3D:** the disc's MVC stereo played straight from the disc, with no conversion to over-under or side-by-side files. True stereo on headsets (planned Apple Vision Pro and Meta Quest apps); on other apps and browsers, whatever fits the screen: a 3D TV's own format, red and cyan, or 2D. [Plan](plans/design/3d-bluray-vr.md) | Planned. FFmpeg has no MVC decoder, so 3D discs play their 2D view, and there's no headset app |
+| **3D Blu-rays in real 3D:** the disc's MVC stereo played straight from the disc, with no conversion to over-under or side-by-side files. True stereo on headsets (planned Apple Vision Pro and Meta Quest apps); on other apps and browsers, whatever fits the screen: a 3D TV's own format, red and cyan, or 2D. This adds to today's over-under and side-by-side support, which stays. [Plan](plans/design/3d-bluray-vr.md) | Planned. FFmpeg has no MVC decoder, so 3D discs play their 2D view, and there's no headset app |
 | **CDs:** CD+G from a raw `.sub` file, and double-byte CD-TEXT | Not built. The second is reported, and names come from elsewhere |
 | **Tuners:** Windows BDA tuning, DiSEqC, and a viewer and a recording sharing one tuner | Not built |
 | **Game PCs:** a fallback for networks that block UDP, HEVC and AV1, and adapting the bitrate | Not built. See [Game PCs](GAME-RIGS.md) |

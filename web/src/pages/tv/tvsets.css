@@ -100,3 +100,15 @@ html.ten-foot .ctv-page .ctv-find input, html.using-controller .ctv-page .ctv-fi
 .ctv-setch-name b, .ctv-setch-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ctv-setch-name small { color: var(--ctv-soft); font-size: var(--text-xs); }
 .ctv-setch .ctv-btn.sm.icon { width: 36px; min-height: 36px; }
+
+/* Phones (not a TV): the bar is one line, the title, the set and an arrow, until the arrow opens Find and the time
+   buttons under it; what's to press is centred on the page, like the programme's buttons above it. */
+.ctv-bar-more { display: none; }
+.ctv-bar-more svg { transition: transform .2s ease; }
+.ctv-bar.open .ctv-bar-more svg { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .ctv-bar-more svg { transition: none; } }
+.ctv-page.narrow:not(.tvm) .ctv-bar-more { display: inline-flex; }
+.ctv-page.narrow:not(.tvm) .ctv-bar:not(.open) :is(.ctv-find, .ctv-bar-time) { display: none; }
+.ctv-page.narrow:not(.tvm) .ctv-bar > .ctv-bar-group { justify-content: safe center; }
+.ctv-page.narrow:not(.tvm) .ctv-bar .ctv-find { flex: 1 1 100%; }
+.ctv-page.narrow:not(.tvm) .ctv-hero-actions { justify-content: safe center; }

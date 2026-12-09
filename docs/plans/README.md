@@ -57,6 +57,7 @@ The design itself (the boards, pictures and tables) is in [docs/design-2](../des
 | [design/audio-language-preferences.md](design/audio-language-preferences.md) | Preferred audio and subtitle languages per person, remembered per show, and requiring a language (0.7.0 and the next major) |
 | [design/keep-off-channels.md](design/keep-off-channels.md) | A switch to keep any title (a 3D Blu-ray, say) off TV channels, with 3D titles left out by default (0.7.0) |
 | [design/3d-settings-per-disc.md](design/3d-settings-per-disc.md) | Why DVDs looked stretched (a 3D setting saved for everything), and keeping 3D to the disc it was chosen for |
+| [design/3d-bluray-vr.md](design/3d-bluray-vr.md) | 3D Blu-rays played in real 3D straight from the disc's MVC video: true stereo on planned Vision Pro and Quest apps, and the best fit for every other screen and browser, with no OU or SBS files (planned) |
 | [design/reliability-audit.md](design/reliability-audit.md) | **The case for a massive reliability audit and overhaul:** the music and lyrics incident, what to audit and how, a flight recorder and hang detector, and the rules the overhaul applies |
 | [design/logging-improvements.md](design/logging-improvements.md) | What the 2026-11-02 "crash" was, and logs that explain every stop, start and fault (0.6.3 to the next major) |
 | [design/server-updates.md](design/server-updates.md) | Updates that are easy to find, readable notes, and a real button for every kind of install (0.6.3 to the next major) |

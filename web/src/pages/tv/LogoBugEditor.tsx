@@ -5,7 +5,7 @@ import { api } from '../../api'
 import { Segmented, Switch } from '../../ui'
 import { BugMark } from './BugOverlay'
 import { useLook } from './look'
-import { cleanBug, CORNERS, DEFAULT_BUG, OPACITY, SCREENS, SIZE, type Corner, type LogoBug, type Screen } from './logoBug'
+import { bugOver, cleanBug, CORNERS, DEFAULT_BUG, OPACITY, SCREENS, SIZE, type Corner, type LogoBug, type Screen } from './logoBug'
 import type { GuideChannel } from './tvApi'
 import './bugeditor.css'
 import { num, t, tk } from '../../i18n'
@@ -49,7 +49,7 @@ function Slider({ label, value, min, max, step, unit, onChange }: { label: strin
 function Preview({ bug, ch, onCorner }: { bug: LogoBug; ch: Mark; onCorner?: (c: Corner) => void }) {
   const look = useLook()
   const [what, setWhat] = useState<Screen>('programme')
-  const shown = bug.on && bug.over.includes(what)
+  const shown = bugOver(bug, what)
   return (
     <figure className="tve-bug-preview">
       <div className={'tve-bug-picture ' + what}>
@@ -89,6 +89,9 @@ export function BugControls({ bug, set, ch }: { bug: LogoBug; set: (b: LogoBug) 
         </fieldset>
         <fieldset className="tve-bug-set" disabled={!bug.on}>
           <legend>{t('Shows over')}</legend>
+          <Segmented<'always' | 'chosen'> label={t('Shows over')} value={bug.always ? 'always' : 'chosen'} onChange={(v) => up({ always: v === 'always' })}
+            options={[{ value: 'always', label: t('Always, except commercials and bumpers') }, { value: 'chosen', label: t('What I choose') }]} />
+          {bug.always ? <small className="tvs-help">{t('The logo stays up over programmes, slates and everything else, and leaves only while a commercial or bumper plays.')}</small> : <>
           <div className="tve-bug-over">
             {SCREENS.map((s) => (
               <label key={s} className="tve-bug-check">
@@ -98,6 +101,7 @@ export function BugControls({ bug, set, ch }: { bug: LogoBug; set: (b: LogoBug) 
             ))}
           </div>
           {bug.on && !bug.over.length && <small className="tvs-help">{t('Over nothing, it never shows.')}</small>}
+          </>}
         </fieldset>
       </div>
       <Preview bug={bug} ch={ch} onCorner={bug.on ? (c) => up({ corner: c }) : undefined} />

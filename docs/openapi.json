@@ -15649,6 +15649,9 @@
             "anyOf": [
               {
                 "properties": {
+                  "always": {
+                    "type": "boolean"
+                  },
                   "corner": {
                     "type": "string"
                   },

@@ -22,6 +22,10 @@ type Bug struct {
 	// Over is which of what plays it shows over: ScreenProgramme, ScreenCommercial,
 	// ScreenBumper, ScreenSlate.
 	Over []string `json:"over"`
+	// Always keeps the logo up whenever no commercial or bumper is playing: over programmes,
+	// slates and whatever else a channel plays, and while the player can't yet tell what's on.
+	// Over is then not used.
+	Always bool `json:"always,omitempty"`
 }
 
 // What is on the screen, as the logo bug tells it apart.
@@ -75,7 +79,18 @@ func (b *Bug) Validate() error {
 }
 
 // Shows says whether the bug is drawn over what is on the screen.
-func (b Bug) Shows(screen string) bool { return b.On && slices.Contains(b.Over, screen) }
+func (b Bug) Shows(screen string) bool {
+	if !b.On {
+		return false
+	}
+	if b.Always {
+		return screen != ScreenCommercial && screen != ScreenBumper
+	}
+	return slices.Contains(b.Over, screen)
+}
+
+// ShowsAtAll says whether the bug can show over anything.
+func (b Bug) ShowsAtAll() bool { return b.On && (b.Always || len(b.Over) > 0) }
 
 // Screen is what this stretch of the schedule puts on the screen, for the logo bug:
 // a programme, a commercial (including those that fill a gap), a bumper or a slate.

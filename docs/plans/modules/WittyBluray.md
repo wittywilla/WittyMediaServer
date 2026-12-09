@@ -32,7 +32,7 @@ A disc with **B** in the centre, matching WittyDVD's **D**, with no format logo:
 ## Later
 
 - **Secondary audio and picture-in-picture mixed in** (roadmap: not built).
-- **MVC 3D:** FFmpeg has no MVC decoder. Watch for one with a usable licence; until then 2D, and say so.
+- **MVC 3D:** FFmpeg has no MVC decoder. Find one with a usable licence; until then 2D, and say so. The plan for real 3D from the disc, on headsets and every other screen: [3d-bluray-vr.md](../design/3d-bluray-vr.md).
 - **A retail BD-J disc:** never run (the owner's two Blu-ray images have none). Don't describe BD-J as retail-proven until one runs. This is the gate for the beta channel.
 - **UHD HDR on HDR screens**, tone mapping on others: real screens needed.
 - **WittyMediaPlayer: Java menus** (roadmap: not started).

@@ -17,6 +17,26 @@ When you add to a module's feature:
 3. If the feature already lives in the server, move it to the module. Don't copy it: move it, and delete the
    server's version (no backwards compatibility in alpha).
 
+## Open to anyone, and the same for everyone
+
+The module system has to be wide enough and consistent enough for **anyone** to build a module, not only us. Today
+that's hard: too much depends on modules that are built into the server, and each of our modules plugs in its own
+way.
+
+- **One way in.** Every module, ours or someone else's, uses the same public module API and the same manifest. No
+  module gets private hooks, special cases or a code path of its own in the server.
+- **Extension points.** The host offers named places a module can add to: menus and menu items, navigation and
+  pages, settings sections, item actions, home rows, player controls, background jobs and API routes. Adding a
+  place a module needs means adding a general extension point, documented for everyone.
+- **Shared features.** A module can offer a feature through the host for other modules to use (for example a
+  channel guide, a picture-in-picture player, a credits finder), with a declared name and version, and can depend
+  on another module's feature. Shared features go through the host's registry, never through one module importing
+  another's insides.
+- **Consistent.** Our modules show the pattern: the same manifest fields, settings, permissions, data storage,
+  logging, errors and look. Where two of our modules do the same thing differently, bring them to one way.
+- **Documented and tested.** The WittyModule kit documents every extension point and shared-feature contract, with a
+  template module that uses them, and its tests check that a module made only from the public API works.
+
 ## Where things stand
 
 The server still has a lot built in that belongs to modules. **WittyTV** is the largest: in WittyMediaServer,
@@ -27,6 +47,8 @@ about 40 server files depend on them. Disc, DVD, Blu-ray, CD, ebook and other mo
 
 - The approved design is WittyMediaServer's `docs/plans/MODULAR-MODULES.md` (module API 5: modules own UI, APIs and
   data). Follow it, and update it when the work changes the plan.
+- First list what our built-in modules need from the server. Then turn that into general extension points and
+  shared features, so they're there before anything moves.
 - Move one module at a time, starting with WittyTV, then the others.
 - A move starts after 0.9.5-alpha, on the `alpha` branch, under the release channels plan (`RELEASE-CHANNELS.md`).
 - The WittyMediaClient apps must keep working throughout: whatever a client calls keeps answering, now served

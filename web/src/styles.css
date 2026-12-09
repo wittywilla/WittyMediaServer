@@ -837,6 +837,11 @@ h3.section-title { font-size: var(--text-lg); margin-top: var(--sp-6); }
 .main:has(.content > .loading-box) .legal-foot { visibility: hidden; }
 .legal-note a, .auth-version a, .oobe-ack a, .legal-ack-bar a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: from-font; }
 .set-legal { margin: var(--sp-4) 0 0; }
+/* Hide folds the notices to one small button, which opens them again (ui/legalNotesPref.ts). */
+.legal-fold, .legal-unfold { padding: 0; border: 0; background: none; color: var(--fg-3); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.legal-fold:hover, .legal-unfold:hover { color: var(--fg); }
+.legal-fold:focus-visible, .legal-unfold:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-xs); }
+@media (pointer: coarse) { .legal-fold, .legal-unfold { padding: 12px 6px; margin: -12px -6px; } }
 /* The page's own notice says more than the general one, and settings show no media. */
 /* A page's foot is centred, like the version line under it (docs/DESIGN.md, Centring). */
 .legal-foot { margin: var(--section-gap) auto 0; text-align: center; }

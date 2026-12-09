@@ -28,6 +28,7 @@ import { tiltBlocked } from '../ui/tilt'
 import { setTvMode, useTvMode } from '../tvmode/mode'
 import { useUserPref } from '../ui/userPrefs'
 import { useKeyLegendShown } from '../ui/keyLegendPref'
+import { useLegalNotesShown } from '../ui/legalNotesPref'
 import { jumpTo } from './settings/jump'
 import { LAYOUT_EVENT } from '../shell/layoutEvent'
 import { LayoutThumb } from '../ui/LayoutThumb'
@@ -394,6 +395,7 @@ function MotionSection() {
   const [tilt, setTilt] = useUserPref('posterTilt', true)
   const [canvases, setCanvases] = useUserPref('canvases', true)
   const [keys, setKeys] = useKeyLegendShown()
+  const [legal, setLegal] = useLegalNotesShown()
   const tv = useTvMode()
   const go = useNavigate()
   const blocked = tiltBlocked()
@@ -407,6 +409,9 @@ function MotionSection() {
       </Row>
       <Row label={t('Key legend')} desc={t('The keys for the keyboard or controller in use, along the bottom of the screen. Off hides them; the keys still work, and ? lists them. Follows you to your other devices.')}>
         <Switch label={t('Key legend')} checked={keys} onChange={(on) => setKeys(on).catch(() => toast(t('Could not save that'), { tone: 'danger' }))} />
+      </Row>
+      <Row label={t('Legal notices')} desc={t('The short notices at the foot of pages, about where media, listings and pictures come from. Off folds each to a small Legal notice button that opens them again; Settings, Legal always has them in full. Follows you to your other devices and apps.')}>
+        <Switch label={t('Legal notices')} checked={legal} onChange={(on) => setLegal(on).catch(() => toast(t('Could not save that'), { tone: 'danger' }))} />
       </Row>
       <Row label={t('TV mode')} desc={t('Laid out and driven like the Apple TV and Android TV apps, with a remote or a controller, for a screen across the room. Only on this device.')}>
         <Switch label={t('TV mode')} checked={tv} onChange={(on) => { setTvMode(on); if (on) go('/') }} />

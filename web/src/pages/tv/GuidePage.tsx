@@ -5,7 +5,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../../api'
 import { announce } from '../../a11y'
-import { IconExpand, IconLeft, IconRight, IconSearch, IconSettings, IconStar, IconTv } from '../../icons'
+import { IconDown, IconExpand, IconLeft, IconRight, IconSearch, IconSettings, IconStar, IconTv } from '../../icons'
 import { toast, useApp } from '../../state'
 import { featureOff, useMyLimits } from '../../myLimits'
 import { lookupLogo } from '../../components/BrandLogo'
@@ -33,6 +33,7 @@ import './tv.css'
 import './tvthemes.css'
 import './tvsets.css'
 import LegalNote from '../../components/LegalNote'
+import { useUserPref } from '../../ui/userPrefs'
 import { Dialog } from '../../ui/Overlay'
 import { useTvMode } from '../../tvmode/mode'
 import { useMedia } from '../../shell/useNav'
@@ -148,6 +149,10 @@ export default function GuidePage() {
   const [setsFailed, setSetsFailed] = useState(false)
   // Finding a channel: what's typed, and what the rows are asked for, a moment later.
   const [find, setFind] = useState('')
+  // On a phone the guide's bar is one line (title, set and this arrow) until opened for Find and the time buttons;
+  // whether it's open is kept with the person's choices, so it follows them to their other devices.
+  const [barPref, setBarPref] = useUserPref<boolean>('tvGuideBarOpen', false)
+  const barOpen = barPref || !!find
   const [query, setQuery] = useState('')
   // The rows by their place in the whole list. Kept outside React's state, so that a page more
   // of thousands of channels doesn't copy the ones already here; `rowsVer` draws them again.
@@ -730,10 +735,12 @@ export default function GuidePage() {
         onFav={() => { if (cur) void toggleFav(cur) }} onUp={() => moveRow(focus.row + 1)} onDown={() => moveRow(focus.row - 1)} onRecord={() => { if (cur && panel) void record(cur, panel) }}
         onFromStart={hasCatchup ? (ch, p) => watchFromStart(ch, p) : undefined} />}
 
-      <div className="ctv-bar">
+      <div className={'ctv-bar' + (barOpen ? ' open' : '')}>
         <div className="ctv-bar-group">
           <h2 className="ctv-bar-title">{t('Guide')}</h2>
           {sets && <SetButton set={curSet} onOpen={openPicker} />}
+          <button type="button" className="ctv-btn sm icon ctv-bar-more" aria-expanded={barOpen} aria-controls="ctv-bar-time" onClick={() => { void setBarPref(barOpen ? null : true); if (barOpen) setFind('') }}
+            aria-label={barOpen ? t('Fewer guide controls') : t('More guide controls')} title={barOpen ? t('Fewer guide controls') : t('More guide controls')}><IconDown size={18} /></button>
           {tvMode && <button ref={shortcutsBtn} type="button" data-dock-toggle className={'ctv-btn sm' + (shortcuts ? ' on' : '')} aria-expanded={shortcuts} aria-controls="ctv-shortcuts" onClick={() => (shortcuts ? closeShortcuts() : openShortcuts())}>{t('Shortcuts')}</button>}
           {tvMode && <button type="button" className="ctv-btn sm" aria-haspopup="dialog" onClick={() => setHelpOpen(true)}>{t('Help')}</button>}
           <label className="ctv-field ctv-find"><span className="sr-only">{t('Find a channel')}</span>
@@ -744,7 +751,7 @@ export default function GuidePage() {
                 }} />
           </label>
         </div>
-        <div className="ctv-bar-group ctv-bar-time" role="group" aria-label={t('Time')} data-nav-group>
+        <div id="ctv-bar-time" className="ctv-bar-group ctv-bar-time" role="group" aria-label={t('Time')} data-nav-group>
           <button className="ctv-btn sm icon" onClick={() => shiftTime(-SLOT)} aria-label={t('Half an hour earlier')} title={t('Half an hour earlier')}><IconLeft size={16} /></button>
           <button className={'ctv-btn sm' + (floorSlot(now) === from ? ' on' : '')} onClick={goNow}>{t('Now')}</button>
           <button className="ctv-btn sm icon" onClick={() => shiftTime(SLOT)} aria-label={t('Half an hour later')} title={t('Half an hour later')}><IconRight size={16} /></button>

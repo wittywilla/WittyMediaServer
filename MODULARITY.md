@@ -1,0 +1,33 @@
+# Modules own their code
+
+The owner decided this on 2026-12-09. It applies to all work from now on, in every repository.
+
+## The rule
+
+A module carries everything it needs: its UI, its APIs, its data, its background work and its settings. The server
+gives modules a small, general host API (storage, the library, playback, the job runner, settings, the web shell). It
+holds **nothing that only one module uses**. A module that only works because the server has its features built in
+isn't modular, and that defeats the purpose: a module-store update should be all it takes to change or fix a module.
+
+When you add to a module's feature:
+
+1. Put it in the module's repository.
+2. If the module needs something from the server, add a **general** host API that any module could use, never a
+   feature for that one module.
+3. If the feature already lives in the server, move it to the module. Don't copy it: move it, and delete the
+   server's version (no backwards compatibility in alpha).
+
+## Where things stand
+
+The server still has a lot built in that belongs to modules. **WittyTV** is the largest: in WittyMediaServer,
+`internal/channels`, `internal/livetv`, `internal/tuner` and `web/src/pages/tv` add up to about 30,000 lines, and
+about 40 server files depend on them. Disc, DVD, Blu-ray, CD, ebook and other module areas have server packages too.
+
+## The way there
+
+- The approved design is WittyMediaServer's `docs/plans/MODULAR-MODULES.md` (module API 5: modules own UI, APIs and
+  data). Follow it, and update it when the work changes the plan.
+- Move one module at a time, starting with WittyTV, then the others.
+- A move starts after 0.9.5-alpha, on the `alpha` branch, under the release channels plan (`RELEASE-CHANNELS.md`).
+- The WittyMediaClient apps must keep working throughout: whatever a client calls keeps answering, now served
+  by the module.

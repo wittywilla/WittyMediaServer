@@ -216,6 +216,52 @@ func TestLogoVariantsCutWhiteShapesFromColour(t *testing.T) {
 	}
 }
 
+// Red letters on a black backdrop, with a light piece and a grey shadow reaching the
+// clear background: the letters are close to the backdrop in brightness but not in
+// colour, and are cut out, while the light piece and the shadow stay.
+func TestLogoVariantsCutColouredLettersFromBackdrop(t *testing.T) {
+	m := image.NewNRGBA(image.Rect(0, 0, 120, 100))
+	for y := 0; y < 100; y++ {
+		for x := 0; x < 120; x++ {
+			switch {
+			case x >= 10 && x < 100 && y >= 10 && y < 90:
+				m.SetNRGBA(x, y, color.NRGBA{20, 20, 20, 255}) // the backdrop
+			case x >= 100 && x < 108 && y >= 14 && y < 94:
+				m.SetNRGBA(x, y, color.NRGBA{190, 190, 195, 255}) // its shadow
+			case x >= 104 && y < 10:
+				m.SetNRGBA(x, y, color.NRGBA{255, 230, 0, 255}) // a light piece
+			}
+		}
+	}
+	for _, x0 := range []int{25, 50, 75} { // three red letters
+		for y := 30; y < 70; y++ {
+			for x := x0; x < x0+12; x++ {
+				m.SetNRGBA(x, y, color.NRGBA{225, 35, 35, 255})
+			}
+		}
+	}
+	set, err := makeLogoVariants(pngOf(t, m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set.opaque {
+		t.Fatal("a logo on a clear background was treated as opaque")
+	}
+	// The empty margin on the left is trimmed: x is 10 less than drawn.
+	if a := alphaAt(t, set.white, 45, 50); a > 40 {
+		t.Errorf("a red letter was filled in (alpha %d)", a)
+	}
+	if a := alphaAt(t, set.white, 5, 50); a < 200 {
+		t.Errorf("the backdrop was lost (alpha %d)", a)
+	}
+	if a := alphaAt(t, set.white, 93, 50); a < 200 {
+		t.Errorf("the shadow was lost (alpha %d)", a)
+	}
+	if a := alphaAt(t, set.white, 100, 5); a < 200 {
+		t.Errorf("the light piece was lost (alpha %d)", a)
+	}
+}
+
 // A light emblem beside a dark word is a piece of the logo of its own, not a hole:
 // it reaches the clear background, so it stays.
 func TestLogoVariantsKeepSeparatePieces(t *testing.T) {

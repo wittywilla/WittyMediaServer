@@ -15,7 +15,6 @@ import (
 	_ "image/jpeg" // what an upload or a source may be
 	"image/png"
 	"log/slog"
-	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -902,13 +901,11 @@ func lum(c color.NRGBA) float64 {
 
 // logoMatte works out which pixels are the logo, for painting it in one colour.
 //
-//   - A transparent background goes by its transparency. What's left is split by its own
-//     brightness (the cut that best separates its darker and lighter parts). Where the
-//     two parts clearly differ, a patch of one closed in all round by the other is cut
-//     out (see holesByNesting), so light letters on a dark disc, or white shapes inside a
-//     coloured logo, stay readable once everything is one colour. A patch that reaches
-//     the clear background is a piece of the logo of its own (an emblem beside a word,
-//     a frame, an outline) and stays.
+//   - A transparent background goes by its transparency. Inside it, a patch of colour
+//     closed in by a clearly different one is cut out (see holesByColour), so light
+//     letters on a dark disc, or red letters on a black backdrop, stay readable once
+//     everything is one colour. A patch that reaches the clear background is a piece of
+//     the logo of its own (an emblem beside a word, a frame, an outline) and stays.
 //   - A plain background (all four corners alike) goes by how far each pixel is from it.
 //   - Anything else, such as a photo, can't be cut out: opaque is true and the
 //     picture stays as it is, to sit on a plate of its own.
@@ -925,19 +922,14 @@ func logoMatte(m *image.NRGBA) (matte *image.Alpha, opaque bool) {
 		}
 	}
 	if see*50 >= w*h { // at least 2% can be seen through
-		split, ok := splitTones(m)
-		var holes []bool
-		if ok {
-			holes = holesByNesting(m, split)
-		}
+		holes := holesByColour(m)
 		for y := 0; y < h; y++ {
 			for x := 0; x < w; x++ {
-				c := m.NRGBAAt(x, y)
-				a := float64(c.A)
-				if ok {
-					a *= split.keep(lum(c), holes[y*w+x])
+				a := m.NRGBAAt(x, y).A
+				if holes[y*w+x] {
+					a = 0
 				}
-				matte.SetAlpha(x, y, color.Alpha{uint8(a)})
+				matte.SetAlpha(x, y, color.Alpha{a})
 			}
 		}
 		return matte, false
@@ -957,213 +949,167 @@ func logoMatte(m *image.NRGBA) (matte *image.Alpha, opaque bool) {
 	return matte, false
 }
 
-// toneSplit is how a logo's solid pixels divide into a darker and a lighter part.
-type toneSplit struct {
-	cut          float64 // the brightness between the two
-	major, minor float64 // the mean brightness of the larger part and of the smaller
-}
+// The patches a logo is made of, for cutting it out in one colour.
+const (
+	patchStep = 0.12 // pixels this close in colour to where a patch began are in it
+	layerGap  = 0.2  // patches further apart than this in colour are drawn as different layers
+)
 
-// keep says how much of a pixel of this brightness stays in the one-colour logo: all of
-// it in a patch that stays and none in a hole, with a short ramp near the cut so edges
-// stay smooth.
-func (s toneSplit) keep(l float64, hole bool) float64 {
-	d := math.Abs(l-s.cut) / math.Abs(s.major-s.minor) * 4
-	if hole {
-		return clamp01(0.5 - d)
-	}
-	return clamp01(0.5 + d)
-}
-
-// onMajorSide says a brightness belongs with the larger part.
-func (s toneSplit) onMajorSide(l float64) bool {
-	return (l-s.cut)*(s.major-s.minor) >= 0
-}
-
-// holesByNesting marks the solid pixels to cut out. The solid pixels fall into patches,
-// each all on one side of the cut. A patch that reaches the clear background or the
-// picture's edge is the logo's outside and stays; a patch closed in by it is a hole (light
-// letters on a dark disc); a patch inside a hole stays again, and so on. So the logo
-// keeps its shape whichever tone there is more of.
-func holesByNesting(m *image.NRGBA, s toneSplit) []bool {
+// holesByColour marks the solid pixels to cut out of a logo on a clear background, so
+// it keeps its shape in one colour.
+//
+// The solid pixels fall into patches of one colour (a blend falls into bands), and the thin
+// slivers along each edge, where one colour fades into the next, go with the patch
+// they're nearest in colour. A patch that reaches the clear background is the logo's
+// outside and stays. Going inward, each clear change of colour is one layer deeper:
+// the second layer is cut out (red letters on a black backdrop, light letters on a
+// dark disc), the third stays (the middle of an O), and so on. Neighbouring patches of
+// nearly the same colour are one layer.
+func holesByColour(m *image.NRGBA) []bool {
 	b := m.Bounds()
 	w, h := b.Dx(), b.Dy()
-	side := make([]int8, w*h) // 0: clear, 1: the larger part's side, 2: the smaller's
-	for i := range side {
-		c := m.NRGBAAt(b.Min.X+i%w, b.Min.Y+i/w)
-		switch {
-		case c.A <= 128:
-		case s.onMajorSide(lum(c)):
-			side[i] = 1
-		default:
-			side[i] = 2
+	at := func(i int) color.NRGBA { return m.NRGBAAt(b.Min.X+i%w, b.Min.Y+i/w) }
+	solid := func(i int) bool { return at(i).A > 128 }
+	dirs := [4][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
+	near := func(i int, f func(j int)) { // f(-1) for outside the picture
+		x, y := i%w, i/w
+		for _, d := range dirs {
+			nx, ny := x+d[0], y+d[1]
+			if nx < 0 || ny < 0 || nx >= w || ny >= h {
+				f(-1)
+			} else {
+				f(ny*w + nx)
+			}
 		}
 	}
-	// Label the patches.
-	patch := make([]int32, w*h)
-	for i := range patch {
-		patch[i] = -1
+
+	// The patches.
+	label := make([]int32, w*h)
+	for i := range label {
+		label[i] = -1
 	}
-	var outside []bool // the patch touches the clear background or the edge
 	var queue []int
 	n := int32(0)
-	dirs := [4][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
 	for start := range w * h {
-		if side[start] == 0 || patch[start] >= 0 {
+		if label[start] >= 0 || !solid(start) {
 			continue
 		}
-		touches := false
-		patch[start] = n
+		label[start] = n
+		seed := at(start)
 		queue = append(queue[:0], start)
 		for len(queue) > 0 {
 			i := queue[len(queue)-1]
 			queue = queue[:len(queue)-1]
-			x, y := i%w, i/w
-			for _, d := range dirs {
-				nx, ny := x+d[0], y+d[1]
-				if nx < 0 || ny < 0 || nx >= w || ny >= h {
-					touches = true
-					continue
-				}
-				j := ny*w + nx
-				if side[j] == 0 {
-					touches = true
-				} else if side[j] == side[i] && patch[j] < 0 {
-					patch[j] = n
+			near(i, func(j int) {
+				if j >= 0 && label[j] < 0 && solid(j) && colorDist(seed, at(j)) < patchStep {
+					label[j] = n
 					queue = append(queue, j)
 				}
-			}
+			})
 		}
-		outside = append(outside, touches)
 		n++
 	}
-	// Which patches meet which.
-	next := make([]map[int32]bool, n)
-	for i := range w * h {
-		if patch[i] < 0 {
+	// Each patch's colour, and whether it's more than a sliver: some pixel of it has
+	// the patch all round.
+	sum := make([][4]float64, n)
+	thick := make([]bool, n)
+	for i, p := range label {
+		if p < 0 {
 			continue
 		}
-		x, y := i%w, i/w
-		for _, d := range dirs[:3:3] { // right and down are enough to see every meeting
-			nx, ny := x+d[0], y+d[1]
-			if d[0] < 0 || nx >= w || ny >= h {
-				continue
+		c := at(i)
+		sum[p][0] += float64(c.R)
+		sum[p][1] += float64(c.G)
+		sum[p][2] += float64(c.B)
+		sum[p][3]++
+		if !thick[p] {
+			all := true
+			near(i, func(j int) { all = all && j >= 0 && label[j] == p })
+			thick[p] = all
+		}
+	}
+	mean := make([]color.NRGBA, n)
+	for p := range n {
+		mean[p] = color.NRGBA{uint8(sum[p][0] / sum[p][3]), uint8(sum[p][1] / sum[p][3]), uint8(sum[p][2] / sum[p][3]), 255}
+	}
+	// Slivers go with the neighbouring patch nearest in colour.
+	root := make([]int32, n)
+	gap := make([]float64, n)
+	for p := range n {
+		root[p], gap[p] = p, 2
+	}
+	for i, p := range label {
+		if p < 0 || thick[p] {
+			continue
+		}
+		near(i, func(j int) {
+			if j < 0 {
+				return
 			}
-			if p, q := patch[i], patch[ny*w+nx]; q >= 0 && q != p {
+			if q := label[j]; q >= 0 && q != p && thick[q] {
+				if d := colorDist(mean[p], mean[q]); d < gap[p] {
+					gap[p], root[p] = d, q
+				}
+			}
+		})
+	}
+	// Which patches reach the clear background, and which meet which.
+	outside := make([]bool, n)
+	next := make([]map[int32]bool, n)
+	for i, p := range label {
+		if p < 0 {
+			continue
+		}
+		p = root[p]
+		near(i, func(j int) {
+			if j < 0 || label[j] < 0 {
+				outside[p] = true
+				return
+			}
+			if q := root[label[j]]; q != p {
 				if next[p] == nil {
 					next[p] = map[int32]bool{}
 				}
-				if next[q] == nil {
-					next[q] = map[int32]bool{}
-				}
-				next[p][q], next[q][p] = true, true
+				next[p][q] = true
 			}
-		}
+		})
 	}
-	// How deep each patch sits, outward in.
+	// How deep each patch is: a clear change of colour is a step, a near one isn't.
 	depth := make([]int, n)
-	var ring []int32
+	var deque []int32
 	for p := range n {
-		if outside[p] {
+		depth[p] = -1
+		if root[p] == p && outside[p] {
 			depth[p] = 1
-			ring = append(ring, p)
+			deque = append(deque, p)
 		}
 	}
-	for len(ring) > 0 {
-		var more []int32
-		for _, p := range ring {
-			for q := range next[p] {
-				if depth[q] == 0 {
-					depth[q] = depth[p] + 1
-					more = append(more, q)
+	for len(deque) > 0 {
+		p := deque[0]
+		deque = deque[1:]
+		for q := range next[p] {
+			step := 0
+			if colorDist(mean[p], mean[q]) >= layerGap {
+				step = 1
+			}
+			if d := depth[p] + step; depth[q] < 0 || d < depth[q] {
+				depth[q] = d
+				if step == 0 {
+					deque = append([]int32{q}, deque...)
+				} else {
+					deque = append(deque, q)
 				}
 			}
 		}
-		ring = more
 	}
 	holes := make([]bool, w*h)
-	for i, p := range patch {
-		holes[i] = p >= 0 && depth[p]%2 == 0
+	for i, p := range label {
+		if p >= 0 {
+			d := depth[root[p]]
+			holes[i] = d > 0 && d%2 == 0
+		}
 	}
 	return holes
-}
-
-// The smaller part must be at least this share of the solid pixels to be cut out:
-// thin lettering on a disc is only a few percent of it.
-const (
-	minToneShare = 0.01
-	minToneGap   = 0.3 // how far apart the two parts' brightness must be
-)
-
-// splitTones finds the cut that best separates the solid pixels' brightness (Otsu's
-// method), and says whether it's worth cutting there.
-func splitTones(m *image.NRGBA) (toneSplit, bool) {
-	var hist [256]float64
-	total := 0.0
-	b := m.Bounds()
-	for y := b.Min.Y; y < b.Max.Y; y++ {
-		for x := b.Min.X; x < b.Max.X; x++ {
-			if c := m.NRGBAAt(x, y); c.A > 128 {
-				hist[int(lum(c)*255+0.5)]++
-				total++
-			}
-		}
-	}
-	if total == 0 {
-		return toneSplit{}, false
-	}
-	sumAll := 0.0
-	for i, n := range hist {
-		sumAll += float64(i) * n
-	}
-	best, cut := -1.0, 0
-	wDark, sumDark := 0.0, 0.0
-	for i := 0; i < 255; i++ {
-		wDark += hist[i]
-		sumDark += float64(i) * hist[i]
-		wLight := total - wDark
-		if wDark == 0 || wLight == 0 {
-			continue
-		}
-		md, ml := sumDark/wDark, (sumAll-sumDark)/wLight
-		if v := wDark * wLight * (md - ml) * (md - ml); v > best {
-			best, cut = v, i
-		}
-	}
-	if best < 0 {
-		return toneSplit{}, false
-	}
-	var n, mean [2]float64 // 0: dark part, 1: light part
-	for i, c := range hist {
-		p := 0
-		if i > cut {
-			p = 1
-		}
-		l := float64(i) / 255
-		n[p] += c
-		mean[p] += l * c
-	}
-	for p := range 2 {
-		mean[p] /= n[p]
-	}
-	major, minor := 0, 1
-	if n[1] > n[0] {
-		major, minor = 1, 0
-	}
-	if n[minor] < total*minToneShare || mean[1]-mean[0] < minToneGap {
-		return toneSplit{}, false
-	}
-	// Cut halfway across the empty stretch between the parts, not at its dark end.
-	lo, hi := cut, cut+1
-	for lo > 0 && hist[lo] == 0 {
-		lo--
-	}
-	for hi < 255 && hist[hi] == 0 {
-		hi++
-	}
-	return toneSplit{
-		cut:   float64(lo+hi) / 2 / 255,
-		major: mean[major], minor: mean[minor],
-	}, true
 }
 
 func clamp01(f float64) float64 {

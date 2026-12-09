@@ -1,8 +1,10 @@
 # Modules own their code
 
-The owner decided this on 2026-12-09. It applies to all work from now on, in every repository.
+This is the next major project plan, as of 2026-12-09, for every repository. It applies to all work from now on.
 
 ## The rule
+
+In this repository: move module-only code out of the server, and build the general host API, extension points and shared-feature registry that modules use instead.
 
 A module carries everything it needs: its UI, its APIs, its data, its background work and its settings. The server
 gives modules a small, general host API (storage, the library, playback, the job runner, settings, the web shell). It

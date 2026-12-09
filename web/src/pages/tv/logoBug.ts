@@ -9,7 +9,8 @@
 
 export type Screen = 'programme' | 'commercial' | 'bumper' | 'slate'
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
-export type LogoBug = { on: boolean; corner: Corner; opacity: number; size: number; over: Screen[] }
+// always: up whenever no commercial or bumper plays (over is then not used), as the server's Bug.Always.
+export type LogoBug = { on: boolean; corner: Corner; opacity: number; size: number; over: Screen[]; always?: boolean }
 export type ScreenPart = { start: number; end: number; screen: Screen }
 
 export const SCREENS: Screen[] = ['programme', 'commercial', 'bumper', 'slate']
@@ -36,11 +37,16 @@ export function screenOf(p: Fallback): Screen | null {
   return p.role === 'ad' || p.role === 'pad' ? 'commercial' : 'bumper'
 }
 
+// Whether the logo shows over a screen; null is not knowing what's on, which only "always" shows over.
+export function bugOver(bug: LogoBug | undefined, s: Screen | null): boolean {
+  if (!bug?.on) return false
+  if (bug.always) return s !== 'commercial' && s !== 'bumper'
+  return !!s && bug.over.includes(s)
+}
+
 // Whether the logo shows at moment t.
 export function bugShows(bug: LogoBug | undefined, parts: ScreenPart[] | undefined, t: number | null, fallback?: Fallback): boolean {
-  if (!bug?.on) return false
-  const s = screenAt(parts, t) ?? screenOf(fallback)
-  return !!s && bug.over.includes(s)
+  return bugOver(bug, screenAt(parts, t) ?? screenOf(fallback))
 }
 
 // Puts what someone chose into the server's bounds and order, so a draft always saves.
@@ -53,5 +59,6 @@ export function cleanBug(b: Partial<LogoBug> | undefined): LogoBug {
     opacity: clamp(x.opacity, OPACITY.min, OPACITY.max),
     size: clamp(x.size, SIZE.min, SIZE.max),
     over: SCREENS.filter((s) => (x.over || []).includes(s)),
+    ...(x.always ? { always: true } : {}),
   }
 }

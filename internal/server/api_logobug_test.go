@@ -60,6 +60,15 @@ func TestLogoBugSettingAndChannelsOwn(t *testing.T) {
 	if b := got.BugFor(s.defaultBug(ctx)); b.Corner != "bottom-left" || b.Opacity != 25 || b.Size != 12 || !slices.Equal(b.Over, []string{"programme", "bumper"}) {
 		t.Errorf("channel's own bug: %+v", b)
 	}
+
+	// Always on, except commercials and bumpers: kept, with nothing chosen to show over.
+	body, _ = json.Marshal(map[string]string{"tvLogoBug": `{"on":true,"corner":"top-right","opacity":60,"size":8,"over":[],"always":true}`})
+	if w := tvCall(h, "PUT", "/api/tv/settings", admin, string(body)); w.Code != 200 {
+		t.Fatalf("always: %d %s", w.Code, w.Body)
+	}
+	if b := s.defaultBug(ctx); !b.Always || !b.ShowsAtAll() || !b.Shows("programme") || !b.Shows("slate") || b.Shows("commercial") || b.Shows("bumper") {
+		t.Errorf("always, as kept: %+v", b)
+	}
 }
 
 // A run of commercials is one stretch; a bumper between them is its own.

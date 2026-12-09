@@ -14,6 +14,7 @@ The same disc should play on **every other client and in web browsers** too, wit
 
 - Insert a 3D Blu-ray image or folder on a headset and watch it in 3D, each eye seeing its own full picture.
 - No conversion step, no second copy of the film on disk, no OU or SBS file kept anywhere.
+- **This adds to the 3D the server already plays; it removes nothing.** Over-under and side-by-side videos, as files or on discs authored that way, keep playing as they do today, with the existing **3D video** and **Show 3D as** settings. MVC from the disc is one more kind of 3D source, not a replacement.
 - The disc behaves as it does in 2D: first-play, menus, pop-up menu, chapters, sound, subtitles and angles.
 - Every other client and browser plays the same disc, in whichever of the forms below fits its screen, chosen automatically and changeable by the viewer.
 - AACS stays refused, as for every Blu-ray. Nothing here changes that rule.
@@ -66,7 +67,7 @@ Once both views are decoded, the same disc can be shown many ways. Each client r
 | **Something else, later** | Ideas to weigh: depth-shifted 2D (wiggle), autostereo screens, glasses-free handhelds | Not designed |
 
 - **Web browsers** get the same choices. A browser on a headset that offers WebXR can show true stereo; any other browser gets red and cyan, a packed frame for a 3D TV it's plugged into, or 2D. Whether WebXR video in each headset's browser is good enough is **to verify**.
-- The side-by-side and over-under **files** a library already holds use the same forms, so there's one 3D path for discs and files.
+- **Over-under and side-by-side videos stay supported.** The files and discs a library already holds keep their current playback and settings, and also gain these output forms: an SBS film can play in true stereo on a headset, or in red and cyan, the same as a disc. Whatever is built here must keep them working, and the tests for today's OU and SBS playback stay.
 - Nothing is ever written to the library: every form is made as it plays.
 
 ## Menus and subtitles
@@ -121,7 +122,8 @@ The other apps and the web app need less: report what the screen can do, play th
 6. **BD-J in stereo:** worth doing, or flat for good?
 7. **Other screens:** which platforms can switch a TV into 3D on their own, which forms come first after stereo and 2D, and is WebXR in a headset's browser good enough to count as a headset client?
 8. **Order:** after WittyBluray moves out of the server, or with that move?
-9. **Testing:** a 3D disc the owner can use for tests, and real headsets. Never name test discs in public.
+9. **Keeping OU and SBS working:** which existing tests cover them today, and which new ones are needed so the shared 3D path can't break them.
+10. **Testing:** a 3D disc the owner can use for tests, and real headsets. Never name test discs in public.
 
 ---
 

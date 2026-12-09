@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wittywilla/WittyMediaServer/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-0.8.0--alpha-6d4aff?style=for-the-badge"></a>
+  <a href="https://github.com/wittywilla/WittyMediaServer/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-0.9.4--alpha-6d4aff?style=for-the-badge"></a>
   <a href="https://wittymediaserver.com"><img alt="Website" src="https://img.shields.io/badge/Website-wittymediaserver.com-1f1d2b?style=for-the-badge"></a>
   <a href="docs/GETTING_STARTED.md"><img alt="Get started" src="https://img.shields.io/badge/Get%20started-guide-1f1d2b?style=for-the-badge"></a>
 </p>
@@ -30,13 +30,13 @@
 <table align="center">
 <tr>
 <td align="center"><b>Streaming at home</b><br>free</td>
-<td align="center"><b>Streaming from anywhere</b><br>free</td>
+<td align="center"><b>Streaming away from home</b><br>free</td>
 <td align="center"><b>Every feature, for everyone</b><br>free</td>
 </tr>
 </table>
 
 > [!NOTE]
-> **Alpha.** 0.8.x-alpha is still changing quickly. It can fail or lose data. Keep backups, and back up your data folder before you upgrade.
+> **Alpha.** 0.9.x-alpha is still changing quickly. It can fail or lose data. Keep backups, and back up your data folder before you upgrade.
 
 ## What it does
 
@@ -67,13 +67,15 @@ The server runs on a computer you already have. Every other screen reaches it in
 | The server runs on | Watch, listen and read on |
 |---|---|
 | **Windows** 10 and 11 | **Any web browser:** computers, phones, tablets and TVs. Nothing to install |
-| **macOS** 11 and newer | **Android:** phones and tablets |
+| **macOS** 11 and newer | **Android:** phones and tablets, with ARM or x86 processors |
 | **Linux:** Debian, Ubuntu, Fedora and most others | **Android TV and Fire TV:** an app made for the remote, with game controllers and QR sign-in. Google TV too |
 | **FreeBSD** 14 and newer | **Apple:** iPhone, iPad and Apple TV |
-| **Docker and NAS:** any NAS or server that runs Docker | **Desktop:** Windows, macOS, Linux and Plasma Bigscreen |
+| **Docker and NAS:** any NAS or server that runs Docker | **Desktop:** Windows, macOS, Linux, FreeBSD and Plasma Bigscreen |
 
 > [!TIP]
 > The apps aren't in the app stores yet: for now, each one is installed by hand (sideloaded) from the [WittyMediaClient releases page](https://github.com/wittywilla/WittyMediaClient/releases/latest). App store listings are coming soon.
+
+WittyMediaClient 0.7.0 goes with WittyMediaServer 0.9.4-alpha. An older app says it needs a newer version.
 
 ## Install
 
@@ -92,15 +94,31 @@ Install the server on the computer or NAS that holds your media. Downloads are o
 
 Then go through setup: your account, a name, your language and time zone, a layout and theme, the modules you want, and your folders. [Getting started](docs/GETTING_STARTED.md) walks through it with no command line, and [First-time setup](docs/FIRST-TIME-SETUP.md) shows every page.
 
-## Your server, from anywhere
+## Your server, away from home
 
-**New in 0.8.0-alpha.** Turn on peer-to-peer connections in **Settings → Remote Access**, and the app on your phone, TV or laptop finds its own way home: no port forwarding, no rented server, and no account with anyone.
+Turn on **Use this server away from home** in **Settings → Remote access**, and the app on your phone, TV or laptop finds its own way home: no port forwarding, no rented server, and no account with anyone.
 
 - Encrypted from end to end, to a key only your server holds.
 - Only devices you approved can connect, and they still sign in.
+- **Connect a device** shows a QR code to scan, at home or away from home, and a short code to type at home.
 - A TV that has never been home joins with a code it shows.
+- On a network that lets no direct connection through, your own WittyRelay can carry it. It's optional and free, and it can't read what it carries.
 
 Until you choose a way in, the server answers on your home network only. See [Remote access](docs/REMOTE.md).
+
+## New in 0.9.4-alpha
+
+- **Live TV fills the screen.** Only the guide scrolls, and the guide moves on with the clock. A **Full-screen guide** button gives the whole page to the guide, with a small player you can drag anywhere.
+- **Classic look.** The preview is bigger, and the clock sits beside it. Ultrawide screens keep everything towards the middle.
+- **On-screen logo.** A channel can show its logo in a corner. You choose how see-through it is and what it shows over.
+- **Up next.** A banner tells viewers what's on next, with a What's next screen between programmes. After a scan, the server finds where end credits start.
+- **Keep watching.** A channel plays on in the app's mini player. Live is always on screen, and watch parties have a **Sync** button.
+- **Channels.** New channels start with commercials, making a channel looks like the rest of the app, and channel suggestions appear almost at once.
+- **Cast and crew.** On a show's page, the cast and crew are cards you can open.
+
+Also since 0.9.0-alpha: post-update setup can always be finished (0.9.1); live TV starts with picture and sound together (0.9.2); and Live TV works on Intel graphics in Docker (0.9.3).
+
+The [Changelog](CHANGELOG.md) has everything.
 
 ## Karaoke night
 
@@ -190,16 +208,16 @@ A test server, filled with openly licensed media to show what it can do. Every w
 <details>
 <summary><b>For developers</b></summary>
 
-[Contributing](CONTRIBUTING.md), [Repositories](docs/REPOSITORIES.md), [Client API](docs/CLIENT-API.md), [Server-driven screens](docs/SDUI.md) and [a module's screens](docs/SDUI-MODULES.md), [Making a module](docs/MODULES.md) and [Module API 5](docs/MODULES-API5.md), [Peer-to-peer connections](docs/P2P.md), [the interface design](docs/design-2/README.md), [Security model](docs/SECURITY-REVIEW.md) and the [Changelog](CHANGELOG.md).
+[Contributing](CONTRIBUTING.md), [Repositories](docs/REPOSITORIES.md), [Client API](docs/CLIENT-API.md), [Server-driven screens](docs/SDUI.md) and [a module's screens](docs/SDUI-MODULES.md), [Making a module](docs/MODULES.md) and [Module API 5](docs/MODULES-API5.md), [Private connections](docs/P2P.md), [the interface design](docs/design-2/README.md), [Security model](docs/SECURITY-REVIEW.md) and the [Changelog](CHANGELOG.md).
 
 </details>
 
 ## Where it has been run
 
-The server is written for Windows, Linux, macOS and FreeBSD, and runs in Docker.
+The server is written for Windows, Linux, macOS and FreeBSD, and runs in Docker. 0.9.4-alpha was checked by the automated builds and tests; what follows was run by hand on the versions it names.
 
-- **macOS:** 0.8.0-alpha was built and tested on a Mac with Apple silicon. The `.pkg` has been installed on GitHub's Mac machines, not yet by a person on a real Mac.
-- **Windows and Linux:** run on a real PC for 0.8.0-alpha. The Linux packages are installed, upgraded and removed on Debian, Ubuntu and Fedora before each release.
+- **macOS:** built and tested on a Mac with Apple silicon. The `.pkg` has been installed on GitHub's Mac machines, not yet by a person on a real Mac.
+- **Windows and Linux:** run by hand on a real PC in an earlier alpha. The Linux packages are installed, upgraded and removed on Debian, Ubuntu and Fedora before each release.
 - **FreeBSD:** the package and its service in virtual machines.
 - **Docker:** the image in WSL, not yet on a NAS.
 
@@ -247,4 +265,4 @@ The app's own **Legal** page (*Settings → Legal*, or `/legal` on any server) h
 
 ---
 
-<p align="center"><sub>WittyMediaServer 0.8.0-alpha · AGPL-3.0-or-later · Made by <a href="https://github.com/wittywilla">WittyWilla</a> · <a href="https://wittymediaserver.com">wittymediaserver.com</a></sub></p>
+<p align="center"><sub>WittyMediaServer 0.9.4-alpha · AGPL-3.0-or-later · Made by <a href="https://github.com/wittywilla">WittyWilla</a> · <a href="https://wittymediaserver.com">wittymediaserver.com</a></sub></p>

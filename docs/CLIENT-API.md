@@ -733,7 +733,8 @@ stream. When it shows over anything, `tune` sends `bug` and `screens`:
 - `bug`: `{"on": true, "corner": "top-left" | "top-right" | "bottom-left" | "bottom-right", "opacity": 10–100,
   "size": 4–20, "over": [...]}`. `opacity` is in percent; `size` is the logo's height as a percent of the
   picture's (keep its width to three times that). `over` names what it shows over: `programme`, `commercial`,
-  `bumper`, `slate`.
+  `bumper`, `slate`. `"always": true` instead keeps it up whenever no `commercial` or `bumper` plays, over the
+  other two and while the picture's stretch isn't known yet; `over` is then not used.
 - `screens`: `[{"start", "end", "screen"}]`, Unix seconds, the stretches of the schedule from as far back as a
   viewer can pause until a few hours ahead, each `screen` one of the four above.
 

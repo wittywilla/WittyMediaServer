@@ -19,10 +19,10 @@
 .ctv[data-shape="box"] .ctv-num { font-size: var(--text-lg); }
 .ctv[data-shape="box"] .ctv-preview { border-width: 3px; }
 /* The cable box's clock sits beside the preview on the programme's side, as on the old channel, not at the screen's
-   edge past it. */
-.ctv[data-shape="box"] .ctv-hero.side-right { grid-template-columns: minmax(0, 1fr) auto auto; }
-.ctv[data-shape="box"] .ctv-hero.side-right > .ctv-clock { order: 1; }
-.ctv[data-shape="box"] .ctv-hero.side-right > :not(.ctv-hero-main, .ctv-clock) { order: 2; }
+   edge past it. A phone keeps the one column every look has there. */
+.ctv[data-shape="box"]:not(.narrow) .ctv-hero.side-right { grid-template-columns: minmax(0, 1fr) auto auto; }
+.ctv[data-shape="box"]:not(.narrow) .ctv-hero.side-right > .ctv-clock { order: 1; }
+.ctv[data-shape="box"]:not(.narrow) .ctv-hero.side-right > :not(.ctv-hero-main, .ctv-clock) { order: 2; }
 /* With the preview the screen's centrepiece, the programme's words keep to the top and its buttons line up with the
    foot of the picture, rather than leaving a gap under them. */
 @media (min-width: 761px) {

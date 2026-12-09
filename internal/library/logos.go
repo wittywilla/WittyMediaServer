@@ -15,6 +15,7 @@ import (
 	_ "image/jpeg" // what an upload or a source may be
 	"image/png"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -645,6 +646,25 @@ func (l *Logos) store(ctx context.Context, g *Logo, b []byte, c LogoCandidate) e
 	}
 	version := g.Version + 1
 	file := fmt.Sprintf("%d-%d", g.ID, version) // the name is ours alone: nothing from a source is in it
+	if err := l.writeVariants(file, set); err != nil {
+		return err
+	}
+	old := g.file
+	opaque := 0
+	if set.opaque {
+		opaque = 1
+	}
+	if _, err := l.Store.DB.ExecContext(ctx, `UPDATE logos SET status = ?, source = ?, source_id = ?, source_url = ?, license = ?, license_url = ?, credit = ?, file = ?, opaque = ?, version = ?, tried_at = ? WHERE id = ?`,
+		LogoFound, c.Source, c.SourceID, c.PageURL, c.License, c.LicenseURL, c.Credit, file, opaque, version, db.Now(), g.ID); err != nil {
+		return err
+	}
+	l.removeFiles(old)
+	g.Version, g.file = version, file
+	return nil
+}
+
+// writeVariants saves a logo's three pictures under file.
+func (l *Logos) writeVariants(file string, set *logoVariants) error {
 	for v, data := range map[string][]byte{"original": set.original, "white": set.white, "dark": set.dark} {
 		tmp, err := os.CreateTemp(l.Dir, "tmp-*")
 		if err != nil {
@@ -663,17 +683,105 @@ func (l *Logos) store(ctx context.Context, g *Logo, b []byte, c LogoCandidate) e
 			return werr
 		}
 	}
-	old := g.file
+	return nil
+}
+
+// withClearMargin readies a kept original to be drawn again. Only a logo cut out by its
+// transparency changes when the drawing does, so anything with no clear pixel is left
+// alone (ok is false). The kept original was trimmed to the logo's edges, so it gets a
+// clear margin back, to be read again as a logo on a clear background.
+func withClearMargin(b []byte) (out []byte, ok bool, err error) {
+	src, err := png.Decode(bytes.NewReader(b))
+	if err != nil {
+		return nil, false, err
+	}
+	m := toNRGBA(src)
+	clear := false
+	for i := 3; i < len(m.Pix); i += 4 {
+		if m.Pix[i] < 250 {
+			clear = true
+			break
+		}
+	}
+	if !clear {
+		return nil, false, nil
+	}
+	w, h := m.Bounds().Dx(), m.Bounds().Dy()
+	pad := max(w, h)/10 + 1
+	big := image.NewNRGBA(image.Rect(0, 0, w+2*pad, h+2*pad))
+	xdraw.Draw(big, image.Rect(pad, pad, pad+w, pad+h), m, image.Point{}, xdraw.Src)
+	out, err = encodePNG(big)
+	return out, err == nil, err
+}
+
+// logoMatteVersion goes up whenever makeLogoVariants changes how it draws the white and
+// dark pictures, so the logos already kept are drawn again the new way.
+const logoMatteVersion = "2"
+
+// RemakeVariants draws the white and dark pictures of every kept logo again from its
+// original, once after makeLogoVariants changes. Each logo's version goes up, so screens
+// fetch the new pictures. It's quick and needs nothing from the internet.
+func (l *Logos) RemakeVariants(ctx context.Context) error {
+	if l.Store.DB.GetSetting(ctx, "logoMatteVersion", "") == logoMatteVersion {
+		return nil
+	}
+	rows, err := l.Store.DB.QueryContext(ctx, `SELECT `+logoCols+` FROM logos WHERE file != ''`)
+	if err != nil {
+		return err
+	}
+	var all []*Logo
+	for rows.Next() {
+		g, err := scanLogo(rows)
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		all = append(all, g)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, g := range all {
+		if err := l.remake(ctx, g); err != nil {
+			l.log().Warn("could not redraw a logo", "kind", g.Kind, "name", g.Name, "err", err)
+		}
+	}
+	return l.Store.DB.SetSetting(ctx, "logoMatteVersion", logoMatteVersion)
+}
+
+func (l *Logos) remake(ctx context.Context, g *Logo) error {
+	b, err := os.ReadFile(l.pathFor(g.file, "original"))
+	if err != nil {
+		return err
+	}
+	b, ok, err := withClearMargin(b)
+	if err != nil || !ok {
+		return err
+	}
+	set, err := makeLogoVariants(b)
+	if err != nil {
+		return err
+	}
+	version := g.Version + 1
+	file := fmt.Sprintf("%d-%d", g.ID, version)
+	if err := l.writeVariants(file, set); err != nil {
+		return err
+	}
 	opaque := 0
 	if set.opaque {
 		opaque = 1
 	}
-	if _, err := l.Store.DB.ExecContext(ctx, `UPDATE logos SET status = ?, source = ?, source_id = ?, source_url = ?, license = ?, license_url = ?, credit = ?, file = ?, opaque = ?, version = ?, tried_at = ? WHERE id = ?`,
-		LogoFound, c.Source, c.SourceID, c.PageURL, c.License, c.LicenseURL, c.Credit, file, opaque, version, db.Now(), g.ID); err != nil {
+	res, err := l.Store.DB.ExecContext(ctx, `UPDATE logos SET file = ?, opaque = ?, version = ? WHERE id = ? AND file = ?`, file, opaque, version, g.ID, g.file)
+	if err != nil {
+		l.removeFiles(file)
 		return err
 	}
-	l.removeFiles(old)
-	g.Version, g.file = version, file
+	if n, _ := res.RowsAffected(); n == 0 { // changed meanwhile: keep what's there now
+		l.removeFiles(file)
+		return nil
+	}
+	l.removeFiles(g.file)
 	return nil
 }
 
@@ -794,10 +902,13 @@ func lum(c color.NRGBA) float64 {
 
 // logoMatte works out which pixels are the logo, for painting it in one colour.
 //
-//   - A transparent background goes by its transparency. If what's left is in two
-//     clearly different tones (a dark shield with light letters), the larger tone
-//     becomes the logo and the smaller is cut out of it, so the letters stay readable
-//     once everything is one colour.
+//   - A transparent background goes by its transparency. What's left is split by its own
+//     brightness (the cut that best separates its darker and lighter parts). Where the
+//     two parts clearly differ, a patch of one closed in all round by the other is cut
+//     out (see holesByNesting), so light letters on a dark disc, or white shapes inside a
+//     coloured logo, stay readable once everything is one colour. A patch that reaches
+//     the clear background is a piece of the logo of its own (an emblem beside a word,
+//     a frame, an outline) and stays.
 //   - A plain background (all four corners alike) goes by how far each pixel is from it.
 //   - Anything else, such as a photo, can't be cut out: opaque is true and the
 //     picture stays as it is, to sit on a plate of its own.
@@ -814,31 +925,17 @@ func logoMatte(m *image.NRGBA) (matte *image.Alpha, opaque bool) {
 		}
 	}
 	if see*50 >= w*h { // at least 2% can be seen through
-		var dark, light int
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
-				if c := m.NRGBAAt(x, y); c.A > 128 {
-					if lum(c) < 0.5 {
-						dark++
-					} else {
-						light++
-					}
-				}
-			}
-		}
-		solid := dark + light
-		twoTone := solid > 0 && min(dark, light)*100 >= solid*8
-		major, minor := 0.0, 1.0
-		if light > dark {
-			major, minor = 1, 0
+		split, ok := splitTones(m)
+		var holes []bool
+		if ok {
+			holes = holesByNesting(m, split)
 		}
 		for y := 0; y < h; y++ {
 			for x := 0; x < w; x++ {
 				c := m.NRGBAAt(x, y)
 				a := float64(c.A)
-				if twoTone {
-					d := (lum(c) - minor) / (major - minor)
-					a *= clamp01(d*1.6 - 0.1)
+				if ok {
+					a *= split.keep(lum(c), holes[y*w+x])
 				}
 				matte.SetAlpha(x, y, color.Alpha{uint8(a)})
 			}
@@ -858,6 +955,215 @@ func logoMatte(m *image.NRGBA) (matte *image.Alpha, opaque bool) {
 		}
 	}
 	return matte, false
+}
+
+// toneSplit is how a logo's solid pixels divide into a darker and a lighter part.
+type toneSplit struct {
+	cut          float64 // the brightness between the two
+	major, minor float64 // the mean brightness of the larger part and of the smaller
+}
+
+// keep says how much of a pixel of this brightness stays in the one-colour logo: all of
+// it in a patch that stays and none in a hole, with a short ramp near the cut so edges
+// stay smooth.
+func (s toneSplit) keep(l float64, hole bool) float64 {
+	d := math.Abs(l-s.cut) / math.Abs(s.major-s.minor) * 4
+	if hole {
+		return clamp01(0.5 - d)
+	}
+	return clamp01(0.5 + d)
+}
+
+// onMajorSide says a brightness belongs with the larger part.
+func (s toneSplit) onMajorSide(l float64) bool {
+	return (l-s.cut)*(s.major-s.minor) >= 0
+}
+
+// holesByNesting marks the solid pixels to cut out. The solid pixels fall into patches,
+// each all on one side of the cut. A patch that reaches the clear background or the
+// picture's edge is the logo's outside and stays; a patch closed in by it is a hole (light
+// letters on a dark disc); a patch inside a hole stays again, and so on. So the logo
+// keeps its shape whichever tone there is more of.
+func holesByNesting(m *image.NRGBA, s toneSplit) []bool {
+	b := m.Bounds()
+	w, h := b.Dx(), b.Dy()
+	side := make([]int8, w*h) // 0: clear, 1: the larger part's side, 2: the smaller's
+	for i := range side {
+		c := m.NRGBAAt(b.Min.X+i%w, b.Min.Y+i/w)
+		switch {
+		case c.A <= 128:
+		case s.onMajorSide(lum(c)):
+			side[i] = 1
+		default:
+			side[i] = 2
+		}
+	}
+	// Label the patches.
+	patch := make([]int32, w*h)
+	for i := range patch {
+		patch[i] = -1
+	}
+	var outside []bool // the patch touches the clear background or the edge
+	var queue []int
+	n := int32(0)
+	dirs := [4][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
+	for start := range w * h {
+		if side[start] == 0 || patch[start] >= 0 {
+			continue
+		}
+		touches := false
+		patch[start] = n
+		queue = append(queue[:0], start)
+		for len(queue) > 0 {
+			i := queue[len(queue)-1]
+			queue = queue[:len(queue)-1]
+			x, y := i%w, i/w
+			for _, d := range dirs {
+				nx, ny := x+d[0], y+d[1]
+				if nx < 0 || ny < 0 || nx >= w || ny >= h {
+					touches = true
+					continue
+				}
+				j := ny*w + nx
+				if side[j] == 0 {
+					touches = true
+				} else if side[j] == side[i] && patch[j] < 0 {
+					patch[j] = n
+					queue = append(queue, j)
+				}
+			}
+		}
+		outside = append(outside, touches)
+		n++
+	}
+	// Which patches meet which.
+	next := make([]map[int32]bool, n)
+	for i := range w * h {
+		if patch[i] < 0 {
+			continue
+		}
+		x, y := i%w, i/w
+		for _, d := range dirs[:3:3] { // right and down are enough to see every meeting
+			nx, ny := x+d[0], y+d[1]
+			if d[0] < 0 || nx >= w || ny >= h {
+				continue
+			}
+			if p, q := patch[i], patch[ny*w+nx]; q >= 0 && q != p {
+				if next[p] == nil {
+					next[p] = map[int32]bool{}
+				}
+				if next[q] == nil {
+					next[q] = map[int32]bool{}
+				}
+				next[p][q], next[q][p] = true, true
+			}
+		}
+	}
+	// How deep each patch sits, outward in.
+	depth := make([]int, n)
+	var ring []int32
+	for p := range n {
+		if outside[p] {
+			depth[p] = 1
+			ring = append(ring, p)
+		}
+	}
+	for len(ring) > 0 {
+		var more []int32
+		for _, p := range ring {
+			for q := range next[p] {
+				if depth[q] == 0 {
+					depth[q] = depth[p] + 1
+					more = append(more, q)
+				}
+			}
+		}
+		ring = more
+	}
+	holes := make([]bool, w*h)
+	for i, p := range patch {
+		holes[i] = p >= 0 && depth[p]%2 == 0
+	}
+	return holes
+}
+
+// The smaller part must be at least this share of the solid pixels to be cut out:
+// thin lettering on a disc is only a few percent of it.
+const (
+	minToneShare = 0.01
+	minToneGap   = 0.3 // how far apart the two parts' brightness must be
+)
+
+// splitTones finds the cut that best separates the solid pixels' brightness (Otsu's
+// method), and says whether it's worth cutting there.
+func splitTones(m *image.NRGBA) (toneSplit, bool) {
+	var hist [256]float64
+	total := 0.0
+	b := m.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if c := m.NRGBAAt(x, y); c.A > 128 {
+				hist[int(lum(c)*255+0.5)]++
+				total++
+			}
+		}
+	}
+	if total == 0 {
+		return toneSplit{}, false
+	}
+	sumAll := 0.0
+	for i, n := range hist {
+		sumAll += float64(i) * n
+	}
+	best, cut := -1.0, 0
+	wDark, sumDark := 0.0, 0.0
+	for i := 0; i < 255; i++ {
+		wDark += hist[i]
+		sumDark += float64(i) * hist[i]
+		wLight := total - wDark
+		if wDark == 0 || wLight == 0 {
+			continue
+		}
+		md, ml := sumDark/wDark, (sumAll-sumDark)/wLight
+		if v := wDark * wLight * (md - ml) * (md - ml); v > best {
+			best, cut = v, i
+		}
+	}
+	if best < 0 {
+		return toneSplit{}, false
+	}
+	var n, mean [2]float64 // 0: dark part, 1: light part
+	for i, c := range hist {
+		p := 0
+		if i > cut {
+			p = 1
+		}
+		l := float64(i) / 255
+		n[p] += c
+		mean[p] += l * c
+	}
+	for p := range 2 {
+		mean[p] /= n[p]
+	}
+	major, minor := 0, 1
+	if n[1] > n[0] {
+		major, minor = 1, 0
+	}
+	if n[minor] < total*minToneShare || mean[1]-mean[0] < minToneGap {
+		return toneSplit{}, false
+	}
+	// Cut halfway across the empty stretch between the parts, not at its dark end.
+	lo, hi := cut, cut+1
+	for lo > 0 && hist[lo] == 0 {
+		lo--
+	}
+	for hi < 255 && hist[hi] == 0 {
+		hi++
+	}
+	return toneSplit{
+		cut:   float64(lo+hi) / 2 / 255,
+		major: mean[major], minor: mean[minor],
+	}, true
 }
 
 func clamp01(f float64) float64 {

@@ -120,6 +120,191 @@ func TestLogoVariantsFromPlainBackground(t *testing.T) {
 	}
 }
 
+// alphaAt reads how solid a variant is at a point.
+func alphaAt(t *testing.T, b []byte, x, y int) uint32 {
+	t.Helper()
+	m, err := png.Decode(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, a := m.At(x, y).RGBA()
+	return a >> 8
+}
+
+// A dark disc with thin light letters: the letters are only a few percent of the
+// picture, and still come out as holes, not a plain white disc.
+func TestLogoVariantsKeepSmallLightLetters(t *testing.T) {
+	const size = 100
+	m := image.NewNRGBA(image.Rect(0, 0, size, size))
+	for y := 0; y < size; y++ {
+		for x := 0; x < size; x++ {
+			dx, dy := x-size/2, y-size/2
+			if dx*dx+dy*dy <= 49*49 {
+				m.SetNRGBA(x, y, color.NRGBA{10, 10, 10, 255})
+			}
+		}
+	}
+	// three short strokes, about 3% of the disc
+	for _, x0 := range []int{30, 47, 64} {
+		for y := 40; y < 60; y++ {
+			for x := x0; x < x0+4; x++ {
+				m.SetNRGBA(x, y, color.NRGBA{250, 250, 250, 255})
+			}
+		}
+	}
+	set, err := makeLogoVariants(pngOf(t, m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set.opaque {
+		t.Fatal("a two-tone logo was treated as opaque")
+	}
+	// The disc's bounds are trimmed by one pixel each side at most; the strokes stay put.
+	for _, v := range []struct {
+		name string
+		b    []byte
+	}{{"white", set.white}, {"dark", set.dark}} {
+		if a := alphaAt(t, v.b, 49, 49); a > 40 {
+			t.Errorf("%s: a letter was filled in (alpha %d)", v.name, a)
+		}
+		if a := alphaAt(t, v.b, 49, 20); a < 200 {
+			t.Errorf("%s: the disc lost its body (alpha %d)", v.name, a)
+		}
+	}
+}
+
+// A logo in two colours of similar brightness with white shapes inside: the white
+// shapes are cut out, and the coloured body stays solid.
+func TestLogoVariantsCutWhiteShapesFromColour(t *testing.T) {
+	m := image.NewNRGBA(image.Rect(0, 0, 120, 60))
+	for y := 0; y < 60; y++ {
+		for x := 0; x < 120; x++ {
+			c := color.NRGBA{240, 120, 20, 255} // orange
+			if x >= 60 {
+				c = color.NRGBA{30, 90, 200, 255} // blue
+			}
+			if (x >= 15 && x < 35 || x >= 80 && x < 100) && y >= 20 && y < 40 {
+				c = color.NRGBA{255, 255, 255, 255}
+			}
+			m.SetNRGBA(x, y, c)
+		}
+	}
+	// a transparent notch, so it reads as a logo on a clear background
+	for y := 0; y < 10; y++ {
+		for x := 50; x < 70; x++ {
+			m.SetNRGBA(x, y, color.NRGBA{})
+		}
+	}
+	set, err := makeLogoVariants(pngOf(t, m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set.opaque {
+		t.Fatal("this logo can keep its shape in one colour")
+	}
+	if a := alphaAt(t, set.white, 25, 30); a > 40 {
+		t.Errorf("the white shape on orange was filled in (alpha %d)", a)
+	}
+	if a := alphaAt(t, set.white, 90, 30); a > 40 {
+		t.Errorf("the white shape on blue was filled in (alpha %d)", a)
+	}
+	if a := alphaAt(t, set.white, 5, 50); a < 200 {
+		t.Errorf("the orange body was lost (alpha %d)", a)
+	}
+	if a := alphaAt(t, set.white, 115, 50); a < 200 {
+		t.Errorf("the blue body was lost (alpha %d)", a)
+	}
+}
+
+// A light emblem beside a dark word is a piece of the logo of its own, not a hole:
+// it reaches the clear background, so it stays.
+func TestLogoVariantsKeepSeparatePieces(t *testing.T) {
+	m := image.NewNRGBA(image.Rect(0, 0, 100, 30))
+	for y := 0; y < 30; y++ {
+		for x := 0; x < 100; x++ {
+			switch {
+			case x < 20:
+				m.SetNRGBA(x, y, color.NRGBA{250, 220, 40, 255}) // a light emblem
+			case x >= 25:
+				m.SetNRGBA(x, y, color.NRGBA{20, 20, 30, 255}) // a dark word, larger
+			}
+		}
+	}
+	set, err := makeLogoVariants(pngOf(t, m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set.opaque {
+		t.Fatal("a transparent logo was treated as opaque")
+	}
+	if a := alphaAt(t, set.white, 10, 15); a < 200 {
+		t.Errorf("the emblem was cut out (alpha %d)", a)
+	}
+	if a := alphaAt(t, set.white, 60, 15); a < 200 {
+		t.Errorf("the word was lost (alpha %d)", a)
+	}
+}
+
+// Logos kept before the drawing changed are drawn again from their originals, once.
+func TestRemakeVariantsRedrawsKeptLogos(t *testing.T) {
+	s := logoStore(t)
+	ctx := context.Background()
+	l := &Logos{Store: s, Dir: t.TempDir()}
+	g, err := s.EnsureLogo(ctx, LogoNetwork, "Some Network")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := image.NewNRGBA(image.Rect(0, 0, 100, 100))
+	for y := 0; y < 100; y++ {
+		for x := 0; x < 100; x++ {
+			if dx, dy := x-50, y-50; dx*dx+dy*dy <= 40*40 {
+				m.SetNRGBA(x, y, color.NRGBA{10, 10, 10, 255})
+			}
+		}
+	}
+	for y := 40; y < 60; y++ {
+		for x := 45; x < 55; x++ {
+			m.SetNRGBA(x, y, color.NRGBA{250, 250, 250, 255})
+		}
+	}
+	if err := l.store(ctx, g, pngOf(t, m), LogoCandidate{Source: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	// Pretend it was drawn the old way: the white picture is all solid.
+	before, _ := s.LogoByID(ctx, g.ID)
+	solid := image.NewNRGBA(image.Rect(0, 0, 80, 80))
+	for i := range solid.Pix {
+		solid.Pix[i] = 255
+	}
+	if err := os.WriteFile(l.pathFor(before.file, "white"), pngOf(t, solid), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.RemakeVariants(ctx); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := s.LogoByID(ctx, g.ID)
+	if after.Version != before.Version+1 || after.file == before.file {
+		t.Fatalf("the version didn't move on: %d → %d", before.Version, after.Version)
+	}
+	if _, err := os.Stat(l.pathFor(before.file, "white")); !os.IsNotExist(err) {
+		t.Error("the old pictures were left behind")
+	}
+	b, err := os.ReadFile(l.ImagePath(after, "white"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := alphaAt(t, b, 40, 40); a > 40 {
+		t.Errorf("the redrawn white picture still has its letter filled in (alpha %d)", a)
+	}
+	// Once is enough.
+	if err := l.RemakeVariants(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := s.LogoByID(ctx, g.ID); again.Version != after.Version {
+		t.Error("the logos were redrawn a second time")
+	}
+}
+
 // A photo has no background to take off: it stays whole.
 func TestLogoVariantsOpaquePhoto(t *testing.T) {
 	m := image.NewNRGBA(image.Rect(0, 0, 40, 40))

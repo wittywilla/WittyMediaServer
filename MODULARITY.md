@@ -37,6 +37,19 @@ way.
 - **Documented and tested.** The WittyModule kit documents every extension point and shared-feature contract, with a
   template module that uses them, and its tests check that a module made only from the public API works.
 
+## The apps too
+
+This applies to every WittyMediaClient app (Apple, Android, TV, desktop) as much as to the server and the web app.
+The aim is a real ecosystem: a module, ours or anyone's, should reach every app without anyone having to update
+the apps.
+
+- A module reaches the apps through the same extension points, described by the server (server-driven pages and
+  components). Each app draws them, and draws them the same way on every platform.
+- An app holds no code written for one particular module. Where a module needs something an app can't do yet, add a
+  general component or extension point to every app, and document it for everyone.
+- Shared features and a module's settings, menus and actions show up in the apps the way they do on the web.
+- A module states which host and app versions it needs. An app that's too old says so, never breaks.
+
 ## Where things stand
 
 The server still has a lot built in that belongs to modules. **WittyTV** is the largest: in WittyMediaServer,

@@ -61,6 +61,7 @@ var routeRules = map[string]string{
 	"GET /api/cd/{id}/graphics":                           "Signed-in; ticket: limits. Disc image inside a library. Sector range",
 	"GET /api/channels":                                   "Signed-in: Channels visible to the account. Definitions for admins only",
 	"GET /api/channels/{id}/logo":                         "Signed-in: Numeric id",
+	"GET /api/channels/{id}/made-logo":                    "Signed-in: Numeric id, a channel the account may see",
 	"GET /api/collections":                                "Signed-in: Own and shared. limits on counts and covers",
 	"GET /api/collections/holding":                        "Signed-in: own",
 	"GET /api/collections/{id}":                           "Signed-in: Own or shared, or an admin. limits on what it holds. Paths for admins only",

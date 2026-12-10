@@ -12,7 +12,7 @@ import './bug.css'
 // editor's preview, so the two look the same. It is a picture, not a control: screen readers
 // already hear the channel's name from the banner, so it's hidden from them.
 
-type Mark = Pick<GuideChannel, 'logo' | 'name' | 'brand'>
+type Mark = Pick<GuideChannel, 'logo' | 'name' | 'brand' | 'made'>
 
 // fallback: what stands in when the channel has no logo (the editor's preview shows its name; the player, nothing).
 export function BugMark({ bug, ch, look, shown, fallback = null }: { bug: LogoBug; ch: Mark; look: Look; shown: boolean; fallback?: React.ReactNode }) {

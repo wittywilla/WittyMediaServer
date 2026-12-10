@@ -2766,6 +2766,9 @@
           "logo": {
             "type": "string"
           },
+          "made": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -15554,62 +15557,6 @@
       },
       "TuneInfo": {
         "properties": {
-          "upNext": {
-            "anyOf": [
-              {
-                "properties": {
-                  "at": {
-                    "items": {
-                      "type": "integer"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  },
-                  "credits": {
-                    "anyOf": [
-                      {
-                        "properties": {
-                          "end": {
-                            "type": "integer"
-                          },
-                          "start": {
-                            "type": "integer"
-                          }
-                        },
-                        "required": [
-                          "end",
-                          "start"
-                        ],
-                        "type": "object"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "logo": {
-                    "type": "string"
-                  },
-                  "poster": {
-                    "type": "string"
-                  },
-                  "sec": {
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "at",
-                  "sec"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "accent": {
             "type": "string"
           },
@@ -15698,6 +15645,9 @@
             "type": "string"
           },
           "logo": {
+            "type": "string"
+          },
+          "made": {
             "type": "string"
           },
           "name": {
@@ -15946,6 +15896,62 @@
                   "earliest",
                   "live",
                   "programme"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "upNext": {
+            "anyOf": [
+              {
+                "properties": {
+                  "at": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "credits": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "end": {
+                            "type": "integer"
+                          },
+                          "start": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "end",
+                          "start"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "logo": {
+                    "type": "string"
+                  },
+                  "poster": {
+                    "type": "string"
+                  },
+                  "sec": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "at",
+                  "sec"
                 ],
                 "type": "object"
               },
@@ -18903,37 +18909,6 @@
         "x-wms-auth": "admin"
       }
     },
-    "/channels/options": {
-      "get": {
-        "operationId": "getChannelsOptions",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": "See the guide for this kind of library."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Channel options.",
-        "tags": [
-          "Channels and live TV"
-        ],
-        "x-wms-auth": "admin"
-      }
-    },
     "/channels/new-defaults": {
       "get": {
         "operationId": "getChannelsNewDefaults",
@@ -18959,6 +18934,37 @@
           }
         ],
         "summary": "What a new channel starts with: its default commercials, as `{filler}`.",
+        "tags": [
+          "Channels and live TV"
+        ],
+        "x-wms-auth": "admin"
+      }
+    },
+    "/channels/options": {
+      "get": {
+        "operationId": "getChannelsOptions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "See the guide for this kind of library."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Channel options.",
         "tags": [
           "Channels and live TV"
         ],
@@ -19377,6 +19383,59 @@
           "Channels and live TV"
         ],
         "x-wms-auth": "admin"
+      }
+    },
+    "/channels/{id}/made-logo": {
+      "get": {
+        "operationId": "getChannelsIdMadeLogo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "variant",
+            "required": false,
+            "schema": {
+              "enum": [
+                "white",
+                "dark",
+                "colour"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The logo WittyTV draws for a channel with none of its own: an SVG stencil on a transparent background, in white, dark or the channel kind's colour. The guide's `made` field gives its address."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Channel's made logo.",
+        "tags": [
+          "Channels and live TV"
+        ],
+        "x-wms-auth": "user"
       }
     },
     "/channels/{id}/rebuild": {

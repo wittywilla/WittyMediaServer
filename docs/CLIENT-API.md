@@ -2127,6 +2127,7 @@ The contract is [SDUI.md](SDUI.md): the model, every component and data source, 
 | `GET /channels/{id}/logo` | user | Channel logo. |
 | `PUT /channels/{id}/logo` | admin | Set channel logo. |
 | `DELETE /channels/{id}/logo` | admin | Delete channel logo. |
+| `GET /channels/{id}/made-logo` | user | The logo WittyTV draws for a channel with none of its own (SVG); `?variant=white`, `dark` or `colour`. The guide and tune give its address as `made`. |
 | `GET /guide/search` | user | What is coming up that matches, soonest first, each with its channel's `canRecord`. q (2 to 100 letters), days (1 to 14), limit. 429 with `Retry-After` when several searches are running. |
 | `GET /tv/favourites` | user | This account's favourite channels, as channel keys. The guide marks them too. |
 | `PUT /tv/favourites/{key}` | user | Star a channel. |

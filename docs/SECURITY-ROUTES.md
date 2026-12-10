@@ -521,6 +521,7 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `GET /api/channels/{id}/logo` | Signed-in | Numeric id |
 | `PUT /api/channels/{id}/logo` | Admin | Channel exists. PNG or JPEG of at most 2 MB, 16 to 4096 pixels a side |
 | `DELETE /api/channels/{id}/logo` | Admin | Numeric id |
+| `GET /api/channels/{id}/made-logo` | Signed-in | Numeric id, a channel the account may see |
 | `GET /api/tv/{key}/logo` | Signed-in | Channel key. Account may watch tuner channels, channel enabled. Web address only, internet-only client, pictures only |
 | `GET /api/recordings` | Tuner channels | own, and every account's for an administrator |
 | `POST /api/recordings` | Tuner channels | canRecord: a tuner channel, turned on, visible, clear and not marked not to be recorded; never a library channel. 50 waiting per account, none for an administrator |

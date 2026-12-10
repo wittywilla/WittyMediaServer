@@ -199,6 +199,9 @@ function Options() {
     <Section title={tk('Options')}>
       <OwnerTheme s={s} set={set} />
       <DefaultBug s={s} set={set} />
+      <Row label={t('Channel name on drawn logos')} desc={t("A channel with no logo of its own wears one WittyTV draws for it, matched to what it plays. With this on, the logo carries the channel's name, in the guide and over the picture. A logo you upload or pick always comes first.")}>
+        <Switch checked={s.tvMadeLogoName !== '0'} label={t('Channel name on drawn logos')} onChange={(v) => void set('tvMadeLogoName', v ? '1' : '0')} />
+      </Row>
       <Row label={t('Pass H.264 through')} desc={t('Video the browser can already play is sent as it is. Much lighter on the machine; turn it off only if channels stutter when shows change.')}>
         <Switch checked={s.tvCopyVideo === '1'} label={t('Pass H.264 through')} onChange={(v) => void set('tvCopyVideo', v ? '1' : '0')} />
       </Row>

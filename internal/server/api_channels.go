@@ -68,6 +68,7 @@ func (s *Server) channelRoutes(m *http.ServeMux) {
 	m.Handle("GET /api/channels/{id}/logo", a(s.handleChannelLogo))
 	m.Handle("PUT /api/channels/{id}/logo", ad(s.handleSetChannelLogo))
 	m.Handle("DELETE /api/channels/{id}/logo", ad(s.handleDeleteChannelLogo))
+	s.madeLogoRoutes(m)
 	s.cloneRoutes(m)
 	s.tunerRoutes(m)
 	s.tvExtraRoutes(m)
@@ -643,8 +644,11 @@ var tvSettings = map[string]string{
 	"tvNewAdsMaxSeconds":    "0",
 	"tvNewAdsBreakEveryMin": strconv.Itoa(channels.DefaultNewChannelAds.BreakEveryMin),
 	"tvNewAdsBreakAds":      strconv.Itoa(channels.DefaultNewChannelAds.BreakAds),
-	"dvrFolder":             "", // "" = recordings in the data folder
-	"dvrLibrary":            "", // a library to rescan after recording
+	// tvMadeLogoName: the logos WittyTV draws for channels with none carry the channel's
+	// name ("1") or are the emblem alone ("0"). See api_madelogo.go.
+	channels.MadeLogoSetting: "1",
+	"dvrFolder":              "", // "" = recordings in the data folder
+	"dvrLibrary":             "", // a library to rescan after recording
 }
 
 func (s *Server) tvSetting(ctx context.Context, k string) string {
@@ -738,7 +742,7 @@ func (s *Server) handlePutTVSettings(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, 400, "bad library")
 				return
 			}
-		case "tvCopyVideo", "tvBackgroundPlay", "tvStartOver", "tvFindCredits", "tvNewAds":
+		case "tvCopyVideo", "tvBackgroundPlay", "tvStartOver", "tvFindCredits", "tvNewAds", channels.MadeLogoSetting:
 			if v != "0" && v != "1" {
 				writeErr(w, 400, "bad value")
 				return
@@ -826,10 +830,13 @@ type guideChannel struct {
 	Accent      string   `json:"accent,omitempty"`
 	Favourite   bool     `json:"favourite,omitempty"`
 	// Brand names its logo in the logo service, for a channel with none of its own.
-	Brand     *channelBrand `json:"brand,omitempty"`
-	HD        bool          `json:"hd,omitempty"`
-	Radio     bool          `json:"radio,omitempty"`
-	Encrypted string        `json:"encrypted,omitempty"` // why it cannot be tuned
+	Brand *channelBrand `json:"brand,omitempty"`
+	// Made is the logo WittyTV draws for a library channel, shown when it has no Logo and the
+	// logo service has nothing for its Brand; add &variant=white, dark or colour.
+	Made      string `json:"made,omitempty"`
+	HD        bool   `json:"hd,omitempty"`
+	Radio     bool   `json:"radio,omitempty"`
+	Encrypted string `json:"encrypted,omitempty"` // why it cannot be tuned
 	// CanRecord is the only thing that says whether to offer Record: see recordable.go.
 	// Always sent; false for every library channel.
 	CanRecord bool   `json:"canRecord"`
@@ -913,6 +920,7 @@ func (s *Server) libraryRows(ctx context.Context, u *http.Request) []guideChanne
 		return nil
 	}
 	user, a := userFrom(u), s.access(u)
+	withName := s.madeLogoName(ctx)
 	out := make([]guideChannel, 0, len(list))
 	for _, c := range list {
 		if !s.Channels.Visible(ctx, c, user, a) {
@@ -923,6 +931,7 @@ func (s *Server) libraryRows(ctx context.Context, u *http.Request) []guideChanne
 		if c.Logo != "" {
 			row.Logo = fmt.Sprintf("/api/channels/%d/logo?v=%s", c.ID, c.Logo)
 		}
+		row.Made = madeLogoURL(c, withName)
 		out = append(out, row)
 	}
 	return out
@@ -1067,6 +1076,8 @@ type tuneInfo struct {
 	Description string          `json:"description,omitempty"`
 	Accent      string          `json:"accent,omitempty"`
 	Brand       *channelBrand   `json:"brand,omitempty"`
+	// Made: the logo WittyTV draws for the channel, as in the guide.
+	Made string `json:"made,omitempty"`
 	// PositionSec is how far into the title it is at ServerTime.
 	PositionSec float64 `json:"positionSec"`
 	// PartEnd, on a channel that counts watch progress, is when what is on the
@@ -1171,6 +1182,7 @@ func (s *Server) handleTune(w http.ResponseWriter, r *http.Request) {
 	if c.Logo != "" {
 		info.Logo = fmt.Sprintf("/api/channels/%d/logo?v=%s", c.ID, c.Logo)
 	}
+	info.Made = madeLogoURL(c, s.madeLogoName(r.Context()))
 	// The banner speaks of programmes; the schedule knows each stretch of them.
 	shown, after, err := s.Channels.GuideNow(r.Context(), c, now)
 	if err != nil || shown == nil {

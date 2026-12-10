@@ -93,6 +93,11 @@ var migrations = []string{
 	// 45: when an episode's intro and credits were last listened for (internal/introdetect), found
 	// or not, so the background search after a scan does each episode once.
 	`ALTER TABLE media_markers ADD COLUMN detected_at INTEGER NOT NULL DEFAULT 0;`,
+	// 46: how a logo's white and dark versions are drawn, when an administrator chose
+	// (library.LogoDrawing): "" for the automatic cut, and how different a colour must be to
+	// be cut, in percent (0 for the usual).
+	`ALTER TABLE logos ADD COLUMN draw TEXT NOT NULL DEFAULT '';
+	 ALTER TABLE logos ADD COLUMN cut INTEGER NOT NULL DEFAULT 0;`,
 }
 
 func (d *DB) migrate(ctx context.Context) error {

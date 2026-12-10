@@ -292,6 +292,72 @@ func (s *Server) handleLogoUpload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
+// GET /api/logos/{id}: one logo, with which of its versions are an administrator's own.
+func (s *Server) handleLogoGet(w http.ResponseWriter, r *http.Request) {
+	g, ok := s.logoFromPath(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, 200, s.logos().WithOwn(g))
+}
+
+// PUT /api/logos/{id}/drawing {draw, cut}: how its white and dark versions are drawn
+// (library.DrawAuto and the rest), drawn again at once.
+func (s *Server) handleLogoDrawing(w http.ResponseWriter, r *http.Request) {
+	g, ok := s.logoFromPath(w, r)
+	if !ok {
+		return
+	}
+	var b struct {
+		Draw string `json:"draw"`
+		Cut  int    `json:"cut"`
+	}
+	if err := readJSON(r, &b); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	out, err := s.logos().SetDrawing(r.Context(), g, b.Draw, b.Cut)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, out)
+}
+
+// PUT /api/logos/{id}/own/{variant}, with the picture as the body: an administrator's own
+// white or dark version, in place of the drawn one.
+func (s *Server) handleLogoOwn(w http.ResponseWriter, r *http.Request) {
+	g, ok := s.logoFromPath(w, r)
+	if !ok {
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8<<20))
+	if err != nil {
+		writeErr(w, 413, "the picture is too big: the limit is 8 MB")
+		return
+	}
+	out, err := s.logos().SetOwnVariant(r.Context(), g, r.PathValue("variant"), body)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, out)
+}
+
+// DELETE /api/logos/{id}/own/{variant}: back to the drawn version.
+func (s *Server) handleLogoOwnRemove(w http.ResponseWriter, r *http.Request) {
+	g, ok := s.logoFromPath(w, r)
+	if !ok {
+		return
+	}
+	out, err := s.logos().RemoveOwnVariant(r.Context(), g, r.PathValue("variant"))
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, out)
+}
+
 func (s *Server) logoFromPath(w http.ResponseWriter, r *http.Request) (*library.Logo, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {

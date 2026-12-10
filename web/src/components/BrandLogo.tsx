@@ -14,9 +14,12 @@ import './brandlogo.css'
 // Lookups made in the same moment are sent as one request, so a row of cards costs one.
 
 export type LogoKind = 'studio' | 'network' | 'console' | 'gamestudio' | 'platform'
+// How a logo's white and dark versions are drawn, as an administrator chose ('' automatic).
+export type LogoDraw = '' | 'shape' | 'invert' | 'colour'
 export type LogoInfo = {
   id?: number; kind: LogoKind; name: string; status: 'pending' | 'found' | 'none' | 'text'; has: boolean; version: number; opaque: boolean
   source?: string; sourceUrl?: string; license?: string; licenseUrl?: string; credit?: string
+  draw?: LogoDraw; cut?: number; own?: ('white' | 'dark')[] // own: only from GET /logos/{id}
 }
 
 const known = new Map<string, Promise<LogoInfo>>()
@@ -89,12 +92,15 @@ export function logoVariant(): 'white' | 'dark' {
 
 // on: what the logo sits on, when it isn't the page: 'dark' for a card or a plate that
 // stays dark in every theme, such as over artwork.
-export default function BrandLogo({ kind, name, on, className, label = true }: { kind: LogoKind; name: string; on?: 'dark' | 'light'; className?: string; label?: boolean }) {
+// colour: the logo in its own colours, on its plate, where a screen's owner chose that (WittyTV's
+// logo style), rather than in one colour.
+export default function BrandLogo({ kind, name, on, className, label = true, colour = false }: { kind: LogoKind; name: string; on?: 'dark' | 'light'; className?: string; label?: boolean; colour?: boolean }) {
   const info = useLogo(kind, name)
   const [failed, setFailed] = useState(false)
   useEffect(() => setFailed(false), [info?.id, info?.version])
   const cls = 'brand-logo' + (className ? ' ' + className : '')
   if (!info?.has || failed) return <span className={cls + ' brand-logo-text'}>{name}</span>
-  const variant = info.opaque ? 'original' : on === 'dark' ? 'white' : on === 'light' ? 'dark' : logoVariant()
-  return <img className={cls + (info.opaque ? ' brand-logo-plate' : '')} src={logoImageUrl(info, variant)} alt={label ? name : ''} loading="lazy" onError={() => setFailed(true)} />
+  const plate = info.opaque || colour
+  const variant = plate ? 'original' : on === 'dark' ? 'white' : on === 'light' ? 'dark' : logoVariant()
+  return <img className={cls + (plate ? ' brand-logo-plate' : '')} src={logoImageUrl(info, variant)} alt={label ? name : ''} loading="lazy" onError={() => setFailed(true)} />
 }

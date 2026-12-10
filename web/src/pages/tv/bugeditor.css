@@ -21,7 +21,11 @@
 .tve-bug-preview { flex: 1 1 18rem; max-width: 30rem; margin: 0; display: grid; gap: var(--sp-2); }
 .tve-bug-follow .tve-bug-preview { max-width: 24rem; }
 /* A drawn picture, never the owner's media: a programme is a dusk sky, a commercial a bright card. */
-.tve-bug-picture { position: relative; aspect-ratio: 16 / 9; border-radius: var(--r-sm); overflow: hidden; background: linear-gradient(160deg, #1d2b4f 0%, #3a3f6b 45%, #c06c4a 100%); } /* design-ok: a stand-in picture, the same in every theme */
+/* The preview is a wide screen (2:1, as a wide window) with a 4:3 programme in its middle and bars beside it, so the
+   three fits (the programme's own shape, a 16:9 frame, the whole screen) each put the logo somewhere else. */
+.tve-bug-screen { position: relative; aspect-ratio: 2 / 1; border-radius: var(--r-sm); overflow: hidden; background: #000; } /* design-ok: the bars beside a picture are black */
+.tve-bug-frame { position: absolute; inset-block: 0; left: 50%; translate: -50% 0; aspect-ratio: 16 / 9; border-inline: 1px dashed rgb(255 255 255 / .35); pointer-events: none; } /* design-ok: a faint guide on the stand-in picture */
+.tve-bug-picture { position: absolute; inset-block: 0; left: 50%; translate: -50% 0; aspect-ratio: 4 / 3; background: linear-gradient(160deg, #1d2b4f 0%, #3a3f6b 45%, #c06c4a 100%); } /* design-ok: a stand-in picture, the same in every theme */
 .tve-bug-picture.commercial { background: linear-gradient(120deg, #f2c14e 0%, #f78154 60%, #4d9078 100%); } /* design-ok: a stand-in picture */
 .tve-bug-picture.bumper { background: radial-gradient(circle at 50% 50%, #5b5f97 0%, #1b1d36 70%); } /* design-ok: a stand-in picture */
 .tve-bug-picture.slate { background: #101216; } /* design-ok: a stand-in picture */
@@ -34,3 +38,10 @@
 .ctv-bug-name { align-self: center; padding: 0 .6em; font-weight: 800; font-size: calc(var(--bug-size) * .7cqh); line-height: 1.2; color: #fff; white-space: nowrap; } /* design-ok: white over any picture, like the logo */
 .tve-bug-preview figcaption { display: grid; gap: var(--sp-1); }
 .tve-bug-preview figcaption .seg { flex-wrap: wrap; }
+
+/* The name under the logo (tvLogoName) in the corner: the logo above, the name a third of its height under it. */
+.ctv-bugbox .ctv-bug > .ctv-mark { flex: none; align-self: stretch; height: 100%; padding: 0; gap: 0; align-items: inherit; }
+.ctv-bugbox .ctv-bug[data-corner$="right"] > .ctv-mark { align-items: flex-end; }
+.ctv-bugbox .ctv-bug[data-corner$="left"] > .ctv-mark { align-items: flex-start; }
+.ctv-bugbox .ctv-bug > .ctv-mark > .ctv-logo { flex: 1 1 0; min-height: 0; width: auto; max-width: 100%; max-height: none; object-fit: contain; }
+.ctv-bugbox .ctv-bug > .ctv-mark > .ctv-mark-name { flex: none; font-size: calc(var(--bug-size) * .24cqh); color: #fff; } /* design-ok: white over any picture, like the logo */

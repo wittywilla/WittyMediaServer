@@ -15554,65 +15554,6 @@
       },
       "TuneInfo": {
         "properties": {
-          "upNext": {
-            "anyOf": [
-              {
-                "properties": {
-                  "at": {
-                    "items": {
-                      "type": "integer"
-                    },
-                    "type": [
-                      "array",
-                      "null"
-                    ]
-                  },
-                  "credits": {
-                    "anyOf": [
-                      {
-                        "properties": {
-                          "end": {
-                            "type": "integer"
-                          },
-                          "start": {
-                            "type": "integer"
-                          }
-                        },
-                        "required": [
-                          "end",
-                          "start"
-                        ],
-                        "type": "object"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "logo": {
-                    "type": "string"
-                  },
-                  "poster": {
-                    "type": "string"
-                  },
-                  "sec": {
-                    "type": "integer"
-                  },
-                  "squeeze": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "at",
-                  "sec"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "accent": {
             "type": "string"
           },
@@ -15655,6 +15596,9 @@
                   "corner": {
                     "type": "string"
                   },
+                  "fit": {
+                    "type": "string"
+                  },
                   "on": {
                     "type": "boolean"
                   },
@@ -15676,6 +15620,7 @@
                 },
                 "required": [
                   "corner",
+                  "fit",
                   "on",
                   "opacity",
                   "over",
@@ -15952,6 +15897,65 @@
                   "earliest",
                   "live",
                   "programme"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "upNext": {
+            "anyOf": [
+              {
+                "properties": {
+                  "at": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "credits": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "end": {
+                            "type": "integer"
+                          },
+                          "start": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "end",
+                          "start"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "logo": {
+                    "type": "string"
+                  },
+                  "poster": {
+                    "type": "string"
+                  },
+                  "sec": {
+                    "type": "integer"
+                  },
+                  "squeeze": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "at",
+                  "sec"
                 ],
                 "type": "object"
               },
@@ -18909,37 +18913,6 @@
         "x-wms-auth": "admin"
       }
     },
-    "/channels/options": {
-      "get": {
-        "operationId": "getChannelsOptions",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": "See the guide for this kind of library."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Channel options.",
-        "tags": [
-          "Channels and live TV"
-        ],
-        "x-wms-auth": "admin"
-      }
-    },
     "/channels/new-defaults": {
       "get": {
         "operationId": "getChannelsNewDefaults",
@@ -18965,6 +18938,37 @@
           }
         ],
         "summary": "What a new channel starts with: its default commercials, as `{filler}`.",
+        "tags": [
+          "Channels and live TV"
+        ],
+        "x-wms-auth": "admin"
+      }
+    },
+    "/channels/options": {
+      "get": {
+        "operationId": "getChannelsOptions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "See the guide for this kind of library."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Channel options.",
         "tags": [
           "Channels and live TV"
         ],
@@ -26899,6 +26903,44 @@
       }
     },
     "/logos/{id}": {
+      "get": {
+        "operationId": "getLogosId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One logo, with how it's drawn and which versions are your own.",
+        "tags": [
+          "Metadata"
+        ],
+        "x-wms-auth": "admin"
+      },
       "put": {
         "operationId": "putLogosId",
         "parameters": [
@@ -26978,6 +27020,46 @@
         "x-wms-auth": "admin"
       }
     },
+    "/logos/{id}/drawing": {
+      "put": {
+        "operationId": "putLogosIdDrawing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "How its white and dark versions are drawn, {draw, cut}, drawn again at once.",
+        "tags": [
+          "Metadata"
+        ],
+        "x-wms-auth": "admin"
+      }
+    },
     "/logos/{id}/image": {
       "get": {
         "operationId": "getLogosIdImage",
@@ -27016,6 +27098,100 @@
           "Metadata"
         ],
         "x-wms-auth": "user"
+      }
+    },
+    "/logos/{id}/own/{variant}": {
+      "delete": {
+        "operationId": "deleteLogosIdOwnVariant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "variant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Back to the drawn white or dark version.",
+        "tags": [
+          "Metadata"
+        ],
+        "x-wms-auth": "admin"
+      },
+      "put": {
+        "operationId": "putLogosIdOwnVariant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "variant",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Your own white or dark version in place of the drawn one. The picture is the body.",
+        "tags": [
+          "Metadata"
+        ],
+        "x-wms-auth": "admin"
       }
     },
     "/logos/{id}/upload": {
@@ -46474,6 +46650,37 @@
           }
         ],
         "summary": "Add and remove channels: `add`, `remove`",
+        "tags": [
+          "Channels and live TV"
+        ],
+        "x-wms-auth": "user"
+      }
+    },
+    "/tv/display": {
+      "get": {
+        "operationId": "getTvDisplay",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "How the owner set WittyTV to draw channels: logoStyle (white or colour) and logoName.",
         "tags": [
           "Channels and live TV"
         ],

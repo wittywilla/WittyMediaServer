@@ -22,7 +22,19 @@ type Bug struct {
 	// Over is which of what plays it shows over: ScreenProgramme, ScreenCommercial,
 	// ScreenBumper, ScreenSlate.
 	Over []string `json:"over"`
+	// Fit is what the corners are the corners of: BugFitPicture (the picture of what's
+	// playing, by its own aspect ratio, so a 4:3 programme keeps the logo off its bars),
+	// BugFitWide (a 16:9 frame in the middle of the screen, where a broadcaster's sits,
+	// whatever is playing) or BugFitScreen (the whole screen or window).
+	Fit string `json:"fit"`
 }
+
+// What a bug's corners are the corners of.
+const (
+	BugFitPicture = "picture"
+	BugFitWide    = "wide"
+	BugFitScreen  = "screen"
+)
 
 // What is on the screen, as the logo bug tells it apart.
 const (
@@ -45,13 +57,20 @@ var screens = []string{ScreenProgramme, ScreenCommercial, ScreenBumper, ScreenSl
 
 // DefaultBug is what a server starts with: on, in the bottom right, over programmes only.
 func DefaultBug() Bug {
-	return Bug{On: true, Corner: "bottom-right", Opacity: 60, Size: 8, Over: []string{ScreenProgramme}}
+	return Bug{On: true, Corner: "bottom-right", Opacity: 60, Size: 8, Over: []string{ScreenProgramme}, Fit: BugFitPicture}
 }
 
 // Validate checks a bug and puts what it shows over in one order, without repeats.
 func (b *Bug) Validate() error {
 	if !slices.Contains(BugCorners, b.Corner) {
 		return errors.New("the logo's corner is top-left, top-right, bottom-left or bottom-right")
+	}
+	switch b.Fit {
+	case "": // saved before there was a choice: the picture, as then
+		b.Fit = BugFitPicture
+	case BugFitPicture, BugFitWide, BugFitScreen:
+	default:
+		return errors.New("the logo fits the picture, a 16:9 frame or the screen")
 	}
 	if b.Opacity < BugMinOpacity || b.Opacity > 100 {
 		return errors.New("the logo's opacity is from 10 to 100 percent")

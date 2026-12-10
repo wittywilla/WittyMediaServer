@@ -5,6 +5,7 @@ import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import { api, fmtRuntime, mediaUrl } from '../../api'
 import { BackLink, EmptyState } from '../../components/common'
 import BrandLogo from '../../components/BrandLogo'
+import { useTvDisplay } from './tvDisplay'
 import { IconEdit, IconPlus, IconRefresh, IconSettings, IconTrash, IconTv } from '../../icons'
 import { toast, useApp } from '../../state'
 import { ask } from '../../ui'
@@ -38,6 +39,7 @@ export default function ChannelsPage() {
 const GROUP_NAMES: Record<Suggestion['group'], string> = { network: tk('TV networks'), era: tk('Decades'), genre: tk('Genres'), studio: tk('Studios'), collection: tk('Your collections'), show: tk('Marathons'), classic: tk('Classics') }
 
 function ChannelList() {
+  const display = useTvDisplay()
   const [list, setList] = useState<Channel[] | null>(null)
   const [sug, setSug] = useState<Suggestion[] | null>(null)
   const [busy, setBusy] = useState('')
@@ -94,7 +96,7 @@ function ChannelList() {
             {list.map((c) => (
               <li key={c.id} className="tvs-item">
                 <span className="tvs-num">{c.number}</span>
-                {c.logo ? <img className="tvs-logo" src={mediaUrl(`/api/channels/${c.id}/logo?v=${c.logo}`)} alt="" /> : brandOf(c.definition, c.look) ? <span className="tvs-logo"><BrandLogo kind={brandOf(c.definition, c.look)!.kind} name={brandOf(c.definition, c.look)!.name} label={false} /></span> : null}
+                {c.logo ? <img className="tvs-logo" src={mediaUrl(`/api/channels/${c.id}/logo?v=${c.logo}`)} alt="" /> : brandOf(c.definition, c.look) ? <span className="tvs-logo"><BrandLogo kind={brandOf(c.definition, c.look)!.kind} name={brandOf(c.definition, c.look)!.name} label={false} colour={display.logoStyle === 'colour'} /></span> : null}
                 <div className="tvs-item-text"><b>{c.name}</b><span>{c.description || ({ simple: t('Simple'), rules: t('Rules'), timetable: t('Timetable'), clone: c.definition.clone ? t('Clone of {station}', { station: c.definition.clone.station }) : t('Clone a station') })[c.definition.mode]}</span></div>
                 <Switch checked={c.enabled} label={t('{name} is on the air', { name: c.name })} onChange={(v) => void setOn(c, v)} />
                 <Link className="btn sm ghost" to={String(c.id)} aria-label={t('Edit {name}', { name: c.name })}><IconEdit /> {t('Edit')}</Link>
@@ -112,7 +114,7 @@ function ChannelList() {
               <div className="tvs-sugs">
                 {items.map((s) => (
                   <div key={s.key} className="tvs-sug">
-                    {brandOf(s.definition) ? <b className="tvs-sug-name"><BrandLogo kind={brandOf(s.definition)!.kind} name={brandOf(s.definition)!.name} label={false} className="tvs-sug-logo" /><span>{s.name}</span></b> : <b>{s.name}</b>}
+                    {brandOf(s.definition) ? <b className="tvs-sug-name"><BrandLogo kind={brandOf(s.definition)!.kind} name={brandOf(s.definition)!.name} label={false} className="tvs-sug-logo" colour={display.logoStyle === 'colour'} /><span>{s.name}</span></b> : <b>{s.name}</b>}
                     <span>{tx(s.description)}</span>
                     <span className="tvs-dim">{tn('{count} title', '{count} titles', s.stats.titles)} · {fmtRuntime(s.stats.seconds)}</span>
                     <div className="tvs-sug-actions">

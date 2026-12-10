@@ -731,9 +731,14 @@ service) in a corner over the picture, the way a broadcaster's is. The player dr
 stream. When it shows over anything, `tune` sends `bug` and `screens`:
 
 - `bug`: `{"on": true, "corner": "top-left" | "top-right" | "bottom-left" | "bottom-right", "opacity": 10–100,
-  "size": 4–20, "over": [...]}`. `opacity` is in percent; `size` is the logo's height as a percent of the
-  picture's (keep its width to three times that). `over` names what it shows over: `programme`, `commercial`,
-  `bumper`, `slate`.
+  "size": 4–20, "over": [...], "fit": "picture" | "wide" | "screen"}`. `opacity` is in percent; `size` is the logo's
+  height as a percent of the picture's (keep its width to three times that). `over` names what it shows over:
+  `programme`, `commercial`, `bumper`, `slate`. `fit` says what the corners are the corners of: `picture`, the picture
+  of whatever is playing by its own aspect ratio (a 4:3 programme on a wide screen keeps the logo off its bars);
+  `wide`, a 16:9 frame in the middle of the screen whatever plays; or `screen`, the whole screen or window. The
+  insets and `size` are shares of that rectangle's height.
+- Draw the logo the way `GET /tv/display` says: `logoStyle` `white` (the white version, or dark on a light
+  background) or `colour` (the original, on a plate); with `logoName`, the channel's name under it.
 - `screens`: `[{"start", "end", "screen"}]`, Unix seconds, the stretches of the schedule from as far back as a
   viewer can pause until a few hours ahead, each `screen` one of the four above.
 
@@ -1751,6 +1756,10 @@ What the store's pages use. Everything a catalogue says is plain text, to be sho
 | `GET /logos/{id}/candidates` | Admin | What the source offers for a logo, to choose from. |
 | `PUT /logos/{id}` | Admin | Use a candidate, the name alone, or look again. |
 | `PUT /logos/{id}/upload` | Admin | Use your own picture as a logo. The picture is the body. |
+| `GET /logos/{id}` | Admin | One logo, with how it's drawn (`draw`, `cut`) and which of its white and dark versions are your own (`own`). |
+| `PUT /logos/{id}/drawing` | Admin | How its white and dark versions are drawn, `{draw, cut}`: `draw` is `""` (automatic), `shape`, `invert` or `colour`; `cut` 5 to 60, or 0 for the usual. Drawn again at once, and kept through new downloads and redraws. |
+| `PUT /logos/{id}/own/{variant}` | Admin | Your own `white` or `dark` version in place of the drawn one. The picture is the body. |
+| `DELETE /logos/{id}/own/{variant}` | Admin | Back to the drawn `white` or `dark` version. |
 | `GET /brands` | Signed in | The studios or networks of a library, most titles first. |
 | `GET /browse` | Signed in | Films and shows as one list, by any filter and sort. |
 | `GET /browse/facets` | Signed in | Everything a library can be filtered by, with counts. |
@@ -2102,6 +2111,7 @@ The contract is [SDUI.md](SDUI.md): the model, every component and data source, 
 | `GET /time` | user | The server's clock, `{"now": <milliseconds>}`, for keeping to the same moment on a channel. See "Live channels". |
 | `GET /tv/{key}/logo` | user | A tuner channel's logo, fetched and kept by the server, so the site a playlist names never sees the viewer. The `logo` in `/guide` and `/tune` is this address. |
 | `GET /tv/settings` | admin | TV settings. |
+| `GET /tv/display` | user | How the owner set WittyTV to draw channels: `logoStyle` (`white`, the default: logos in one colour, white on dark and dark on light; or `colour`: the logo's own colours, on a plate), and `logoName` (true: the channel's name under its logo). Set with `tvLogoStyle` and `tvLogoName` in `PUT /tv/settings`. |
 | `PUT /tv/settings` | admin | Put TV settings. `tvBackgroundPlay` (`"1"` or `"0"`) is what a device that hasn't chosen does in the background; see "Playing in the background". `tvNewAds` (`"1"`/`"0"`), `tvNewAdsLibraries` (comma-separated commercials library ids, `""` for all), `tvNewAdsBetween` (0–5), `tvNewAdsMaxSeconds`, `tvNewAdsBreakEveryMin` (0 or 5–240) and `tvNewAdsBreakAds` (1–5) are the commercials a new channel starts with. |
 | `PUT /libraries/{id}/main` | admin | Library show main. |
 | `GET /channels` | user | Library channels, each with `canRecord: false`. |

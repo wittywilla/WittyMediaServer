@@ -172,6 +172,11 @@ html.tv-mode .ctv-legals.one-line .ctv-legal { white-space: normal; }
    plate keeps the plate's size, centred, rather than a plate the width of the cell. */
 .ctv .ctv-row > .ctv-ch > .ctv-logo { flex: 1 1 0; min-width: 0; width: auto; align-self: center; height: calc(100% - 16px); max-height: 64px; object-fit: contain; object-position: center; }
 .ctv .ctv-row > .ctv-ch > .ctv-logo.plate { flex: 0 1 auto; max-width: 100%; height: min(calc(100% - 16px), 40px); margin-inline: auto; }
+/* The name under the logo (tvLogoName): the logo takes what room the name leaves. */
+.ctv-mark { flex: 1 1 0; min-width: 0; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding-block: 4px; }
+.ctv-mark > .ctv-logo { flex: 1 1 0; min-height: 0; width: 100%; max-height: 52px; object-fit: contain; }
+.ctv-mark > .ctv-logo.plate { width: auto; max-width: 100%; }
+.ctv-mark-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); font-weight: 700; line-height: 1.15; }
 /* A favourite's star and the lock sit in the cell's corners, over its padding, not in the line: beside the name they
    took its room, and a two-word name broke onto two cramped lines with the star hanging after it. */
 .ctv-row > .ctv-ch { position: relative; }

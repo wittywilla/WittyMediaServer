@@ -9,16 +9,21 @@
 
 export type Screen = 'programme' | 'commercial' | 'bumper' | 'slate'
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
-export type LogoBug = { on: boolean; corner: Corner; opacity: number; size: number; over: Screen[] }
+// What the corners are the corners of: the picture of what's playing, by its own aspect ratio
+// ('picture'); a 16:9 frame in the middle of the screen, whatever plays ('wide'); or the whole
+// screen or window ('screen').
+export type BugFit = 'picture' | 'wide' | 'screen'
+export type LogoBug = { on: boolean; corner: Corner; opacity: number; size: number; over: Screen[]; fit: BugFit }
 export type ScreenPart = { start: number; end: number; screen: Screen }
 
 export const SCREENS: Screen[] = ['programme', 'commercial', 'bumper', 'slate']
 export const CORNERS: Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
+export const FITS: BugFit[] = ['picture', 'wide', 'screen']
 export const OPACITY = { min: 10, max: 100, step: 5 }
 export const SIZE = { min: 4, max: 20, step: 1 }
 
 // What a server starts with, as the server's own DefaultBug.
-export const DEFAULT_BUG: LogoBug = { on: true, corner: 'bottom-right', opacity: 60, size: 8, over: ['programme'] }
+export const DEFAULT_BUG: LogoBug = { on: true, corner: 'bottom-right', opacity: 60, size: 8, over: ['programme'], fit: 'picture' }
 
 // The stretch of the schedule at moment t (Unix seconds), or null outside them all.
 export function screenAt(parts: ScreenPart[] | undefined, t: number | null): Screen | null {
@@ -53,5 +58,24 @@ export function cleanBug(b: Partial<LogoBug> | undefined): LogoBug {
     opacity: clamp(x.opacity, OPACITY.min, OPACITY.max),
     size: clamp(x.size, SIZE.min, SIZE.max),
     over: SCREENS.filter((s) => (x.over || []).includes(s)),
+    fit: FITS.includes(x.fit) ? x.fit : DEFAULT_BUG.fit,
   }
+}
+
+type Rect = { left: number; top: number; width: number; height: number }
+
+// The rectangle the logo's corners are the corners of, inside a box of boxW by boxH: the
+// picture of what's playing (vw by vh, fitted whole, so a 4:3 programme on a wide screen has
+// bars and the logo stays off them), a 16:9 frame in the middle, or the whole box. Without
+// the video's size yet, the picture is the whole box.
+export function bugRect(fit: BugFit, boxW: number, boxH: number, vw = 0, vh = 0): Rect {
+  const contain = (w: number, h: number): Rect => {
+    if (!w || !h || !boxW || !boxH) return { left: 0, top: 0, width: boxW, height: boxH }
+    const scale = Math.min(boxW / w, boxH / h)
+    const width = w * scale, height = h * scale
+    return { left: (boxW - width) / 2, top: (boxH - height) / 2, width, height }
+  }
+  if (fit === 'screen') return { left: 0, top: 0, width: boxW, height: boxH }
+  if (fit === 'wide') return contain(16, 9)
+  return contain(vw, vh)
 }

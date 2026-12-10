@@ -155,3 +155,17 @@
 .ed-logo-option { display: grid; align-content: start; gap: var(--sp-1); min-width: 0; }
 .ed-logo-source { color: var(--fg-2); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .ed-logo-source a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+
+/* A logo's three versions side by side (LogoVariants): white on a dark box, dark on a light one. */
+.ed-logo-variants { display: grid; gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-4); }
+.ed-logo-variants h3 { margin: 0; }
+.ed-logo-variant-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--sp-3); }
+.ed-logo-variant { display: grid; gap: var(--sp-1); margin: 0; align-content: start; }
+.ed-logo-variant figcaption { font-size: var(--text-sm); }
+.ed-logo-variant-box { display: flex; align-items: center; justify-content: center; height: 96px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); border: 1px solid var(--border); }
+.ed-logo-variant-box img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.ed-logo-variant-box.white { background: #16181f; } /* design-ok: the white version is checked on dark, in every theme */
+.ed-logo-variant-box.dark { background: #f2f3f6; } /* design-ok: the dark version is checked on light, in every theme */
+.ed-logo-variant-box.original { background: #fff; } /* design-ok: a logo's own colours are drawn for a white page */
+.ed-logo-cut { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.ed-logo-cut input[type=range] { flex: 1; min-width: 160px; max-width: 320px; }

@@ -6,6 +6,7 @@ import { api, mediaUrl } from '../../api'
 import { useApp } from '../../state'
 import BrandLogo, { forgetLogos, logoImageUrl, logoVariant, lookupLogo, type LogoInfo, type LogoKind } from '../BrandLogo'
 import LegalNote from '../LegalNote'
+import LogoVariants from './LogoVariants'
 import { t, tk, tx } from '../../i18n'
 import { sendPicture } from '../../metadata'
 import { Button, Dialog, Notice } from '../../ui'
@@ -183,6 +184,7 @@ export function LogoPanel({ logo, onChanged, onLeave }: { logo: LogoInfo; onChan
           <input ref={input} hidden type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label={t('Upload a logo')} onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = '' }} />
         </div>
       </div>
+      {cur.has && <LogoVariants key={cur.id} logo={cur} onChanged={done} />}
       {needsConsent ? <LogoConsentHint onLeave={onLeave} /> : (
         <>
           <Downloaded list={downloaded} busy={busy} onPick={reuse} />

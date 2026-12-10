@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { logoImageUrl, useLogo } from '../../components/BrandLogo'
 import type { Look } from './look'
 import { logoSrc, type GuideChannel } from './tvApi'
+import { useTvDisplay } from './tvDisplay'
 
 // A channel's picture: the owner's own upload first, then what the logo service has
 // for its network or studio. The service gives nothing until the owner has agreed to
@@ -11,19 +12,30 @@ import { logoSrc, type GuideChannel } from './tvApi'
 
 type Mark = Pick<GuideChannel, 'logo' | 'name' | 'brand'>
 
-export function ChannelLogo({ ch, look, on, fallback = null }: { ch: Mark; look: Look; on: 'dark' | 'light'; fallback?: React.ReactNode }) {
+// withName: the channel's name under its logo too, when the owner chose that (tvDisplay.ts).
+// Logos are drawn in one colour unless the owner chose their own colours, or the logo has a
+// background of its own that can't be taken off (opaque): those sit on a plate.
+export function ChannelLogo({ ch, look, on, fallback = null, withName = false }: { ch: Mark; look: Look; on: 'dark' | 'light'; fallback?: React.ReactNode; withName?: boolean }) {
   const own = look.logos ? logoSrc(ch.logo) : ''
   const info = useLogo(ch.brand?.kind || 'studio', look.logos && !own && ch.brand ? ch.brand.name : '')
+  const display = useTvDisplay()
   const [broken, setBroken] = useState(false)
   useEffect(() => setBroken(false), [own, info?.id, info?.version])
   if (broken) return <>{fallback}</>
-  if (own) return <img className="ctv-logo" src={own} alt={ch.name} loading="lazy" onError={() => setBroken(true)} />
-  if (!info?.has) return <>{fallback}</>
-  const variant = info.opaque ? 'original' : on === 'dark' ? 'white' : 'dark'
-  return <img className={'ctv-logo' + (info.opaque ? ' plate' : '')} src={logoImageUrl(info, variant)} alt={ch.name} loading="lazy" onError={() => setBroken(true)} />
+  let img: React.ReactNode
+  if (own) img = <img className="ctv-logo" src={own} alt={withName ? '' : ch.name} loading="lazy" onError={() => setBroken(true)} />
+  else if (!info?.has) return <>{fallback}</>
+  else {
+    const colour = info.opaque || display.logoStyle === 'colour'
+    const variant = colour ? 'original' : on === 'dark' ? 'white' : 'dark'
+    img = <img className={'ctv-logo' + (colour ? ' plate' : '')} src={logoImageUrl(info, variant)} alt={withName ? '' : ch.name} loading="lazy" onError={() => setBroken(true)} />
+  }
+  if (!withName) return <>{img}</>
+  return <span className="ctv-mark">{img}<span className="ctv-mark-name">{ch.name}</span></span>
 }
 
-// In the guide's rows the logo stands for the name.
+// In the guide's rows the logo stands for the name, with the name under it if the owner chose.
 export function ChannelMark({ ch, look, on }: { ch: Mark; look: Look; on: 'dark' | 'light' }) {
-  return <ChannelLogo ch={ch} look={look} on={on} fallback={<span className="ctv-name">{ch.name}</span>} />
+  const display = useTvDisplay()
+  return <ChannelLogo ch={ch} look={look} on={on} withName={display.logoName} fallback={<span className="ctv-name">{ch.name}</span>} />
 }

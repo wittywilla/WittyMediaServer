@@ -107,6 +107,8 @@ func (s *Server) HostAPI() http.Handler {
 	h("POST "+b+"/tv/guide/{source}", s.hostTVGuide)
 	h("DELETE "+b+"/tv/guide/{source}", s.hostTVGuideDrop)
 	h("GET "+b+"/tv/guide/ids", s.hostTVGuideIDs)
+	h("GET "+b+"/features/{name}", s.hostFeature)
+	h("POST "+b+"/features/{name}/{call}", s.hostFeatureCall)
 	return mux
 }
 
@@ -123,6 +125,7 @@ func (s *Server) StartHostAPI() error {
 	logging.Go("host api", func() { _ = srv.Serve(ln) }, "cat", "modules")
 	s.Modules.SetHost("http://" + ln.Addr().String())
 	s.hostEvents().publish("server.started", nil)
+	s.startJobRunner()
 	return nil
 }
 

@@ -19,6 +19,7 @@ import { tvPartLevel, tvScreenFor } from './tvmode/levelTable'
 import { OnAComputer, OnAComputerDialog, PartNote, TvPart, ViewOnly } from './tvmode/OnAComputer'
 import { focusFirst } from './tv'
 import { rememberHost } from './moduleRegistry'
+import { featureFor } from './moduleFeatures'
 import { appModules } from './moduleApp'
 import { date, isRtl, language, list, num, onLanguage, relative, useLanguage } from './i18n'
 
@@ -39,7 +40,7 @@ import { date, isRtl, language, list, num, onLanguage, relative, useLanguage } f
 // Adding here raises the web host API (here and in Offers together); removing or changing
 // anything breaks bundles already released.
 export const moduleHost = {
-  api: 5,
+  api: 6,
   react: React,
   reactDom: ReactDom,
   jsxRuntime,
@@ -66,12 +67,12 @@ const http = {
 }
 
 /** Host features this app offers, and their versions. */
-const offers: Record<string, number> = { web: 5, frames: 1, cards: 1, settings: 1, routes: 1, i18n: 1, tvLevels: 1 }
+const offers: Record<string, number> = { web: 6, frames: 1, cards: 1, settings: 1, routes: 1, i18n: 1, tvLevels: 1, features: 1 }
 
-/** The host a module's register(host) and its components are given (web host API 5). */
+/** The host a module's register(host) and its components are given (web host API 6). */
 export function hostFor(module: string) {
   const host = {
-    version: 5,
+    version: 6,
     module,
     has: (feature: string, v = 1) => (offers[feature] || 0) >= v,
     /** The app's API client, with the person's own sign-in. */
@@ -103,6 +104,9 @@ export function hostFor(module: string) {
      *  module to show its own words in.
      *  Offered as has('i18n'). The whole app, modules included, is drawn again when it changes. */
     i18n: { language, useLanguage, onLanguage, rtl: () => isRtl(language()), number: num, date, relative, list },
+    /** Shared features other modules' bundles offer (module API 7): get(name) is the feature, its version and the
+     *  module offering it, or null when no module in use offers it to this person. Offered as has('features'). */
+    features: { get: featureFor },
   }
   rememberHost(module, host)
   return host

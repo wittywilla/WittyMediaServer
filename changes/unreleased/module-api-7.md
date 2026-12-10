@@ -1,0 +1,3 @@
+Changed
+Group: Modules
+**Module API 7.** Modules can add to more places, the same way for anyone's module: the account, Add and administrator menus, a title's or a library's menu, the player's controls, and background jobs the server runs on a schedule and shows in **Tasks**. Modules can also offer a feature to other modules (a guide, a player, a finder), named and versioned, and say which other modules' features they need: a module whose needs aren't there is left out, with the reason shown in **Settings → Modules**. A module now needs nothing from the server except the versions it lists. This server runs modules built for module API 7 only, which need WittyMediaServer 0.9.5-alpha or newer, so every module is updated alongside it.

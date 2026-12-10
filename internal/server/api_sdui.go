@@ -147,6 +147,7 @@ func (s *Server) sduiRoutes(m *http.ServeMux) {
 	m.Handle("GET /api/sdui/tv-summary/{id}", s.requireUser(s.handleTVSummary))
 	s.sduiAdminRoutes(m)
 	s.sduiModuleRoutes(m)
+	s.extensionRoutes(m)
 	s.sduiExperienceRoutes(m)
 }
 

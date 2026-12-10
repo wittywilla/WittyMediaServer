@@ -187,6 +187,8 @@ var routeRules = map[string]string{
 	"GET /api/module-images/{module}/{name}":              "Signed-in: A name of letters and digits with one extension, inside that module's own picture folder; only pictures a module kept through the host API",
 	"GET /api/modules/{id}/notices":                       "Signed-in: Known module. Only the notices file of the version in use",
 	"GET /api/modules/libraries":                          "Signed-in: Nothing: which kinds of library exist",
+	"GET /api/extensions":                                 "Signed-in: Nothing taken. Only modules the profile may use (its feature and parental switches); administrators' entries only to administrators",
+	"POST /api/extensions/run":                            "Signed-in: Only an entry the profile sees whose run is an op; sent on through the module's own route, so that route's rules (who, item, limits) apply",
 	"GET /api/modules/web":                                "Signed-in: Nothing: the bundles in use",
 	"GET /api/modules/{id}/web/{version}/{path...}":       "Signed-in; address token: Version in use. Name in the bundle's signed list, of a listed file type, hash checked when served",
 	"GET /api/music/albums":                               "Signed-in: limits, in the query",

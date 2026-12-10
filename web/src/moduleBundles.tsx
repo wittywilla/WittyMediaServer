@@ -21,7 +21,7 @@ const READER_KIT = 'wittyink'
 // The module API whose bundles this app loads: 6, the only one a server takes (a bundle's `api`
 // is its manifest's). A bundle is given web host API 5 (moduleHost.ts: the router, the app's
 // client, state, UI kit and contexts) and hands over register(host) (moduleRegistry.tsx).
-const MODULE_API = 6
+const MODULE_API = 7
 
 type Page = { id: string; title: string; where: 'main' | 'settings'; icon?: string }
 export type Bundle = { id: string; version: string; entry: string; style?: string; base: string; api: number; pages?: Page[]; views?: string[]; integration?: { readers?: { format: string }[] } }

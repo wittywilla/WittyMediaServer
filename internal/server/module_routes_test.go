@@ -59,7 +59,7 @@ func withModule(t *testing.T, ts *testServer, in *wittymodule.Integration) *[]he
 }
 
 func playIntegration() *wittymodule.Integration {
-	return &wittymodule.Integration{Format: wittymodule.IntegrationFormat, FormatVersion: 1, Module: "wittyplay", Feature: "games",
+	return &wittymodule.Integration{Format: wittymodule.IntegrationFormat, FormatVersion: wittymodule.IntegrationFormatVersion, Module: "wittyplay", Feature: "games",
 		HTTP: []wittymodule.Route{
 			{Path: "/echo", Methods: []string{"GET"}, Auth: "user"},
 			{Path: "/secret", Methods: []string{"GET"}, Auth: "admin"},

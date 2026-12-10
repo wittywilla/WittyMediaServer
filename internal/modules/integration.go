@@ -26,16 +26,30 @@ import (
 // module's integration.json ranges are checked against.
 func Offers() map[string]int {
 	return map[string]int{
-		wittymodule.HostHTTP: 1,
-		wittymodule.HostWeb:  5,
-		wittymodule.HostSDUI: sdui.CatalogRevision,
-		wittymodule.HostAPI:  HostAPIVersion,
+		wittymodule.HostHTTP:     1,
+		wittymodule.HostWeb:      WebHostVersion,
+		wittymodule.HostSDUI:     sdui.CatalogRevision,
+		wittymodule.HostAPI:      HostAPIVersion,
+		wittymodule.HostExt:      ExtVersion,
+		wittymodule.HostFeatures: FeaturesVersion,
 	}
 }
 
 // HostAPIVersion is the host API this server offers: 2 since scan hooks (PATCH /items/{id},
-// POST /libraries/{id}/scan).
-const HostAPIVersion = 2
+// POST /libraries/{id}/scan); 3 since shared features (GET /features/{name}, POST
+// /features/{name}/{call}).
+const HostAPIVersion = 3
+
+// WebHostVersion is the web app's host object a bundle is given: 6 since shared features
+// (host.features).
+const WebHostVersion = 6
+
+// ExtVersion is the extension points this server offers (integration.json extends): 1 has menus,
+// actions, player controls and jobs.
+const ExtVersion = 1
+
+// FeaturesVersion is the shared-feature registry (provides, uses): 1.
+const FeaturesVersion = 1
 
 // ReservedPaths are the first parts of /api/modules/{id}/... that are the server's own, which a
 // module's route can't start with.
@@ -104,8 +118,12 @@ func (m *Manager) Integrations() ([]InUse, uint64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []InUse
+	blocked := m.featuresLocked().blocked
 	for _, id := range m.order {
 		e := m.mods[id]
+		if _, out := blocked[id]; out {
+			continue
+		}
 		if e.integ != nil && e.dir != "" && !e.state.Disabled {
 			out = append(out, InUse{ID: id, Name: e.man.Name, Version: e.man.Version, Integration: e.integ})
 		}
@@ -119,6 +137,9 @@ func (m *Manager) Integration(id string) *wittymodule.Integration {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if e := m.mods[id]; e != nil && e.dir != "" && !e.state.Disabled {
+		if _, out := m.featuresLocked().blocked[id]; out {
+			return nil
+		}
 		return e.integ
 	}
 	return nil

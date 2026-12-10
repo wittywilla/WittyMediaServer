@@ -175,7 +175,7 @@ func TestCatalogueExtrasAreHeldToTheirLimits(t *testing.T) {
 // An installed copy says more than the catalogue: who may call its routes, what they do, its
 // setup steps and the libraries whose pages it draws.
 func TestWhatAnInstalledModuleAdds(t *testing.T) {
-	in, err := wittymodule.ParseIntegration([]byte(`{"format":"wittymodule-integration","formatVersion":1,"module":"wittyclock","feature":"games",
+	in, err := wittymodule.ParseIntegration([]byte(`{"format":"wittymodule-integration","formatVersion":2,"module":"wittyclock","feature":"games","host":{"http":">=1","web":">=1","host":">=1"},
 		"http":[
 			{"path":"/clocks","methods":["GET"],"auth":"user"},
 			{"path":"/clocks/{id}/ring","methods":["POST"],"auth":"user","item":"id","plays":true},

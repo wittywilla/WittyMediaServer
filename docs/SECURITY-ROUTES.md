@@ -380,6 +380,10 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `POST /api/modules/{id}/disable` | Admin | Known module. No library needs it |
 | `PUT /api/modules/installed` | Admin | Known modules. No library needs what is left out. Never a version made for an older server |
 | `GET /api/modules/libraries` | Signed-in | Nothing: which kinds of library exist |
+| `GET /api/extensions` | Signed-in | Nothing taken. Only modules the profile may use (its feature and parental switches); administrators' entries only to administrators |
+| `POST /api/extensions/run` | Signed-in | Only an entry the profile sees whose run is an op; sent on through the module's own route, so that route's rules (who, item, limits) apply |
+| `GET /api/extensions/features` | Admin | Nothing taken |
+| `POST /api/extensions/jobs/{module}/{id}` | Admin | Only a job a module in use declares; one run at a time; stopped at its time limit |
 | `PUT /api/modules/libraries/{type}/label` | Admin | Known type. Label rules |
 | `GET /api/modules/web` | Signed-in | Nothing: the bundles in use |
 | `GET /api/modules/{id}/icon` | Signed-in | Known module. Only what the signed catalogue names, kept on this server |

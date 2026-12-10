@@ -262,6 +262,6 @@ func withModuleFiles(id string, files map[string][]byte) {
 		files[sdui.ModuleFile] = []byte(`{"format":"wittymodule-sdui","formatVersion":1,"module":"` + id + `","catalog":2,"theme":{"scope":"` + id + `"}}`)
 	}
 	if _, ok := files[wittymodule.IntegrationFile]; !ok {
-		files[wittymodule.IntegrationFile] = []byte(`{"format":"wittymodule-integration","formatVersion":1,"module":"` + id + `"}`)
+		files[wittymodule.IntegrationFile] = []byte(`{"format":"wittymodule-integration","formatVersion":2,"module":"` + id + `","host":{"http":">=1","web":">=1","host":">=1"}}`)
 	}
 }

@@ -81,8 +81,8 @@ func TestHostScanHooks(t *testing.T) {
 	ctx := context.Background()
 	c := host.NewAt(api.URL, "tok", nil)
 
-	if h, err := c.Hello(ctx); err != nil || h.Offers[wittymodule.HostAPI] != 2 {
-		t.Fatalf("host API 2: %+v %v", h, err)
+	if h, err := c.Hello(ctx); err != nil || h.Offers[wittymodule.HostAPI] != modmgr.HostAPIVersion {
+		t.Fatalf("host API: %+v %v", h, err)
 	}
 	games := ts.library(t, "games", t.TempDir())
 	films := ts.library(t, "movies", t.TempDir())

@@ -296,7 +296,7 @@ func minimalUI(id string) string {
 }
 
 func minimalIntegration(id string) string {
-	return `{"format":"wittymodule-integration","formatVersion":1,"module":"` + id + `"}`
+	return `{"format":"wittymodule-integration","formatVersion":2,"module":"` + id + `","host":{"http":">=1","web":">=1","host":">=1"}}`
 }
 
 // withModuleFiles adds the least sdui.json and integration.json to a release's files, as its

@@ -190,6 +190,11 @@ type Server struct {
 	modTasks    map[string]*tasks.Handle
 	// hostModsForTest stands in for Modules in the host API's tests.
 	hostModsForTest hostModules
+	// extModsForTest and moduleCallForTest stand in for Modules in the extension points' tests.
+	extModsForTest    extModules
+	moduleCallForTest func(ctx context.Context, module, call string, args, out any) error
+	// jobs runs modules' background jobs (extensions.go).
+	jobs jobRunner
 
 	// Work the server started on its own, which Close ends and waits for: see background.
 	bgMu     sync.Mutex

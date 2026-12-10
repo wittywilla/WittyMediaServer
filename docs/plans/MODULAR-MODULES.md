@@ -2,6 +2,8 @@
 
 For the owner and every session working on modules: how each module comes to own its whole feature (UI, HTTP API, data and lifecycle), how the server merges modules into the interface people use today without changing how it looks, and the order the code moves in.
 
+**Next (2026-12-10): [module API 7](MODULE-API7.md)** adds the extension points this plan left to bundles and to the server (menus, item actions, player controls, background jobs), the shared-feature registry, and an inventory of everything the built-in modules (WittyTV first) still need from the server, with the order they move in. Where the two differ, MODULE-API7.md wins.
+
 **Status:** plan, 2026-11-13. Nothing here is built yet. Phase 2 waits for the owner's approval, and for the Apple (s3) and Android (s4) sessions to confirm the [client apps](#client-apps) section.
 
 Surveyed against server `v0.8.0-alpha` at `e90ae00a`, WittyModule `561dbdf`, WittyPlay 0.4.2 (`27f00d1`) and every module repository at its `v0.8.0-alpha`. Line counts leave out tests.

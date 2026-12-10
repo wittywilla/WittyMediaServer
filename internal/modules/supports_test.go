@@ -9,7 +9,7 @@ import (
 	"github.com/wittywilla/wittymodule"
 )
 
-// A 0.9 server takes module API 6, made for its own series, read exactly as written: a module made
+// A 0.9.5 server takes module API 7, made for its own series, read exactly as written: a module made
 // for an older server is never widened to fit, never offered, and needs an update.
 func TestOnlyAModuleMadeForThisSeriesFits(t *testing.T) {
 	cases := []struct {
@@ -17,15 +17,15 @@ func TestOnlyAModuleMadeForThisSeriesFits(t *testing.T) {
 		api              int
 		fits, older      bool
 	}{
-		{"0.9.0-alpha", "0.9.x", "0.9.0-alpha", 6, true, false},
-		{"0.9.0-alpha", "0.9.x", "0.9.4", 6, true, false},
-		{"0.8.0-alpha", "0.8.x", "0.9.0-alpha", 5, false, true},  // the 0.8 line
-		{"0.8.0-alpha", "0.8.x", "0.9.0-alpha", 6, false, true},  // API 6 that stops at 0.8 is still too old
-		{"0.9.0-alpha", "0.9.x", "0.9.0-alpha", 5, false, true},  // an older module API
-		{"0.9.0-alpha", "0.9.3", "0.9.4", 6, false, true},        // an exact top is kept
-		{"0.9.0-alpha", "0.9.x", "0.10.0", 6, false, true},       // a later series needs the module's update too
-		{"0.10.0", "0.10.x", "0.9.0-alpha", 6, false, false},     // made for a newer server: not "older"
-		{"0.9.0-alpha", "0.9.x", "0.9.0-alpha", 7, false, false}, // a newer module API
+		{"0.9.5-alpha", "0.9.x", "0.9.5-alpha", 7, true, false},
+		{"0.9.5-alpha", "0.9.x", "0.9.9", 7, true, false},
+		{"0.8.0-alpha", "0.8.x", "0.9.5-alpha", 5, false, true},  // the 0.8 line
+		{"0.9.0-alpha", "0.9.x", "0.9.5-alpha", 6, false, true},  // API 6, made for 0.9.0 to 0.9.4
+		{"0.9.5-alpha", "0.9.x", "0.9.5-alpha", 6, false, true},  // an older module API
+		{"0.9.5-alpha", "0.9.6", "0.9.7", 7, false, true},        // an exact top is kept
+		{"0.9.5-alpha", "0.9.x", "0.10.0", 7, false, true},       // a later series needs the module's update too
+		{"0.10.0", "0.10.x", "0.9.5-alpha", 7, false, false},     // made for a newer server: not "older"
+		{"0.9.5-alpha", "0.9.x", "0.9.5-alpha", 8, false, false}, // a newer module API
 	}
 	for _, c := range cases {
 		man := &wittymodule.Manifest{ID: "wittyx", Name: "X", Version: "0.1.0", Repo: "a/b", Delivery: wittymodule.DeliveryHelper, Entry: "x", API: c.api, MinServer: c.min, MaxServer: c.max}

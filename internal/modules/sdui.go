@@ -15,8 +15,9 @@ import (
 	"github.com/wittywilla/wittymodule"
 )
 
-// The module API this server speaks: 6, and only 6, made for 0.9 (docs/MODULES-API5.md has what
-// API 5 added, which API 6 keeps). The numbers are the server's own: it decides what it takes, and
+// The module API this server speaks: 7, and only 7, from 0.9.5-alpha (docs/MODULES-API5.md has what
+// API 5 added, which API 6 and 7 keep; API 7's extension points and shared features are
+// WittyModule's docs/EXTENSION-POINTS.md and features.go and extensions.go here). The numbers are the server's own: it decides what it takes, and
 // the published wittymodule a server is built with may be older than the contract here (a test
 // keeps wittymodule's from getting ahead of these). A module built for an older server is turned
 // off, its data kept, until it's updated.
@@ -26,8 +27,8 @@ import (
 // it answers, what its web bundle adds, its data and its lifecycle. A version built for another
 // API isn't taken.
 const (
-	API    = 6
-	MinAPI = 6
+	API    = 7
+	MinAPI = 7
 )
 
 // Methods a helper answers for its SDUI.

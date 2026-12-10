@@ -62,6 +62,9 @@ export type Registration = {
   /** An engine that plays through the app's own audio element, for a media kind whose player it
    * claims (audio/engineSlot.tsx). */
   audioEngines?: Record<string, unknown>
+  /** The shared features its integration.json says it offers to other bundles (provides, web),
+   * by name: what host.features.get(name) gives them (web host API 6, moduleFeatures.ts). */
+  features?: Record<string, unknown>
 }
 export type PlayerProps = { host: unknown; item: unknown; params: Record<string, string | undefined>; startAt: number | null }
 export type ItemMenuEntry = { key: string; label: string; icon?: string; Dialog: ComponentType<{ host: unknown; item: unknown; onClose: () => void; onSaved: () => void }> }
@@ -73,7 +76,7 @@ export type ModuleWeb = { module: string; version: string; part: WebPart }
 
 const CACHE = 'wms.moduleWeb.v1'
 // The module API whose bundles are used (moduleBundles.tsx): a bundle's `api` is its manifest's.
-const MODULE_API = 6
+const MODULE_API = 7
 
 function readCache(): ModuleWeb[] {
   try {

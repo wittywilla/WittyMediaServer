@@ -19,7 +19,7 @@ require (
 	github.com/nwaples/rardecode/v2 v2.4.6
 	github.com/ulikunitz/xz v0.5.17
 	github.com/wittywilla/wittydisc v0.3.3
-	github.com/wittywilla/wittymodule v0.6.0
+	github.com/wittywilla/wittymodule v0.6.1-0.20261210181659-7f17f4ba2898
 	golang.org/x/crypto v0.59.0
 	golang.org/x/image v0.48.0
 	golang.org/x/net v0.63.0

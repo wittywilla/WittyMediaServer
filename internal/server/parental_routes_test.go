@@ -93,6 +93,10 @@ var routeClasses = map[string]string{
 // (What they show still follows the account's limits; that is the handlers' work, and
 // TestLimitedProfilesNeverSeeHiddenTitles walks them for it.)
 var plainRoutes = []string{
+	// What modules add: the list leaves out modules a profile is kept from, and running one goes through the
+	// module's own route, which is classed by its integration.json.
+	"GET /api/extensions",
+	"POST /api/extensions/run",
 	"GET /api/tv-sets",
 	"POST /api/tv-sets",
 	"PUT /api/tv-sets/order",

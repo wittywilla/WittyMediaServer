@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { bugShows, cleanBug, DEFAULT_BUG, screenAt, screenOf } = await import('./logoBug.ts')
+const { bugRect, bugShows, cleanBug, DEFAULT_BUG, screenAt, screenOf } = await import('./logoBug.ts')
 
 const parts = [
   { start: 0, end: 600, screen: 'programme' },
@@ -50,6 +50,21 @@ test('outside the stretches it goes by what the tune answer says is playing', ()
 test('a draft is put into the bounds and order the server keeps', () => {
   assert.deepEqual(cleanBug(undefined), DEFAULT_BUG)
   assert.deepEqual(cleanBug({ opacity: 3, size: 99, corner: 'middle', over: ['slate', 'programme', 'news'] }),
-    { on: true, corner: 'bottom-right', opacity: 10, size: 20, over: ['programme', 'slate'] })
+    { on: true, corner: 'bottom-right', opacity: 10, size: 20, over: ['programme', 'slate'], fit: 'picture' })
+  assert.equal(cleanBug({ fit: 'sideways' }).fit, 'picture', 'an unknown fit falls back to the picture')
+  assert.equal(cleanBug({ fit: 'wide' }).fit, 'wide')
   assert.equal(cleanBug({ opacity: 42.6 }).opacity, 43)
+})
+
+test('the logo\'s corners: the picture of what plays, a 16:9 frame, or the whole screen', () => {
+  // A 4:3 programme on a 2:1 screen of 200 by 100: bars of 33 each side.
+  const near = (r, want) => { for (const k of Object.keys(want)) assert.ok(Math.abs(r[k] - want[k]) < 0.01, `${k}: ${r[k]} not ${want[k]}`) }
+  near(bugRect('picture', 200, 100, 4, 3), { left: 100 / 3, top: 0, width: 400 / 3, height: 100 })
+  near(bugRect('wide', 200, 100, 4, 3), { left: (200 - 1600 / 9) / 2, top: 0, width: 1600 / 9, height: 100 })
+  near(bugRect('screen', 200, 100, 4, 3), { left: 0, top: 0, width: 200, height: 100 })
+  // Before the video says its size, the picture is the whole box.
+  near(bugRect('picture', 200, 100), { left: 0, top: 0, width: 200, height: 100 })
+  // A 21:9 film on a 16:9 screen: bars above and below, and the 16:9 frame is the screen.
+  near(bugRect('picture', 160, 90, 21, 9), { left: 0, top: (90 - 160 * 9 / 21) / 2, width: 160, height: 160 * 9 / 21 })
+  near(bugRect('wide', 160, 90, 21, 9), { left: 0, top: 0, width: 160, height: 90 })
 })

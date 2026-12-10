@@ -93,6 +93,7 @@ var routeClasses = map[string]string{
 // (What they show still follows the account's limits; that is the handlers' work, and
 // TestLimitedProfilesNeverSeeHiddenTitles walks them for it.)
 var plainRoutes = []string{
+	"GET /api/tv/display", // two display choices: plays nothing
 	"GET /api/tv-sets",
 	"POST /api/tv-sets",
 	"PUT /api/tv-sets/order",

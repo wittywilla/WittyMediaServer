@@ -5,7 +5,7 @@ import { api } from '../../api'
 import { Segmented, Switch } from '../../ui'
 import { BugMark } from './BugOverlay'
 import { useLook } from './look'
-import { cleanBug, CORNERS, DEFAULT_BUG, OPACITY, SCREENS, SIZE, type Corner, type LogoBug, type Screen } from './logoBug'
+import { bugRect, cleanBug, CORNERS, DEFAULT_BUG, FITS, OPACITY, SCREENS, SIZE, type BugFit, type Corner, type LogoBug, type Screen } from './logoBug'
 import type { GuideChannel } from './tvApi'
 import './bugeditor.css'
 import { num, t, tk } from '../../i18n'
@@ -21,6 +21,14 @@ const SCREEN_NAMES: Record<Screen, [string, string]> = {
   commercial: [tk('Commercials'), tk('Including those that fill a gap')],
   bumper: [tk('Bumpers and filler'), tk('Idents, promos and anything between')],
   slate: [tk('Slates'), tk('The “back soon” card when nothing plays')],
+}
+
+// What the logo's corners are the corners of. The first follows what's playing: a 4:3 programme
+// keeps the logo on its picture, off the bars beside it.
+const FIT_NAMES: Record<BugFit, [string, string]> = {
+  picture: [tk('Fit to the video’s aspect ratio'), tk('The corners of the picture of whatever is playing, by its own shape: a 4:3 programme keeps the logo on its picture, not on the bars beside it.')],
+  wide: [tk('Fit to 16:9'), tk('The corners of a 16:9 frame in the middle of the screen, where a broadcaster’s logo sits, whatever the programme’s shape.')],
+  screen: [tk('Fit to screen size'), tk('The corners of the whole screen or window, whatever is playing.')],
 }
 
 type Mark = Pick<GuideChannel, 'logo' | 'name' | 'brand'>
@@ -45,6 +53,10 @@ function Slider({ label, value, min, max, step, unit, onChange }: { label: strin
   )
 }
 
+// A rectangle inside the 200 by 100 preview screen, as shares of it.
+const pct = (r: { left: number; top: number; width: number; height: number }) =>
+  ({ left: `${r.left / 2}%`, top: `${r.top}%`, width: `${r.width / 2}%`, height: `${r.height}%` })
+
 // A still "picture" to preview on: drawn, never the owner's media.
 function Preview({ bug, ch, onCorner }: { bug: LogoBug; ch: Mark; onCorner?: (c: Corner) => void }) {
   const look = useLook()
@@ -52,8 +64,10 @@ function Preview({ bug, ch, onCorner }: { bug: LogoBug; ch: Mark; onCorner?: (c:
   const shown = bug.on && bug.over.includes(what)
   return (
     <figure className="tve-bug-preview">
-      <div className={'tve-bug-picture ' + what}>
-        <div className="ctv-bugbox" style={{ inset: 0 }}>
+      <div className="tve-bug-screen">
+        <div className={'tve-bug-picture ' + what} />
+        <div className="tve-bug-frame" />
+        <div className="ctv-bugbox" style={pct(bugRect(bug.fit, 200, 100, 4, 3))}>
           <BugMark bug={bug} ch={ch} look={look} shown={shown} fallback={<span className="ctv-bug-name">{ch.name || t('Channel')}</span>} />
         </div>
         {/* The corners can be picked on the picture itself, too. */}
@@ -81,6 +95,11 @@ export function BugControls({ bug, set, ch }: { bug: LogoBug; set: (b: LogoBug) 
         <fieldset className="tve-bug-set" disabled={!bug.on}>
           <legend>{t('Corner')}</legend>
           <Segmented<Corner> label={t('Corner')} value={bug.corner} onChange={(c) => up({ corner: c })} options={CORNERS.map((c) => ({ value: c, label: t(CORNER_NAMES[c]) }))} />
+        </fieldset>
+        <fieldset className="tve-bug-set" disabled={!bug.on}>
+          <legend>{t('Fit')}</legend>
+          <Segmented<BugFit> label={t('Fit')} value={bug.fit} onChange={(f) => up({ fit: f })} options={FITS.map((f) => ({ value: f, label: t(FIT_NAMES[f][0]) }))} />
+          <small className="tvs-help">{t(FIT_NAMES[bug.fit][1])}</small>
         </fieldset>
         <fieldset className="tve-bug-set" disabled={!bug.on}>
           <legend className="sr-only">{t('Opacity and size')}</legend>

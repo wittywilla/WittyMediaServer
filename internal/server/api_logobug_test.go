@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/wittywilla/wittymediaserver/internal/channels"
@@ -20,7 +21,7 @@ func TestLogoBugSettingAndChannelsOwn(t *testing.T) {
 	if b := s.defaultBug(ctx); !b.On || b.Corner != "bottom-right" || !slices.Equal(b.Over, []string{"programme"}) {
 		t.Fatalf("a new server's bug: %+v", b)
 	}
-	for _, bad := range []string{`not json`, `{"on":true,"corner":"middle","opacity":50,"size":8}`, `{"on":true,"corner":"top-left","opacity":0,"size":8}`, `{"on":true,"corner":"top-left","opacity":50,"size":8,"over":["news"]}`} {
+	for _, bad := range []string{`not json`, `{"on":true,"corner":"middle","opacity":50,"size":8}`, `{"on":true,"corner":"top-left","opacity":0,"size":8}`, `{"on":true,"corner":"top-left","opacity":50,"size":8,"over":["news"]}`, `{"on":true,"corner":"top-left","opacity":50,"size":8,"fit":"sideways"}`} {
 		body, _ := json.Marshal(map[string]string{"tvLogoBug": bad})
 		if w := tvCall(h, "PUT", "/api/tv/settings", admin, string(body)); w.Code != 400 {
 			t.Errorf("%s: %d", bad, w.Code)
@@ -34,7 +35,7 @@ func TestLogoBugSettingAndChannelsOwn(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	if !containsKV(t, w.Body.Bytes(), "tvLogoBug", `{"on":true,"corner":"top-left","opacity":40,"size":10,"over":["commercial","slate"]}`) {
+	if !containsKV(t, w.Body.Bytes(), "tvLogoBug", `{"on":true,"corner":"top-left","opacity":40,"size":10,"over":["commercial","slate"],"fit":"picture"}`) {
 		t.Errorf("not kept cleaned: %s", w.Body)
 	}
 	if b := s.defaultBug(ctx); b.Corner != "top-left" || b.Opacity != 40 || !b.Shows("commercial") || b.Shows("programme") {
@@ -79,5 +80,30 @@ func TestScreenPartsJoinRuns(t *testing.T) {
 	want := []screenPart{{0, 600, "programme"}, {600, 660, "commercial"}, {660, 670, "bumper"}, {670, 700, "commercial"}, {700, 1200, "programme"}, {1200, 1260, "slate"}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %v", got)
+	}
+}
+
+// How channel logos are drawn: white by default, colour when chosen; the name under the logo
+// off by default. Every viewer reads them; only an administrator changes them.
+func TestTVLogoDisplaySettings(t *testing.T) {
+	h, admin, kid, _ := tvServer(t)
+	w := tvCall(h, "GET", "/api/tv/display", kid, "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"logoStyle":"white"`) || !strings.Contains(w.Body.String(), `"logoName":false`) {
+		t.Fatalf("defaults: %d %s", w.Code, w.Body)
+	}
+	for _, bad := range []string{`{"tvLogoStyle":"rainbow"}`, `{"tvLogoName":"yes"}`} {
+		if w := tvCall(h, "PUT", "/api/tv/settings", admin, bad); w.Code != 400 {
+			t.Errorf("%s: %d", bad, w.Code)
+		}
+	}
+	if w := tvCall(h, "PUT", "/api/tv/settings", kid, `{"tvLogoStyle":"colour"}`); w.Code != 403 {
+		t.Errorf("a Kids profile changed it: %d", w.Code)
+	}
+	if w := tvCall(h, "PUT", "/api/tv/settings", admin, `{"tvLogoStyle":"colour","tvLogoName":"1"}`); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	w = tvCall(h, "GET", "/api/tv/display", kid, "")
+	if !strings.Contains(w.Body.String(), `"logoStyle":"colour"`) || !strings.Contains(w.Body.String(), `"logoName":true`) {
+		t.Errorf("after the change: %s", w.Body)
 	}
 }

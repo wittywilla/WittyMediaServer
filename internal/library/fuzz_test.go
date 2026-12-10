@@ -184,6 +184,6 @@ func FuzzLogoPicture(f *testing.F) {
 	f.Add([]byte("<svg xmlns='http://www.w3.org/2000/svg' width='99999' height='99999'/>"))
 	f.Add([]byte("\x89PNG\r\n\x1a\n"))
 	f.Fuzz(func(t *testing.T, in []byte) {
-		inTime(t, 20*time.Second, func() { _, _ = makeLogoVariants(in) })
+		inTime(t, 20*time.Second, func() { _, _ = makeLogoVariants(in, logoDrawing{}) })
 	})
 }

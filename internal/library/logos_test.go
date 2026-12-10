@@ -72,7 +72,7 @@ func TestLogoVariantsFromTransparency(t *testing.T) {
 			m.SetNRGBA(x, y, color.NRGBA{200, 20, 20, 255})
 		}
 	}
-	set, err := makeLogoVariants(pngOf(t, m))
+	set, err := makeLogoVariants(pngOf(t, m), logoDrawing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestLogoVariantsFromPlainBackground(t *testing.T) {
 			m.SetNRGBA(x, y, c)
 		}
 	}
-	set, err := makeLogoVariants(pngOf(t, m))
+	set, err := makeLogoVariants(pngOf(t, m), logoDrawing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestLogoVariantsKeepSmallLightLetters(t *testing.T) {
 			}
 		}
 	}
-	set, err := makeLogoVariants(pngOf(t, m))
+	set, err := makeLogoVariants(pngOf(t, m), logoDrawing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestLogoVariantsCutWhiteShapesFromColour(t *testing.T) {
 			m.SetNRGBA(x, y, color.NRGBA{})
 		}
 	}
-	set, err := makeLogoVariants(pngOf(t, m))
+	set, err := makeLogoVariants(pngOf(t, m), logoDrawing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestLogoVariantsCutColouredLettersFromBackdrop(t *testing.T) {
 			}
 		}
 	}
-	set, err := makeLogoVariants(pngOf(t, m))
+	set, err := makeLogoVariants(pngOf(t, m), logoDrawing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +276,7 @@ func TestLogoVariantsKeepSeparatePieces(t *testing.T) {
 			}
 		}
 	}
-	set, err := makeLogoVariants(pngOf(t, m))
+	set, err := makeLogoVariants(pngOf(t, m), logoDrawing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,7 +359,7 @@ func TestLogoVariantsOpaquePhoto(t *testing.T) {
 			m.SetNRGBA(x, y, color.NRGBA{uint8(x * 6), uint8(y * 6), uint8(x * y % 255), 255})
 		}
 	}
-	set, err := makeLogoVariants(pngOf(t, m))
+	set, err := makeLogoVariants(pngOf(t, m), logoDrawing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -376,7 +376,7 @@ func TestLogoRefusesWhatIsNotAPicture(t *testing.T) {
 		"empty": {},
 		"huge":  bytes.Repeat([]byte{0}, maxLogoBytes+1),
 	} {
-		if _, err := makeLogoVariants(b); err == nil {
+		if _, err := makeLogoVariants(b, logoDrawing{}); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
 	}
@@ -384,7 +384,7 @@ func TestLogoRefusesWhatIsNotAPicture(t *testing.T) {
 	m := image.NewNRGBA(image.Rect(0, 0, 8, 8))
 	m.SetNRGBA(3, 3, color.NRGBA{9, 9, 9, 255})
 	evil := append(pngOf(t, m), []byte("<script>alert(1)</script>")...)
-	set, err := makeLogoVariants(evil)
+	set, err := makeLogoVariants(evil, logoDrawing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -683,4 +683,166 @@ func TestListLogos(t *testing.T) {
 	if _, total, _ := s.ListLogos(ctx, "", "' OR 1=1 --", 100, 0); total != 0 {
 		t.Errorf("that's only words: %d", total)
 	}
+}
+
+// discWithLetter is a dark disc with a light bar in its middle, drawn in code.
+func discWithLetter() *image.NRGBA {
+	m := image.NewNRGBA(image.Rect(0, 0, 100, 100))
+	for y := 0; y < 100; y++ {
+		for x := 0; x < 100; x++ {
+			if dx, dy := x-50, y-50; dx*dx+dy*dy <= 40*40 {
+				m.SetNRGBA(x, y, color.NRGBA{10, 10, 10, 255})
+			}
+		}
+	}
+	for y := 40; y < 60; y++ {
+		for x := 45; x < 55; x++ {
+			m.SetNRGBA(x, y, color.NRGBA{250, 250, 250, 255})
+		}
+	}
+	return m
+}
+
+func whiteAlpha(t *testing.T, l *Logos, g *Logo, x, y int) uint32 {
+	t.Helper()
+	b, err := os.ReadFile(l.ImagePath(g, "white"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return alphaAt(t, b, x, y)
+}
+
+// Each drawing an administrator can choose draws what it says.
+func TestLogoDrawings(t *testing.T) {
+	b := pngOf(t, discWithLetter())
+	for _, c := range []struct {
+		draw         string
+		middle, body bool // solid in the middle (the bar), and in the disc's body
+		opaque       bool
+	}{
+		{DrawAuto, false, true, false},
+		{DrawShape, true, true, false},
+		{DrawInvert, true, false, false},
+		{DrawColour, true, true, true},
+	} {
+		set, err := makeLogoVariants(b, logoDrawing{draw: c.draw})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if set.opaque != c.opaque {
+			t.Errorf("%q: opaque %v", c.draw, set.opaque)
+		}
+		if c.draw == DrawInvert {
+			// Only the bar is left, and the picture is trimmed to it.
+			m, _ := png.Decode(bytes.NewReader(set.white))
+			if b := m.Bounds(); b.Dx() != 10 || b.Dy() != 20 || alphaAt(t, set.white, 5, 10) < 200 {
+				t.Errorf("invert: wanted only the bar, got %v", b)
+			}
+			continue
+		}
+		// The disc is trimmed to 81 pixels across from 9: the middle is at 40, the body at 40,12.
+		if got := alphaAt(t, set.white, 40, 40) > 128; got != c.middle {
+			t.Errorf("%q: the middle solid %v, want %v", c.draw, got, c.middle)
+		}
+		if got := alphaAt(t, set.white, 40, 12) > 128; got != c.body {
+			t.Errorf("%q: the body solid %v, want %v", c.draw, got, c.body)
+		}
+	}
+	if err := ValidLogoDrawing("sparkly", 0); err == nil {
+		t.Error("an unknown drawing was allowed")
+	}
+	if err := ValidLogoDrawing(DrawAuto, 99); err == nil {
+		t.Error("a cut out of range was allowed")
+	}
+}
+
+// A drawing chosen by hand, and an administrator's own white version, stay through the
+// start-up redraw and a new download of the logo.
+func TestLogoChoicesSurviveRedrawAndDownload(t *testing.T) {
+	s := logoStore(t)
+	ctx := context.Background()
+	l := &Logos{Store: s, Dir: t.TempDir()}
+	g, err := s.EnsureLogo(ctx, LogoNetwork, "Some Network")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.store(ctx, g, pngOf(t, discWithLetter()), LogoCandidate{Source: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	g, _ = s.LogoByID(ctx, g.ID)
+	if whiteAlpha(t, l, g, 40, 40) > 40 {
+		t.Fatal("the automatic drawing should cut the bar out")
+	}
+	g, err = l.SetDrawing(ctx, g, DrawShape, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Draw != DrawShape || whiteAlpha(t, l, g, 40, 40) < 200 {
+		t.Fatal("the shape drawing wasn't drawn at once")
+	}
+	// The start-up redraw, as after an update.
+	if err := s.DB.SetSetting(ctx, "logoMatteVersion", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.RemakeVariants(ctx); err != nil {
+		t.Fatal(err)
+	}
+	g, _ = s.LogoByID(ctx, g.ID)
+	if g.Draw != DrawShape || whiteAlpha(t, l, g, 40, 40) < 200 {
+		t.Error("the redraw forgot the chosen drawing")
+	}
+	// A new download of the logo.
+	if err := l.store(ctx, g, pngOf(t, discWithLetter()), LogoCandidate{Source: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	g, _ = s.LogoByID(ctx, g.ID)
+	if g.Draw != DrawShape || whiteAlpha(t, l, g, 40, 40) < 200 {
+		t.Error("a new download forgot the chosen drawing")
+	}
+
+	// Its own white version: a plain square.
+	sq := image.NewNRGBA(image.Rect(0, 0, 30, 30))
+	for i := range sq.Pix {
+		sq.Pix[i] = 255
+	}
+	before := g.Version
+	g, err = l.SetOwnVariant(ctx, g, "white", pngOf(t, sq))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Version <= before || len(g.Own) != 1 || g.Own[0] != "white" {
+		t.Fatalf("the own version wasn't recorded: version %d, own %v", g.Version, g.Own)
+	}
+	ownWhite := func() bool {
+		m, err := png.Decode(bytes.NewReader(must(os.ReadFile(l.ImagePath(g, "white")))))
+		return err == nil && m.Bounds().Dx() == 30
+	}
+	if !ownWhite() {
+		t.Fatal("the white picture isn't the own one")
+	}
+	if err := l.store(ctx, g, pngOf(t, discWithLetter()), LogoCandidate{Source: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.DB.SetSetting(ctx, "logoMatteVersion", "")
+	_ = l.RemakeVariants(ctx)
+	g, _ = s.LogoByID(ctx, g.ID)
+	if !ownWhite() {
+		t.Error("a new download or redraw replaced the own white version")
+	}
+	if g, err = l.RemoveOwnVariant(ctx, g, "white"); err != nil {
+		t.Fatal(err)
+	}
+	if ownWhite() || len(g.Own) != 0 {
+		t.Error("removing the own version didn't go back to the drawn one")
+	}
+	if _, err := l.SetOwnVariant(ctx, g, "sideways", pngOf(t, sq)); err == nil {
+		t.Error("an unknown version was allowed")
+	}
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
 }

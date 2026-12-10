@@ -387,6 +387,10 @@ When you find a new console or game studio, call `Store.EnsureLogo(ctx, kind, na
 | `GET /api/logos/preview?src=` | Admin | A candidate's picture, through this server. Only Wikimedia addresses, and 409 until downloads are agreed to |
 | `PUT /api/logos/{id}` `{sourceId, q}` or `{status}` | Admin | Use a candidate, or with `status` `text` the name alone, or with `pending` look again |
 | `PUT /api/logos/{id}/upload` (the picture as the body) | Admin | Use your own. PNG, JPEG, WebP or GIF, up to 8 MB |
+| `GET /api/logos/{id}` | Admin | One logo, as a lookup answers, with `draw`, `cut` and `own` (which of `white` and `dark` are your own) |
+| `PUT /api/logos/{id}/drawing` `{draw, cut}` | Admin | How its white and dark versions are drawn, drawn again at once: `draw` is `""` (automatic: what's set inside the logo in another colour is cut out), `shape` (the whole shape, nothing cut), `invert` (what's set inside stays, what's around it is cut) or `colour` (not recoloured: the original, on a plate). `cut` is how different a colour must be to be cut, 5 to 60 percent, or 0 for the usual 20. Kept through new downloads and every redraw |
+| `PUT /api/logos/{id}/own/{variant}` (the picture as the body) | Admin | Your own `white` or `dark` version, in place of the drawn one, kept through new downloads and redraws. Up to 8 MB |
+| `DELETE /api/logos/{id}/own/{variant}` | Admin | Back to the drawn version |
 | `GET /api/brands?library=&kind=studio` | Signed in | The studios or networks (`kind=network`) of a library, most titles first, counting only what this viewer may see |
 
 `status` is `pending` (not looked for yet), `found`, `none` (no source has one) or `text` (someone chose the name alone).

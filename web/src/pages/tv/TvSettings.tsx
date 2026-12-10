@@ -13,6 +13,7 @@ import { THEMES } from './tvThemes'
 import { parseUpNext, UpNextFields } from './UpNextFields'
 import { BugControls } from './LogoBugEditor'
 import { cleanBug, DEFAULT_BUG, type LogoBug } from './logoBug'
+import { tvDisplayChanged } from './tvDisplay'
 import AdFields, { type AdCounts } from './AdFields'
 import { useShortLibraries } from './VideoPicks'
 import './tvsettings.css'
@@ -198,6 +199,15 @@ function Options() {
   return (
     <Section title={tk('Options')}>
       <OwnerTheme s={s} set={set} />
+      <Row label={t('Channel logos')} desc={t("How WittyTV draws channel logos, for every viewer: in the guide, the channel cards and over the picture. White keeps them in one colour, white on dark and dark on light, so every logo reads on any theme. A logo that came out wrong can be fixed in its own logo editor.")}>
+        <select className="select" value={s.tvLogoStyle === 'colour' ? 'colour' : 'white'} aria-label={t('Channel logos')} onChange={(e) => { void set('tvLogoStyle', e.target.value).then(tvDisplayChanged) }}>
+          <option value="white">{t('White (one colour)')}</option>
+          <option value="colour">{t('Colour, on a plate')}</option>
+        </select>
+      </Row>
+      <Row label={t('Channel name under the logo')} desc={t("The channel's name under its logo, in the guide and over the picture, as well as the logo.")}>
+        <Switch checked={s.tvLogoName === '1'} label={t('Channel name under the logo')} onChange={(v) => { void set('tvLogoName', v ? '1' : '0').then(tvDisplayChanged) }} />
+      </Row>
       <DefaultBug s={s} set={set} />
       <Row label={t('Pass H.264 through')} desc={t('Video the browser can already play is sent as it is. Much lighter on the machine; turn it off only if channels stutter when shows change.')}>
         <Switch checked={s.tvCopyVideo === '1'} label={t('Pass H.264 through')} onChange={(v) => void set('tvCopyVideo', v ? '1' : '0')} />

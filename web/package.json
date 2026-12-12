@@ -33,7 +33,7 @@
     "test:visualizer": "node scripts/test-visualizer.mjs"
   },
   "dependencies": {
-    "hls.js": "^1.7.4",
+    "hls.js": "^1.7.5",
     "pdfjs-dist": "6.4.299",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -4,7 +4,21 @@ Branch, tag, PR and settings cleanup of the 26 `Witty*` repositories under `witt
 
 ## Target branch model
 
-The owner decided on 2026-12-15 that the only long-lived branches are `alpha`, `testing`, `nightly`, `beta` and `stable`, in every repo. Only `alpha` (with `testing` and `nightly` for earlier builds) holds code. **`beta` and `stable` exist now as blank branches**, each with a single README saying it is reserved because nothing has reached that stage yet; they share no history with the code. Feature work happens on short-lived PR branches, which GitHub deletes when the PR merges. Until 0.9.5-alpha ships, `master`/`main` and `v0.9.0-alpha` stay as they are. The conversion is prepared in `REPO-CLEANUP-scripts/channels.sh` (see the end of this file).
+The owner decided on 2026-12-15 that every repo has the same five long-lived branches, used like this:
+
+| Branch | Use | How changes arrive |
+|---|---|---|
+| `testing` | New features land here first | Feature PRs, **squash only** |
+| `nightly` | Nightly builds come from here | Promotion PR from `testing` only, **merge commit** |
+| `alpha` | What proved stable on nightly; alpha releases are tagged here. **Default branch** | Promotion PR from `nightly` only, **merge commit** |
+| `beta` | Reserved, blank (README only; created 2026-12-15) | nothing |
+| `stable` | Reserved, blank (README only; created 2026-12-15) | nothing |
+
+Flow: **testing, then nightly, then alpha**. Feature branches are short-lived and GitHub deletes them on merge.
+
+**Why merge commits for promotions.** Squash and rebase merges rewrite commits, so after one promotion `nightly` holds copies of `testing`'s commits and the next promotion PR shows the same changes again, with conflicts. A merge commit keeps the original commits as ancestors, so every promotion is clean. `testing` stays a straight line (one squashed commit per feature). A true fast-forward would be perfectly linear, but GitHub cannot fast-forward through a pull request (it needs a direct push), and direct pushes are forbidden on all five. GitHub rulesets can allow a different merge method per branch, which is how both rules coexist; `settings.sh` therefore enables squash and merge commits at repo level, and the rulesets restrict each branch. One thing no ruleset can check is *which* branch a promotion PR comes from; `testing` into `nightly` and `nightly` into `alpha` is a convention (documented in each repo's `RELEASE-CHANNELS.md`).
+
+Until 0.9.5-alpha ships, `master`/`main` and `v0.9.0-alpha` stay as they are. The conversion is in `scripts/` (see the end of this file).
 
 ## Backups
 
@@ -2971,12 +2985,14 @@ They add (never overwrite) `.github/ISSUE_TEMPLATE/{bug,config}.yml`, `PULL_REQU
 
 ## Deferred until 0.9.5-alpha ships
 
-Scripts are in `REPO-CLEANUP-scripts/`, not yet run:
+Scripts are in `scripts/`, not yet run. Order: `channels.sh`, then `workflows.sh`, then `settings.sh`.
 
-- `settings.sh`: delete head branches on merge, squash-only with the PR title as the commit title, no wiki/projects, Dependabot alerts and security updates. Held back because delete-on-merge would delete `v0.9.0-alpha` when it is merged into `master`/`main`, and squash-only changes how that release merge is done.
-- `channels.sh [--dry]`: renames `v0.9.0-alpha` to `alpha` (GitHub retargets its open PRs), creates `nightly` and `testing` at alpha's tip (`beta` and `stable` are already there as blank branches), makes `alpha` the default, retargets PRs, keeps `main`/`master` unless `DELETE_OLD=1` (it holds commits `v0.9.0-alpha` lacks), and adds a branch ruleset to the five branches (PR required, no force-push, no deletion, linear history). It skips WittyMediaServer.com, WittyModuleCatalog (both deploy from `main`) and WittyMediaRemoteMedia (design only). Required status checks are not set: add the CI job names once they are settled.
-- Workflow `branches:` lists that name `main`, `master` or `v0.*` (server `ci.yml`/`build.yml`/`ffmpeg-freebsd.yml`, client `ci.yml`/`build.yml`, every module `ci.yml`, `kit/templates/ci.yml`) must be changed in the same step, or CI stops running.
-- Existing tag rulesets stay. WittyModuleCatalog's differs (one combined rule with an admin bypass) and could be aligned.
+1. `channels.sh [--dry]`: creates `testing` and `nightly` at the tip of `v0.9.0-alpha`; retargets open PRs (base `v0.9.0-alpha`, `v0.8.5-alpha` or the old default) to **`testing`**; renames `v0.9.0-alpha` to `alpha` and makes it the default (the rename also ends the clash with the tag of the same name); adds three rulesets: *testing* (PR required, squash only, linear history, no force-push, no deletion), *nightly and alpha* (PR required, merge commit only, no force-push, no deletion), *beta and stable* (no updates, no force-push, no deletion). `CHECKS=test` adds the required status check (the module CI job is named `test`); it is empty by default so a wrong name cannot block every merge. `DELETE_OLD=1` also removes `main`/`master`, which holds commits `v0.9.0-alpha` lacks. A PR whose head is the work branch itself (a release PR) is reported, not retargeted. Skips WittyMediaServer.com, WittyModuleCatalog (both deploy from `main`) and WittyMediaRemoteMedia (design only).
+2. `workflows.sh [--dry]`: one PR per repo into `testing`. Every `branches: [...]` list naming `main`, `master` or `v0.*` becomes `[testing, nightly, alpha]`; `tag.yml` releases from `alpha` by default; `nightly.yml` (a nightly schedule that starts `ci.yml` on the `nightly` branch) is added. These are the edits WittyModule's kit now generates (WittyModule PR `chore/channel-templates`, which also renders `nightly.yml` from `module-kit.sh`). **Check by hand afterwards** in the server: `release-tracking.yml` filters on `v[0-9]*` branches, and `pairing-lab.yml` runs its nightly on "the newest release branch"; both assume the old branch names.
+3. `settings.sh`: delete head branch on merge; squash and merge commits on (the rulesets pick which applies where), rebase off, PR title as the commit title, no wiki or projects, Dependabot alerts and security updates. Held because delete-on-merge would delete `v0.9.0-alpha` when it is merged into the default branch.
+4. `RELEASE-CHANNELS.md` in every repo already describes the new model; it is part of each repo's community-files PR.
+5. The nightly run only starts the checks. Publishing a rolling `nightly` pre-release with built packages needs the build job in `release.yml` split from tagging, which nobody has done yet. Add required status checks to the rulesets (`CHECKS=...`) once `workflows.sh` has landed everywhere.
+6. The existing tag rulesets stay. WittyModuleCatalog's differs (one combined rule with an admin bypass) and could be aligned.
 
 ## Branches that must survive any cleanup
 
@@ -2992,12 +3008,11 @@ For resuming this work from the owner's Windows machine. Everything here is plai
 - All 26 `Witty*` repos were mirrored and bundled before any deletion.
 - 963 merged or stale branches were deleted (every one is listed above with its last SHA). Branches with open PRs, the default branches, `v0.9.0-alpha`, `v0.8.5-alpha` (still a PR base) and 33 screenshot branches linked from PR text were kept.
 - Blank `beta` and `stable` branches (README only) exist in every repo.
+- Each repo's community-files PR also updates `RELEASE-CHANNELS.md` for the testing, nightly, alpha model. WittyModule has a second PR, `chore/channel-templates`, changing the kit's `ci.yml`, `tag.yml`, `module-kit.sh` and adding `nightly.yml`.
 - The standard label set is applied everywhere, and one "community health files" PR (`chore/community-files`) is open in every repo for you to review and merge.
 
 **What is held until 0.9.5-alpha is released** (do not run before the coordinator says it is out):
-1. `settings.sh`: delete head branch on merge, squash-only with the PR title as the commit title, no wiki or projects, Dependabot alerts. Held because delete-on-merge would delete `v0.9.0-alpha` when it is merged into the default branch.
-2. `channels.sh --dry`, then `channels.sh`: renames `v0.9.0-alpha` to `alpha` (open PRs follow), creates `testing` and `nightly`, makes `alpha` the default, adds the branch ruleset to `alpha`, `beta`, `stable`, `nightly`, `testing`. It skips WittyMediaServer.com, WittyModuleCatalog and WittyMediaRemoteMedia. `DELETE_OLD=1` also removes the old `main`/`master`, which holds commits `v0.9.0-alpha` lacks, so only do that once you have decided.
-3. Afterwards, edit the workflow `branches:` lists that name `main`, `master` or `v0.*` (server `ci.yml`, `build.yml`, `ffmpeg-freebsd.yml`; client `ci.yml`, `build.yml`; every module's `ci.yml`; `kit/templates/ci.yml`), or CI stops running. Add required status checks to the ruleset once the job names are settled.
+See "Deferred until 0.9.5-alpha ships" above for exactly what `channels.sh`, `workflows.sh` and `settings.sh` do and the order to run them in (channels, then workflows, then settings).
 
 **Running the scripts from Windows.**
 1. Install [GitHub CLI](https://cli.github.com/) and Git for Windows (Git Bash), or use WSL with `gh` installed.
@@ -3007,10 +3022,12 @@ For resuming this work from the owner's Windows machine. Everything here is plai
 ```bash
 cd docs/plans/repo-cleanup/scripts
 ./channels.sh --dry          # shows every step without changing anything
-./settings.sh WittyStats     # try one repo first
-./settings.sh                # then all
 ./channels.sh WittyStats     # try one repo first
-./channels.sh
+./channels.sh                # then all
+./workflows.sh WittyStats    # PR into testing; check it, then all
+./workflows.sh
+./settings.sh WittyStats
+./settings.sh
 ```
 
 In Git Bash the files must keep Unix line endings (`git config core.autocrlf input` before checking out), or bash fails with `\r` errors.

@@ -22,6 +22,7 @@ Start with the roadmap.
 | File | What it is |
 |---|---|
 | [ROADMAP.md](ROADMAP.md) | **The roadmap for 0.10.x:** the direction, the release train from 0.9.5-alpha to beta, what's carried over, the standing rules and the open decisions |
+| [HANDOFF-WINDOWS.md](HANDOFF-WINDOWS.md) | **Picking the work up on the Windows machine:** what's going on, the owner's rules, setup, and where each workstream's notes are |
 | [INDEPENDENT-MODULES.md](INDEPENDENT-MODULES.md) | What "independent" means for a module, the two hosts, the UI kit, and the order modules leave the server |
 | [MODULE-API7.md](MODULE-API7.md) | What every module still needs from the server, and the extension points and shared features that replace it |
 | [GAME-PLAN.md](GAME-PLAN.md) | How the work gets done: the shape of each release, the order, what runs side by side, where the owner is needed |

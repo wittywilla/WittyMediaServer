@@ -8,6 +8,8 @@ For the owner and every session working on modules. This plan covers three thing
 
 It follows [MODULAR-MODULES.md](MODULAR-MODULES.md) (module API 5), which it extends, and [MODULARITY.md](../../MODULARITY.md), the rule.
 
+**Next (2026-12-15):** [INDEPENDENT-MODULES.md](INDEPENDENT-MODULES.md) takes this further: no module code in the server at all, and every module able to run as its own app. Its decisions include whether this API lands on its own or folded into that version.
+
 **Status (2026-12-10):** module API 7 is designed and its first part is built, in pull requests against `v0.9.0-alpha`:
 
 - **WittyModule 0.6.1-alpha:** the types and checks; `docs/EXTENSION-POINTS.md`; the template module `template/wittyhello` and its tests.

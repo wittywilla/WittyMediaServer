@@ -87,6 +87,20 @@ still on the Mac.
 | **Rust WittyMediaClient** | One Rust app for every platform, replacing the Electron, Swift and Kotlin apps | `docs/RUST-REBUILD.md` on branch `rust-rebuild` in WittyMediaClient |
 | **Website** | The Rust announcement is published (WittyMediaServer.com #70) | wittymediaserver.com/news/everything-in-rust/ |
 
+### After 0.9.5-alpha is out: the branch switch, in order
+
+1. Run, from #1092's `docs/plans/repo-cleanup/scripts/`: `channels.sh` (creates `testing` and `nightly`, retargets
+   open PRs, renames `v0.9.0-alpha` to `alpha` and makes it the default, adds rulesets), then `workflows.sh` (one PR
+   per repo into `testing`), then `settings.sh`. Promotions (`testing` into `nightly`, `nightly` into `alpha`) are
+   merge commits. `testing` is squash only.
+2. **Before** `DELETE_OLD=1`: check what `main` and `master` hold that `v0.9.0-alpha` lacks (on the server,
+   `master` has the Release workflow's merges and dependabot PRs). Bring anything needed into `testing` first.
+3. By hand in the server: `release-tracking.yml` filters on `v[0-9]*` branches, and `pairing-lab.yml` runs its
+   nightly on "the newest release branch". Both need updating for `testing`, `nightly` and `alpha`.
+4. Nightly **publishing**: the kit's new `nightly.yml` (WittyModule #39) only runs the checks each night. Publishing a
+   rolling nightly pre-release needs `release.yml`'s build split from its tagging. That's for the WittySDK work.
+5. Required status checks: turn them on with `CHECKS=test` for modules once the job names are settled.
+
 To find each session's branches on GitHub:
 
 ```powershell

@@ -25,7 +25,8 @@ The owner, 2026-12-15:
 - "We need strict 'no backwards compatibility' standard for all work on 0.10.x… Change things DRASTICALLY if you
   need to… rebuild stuff to be better if that's the best option!"
 
-So 0.10.0-alpha, one huge release, has three aims, in this order:
+So 0.10.0-alpha, one huge release, is all Rust (see [Everything in Rust](#everything-in-rust-in-0100-alpha)) and has
+three aims, in this order:
 
 1. **The platform:** a module system that's robust, safe for third-party code, and the same for every module, with
    an SDK good enough that someone outside the project can make a module without asking us anything.
@@ -55,12 +56,11 @@ roadmap moves into its repository during 0.10.x (step R2 below).
 ## The release train
 
 ```
-0.9.5-alpha ──► 0.10.0-alpha ──► 0.10.x ──────────► 0.11.x ─────────────────► 0.12.x ──► … ──► beta ──► stable
-last 0.9.x      THE SHIFT:       features;          the server and modules   the move to
-(API 6)         module system,   WittyMediaClient   start moving to Rust,     Rust is
-                both SDKs,       rebuilt in Rust    Rust and Go side by       finished:
-                every module     (no Electron)      side, with a bridge       no Go left
-                out, own apps                       for Go modules
+0.9.5-alpha ──► 0.10.0-alpha ─────────────────────────────────────────────► 0.10.1, 0.10.2, … ──► … ──► beta ──► stable
+last 0.9.x      THE SHIFT, in one release, all in Rust: the server,         features, on the     when the
+(Go, API 6)     every module, both SDKs and WittyMediaClient; the rebuilt   new platform         gate is met
+                module system; every module out of the server; modules
+                as their own apps; the ecosystem's foundations
 ```
 
 **0.10.0-alpha is one huge release.** The whole shift ships at once, as a single break: a new module system, every
@@ -84,7 +84,10 @@ After it ships, the [release channels plan](../../RELEASE-CHANNELS.md) starts: `
 Ships when every stage below is done and every app, module and store entry is ready for it. A server on module
 API 7 runs no API 6 module, so all of it lands together.
 
-#### Stage 1: the platform
+#### Stage 1: the platform, in Rust
+
+The Rust server, the Rust SDKs and the Rust client's foundations are built here, side by side with the contracts
+they share.
 
 | Area | What |
 |---|---|
@@ -148,46 +151,32 @@ the project installs and runs.
 The incremental releases after the shift carry other features: the carried-over work below, in the order the owner
 chooses, plus each module's own features, released from its own repository on its own schedule.
 
-### WittyMediaClient in Rust (during 0.10.x)
+### Everything in Rust, in 0.10.0-alpha
 
-**The owner, 2026-12-15:** "Plan to switch our WittyMediaClient over to a pure RUST code-base… The
-WittyMediaClient RUST rebuild can happen now for the 0.10.x releases. I want these apps to no longer use electron,
-and for them to be their own independent piece of software. Keep this in mind with the new SDK stuff."
+**The owner, 2026-12-15:** "Let's make everything Rust now - with all the new sdks and such. Everything needs to be
+rewritten in rust for the 0.10.x releases. Nothing left in GO even modules. Let's do it now instead of wait." And,
+about the apps: "I want these apps to no longer use electron, and for them to be their own independent piece of
+software. Keep this in mind with the new SDK stuff."
 
-- **One Rust code base for every app:** desktop (Windows, macOS, Linux, FreeBSD, KDE Plasma Bigscreen), Android
-  and Android TV, iPhone, iPad and Apple TV. It replaces the Electron desktop app (which wraps the web app) and the
-  separate Swift and Kotlin apps.
-- **Its own piece of software:** a native app with its own UI and its own SDUI renderer, not a browser page in a
-  frame. The web app stays for people who use a browser.
-- **The same look everywhere, by construction:** one renderer draws the server's pages on every platform, so the
-  SDUI conformance suite has one native renderer to pass, not three.
-- **What has to be chosen first, in its design** (`docs/RUST-REBUILD.md` in WittyMediaClient): the UI toolkit,
-  video and audio playback on each platform (hardware decoding, HDR, subtitles, live streams), TV remotes and game
-  controllers, accessibility (screen readers on every platform), app store packaging and signing, and how much
-  platform code each OS still needs (kept to thin shims).
-- **Lands in steps during 0.10.x:** desktop first (where Electron goes), then Android and Android TV, then the Apple
-  apps. Each new app replaces the old one for its platform in the same release, with nothing kept side by side.
-  The Swift, Kotlin and Electron code is deleted as each platform moves.
+Every module and every app is rebuilt for 0.10.0-alpha anyway, so they're rebuilt once, in Rust, not twice. 0.10.0-alpha
+ships with **no Go** in the server, the SDKs or any first-party module, and no Electron.
 
-### 0.11.x: the server and modules start moving to Rust
+| Part | In Rust |
+|---|---|
+| **The server** | A new Rust server that implements the module API 7 contracts, the client API and the web app's API. It's written fresh to the new design, not translated line by line. The web app (TypeScript, in the browser) stays, served by it. Design: `docs/plans/RUST-SERVER.md` |
+| **The module SDK** | The `witty` CLI, Studio, the dev and standalone host, the conformance suite, and the primary module SDK crates. TypeScript bindings stay for custom web views. The contracts stay language-neutral (OpenAPI and JSON Schema), so other languages remain possible for third parties |
+| **The SDUI SDK** | Rust bindings as the primary ones, tooling in the `witty` CLI, and the previewer drawing with the client's own renderer |
+| **Every first-party module** | Rewritten in Rust as it's rebuilt for API 7 and moved out of the server (stages 1 to 4) |
+| **WittyMediaClient** | One Rust app for desktop (Windows, macOS, Linux, FreeBSD, KDE Plasma Bigscreen), Android and Android TV, iPhone, iPad and Apple TV. Its own native app with its own SDUI renderer, not a browser page in a frame. It replaces the Electron desktop app and the Swift and Kotlin apps, which are deleted. One native renderer means the same look everywhere, by construction. Design: `docs/RUST-REBUILD.md` in WittyMediaClient |
+| **Studio's GUI** | Built with the same Rust UI toolkit as the client, not Electron |
 
-**The owner, 2026-12-15:** "Do the same for our server and modules. This will be in the server 0.11.x releases
-(0.11.x will have a mix of rust and old go, so we need to build in a compatibility layer for older modules). Full
-rust transition will finish in 0.12.x."
+Choices to make first, in those designs: the async runtime and HTTP stack, the database layer, FFmpeg and media
+handling, the OS sandboxes, the UI toolkit, video and audio playback on each platform (hardware decoding, HDR,
+subtitles, live streams), TV remotes and game controllers, accessibility with screen readers on every platform,
+and packaging and signing for every store.
 
-- The server is rewritten in Rust piece by piece, with Rust and Go running side by side during 0.11.x.
-- The module SDK gains a first-class Rust SDK, and first-party modules move to Rust.
-- **A compatibility layer for Go modules.** This is the one planned exception to "no backwards compatibility":
-  Go modules built for 0.10.0-alpha keep working on 0.11.x servers through it, so third-party modules aren't
-  stranded by the language change. It's written as its own part with a clear end date, and deleted in 0.12.x.
-- Because module API 7 is defined by language-neutral schemas (OpenAPI and JSON Schema) and modules are separate
-  processes, the language a module is written in shouldn't matter to the host at all. That is a design rule for
-  0.10.0-alpha now, so the move costs as little as possible.
-
-### 0.12.x: the move to Rust is finished
-
-No Go is left in the server or in first-party modules. The Go compatibility layer is deleted, and whether Go stays
-a supported language for third-party modules (through the SDK's schemas) is decided then.
+There's no compatibility layer for Go modules: no Go is left, and the project has no beta or stable release to
+keep working.
 
 ---
 
@@ -231,7 +220,6 @@ least somewhat implemented. 0.10.x adds two rows to it:
 ## Standing rules for 0.10.x
 
 1. **No backwards compatibility, strictly.** Alpha only, no beta or stable yet, so nothing old has to keep working.
-   The one planned exception is the Go module compatibility layer during the 0.11.x move to Rust.
    No legacy paths, aliases, shims, fallbacks or downgrade paths. Every consumer (server, web app, modules, Apple
    and Android apps) moves to the new way in the same step.
 2. **Rebuild when that's better.** Don't design around what old code relied on. A drastic change is fine when it
@@ -249,8 +237,8 @@ least somewhat implemented. 0.10.x adds two rows to it:
    shown.
 10. **Work on GitHub, cleanly:** a branch and pull request per change, green CI before merging, release tags only
     from the Release workflow, and branches deleted once merged.
-11. **Rust is the direction.** New tools and hosts written for 0.10.x (the SDK's CLI, Studio, the standalone host)
-    are written with the move to Rust in mind, so nothing new has to be rewritten again in 0.11.x and 0.12.x.
+11. **Rust everywhere.** The server, the SDKs, every first-party module and WittyMediaClient are Rust. The browser
+    web app stays TypeScript. No Go, no Electron.
 
 ---
 
@@ -265,8 +253,8 @@ least somewhat implemented. 0.10.x adds two rows to it:
 5. ~~The order of the stages~~ **Decided 2026-12-15:** WittyTV first, with the smaller modules moving in the
    background alongside it.
 6. **The order of features for 0.10.1-alpha and on**, from the carried-over list.
-7. **The Rust client's UI toolkit and playback stack**, from WittyMediaClient's `docs/RUST-REBUILD.md` once it's
-   written.
+7. **The Rust choices:** the client's UI toolkit and playback stack (`docs/RUST-REBUILD.md` in WittyMediaClient), and
+   the server's stack (`RUST-SERVER.md`), once they're written.
 
 ---
 

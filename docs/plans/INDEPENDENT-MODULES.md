@@ -5,6 +5,10 @@ features) and folds it into one version with everything below. That replaces API
 
 **Decided, 2026-12-15:**
 
+- **Everything is Rust in 0.10.0-alpha** (the owner: "Everything needs to be rewritten in rust… Nothing left in GO
+  even modules"). Where this plan says Go below, read Rust: the server, the SDK, the standalone host and every
+  first-party module are Rust. See the [roadmap](ROADMAP.md#everything-in-rust-in-0100-alpha).
+
 - 0.9.x is finished first. Its last fixes ship in 0.9.5-alpha, on module API 6, and nothing from this plan goes in.
 - Then 0.10.x starts, on module API 7, which is this whole plan. API 7's extension points and this version land as
   one break, not two.
@@ -30,12 +34,12 @@ standalone app with little work.
 A module passes all five checks below. `wittymodule check --independent` tests the first four; the fifth is the
 kit's conformance suite.
 
-1. **All of it is in its repository.** Go service, web part, SDUI pages, database schema and migrations, jobs,
+1. **All of it is in its repository.** Rust service, web part, SDUI pages, database schema and migrations, jobs,
    settings, locale strings, docs and tests. The server's tree has no file, type, table, route, flag or string that
    belongs to one module, and names no module id in generic code.
-2. **It talks to a host only through the published contract.** Go: the `host` package (`/host/v1` over HTTP) and
-   `service`. Web: the `@wittywilla/module-kit` package and the `host` object its `register(host)` is given.
-   Nothing else: no `@wms/app/*` import, no server Go package, no knowledge of the server's database.
+2. **It talks to a host only through the published contract.** Rust: the SDK's host client (`/host/v1`, generated from the
+   contract's schemas) and its service crate. Web: the `@wittywilla/module-kit` package and the `host` object its `register(host)` is given.
+   Nothing else: no `@wms/app/*` import, no server crate, no knowledge of the server's database.
 3. **It declares what it needs.** Host features with version ranges, shared features with ranges, `minServer`. A
    host that can't give them refuses the module and says why; nothing is assumed.
 4. **It owns its data.** Its own database and files in its own data folder, reached only through the host's

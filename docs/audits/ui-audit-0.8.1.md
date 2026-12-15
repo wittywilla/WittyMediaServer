@@ -9,7 +9,7 @@ Umbrella issue: wittywilla/WittyMediaServer#438. Method and the shared-layer app
 - **Build:** `origin/v0.8.0-alpha` (the 0.8.1 line starts identical) merged with every open PR branch at the time
   (#379, #381, #383, #386, #388, #391, #409 to #413, #415 to #418, #420, #422, #425). #389 (the strings pass) was left out: it conflicts across a dozen
   files and only wraps strings.
-- **Data:** the owner's media on `E:\ServerMedia` with `saveMetadata=0`. Libraries added: Movies, TV Shows, Anime,
+- **Data:** a large private test library, not the demo media, with `saveMetadata=0`. Libraries added: Movies, TV Shows, Anime,
   Music, Podcasts, Audiobooks, Photos, Books, Ebook, Comics, PDFs, DVD ISOs, BluRay ISOs, 3D BluRay ISOs and Games,
   with every module installed. The libraries were still scanning during much of the pass, so detail pages of the
   later libraries are thin.
@@ -105,13 +105,7 @@ players (listed only: `seek-errors` and `transcode-options` own seeking and the 
 
 ## Before and after
 
-| Fix | Before | After |
-|---|---|---|
-| R1 loading rows, Home on a phone | ![](ui-audit-0.8.1/R1-home-phone-before.png) | ![](ui-audit-0.8.1/R1-home-phone-loading-after.png) |
-| R2 Settings rows from modules | ![](ui-audit-0.8.1/R2-settings-before.png) | ![](ui-audit-0.8.1/R2-settings-after.png) |
-| R3 help link | ![](ui-audit-0.8.1/R3-help-link-before.png) | ![](ui-audit-0.8.1/R3-help-link-after.png) |
-
-Other pictures referred to above: `item-loading-desktop.png`, `show-phone-band.png`, `settings-libraries-phone.png`.
+The before and after pictures that were here are removed. They were taken on the server this audit ran against, and showed titles, posters and folder names that are not in the demo media. Pictures in this repository come only from a server whose libraries are the credited open media in `D:\WittyDemoMedia`, with online lookups off.
 
 ## Round three: TV, light and Aero Sunset
 

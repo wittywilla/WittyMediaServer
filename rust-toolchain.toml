@@ -1,0 +1,4 @@
+# The same compiler everywhere: rustfmt's output is compared with generated code, and it changes between versions.
+[toolchain]
+channel = "1.95.0"
+components = ["rustfmt", "clippy"]

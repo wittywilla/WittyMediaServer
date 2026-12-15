@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The server's HTTP side: the client API, and what applies to every request.
+
+mod api;
+mod serve;
+
+use std::net::{IpAddr, SocketAddr};
+
+use axum::{
+    Router,
+    extract::Request,
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+};
+use http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts};
+use tower_http::compression::CompressionLayer;
+use witty_client_api::BASE_PATH;
+use wms_api::{Auth, Host, Operation, Problem};
+use wms_core::{Core, Origin, Viewer};
+
+pub use serve::{MAX_CONNECTIONS, bind, serve};
+
+/// The server, as its handlers see it.
+#[derive(Debug, Clone)]
+pub struct App {
+    core: Core,
+    /// Made fresh at every start.
+    instance: String,
+}
+
+/// What a handler is told about the caller.
+#[derive(Debug, Clone)]
+pub struct Caller {
+    viewer: Option<Viewer>,
+    origin: Origin,
+}
+
+impl Caller {
+    /// Who's signed in. The router has let nobody else through, so this fails only if a handler asks on an operation
+    /// that's open to anyone.
+    fn viewer(&self) -> Result<&Viewer, Problem> {
+        self.viewer.as_ref().ok_or_else(Problem::signed_out)
+    }
+}
+
+/// The address a connection came from. [`serve`] adds it to every request.
+#[derive(Debug, Clone, Copy)]
+pub struct Peer(pub SocketAddr);
+
+impl App {
+    /// A server over these rules.
+    pub fn new(core: Core, instance: String) -> App {
+        App { core, instance }
+    }
+
+    /// Everything the server answers.
+    pub fn router(self) -> Router {
+        let api =
+            wms_api::router(self).fallback(async || Problem::not_found()).method_not_allowed_fallback(async || {
+                Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
+            });
+        Router::new()
+            .nest(BASE_PATH, api)
+            .fallback(async || Problem::not_found())
+            .layer(middleware::from_fn(every_answer))
+            .layer(CompressionLayer::new())
+    }
+}
+
+impl Host for App {
+    type Ctx = Caller;
+
+    async fn authorize(&self, operation: &'static Operation, request: &Parts) -> Result<Caller, Problem> {
+        // Without an address nobody can tell who's asking, so nobody is let in as being here.
+        let Some(Peer(peer)) = request.extensions.get::<Peer>() else {
+            return Err(Problem::internal(&"a request came without the address it's from"));
+        };
+        let address = peer.ip().to_canonical();
+        let origin = Origin { address, here: is_here(address, &request.headers) };
+        let viewer = match bearer(&request.headers) {
+            Some(token) => self.core.viewer(token).await.map_err(api::problem)?,
+            None => None,
+        };
+        let allowed = match (operation.auth, &viewer) {
+            (Auth::Public, _) => true,
+            (_, None) => return Err(Problem::signed_out()),
+            (Auth::User, Some(_)) => true,
+            (Auth::Adult, Some(v)) => v.account.role.is_adult(),
+            (Auth::Admin, Some(v)) => v.is_admin(),
+        };
+        if !allowed {
+            return Err(Problem::forbidden());
+        }
+        Ok(Caller { viewer, origin })
+    }
+}
+
+fn bearer(headers: &HeaderMap) -> Option<&str> {
+    let (scheme, token) = headers.get(header::AUTHORIZATION)?.to_str().ok()?.split_once(' ')?;
+    scheme.eq_ignore_ascii_case("bearer").then_some(token.trim())
+}
+
+/// Whether a request was made at the server's own computer, by its own page or by a program there.
+///
+/// The address isn't enough. A reverse proxy's requests come from this computer too, and so do those of a page from
+/// anywhere that made its own name lead here. So the name asked for has to be this computer's, nothing may say the
+/// request was passed on, and a browser has to say it comes from the same page.
+fn is_here(address: IpAddr, headers: &HeaderMap) -> bool {
+    const PASSED_ON: [&str; 5] = ["forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip", "via"];
+    if !address.is_loopback() || PASSED_ON.iter().any(|h| headers.contains_key(*h)) {
+        return false;
+    }
+    let Some(host) = headers.get(header::HOST).and_then(|h| h.to_str().ok()) else { return false };
+    let name = match host.rsplit_once(':') {
+        Some((name, port)) if port.bytes().all(|b| b.is_ascii_digit()) => name,
+        _ => host,
+    };
+    if !matches!(name, "localhost" | "127.0.0.1" | "[::1]") {
+        return false;
+    }
+    match headers.get(header::ORIGIN) {
+        None => true,
+        Some(origin) => origin.to_str().is_ok_and(|o| o.strip_prefix("http://") == Some(host)),
+    }
+}
+
+/// Headers that go on every answer.
+async fn every_answer(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await.into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    // The API's answers are never pages. The web app will bring a policy of its own.
+    headers
+        .entry(header::CONTENT_SECURITY_POLICY)
+        .or_insert(HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'"));
+    response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn here(address: &str, headers: &[(&'static str, &'static str)]) -> bool {
+        let headers = headers.iter().map(|(k, v)| (k.parse().expect("name"), HeaderValue::from_static(v))).collect();
+        is_here(address.parse().expect("address"), &headers)
+    }
+
+    #[test]
+    fn only_this_computer_is_here() {
+        assert!(here("127.0.0.1", &[("host", "localhost:9797")]));
+        assert!(here("::1", &[("host", "[::1]:9797"), ("origin", "http://[::1]:9797")]));
+        assert!(!here("192.0.2.1", &[("host", "localhost:9797")]), "another computer");
+        assert!(!here("127.0.0.1", &[("host", "evil.example:9797")]), "a page that renamed itself");
+        assert!(!here("127.0.0.1", &[("host", "localhost:9797"), ("origin", "http://evil.example")]), "another page");
+        assert!(!here("127.0.0.1", &[("host", "localhost:9797"), ("x-forwarded-for", "192.0.2.1")]), "a proxy");
+        assert!(!here("127.0.0.1", &[]), "no name at all");
+    }
+}

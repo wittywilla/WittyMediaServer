@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags: [server]
+      summary: Whether the server is up.
+      x-witty-auth: public
+      responses:
+        '200':
+          description: It is.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        default: { $ref: '#/components/responses/Problem' }
+  /server:
+    get:
+      operationId: getServer
+      tags: [server]
+      summary: What this server is. The first thing an app asks.
+      x-witty-auth: public
+      responses:
+        '200':
+          description: The server.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServerInfo' }
+        default: { $ref: '#/components/responses/Problem' }
+  /openapi.json:
+    get:
+      operationId: getContract
+      tags: [server]
+      summary: This contract, as one OpenAPI 3.1 document.
+      x-witty-auth: public
+      x-witty-raw: true
+      responses:
+        '200':
+          description: The document.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+  /events:
+    get:
+      operationId: streamEvents
+      tags: [server]
+      summary: Live updates for the signed-in device, as server-sent events.
+      description: Each event has an id. Send the last one seen in Last-Event-ID to carry on from there.
+      x-witty-auth: user
+      x-witty-status: planned
+      x-witty-raw: true
+      responses:
+        '200':
+          description: The stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    Health:
+      type: object
+      required: [ok, instance]
+      properties:
+        ok: { type: boolean }
+        instance: { type: string, description: 'Made fresh at every start. It says nothing about the server.' }
+    ServerInfo:
+      type: object
+      required: [product, name, id, api, setupRequired]
+      properties:
+        product: { type: string, description: Always WittyMediaServer. }
+        name: { type: string, description: The name its owner gave it. }
+        id: { type: string, description: Stays the same for as long as the server keeps its data. }
+        api: { type: string, description: The version of this contract. }
+        version: { type: string, description: The server's version. Only for someone signed in. }
+        setupRequired: { type: boolean, description: True until the first account exists. }

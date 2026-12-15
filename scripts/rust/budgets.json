@@ -1,0 +1,9 @@
+{
+  "binaryMB": 12,
+  "startMs": 500,
+  "idleMB": 20,
+  "idleCpuPercent": 0.5,
+  "busyMB": 40,
+  "signInFloodMB": 80,
+  "requestP95Ms": 25
+}

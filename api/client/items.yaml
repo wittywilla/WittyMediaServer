@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /items:
+    get:
+      operationId: listItems
+      tags: [items]
+      summary: Titles, filtered and sorted by the server.
+      x-witty-auth: user
+      x-witty-status: planned
+      parameters:
+        - { name: library, in: query, schema: { type: string }, description: Only this library. }
+        - { name: parent, in: query, schema: { type: string }, description: 'What is inside this item, such as a season''s episodes.' }
+        - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: sort, in: query, schema: { $ref: '#/components/schemas/ItemSort' } }
+        - { name: descending, in: query, schema: { type: boolean } }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 200 }, description: 50 when left out. }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 500 }, description: The last page's nextCursor. }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemPage' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}:
+    get:
+      operationId: getItem
+      tags: [items]
+      summary: One title.
+      x-witty-auth: user
+      x-witty-status: planned
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The title.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/progress:
+    put:
+      operationId: saveProgress
+      tags: [items]
+      summary: Keep where this account got to. Send it every 10 seconds and when stopping.
+      x-witty-auth: user
+      x-witty-status: planned
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProgressInput' }
+      responses:
+        '204': { description: Kept. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    ItemKind:
+      type: string
+      enum: [movie, show, season, episode, artist, album, track, video]
+    ItemSort:
+      type: string
+      enum: [title, added, released, rating, runtime]
+    Progress:
+      type: object
+      required: [positionMs, watched]
+      properties:
+        positionMs: { type: integer, format: int64, minimum: 0 }
+        watched: { type: boolean }
+    ProgressInput:
+      type: object
+      additionalProperties: false
+      required: [positionMs]
+      properties:
+        positionMs: { type: integer, format: int64, minimum: 0 }
+        watched: { type: boolean, description: Set it to mark the title by hand. }
+    Item:
+      type: object
+      required: [id, libraryId, kind, title, addedAt]
+      properties:
+        id: { type: string }
+        libraryId: { type: string }
+        parentId: { type: string }
+        kind: { $ref: '#/components/schemas/ItemKind' }
+        title: { type: string }
+        index: { type: integer, format: int32, description: 'Its number inside its parent, such as an episode''s.' }
+        year: { type: integer, format: int32 }
+        overview: { type: string }
+        runtimeMs: { type: integer, format: int64 }
+        genres: { type: array, items: { type: string } }
+        addedAt: { type: string, format: date-time }
+        progress: { $ref: '#/components/schemas/Progress' }
+    ItemPage:
+      type: object
+      required: [items, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Item' } }
+        total: { type: integer, format: int64 }
+        nextCursor: { type: string, description: Left out on the last page. }

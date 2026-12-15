@@ -1,0 +1,239 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /setup/account:
+    post:
+      operationId: createFirstAccount
+      tags: [accounts]
+      summary: Make the first account, an administrator, and sign it in.
+      description: >-
+        409 once any account exists. Away from the server's own computer it needs the setup code the server
+        prints when it starts.
+      x-witty-auth: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FirstAccount' }
+      responses:
+        '201':
+          description: Made, and signed in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignedIn' }
+        default: { $ref: '#/components/responses/Problem' }
+  /sessions:
+    get:
+      operationId: listSessions
+      tags: [accounts]
+      summary: The devices this account is signed in on.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The sessions, the newest first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createSession
+      tags: [accounts]
+      summary: Sign in with a name and password.
+      description: 429 with Retry-After after repeated failures.
+      x-witty-auth: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '201':
+          description: Signed in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignedIn' }
+        default: { $ref: '#/components/responses/Problem' }
+  /sessions/{sessionId}:
+    delete:
+      operationId: deleteSession
+      tags: [accounts]
+      summary: Sign a device out. "current" means this one.
+      x-witty-auth: user
+      parameters:
+        - { name: sessionId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Signed out. }
+        default: { $ref: '#/components/responses/Problem' }
+  /me:
+    get:
+      operationId: getMe
+      tags: [accounts]
+      summary: The signed-in account.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The account.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/password:
+    put:
+      operationId: changeMyPassword
+      tags: [accounts]
+      summary: Change this account's password. Every other device is signed out.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordChange' }
+      responses:
+        '204': { description: Changed. }
+        default: { $ref: '#/components/responses/Problem' }
+  /accounts:
+    get:
+      operationId: listAccounts
+      tags: [accounts]
+      summary: Every account.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The accounts, by name.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createAccount
+      tags: [accounts]
+      summary: Add an account.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewAccount' }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        default: { $ref: '#/components/responses/Problem' }
+  /accounts/{accountId}:
+    delete:
+      operationId: deleteAccount
+      tags: [accounts]
+      summary: Delete an account and everything kept for it. The last administrator can't be deleted.
+      x-witty-auth: admin
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Deleted. }
+        default: { $ref: '#/components/responses/Problem' }
+  /pairings:
+    post:
+      operationId: startPairing
+      tags: [accounts]
+      summary: Ask for a code that someone signed in can approve, to sign this device in.
+      x-witty-auth: public
+      x-witty-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewPairing' }
+      responses:
+        '201':
+          description: The code to show.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pairing' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    Role:
+      type: string
+      description: What an account is. admin runs the server, adult has no limits of its own, and kids and guest are limited.
+      enum: [admin, adult, kids, guest]
+    Account:
+      type: object
+      required: [id, name, role, createdAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        createdAt: { type: string, format: date-time }
+    AccountList:
+      type: object
+      required: [accounts]
+      properties:
+        accounts: { type: array, items: { $ref: '#/components/schemas/Account' } }
+    FirstAccount:
+      type: object
+      additionalProperties: false
+      required: [name, password, device]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        password: { type: string, format: password, minLength: 8, maxLength: 256 }
+        device: { type: string, minLength: 1, maxLength: 100, description: 'What to call this device in the list of sessions.' }
+        setupCode: { type: string, maxLength: 64 }
+    Credentials:
+      type: object
+      additionalProperties: false
+      required: [name, password, device]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        password: { type: string, format: password, minLength: 1, maxLength: 256 }
+        device: { type: string, minLength: 1, maxLength: 100, description: 'What to call this device in the list of sessions.' }
+    SignedIn:
+      type: object
+      required: [token, account]
+      properties:
+        token: { type: string, format: password, description: 'Send it as Authorization: Bearer. Keep it in secure storage.' }
+        account: { $ref: '#/components/schemas/Account' }
+    NewAccount:
+      type: object
+      additionalProperties: false
+      required: [name, password, role]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        password: { type: string, format: password, minLength: 8, maxLength: 256 }
+        role: { $ref: '#/components/schemas/Role' }
+    PasswordChange:
+      type: object
+      additionalProperties: false
+      required: [current, new]
+      properties:
+        current: { type: string, format: password, minLength: 1, maxLength: 256 }
+        new: { type: string, format: password, minLength: 8, maxLength: 256 }
+    Session:
+      type: object
+      required: [id, device, createdAt, lastSeenAt, current]
+      properties:
+        id: { type: string }
+        device: { type: string }
+        createdAt: { type: string, format: date-time }
+        lastSeenAt: { type: string, format: date-time }
+        current: { type: boolean, description: Whether this is the session asking. }
+    SessionList:
+      type: object
+      required: [sessions]
+      properties:
+        sessions: { type: array, items: { $ref: '#/components/schemas/Session' } }
+    NewPairing:
+      type: object
+      additionalProperties: false
+      required: [device, platform]
+      properties:
+        device: { type: string, minLength: 1, maxLength: 100 }
+        platform: { type: string, minLength: 1, maxLength: 40 }
+    Pairing:
+      type: object
+      required: [id, code, secret, expiresAt]
+      properties:
+        id: { type: string }
+        code: { type: string, description: The code to show the person. }
+        secret: { type: string, format: password, description: 'Proves later that this device asked. Never show it.' }
+        expiresAt: { type: string, format: date-time }

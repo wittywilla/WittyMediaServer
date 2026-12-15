@@ -1,0 +1,21 @@
+[package]
+name = "witty-openapi"
+description = "Generates Rust types, a server and a client from OpenAPI 3.1 documents"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+serde-saphyr.workspace = true
+thiserror.workspace = true
+
+[[bin]]
+name = "witty-openapi"
+path = "src/main.rs"

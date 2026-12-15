@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /libraries:
+    get:
+      operationId: listLibraries
+      tags: [libraries]
+      summary: The libraries this account may open.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The libraries, by name.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibraryList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createLibrary
+      tags: [libraries]
+      summary: Add a library.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LibraryInput' }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Library' }
+        default: { $ref: '#/components/responses/Problem' }
+  /libraries/{libraryId}:
+    get:
+      operationId: getLibrary
+      tags: [libraries]
+      summary: One library.
+      x-witty-auth: user
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The library.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Library' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: updateLibrary
+      tags: [libraries]
+      summary: Change a library's name and folders. Its kind can't change.
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LibraryInput' }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Library' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteLibrary
+      tags: [libraries]
+      summary: Remove a library from the server. Its files stay where they are.
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed. }
+        default: { $ref: '#/components/responses/Problem' }
+  /libraries/{libraryId}/scan:
+    post:
+      operationId: startScan
+      tags: [libraries]
+      summary: Look for new, changed and missing files.
+      x-witty-auth: admin
+      x-witty-status: planned
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Started. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    LibraryKind:
+      type: string
+      description: >-
+        What a library holds. These are the kinds the server handles itself. RS5 adds the kinds that modules declare.
+      enum: [movies, shows, music, videos]
+    Library:
+      type: object
+      required: [id, name, kind, createdAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind: { $ref: '#/components/schemas/LibraryKind' }
+        folders:
+          type: array
+          description: Only for administrators.
+          items: { type: string }
+        createdAt: { type: string, format: date-time }
+    LibraryList:
+      type: object
+      required: [libraries]
+      properties:
+        libraries: { type: array, items: { $ref: '#/components/schemas/Library' } }
+    LibraryInput:
+      type: object
+      additionalProperties: false
+      required: [name, kind, folders]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        kind: { $ref: '#/components/schemas/LibraryKind' }
+        folders:
+          type: array
+          description: Full paths of folders on the server's computer.
+          minItems: 1
+          maxItems: 100
+          items: { type: string, minLength: 1, maxLength: 4096 }

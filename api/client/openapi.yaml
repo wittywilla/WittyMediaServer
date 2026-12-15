@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# The client API of WittyMediaServer: what every app, the web app included, can rely on.
+# This file and the ones beside it are the source of truth. Code is generated from them:
+#
+#   cargo run -p witty-openapi
+#
+# docs/plans/RUST-SERVER.md has the rules of the contract.
+openapi: 3.1.0
+info:
+  title: WittyMediaServer client API
+  version: 2.0.0-alpha
+  description: >-
+    What apps can rely on. x-witty-auth says who may call an operation: public, user, adult or admin.
+    x-witty-status planned means the shape is agreed but the server answers 501 for now.
+  license:
+    name: AGPL-3.0-or-later
+    identifier: AGPL-3.0-or-later
+servers:
+  - url: /api/v2
+paths: {}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: The token from createFirstAccount or createSession.
+  responses:
+    Problem:
+      description: Something went wrong, in words fit to show.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Problem:
+      type: object
+      description: An error (RFC 9457).
+      required: [title, status, code]
+      properties:
+        title: { type: string, description: 'What went wrong, in a few words.' }
+        status: { type: integer, format: int32, description: The HTTP status. }
+        code: { type: string, description: 'A stable name for this error, for programs.' }
+        detail: { type: string, description: 'More about it, in plain words that can be shown as they are.' }
+        fix: { type: string, description: 'What to do about it, when there is something.' }
+        field: { type: string, description: 'The field of the request that is wrong, as a JSON Pointer.' }

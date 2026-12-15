@@ -1,0 +1,532 @@
+# The Rust server
+
+The design of WittyMediaServer for 0.10.0-alpha: a new server in Rust that replaces the Go one. For the owner, and for every session working on the server, the module SDK, the SDUI SDK or the client.
+
+**The brief (owner, 2026-12-15):** "Everything needs to be rewritten in rust for the 0.10.x releases. Nothing left in GO even modules." And: "Change things DRASTICALLY if you need to… rebuild stuff to be better."
+
+**The rules it follows:** no backwards compatibility, no code in the server that only one module uses, encrypted media is always refused, and everything runs smoothly on low-end hardware ([roadmap](ROADMAP.md#standing-rules-for-010x)).
+
+**Status:** a design, with its first step (RS0) built on the branch `rust-server-0.10`. Anything marked *target* hasn't been measured yet. Library versions were checked on 2026-12-15.
+
+- [In short](#in-short)
+- [What the server is, and isn't](#what-the-server-is-and-isnt)
+- [Where the code lives](#where-the-code-lives)
+- [The stack](#the-stack)
+- [The API](#the-api)
+- [Data](#data)
+- [Media: scanning, probing and playing](#media-scanning-probing-and-playing)
+- [The module host](#the-module-host)
+- [Security](#security)
+- [Away from home](#away-from-home)
+- [Low-end hardware: the budgets](#low-end-hardware-the-budgets)
+- [Testing](#testing)
+- [The web app and the client](#the-web-app-and-the-client)
+- [Packaging](#packaging)
+- [Moving from a 0.9 server](#moving-from-a-09-server)
+- [Compared with mature media servers](#compared-with-mature-media-servers)
+- [Build order inside stage 1](#build-order-inside-stage-1)
+- [Risks](#risks)
+- [Decisions for the owner](#decisions-for-the-owner)
+- [Windows handoff](#windows-handoff)
+
+---
+
+## In short
+
+| Area | Choice |
+|---|---|
+| Shape | One program, plus FFmpeg and module processes, which always run as separate, sandboxed processes |
+| Home | This repository: a Cargo workspace at the top level, on the branch `rust-server-0.10` |
+| Runtime and HTTP | Tokio, hyper 1 and axum |
+| Contract | OpenAPI 3.1, written by hand. The server's routes, the Rust client and the TypeScript client are all generated from it |
+| Database | SQLite through rusqlite, built in. One writer, several readers, numbered migrations |
+| Media | FFmpeg and ffprobe as child processes, never linked in. Rust reads common file headers itself, to scan faster |
+| Modules | The supervisor and sandbox are crates shared with the SDK's standalone host |
+| TLS | rustls |
+| Away from home | iroh (QUIC, hole punching, relays). **The owner's decision** |
+| Data from 0.9 | A clean start, with an optional one-time import. **The owner's decision** |
+
+## What the server is, and isn't
+
+In 0.10.0-alpha, all module code leaves the server. What's left is the host:
+
+| The server does | It doesn't |
+|---|---|
+| Accounts, profiles, parental limits, sign-in and pairing | Live TV, channels or recording (WittyTV) |
+| Libraries, scanning, metadata, artwork, search | Disc menus, disc pages or disc playback (the disc modules) |
+| Playing video and audio: direct play, remuxing, transcoding, HLS, subtitles | Games, books, photos, podcasts or shorts (their modules) |
+| The encryption guards | Any way for a module to get around them |
+| The module host: supervisor, sandbox, permissions, registry, store, signatures | Any module id in its own code |
+| Serving SDUI documents and the web app | Drawing anything |
+| Remote access, backup, logging, tasks, updates | |
+
+The Go server's non-test code is about 225,000 lines in `internal/`, 60,000 of them in `internal/server` alone, where the HTTP handlers hold much of the logic. The new server keeps the lessons and the tests' intent, but not that structure.
+
+## Where the code lives
+
+**Proposed, and used for RS0: this repository, at its top level.** The Go code is deleted from the same branch when the Rust server takes over, so nothing has to move later.
+
+Why not a new repository: the web app, packaging, docs, FFmpeg builds, issues and release workflow are all here and all stay. A second repository would mean moving them, or keeping two in step.
+
+```
+Cargo.toml                the workspace
+api/client/               the client API, OpenAPI 3.1, one YAML file per area (the source of truth)
+crates/
+  witty-openapi           generator: OpenAPI → Rust types, server traits and router, client
+  witty-client-api        generated types and typed client; WittyMediaClient uses it
+  wms-api                 generated server traits and router, and their small runtime
+  wms-config              flags, environment and config.toml
+  wms-log                 logging
+  wms-db                  SQLite: connections, migrations
+  wms-core                the rules: accounts, sessions, libraries… No HTTP in here
+  wms-http                the HTTP server: sign-in checks, limits, headers, the web app
+  wms-server              the program
+web/                      the web app (TypeScript), as today
+```
+
+Later steps add `wms-media` (FFmpeg and probing), `wms-scan`, `wms-play` (HLS and transcoding), `wms-guard` (encryption guards), `wms-metadata`, `wms-tasks`, `wms-modules`, `wms-remote`, `wms-backup`, `wms-update` and `wms-tray`.
+
+Names: `witty-*` crates are for use outside the server, and `wms-*` crates are the server's own.
+
+**Which way crates depend on each other:** `wms-server` → `wms-http` → `wms-core` → `wms-db`. A crate that holds rules never sees HTTP, and one that serves HTTP never writes SQL. `unsafe` is forbidden in every crate except the few that call the operating system, which say so and are reviewed on their own.
+
+## The stack
+
+| Part | Choice | Why | What else was weighed |
+|---|---|---|---|
+| Async runtime | **Tokio** 1 | Everything else here is built on it, and it covers all our platforms | smol: smaller, but it would need adapters for nearly every library. Thread per core runtimes: aimed at big servers, and weak on Windows |
+| HTTP | **axum** 0.8 on **hyper** 1 | A thin layer over hyper. HTTP/1.1, HTTP/2, WebSocket and streaming. Its router is plain data, which suits generated code | actix-web: fast, but with a runtime model of its own. Poem and similar write the OpenAPI from code, the wrong way round for us. hyper alone: we'd rewrite the router |
+| Database | **SQLite**, with **rusqlite** 0.44 and SQLite built in | Nothing to set up, one file to back up, proven for this job on 0.9. Gives us FTS5 search and the online backup API | sqlx: async on top of a library that isn't, and its checked queries need a database at build time. An ORM: hides the queries we have to tune. Newer SQLite rewrites in Rust: not mature enough for people's data. PostgreSQL: a second server for a home to run |
+| TLS | **rustls** | Memory-safe, the same on every platform, no system OpenSSL | OpenSSL: a C dependency to ship and patch. The system's TLS: three behaviours to test |
+| FFmpeg | **A child process** | See [Media](#media-scanning-probing-and-playing) | Linking libav*: a hostile file or a graphics driver crash would take the server down, and couldn't be sandboxed |
+| Passwords | **Argon2id** (19 MiB, 2 passes), at most two at once | Current guidance. The limit keeps sign-ins from using up a small machine's memory | bcrypt: what 0.9 uses. Weaker against graphics cards |
+| Logging | **tracing**, as JSON lines and readable text | Structured, and follows a request across tasks | log: no structure |
+| Config | **clap**, and one **TOML** file | One file instead of `wms.json` and `settings.ini`. TOML takes comments | JSON: no comments. YAML: surprises people |
+| Outgoing HTTP | **reqwest** on rustls, behind our own connector | The connector checks every address as it connects, so a feed can't point the server at the home network | |
+| Images | The **image** crate and a fast resizer | Decoding strangers' pictures is memory-safe | libvips: faster, but more C code reading untrusted files |
+| Tray icon | **tray-icon** | All three desktops, no toolkit | |
+
+Each choice is weighed against small machines in [What this says about the stack](#what-this-says-about-the-stack).
+
+## The API
+
+### The contract comes first
+
+`api/client/*.yaml` is written by hand and reviewed like code. From it, `witty-openapi` generates:
+
+| Output | For |
+|---|---|
+| Rust types, with validation | Server and client |
+| One server trait for each area, and the router | The server. **An operation in the contract that the server doesn't implement doesn't compile** |
+| The table of operations: who may call each, and its limits | The sign-in checks and the tests |
+| A typed Rust client, over any transport | WittyMediaClient, over HTTPS or peer to peer |
+| A typed TypeScript client (RS2) | The web app |
+
+In 0.9 it was the other way round: `openapi.json` was made from the Go code, and tests kept 596 paths in step.
+
+Generated code is checked in, so a contract change shows its effect in review. A test fails if it's out of date.
+
+### The rules of the contract
+
+- **Base path: `/api/v2`.** It's a new contract, and an app made for 0.9 must not mistake it for the old one. v1 isn't served.
+- **Every operation says who may call it** (`x-witty-auth`: `public`, `user`, `adult` or `admin`). The generated router checks that before the handler runs, so a handler can't forget.
+- **Planned operations are in the contract from the start**, marked `x-witty-status: planned`. They answer 501 until they're built, so the client and web sessions can work against their shapes.
+- **Errors are RFC 9457 `application/problem+json`** with a stable `code`, plain words fit to show in `detail`, and `fix` where there's something to do. The module APIs use the same shape.
+- **What a person may not see doesn't exist:** the answer is 404, never 403.
+- **Long lists are paged by cursor**, not by offset, so adding a title during a scan doesn't repeat or skip rows.
+- **Times** are RFC 3339 strings, **durations** are milliseconds as integers, and **ids** are strings apps pass back unchanged.
+- **Keep what worked.** 0.9's routes were shaped by real apps. A shape changes when there's a reason, not for its own sake.
+
+### Live updates
+
+Each signed-in device can hold one stream of server-sent events: library changes, tasks, notifications and remote control. It replaces polling. It carries ids, so a device that reconnects picks up where it was. WebSocket is used only where both sides stream, such as watch parties.
+
+### The module APIs
+
+The Host API and the Module API belong to the module SDK ([MODULE-SYSTEM-0.10.md](MODULE-SYSTEM-0.10.md)), and SDUI's schema to the SDUI SDK. The server implements them from the SDKs' crates. It keeps no copy of either.
+
+## Data
+
+**One SQLite file, `server.db`, in the data folder.** Each module has its own storage, which the server's database never holds.
+
+- **One writer, several readers.** Writes go through one connection, in order, each in a transaction. Reads run alongside on a small pool of their own. A write can't fail because another is in progress, which 0.9 had to work around.
+- **SQL is written by hand**, in `wms-db` and `wms-core` only. Tables are `STRICT`, with foreign keys on.
+- **Migrations** are numbered SQL files built into the program. Each runs in one transaction and its checksum is recorded. The server refuses a database that is newer than itself, or whose history doesn't match.
+- **Before any migration** of an existing database, the server makes a copy with SQLite's backup API.
+- **The file is marked as ours** (SQLite's `application_id`). The server refuses any other database, and refuses a folder holding a 0.9 server's `wms.db`, saying why.
+- **One server per folder**, held by a file lock.
+- **Permissions:** only the server's account can read the folder (on Windows, through the folder's own permissions).
+
+**Settings.** What the server must know before it opens the database is in `config.toml`, flags or the environment. Everything else is in the database. The port can be in either, and the config file wins, so `settings.ini` goes.
+
+**Search** uses FTS5, with accents folded, in the same database.
+
+## Media: scanning, probing and playing
+
+### FFmpeg stays a separate process
+
+- **Safety:** decoding strangers' files is the server's biggest risk. Each FFmpeg runs in the same sandbox modules use: it reads its one input, writes its own temporary folder, and has no network.
+- **Stability:** graphics drivers crash. That must end one stream, not the server.
+- **Licence and updates:** FFmpeg can be updated without a new server. The static builds and `ffmpeg.lock` carry over.
+
+The cost is starting a process: a few milliseconds on a PC, more on a small board. It matters in one place, scanning, and the next part deals with that.
+
+### Scanning
+
+1. **Walk** the folders and compare with what's known: path, size, time modified, file id. An unchanged library costs no file reads.
+2. **Probe** what changed. A Rust reader takes the facts from the headers of common files (Matroska, MP4, FLAC, MP3). Anything it doesn't fully understand goes to `ffprobe`.
+3. **Identify** from names, folders and sidecar files, then ask module scan hooks for the kinds they own.
+4. **Describe** from metadata sources, at each source's pace.
+5. **Pictures** last, in the background, so a new library can be browsed and played long before it's finished.
+
+Every step can be stopped and carries on after a restart. Scans give way while someone is watching.
+
+The Rust reader is checked against `ffprobe` on the whole test corpus, and is turned off for any container where they disagree.
+
+### Playing
+
+`POST /api/v2/items/{id}/playback` takes what the device can play and answers with a plan, with the reasons for it: direct play, remux, or transcode (video, audio or both). The choice is a pure function, so it's tested with tables of devices and files and no FFmpeg.
+
+- **Direct play** streams the file with range requests.
+- **HLS** uses fragmented MP4. Segments line up with keyframes and are made on demand, so seeking doesn't wait for everything before it.
+- **Hardware first:** the server tries each encoder with a tiny real job at start-up and falls back by itself, as 0.9 learned to do.
+- **Quality switches** start the new stream before the old one ends.
+
+### The encryption guards
+
+`wms-guard` looks at every input before FFmpeg does, whoever it came from: a library, a person or a module. An encrypted disc, stream or file is refused. It's one crate with no settings and no extension point, and the transcoder takes only inputs that the guard has passed. The types enforce that: an unchecked input can't be handed to FFmpeg.
+
+## The module host
+
+The design belongs to [MODULE-SYSTEM-0.10.md](MODULE-SYSTEM-0.10.md). This server is one of its two hosts. The other is the SDK's standalone host.
+
+**Agreed with the module SDK session:** the parts both hosts need are written once, in the SDK's workspace (WittyModule, branch `sdk/witty-0.10`), and the server depends on them. It never goes the other way.
+
+| Crate | What | State on 2026-12-15 |
+|---|---|---|
+| `witty-api` | Host API and Module API types, clients, traits and routers. Local sockets, which are named pipes on Windows | Built |
+| `witty-manifest` | Reading and checking `witty.json` | Built |
+| `witty-hostkit` | Tokens and the supervisor | Built, and run on macOS only |
+| `witty-hostkit` | The sandbox, the egress proxy, the event outbox and package checks | Not yet |
+
+The server adds the registry, the consent screens, the store, and mounting each module's routes at `/api/v2/modules/<id>/…`.
+
+### The sandbox on each system
+
+The same policy is used for modules, FFmpeg and any other child process. A small launcher (the server's own program, started in a special mode) applies the limits to itself and then becomes the target. It has one thread at that point, so a limit can't miss one.
+
+| System | Files | Network | Programs and system calls | Resources |
+|---|---|---|---|---|
+| **Linux** | Landlock | An empty network namespace, or Landlock's port rules where namespaces are off (some containers) | seccomp | cgroups v2, else rlimits |
+| **macOS** | Seatbelt profile | Seatbelt | Seatbelt | rlimits, and a watchdog for memory |
+| **Windows** | AppContainer and folder permissions | AppContainer without the network capability | A Job object allowing no child processes | Job object |
+| **FreeBSD** | Capsicum | Capsicum | Capsicum | rctl where it's on, else rlimits |
+
+Three limits worth knowing:
+
+- **FreeBSD:** Capsicum needs a program's help, as nothing can be opened by name once it's on. The Rust SDK can do that for modules: it opens the module's folders first and then locks itself in. 0.9 has no real sandbox there. FFmpeg gets its files as open handles.
+- **macOS:** one sandbox can't start another, so a module that starts programs needs the server to start them for it.
+- **Windows has Unix sockets, but Tokio doesn't support them there,** so the module contract's transport is a named pipe on Windows.
+
+Where a system lacks a layer, Settings says which, and the server doesn't claim more than it can do.
+
+## Security
+
+The people it's defended against, and most of the rules, carry over from [SECURITY-REVIEW.md](../SECURITY-REVIEW.md). What changes is how much the design enforces by itself:
+
+| Rule | 0.9 | Now |
+|---|---|---|
+| Every route checks who's calling | A table in the docs, and a test | In the contract, and enforced by the generated router |
+| Limits on request size and time | Set by each handler | In the contract, with safe defaults |
+| Kids' and limited profiles see only their titles | A check in each query | Every library query takes a `Viewer`. There's no way to ask without one |
+| Encrypted media is refused | Checks at each entrance | A type only the guard can make |
+| Secrets stay out of logs | Redacted on the way out | A `Secret` type that prints as `[hidden]`, and redaction for support bundles as well |
+| Modules act only within their permissions | A list of module ids in the code | Capability tokens, checked on every call |
+
+**Sessions:** a random 256-bit token, stored only as a hash. Browsers on the server's own page get it as an `HttpOnly`, `SameSite=Strict` cookie, and a request signed in by cookie that changes something must come from the same origin.
+
+**First run:** the first account needs the setup code the server prints and writes to its data folder, unless the request comes from the same computer.
+
+**Guessing passwords:** tries are limited per name and per address, with waits that grow. An unknown name takes as long to refuse as a wrong password.
+
+**Things that can't be undone** ask for the password again.
+
+**Dependencies:** `cargo deny` checks licences, advisories and sources on every pull request. Releases carry a software bill of materials and build provenance.
+
+## Away from home
+
+**HTTPS:** rustls, with certificates from an ACME authority, the owner's own files, or a reverse proxy.
+
+**Peer to peer:** the 0.9 rules stay exactly as they are. It's off until the owner turns it on, only listed devices get in, every request made this way counts as coming from the internet, and being listed signs nobody in.
+
+The library under it has to be chosen again, because the Go one can't come along. In 0.9 the main argument against iroh was that it needed Rust in every app. Now every app is Rust.
+
+| | **iroh** 1.7 (proposed) | **rust-libp2p** 0.57 |
+|---|---|---|
+| Made for | One thing: a connection to a known key, over QUIC | A toolkit for many kinds of network |
+| Hole punching | Built into the connection. Starts on a relay, then moves to a direct path without a break | A separate step (DCUtR), which needs a relay first |
+| When no direct path works | Traffic goes on through a relay, encrypted end to end | Public relays carry only enough to introduce the two |
+| Finding the server | DNS run by the company behind iroh, or the Mainline DHT, which nobody runs. **We'd use the DHT** | The public IPFS DHT |
+| Who runs the relays | The company behind iroh, with limits, or our own: the relay server is open source | Volunteers, or our own |
+| Moving from 0.9 | Every device pairs again | Every device pairs again (the clients are new anyway) |
+
+**Proposed: iroh**, finding servers through the DHT, with WittyRelay becoming an iroh relay. **The catch:** until WittyRelay is hosted, connections that can't be made directly would depend on one company's free relays, or not work, as is the case today. That's the owner's decision.
+
+Both sit behind one small trait (dial a key, accept a stream), so the rest of the server doesn't know which it is. A trial on the pairing lab's simulated networks comes before it's final.
+
+## Low-end hardware: the budgets
+
+The owner, 2026-12-15: "A MAJOR priority is going to be memory management and the ability for things to run on lower end hardware with ease… even a garbage PC is able to run most of the features we offer." It's rule 7 of the roadmap and part of the release gate. **A change that breaks a budget doesn't merge.**
+
+### The reference machine
+
+| | The server itself, in CI | The whole product, before release |
+|---|---|---|
+| Processor | One core of a CI machine | Two slow cores, such as a Raspberry Pi 4's or an old Celeron's |
+| Memory | 256 MB, no swap | 2 GB, shared with everything else |
+| Graphics card | None | None |
+| Disk | The CI machine's | A hard disk or SD card |
+
+CI holds the server to its share with a Linux control group. It can't imitate a slow disk or slow cores well, so a real small machine has to confirm the second column.
+
+### Checked now, on every pull request
+
+`scripts/rust/budgets.py` starts the release build as it ships on Linux, uses it, and compares it with `scripts/rust/budgets.json`:
+
+| | Budget |
+|---|---|
+| Program size | 12 MB |
+| Start to first answer | 500 ms |
+| Memory, idle | 20 MB |
+| Processor, idle | 0.5% of one core |
+| Memory, eight people browsing at once | 40 MB |
+| Memory, 32 sign-ins at once | 80 MB |
+| Answer time while eight people browse, 95th percentile | 25 ms |
+
+These cover what RS0 does: accounts, sign-in and libraries as records. The budgets are tight for that, and each step that adds something has to raise one on purpose, in the same pull request, where it can be seen and argued about.
+
+### Set now, checked as each part is built
+
+| | Budget | From |
+|---|---|---|
+| Server, idle, 50,000 titles, no module running | 35 MB | RS3 |
+| Server while scanning | 80 MB, and no more for a bigger library | RS3 |
+| A scan's processor use while someone watches | A quarter of one core | RS4 |
+| Each direct play stream | 1 MB | RS4 |
+| Each remuxed or transcoded stream, in the server | 4 MB | RS4 |
+| FFmpeg, one 1080p transcode without a graphics card | 300 MB | RS4 |
+| FFmpeg, one remux | 60 MB | RS4 |
+| A module's process | What its manifest declares, enforced. 32 MB proposed as the default | RS5 |
+| A page of titles, 50,000 in the library | 25 ms at the 95th percentile | RS3 |
+| First scan, films | 60 a second to browse and play; pictures follow. 0.9 does about 15 | RS3 |
+| The program's size, without FFmpeg or the web app | 25 MB | RS7 |
+
+For comparison, 0.9 idles at 36 to 74 MB and peaks at 72 to 80 MB while scanning ([MINIMUM-HARDWARE.md](../MINIMUM-HARDWARE.md)). It's light already, so these need real care, not just a new language.
+
+### How it stays small
+
+- **Idle costs nothing.** No polling: file changes come from the system's own notices, and timers sleep until the next thing that's due. Modules start when they're needed and stop when idle. Threads for the database and for hashing end after five seconds.
+- **Data is streamed.** Files, segments and module answers pass through fixed buffers. Nothing that can be large is read whole. A scan works through a bounded queue, so a library of any size uses the same memory.
+- **Every queue and cache has a limit,** by size and not by count, and what's over it waits or goes.
+- **SQLite** keeps 1 MB a connection, on at most five connections. The system already caches the file.
+- **Password hashing** takes 19 MB each time, so at most two run at once.
+- **Connections** are limited, with small buffers for each.
+- **Few dependencies.** A crate that brings in many others has to earn it, and what only some builds need is a Cargo feature.
+
+### Playing on a machine that can't transcode
+
+In this order, the first that works:
+
+1. Direct play.
+2. Remux, which copies the picture and sound and costs almost nothing.
+3. Convert only the sound.
+4. Convert the picture with a graphics part, if there is one.
+5. Convert the picture on the processor, at the best quality that machine keeps up with. The server measures that once, at first start.
+6. Wait for a place, and say so, with how many are ahead.
+
+A stream that falls behind steps down in quality by itself. It never stops with only an error.
+
+### What this says about the stack
+
+| Choice | Its cost | Verdict |
+|---|---|---|
+| Tokio, hyper, axum | Most of the dependency tree, shared by everything | Kept. At most four worker threads |
+| SQLite built in | Over 1 MB of program | Kept. It replaces a database server |
+| FFmpeg as a process | Its own memory, for each stream | Kept. The memory goes back to the system when the stream ends |
+| iroh or libp2p | Large either way | A Cargo feature, loaded only when the owner turns it on. Measured in the trial before choosing |
+| Argon2id | 19 MB for a moment | Kept, two at once |
+| The allocator | macOS holds on to freed memory, so its idle figure looks higher | Budgets are checked on the Linux build. An alternative is measured in RS4 |
+
+## Testing
+
+| Kind | What it checks | From |
+|---|---|---|
+| **Contract** | Every operation is called on a real server. Each answer must match its schema. Each must refuse anyone who isn't signed in, or isn't an administrator where that's needed. Planned ones answer 501 | RS0 |
+| **Budgets** | Memory, processor use, size and speed on a small machine | RS0 |
+| **Generated code** | It's up to date with the contract | RS0 |
+| **Rules** | Unit tests in `wms-core`, without HTTP | RS0 |
+| **Migrations** | From every released database to the newest, with data in it | RS0 |
+| **Golden** | Scan results, playback plans and FFmpeg command lines, against checked-in files | RS3 |
+| **Probe** | The Rust header reader against `ffprobe` | RS3 |
+| **Fuzzing** | Every parser of untrusted bytes: headers, subtitles, playlists, sidecars, module packages. Runs nightly | RS3 |
+| **Modules** | The SDK's conformance suite, host half, against this server | RS5 |
+| **Sandbox** | A hostile test program tries to get out, on each system | RS5 |
+| **Soak** | A day of scans, streams and module restarts. Memory, open files and child processes must level off | RS7 |
+| **Whole product** | The web app and the Rust client against a real server | RS2 on |
+
+CI builds and tests on macOS, Windows and Linux. FreeBSD runs in a virtual machine from RS5, when the sandbox needs it.
+
+Tests make their own media, with no sound played and no real titles. They use a free port, never 9797.
+
+## The web app and the client
+
+**The web app** stays TypeScript and is built into the server. It moves to the generated TypeScript client one area at a time. It calls a large part of 0.9's 596 paths, so this is **one of the largest pieces of work in stage 1**, and the order below follows it. Module pages leave with their modules.
+
+**WittyMediaClient** uses `witty-client-api`: the generated types and client, over a transport it's given. The same calls work at home and over peer to peer. It's a git dependency until there's a reason to publish it.
+
+**SDUI documents** are served by this server, and their types come from the SDUI SDK's crate.
+
+## Packaging
+
+The installers stay as people know them. What's inside changes.
+
+| System | Packages | Built for |
+|---|---|---|
+| Windows | `.msi` and `.zip`, as a tray app or a service | x64, arm64 |
+| macOS | `.dmg` with a menu-bar app | Apple silicon and Intel, in one |
+| Linux | `.deb`, `.rpm`, AppImage, `.tar.gz` | x64 and arm64, static (musl), so one build runs everywhere |
+| Containers | One image for x64 and arm64 | |
+| FreeBSD | `.pkg` | x64 |
+
+32-bit systems aren't built, as today. Code signing on Windows and macOS is still a purchase for the owner to decide on.
+
+## Moving from a 0.9 server
+
+0.10 can't read a 0.9 data folder. It refuses one, leaves it untouched, and says what to do. There are two ways forward:
+
+| | Clean start only | Clean start, or a one-time import |
+|---|---|---|
+| People keep | Their media files, and sidecar files beside them | Also accounts, watch history, ratings, collections and the details they fixed by hand |
+| People do again | Everything else | Passwords, pairing devices, modules and settings |
+| Cost | None | A separate tool to write and test, deleted before beta |
+| Fits "no backwards compatibility" | Fully | The server itself holds no old code: the tool reads the old folder and writes a file the new server takes in |
+
+**Proposed: the import tool.** Watch history and hand-made fixes are the one thing a rescan can't bring back. It would be written last, when the new tables have settled. **The owner decides.**
+
+Module data is a separate question for each module, such as WittyTV's recordings.
+
+## Compared with mature media servers
+
+In general terms, how established home media servers are built, and what's different here:
+
+| | The usual way | Here |
+|---|---|---|
+| **Program** | A large server on a managed runtime or in C++ | One native Rust program |
+| **Transcoding** | FFmpeg as a child process, with the server's own rights | The same, inside a sandbox |
+| **Plugins** | Loaded into the server's process with full rights, or not offered at all | Separate processes, with permissions the administrator agrees to |
+| **API** | Grew from the code. Described afterwards, if at all | Written first. Server and clients are generated from it |
+| **Access checks** | In each handler, where forgetting one is a common source of holes | In the contract, checked before the handler |
+| **Database** | SQLite, often with many writers and "database is locked" errors | SQLite with one writer |
+| **Remote access** | A company's relay and account, or the owner opens a port | Peer to peer with no account, or HTTPS |
+| **Apps** | One code base per platform, drifting apart | One Rust client, and SDUI that modules extend |
+
+**What they do better today:** years of real files, devices and odd televisions. That knowledge is mostly in details, so this project's own quirk lists and tests from 0.9 are ported as data and test cases, not left behind.
+
+## Build order inside stage 1
+
+Each step ends with something that runs. "Opens" says who can start because of it.
+
+| Step | What | Opens |
+|---|---|---|
+| **RS0** | Workspace, config, logging, database, generator, HTTP server, contract tests, CI. First run, sign-in, accounts and libraries (as records) | Client and web sessions can build against a real server |
+| **RS1** | Settings, profiles and limits (`Viewer`), pairing, tasks, live events | Client: sign-in and pairing |
+| **RS2** | TypeScript client. The web app served, with setup, sign-in and settings on the new API | Web: everything else, area by area |
+| **RS3** | Scanning, probing, the guards, items, search, artwork | Client: browsing |
+| **RS4** | Playing: plans, direct play, HLS, transcoding, hardware, subtitles, progress | Client: the player |
+| **RS5** | The module host on the SDK's crates, sandboxes, store, SDUI | WittyPlay, the proof, and then stage 2 |
+| **RS6** | Metadata sources, collections, music, notifications, sharing, watch parties | |
+| **RS7** | Remote access, peer to peer, backup, updates, diagnostics | Client: away from home |
+| **RS8** | Installers and the import tool. **The Go code is deleted** | Nightly builds |
+
+RS3 and RS5 can run side by side after RS1. RS5 waits on the SDK's crates more than on this server.
+
+**Stage 1 is done when** the server passes the host half of the SDK's conformance suite, WittyPlay runs on it, the web app uses nothing but the new API, and no Go is left.
+
+## Risks
+
+| Risk | What we do about it |
+|---|---|
+| **The size of it.** 0.9 is large, and its edge cases aren't all written down | Port its tests' intent area by area, before writing the area. Keep the order above, so there's always a server that works |
+| The web app is tied to the old API | RS2 comes early, and the contract keeps good shapes |
+| Two generators: `witty-openapi` here and `witty-gen` in the SDK were written at the same time | Make them one before RS1 adds much to the contract. Each supports only the OpenAPI we use, and refuses the rest by name |
+| Four sessions change contracts at once | Each contract has one owner, and a change shows up as a diff in generated code |
+| Sandboxes differ between systems and versions | Hostile tests on real systems, and an honest status in Settings |
+| iroh is younger than libp2p, and its relays belong to one company | The trait, the trial, and our own relay |
+
+## Decisions for the owner
+
+1. **Where it lives:** this repository, top level, on the long-lived branch `rust-server-0.10` (proposed, and used so far), or a new repository.
+2. **Peer to peer:** iroh (proposed), knowing that its public relays belong to one company until WittyRelay is hosted, or rust-libp2p.
+3. **Data from 0.9:** a clean start with a one-time import tool (proposed), or a clean start only.
+4. **The API's new address, `/api/v2`,** with nothing answering at v1. Apps made for 0.9 stop working with a 0.10 server, as already planned.
+5. **One config file, `config.toml`,** in place of `wms.json` and `settings.ini`.
+
+## Windows handoff
+
+For carrying this workstream on from the owner's Windows machine. [HANDOFF-WINDOWS.md](HANDOFF-WINDOWS.md) has the rest: the standing rules, and setting up the machine.
+
+**Where the work is**
+
+| Repository | Branch | What |
+|---|---|---|
+| WittyMediaServer | `rust-server-0.10`, from `independent-modules` | This document and the Rust server: `Cargo.toml`, `api/`, `crates/`, `scripts/rust/`, `.github/workflows/rust.yml` |
+
+The draft pull request goes to `independent-modules`. It moves to `testing` once that branch is in use.
+
+**What works now (RS0):** config, logging, the database with migrations, the generator, the HTTP server, the first account, sign-in, accounts, and libraries as records. **What doesn't:** anything to do with media, the web app, HTTPS, and running as a Windows service.
+
+**Setting up**
+
+You need Rust and the Microsoft C++ build tools, because SQLite is compiled in. FFmpeg isn't needed until RS3.
+
+```powershell
+winget install Rustlang.Rustup
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+git clone -b rust-server-0.10 https://github.com/wittywilla/WittyMediaServer
+cd WittyMediaServer
+$env:CARGO_TARGET_DIR = "D:\WittyDev\target\server"
+```
+
+`rust-toolchain.toml` makes rustup fetch the right compiler by itself.
+
+**Building and testing**
+
+```powershell
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all
+```
+
+After changing anything in `api/client`:
+
+```powershell
+cargo run -p witty-openapi
+```
+
+To run the server, in a folder of its own and never on 9797, which is the owner's own server:
+
+```powershell
+cargo run -p wms-server -- --data D:\WittyDev\data\rust-server --listen 127.0.0.1:9890
+```
+
+**Good to know on Windows**
+
+- `budgets.py` measures memory on Linux and macOS only. Let CI do it, or use WSL.
+- Nothing is sandboxed yet, on any system. The Windows sandbox (AppContainer and a Job object) goes in the SDK's `witty-hostkit` and has to be tested on a real Windows machine, so that's a good piece to do there.
+- Files are checked out with LF line endings (`.gitattributes`). Generated code and migrations are compared byte for byte, so keep it that way.
+
+**Next step:** make the two generators one with the module SDK session, then RS1: settings, profiles and limits, pairing, tasks and live events.
+
+---
+
+<sub>Written 2026-12-15. A plan, not a promise.</sub>

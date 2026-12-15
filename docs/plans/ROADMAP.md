@@ -55,10 +55,12 @@ roadmap moves into its repository during 0.10.x (step R2 below).
 ## The release train
 
 ```
-0.9.5-alpha ──► 0.10.0-alpha ─────────────────────────────────────────────► 0.10.1, 0.10.2, … ──► … ──► beta ──► stable
-last 0.9.x      THE SHIFT, in one release: the rebuilt module system,       features, on the     when the
-(API 6)         both SDKs, every module out of the server, modules as       new platform         gate is met
-                their own apps, and the ecosystem's foundations
+0.9.5-alpha ──► 0.10.0-alpha ──► 0.10.x ──────────► 0.11.x ─────────────────► 0.12.x ──► … ──► beta ──► stable
+last 0.9.x      THE SHIFT:       features;          the server and modules   the move to
+(API 6)         module system,   WittyMediaClient   start moving to Rust,     Rust is
+                both SDKs,       rebuilt in Rust    Rust and Go side by       finished:
+                every module     (no Electron)      side, with a bridge       no Go left
+                out, own apps                       for Go modules
 ```
 
 **0.10.0-alpha is one huge release.** The whole shift ships at once, as a single break: a new module system, every
@@ -146,6 +148,47 @@ the project installs and runs.
 The incremental releases after the shift carry other features: the carried-over work below, in the order the owner
 chooses, plus each module's own features, released from its own repository on its own schedule.
 
+### WittyMediaClient in Rust (during 0.10.x)
+
+**The owner, 2026-12-15:** "Plan to switch our WittyMediaClient over to a pure RUST code-base… The
+WittyMediaClient RUST rebuild can happen now for the 0.10.x releases. I want these apps to no longer use electron,
+and for them to be their own independent piece of software. Keep this in mind with the new SDK stuff."
+
+- **One Rust code base for every app:** desktop (Windows, macOS, Linux, FreeBSD, KDE Plasma Bigscreen), Android
+  and Android TV, iPhone, iPad and Apple TV. It replaces the Electron desktop app (which wraps the web app) and the
+  separate Swift and Kotlin apps.
+- **Its own piece of software:** a native app with its own UI and its own SDUI renderer, not a browser page in a
+  frame. The web app stays for people who use a browser.
+- **The same look everywhere, by construction:** one renderer draws the server's pages on every platform, so the
+  SDUI conformance suite has one native renderer to pass, not three.
+- **What has to be chosen first, in its design** (`docs/RUST-REBUILD.md` in WittyMediaClient): the UI toolkit,
+  video and audio playback on each platform (hardware decoding, HDR, subtitles, live streams), TV remotes and game
+  controllers, accessibility (screen readers on every platform), app store packaging and signing, and how much
+  platform code each OS still needs (kept to thin shims).
+- **Lands in steps during 0.10.x:** desktop first (where Electron goes), then Android and Android TV, then the Apple
+  apps. Each new app replaces the old one for its platform in the same release, with nothing kept side by side.
+  The Swift, Kotlin and Electron code is deleted as each platform moves.
+
+### 0.11.x: the server and modules start moving to Rust
+
+**The owner, 2026-12-15:** "Do the same for our server and modules. This will be in the server 0.11.x releases
+(0.11.x will have a mix of rust and old go, so we need to build in a compatibility layer for older modules). Full
+rust transition will finish in 0.12.x."
+
+- The server is rewritten in Rust piece by piece, with Rust and Go running side by side during 0.11.x.
+- The module SDK gains a first-class Rust SDK, and first-party modules move to Rust.
+- **A compatibility layer for Go modules.** This is the one planned exception to "no backwards compatibility":
+  Go modules built for 0.10.0-alpha keep working on 0.11.x servers through it, so third-party modules aren't
+  stranded by the language change. It's written as its own part with a clear end date, and deleted in 0.12.x.
+- Because module API 7 is defined by language-neutral schemas (OpenAPI and JSON Schema) and modules are separate
+  processes, the language a module is written in shouldn't matter to the host at all. That is a design rule for
+  0.10.0-alpha now, so the move costs as little as possible.
+
+### 0.12.x: the move to Rust is finished
+
+No Go is left in the server or in first-party modules. The Go compatibility layer is deleted, and whether Go stays
+a supported language for third-party modules (through the SDK's schemas) is decided then.
+
 ---
 
 ## Carried over: platform, server and apps
@@ -188,6 +231,7 @@ least somewhat implemented. 0.10.x adds two rows to it:
 ## Standing rules for 0.10.x
 
 1. **No backwards compatibility, strictly.** Alpha only, no beta or stable yet, so nothing old has to keep working.
+   The one planned exception is the Go module compatibility layer during the 0.11.x move to Rust.
    No legacy paths, aliases, shims, fallbacks or downgrade paths. Every consumer (server, web app, modules, Apple
    and Android apps) moves to the new way in the same step.
 2. **Rebuild when that's better.** Don't design around what old code relied on. A drastic change is fine when it
@@ -205,6 +249,8 @@ least somewhat implemented. 0.10.x adds two rows to it:
    shown.
 10. **Work on GitHub, cleanly:** a branch and pull request per change, green CI before merging, release tags only
     from the Release workflow, and branches deleted once merged.
+11. **Rust is the direction.** New tools and hosts written for 0.10.x (the SDK's CLI, Studio, the standalone host)
+    are written with the move to Rust in mind, so nothing new has to be rewritten again in 0.11.x and 0.12.x.
 
 ---
 
@@ -219,6 +265,8 @@ least somewhat implemented. 0.10.x adds two rows to it:
 5. ~~The order of the stages~~ **Decided 2026-12-15:** WittyTV first, with the smaller modules moving in the
    background alongside it.
 6. **The order of features for 0.10.1-alpha and on**, from the carried-over list.
+7. **The Rust client's UI toolkit and playback stack**, from WittyMediaClient's `docs/RUST-REBUILD.md` once it's
+   written.
 
 ---
 

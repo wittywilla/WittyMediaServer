@@ -12,7 +12,8 @@ Names follow [Modules](MODULES.md).
 repository. The module system is rebuilt (module API 7) to be safe for anyone's modules, with an SDK for making them:
 a `witty` command-line tool and a simple app, Studio, plus an SDK for server-driven pages. Any module can then be
 packaged as an app of its own. 0.10.x is alpha, so it makes no promise to keep older modules working: everything
-moves to the new way together. The plan, release by release, is in the [roadmap for 0.10.x](plans/ROADMAP.md). The
+moves to the new way together. All of that is **one release, 0.10.0-alpha**: a huge shift that ships at once. The
+0.10.x releases after it bring other features. The plan is in the [roadmap for 0.10.x](plans/ROADMAP.md). The
 [CHANGELOG](../CHANGELOG.md) lists what has landed. Features wait as ideas in
 [Discussions](https://github.com/wittywilla/WittyMediaServer/discussions/categories/ideas) until work on them starts.
 

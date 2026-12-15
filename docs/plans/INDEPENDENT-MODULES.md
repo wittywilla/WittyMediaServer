@@ -141,7 +141,7 @@ backup and restore, uninstall leaving nothing behind. A module is independent wh
 
 ## The work, in order
 
-Each step is its own pull request in the repository named, against `alpha` (0.10.x) once 0.9.5-alpha is out and the release-channel branches exist.
+Every step below is part of **one release, 0.10.0-alpha** (see the [roadmap](ROADMAP.md)). Each step is its own pull request in the repository named, against `alpha` once 0.9.5-alpha is out and the release-channel branches exist; nothing ships until all of them are in.
 
 | Step | Repository | What | Done when |
 |---|---|---|---|

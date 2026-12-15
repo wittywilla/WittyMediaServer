@@ -25,7 +25,7 @@ The owner, 2026-12-15:
 - "We need strict 'no backwards compatibility' standard for all work on 0.10.x… Change things DRASTICALLY if you
   need to… rebuild stuff to be better if that's the best option!"
 
-So 0.10.x has three aims, in this order:
+So 0.10.0-alpha, one huge release, has three aims, in this order:
 
 1. **The platform:** a module system that's robust, safe for third-party code, and the same for every module, with
    an SDK good enough that someone outside the project can make a module without asking us anything.
@@ -55,14 +55,18 @@ roadmap moves into its repository during 0.10.x (step R2 below).
 ## The release train
 
 ```
-0.9.5-alpha ──► 0.10.0-alpha ──► 0.10.1 ──► 0.10.2 ──► 0.10.3 ──► 0.10.4 ──► 0.10.5+ ──► … ──► beta ──► stable
-last 0.9.x      the platform     WittyTV    discs      the rest   standalone  ecosystem         when the
-(API 6)         (API 7 + SDK)    leaves     leave      leave      apps        and polish        gate is met
+0.9.5-alpha ──► 0.10.0-alpha ─────────────────────────────────────────────► 0.10.1, 0.10.2, … ──► … ──► beta ──► stable
+last 0.9.x      THE SHIFT, in one release: the rebuilt module system,       features, on the     when the
+(API 6)         both SDKs, every module out of the server, modules as       new platform         gate is met
+                their own apps, and the ecosystem's foundations
 ```
 
-Each 0.10.x release is complete in itself: what it moves out of the server is gone from the server in the same
-release, every app works with it, and every module in the store has a version for it. Patch numbers are the
-order of work, not promises of dates. A step that needs to split gets two numbers.
+**0.10.0-alpha is one huge release.** The whole shift ships at once, as a single break: a new module system, every
+module independent, and the tools for anyone to make one. Nothing of it trickles out in patches. The patch releases
+after it (0.10.1-alpha, 0.10.2-alpha and on) carry **other features**, built on the new platform.
+
+While 0.10.0-alpha is being built, the `alpha` branch is its work in progress, with nightly builds for anyone who
+wants to try it. A stage below is a milestone inside the release, not a release of its own.
 
 ### 0.9.5-alpha: finish 0.9.x
 
@@ -73,9 +77,12 @@ text. Nothing from 0.10.x goes in.
 After it ships, the [release channels plan](../../RELEASE-CHANNELS.md) starts: `v0.9.0-alpha` becomes `alpha`,
 `beta` and `master` (stable) exist in every repository, and alpha builds every night.
 
-### 0.10.0-alpha: the platform
+### 0.10.0-alpha: the shift
 
-The breaking release. Everything here lands together, because a server on module API 7 runs no API 6 module.
+Ships when every stage below is done and every app, module and store entry is ready for it. A server on module
+API 7 runs no API 6 module, so all of it lands together.
+
+#### Stage 1: the platform
 
 | Area | What |
 |---|---|
@@ -85,12 +92,11 @@ The breaking release. Everything here lands together, because a server on module
 | **The SDUI SDK** | One versioned schema with generated builders, a validator and linter (accessibility, focus and TV rules included), golden fixtures that the web, Apple and Android renderers all pass in CI, a previewer for phone, tablet, TV and desktop, and generated docs. Part of the same `witty` CLI and Studio. Design: `SDUI-SDK-0.10.md` |
 | **The shared UI kit** | The components modules use, moved out of the server's web app into a published package that the server's web app uses too. `@wms/app/*` imports are gone |
 | **The standalone host** | The second host of the contract, in the SDK. It's what `witty dev` and `witty app` run on |
-| **Every module rebuilt for API 7** | Each repository moves to the new manifest and SDK, with `minServer` 0.10.0-alpha. The store carries an API 7 version of every stock module on release day |
-| **The proof** | The template module and WittyPlay are fully independent: nothing of theirs in the server, they pass conformance on both hosts, and WittyPlay builds as a standalone desktop app |
 | **The apps** | The web, Apple and Android apps draw every extension point with general components, and talk to modules only through the new contract |
 | **Built-in modules** | The `builtin` delivery goes. WittyVideo and WittyAudio become host core, not modules. WittyChannels is folded into WittyTV |
+| **The proof** | The template module and WittyPlay are fully independent: nothing of theirs in the server, they pass conformance on both hosts, and WittyPlay builds as a standalone desktop app |
 
-### 0.10.1-alpha: WittyTV leaves the server
+#### Stage 2: WittyTV leaves the server
 
 Steps TV0 to TV7 from [MODULE-API7.md](MODULE-API7.md#wittytv-the-move-one-step-at-a-time), straight into the new
 form: favourites, reminders and sets, then the guide (a shared feature WittyTuner uses), library channels, tuning
@@ -99,39 +105,50 @@ and live streams through the host's transcoder, DVR, and the rest. The server de
 WittyTV's carried-over features (live sync, full screen without retuning, languages and subtitles per viewer,
 keep a title off channels, recordings in a series' folder) go into WittyTV's own roadmap.
 
-### 0.10.2-alpha: the disc modules leave
+#### Stage 3: the disc modules leave
 
 WittyDisc takes the disc page, remote and tray. WittyDVD and WittyBluray offer `disc.analysis` and
 `disc.playback` as shared features and take their presentation halves. The server's type copies go. The
 encryption guards stay the server's and get stronger, not weaker.
 
-### 0.10.3-alpha: everything else leaves
+#### Stage 4: everything else leaves
 
 WittyCD (`music.discid`), WittyInk and the readers (`reader.kit`), WittyPhotos, WittyTuner, WittyRigs, WittyCouch,
 WittyShorts, WittyPodcasts. Then every module id goes from the server's generic code: capabilities, parental
 switches, backup parts, log topics, task types and notification kinds all come from manifests.
 `witty check --independent` passes for every module.
 
-### 0.10.4-alpha: modules as their own apps
+#### Stage 5: modules as their own apps
 
 `witty app` makes desktop apps (macOS, Windows, Linux) of WittyPlay and WittyTV first. A one-module shell in
 WittyMediaClient for standalone phone and TV apps. What a standalone app may and may not do without a server is
 written down.
 
-### 0.10.5-alpha and on: the ecosystem
+#### Stage 6: the ecosystem's foundations
 
 - A developer site generated from the schemas: every extension point, shared feature and SDUI component, with the
   template gallery.
 - Third-party publishing: developer keys, a submission flow into the catalogue, and review rules.
 - A stability and compatibility policy for the module API, written down ready for beta (see below).
-- The carried-over platform work, as each release has room.
+
+Stages 2 to 4 can overlap once stage 1 has proved the pattern with WittyPlay, one module per session. Stages 5 and
+6 can start as soon as the SDK's `app` and `publish` commands exist.
+
+**Done when (the release gate):** nothing of any module is in the server; every stock module passes conformance on
+both hosts and has an API 7 version in the store; WittyPlay and WittyTV build as standalone desktop apps; the web,
+Apple and Android apps pass the SDUI conformance suite; and a module made only from the SDK docs by someone outside
+the project installs and runs.
+
+### 0.10.1-alpha and on: features on the new platform
+
+The incremental releases after the shift carry other features: the carried-over work below, in the order the owner
+chooses, plus each module's own features, released from its own repository on its own schedule.
 
 ---
 
 ## Carried over: platform, server and apps
 
-These were on the old roadmap and are still wanted. They're scheduled when a 0.10.x release has room, after the
-platform work. Module features moved to their modules' own roadmaps (step R2).
+These were on the old roadmap and are still wanted. They're for the 0.10.x patch releases after 0.10.0-alpha. Module features moved to their modules' own roadmaps (step R2).
 
 | Area | What |
 |---|---|
@@ -197,8 +214,9 @@ least somewhat implemented. 0.10.x adds two rows to it:
 3. **WittyTV's data on the move:** a clean start, or a one-time import of channels, recordings and favourites
    (recordings are files people keep).
 4. **Modules' default branch:** `main` or `master`, to match the server's stable branch.
-5. **The order after 0.10.0:** WittyTV first as planned, or the smaller disc and reader modules first to prove the
-   pattern more cheaply.
+5. **The order of the stages inside 0.10.0-alpha:** WittyTV straight after the platform as planned, or the smaller
+   disc and reader modules first to prove the pattern more cheaply.
+6. **The order of features for 0.10.1-alpha and on**, from the carried-over list.
 
 ---
 

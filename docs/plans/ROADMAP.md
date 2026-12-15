@@ -226,6 +226,10 @@ least somewhat implemented. 0.10.x adds two rows to it:
    and Android apps) moves to the new way in the same step.
 2. **Rebuild when that's better.** Don't design around what old code relied on. A drastic change is fine when it
    gives the better result.
+   That includes the UI. The owner, 2026-12-15: "Adjusting UI to make more sense can also be a part of this.
+   Adjusting things based on knowledge of how to do something better is also okay." The rebuilt apps and pages
+   aren't copies of today's screens: where a screen, flow or wording could make more sense, change it, keeping
+   the same look on every platform.
 3. **Modules own their code** ([MODULARITY.md](../../MODULARITY.md)). Move, don't copy. One way in for every
    module, ours or anyone's.
 4. **Robust to an industry-leading standard.** Every platform piece is measured against mature plugin ecosystems,

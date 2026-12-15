@@ -6,7 +6,7 @@ The design of WittyMediaServer for 0.10.0-alpha: a new server in Rust that repla
 
 **The rules it follows:** no backwards compatibility, no code in the server that only one module uses, encrypted media is always refused, and everything runs smoothly on low-end hardware ([roadmap](ROADMAP.md#standing-rules-for-010x)).
 
-**Status:** a design, with its first step (RS0) built on the branch `rust-server-0.10`. Anything marked *target* hasn't been measured yet. Library versions were checked on 2026-12-15.
+**Status:** a design, with its first step (RS0) built on the branch `rust-server-0.10`. Budgets and speeds for later steps are aims, not measurements. Library versions were checked on 2026-12-15.
 
 - [In short](#in-short)
 - [What the server is, and isn't](#what-the-server-is-and-isnt)
@@ -245,9 +245,9 @@ The people it's defended against, and most of the rules, carry over from [SECURI
 
 **Sessions:** a random 256-bit token, stored only as a hash. Browsers on the server's own page get it as an `HttpOnly`, `SameSite=Strict` cookie, and a request signed in by cookie that changes something must come from the same origin.
 
-**First run:** the first account needs the setup code the server prints and writes to its data folder, unless the request comes from the same computer.
+**First run:** the first account needs the setup code the server shows on its own screen, unless the request comes from the same computer. It's never logged. How a background service shows it is settled with the installers (RS8).
 
-**Guessing passwords:** tries are limited per name and per address, with waits that grow. An unknown name takes as long to refuse as a wrong password.
+**Guessing passwords:** tries are limited per name and per address, with waits that grow. Signing in to an account of one's own doesn't clear the others. An unknown name takes as long to refuse as a wrong password.
 
 **Things that can't be undone** ask for the password again.
 
@@ -303,7 +303,7 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 | Memory, 32 sign-ins at once | 80 MB |
 | Answer time while eight people browse, 95th percentile | 25 ms |
 
-These cover what RS0 does: accounts, sign-in and libraries as records. The budgets are tight for that, and each step that adds something has to raise one on purpose, in the same pull request, where it can be seen and argued about.
+These cover what RS0 does: accounts, sign-in and libraries as records. Each step that needs more has to raise a budget in the same pull request, where it can be seen.
 
 ### Set now, checked as each part is built
 

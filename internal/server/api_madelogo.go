@@ -21,9 +21,11 @@ func (s *Server) madeLogoRoutes(m *http.ServeMux) {
 	m.Handle("GET /api/channels/{id}/made-logo", s.requireUser(s.handleMadeLogo))
 }
 
-// madeLogoName: made logos carry the channel's name.
+// madeLogoName: made logos carry the channel's name. Not when the owner has every channel's
+// name shown under its logo (tvLogoName): the drawn logo is then the emblem alone, so the name
+// isn't there twice.
 func (s *Server) madeLogoName(ctx context.Context) bool {
-	return s.tvSetting(ctx, channels.MadeLogoSetting) != "0"
+	return s.tvSetting(ctx, channels.MadeLogoSetting) != "0" && s.tvSetting(ctx, "tvLogoName") != "1"
 }
 
 // madeLogoURL is where a channel's made logo is, or "" when it has none. The address changes

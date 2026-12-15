@@ -60,6 +60,21 @@ func TestMadeLogos(t *testing.T) {
 	}
 	_ = kid
 
+	// The name under every logo (tvLogoName): the drawn one is the emblem alone, so the name
+	// isn't there twice.
+	if w := tvCall(h, "PUT", "/api/tv/settings", admin, `{"tvLogoName":"1"}`); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if under := made(); under == u || !strings.HasSuffix(under, "-0") {
+		t.Errorf("name under the logo: %q (was %q)", under, u)
+	}
+	if w := tvCall(h, "PUT", "/api/tv/settings", admin, `{"tvLogoName":"0"}`); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if again := made(); again != u {
+		t.Errorf("name under the logo off again: %q, want %q", again, u)
+	}
+
 	// The name off: a new address, and the emblem alone.
 	if w := tvCall(h, "PUT", "/api/tv/settings", kid, `{"tvMadeLogoName":"0"}`); w.Code != 403 {
 		t.Errorf("a Kids profile changed it: %d", w.Code)

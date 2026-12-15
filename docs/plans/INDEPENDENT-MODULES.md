@@ -3,6 +3,9 @@
 **Module API 7, in WittyMediaServer 0.10.x.** It takes [MODULE-API7.md](MODULE-API7.md) (extension points, shared
 features) and folds it into one version with everything below. That replaces API 7's earlier landing plan.
 
+**Design, 2026-12-15:** [MODULE-SYSTEM-0.10.md](MODULE-SYSTEM-0.10.md) is how this is built: one package model, a
+schema-first contract, capability consent, isolated views and the `witty` SDK. Where the two differ, it wins.
+
 **Decided, 2026-12-15:**
 
 - 0.9.x is finished first. Its last fixes ship in 0.9.5-alpha, on module API 6, and nothing from this plan goes in.

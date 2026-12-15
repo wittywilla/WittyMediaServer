@@ -1,170 +1,205 @@
-# WittyMediaServer: the future roadmap
+# WittyMediaServer: the roadmap for 0.10.x
 
-> **Status on 2026-11-04**
+> **Status on 2026-12-15**
 >
-> **In progress:** 0.7.0-alpha, in the [0.7.0-alpha milestone](https://github.com/wittywilla/WittyMediaServer/milestone/1) (release checklist [#84](https://github.com/wittywilla/WittyMediaServer/issues/84)). It holds what this roadmap put in 0.6.3-alpha, plus the owner's additions of 2026-11-04 (performance, a code audit, Docker, macOS readiness, modules that stand on their own), and not the bigger 0.7.0 features below, which stay ideas.
+> **Now:** 0.9.5-alpha, the last 0.9.x release (the WittyTV fixes and stragglers, on module API 6).
 >
-> **Planned:** every feature here is an idea in [Ideas](https://github.com/wittywilla/WittyMediaServer/discussions/categories/ideas), labelled planned, until work starts.
-
-Written 2026-11-02, the day 0.6.0-alpha was published. This is a plan, not a promise: nothing here has been built, tested or measured for this document. Every figure quoted comes from work already done for 0.6.0-alpha (the release notes, the docs in the repository and the coordinator's notes in `D:\alpha6-todo`). Anything this plan guesses at is marked **to verify**.
-
-The owner's own list is `futureplans1.txt`, kept with the original plans outside the repository. Everything in it is placed below, word for word in meaning, and then built out with what the 0.6.0-alpha work already taught us.
+> **Next:** the 0.10.x series, built around one goal: **modules that are truly independent**, on a rebuilt module
+> system (module API 7), with a real SDK for anyone who wants to make one.
+>
+> This replaces the roadmap of 2026-11-02, which planned 0.6.3 to 0.8.0. Those releases are history: see the
+> [changelog](../../CHANGELOG.md). Their unfinished features are carried into the lists below, or into the module
+> that now owns them.
 
 ---
 
-## Where things stand on 2026-11-02
+## The direction
 
-| Piece | Published | Notes |
-|---|---|---|
-| WittyMediaServer | v0.6.1-alpha | Published later on 2026-11-02 as an urgent fix: DVD and Blu-ray pictures in Firefox. The incremental release planned as 0.6.1 is now 0.6.3-alpha |
-| Module API | 3 | `minServer` 0.6.0-alpha is the start of the line. Every module says `maxServer: 0.6.x` |
-| WittyMediaClient | v0.2.3 | Desktop (Electron), Android phone and TV (emulators only). Apple apps written, never compiled |
-| WittyMediaPlayer | v0.1.2 tagged, **not released** | GitHub's Windows runners crash in Qt's `mingw32-make`. The owner has a local MSI |
-| WittyReader | v0.1.1 | |
-| Modules | WittyDVD 0.3.1, WittyBluray 0.3.0, WittyPlay 0.3.4, WittyPhotos 0.3.0, WittyTuner 0.2.0, WittyCD 0.2.0, WittyCouch 0.2.1, WittyCouchHost 0.2.0, WittyRigs 0.2.0, WittyDisc 0.2.0, WittyModule 0.3.0, WittyStats 0.1.2, WittyVisualizer 0.2.1, WittyEbook 0.2.0, WittyPDF 0.2.1, WittyComics 0.2.0, WittyInk 0.2.0, WittyIntegratedFileBrowser 0.2.0 | Signed catalogue with 16 versions |
+The owner, 2026-12-15:
 
-**Carried over from 0.6.0-alpha, never run as a separate pass:** the final screen reader, keyboard-only and every-controller verification. It is the first item of 0.6.3-alpha below, because the owner called it vital.
+- "Start on the now TRULY independent modules… not have their code residing in the WittyMediaServer project, but
+  have everything in an independent way… make everything able to be easily ported into its own standalone app."
+- "Don't be afraid to make things even more robust, or rebuild how we implement modules in general if that would
+  allow us more of an ability for developers to make their own modules. Make a module SDK as well… The SDK needs a
+  CLI and basic GUI." SDUI gets an SDK too.
+- "We need strict 'no backwards compatibility' standard for all work on 0.10.x… Change things DRASTICALLY if you
+  need to… rebuild stuff to be better if that's the best option!"
+
+So 0.10.x has three aims, in this order:
+
+1. **The platform:** a module system that's robust, safe for third-party code, and the same for every module, with
+   an SDK good enough that someone outside the project can make a module without asking us anything.
+2. **Every module out of the server:** the server holds only what every module shares (accounts, libraries,
+   playback, the transcoder, the guards, the store, the apps' contract), and nothing that belongs to one module.
+3. **Modules as their own apps:** any module can be packaged as a standalone app, because the server is just one
+   host of the module contract.
+
+**What that means for everything else:** a feature that belongs to a module is planned, tracked and released in
+that module's repository, not here. This roadmap covers the platform, the server and the apps. Each module's own
+roadmap moves into its repository during 0.10.x (step R2 below).
+
+---
+
+## Where things stand (2026-12-15)
+
+| Piece | State |
+|---|---|
+| WittyMediaServer | 0.9.4-alpha published; 0.9.5-alpha being finished |
+| Module API | 6 (web host 5, sdui 8, host 2). API 7's extension points and shared features are built in unmerged pull requests (#1088, WittyModule#36) and move to 0.10.x |
+| Modules | About 25 repositories, all on API 6 with `minServer` 0.9.0-alpha. About 52,000 lines of module code are still in the server, WittyTV alone about 27,000 |
+| Branches | Hundreds of stale branches across the repositories; a clean-up and a common set of GitHub settings are under way |
+| Plans | [INDEPENDENT-MODULES.md](INDEPENDENT-MODULES.md) (the target), [MODULE-API7.md](MODULE-API7.md) (inventory and extension points), and the module system and SDK designs being written now (`MODULE-SYSTEM-0.10.md`, `SDUI-SDK-0.10.md`) |
 
 ---
 
 ## The release train
 
 ```
-2026-11 ──► 0.6.3-alpha ──► 0.7.0-alpha ──► 0.8.0-alpha ──► … more alphas, as many as it takes … ──► beta ──► stable
-           incremental     mainline        next major       every feature the owner wants         only once      much
-           (small, safe)   (planned        (navigation,     reaches "at least somewhat            the gate        later
-                           features,       customisation,   implemented"                          below is met
-                           Module API 4    channels in
-                           with channels)  every module)
+0.9.5-alpha ──► 0.10.0-alpha ──► 0.10.1 ──► 0.10.2 ──► 0.10.3 ──► 0.10.4 ──► 0.10.5+ ──► … ──► beta ──► stable
+last 0.9.x      the platform     WittyTV    discs      the rest   standalone  ecosystem         when the
+(API 6)         (API 7 + SDK)    leaves     leave      leave      apps        and polish        gate is met
 ```
 
-**The project stays in alpha for a while.** The owner, 2026-11-02: "We're only going to beta once every feature I want is at a point where it's at least somewhat implemented." So there's no date and no version number for the beta. The alpha line keeps going (0.9, 0.10, 0.11 and on are all fine under semantic versioning) until the [beta gate](releases/beta-and-1.0.md#the-beta-gate) is met. Nothing in this folder should be read as pushing towards beta sooner.
+Each 0.10.x release is complete in itself: what it moves out of the server is gone from the server in the same
+release, every app works with it, and every module in the store has a version for it. Patch numbers are the
+order of work, not promises of dates. A step that needs to split gets two numbers.
 
-Version numbers for the server after 0.7.0 are the owner's to choose. "Next major" in the owner's list is written here as **0.8.0-alpha**, the next minor number, as semantic versioning treats a minor bump below 1.0 as the breaking one.
+### 0.9.5-alpha: finish 0.9.x
 
-Modules move on their own trains (see [Module release channels](design/module-release-channels.md)). A module's "next major" is its next minor number: WittyPlay 0.3.4 → the **0.4.x** series (WittyPlay moves in many small versions: see its timeline), WittyTV's parts ship with the server, WittyDVD 0.3.1 → **0.4.0**, WittyBluray 0.3.0 → **0.4.0**, WittyPhotos 0.3.0 → **0.4.0**.
+The last release on module API 6. The WittyTV pull requests (squeeze-back credits, phone layout, channel logo,
+logo variants, drawn logos), their WittyMediaClient and WittyPlay partners, and module API version clean-up in
+text. Nothing from 0.10.x goes in.
 
-### 0.6.3-alpha: incremental, small and safe
+After it ships, the [release channels plan](../../RELEASE-CHANNELS.md) starts: `v0.9.0-alpha` becomes `alpha`,
+`beta` and `master` (stable) exist in every repository, and alpha builds every night.
 
-Full plan: [releases/0.6.3-alpha.md](releases/0.6.3-alpha.md).
+### 0.10.0-alpha: the platform
 
-| Item | Source |
+The breaking release. Everything here lands together, because a server on module API 7 runs no API 6 module.
+
+| Area | What |
 |---|---|
-| **Top priority: installs and runs with Windows Smart App Control on.** Every Windows file signed in CI, FFmpeg and game cores included; clear messages when something is still blocked. [Design](design/windows-smart-app-control.md), [pipeline](design/code-signing-pipeline.md) | Owner, 2026-11-02 (installer fails with it on) |
-| **3D settings stay with the 3D disc:** the real cause of the stretched DVD pictures. Per-disc 3D, stuck values cleared, an on-screen chip. Clearer panel in 0.7.0. [Design](design/3d-settings-per-disc.md) | Owner, 2026-11-02 |
-| **A reliability audit and overhaul:** the server went down playing music with online lyrics and the logs showed nothing. Evidence first (flight recorder, hang detector, stderr kept), reproduce and fix, then an audit of every area across 0.7.0 and 0.8.0. [Design](design/reliability-audit.md) | Owner, 2026-11-02 |
-| **Logs that explain every stop:** a reason on every stop, how the last run ended on every start, the cache folder bug after a reset, support bundle fixes. Tray supervisor and a log timeline in 0.7.0. [Design](design/logging-improvements.md) | Owner, 2026-11-02 |
-| **Updates you can find and use:** a banner and activity item for admins, readable "what's new", a button that downloads the right installer. One-click MSI installs in 0.7.0, the rest in the next major. [Design](design/server-updates.md) | Owner, 2026-11-02 |
-| **One server at a time:** a second start asks whether to start another instance on another port, open the web UI, or exit | Owner's list |
-| **Basic UI bugs and small improvements**, capped so it stays an incremental release | Owner's list |
-| The final accessibility pass that 0.6.0-alpha left: screen reader, keyboard, every controller | 0.6.0 tracker |
-| WittyMediaPlayer's release build fixed and published | 0.6.0 tracker |
-| Small, already-known leftovers: flaky tests to settle, Dependabot recheck, Windows `go test` recheck | 0.6.0 tracker |
-| WittyPhotos map: start the rebuild if it fits; otherwise it goes to WittyPhotos 0.4.0 | Owner's list ("might be for the next major release of the module") |
+| **Module system, rebuilt** | One package model and one manifest with a published schema, in place of five delivery kinds. The host API (module to host) and module API (host to module) are written as OpenAPI, which is the source of truth. Capability permissions that an administrator agrees to at install, and per-module tokens with narrow scopes: a module never sees anyone's session. A supervisor with health checks, restarts, crash-loop protection, resource limits and metrics. Custom views run isolated from the app, with declarative SDUI as the default UI. Design: `MODULE-SYSTEM-0.10.md` |
+| **API 7 extension points and shared features** | Menus, actions, player controls, jobs, `provides`/`uses` with versions, from [MODULE-API7.md](MODULE-API7.md), rebased onto the rebuilt system |
+| **The module SDK** | The `witty` CLI (`new`, `dev`, `check`, `test`, `build`, `pack`, `sign`, `publish`, `doctor`, `logs`, `app`) and **Studio**, a basic GUI built on the same engine. Go and TypeScript SDKs generated from the schemas. A dev host with hot reload, and a conformance suite that runs a module on more than one host |
+| **The SDUI SDK** | One versioned schema with generated builders, a validator and linter (accessibility, focus and TV rules included), golden fixtures that the web, Apple and Android renderers all pass in CI, a previewer for phone, tablet, TV and desktop, and generated docs. Part of the same `witty` CLI and Studio. Design: `SDUI-SDK-0.10.md` |
+| **The shared UI kit** | The components modules use, moved out of the server's web app into a published package that the server's web app uses too. `@wms/app/*` imports are gone |
+| **The standalone host** | The second host of the contract, in the SDK. It's what `witty dev` and `witty app` run on |
+| **Every module rebuilt for API 7** | Each repository moves to the new manifest and SDK, with `minServer` 0.10.0-alpha. The store carries an API 7 version of every stock module on release day |
+| **The proof** | The template module and WittyPlay are fully independent: nothing of theirs in the server, they pass conformance on both hosts, and WittyPlay builds as a standalone desktop app |
+| **The apps** | The web, Apple and Android apps draw every extension point with general components, and talk to modules only through the new contract |
+| **Built-in modules** | The `builtin` delivery goes. WittyVideo and WittyAudio become host core, not modules. WittyChannels is folded into WittyTV |
 
-### 0.7.0-alpha: mainline
+### 0.10.1-alpha: WittyTV leaves the server
 
-Full plan: [releases/0.7.0-alpha.md](releases/0.7.0-alpha.md).
+Steps TV0 to TV7 from [MODULE-API7.md](MODULE-API7.md#wittytv-the-move-one-step-at-a-time), straight into the new
+form: favourites, reminders and sets, then the guide (a shared feature WittyTuner uses), library channels, tuning
+and live streams through the host's transcoder, DVR, and the rest. The server deletes `internal/channels`,
+`internal/livetv` and `internal/tuner` (keeping the HLS gate and the MPEG-TS guard), and `web/src/pages/tv`.
+WittyTV's carried-over features (live sync, full screen without retuning, languages and subtitles per viewer,
+keep a title off channels, recordings in a series' folder) go into WittyTV's own roadmap.
 
-| Item | Source |
-|---|---|
-| **Studios that are really one studio** (a streaming service and the same service sold through another store's channel) combine, with a manual combine and split in the UI | Owner's list |
-| **Remote Access page that says plainly what is off** ("Only on your home network" shows "off" while it works) | Owner's list |
-| **Changing a poster opens a real picker window**, centred and easy to use, on the web and on WittyMediaClient | Owner's list |
-| **Language and subtitles on TV channels:** each viewer picks among every language and subtitle track in the shared stream (next major; tuner captions after). [Design](design/channel-audio-and-subtitles.md) | Owner, 2026-11-02 |
-| **Preferred audio languages per person:** an ordered list with Original language, remembered per show on the server; requiring a language in the next major. [Design](design/audio-language-preferences.md) | Owner, 2026-11-02 |
-| **Keep a title off TV channels:** a switch on any title, 3D titles left out by default, a per-channel exception. [Design](design/keep-off-channels.md) | Owner, 2026-11-02 |
-| **One-click updates for Windows MSI installs:** download, verify, back up, install through the tray app or the service. [Design](design/server-updates.md) | Owner, 2026-11-02 |
-| **Module API 4: Alpha, Beta and Stable channels for modules.** Every first-party module moves to the Alpha channel | Owner's list ("might apply when we do our next major alpha version") |
-| WittyTV live sync fix, if it is ready (it ships in the server): see [WittyTV](modules/WittyTV.md) | Owner's list |
-| WittyPlay's 0.4.x series, WittyDVD 0.4.0 and WittyBluray 0.4.0 land as modules on the Alpha channel when ready | Owner's list |
+### 0.10.2-alpha: the disc modules leave
 
-### 0.8.0-alpha: next major server version (not a priority yet)
+WittyDisc takes the disc page, remote and tray. WittyDVD and WittyBluray offer `disc.analysis` and
+`disc.playback` as shared features and take their presentation halves. The server's type copies go. The
+encryption guards stay the server's and get stronger, not weaker.
 
-Full plan: [releases/0.8.0-alpha-next-major.md](releases/0.8.0-alpha-next-major.md).
+### 0.10.3-alpha: everything else leaves
 
-- Customise the order of libraries across the top bar and side menu, in one customisation menu.
-- Right-click (and long-press, and the controller's menu button) on a library listing for its settings, edit metadata and refresh metadata.
-- As many customisation options as the best media servers offer, and more: home rows, per-profile layouts, hidden libraries, pinned items, default sort per library, per-library looks.
-- Watch together, the local AI plan, recordings in a series' folder, from the existing roadmap.
+WittyCD (`music.discid`), WittyInk and the readers (`reader.kit`), WittyPhotos, WittyTuner, WittyRigs, WittyCouch,
+WittyShorts, WittyPodcasts. Then every module id goes from the server's generic code: capabilities, parental
+switches, backup parts, log topics, task types and notification kinds all come from manifests.
+`witty check --independent` passes for every module.
 
-### WittyPlay: about seventy small releases to 1.0
+### 0.10.4-alpha: modules as their own apps
 
-**Every game runs on the server and is streamed; nothing is emulated in a browser, phone or TV** (the owner, 2026-11-02). The goal is to be as seamless as the leading commercial cloud gaming service, with a better interface. Full timeline, with a goal and a "done when" line for every version: [modules/WittyPlay.md](modules/WittyPlay.md).
+`witty app` makes desktop apps (macOS, Windows, Linux) of WittyPlay and WittyTV first. A one-module shell in
+WittyMediaClient for standalone phone and TV apps. What a standalone app may and may not do without a server is
+written down.
 
-| Series | Theme |
-|---|---|
-| 0.3.5 to 0.3.9 | Stabilise and measure: signed, pinned cores (Smart App Control), known faults, end-to-end stamps, a baseline |
-| 0.4.0 to 0.4.12 | Quick wins and the play experience: sound, smoothness, insert animations and custom packs, core store and overrides, disc sets and swapping, server-side picture filters |
-| 0.5.0 to 0.5.10 | The encoder host: shared memory, live bitrate, healing without keyframes, zero-copy, HEVC and AV1 |
-| 0.6.0 to 0.6.10 | Transport and remote play: congestion control, error correction, relay on the HTTPS port, fallbacks, reconnect without losing the game |
-| 0.7.0 to 0.7.9 | Seamless sessions: instant start, suspend and resume, hand-off between devices, a queue, presets, save history |
-| 0.8.0 to 0.8.8 | Resources: hardware probe, automatic limits, admin overrides, degradation, priorities, several GPUs |
-| 0.9.0 to 0.9.9 | Thin native clients on every platform |
-| 0.10.0 to 0.10.9 | The dashboard interface |
-| 0.11.0 to 0.11.6 | Playing together: co-op from your own device, spectating, clips, recordings |
-| 0.12.0 to 0.12.5 | More consoles, licences checked |
-| 1.0.0 | Proven by camera, on real hardware, signed everywhere |
+### 0.10.5-alpha and on: the ecosystem
 
-Designs: [streaming and resources](design/wittyplay-streaming-performance.md), [insert animations](design/console-insert-animation.md).
-
-### Every other module and app
-
-Every module and app has an update plan of its own in [modules/](README.md#module-plans) and [apps/](README.md#app-plans). Each plan has a next incremental release, a next major, and a further-out list.
-
-### Beta and 1.0: a long way off
-
-Plan: [releases/beta-and-1.0.md](releases/beta-and-1.0.md). The beta comes only when every feature the owner wants is at least somewhat implemented, and it's where the owner said modules get "proper versioning support". Until then, backwards compatibility stays unofficial and limited, as decided for 0.6.0-alpha, and module release channels exist mainly so testers can choose how new they want things: while the server is alpha, almost everything sits on the alpha channel.
+- A developer site generated from the schemas: every extension point, shared feature and SDUI component, with the
+  template gallery.
+- Third-party publishing: developer keys, a submission flow into the catalogue, and review rules.
+- A stability and compatibility policy for the module API, written down ready for beta (see below).
+- The carried-over platform work, as each release has room.
 
 ---
 
-## Standing rules every plan here keeps
+## Carried over: platform, server and apps
 
-These come from the owner and are not up for change by any plan in this folder.
+These were on the old roadmap and are still wanted. They're scheduled when a 0.10.x release has room, after the
+platform work. Module features moved to their modules' own roadmaps (step R2).
 
-1. **Performance and security first.** Every feature must run without stutters on low-end hardware. Audit and trim touched code as it's built. Validate input and auth on every new route.
-2. **Encrypted media stays refused.** No decryption, no bypass plugin, no hook. Licensed devices through their own documented interfaces are the route. WittyTuner can't be forked.
-3. **No competitor names** in code, comments, docs, the README, the changelog or the UI. Describe features generically. VLC is the one credited exception, in WittyMediaPlayer.
-4. **Licences:** the server and modules AGPL-3.0-or-later, client apps GPL-3.0-or-later; in forked work, upstream code keeps its own licence, labelled with the upstream project; third-party licences shown in the UI.
-5. **Modules are their own projects:** each builds, signs and releases from its own repository. Nothing new may depend on the monorepo.
-6. **Small version bumps as work lands.** A bump isn't a release. Tags never move.
-7. **Every platform counts:** server on Windows, Linux, macOS, FreeBSD; clients add Android ARM, x86, TV, iOS, tvOS and Plasma Big Screen. A platform that can't be tried stays listed and is marked not run.
-8. **Accessible everywhere:** keyboard, screen reader, TV remote and every kind of controller (XInput, DualShock and DualSense, Nintendo).
-9. **The owner's machine is shared:** test on Linux first, never open native windows during tests, never rebuild over `dist\test-all`.
-10. **Logos and pictures** of brands, networks, studios and consoles are optional downloads, with permission asked in setup and a notice on screen.
-11. **Work is tracked on GitHub** (the owner, 2026-11-02): an issue before work starts, a milestone per release, a branch and pull request per issue that closes it, green CI before merging, and security reports kept private. Full rules: [GITHUB-PRACTICES.md](GITHUB-PRACTICES.md). Every order of work in this folder starts with opening the milestone and its issues.
-
----
-
-## Where each request in the owner's list went
-
-| Owner's line | Plan |
+| Area | What |
 |---|---|
-| Module API: Alpha, Beta, Stable channels; move internal modules to Alpha | [design/module-release-channels.md](design/module-release-channels.md), in 0.7.0-alpha |
-| WittyDVD and WittyBluray images that match: disc images with a D and a B, no copyrighted logo | [design/module-icons.md](design/module-icons.md), [modules/WittyDVD.md](modules/WittyDVD.md), [modules/WittyBluray.md](modules/WittyBluray.md) |
-| WittyTV: full screen retunes, gap, earlier time; sync across accounts; wrong channel selected on exit | [design/wittytv-live-sync.md](design/wittytv-live-sync.md), [modules/WittyTV.md](modules/WittyTV.md) |
-| WittyPlay: insert animation, custom build option, documentation | [design/console-insert-animation.md](design/console-insert-animation.md) |
-| WittyPlay: core store, cross-console override, custom core upload | [modules/WittyPlay.md](modules/WittyPlay.md#046--core-store--c-u) (0.4.6 to 0.4.8) |
-| WittyPlay: multi-disc and custom dual-disc setups | [modules/WittyPlay.md](modules/WittyPlay.md#049--disc-sets--l) (0.4.9, 0.4.10) |
-| WittyPlay: a clearer, expansive timeline with many small versions; everything on the server, nothing in the browser; as seamless as the leading cloud gaming service with a better interface | [modules/WittyPlay.md](modules/WittyPlay.md) |
-| WittyPlay: optimisation and resource allocation, cloud-gaming class | [design/wittyplay-streaming-performance.md](design/wittyplay-streaming-performance.md) |
-| 0.6.3: Windows Smart App Control blocks the app and its installer | [design/windows-smart-app-control.md](design/windows-smart-app-control.md), [design/code-signing-pipeline.md](design/code-signing-pipeline.md) |
-| Change language and subtitles while watching a TV channel | [design/channel-audio-and-subtitles.md](design/channel-audio-and-subtitles.md), [releases/0.8.0-alpha-next-major.md](releases/0.8.0-alpha-next-major.md) |
-| Prefer or require an audio language when a title has several tracks | [design/audio-language-preferences.md](design/audio-language-preferences.md), [releases/0.7.0-alpha.md](releases/0.7.0-alpha.md#preferred-audio-languages-per-person) |
-| Let single titles (like a 3D Blu-ray) be unavailable to the TV guide | [design/keep-off-channels.md](design/keep-off-channels.md), [releases/0.7.0-alpha.md](releases/0.7.0-alpha.md#keeping-a-title-off-tv-channels) |
-| 3D Blu-ray settings applied to every video (the stretched DVD pictures) | [design/3d-settings-per-disc.md](design/3d-settings-per-disc.md), [releases/0.6.3-alpha.md](releases/0.6.3-alpha.md#3d-settings-stay-with-the-3d-disc) |
-| Server went down during music with lyrics; massive audit, overhaul, better logging | [design/reliability-audit.md](design/reliability-audit.md), [releases/0.6.3-alpha.md](releases/0.6.3-alpha.md#the-server-went-down-while-playing-music-with-lyrics-evidence-first-then-the-fix) |
-| Server "crashed" and the logs don't say why; improve the log module | [design/logging-improvements.md](design/logging-improvements.md), [releases/0.6.3-alpha.md](releases/0.6.3-alpha.md#logs-that-explain-every-stop) |
-| Updating isn't obvious in the UI; easier to find | [design/server-updates.md](design/server-updates.md), [releases/0.6.3-alpha.md](releases/0.6.3-alpha.md#updates-you-can-find-and-use) |
-| 0.6.3: single instance | [design/single-instance.md](design/single-instance.md), [releases/0.6.3-alpha.md](releases/0.6.3-alpha.md) |
-| 0.6.3: basic UI fixes, not too many | [releases/0.6.3-alpha.md](releases/0.6.3-alpha.md#small-ui-fixes) |
-| WittyPhotos: world map rebuild | [design/photos-map-rebuild.md](design/photos-map-rebuild.md), [modules/WittyPhotos.md](modules/WittyPhotos.md) |
-| 0.7: studio names | [releases/0.7.0-alpha.md](releases/0.7.0-alpha.md#studios-that-are-one-studio) |
-| 0.7: Remote Access page wording | [releases/0.7.0-alpha.md](releases/0.7.0-alpha.md#remote-access-that-says-what-is-off) |
-| Next major: library order, right-click menus, customisation | [design/library-navigation-customisation.md](design/library-navigation-customisation.md) |
-| 0.7: poster picker as a real window, also in WittyMediaClient | [releases/0.7.0-alpha.md](releases/0.7.0-alpha.md#a-poster-picker-you-can-see) |
-| Plans for every module, including ones not mentioned | [modules/](README.md#module-plans), [apps/](README.md#app-plans) |
+| Server | A hosted WittyRelay (free, no setup); local AI starting with photo recognition (a plan first); a minimum hardware document measured on a real Pi, an ARM NAS and for disc playback; a real sandbox on FreeBSD |
+| Customisation | Library order, right-click menus, home rows, per-profile layouts and the rest of [library-navigation-customisation.md](design/library-navigation-customisation.md) not yet done |
+| Apps | Native parity on Apple and Android; iPhone and iPad on real devices; webOS, Tizen and Roku (started or decided against); WittyMediaPlayer on macOS and Linux; WittyVisualizer in the native apps; a server build for Android TV boxes |
+| Packaging | A combined Windows installer; hosted apt and dnf repositories; Arch, Flathub and the Snap Store; code signing on Windows and macOS (a purchase, the owner's call) |
+| Real-world testing | Everything in [What hasn't met the real world](../ROADMAP.md#what-hasnt-met-the-real-world) |
 
 ---
 
-<sub>Future plans, written 2026-11-02. Not built, not tested.</sub>
+## Housekeeping that runs alongside
+
+| Step | What |
+|---|---|
+| **R1** | Repository clean-up: stale branches gone (with a backup first), one set of GitHub settings and rulesets in every repository, standard community files. Under way now |
+| **R2** | Each module's plan moves from `docs/plans/modules/` into its own repository, as its roadmap. The server keeps only platform, server and app plans |
+| **R3** | Old release plans (0.6.3, 0.7.0, 0.8.0) and finished QA passes are deleted from `docs/plans`; git history keeps them. Plans that are still live (designs, apps) get their status lines brought up to date |
+| **R4** | [GITHUB-PRACTICES.md](GITHUB-PRACTICES.md) and [GAME-PLAN.md](GAME-PLAN.md) are rewritten for alpha, beta and stable branches and for how the work runs now |
+
+---
+
+## Beta, and what changes then
+
+The beta gate stays as [beta-and-1.0.md](releases/beta-and-1.0.md) sets it: every feature the owner wants is at
+least somewhat implemented. 0.10.x adds two rows to it:
+
+- **The module platform is finished:** every module is independent, the SDK is complete and documented, and a
+  module made only from the SDK by someone outside the project has been published.
+- **A compatibility policy is written:** what a module API version promises and for how long. Until beta there is
+  no backwards compatibility at all. From beta on, the policy applies.
+
+---
+
+## Standing rules for 0.10.x
+
+1. **No backwards compatibility, strictly.** Alpha only, no beta or stable yet, so nothing old has to keep working.
+   No legacy paths, aliases, shims, fallbacks or downgrade paths. Every consumer (server, web app, modules, Apple
+   and Android apps) moves to the new way in the same step.
+2. **Rebuild when that's better.** Don't design around what old code relied on. A drastic change is fine when it
+   gives the better result.
+3. **Modules own their code** ([MODULARITY.md](../../MODULARITY.md)). Move, don't copy. One way in for every
+   module, ours or anyone's.
+4. **Robust to an industry-leading standard.** Every platform piece is measured against mature plugin ecosystems,
+   tested on every platform, and documented from its schemas.
+5. **Security first.** Third-party code gets the least it needs, by declared permission. Encrypted media stays
+   refused, with no extension point for it.
+6. **The same on every platform.** Shared UI is drawn identically by every app.
+7. **Performance:** every feature runs without stutters on low-end hardware.
+8. **No copyrighted names** of media, products or brands in code, docs, commits, pull requests or fixtures.
+9. **Licences:** the server and modules AGPL-3.0-or-later, client apps GPL-3.0-or-later, third-party licences
+   shown.
+10. **Work on GitHub, cleanly:** a branch and pull request per change, green CI before merging, release tags only
+    from the Release workflow, and branches deleted once merged.
+
+---
+
+## Decisions waiting for the owner
+
+1. **The SDK's home and names:** WittyModule renamed as the SDK, or a new repository; the CLI's name (`witty`
+   proposed); the npm scope for the UI kit and SDK packages. Coming from the module SDK design.
+2. **Custom views isolated in frames for every module, ours included** (proposed: yes, one way in for everyone).
+3. **WittyTV's data on the move:** a clean start, or a one-time import of channels, recordings and favourites
+   (recordings are files people keep).
+4. **Modules' default branch:** `main` or `master`, to match the server's stable branch.
+5. **The order after 0.10.0:** WittyTV first as planned, or the smaller disc and reader modules first to prove the
+   pattern more cheaply.
+
+---
+
+<sub>Roadmap for 0.10.x, written 2026-12-15. A plan, not a promise.</sub>

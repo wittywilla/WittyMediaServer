@@ -1,10 +1,13 @@
 # Future plans
 
-> **Status on 2026-11-04**
+> **Status on 2026-12-15**
 >
-> **Copied into the repository on 2026-11-04** ([#96](https://github.com/wittywilla/WittyMediaServer/issues/96)), so the plans travel with the code. This folder is now where they're kept: change them here, through pull requests. The owner's own list, `futureplans1.txt`, stays outside the repository, as it names other products. Every file starts with its status: **done**, **in progress** (with its issue) or **planned** (an idea in [Ideas](https://github.com/wittywilla/WittyMediaServer/discussions/categories/ideas), with no release yet).
+> **The current plan is [ROADMAP.md](ROADMAP.md), the roadmap for 0.10.x:** independent modules on a rebuilt module
+> system (module API 7), the module SDK and the SDUI SDK, with strictly no backwards compatibility. Its targets are
+> in [INDEPENDENT-MODULES.md](INDEPENDENT-MODULES.md) and [MODULE-API7.md](MODULE-API7.md).
 >
-> **0.6.3-alpha was not made.** After the urgent 0.6.1-alpha and 0.6.2-alpha, its items moved into the [0.7.0-alpha milestone](https://github.com/wittywilla/WittyMediaServer/milestone/1), which started on 2026-11-04. Read "0.6.3" in these plans as "0.7.0-alpha" where an issue says so.
+> Most other files here were written for 0.6 to 0.8 and are history. The roadmap's housekeeping steps R2 to R4
+> move each module's plan into its own repository, delete the old release plans, and bring the rest up to date.
 
 Plans, roadmaps and design documents for WittyMediaServer, its modules and its apps, written on 2026-11-02, the day 0.6.0-alpha was published. Built from the owner's list (`futureplans1.txt`, kept outside the repository) and from what the 0.6.0-alpha work already knows.
 
@@ -18,7 +21,9 @@ Start with the roadmap.
 
 | File | What it is |
 |---|---|
-| [ROADMAP.md](ROADMAP.md) | The release train, every request in the owner's list and where it went, and the standing rules |
+| [ROADMAP.md](ROADMAP.md) | **The roadmap for 0.10.x:** the direction, the release train from 0.9.5-alpha to beta, what's carried over, the standing rules and the open decisions |
+| [INDEPENDENT-MODULES.md](INDEPENDENT-MODULES.md) | What "independent" means for a module, the two hosts, the UI kit, and the order modules leave the server |
+| [MODULE-API7.md](MODULE-API7.md) | What every module still needs from the server, and the extension points and shared features that replace it |
 | [GAME-PLAN.md](GAME-PLAN.md) | How the work gets done: the shape of each release, the order, what runs side by side, where the owner is needed |
 | [GITHUB-PRACTICES.md](GITHUB-PRACTICES.md) | Issues first, milestones, branches and pull requests, labels, releases, security, and catching up after 0.6.0 |
 | [IDEAS.md](IDEAS.md) | Further upgrades and overhauls, small to large, not scheduled |
@@ -101,6 +106,8 @@ Every module has one.
 ---
 
 ## Decisions waiting for the owner
+
+The open decisions for 0.10.x are in [ROADMAP.md](ROADMAP.md#decisions-waiting-for-the-owner). The ones below are from 2026-11 and are kept until step R3 sorts them.
 
 1. **Studios:** combine closely related names (this plan's reading), or keep them apart? [0.7.0](releases/0.7.0-alpha.md#studios-that-are-one-studio)
 2. **Another port:** offered only with its own data folder, as planned? [single instance](design/single-instance.md#a-decision-for-the-owner)

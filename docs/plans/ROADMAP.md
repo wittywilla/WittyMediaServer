@@ -141,7 +141,9 @@ is the main line of work, and the smaller modules of stages 3 and 4 move in the 
 module per session. Stages 5 and
 6 can start as soon as the SDK's `app` and `publish` commands exist.
 
-**Done when (the release gate):** nothing of any module is in the server; every stock module passes conformance on
+**Done when (the release gate):** the server, the client and every stock module meet their memory and CPU budgets on
+the low-end reference profile, with the common features (browse, play with direct play or one transcode, live TV)
+working there; nothing of any module is in the server; every stock module passes conformance on
 both hosts and has an API 7 version in the store; WittyPlay and WittyTV build as standalone desktop apps; the web,
 Apple and Android apps pass the SDUI conformance suite; and a module made only from the SDK docs by someone outside
 the project installs and runs.
@@ -231,7 +233,13 @@ least somewhat implemented. 0.10.x adds two rows to it:
 5. **Security first.** Third-party code gets the least it needs, by declared permission. Encrypted media stays
    refused, with no extension point for it.
 6. **The same on every platform.** Shared UI is drawn identically by every app.
-7. **Performance:** every feature runs without stutters on low-end hardware.
+7. **Efficient enough for a garbage PC: a MAJOR priority.** The owner, 2026-12-15: "A MAJOR priority is going
+   to be memory management and the ability for things to run on lower end hardware with ease. The rust rewrite
+   needs to be efficient as all hell to ensure even a garbage PC is able to run most of the features we offer."
+   Every part has a memory and CPU budget, measured in CI on a low-end reference profile (a few cores, little RAM,
+   no GPU, a slow disk). Idle costs next to nothing: modules start on demand and stop when idle. Work streams
+   instead of loading whole files, buffers are bounded, and caches have limits. Heavy work (transcoding, scanning)
+   degrades gracefully instead of failing. A change that breaks a budget doesn't merge.
 8. **No copyrighted names** of media, products or brands in code, docs, commits, pull requests or fixtures.
 9. **Licences:** the server and modules AGPL-3.0-or-later, client apps GPL-3.0-or-later, third-party licences
    shown.

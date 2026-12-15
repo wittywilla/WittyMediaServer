@@ -29,6 +29,8 @@ Each workstream's own notes are in the design doc it names below.
    drastically when that's better. Move code, don't copy it.
 2. **Modules own their code:** the server and apps hold nothing that only one module uses (`MODULARITY.md`).
 3. **Robust, to an industry-leading standard.** The owner means it literally.
+3a. **Efficiency on low-end hardware is a MAJOR priority:** memory budgets, idle near zero, everything must run on a
+    "garbage PC". Budgets are measured in CI, and a change that breaks one doesn't merge.
 4. **Make the best call and keep work moving**, but **releases, tags and pushes to release or default branches need
    the owner's explicit go-ahead.** Feature branches and draft PRs are fine.
 5. **Never name copyrighted media, products or brands** in issues, PRs, commits, docs, code or fixtures. Never

@@ -131,7 +131,9 @@ written down.
 - Third-party publishing: developer keys, a submission flow into the catalogue, and review rules.
 - A stability and compatibility policy for the module API, written down ready for beta (see below).
 
-Stages 2 to 4 can overlap once stage 1 has proved the pattern with WittyPlay, one module per session. Stages 5 and
+**Order (decided 2026-12-15):** WittyTV first. Once stage 1 has proved the pattern with WittyPlay, stage 2 (WittyTV)
+is the main line of work, and the smaller modules of stages 3 and 4 move in the background at the same time, one
+module per session. Stages 5 and
 6 can start as soon as the SDK's `app` and `publish` commands exist.
 
 **Done when (the release gate):** nothing of any module is in the server; every stock module passes conformance on
@@ -214,8 +216,8 @@ least somewhat implemented. 0.10.x adds two rows to it:
 3. **WittyTV's data on the move:** a clean start, or a one-time import of channels, recordings and favourites
    (recordings are files people keep).
 4. **Modules' default branch:** `main` or `master`, to match the server's stable branch.
-5. **The order of the stages inside 0.10.0-alpha:** WittyTV straight after the platform as planned, or the smaller
-   disc and reader modules first to prove the pattern more cheaply.
+5. ~~The order of the stages~~ **Decided 2026-12-15:** WittyTV first, with the smaller modules moving in the
+   background alongside it.
 6. **The order of features for 0.10.1-alpha and on**, from the carried-over list.
 
 ---

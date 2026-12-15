@@ -155,8 +155,8 @@ Every step below is part of **one release, 0.10.0-alpha** (see the [roadmap](ROA
 | **M5** | server | Delete every module id from generic code; capabilities, parental switches, backup parts, log topics from manifests | A search for module ids in `internal/` and `web/src` finds only tests and `known.json` |
 | **A1** | WittyMediaClient | Apple and Android draw every extension point with general components; a one-module shell for standalone mobile apps | An app holds no code for one module |
 
-K1 and K2 don't depend on each other and can run at the same time. M1 needs both. M2 needs M1 to have proven the
-pattern. M3 and M4 can run in parallel once M2 has started, one module per session.
+K1 and K2 don't depend on each other and can run at the same time. M1 needs both. M2 (WittyTV) comes next and is
+the main line (decided 2026-12-15). M3 and M4 run in the background alongside it, one module per session.
 
 The WittyMediaClient apps keep working at every step: paths they call move with the module in the same
 coordinated change, as in the API 7 plan.

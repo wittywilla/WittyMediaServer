@@ -47,9 +47,10 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<(), Error> {
     let config = Config::load(cli.options)?;
-    // The database first: it decides whether this folder is ours, and nothing may be written in it before that.
-    let db = Db::open(&config.data_dir)?;
+    // First: the log goes in this folder, so it has to be ours, and closed to other accounts.
+    wms_db::prepare_folder(&config.data_dir)?;
     let _log = wms_log::start(&config.log_dir, &config.log_level)?;
+    let db = Db::open(&config.data_dir)?;
     // A thread for each processor is more than this needs, and each costs memory. Threads for the database and for
     // hashing come and go.
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));

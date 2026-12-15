@@ -83,11 +83,19 @@ impl Guessing {
         Ok(())
     }
 
-    /// Forgets the tries of someone who got it right.
+    /// Someone got it right: the name's tries are forgotten, and this try no longer counts against the address.
+    ///
+    /// The address's other tries stay. Forgetting them would let someone with an account of their own sign in to it
+    /// between guesses at another one, and never have to wait.
     pub(crate) fn right(&self, address: IpAddr, name: Option<&str>) {
         let mut tries = self.tries.lock().unwrap_or_else(PoisonError::into_inner);
         for who in callers(address, name) {
-            tries.remove(&who);
+            match (&who, tries.get_mut(&who)) {
+                (Who::Address(_), Some(t)) if t.count > 1 => t.count -= 1,
+                _ => {
+                    tries.remove(&who);
+                }
+            }
         }
     }
 }
@@ -115,8 +123,27 @@ mod tests {
         assert!(matches!(guessing.begin(home, Some("ada")), Err(Error::TooManyTries { .. })));
         // Another address may still try the same name.
         guessing.begin("192.0.2.2".parse().expect("address"), Some("ada")).expect("someone else");
-        guessing.right(home, Some("ada"));
-        guessing.begin(home, Some("ada")).expect("forgotten");
+    }
+
+    #[test]
+    fn an_account_of_ones_own_does_not_buy_more_guesses() {
+        let guessing = Guessing::default();
+        let home: IpAddr = "192.0.2.1".parse().expect("address");
+        let refused = (0..20).any(|_| {
+            guessing.begin(home, Some("victim")).is_err()
+                || guessing.begin(home, Some("mine")).map(|()| guessing.right(home, Some("mine"))).is_err()
+        });
+        assert!(refused);
+    }
+
+    #[test]
+    fn getting_it_right_every_time_never_waits() {
+        let guessing = Guessing::default();
+        let home: IpAddr = "192.0.2.1".parse().expect("address");
+        for _ in 0..100 {
+            guessing.begin(home, Some("ada")).expect("no wait");
+            guessing.right(home, Some("ada"));
+        }
     }
 
     #[test]

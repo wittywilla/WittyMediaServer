@@ -88,16 +88,25 @@ struct Inner {
     _lock: std::fs::File,
 }
 
+/// Makes the data folder, closed to other accounts, if it isn't there. Refuses one that belongs to a 0.9 server.
+/// Nothing may be written in the folder before this.
+pub fn prepare_folder(folder: &Path) -> Result<(), Error> {
+    if folder.join("wms.db").exists() {
+        return Err(Error::OldServer(folder.into()));
+    }
+    private_folder(folder)
+}
+
 impl Db {
     /// Opens the database in `folder`, making both if they aren't there, and brings it up to date.
     pub fn open(folder: &Path) -> Result<Db, Error> {
-        if folder.join("wms.db").exists() {
-            return Err(Error::OldServer(folder.into()));
-        }
-        private_folder(folder)?;
+        prepare_folder(folder)?;
         let lock = lock(folder)?;
         let path = folder.join(FILE);
         let new = !path.exists();
+        if new {
+            private_file(&path)?;
+        }
         let mut writer = Connection::open(&path)?;
         let id: i32 = writer.pragma_query_value(None, "application_id", |r| r.get(0))?;
         let tables: i64 = writer.query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))?;
@@ -220,6 +229,16 @@ fn private_folder(folder: &Path) -> Result<(), Error> {
     builder.create(folder).map_err(|source| Error::Io { path: folder.into(), source })
 }
 
+/// Makes an empty file that only the server's own account can read, as it will hold password hashes. SQLite gives the
+/// files it keeps beside it the same permissions.
+fn private_file(path: &Path) -> Result<(), Error> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path).map(drop).map_err(|source| Error::Io { path: path.into(), source })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -274,6 +293,20 @@ mod tests {
         let db = Db::open(dir.path()).expect("open");
         let result = db.read(|c| Ok::<usize, Error>(c.execute("DELETE FROM settings", [])?)).await;
         assert!(result.is_err());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn other_accounts_cannot_read_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("folder");
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).expect("an open folder");
+        let db = Db::open(dir.path()).expect("open");
+        set(&db, "a", false).await.expect("write");
+        for file in ["server.db", "server.db-wal", "server.db-shm"] {
+            let mode = std::fs::metadata(dir.path().join(file)).expect("file").permissions().mode();
+            assert_eq!(mode & 0o077, 0, "{file}");
+        }
     }
 
     #[test]

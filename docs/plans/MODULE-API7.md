@@ -8,7 +8,7 @@ For the owner and every session working on modules. This plan covers three thing
 
 It follows [MODULAR-MODULES.md](MODULAR-MODULES.md) (module API 5), which it extends, and [MODULARITY.md](../../MODULARITY.md), the rule.
 
-**Next (2026-12-15):** [INDEPENDENT-MODULES.md](INDEPENDENT-MODULES.md) takes this further: no module code in the server at all, and every module able to run as its own app. Its decisions include whether this API lands on its own or folded into that version.
+**Next (2026-12-15):** [INDEPENDENT-MODULES.md](INDEPENDENT-MODULES.md) takes this further: no module code in the server at all, and every module able to run as its own app. **Decided:** this API is folded into that version. Both are module API 7, in 0.10.x, with `minServer` 0.10.0-alpha; 0.9.5-alpha ships on API 6. Where this document says 0.9.5-alpha for API 7, read 0.10.0-alpha.
 
 **Status (2026-12-10):** module API 7 is designed and its first part is built, in pull requests against `v0.9.0-alpha`:
 

@@ -1,7 +1,17 @@
 # Independent modules: every module in its own repository, and able to run as its own app
 
-The next module version. It takes [MODULE-API7.md](MODULE-API7.md) (extension points, shared features) one step
-further, and replaces its landing plan.
+**Module API 7, in WittyMediaServer 0.10.x.** It takes [MODULE-API7.md](MODULE-API7.md) (extension points, shared
+features) and folds it into one version with everything below. That replaces API 7's earlier landing plan.
+
+**Decided, 2026-12-15:**
+
+- 0.9.x is finished first. Its last fixes ship in 0.9.5-alpha, on module API 6, and nothing from this plan goes in.
+- Then 0.10.x starts, on module API 7, which is this whole plan. API 7's extension points and this version land as
+  one break, not two.
+- **No backwards compatibility in 0.10.x, strictly.** The project is alpha only, with no beta or stable release, so
+  there's nothing old to keep working. Nothing is designed around what older code relied on: no legacy paths,
+  aliases, shims or workarounds. Where rebuilding something is the better design, rebuild it, however drastic the
+  change. Every consumer (server, web app, modules, Apple and Android apps) moves to the new way in the same step.
 
 **The direction, 2026-12-15:** modules must be *truly* independent. None of a module's code lives in
 WittyMediaServer. Everything a module is sits in its own repository, built so that the module can be turned into a
@@ -131,7 +141,7 @@ backup and restore, uninstall leaving nothing behind. A module is independent wh
 
 ## The work, in order
 
-Each step is its own pull request in the repository named, against `alpha` once the release-channel branches exist.
+Each step is its own pull request in the repository named, against `alpha` (0.10.x) once 0.9.5-alpha is out and the release-channel branches exist.
 
 | Step | Repository | What | Done when |
 |---|---|---|---|
@@ -153,10 +163,8 @@ coordinated change, as in the API 7 plan.
 
 ## Decisions
 
-1. **One break, not two (recommended).** API 7 isn't merged and 0.9.5-alpha isn't out. Fold PR #1088 and
-   WittyModule#36 into this version instead of shipping API 7 in 0.9.5-alpha and breaking every module again
-   right after. 0.9.5-alpha then ships on API 6 with the WittyTV fixes only, and this version lands on `alpha`
-   after it. The other way: ship API 7 in 0.9.5-alpha as planned, and make this API 8.
+1. ~~One break or two~~ **Decided:** one break. API 7 (PR #1088, WittyModule#36) and this plan are module API 7,
+   in 0.10.x. `minServer` for every module becomes `0.10.0-alpha`.
 2. **The web package's name and home:** `@wittywilla/module-kit`, built from WittyModule's `kit/web`, published to
    npm (public, so third-party modules can use it) — or to GitHub Packages.
 3. **WittyVideo and WittyAudio as host core** (they stop being listed as modules), and WittyChannels folded into

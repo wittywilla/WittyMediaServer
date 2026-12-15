@@ -2996,6 +2996,7 @@ Scripts are in `scripts/`, not yet run. Order: `channels.sh`, then `workflows.sh
 
 ## Branches that must survive any cleanup
 
+- WittyMediaServer `rust-server-0.10`: the new Rust server (draft PR #1093 into `independent-modules`), kept until 0.10.0-alpha's stage 1 is done. To move its PR to `testing` once that is in use: `gh pr edit 1093 -R wittywilla/WittyMediaServer --base testing`, or run `channels.sh` with `EXTRA_BASES=independent-modules`. Its `rust.yml` already runs on `testing`, `nightly` and `alpha`, so `workflows.sh` leaves it alone.
 - WittyMediaClient `rust-rebuild`: the Rust rebuild for 0.10.0-alpha, created after the cleanup began (owner session request). Not in the deleted list; the deletion script only touches branches in the 2026-12-15 inventory, so it was never at risk. Keep it out of any later sweep.
 
 ## Windows handoff

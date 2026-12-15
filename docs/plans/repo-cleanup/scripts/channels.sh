@@ -21,11 +21,14 @@
 # So: testing is squash-only and linear (one commit per feature PR); nightly and alpha add one merge commit per promotion.
 #
 # RUN ONLY AFTER the coordinator session says 0.9.5-alpha is out. Backups: /Volumes/STUFF/WittyDev/repo-backups.
-# Usage: [CHECKS=test] [DELETE_OLD=1] channels.sh [--dry] [repo ...]
+# Usage: [CHECKS=test] [DELETE_OLD=1] [EXTRA_BASES=independent-modules] channels.sh [--dry] [repo ...]
+#   EXTRA_BASES  comma-separated further base branches whose open PRs are also retargeted to testing
+#                (by default only v0.9.0-alpha, v0.8.5-alpha and the old default are). This script never deletes
+#                any branch except the old default, and only with DELETE_OLD=1.
 #   CHECKS  comma-separated status checks required on testing/nightly/alpha PRs (module CI job is named "test");
 #           empty by default so a wrong name can't block every merge. Run workflows.sh first, then set it.
 set -euo pipefail
-OWNER=wittywilla; DELETE_OLD=${DELETE_OLD:-0}; CHECKS=${CHECKS:-}; DRY=0; [ "${1:-}" = "--dry" ] && { DRY=1; shift; }
+OWNER=wittywilla; DELETE_OLD=${DELETE_OLD:-0}; EXTRA_BASES=${EXTRA_BASES:-}; CHECKS=${CHECKS:-}; DRY=0; [ "${1:-}" = "--dry" ] && { DRY=1; shift; }
 # Not channel repos: the website and the catalog deploy from main; RemoteMedia is design-only.
 SKIP=" WittyMediaServer.com WittyModuleCatalog WittyMediaRemoteMedia "
 ALL=$(gh repo list $OWNER --limit 200 --json name -q '.[]|select(.name|startswith("Witty"))|.name')
@@ -63,7 +66,7 @@ for r in ${*:-$ALL}; do
   done
   # 2. open PRs -> testing (a PR whose head is the work branch itself, such as a release PR, is only reported)
   gh pr list -R $OWNER/$r --state open --limit 200 --json number,baseRefName,headRefName \
-    -q ".[]|select(.baseRefName==\"v0.9.0-alpha\" or .baseRefName==\"v0.8.5-alpha\" or .baseRefName==\"$old\")|\"\(.number) \(.headRefName)\"" |
+    -q ".[]|select(.baseRefName==\"v0.9.0-alpha\" or .baseRefName==\"v0.8.5-alpha\" or .baseRefName==\"$old\" or ([\"$EXTRA_BASES\"|split(\",\")[]|select(.!=\"\")]|index(.baseRefName)!=null))|\"\(.number) \(.headRefName)\"" |
   while read -r n head; do
     if [ "$head" = "v0.9.0-alpha" ] || [ "$head" = "$old" ]; then echo "  leave #$n (head is $head); decide by hand"; continue; fi
     run gh pr edit $n -R $OWNER/$r --base testing

@@ -67,8 +67,8 @@ last 0.9.x      THE SHIFT, in one release, all in Rust: the server,         feat
 module independent, and the tools for anyone to make one. Nothing of it trickles out in patches. The patch releases
 after it (0.10.1-alpha, 0.10.2-alpha and on) carry **other features**, built on the new platform.
 
-While 0.10.0-alpha is being built, the `alpha` branch is its work in progress, with nightly builds for anyone who
-wants to try it. A stage below is a milestone inside the release, not a release of its own.
+While 0.10.0-alpha is being built, its work lands on `testing` and is promoted to `nightly`, whose nightly builds
+anyone can try; it reaches `alpha` when it ships. A stage below is a milestone inside the release, not a release of its own.
 
 ### 0.9.5-alpha: finish 0.9.x
 
@@ -76,8 +76,10 @@ The last release on module API 6. The WittyTV pull requests (squeeze-back credit
 logo variants, drawn logos), their WittyMediaClient and WittyPlay partners, and module API version clean-up in
 text. Nothing from 0.10.x goes in.
 
-After it ships, the [release channels plan](../../RELEASE-CHANNELS.md) starts: `v0.9.0-alpha` becomes `alpha`,
-`beta` and `master` (stable) exist in every repository, and alpha builds every night.
+After it ships, the branches change in every repository (the owner, 2026-12-15): **`testing` → `nightly` →
+`alpha`**. New work goes to `testing` by pull request; `nightly` is promoted from it and builds the nightly releases;
+what has proved stable goes to `alpha`, the default branch, where alpha releases are tagged. `v0.9.0-alpha`, `main`
+and `master` go. `beta` and `stable` exist as empty placeholders until there's a beta.
 
 ### 0.10.0-alpha: the shift
 

@@ -18,7 +18,8 @@
 // - a turn of the phone that stops the film or loses the place; a long press that pauses or selects;
 // - no title for the lock screen (Media Session);
 // - WittyTV's guide on a phone that isn't a list of what's on, cuts a programme's name short, has rows under 48 px,
-//   starts below the first screen, scrolls in a box inside the page, or shows keyboard keys; a channel that takes
+//   starts below the first screen, scrolls in a box inside the page, or shows keyboard keys; a guide bar that isn't one
+//   line until its arrow opens Find and the time buttons; a channel that takes
 //   more than two taps to start; a watch view whose banner sits on the bar, or with no channel buttons to hand;
 // - with WMS_ALBUM: a music player with buttons under 48 px, a position bar that seeks while it is dragged or shows
 //   no time above the finger, or Back that closes karaoke and the full player at once.
@@ -307,6 +308,18 @@ async function guide() {
   check(g.inner === 'visible' && !g.wide, `guide: the list scrolls with the page, not in a box, and nothing runs off the side`)
   check(g.kbd === 0, `guide: no keyboard keys shown on a touch screen`)
   await shot('touch-guide-1-list.png')
+  // On a phone the bar is one line until its arrow opens Find and the time buttons. Whether it's open is kept with
+  // the account, so an earlier run may have left it open: fold it first.
+  const bar = () => page.eval(`(() => { const t = document.querySelector('.ctv-bar-time'); return { open: document.querySelector('.ctv-bar-more')?.getAttribute('aria-expanded') === 'true', time: !!(t && t.offsetParent && t.getBoundingClientRect().height > 0) } })()`)
+  if ((await bar()).open) { const m = await centreOf('.ctv-bar-more'); if (m) { await tap(m.x, m.y); await wait(500) } }
+  let b = await bar()
+  check(!b.open && !b.time, `guide: on a phone the bar is one line, with the time buttons folded away`)
+  const more = await centreOf('.ctv-bar-more')
+  check(!!more, `guide: the bar has an arrow that opens more controls`)
+  if (more) { await tap(more.x, more.y); await wait(500) }
+  b = await bar()
+  check(b.open && b.time, `guide: a tap on the arrow opens Find and the time buttons`)
+  await shot('touch-guide-1b-bar-open.png')
   // Half an hour later: the list says when it is about.
   const later = await centreOf('[aria-label="Half an hour later"]')
   await page.eval(`document.querySelector('[aria-label="Half an hour later"]').scrollIntoView({ block: 'center' })`)

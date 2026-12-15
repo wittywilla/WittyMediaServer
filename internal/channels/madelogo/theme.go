@@ -14,6 +14,8 @@ package madelogo
 
 import (
 	"strings"
+
+	"github.com/wittywilla/wittymediaserver/internal/i18n"
 )
 
 // Theme is the kind of channel a logo is for: what it plays (a genre, a decade, a
@@ -34,51 +36,51 @@ type themeInfo struct {
 // hand; Classify in package channels tells a channel's kind from its definition.
 var themes = map[string]themeInfo{
 	// From the library's networks.
-	"network":  {"Network", 210, []motif{mTower, mWaves, mDish}},
-	"dayparts": {"Network through the day", 40, []motif{mSunrise, mSunMoon, mClock}},
-	"as-aired": {"Network as it aired", 260, []motif{mClock, mCalendar, mDial}},
+	"network":  {i18n.T("Network"), 210, []motif{mTower, mWaves, mDish}},
+	"dayparts": {i18n.T("Network through the day"), 40, []motif{mSunrise, mSunMoon, mClock}},
+	"as-aired": {i18n.T("Network as it aired"), 260, []motif{mClock, mCalendar, mDial}},
 	// A decade, of everything or of one network.
-	"era": {"Decade", 320, []motif{mDecadeRays, mDecadeStripes, mDecadeBurst}},
+	"era": {i18n.T("Decade"), 320, []motif{mDecadeRays, mDecadeStripes, mDecadeBurst}},
 	// Genres.
-	"comedy":      {"Comedy", 50, []motif{mGrin, mBurst, mWink}},
-	"drama":       {"Drama", 350, []motif{mCurtain, mMask, mSpotlight}},
-	"horror":      {"Horror", 0, []motif{mGhost, mBatMoon, mFangs}},
-	"scifi":       {"Science fiction", 190, []motif{mPlanet, mRocket, mSaucer, mAtom}},
-	"fantasy":     {"Fantasy", 280, []motif{mCastle, mGem, mSparkle}},
-	"action":      {"Action", 20, []motif{mBolt, mChevrons, mBurst}},
-	"adventure":   {"Adventure", 140, []motif{mCompass, mPeaks, mPin}},
-	"animation":   {"Animation", 300, []motif{mBall, mSplat, mStar}},
-	"kids":        {"Kids", 90, []motif{mBlocks, mBalloon, mKite}},
-	"family":      {"Family", 30, []motif{mHouse, mHeart, mFamily}},
-	"crime":       {"Crime", 220, []motif{mLens, mPrint, mBadge}},
-	"mystery":     {"Mystery", 250, []motif{mKeyhole, mLens, mQuestion}},
-	"thriller":    {"Thriller", 10, []motif{mEye, mCrosshair, mPulse}},
-	"romance":     {"Romance", 335, []motif{mHeartPair, mRose, mRings}},
-	"documentary": {"Documentary", 120, []motif{mAperture, mGlobe, mLeaf}},
-	"western":     {"Western", 28, []motif{mHorseshoe, mBadge, mCactus}},
-	"war":         {"War", 75, []motif{mWings, mStripes, mStar}},
-	"history":     {"History", 35, []motif{mColumn, mHourglass, mScroll}},
-	"music":       {"Music", 290, []motif{mBars, mNote, mVinyl}},
-	"sport":       {"Sport", 100, []motif{mSportBall, mTrophy, mNet}},
-	"news":        {"News", 205, []motif{mGlobe, mMic, mTicker}},
-	"reality":     {"Reality", 15, []motif{mRec, mSparkle, mEye}},
-	"gameshow":    {"Game show", 45, []motif{mDice, mWheel, mTiles}},
-	"talk":        {"Talk", 180, []motif{mBubbles, mMic, mSofa}},
-	"soap":        {"Soap", 310, []motif{mSoapBubbles, mHeartPair, mRose}},
-	"anime":       {"Anime", 345, []motif{mSpeedLines, mRose, mSparkle}},
-	"genre":       {"Other genre", 160, []motif{mStar, mSparkle, mBurst}},
+	"comedy":      {i18n.T("Comedy"), 50, []motif{mGrin, mBurst, mWink}},
+	"drama":       {i18n.T("Drama"), 350, []motif{mCurtain, mMask, mSpotlight}},
+	"horror":      {i18n.T("Horror"), 0, []motif{mGhost, mBatMoon, mFangs}},
+	"scifi":       {i18n.T("Science fiction"), 190, []motif{mPlanet, mRocket, mSaucer, mAtom}},
+	"fantasy":     {i18n.T("Fantasy"), 280, []motif{mCastle, mGem, mSparkle}},
+	"action":      {i18n.T("Action"), 20, []motif{mBolt, mChevrons, mBurst}},
+	"adventure":   {i18n.T("Adventure"), 140, []motif{mCompass, mPeaks, mPin}},
+	"animation":   {i18n.T("Animation"), 300, []motif{mBall, mSplat, mStar}},
+	"kids":        {i18n.T("Kids"), 90, []motif{mBlocks, mBalloon, mKite}},
+	"family":      {i18n.T("Family"), 30, []motif{mHouse, mHeart, mFamily}},
+	"crime":       {i18n.T("Crime"), 220, []motif{mLens, mPrint, mBadge}},
+	"mystery":     {i18n.T("Mystery"), 250, []motif{mKeyhole, mLens, mQuestion}},
+	"thriller":    {i18n.T("Thriller"), 10, []motif{mEye, mCrosshair, mPulse}},
+	"romance":     {i18n.T("Romance"), 335, []motif{mHeartPair, mRose, mRings}},
+	"documentary": {i18n.T("Documentary"), 120, []motif{mAperture, mGlobe, mLeaf}},
+	"western":     {i18n.T("Western"), 28, []motif{mHorseshoe, mBadge, mCactus}},
+	"war":         {i18n.T("War"), 75, []motif{mWings, mStripes, mStar}},
+	"history":     {i18n.T("History"), 35, []motif{mColumn, mHourglass, mScroll}},
+	"music":       {i18n.T("Music"), 290, []motif{mBars, mNote, mVinyl}},
+	"sport":       {i18n.T("Sport"), 100, []motif{mSportBall, mTrophy, mNet}},
+	"news":        {i18n.T("News"), 205, []motif{mGlobe, mMic, mTicker}},
+	"reality":     {i18n.T("Reality"), 15, []motif{mRec, mSparkle, mEye}},
+	"gameshow":    {i18n.T("Game show"), 45, []motif{mDice, mWheel, mTiles}},
+	"talk":        {i18n.T("Talk"), 180, []motif{mBubbles, mMic, mSofa}},
+	"soap":        {i18n.T("Soap"), 310, []motif{mSoapBubbles, mHeartPair, mRose}},
+	"anime":       {i18n.T("Anime"), 345, []motif{mSpeedLines, mRose, mSparkle}},
+	"genre":       {i18n.T("Other genre"), 160, []motif{mStar, mSparkle, mBurst}},
 	// Films and studios.
-	"studio": {"Studio", 230, []motif{mReel, mClapper, mSpotlight}},
-	"movies": {"Movies", 5, []motif{mFilmStrip, mPopcorn, mTicket}},
+	"studio": {i18n.T("Studio"), 230, []motif{mReel, mClapper, mSpotlight}},
+	"movies": {i18n.T("Movies"), 5, []motif{mFilmStrip, mPopcorn, mTicket}},
 	// Picked by the owner.
-	"collection": {"Collection", 170, []motif{mStack, mRibbon, mGem}},
-	"marathon":   {"Show marathon", 265, []motif{mInfinity, mFastFwd, mRepeat}},
-	"saturday":   {"Saturday morning", 55, []motif{mBowl, mCloudSun, mSplat}},
-	"library":    {"Library", 25, []motif{mBooks, mOpenBook, mStack}},
-	"discs":      {"Discs and scenes", 200, []motif{mDisc, mDiscStack, mPlay}},
-	"clone":      {"Following a station", 150, []motif{mTwinScreens, mMirror, mRabbitEars}},
+	"collection": {i18n.T("Collection"), 170, []motif{mStack, mRibbon, mGem}},
+	"marathon":   {i18n.T("Show marathon"), 265, []motif{mInfinity, mFastFwd, mRepeat}},
+	"saturday":   {i18n.T("Saturday morning"), 55, []motif{mBowl, mCloudSun, mSplat}},
+	"library":    {i18n.T("Library"), 25, []motif{mBooks, mOpenBook, mStack}},
+	"discs":      {i18n.T("Discs and scenes"), 200, []motif{mDisc, mDiscStack, mPlay}},
+	"clone":      {i18n.T("Following a station"), 150, []motif{mTwinScreens, mMirror, mRabbitEars}},
 	// Anything else.
-	"general": {"Channel", 215, []motif{mTV, mPlay, mStar}},
+	"general": {i18n.T("Channel"), 215, []motif{mTV, mPlay, mStar}},
 }
 
 // Kinds lists every kind of channel there are logos for, in a fixed order.

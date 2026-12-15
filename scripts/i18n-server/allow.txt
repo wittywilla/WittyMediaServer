@@ -17,6 +17,7 @@ file cmd/wittymediaserver-uninstall/
 # Development tools and test helpers.
 file internal/docscheck/
 file internal/seamcheck/
+file internal/channels/madelogo/cmd/  # draws the sheet of made logos for the docs (docs/images)
 # Shown by the operating system, before or without the web app, which is where translation happens.
 file internal/instance/ask.go
 file internal/datahome/readme.go

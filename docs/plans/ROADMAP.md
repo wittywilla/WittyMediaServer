@@ -150,6 +150,22 @@ both hosts and has an API 7 version in the store; WittyPlay and WittyTV build as
 Apple and Android apps pass the SDUI conformance suite; and a module made only from the SDK docs by someone outside
 the project installs and runs.
 
+### Names (proposed 2026-12-15, for the owner to confirm)
+
+The owner asked that the new SDKs and tools carry names that fit the Witty family. Products are `Witty<Thing>`,
+Rust crates `witty-<thing>`, npm packages `@wittywilla/<thing>`.
+
+| Name | What it is | Replaces the working name |
+|---|---|---|
+| **WittySDK** | The whole kit for making modules: the repository, the docs site, and everything below. WittyModule is renamed to it | WittyModule, "the module SDK" |
+| **`witty`** | The command-line tool: `witty new`, `witty dev`, `witty test`, `witty screens …` | `wittymodule` |
+| **WittyStudio** | The app for making modules (the GUI), built with the same Rust toolkit as WittyMediaClient | Studio |
+| **WittyScreens** | The SDK for server-driven screens that every app draws the same: schema, crate `witty-screens`, linter, previewer, editor | the SDUI SDK, `witty-sdui` |
+| **WittyHost** | The small host that runs one module on its own: behind `witty dev` and standalone module apps | the standalone host, the dev host |
+| **WittyUI** | The shared components and look: crate `witty-ui` for the Rust apps, package `@wittywilla/witty-ui` for the web app and custom views | the UI kit, `@wittywilla/module-kit` |
+
+"SDUI" stays the name of the technique in the docs; WittyScreens is the product.
+
 ### 0.10.1-alpha and on: features on the new platform
 
 The incremental releases after the shift carry other features: the carried-over work below, in the order the owner
@@ -258,8 +274,8 @@ least somewhat implemented. 0.10.x adds two rows to it:
 
 ## Decisions waiting for the owner
 
-1. **The SDK's home and names:** WittyModule renamed as the SDK, or a new repository; the CLI's name (`witty`
-   proposed); the npm scope for the UI kit and SDK packages. Coming from the module SDK design.
+1. **The names:** confirm or change the proposed WittySDK, `witty`, WittyStudio, WittyScreens, WittyHost and WittyUI
+   ([Names](#names-proposed-2026-12-15-for-the-owner-to-confirm)).
 2. **Custom views isolated in frames for every module, ours included** (proposed: yes, one way in for everyone).
 3. **WittyTV's data on the move:** a clean start, or a one-time import of channels, recordings and favourites
    (recordings are files people keep).

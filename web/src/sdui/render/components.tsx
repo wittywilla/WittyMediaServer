@@ -1418,7 +1418,7 @@ export function Draw({ view, depth }: { view: View; depth: number }): ReactNode 
     case 'NativeView': return (
       <section {...drawn(view)} className="sdui-stack" role="group" aria-label={view.label} data-sdui-section={depth === 1 ? view.id : undefined} style={scopeStyle(view.node)}>
         <Suspense fallback={<div className="loading-box" role="status" aria-label={t('Loading')}><div className="spinner" /></div>}>
-          <NativeViewHost view={view.node.props?.view || ''} library={String(view.node.props?.library ?? '')} inert={!!page.inert} props={{ ...view.node.props }}><Inside view={view} depth={depth} /></NativeViewHost>
+          <NativeViewHost view={view.node.props?.view || ''} library={String(view.node.props?.library ?? '')} inert={!!page.inert}><Inside view={view} depth={depth} /></NativeViewHost>
         </Suspense>
       </section>
     )

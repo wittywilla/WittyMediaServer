@@ -1079,7 +1079,7 @@ export interface QRProps {
   isRoute?: boolean;
 }
 
-/** A place where the app draws one of its own rich views: the TV guide's grid, the photo timeline. An app that has the view says so; any other is sent the sections inside instead. */
+/** A place where the app draws a rich view of its own: the TV guide's grid, the music cover flow. A module's web view (`<module>.<name>`) goes here too, for apps that can host web views. An app that has the view says so; any other is sent the sections inside instead. */
 export interface NativeViewProps {
   /** The view: one of the catalogue's nativeViews, or a module's */
   view?: string;

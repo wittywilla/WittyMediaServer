@@ -1,0 +1,21 @@
+# 0.10.0-alpha replaces every Go file with Rust (docs/plans/PARITY.md). This keeps the count from going up, and says
+# where it stands on every pull request.
+name: go-left
+on:
+  push:
+    branches: [testing, nightly, alpha]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: python3 scripts/rust/go-left.py

@@ -1,0 +1,20 @@
+{
+  "ceiling": 1390,
+  "repositories": [
+    "wittywilla/WittyMediaServer",
+    "wittywilla/WittyModule",
+    "wittywilla/WittyPlay",
+    "wittywilla/WittyTuner",
+    "wittywilla/WittyBluray",
+    "wittywilla/WittyDVD",
+    "wittywilla/WittyCD",
+    "wittywilla/WittyDisc",
+    "wittywilla/WittyCouch",
+    "wittywilla/WittyRelay",
+    "wittywilla/WittyIntegratedFileBrowser",
+    "wittywilla/WittyRigs",
+    "wittywilla/WittyPhotos",
+    "wittywilla/WittyMediaPlayer",
+    "wittywilla/WittyMediaClient"
+  ]
+}

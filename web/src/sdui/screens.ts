@@ -47,6 +47,8 @@ export interface PageInfo {
   params?: Record<string, string>;
   /** How much of it a television offers. */
   tv?: string;
+  /** app or fullscreen. A fullscreen page is drawn without the app's bars. */
+  frame?: string;
 }
 
 /** One component of a rendered page. */

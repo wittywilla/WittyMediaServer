@@ -163,6 +163,15 @@ export function PageView({ doc, device, handlers, width, children }: { doc: Docu
     return () => { el.removeEventListener('focusin', onFocus); release() }
   }, [doc.root, inert])
 
+  // A fullscreen page is drawn without the app's bars (page.frame); they come back when it goes.
+  const fullscreen = !inert && doc.page.frame === 'fullscreen'
+  useLayoutEffect(() => {
+    if (!fullscreen) return
+    const root = document.documentElement
+    root.dataset.pageFrame = 'fullscreen'
+    return () => { delete root.dataset.pageFrame }
+  }, [fullscreen])
+
   const first = model.root.children[0]
   // Home never shows the word "Home" over its own picture: with a featured picture anywhere on it (even below a
   // "Finish setting up" notice) the page's name is for screen readers only. A look whose Home has no picture keeps it.

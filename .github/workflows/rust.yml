@@ -8,6 +8,10 @@ on:
       - "api/**"
       - "crates/**"
       - "scripts/rust/**"
+      - "web/app/**"
+      - "web/src/app/**"
+      - web/vite.app.config.ts
+      - web/package-lock.json
       - Cargo.toml
       - Cargo.lock
       - deny.toml
@@ -67,6 +71,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: The web app, which is part of the program
+        run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app
       - run: sudo apt-get install -y --no-install-recommends musl-tools
       - run: rustup target add x86_64-unknown-linux-musl
       - run: cargo build --locked --release --target x86_64-unknown-linux-musl -p wms-server

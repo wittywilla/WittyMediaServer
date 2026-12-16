@@ -79,9 +79,10 @@ crates/
   wms-log                 logging
   wms-db                  SQLite: connections, migrations
   wms-core                the rules: accounts, limits, pairing, settings, tasks, live events… No HTTP in here
-  wms-http                the HTTP server: sign-in checks, limits, headers, the web app
+  wms-web                 the built web app (web/dist-app), as part of the program
+  wms-http                the HTTP server: sign-in checks, limits, headers, the web app's pages
   wms-server              the program
-web/                      the web app (TypeScript), as today
+web/                      the web app (TypeScript). The old app, and beside it the new one (web/src/app), on this server
 ```
 
 Later steps add `wms-media` (FFmpeg and probing), `wms-scan`, `wms-play` (HLS and transcoding), `wms-guard` (encryption guards), `wms-metadata`, `wms-modules`, `wms-remote`, `wms-backup`, `wms-update` and a crate for the tray app.
@@ -120,7 +121,7 @@ Each choice is weighed against small machines in [What this says about the stack
 | One server trait for each area, and the router | The server. **An operation in the contract that the server doesn't implement doesn't compile** |
 | The table of operations: who may call each, and its limits | The sign-in checks and the tests |
 | A typed Rust client, over any transport | WittyMediaClient, over HTTPS or peer to peer |
-| A typed TypeScript client (RS2) | The web app |
+| A typed TypeScript client, `web/src/app/api/client.generated.ts` (RS2) | The web app |
 
 In 0.9 it was the other way round: `openapi.json` was made from the Go code, and tests kept 596 paths in step.
 
@@ -418,7 +419,13 @@ Tests make their own media, with no sound played and no real titles. They use a 
 
 ## The web app and the client
 
-**The web app** stays TypeScript and is built into the server. It moves to the generated TypeScript client one area at a time. It calls a large part of 0.9's 596 paths, so this is **one of the largest pieces of work in stage 1**, and the order below follows it. Module pages leave with their modules.
+**The web app** stays TypeScript and is built into the server. It moves to the generated TypeScript client one area at a time.
+
+How that's done, since RS2: the new app is a second entry beside the old one. It's in `web/src/app`, and is built by `npm run build:app` to `web/dist-app`, which `wms-web` puts in the program. It uses the old app's styles and small parts (buttons, fields, dialogs, menus, icons, words), so it looks the same, and never anything of the old API: a test follows its imports to make sure. Screens move into it area by area. The old app and the Go server keep working until RS8, when the old entry is deleted.
+
+- **Signing in:** the page signs in, then calls `keepInBrowser`, which turns the token into a cookie the page's scripts can't read (`HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS). Signed in by that cookie, a request that changes something has to come from the server's own page (`Origin` matching `Host`). No token is kept in the page.
+- **The words:** the old app's catalogues hold some 9,000 messages in 35 files a language. The build gives the new app one file a language, with only the messages its own files use, so a language costs one request of about 3 kB.
+- **Sizes, RS2:** the first page's script is 100 kB compressed and its styles 41 kB. Setup, Settings and signing in with a phone load when they're needed. The program grew from 9.4 MB to 9.5 MB. It calls a large part of 0.9's 596 paths, so this is **one of the largest pieces of work in stage 1**, and the order below follows it. Module pages leave with their modules.
 
 **WittyMediaClient** uses `witty-client-api`: the generated types and client, over a transport it's given. The same calls work at home and over peer to peer. It's a git dependency until there's a reason to publish it.
 
@@ -480,7 +487,7 @@ Each step ends with something that runs. "Opens" says who can start because of i
 |---|---|---|
 | **RS0** | Workspace, config, logging, database, generator, HTTP server, contract tests, CI. First run, sign-in, accounts and libraries (as records) | Client and web sessions can build against a real server |
 | **RS1**, built | Settings, profiles and limits (`Viewer`), pairing, tasks, live events | Client: sign-in and pairing |
-| **RS2** | TypeScript client. The web app served, with setup, sign-in and settings on the new API | Web: everything else, area by area |
+| **RS2**, being built | TypeScript client. The web app served, with setup, sign-in and settings on the new API | Web: everything else, area by area |
 | **RS3** | Scanning, probing, the guards, items, search, artwork | Client: browsing |
 | **RS4** | Playing: plans, direct play, HLS, transcoding, hardware, subtitles, progress | Client: the player |
 | **RS5** | The module host on the SDK's crates, sandboxes, store, SDUI | WittyPlay, the proof, and then stage 2 |
@@ -534,7 +541,7 @@ For carrying this workstream on from the owner's Windows machine. [HANDOFF-WINDO
 
 The draft pull request goes to `independent-modules`. It moves to `testing` once that branch is in use.
 
-**What works now (RS0 and RS1):** config, logging, the database with migrations, the generator, the HTTP server, the first account, sign-in with a password or a code, accounts and their limits, settings, tasks, live events, and libraries as records. **What doesn't:** anything to do with media, the web app, HTTPS, and running as a Windows service.
+**What works now (RS0, RS1 and the first part of RS2):** config, logging, the database with migrations, the generator, the HTTP server, the first account, sign-in with a password or a code, accounts and their limits, settings, tasks, live events, libraries as records, and the web app's setup, sign-in and settings. **What doesn't:** anything to do with media, HTTPS, and running as a Windows service.
 
 **Setting up**
 
@@ -570,13 +577,21 @@ To run the server, in a folder of its own and never on 9797, which is the owner'
 cargo run -p wms-server -- --data D:\WittyDev\data\rust-server --listen 127.0.0.1:9890
 ```
 
+The web app is only in the program if it was built first. Without it, the server says so at its address, and the API works all the same:
+
+```powershell
+cd web; npm ci; npm run build:app; cd ..
+```
+
+To work on the pages with instant reloads, run the server as above and then `npm run dev:app` in `web` (it sends `/api` on to port 9890).
+
 **Good to know on Windows**
 
 - `budgets.py` measures memory on Linux and macOS only. Let CI do it, or use WSL.
 - Nothing is sandboxed yet, on any system. The Windows sandbox (AppContainer and a Job object) goes in the SDK's `witty-hostkit` and has to be tested on a real Windows machine, so that's a good piece to do there.
 - Files are checked out with LF line endings (`.gitattributes`). Generated code and migrations are compared byte for byte, so keep it that way.
 
-**Next step:** RS2: the TypeScript client, and the web app's setup, sign-in and settings on the new API. `witty-sandbox`, in WittyModule, comes before RS3 needs FFmpeg.
+**Next step:** the rest of RS2: *Who's watching?*, switching profile, tap sign-in at home and profile pictures; then two-factor and the password again before deleting for good; then the coloured server name and the port in settings. `witty-sandbox`, in WittyModule, comes before RS3 needs FFmpeg.
 
 ---
 

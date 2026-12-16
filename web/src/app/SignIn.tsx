@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+import { lazy, Suspense, useRef, useState, type FormEvent } from 'react'
+import { t } from '../i18n'
+import { Button } from '../ui/Button'
+import { Field, Input } from '../ui/Field'
+import { createSession, LIMITS } from './api/client.generated'
+import { Failed } from './api/http'
+import { deviceName } from './device'
+import { focusInvalid } from './forms'
+import { useSession } from './session'
+import { useHeadingFocus, useTitle } from './ui/a11y'
+import { Spinner, StandaloneCard } from './ui/parts'
+import { why } from './words'
+
+const Pairing = lazy(() => import('./Pairing'))
+
+type Problems = { name?: string; password?: string }
+
+/** Sign in with a name and a password, or with a phone that is already signed in. */
+export default function SignIn() {
+  const { http, server, keep } = useSession()
+  const [phone, setPhone] = useState(false)
+  const [name, setName] = useState('')
+  const [password, setPassword] = useState('')
+  const [problems, setProblems] = useState<Problems>({})
+  const [failure, setFailure] = useState('')
+  const [busy, setBusy] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
+  useTitle(t('Sign in'))
+  useHeadingFocus(phone ? 'phone' : 'form')
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    setFailure('')
+    const found: Problems = {}
+    if (!name.trim()) found.name = t('Type a name to sign in with.')
+    if (!password) found.password = t('Type your password.')
+    setProblems(found)
+    if (found.name || found.password) { focusInvalid(form.current); return }
+    setBusy(true)
+    try {
+      const signedIn = await createSession(http, { name: name.trim(), password, device: deviceName(navigator.userAgent, LIMITS.Credentials.device.maxLength) })
+      // It is not needed again, and nothing else may hold it.
+      setPassword('')
+      await keep(signedIn)
+    } catch (e) {
+      // A wrong name or password is the password's to say, so a screen reader lands there and hears it.
+      if (e instanceof Failed && e.code === 'wrong_password') setProblems({ password: why(e) })
+      else setFailure(why(e))
+      focusInvalid(form.current)
+      setBusy(false)
+    }
+  }
+
+  if (phone) {
+    return (
+      <Suspense fallback={<StandaloneCard name={server.name}><Spinner /></StandaloneCard>}>
+        <Pairing back={() => setPhone(false)} />
+      </Suspense>
+    )
+  }
+  return (
+    <StandaloneCard name={server.name}>
+      <h1>{t('Sign in')}</h1>
+      <form ref={form} className="sa-form" noValidate onSubmit={submit}>
+        <Field label={t('Name to sign in with')} required error={problems.name}>
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.Credentials.name.maxLength} autoComplete="username" autoCapitalize="off" spellCheck={false} />
+        </Field>
+        <Field label={t('Password')} required error={problems.password}>
+          <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} maxLength={LIMITS.Credentials.password.maxLength} autoComplete="current-password" />
+        </Field>
+        {failure && <div className="error" role="alert">{failure}</div>}
+        <Button type="submit" variant="primary" size="big" busy={busy}>{busy ? t('Signing in…') : t('Sign in')}</Button>
+      </form>
+      <div className="sa-links">
+        <button type="button" className="sa-text-btn" onClick={() => setPhone(true)}>{t('Sign in with your phone')}</button>
+      </div>
+    </StandaloneCard>
+  )
+}

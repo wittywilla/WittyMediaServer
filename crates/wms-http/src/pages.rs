@@ -49,6 +49,8 @@ fn send(file: &'static File, asked: &HeaderMap) -> Response {
     let mut headers = HeaderMap::new();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(keep));
     headers.insert(header::ETAG, HeaderValue::from_static(file.tag));
+    // On a 304 as well: a browser puts its headers over the ones it kept, and the API's policy would stop the page.
+    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(POLICY));
     if file.gzip {
         headers.insert(header::VARY, HeaderValue::from_static("accept-encoding"));
     }
@@ -57,7 +59,6 @@ fn send(file: &'static File, asked: &HeaderMap) -> Response {
         return (StatusCode::NOT_MODIFIED, headers).into_response();
     }
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind(file.name)));
-    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(POLICY));
     if !file.gzip {
         return (headers, file.bytes).into_response();
     }
@@ -130,7 +131,11 @@ mod tests {
         assert!(
             page.headers()[header::CONTENT_SECURITY_POLICY].to_str().expect("text").contains("frame-ancestors 'none'")
         );
-        assert_eq!(send(&PAGE, &asked(header::IF_NONE_MATCH, "W/\"1\"")).status(), StatusCode::NOT_MODIFIED);
+        let same = send(&PAGE, &asked(header::IF_NONE_MATCH, "W/\"1\""));
+        assert_eq!(same.status(), StatusCode::NOT_MODIFIED);
+        for name in [header::CONTENT_SECURITY_POLICY, header::CACHE_CONTROL, header::ETAG] {
+            assert_eq!(same.headers()[&name], page.headers()[&name], "{name}");
+        }
         assert_eq!(send(&PAGE, &asked(header::IF_NONE_MATCH, "\"0\"")).status(), StatusCode::OK);
         let script = send(&SCRIPT, &HeaderMap::new());
         assert!(script.headers()[header::CACHE_CONTROL].to_str().expect("text").contains("immutable"));

@@ -3040,3 +3040,25 @@ git -C /Volumes/STUFF/WittyDev/repo-backups/<repo>.git push https://github.com/w
 ```
 
 From another machine, copy the `.bundle` and restore with `git clone <repo>.bundle <dir>`, then push the branch you need from there (`git push <url> <sha>:refs/heads/<branch>`). A bundle is one file, so copying it over is easier than the mirror folder, and exFAT is why the mirror has no symlinks or executable bits: treat the backups as data, not as a place to build.
+
+## Screenshot branches moved (2026-12-15)
+
+30 branches whose images were linked from merged or closed PRs/issues were deleted after their 496 files were uploaded as release assets of WittyMediaRemoteMedia (`screenshots-WittyMediaServer`, `screenshots-WittyMediaClient`; that repo has no workflows or updater, unlike the server, where a release would trigger `release-tracking.yml` and be read by the updater) and the links in 45 PR/issue/comment bodies rewritten. Original bodies are saved in `/Volumes/STUFF/WittyDev/repo-backups/pr-body-originals/`. Still held because an open PR/issue links to them: `apple-081-ui`, `clients-081-parity` (client) and `mac-followups-081` (server). Delete them once those close.
+
+## The switch (2026-12-16, after 0.9.5-alpha)
+
+Done:
+- A fresh backup of every branch was fetched into each mirror as `refs/backup-2026-12-16/heads/*` (and tags as `refs/backup-2026-12-16/tags/*`), checked against GitHub and with `git fsck`. The first backup's refs were not touched.
+- `channels.sh` ran in all 23 channel repos: `testing` and `nightly` made at `v0.9.0-alpha`'s tip; 168 open PRs retargeted to `testing` (including WittyMediaServer #1093 via `EXTRA_BASES=independent-modules`); `v0.9.0-alpha` renamed `alpha` and made the default; the three channel rulesets added. WittyMediaServer #1027 (a stale 0.8.8 PR from `master` into `v0.8.5-alpha`) was left as it is.
+- Dependabot moved its own PRs from `testing` to `alpha` seconds later, because it follows the default branch. `workflows.sh` now also sets `target-branch: testing` in `.github/dependabot.yml`, and so does WittyModule's kit (PR #39). Dependabot reads that file from the default branch, so its PRs move to `testing` only once that change reaches `alpha`.
+- `workflows.sh` opened one PR into `testing` per channel repo (23). The server's (#1103) also removes `release-tracking.yml`'s release-branch trigger (it now runs by hand or on a published release with a version tag) and points `pairing-lab.yml`'s nightly run at the `nightly` branch, with WittyRelay from `alpha`.
+- `settings.sh` ran in all 26 repos; every repo now reads: delete head branch on merge, squash and merge commits on, rebase off, PR title as the commit title, no wiki, no projects.
+- The old default branches were compared with `v0.9.0-alpha`. In 20 module repos `main` holds the release-channel and modularity docs and, in some, newer dependency versions the last release was built with (for example WittyDisc 0.4.0, WittyInk 0.5.0). It merges cleanly into `testing`, so each has a PR from `main` into `testing`; merging it deletes `main` (it is no longer the default). WittyMediaServer `master`, WittyMediaClient `main` and WittyRelay `main` conflict with `alpha` (the server and client hold the 0.8.6 hotfix line, about 20 files each; WittyRelay an admin-page change) and are kept.
+
+Waiting for the owner's approval (merging was blocked as an irreversible action without it):
+1. Merge the 20 sync PRs (`main` into `testing`, squash), which deletes each `main`.
+2. Merge the 23 workflow PRs (squash). Known failures not caused by them: WittyRelay's Go vulnerability check (failing on `main` since 2026-12-09) and WittyMediaPlayer's Windows build (`unzip` missing on the runner image since today).
+3. Rebuild each community-files PR branch on top of `testing` (it was cut from `main` or `v0.9.0-alpha` and would otherwise conflict on `RELEASE-CHANNELS.md`), then merge.
+4. Promote `testing` to `nightly` and `nightly` to `alpha` (merge commits), but only where `testing` holds nothing but these changes. Until `alpha` has the new workflows, the nightly schedule, `tag.yml`'s `alpha` default and Dependabot's `target-branch` do not act.
+
+Security note: the server's `release` environment has no required reviewers, so signing runs without approval, though `docs/PUBLISHING.md` says it should wait for the owner. 18 module repos do require reviewers there. WittyMediaClient signs Android builds in `android-release`, which has a branch rule only. WittyMediaClient, WittyMediaPlayer, WittyModule, WittyReader and WittyRelay have no `release` environment. Left as it is: it is the owner's control.

@@ -4,6 +4,8 @@
 #   - every `branches: [...]` list that names main, master or v0.* becomes [testing, nightly, alpha]
 #   - tag.yml: the `branch` input defaults to alpha
 #   - nightly.yml is added (a nightly schedule that starts ci.yml on the nightly branch), if ci.yml can be dispatched
+#   - .github/dependabot.yml: every update gets `target-branch: testing` (Dependabot otherwise follows the default
+#     branch, alpha). Dependabot reads this file from the default branch, so it acts once promoted to alpha.
 # These are the same edits WittyModule's kit now generates (PR chore/channel-templates), so a later
 # module-kit run changes nothing. Workflows that name the website or the catalogue's `main` as a *target*
 # (for example `--ref main` when starting the website's publish) are not touched.
@@ -62,6 +64,12 @@ for r in ${*:-$ALL}; do
       [ $DRY = 1 ] || put $r ".github/workflows/$f" $br "Run $f on the testing, nightly and alpha branches" "$new"
     fi
   done
+  dep=$(raw $r .github/dependabot.yml $SRC 2>/dev/null || true)
+  if [ -n "$dep" ] && ! grep -q 'target-branch:' <<<"$dep"; then
+    newdep=$(awk '{print} /^[[:space:]]*- package-ecosystem:/{match($0,/^[[:space:]]*/); print substr($0,1,RLENGTH) "  target-branch: testing"}' <<<"$dep")
+    changed+=(dependabot.yml); echo "  edit dependabot.yml"
+    [ $DRY = 1 ] || put $r .github/dependabot.yml $br "Dependabot: open update PRs against testing" "$newdep"
+  fi
   if ! grep -qx nightly.yml <<<"$files" && grep -q 'workflow_dispatch' <<<"$(raw $r .github/workflows/ci.yml $SRC 2>/dev/null)"; then
     changed+=(nightly.yml); echo "  add nightly.yml"
     [ $DRY = 1 ] || put $r .github/workflows/nightly.yml $br "Add the nightly run, which starts the checks on the nightly branch" "$NIGHTLY"
@@ -71,7 +79,7 @@ for r in ${*:-$ALL}; do
 
 $(printf -- '- `%s`\n' "${changed[@]}")
 
-Branch lists naming \`main\`, \`master\` or \`v0.*\` become \`[testing, nightly, alpha]\`; \`tag.yml\` releases from \`alpha\` by default; \`nightly.yml\` starts the checks on the \`nightly\` branch every night. These match what WittyModule's kit now generates.
+Branch lists naming \`main\`, \`master\` or \`v0.*\` become \`[testing, nightly, alpha]\`; \`tag.yml\` releases from \`alpha\` by default; \`nightly.yml\` starts the checks on the \`nightly\` branch every night; Dependabot opens its PRs against \`testing\`. These match what WittyModule's kit now generates.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)"
   elif [ ${#changed[@]} -eq 0 ] && [ $DRY = 0 ]; then

@@ -66,7 +66,7 @@ for r in ${*:-$ALL}; do
   done
   # 2. open PRs -> testing (a PR whose head is the work branch itself, such as a release PR, is only reported)
   gh pr list -R $OWNER/$r --state open --limit 200 --json number,baseRefName,headRefName \
-    -q ".[]|select(.baseRefName==\"v0.9.0-alpha\" or .baseRefName==\"v0.8.5-alpha\" or .baseRefName==\"$old\" or ([\"$EXTRA_BASES\"|split(\",\")[]|select(.!=\"\")]|index(.baseRefName)!=null))|\"\(.number) \(.headRefName)\"" |
+    -q ".[]|select(.baseRefName==\"v0.9.0-alpha\" or .baseRefName==\"v0.8.5-alpha\" or .baseRefName==\"$old\" or (.baseRefName as \$bb|[\"$EXTRA_BASES\"|split(\",\")[]|select(.!=\"\")]|index(\$bb)!=null))|\"\(.number) \(.headRefName)\"" |
   while read -r n head; do
     if [ "$head" = "v0.9.0-alpha" ] || [ "$head" = "$old" ]; then echo "  leave #$n (head is $head); decide by hand"; continue; fi
     run gh pr edit $n -R $OWNER/$r --base testing

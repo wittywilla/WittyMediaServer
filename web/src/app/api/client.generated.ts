@@ -542,6 +542,11 @@ const search = (query: object | undefined): string => {
   return text === '' ? '' : `?${text}`
 }
 
+const segment = (value: string): string => {
+  if (value === '' || value === '.' || value === '..') throw new Error(`Not an id: '${value}'`)
+  return encodeURIComponent(value)
+}
+
 /** Make the first account, an administrator, and sign it in. */
 export const createFirstAccount = (http: Http, body: FirstAccount, options?: Options): Promise<SignedIn> => http.json('POST', '/setup/account', body, options)
 
@@ -555,7 +560,7 @@ export const createSession = (http: Http, body: Credentials, options?: Options):
 export const keepInBrowser = (http: Http, options?: Options): Promise<Response> => http.raw('POST', '/sessions/cookie', undefined, options)
 
 /** Sign a device out. "current" means this one. */
-export const deleteSession = (http: Http, sessionId: string, options?: Options): Promise<void> => http.none('DELETE', `/sessions/${encodeURIComponent(sessionId)}`, undefined, options)
+export const deleteSession = (http: Http, sessionId: string, options?: Options): Promise<void> => http.none('DELETE', `/sessions/${segment(sessionId)}`, undefined, options)
 
 /** The signed-in account. */
 export const getMe = (http: Http, options?: Options): Promise<Account> => http.json('GET', '/me', undefined, options)
@@ -570,31 +575,31 @@ export const listAccounts = (http: Http, options?: Options): Promise<AccountList
 export const createAccount = (http: Http, body: NewAccount, options?: Options): Promise<Account> => http.json('POST', '/accounts', body, options)
 
 /** Delete an account and everything kept for it. The last administrator can't be deleted. */
-export const deleteAccount = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${encodeURIComponent(accountId)}`, undefined, options)
+export const deleteAccount = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}`, undefined, options)
 
 /** Change an account's names. Kids and guests keep the ones they were given. */
-export const updateAccount = (http: Http, accountId: string, body: AccountInput, options?: Options): Promise<Account> => http.json('PUT', `/accounts/${encodeURIComponent(accountId)}`, body, options)
+export const updateAccount = (http: Http, accountId: string, body: AccountInput, options?: Options): Promise<Account> => http.json('PUT', `/accounts/${segment(accountId)}`, body, options)
 
 /** Give an account a new password, for someone who forgot theirs. It's signed out everywhere. */
-export const resetPassword = (http: Http, accountId: string, body: PasswordReset, options?: Options): Promise<void> => http.none('PUT', `/accounts/${encodeURIComponent(accountId)}/password`, body, options)
+export const resetPassword = (http: Http, accountId: string, body: PasswordReset, options?: Options): Promise<void> => http.none('PUT', `/accounts/${segment(accountId)}/password`, body, options)
 
 /** What an account is limited to. */
-export const getLimits = (http: Http, accountId: string, options?: Options): Promise<Limits> => http.json('GET', `/accounts/${encodeURIComponent(accountId)}/limits`, undefined, options)
+export const getLimits = (http: Http, accountId: string, options?: Options): Promise<Limits> => http.json('GET', `/accounts/${segment(accountId)}/limits`, undefined, options)
 
 /** Set an account's limits, in place of the ones it had. An administrator can't have any. */
-export const setLimits = (http: Http, accountId: string, body: Limits, options?: Options): Promise<Limits> => http.json('PUT', `/accounts/${encodeURIComponent(accountId)}/limits`, body, options)
+export const setLimits = (http: Http, accountId: string, body: Limits, options?: Options): Promise<Limits> => http.json('PUT', `/accounts/${segment(accountId)}/limits`, body, options)
 
 /** Ask for a code that an adult can approve, to sign this device in. */
 export const startPairing = (http: Http, body: NewPairing, options?: Options): Promise<Pairing> => http.json('POST', '/pairings', body, options)
 
 /** Ask whether the code was approved yet, and sign in once it was. Ask every 3 seconds. */
-export const claimPairing = (http: Http, pairingId: string, body: PairingClaim, options?: Options): Promise<PairingState> => http.json('POST', `/pairings/${encodeURIComponent(pairingId)}/claim`, body, options)
+export const claimPairing = (http: Http, pairingId: string, body: PairingClaim, options?: Options): Promise<PairingState> => http.json('POST', `/pairings/${segment(pairingId)}/claim`, body, options)
 
 /** See which device is showing a code, before approving it. */
 export const findPairing = (http: Http, body: PairingCode, options?: Options): Promise<PairingRequest> => http.json('POST', '/pairings/find', body, options)
 
 /** Approve the device, which signs it in, or refuse it. */
-export const answerPairing = (http: Http, pairingId: string, body: PairingAnswer, options?: Options): Promise<void> => http.none('POST', `/pairings/${encodeURIComponent(pairingId)}/answer`, body, options)
+export const answerPairing = (http: Http, pairingId: string, body: PairingAnswer, options?: Options): Promise<void> => http.none('POST', `/pairings/${segment(pairingId)}/answer`, body, options)
 
 /**
  * Titles, filtered and sorted by the server.
@@ -608,14 +613,14 @@ export const listItems = (http: Http, query?: ListItemsQuery, options?: Options)
  *
  * Not built yet.
  */
-export const getItem = (http: Http, itemId: string, options?: Options): Promise<Item> => http.json('GET', `/items/${encodeURIComponent(itemId)}`, undefined, options)
+export const getItem = (http: Http, itemId: string, options?: Options): Promise<Item> => http.json('GET', `/items/${segment(itemId)}`, undefined, options)
 
 /**
  * Keep where this account got to. Send it every 10 seconds and when stopping.
  *
  * Not built yet.
  */
-export const saveProgress = (http: Http, itemId: string, body: ProgressInput, options?: Options): Promise<void> => http.none('PUT', `/items/${encodeURIComponent(itemId)}/progress`, body, options)
+export const saveProgress = (http: Http, itemId: string, body: ProgressInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/progress`, body, options)
 
 /** The libraries this account may open. */
 export const listLibraries = (http: Http, options?: Options): Promise<LibraryList> => http.json('GET', '/libraries', undefined, options)
@@ -624,41 +629,41 @@ export const listLibraries = (http: Http, options?: Options): Promise<LibraryLis
 export const createLibrary = (http: Http, body: LibraryInput, options?: Options): Promise<Library> => http.json('POST', '/libraries', body, options)
 
 /** One library. */
-export const getLibrary = (http: Http, libraryId: string, options?: Options): Promise<Library> => http.json('GET', `/libraries/${encodeURIComponent(libraryId)}`, undefined, options)
+export const getLibrary = (http: Http, libraryId: string, options?: Options): Promise<Library> => http.json('GET', `/libraries/${segment(libraryId)}`, undefined, options)
 
 /** Change a library's name and folders. Its kind can't change. */
-export const updateLibrary = (http: Http, libraryId: string, body: LibraryInput, options?: Options): Promise<Library> => http.json('PUT', `/libraries/${encodeURIComponent(libraryId)}`, body, options)
+export const updateLibrary = (http: Http, libraryId: string, body: LibraryInput, options?: Options): Promise<Library> => http.json('PUT', `/libraries/${segment(libraryId)}`, body, options)
 
 /** Remove a library from the server. Its files stay where they are. */
-export const deleteLibrary = (http: Http, libraryId: string, options?: Options): Promise<void> => http.none('DELETE', `/libraries/${encodeURIComponent(libraryId)}`, undefined, options)
+export const deleteLibrary = (http: Http, libraryId: string, options?: Options): Promise<void> => http.none('DELETE', `/libraries/${segment(libraryId)}`, undefined, options)
 
 /**
  * Look for new, changed and missing files.
  *
  * Not built yet.
  */
-export const startScan = (http: Http, libraryId: string, options?: Options): Promise<Task> => http.json('POST', `/libraries/${encodeURIComponent(libraryId)}/scan`, undefined, options)
+export const startScan = (http: Http, libraryId: string, options?: Options): Promise<Task> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, undefined, options)
 
 /**
  * Say what this device can play, and get the best way to play the title on it.
  *
  * Not built yet.
  */
-export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest, options?: Options): Promise<Playback> => http.json('POST', `/items/${encodeURIComponent(itemId)}/playback`, body, options)
+export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest, options?: Options): Promise<Playback> => http.json('POST', `/items/${segment(itemId)}/playback`, body, options)
 
 /**
  * Stop. Its addresses end at once, and so does any transcoding.
  *
  * Not built yet.
  */
-export const stopPlayback = (http: Http, playbackId: string, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${encodeURIComponent(playbackId)}`, undefined, options)
+export const stopPlayback = (http: Http, playbackId: string, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${segment(playbackId)}`, undefined, options)
 
 /**
  * A page built for this person and this device, as an SDUI document. The first page is called home.
  *
  * Not built yet.
  */
-export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${encodeURIComponent(screenId)}`, body, options)
+export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
 
 /**
  * A picture, no bigger than asked for.
@@ -667,7 +672,7 @@ export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, 
  *
  * Not built yet.
  */
-export const getPicturePath = (pictureId: string, query: GetPictureQuery): string => `/pictures/${encodeURIComponent(pictureId)}${search(query)}`
+export const getPicturePath = (pictureId: string, query: GetPictureQuery): string => `/pictures/${segment(pictureId)}${search(query)}`
 
 /**
  * A picture, no bigger than asked for.
@@ -715,7 +720,7 @@ export const listTasks = (http: Http, options?: Options): Promise<TaskList> => h
 export const startTask = (http: Http, body: TaskStart, options?: Options): Promise<Task> => http.json('POST', '/tasks', body, options)
 
 /** One task. */
-export const getTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('GET', `/tasks/${encodeURIComponent(taskId)}`, undefined, options)
+export const getTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('GET', `/tasks/${segment(taskId)}`, undefined, options)
 
 /** Ask a running task to stop. It stops at the next safe place. 409 when it isn't running. */
-export const cancelTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${encodeURIComponent(taskId)}/cancel`, undefined, options)
+export const cancelTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${segment(taskId)}/cancel`, undefined, options)

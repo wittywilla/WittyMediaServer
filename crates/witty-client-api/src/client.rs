@@ -107,9 +107,14 @@ impl<T: Transport> Client<T> {
 }
 
 /// The address of `pieces`, each made safe to be one part of a path.
-pub(crate) fn path(pieces: &[&str]) -> String {
+/// The address of an operation. An id of `.` or `..` would leave its place once a URL parser read it, and an empty one
+/// would name nothing, so they're refused before anything is sent.
+pub(crate) fn path(pieces: &[&str]) -> Result<String, Error> {
     let mut out = String::from(BASE_PATH);
     for piece in pieces {
+        if matches!(*piece, "" | "." | "..") {
+            return Err(Error::Contract(format!("'{piece}' isn't an id")));
+        }
         out.push('/');
         for byte in piece.bytes() {
             match byte {
@@ -118,7 +123,7 @@ pub(crate) fn path(pieces: &[&str]) -> String {
             }
         }
     }
-    out
+    Ok(out)
 }
 
 pub(crate) fn with_query(path: String, query: &impl Serialize) -> Result<String, Error> {
@@ -133,7 +138,11 @@ mod tests {
 
     #[test]
     fn a_piece_of_a_path_stays_one_piece() {
-        assert_eq!(path(&["items", "a/b?c d"]), "/api/v2/items/a%2Fb%3Fc%20d");
+        assert_eq!(path(&["items", "a/b?c d"]).expect("an id"), "/api/v2/items/a%2Fb%3Fc%20d");
+        assert_eq!(path(&["items", "a.b"]).expect("an id"), "/api/v2/items/a.b");
+        for id in ["", ".", ".."] {
+            assert!(matches!(path(&["items", id, "progress"]), Err(Error::Contract(_))), "{id:?}");
+        }
     }
 
     #[test]

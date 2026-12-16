@@ -143,7 +143,19 @@ is the main line of work, and the smaller modules of stages 3 and 4 move in the 
 module per session. Stages 5 and
 6 can start as soon as the SDK's `app` and `publish` commands exist.
 
-**Done when (the release gate):** the server, the client and every stock module meet their memory and CPU budgets on
+**Done when (the release gate):** first, **full feature parity** with the Go server and modules (owner, 2026-12-16):
+
+> "get feature parity with the old go version of wittymediaserver and its modules. ensure we fully replace all go
+> files with rust rewrites. I don't want any broken features or missing functionality. it's okay if it looks
+> different, it matters if its there. including the different layout options."
+
+- **Everything is there.** Every feature, setting, API, background job and module function of 0.9.x works in Rust.
+  That includes every layout and view option. It may look different.
+- **Nothing is dropped** without the owner's OK.
+- **The inventory** is `PARITY.md`, generated from the Go code. Each row has a Rust owner and a test.
+- **Zero `.go` files** remain in any repository, and CI counts them.
+
+Then: the server, the client and every stock module meet their memory and CPU budgets on
 the low-end reference profile, with the common features (browse, play with direct play or one transcode, live TV)
 working there; nothing of any module is in the server; every stock module passes conformance on
 both hosts and has an API 7 version in the store; WittyPlay and WittyTV build as standalone desktop apps; the web,

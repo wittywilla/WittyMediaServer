@@ -57,17 +57,17 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [Playing, transcoding, notifications and storage](parity/playing.md) | 154 |
 | [Web app pages](parity/web.md) | 668 |
 | [TV mode, remote, audio and canvas](parity/tv-mode.md) | 175 |
-| [Layouts, views and appearance](parity/layouts.md) | 227 |
+| [Layouts, views and appearance](parity/layouts.md) | 229 |
 | [System](parity/system.md) | 306 |
 | [Module features built into the server](parity/built-in-modules.md) | 385 |
 | [WittyPlay](parity/wittyplay.md) | 671 |
 | [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 |
 | [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 |
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 |
-| **All** | **5,041** |
+| **All** | **5,043** |
 
 Status on 2026-12-16: 73 `done` and 80 `partial` (signing in, *Who's watching?*, sessions, accounts, profile pictures, pairing,
-settings, libraries as records, tasks, live events, health, and the first module SDK pieces), 4,888 `todo` (a few rows with a `|` in their text count apart).
+settings, libraries as records, tasks, live events, health, and the first module SDK pieces), 4,890 `todo` (a few rows with a `|` in their text count apart).
 
 ## Who takes which rows
 
@@ -111,6 +111,7 @@ These were made overnight under the owner's "decide and keep going"; each can be
 |---|---|---|---|---|---|---|---|
 | UPG-001 | Upgrading a 0.9 server: the owner's episode view becomes the show page's season list style | `/prefs` `episodeView` default carried into the stock show page's SeasonList `style` | internal/server/api_shows.go:452 | none | server | todo | |
 | UPG-002 | Upgrading a 0.9 server: each account's home order and hidden rows become its personal changes to the home page | `/me/ui` `home` `{order, hidden}` carried into the home page's personal changes | internal/server/server.go:293; internal/server/api_auth.go | none | server | todo | |
+| UPG-003 | Upgrading a 0.9 server: each account's player and music settings in `/me/ui` become its `witty_screens::Settings` (LAY-229) | Carried over under the same key names, then checked with `validate` and `clamp` | internal/server/api_auth.go:409; web/src/ui/userPrefs.ts | none | server | todo |  |
 
 ## No Go left
 

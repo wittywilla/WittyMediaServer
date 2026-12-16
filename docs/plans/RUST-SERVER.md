@@ -246,7 +246,10 @@ The server adds the registry, the consent screens, the store, and mounting each 
 Asked for by the module rewrites, for RS5:
 
 - **The store** uses witty-hostkit's `read_catalog` (catalogue format 7), `read_withdrawals` and `withdrawn()`, and passes the withdrawals to `install`, which refuses a version withdrawn for security and says when one was withdrawn as broken.
-- **The Host API** gains an `ids` filter on `listItems` and a `library.removed` event (WittyPhotos needs both).
+- **The Host API** gains an `ids` filter on `listItems` (at most 500, in the order asked, leaving out unknown ids and items the person can't see) and a `library.removed {library, kind}` event; WittyPhotos needs both.
+- **Settings per person** (SDK `sdk/witty-0.10` 55c3b66): a setting marked `"x-witty-scope": "person"` is saved per person and removed with them. `getSettings` adds `person`, and `PUT /v1/settings/me` changes them: 204, 403 WM4003 without a person, 400 for a server or unknown key, and `null` clears. `settings.changed` fires for a person's own change too.
+- **Pictures in views:** the view bridge's `image` gives a signed address on `/api/items/{id}/image` for that person and item, lasting at most 10 minutes, and the view's `img-src` allows it. `views.<name>.images` adds up to 8 https origins, shown to the admin at install.
+- **`files.browse`:** `listPlaces` and `listFolder`, for administrators only, never file contents, refusing network paths, and noting `denied` or `empty-mount` in containers. WittyIntegratedFileBrowser's helper moves into the host this way; SYS-279 and the IFB rows wait on it.
 - **Pictures and uploads stay with the server.** Any library's pictures, motion clips and originals, uploads into a library, and the upload settings are the server's, because they decode, resize and write into library folders. WittyPhotos keeps albums, EXIF, RAW previews, the map and its pages.
 
 ### The sandbox on each system

@@ -291,7 +291,8 @@ function makeView(x: Node, depth: number, parent: Node | undefined, l: Layout, p
     case 'NativeView': e.label = x.props?.view || ''; break
     case 'QR': e.label = t('QR code: {what}', { what: tx(x.props?.label) || x.props?.value || '' }); say('title', tx(x.props?.label)); break
     case 'Form': e.label = tx(x.props?.title) || pageTitle; say('title', tx(x.props?.title)); break
-    case 'KeyLegend': case 'Divider': case 'Spacer': case 'Stack': case 'Split': break
+    // The app's frame is the app's to draw (witty_screens::Frame); no page holds one.
+    case 'KeyLegend': case 'Divider': case 'Spacer': case 'Stack': case 'Split': case 'Frame': break
     default: x satisfies never
   }
   const v = Object.assign(e, { type: x.type, node: x }) as View

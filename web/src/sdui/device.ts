@@ -9,8 +9,9 @@ export type Device = { platform: string; formFactor: string; deviceClass?: strin
   // A stable name of this browser's own (device=), for the layout a profile chose here; never anything about the hardware.
   name?: string }
 
-// The app's own views a NativeView can ask for: all four are in the web app.
-export const VIEWS = ['guide', 'photoTimeline', 'photoMap', 'coverFlow']
+// The app's own views a NativeView can ask for. A module's web views aren't asked for: the capability "moduleViews"
+// says an app hosts them, and this one doesn't yet, so it is never sent.
+export const VIEWS = ['guide', 'coverFlow']
 
 export function breakpoint(width: number): string {
   return width < 600 ? 'compact' : width < 840 ? 'medium' : width < 1200 ? 'expanded' : 'large'
@@ -19,11 +20,10 @@ export function breakpoint(width: number): string {
 // TV mode is a television whatever the window; a narrow window is a phone and a touch
 // screen of middling width a tablet, so each gets the sizes made for it; the rest is the
 // web (or the desktop app around it).
-// moduleViews are the views of loaded module bundles (moduleBundles.tsx); the server takes 16 names at most.
-export function describe(f: DeviceFacts, moduleViews: string[] = [], name = ''): Device {
+export function describe(f: DeviceFacts, name = ''): Device {
   const platform = f.desktopShell ? 'desktop' : 'web'
   const capabilities = [f.touch && 'touch', f.pointer && 'pointer', 'keyboard', f.hdr && 'hdr', f.reducedMotion && 'reducedMotion'].filter(Boolean) as string[]
-  const base = { platform, capabilities, locale: f.locale, views: [...VIEWS, ...moduleViews].slice(0, 16), ...(name ? { name } : {}) }
+  const base = { platform, capabilities, locale: f.locale, views: VIEWS, ...(name ? { name } : {}) }
   if (f.tvMode) return { ...base, formFactor: 'tv', deviceClass: f.uhd ? '4k' : 'hd' }
   const viewport = `${Math.max(1, Math.round(f.width))}x${Math.max(1, Math.round(f.height))}`
   const formFactor = f.width < 600 ? 'phone' : f.touch && !f.pointer && f.width < 1200 ? 'tablet' : f.desktopShell ? 'desktop' : 'web'

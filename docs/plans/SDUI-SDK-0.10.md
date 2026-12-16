@@ -163,8 +163,45 @@ For the Rust client session to agree. Each applies on every platform.
 | A page can have 40 sections on every device; a television had 12 | The last rows of a big home page were left out without a word |
 | The menu drawer of a film or show library has no "Collections" entry | It opened the same page as "All" |
 | Layout makes room for larger text, and mirrors for right-to-left | So text isn't cut off, and every language reads the right way |
+| A computer's pages have 24-point side margins, not 16 | 16 looked cramped on a wide window |
+| Focus goes back to the card it was last on when it comes into a row again; going up to the first row scrolls the page to the very top | Each app did this its own way, or not at all, and a hero's title was cut off |
+| Up and down pick the card nearest by its middle | So moving focus is the same in a language read from the right |
+| Every app draws the same 52 icons, from `catalogue/icons.json`; heart, shuffle, clock, history, calendar, kids, grid, warning and share have their own shapes | Each app had its own icons, and the web app drew several of these with one shape |
+| A profile's choice of grid or list, and of episode cards or a list, is kept with the page on the server | It was kept on each device and drawn by each app, so it didn't follow the profile and looked different everywhere |
 
 The server's name keeps its custom colour: it belongs to the app's frame, which this doesn't draw.
+
+## Layout parity with 0.9
+
+Owner's rule for 0.10.0-alpha: nothing the 0.9 UI can do may be missing; looks may change. The
+`docs/plans/PARITY.md` inventory (Rust server session) should take this section in.
+
+**Everything the Go server's screens could express is in WittyScreens.** Checked mechanically, entry by entry,
+against the Go catalogue: all 35 components with every property and value, 17 card styles, 53 sources, 43
+commands, 12 page kinds, 31 presets, 14 looks with every menu style, the frame's regions, TV levels, TV
+themes, the remote, music, the settings menu, 7 device profiles, every limit, and all 133 conformance cases.
+
+**What the apps kept for themselves.** I swept the web app and the native apps (WittyMediaClient 0.8) for
+layout and view choices that don't come from the server. Each now has a home, decided as follows (the owner
+asked for decisions without waiting):
+
+| Option (where it was) | Decision | State |
+|---|---|---|
+| Grid or list of a library (every app, per device) | Kept with the page's personal changes, drawn by the shared layout | Done |
+| Episodes as cards or a list (web per show, owner's default) | Kept with the page; the owner's default is the SeasonList's `style` on the show page | Done. The Rust server must carry the owner's `episodeView` default into the stock show page |
+| Page order, hidden, pinned, spacing per page, card size, first tab | Already the page's personal changes | Done |
+| Look, theme, personal colours, where the frame's parts go, key legend shown | Already looks, theme scopes and region placements | Done |
+| Menu entries hidden and in order | Already the menu's personal changes | Done |
+| Web menu style (side, top, both), its groups and overflow, folded; the rail kept open (native) | The look and region placements say where the menu is. Groups and overflow become part of the menu's personal changes; folded and kept open are the device's, sent to the layout with the window | **Gap**: groups, overflow and folded aren't expressible yet |
+| Spacing for every page at once (web, per device) | The profile's spacing, used by every page that has none of its own | **Gap** |
+| Libraries added to a television's top menu (TV apps only) | Part of the menu's personal changes, so the web app's TV mode has it too | **Gap** |
+| WittyTV guide: its shapes, row size, hours across, now line, progress, logos, art, preview, channels per page | The guide becomes a screen the shared layout draws from `tvThemes`; the choices stay on the account (`tvLook`). Today three apps draw every shape themselves | **Gap**, the biggest one; its own piece of work |
+| Player: seek bar, chapter marks, hide-after, fit or fill, on-screen remote and its style, 3D, quality, streaming, skipping | The player isn't a page. Its settings get one shared definition in the crate, read by every app under the same keys | **Gap**: the definition |
+| Music now playing: what fills the back, lyrics mode, visualizer, karaoke; mini player folded | As the player: the catalogue's music tables already say what exists; the settings get one shared definition | **Gap**: the definition |
+| WittyPlay shelf as cases, cartridges or spines (Apple only) | A card style a profile chooses for a games grid, so every app has it | **Gap** |
+| Moving posters, moving backgrounds | Account settings every app reads; reduced motion always wins | Kept as it is |
+| TV mode on a computer | The app asks for the tv device profile | Kept as it is |
+| Home order and hidden in the account (older Android Home) | Replaced by the home page's personal changes | The Rust server must move this data across when it upgrades a server |
 
 ## What changed when everything became Rust
 
@@ -189,6 +226,7 @@ The server's name keeps its custom colour: it belongs to the app's frame, which 
 5. Text is measured roughly in the editor, so lines may break elsewhere than in the app, until the client's
    text measuring is available as a crate.
 6. Measurements on a real small computer, and picture comparisons.
+7. The layout gaps in "Layout parity with 0.9".
 
 ## Windows handoff
 

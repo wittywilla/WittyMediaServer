@@ -111,7 +111,8 @@ export type Node =
   | NodeOf<'ListItem'>
   | NodeOf<'Form'>
   | NodeOf<'QR'>
-  | NodeOf<'NativeView'>;
+  | NodeOf<'NativeView'>
+  | NodeOf<'Frame'>;
 
 /** What an app does when a node is activated. */
 export interface Action {
@@ -1089,6 +1090,10 @@ export interface NativeViewProps {
   ownHeading?: boolean;
 }
 
+/** The app's frame around every page: the menu in its look's style, the server's name, search, You, the clock, the key legend, the status bar and the system dock. Only the app draws it, from the menu and the look (witty_screens::Frame); no page holds one. */
+export interface FrameProps {
+}
+
 /** The box every card of a row, grid or carousel is drawn in, in points for the device the page was fitted to. */
 export interface CardBox {
   /** Card shape */
@@ -1597,6 +1602,7 @@ export interface ComponentProps {
   Form: FormProps;
   QR: QRProps;
   NativeView: NativeViewProps;
+  Frame: FrameProps;
 }
 
 /** The name of a component. */

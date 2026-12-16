@@ -61,6 +61,27 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["pairings"]), Some(body)).await
     }
 
+    /// Ask whether the code was approved yet, and sign in once it was. Ask every 3 seconds.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn claim_pairing(&self, pairing_id: &str, body: &PairingClaim) -> Result<PairingState, Error> {
+        self.send(Method::POST, path(&["pairings", pairing_id, "claim"]), Some(body)).await
+    }
+
+    /// See which device is showing a code, before approving it.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn find_pairing(&self, body: &PairingCode) -> Result<PairingRequest, Error> {
+        self.send(Method::POST, path(&["pairings", "find"]), Some(body)).await
+    }
+
+    /// Approve the device, which signs it in to this account, or refuse it.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn answer_pairing(&self, pairing_id: &str, body: &PairingAnswer) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["pairings", pairing_id, "answer"]), Some(body)).await
+    }
+
     /// Titles, filtered and sorted by the server.
     ///
     /// Planned: the server answers 501 for now.
@@ -112,6 +133,36 @@ impl<T: Transport> Client<T> {
     /// Planned: the server answers 501 for now.
     pub async fn start_scan(&self, library_id: &str) -> Result<(), Error> {
         self.send_empty(Method::POST, path(&["libraries", library_id, "scan"]), None::<&()>).await
+    }
+
+    /// Say what this device can play, and get the best way to play the title on it.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn start_playback(&self, item_id: &str, body: &PlaybackRequest) -> Result<Playback, Error> {
+        self.send(Method::POST, path(&["items", item_id, "playback"]), Some(body)).await
+    }
+
+    /// Stop. Its addresses end at once, and so does any transcoding.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn stop_playback(&self, playback_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["playbacks", playback_id]), None::<&()>).await
+    }
+
+    /// A page built for this person and this device, as an SDUI document. The first page is called home.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn render_screen(&self, screen_id: &str, body: &ScreenRequest) -> Result<bytes::Bytes, Error> {
+        self.exchange(Method::POST, path(&["screens", screen_id]), Some(body)).await
+    }
+
+    /// A picture, no bigger than asked for.
+    ///
+    /// Planned: the server answers 501 for now.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_picture_path(&self, picture_id: &str, query: &GetPictureQuery) -> Result<String, Error> {
+        with_query(path(&["pictures", picture_id]), query)
     }
 
     /// Whether the server is up.

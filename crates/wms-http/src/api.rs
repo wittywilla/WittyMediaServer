@@ -9,7 +9,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use witty_client_api::{Secret, types::*};
 use wms_api::{
     Outcome, Problem,
-    server::{AccountsApi, ItemsApi, LibrariesApi, ServerApi},
+    server::{AccountsApi, ItemsApi, LibrariesApi, PlaybackApi, ScreensApi, ServerApi},
 };
 use wms_core as core;
 
@@ -209,3 +209,7 @@ impl LibrariesApi for App {
 }
 
 impl ItemsApi for App {}
+
+impl PlaybackApi for App {}
+
+impl ScreensApi for App {}

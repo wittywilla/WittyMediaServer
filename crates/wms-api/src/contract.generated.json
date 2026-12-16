@@ -313,6 +313,128 @@
         }
       }
     },
+    "/pairings/{pairingId}/claim": {
+      "post": {
+        "operationId": "claimPairing",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Ask whether the code was approved yet, and sign in once it was. Ask every 3 seconds.",
+        "description": "It signs in once. After that, or once the code has run out or been refused, the pairing doesn't exist.",
+        "x-witty-auth": "public",
+        "x-witty-status": "planned",
+        "parameters": [
+          {
+            "name": "pairingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingClaim"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Where it stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingState"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/pairings/find": {
+      "post": {
+        "operationId": "findPairing",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "See which device is showing a code, before approving it.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingCode"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The device asking.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingRequest"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/pairings/{pairingId}/answer": {
+      "post": {
+        "operationId": "answerPairing",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Approve the device, which signs it in to this account, or refuse it.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "parameters": [
+          {
+            "name": "pairingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items": {
       "get": {
         "operationId": "listItems",
@@ -658,6 +780,188 @@
         "responses": {
           "204": {
             "description": "Started."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/playback": {
+      "post": {
+        "operationId": "startPlayback",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Say what this device can play, and get the best way to play the title on it.",
+        "description": "To change quality, sound or burned-in subtitles, start another playback at the current position, then stop the old one.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "x-witty-max-body": 65536,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "How it will play.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Playback"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}": {
+      "delete": {
+        "operationId": "stopPlayback",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Stop. Its addresses end at once, and so does any transcoding.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Stopped."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/screens/{screenId}": {
+      "post": {
+        "operationId": "renderScreen",
+        "tags": [
+          "screens"
+        ],
+        "summary": "A page built for this person and this device, as an SDUI document. The first page is called home.",
+        "description": "The document's schema belongs to WittyScreens. Read it with the witty-screens crate.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "screenId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/pictures/{pictureId}": {
+      "get": {
+        "operationId": "getPicture",
+        "tags": [
+          "screens"
+        ],
+        "summary": "A picture, no bigger than asked for.",
+        "description": "It keeps its shape and fits inside width and height, which are in real pixels. The server has a few fixed sizes and answers with the nearest one that isn't bigger, so it can keep what it made. It never enlarges. An id always means the same picture, so apps can keep it for good. The answer is JPEG, or PNG when it has see-through parts.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "pictureId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 16,
+              "maximum": 3840
+            }
+          },
+          {
+            "name": "height",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 16,
+              "maximum": 3840
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/jpeg": {},
+              "image/png": {}
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -1090,6 +1394,98 @@
           }
         }
       },
+      "PairingClaim": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "secret"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string",
+            "format": "password",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "The one startPairing gave."
+          }
+        }
+      },
+      "PairingState": {
+        "type": "object",
+        "required": [
+          "approved"
+        ],
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          },
+          "signedIn": {
+            "$ref": "#/components/schemas/SignedIn"
+          }
+        }
+      },
+      "PairingCode": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          }
+        }
+      },
+      "PairingRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "device",
+          "platform",
+          "address",
+          "expiresAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string",
+            "description": "Where it's asking from, so a stranger's device stands out."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PairingAnswer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "approve"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "description": "The code again, so an id alone approves nothing."
+          },
+          "approve": {
+            "type": "boolean"
+          }
+        }
+      },
       "ItemKind": {
         "type": "string",
         "enum": [
@@ -1201,6 +1597,27 @@
           },
           "progress": {
             "$ref": "#/components/schemas/Progress"
+          },
+          "pictures": {
+            "$ref": "#/components/schemas/Pictures"
+          }
+        }
+      },
+      "Pictures": {
+        "type": "object",
+        "description": "Ids for getPicture. One that is left out doesn't exist.",
+        "properties": {
+          "poster": {
+            "type": "string"
+          },
+          "backdrop": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "string"
+          },
+          "thumbnail": {
+            "type": "string"
           }
         }
       },
@@ -1309,6 +1726,398 @@
               "minLength": 1,
               "maxLength": 4096
             }
+          }
+        }
+      },
+      "PlaybackRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device"
+        ],
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/PlaybackDevice"
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Where to start. Left out, where this account got to."
+          },
+          "maxBitrateKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 64,
+            "description": "The most the connection can carry. Left out means no limit."
+          },
+          "audioTrack": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "The index of the sound track wanted."
+          },
+          "subtitleTrack": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "The index of the subtitles wanted."
+          }
+        }
+      },
+      "PlaybackDevice": {
+        "type": "object",
+        "description": "What the device can play. Only what is listed here is ever sent to it. Names are FFmpeg's, in lower case.",
+        "additionalProperties": false,
+        "required": [
+          "containers",
+          "video",
+          "audio",
+          "subtitles",
+          "hls"
+        ],
+        "properties": {
+          "containers": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "Files it can open over HTTP, such as mp4 or matroska."
+          },
+          "video": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/VideoSupport"
+            }
+          },
+          "audio": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/AudioSupport"
+            }
+          },
+          "subtitles": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "Subtitles it draws itself, such as webvtt or ass. Others are burned in."
+          },
+          "hls": {
+            "type": "boolean",
+            "description": "Whether it plays HLS with fragmented MP4."
+          }
+        }
+      },
+      "VideoSupport": {
+        "type": "object",
+        "description": "A video codec. A limit that is left out means there is none.",
+        "additionalProperties": false,
+        "required": [
+          "codec"
+        ],
+        "properties": {
+          "codec": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "profiles": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "description": "Left out means every profile."
+          },
+          "maxLevel": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "As FFmpeg numbers levels for this codec."
+          },
+          "maxBitDepth": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 8,
+            "maximum": 16
+          },
+          "maxWidth": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "maxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "maxFramesPerSecond": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "hdr": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/components/schemas/HdrFormat"
+            },
+            "description": "What it shows or tone maps well itself. Left out means SDR only."
+          }
+        }
+      },
+      "HdrFormat": {
+        "type": "string",
+        "enum": [
+          "hdr10",
+          "hdr10plus",
+          "hlg",
+          "dolbyVision"
+        ]
+      },
+      "AudioSupport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "codec"
+        ],
+        "properties": {
+          "codec": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "maxChannels": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "The most it can decode, mixing down itself if it has to."
+          },
+          "passthrough": {
+            "type": "boolean",
+            "description": "It hands this codec on to a receiver, and doesn't decode it."
+          }
+        }
+      },
+      "PlaybackMethod": {
+        "type": "string",
+        "description": "direct sends the file as it is, remux changes only the container, and transcode changes the video, the sound or both.",
+        "enum": [
+          "direct",
+          "remux",
+          "transcode"
+        ]
+      },
+      "Playback": {
+        "type": "object",
+        "required": [
+          "id",
+          "method",
+          "reasons",
+          "url",
+          "mimeType",
+          "positionMs",
+          "audioTracks",
+          "subtitleTracks"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PlaybackMethod"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackReason"
+            },
+            "description": "Why it isn't direct. Empty when it is."
+          },
+          "url": {
+            "type": "string",
+            "format": "password",
+            "description": "Open it as it is, relative to the server's own address. A system player needs no headers, and range requests work when the method is direct. Whoever has it can play this title, so don't log or share it. It ends when the playback is stopped, the session is signed out, or nothing has used it for a while. Start another playback then."
+          },
+          "mimeType": {
+            "type": "string",
+            "description": "application/vnd.apple.mpegurl means HLS."
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Where to start. The address always covers the whole title."
+          },
+          "runtimeMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "audioTrack": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The index of the sound track chosen."
+          },
+          "subtitleTrack": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The index of the subtitles chosen."
+          },
+          "audioTracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Track"
+            }
+          },
+          "subtitleTracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Track"
+            }
+          }
+        }
+      },
+      "PlaybackReason": {
+        "type": "object",
+        "required": [
+          "code",
+          "detail"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "A stable name, for programs."
+          },
+          "detail": {
+            "type": "string",
+            "description": "The same in plain words, fit to show."
+          }
+        }
+      },
+      "Track": {
+        "type": "object",
+        "required": [
+          "index",
+          "codec",
+          "default",
+          "forced"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "codec": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "description": "A BCP 47 tag, such as en."
+          },
+          "title": {
+            "type": "string"
+          },
+          "channels": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "forced": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string",
+            "format": "password",
+            "description": "For subtitles the device draws itself when they aren't inside the stream. The same rules as the playback's url."
+          }
+        }
+      },
+      "FormFactor": {
+        "type": "string",
+        "enum": [
+          "tv",
+          "phone",
+          "tablet",
+          "desktop",
+          "web",
+          "headset"
+        ]
+      },
+      "ScreenRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "platform",
+          "formFactor",
+          "width",
+          "height",
+          "scalePercent",
+          "locale"
+        ],
+        "properties": {
+          "platform": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Such as web, tvos, ios, android, androidtv or desktop."
+          },
+          "formFactor": {
+            "$ref": "#/components/schemas/FormFactor"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 20000,
+            "description": "The window's, in points."
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 20000,
+            "description": "The window's, in points."
+          },
+          "scalePercent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 50,
+            "maximum": 800,
+            "description": "Pixels for each point: 200 means two."
+          },
+          "locale": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 35,
+            "description": "A BCP 47 tag, such as en-GB."
+          },
+          "capabilities": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "description": "What the app can do, in WittyScreens' words."
+          },
+          "nativeViews": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "The module views the app can draw."
           }
         }
       },

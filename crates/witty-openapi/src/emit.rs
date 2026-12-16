@@ -268,20 +268,25 @@ pub fn client(api: &Api) -> Result<String, Error> {
             address = format!("with_query({address}, query)?");
         }
         let name = snake(&op.id);
-        if op.raw {
+        if op.raw && op.body.is_none() {
             // A stream or a file isn't read into memory here: the app opens the address itself.
             let (answer, address) = if op.query.is_empty() {
                 ("String", address)
             } else {
-                ("Result<String, Error>", format!("Ok({address})"))
+                ("Result<String, Error>", address.trim_end_matches('?').to_owned())
             };
             out.push_str("///\n/// This only makes the address, for the app to open with its own reader.\n");
             let _ = writeln!(out, "pub fn {name}_path({args}) -> {answer} {{\n{address}\n}}\n");
             continue;
         }
-        let answer = op.answer.as_deref().unwrap_or("()");
+        // A raw answer with a body to send can't be opened as an address, so it comes back as it was sent.
+        let answer = if op.raw { "bytes::Bytes" } else { op.answer.as_deref().unwrap_or("()") };
         let body = if op.body.is_some() { "Some(body)" } else { "None::<&()>" };
-        let send = if op.answer.is_some() { "send" } else { "send_empty" };
+        let send = match (op.raw, op.answer.is_some()) {
+            (true, _) => "exchange",
+            (false, true) => "send",
+            (false, false) => "send_empty",
+        };
         let _ = writeln!(
             out,
             "pub async fn {}({args}) -> Result<{answer}, Error> {{\nself.{send}(Method::{}, {address}, {body}).await\n}}\n",

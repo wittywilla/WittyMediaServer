@@ -187,10 +187,16 @@ The Rust reader is checked against `ffprobe` on the whole test corpus, and is tu
 
 `POST /api/v2/items/{id}/playback` takes what the device can play and answers with a plan, with the reasons for it: direct play, remux, or transcode (video, audio or both). The choice is a pure function, so it's tested with tables of devices and files and no FFmpeg.
 
+- **The answer has an address that any player can open**, without headers: a system player can't send them. It carries a long random token that opens that title and nothing else. It ends when playing stops, the session is signed out, or nothing has used it for a while, so a long film never outlives it. It's kept out of the logs, and the sign-in token is never in an address.
+- **The device says what it can play.** There's no list of apps in the server: an app that decodes nearly everything says so, and gets direct play by the ordinary rule.
 - **Direct play** streams the file with range requests.
 - **HLS** uses fragmented MP4. Segments line up with keyframes and are made on demand, so seeking doesn't wait for everything before it.
 - **Hardware first:** the server tries each encoder with a tiny real job at start-up and falls back by itself, as 0.9 learned to do.
 - **Quality switches** start the new stream before the old one ends.
+
+### Pictures
+
+`GET /api/v2/pictures/{id}?width=…&height=…` answers with a picture no bigger than asked for, so a small device never downloads or decodes more than it shows. The server rounds down to a few fixed sizes. Otherwise every window size would fill the disk with another copy, and anyone signed in could keep the processor busy. Resizing is limited to one at a time on a small machine.
 
 ### The encryption guards
 
@@ -272,7 +278,7 @@ The library under it has to be chosen again, because the Go one can't come along
 
 **Proposed: iroh**, finding servers through the DHT, with WittyRelay becoming an iroh relay. **The catch:** until WittyRelay is hosted, connections that can't be made directly would depend on one company's free relays, or not work, as is the case today. That's the owner's decision.
 
-Both sit behind one small trait (dial a key, accept a stream), so the rest of the server doesn't know which it is. A trial on the pairing lab's simulated networks comes before it's final.
+Both sit behind one small trait (dial a key, accept a stream), so the rest of the server doesn't know which it is. **Nothing depends on it:** plain HTTP and HTTPS always work, in the server and in the client. The client session is checking whether iroh builds for tvOS and 32-bit ARM Android, which the choice waits for. A trial on the pairing lab's simulated networks comes before it's final.
 
 ## Low-end hardware: the budgets
 
@@ -387,6 +393,8 @@ Tests make their own media, with no sound played and no real titles. They use a 
 **WittyMediaClient** uses `witty-client-api`: the generated types and client, over a transport it's given. The same calls work at home and over peer to peer. It's a git dependency until there's a reason to publish it.
 
 **SDUI documents** are built by this server for one person and one device, with `render` from WittyScreens' crate, `witty-screens`. The server's part is to answer the crate's questions (which items, which seasons, which filters), giving only what that person may see. Laying a document out and drawing it is the app's work, so the crate's layout engine goes behind a Cargo feature that the server leaves off. The WittyScreens session measured 0.35 ms for the heaviest page and 1.9 MB of memory for the catalogue, on an M-series Mac.
+
+**What the client needs first,** in its session's order: sign-in (built), SDUI Home and pictures, playback and progress, pairing, libraries (built, as records), the item page, live events, then search and settings. All but search and settings are in the contract now, so the client can build against the types before the server answers. Home and playback need scanned titles (RS3), so pairing comes sooner than this order, in RS1.
 
 ## Packaging
 

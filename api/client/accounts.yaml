@@ -151,6 +151,65 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Pairing' }
         default: { $ref: '#/components/responses/Problem' }
+  /pairings/{pairingId}/claim:
+    post:
+      operationId: claimPairing
+      tags: [accounts]
+      summary: Ask whether the code was approved yet, and sign in once it was. Ask every 3 seconds.
+      description: >-
+        It signs in once. After that, or once the code has run out or been refused, the pairing doesn't exist.
+      x-witty-auth: public
+      x-witty-status: planned
+      parameters:
+        - { name: pairingId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PairingClaim' }
+      responses:
+        '200':
+          description: Where it stands.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PairingState' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pairings/find:
+    post:
+      operationId: findPairing
+      tags: [accounts]
+      summary: See which device is showing a code, before approving it.
+      x-witty-auth: user
+      x-witty-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PairingCode' }
+      responses:
+        '200':
+          description: The device asking.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PairingRequest' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pairings/{pairingId}/answer:
+    post:
+      operationId: answerPairing
+      tags: [accounts]
+      summary: Approve the device, which signs it in to this account, or refuse it.
+      x-witty-auth: user
+      x-witty-status: planned
+      parameters:
+        - { name: pairingId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PairingAnswer' }
+      responses:
+        '204': { description: Done. }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
     Role:
@@ -237,3 +296,37 @@ components:
         code: { type: string, description: The code to show the person. }
         secret: { type: string, format: password, description: 'Proves later that this device asked. Never show it.' }
         expiresAt: { type: string, format: date-time }
+    PairingClaim:
+      type: object
+      additionalProperties: false
+      required: [secret]
+      properties:
+        secret: { type: string, format: password, minLength: 1, maxLength: 256, description: The one startPairing gave. }
+    PairingState:
+      type: object
+      required: [approved]
+      properties:
+        approved: { type: boolean }
+        signedIn: { $ref: '#/components/schemas/SignedIn' }
+    PairingCode:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 20 }
+    PairingRequest:
+      type: object
+      required: [id, device, platform, address, expiresAt]
+      properties:
+        id: { type: string }
+        device: { type: string }
+        platform: { type: string }
+        address: { type: string, description: 'Where it''s asking from, so a stranger''s device stands out.' }
+        expiresAt: { type: string, format: date-time }
+    PairingAnswer:
+      type: object
+      additionalProperties: false
+      required: [code, approve]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 20, description: 'The code again, so an id alone approves nothing.' }
+        approve: { type: boolean }

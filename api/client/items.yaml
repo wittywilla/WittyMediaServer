@@ -93,6 +93,15 @@ components:
         genres: { type: array, items: { type: string } }
         addedAt: { type: string, format: date-time }
         progress: { $ref: '#/components/schemas/Progress' }
+        pictures: { $ref: '#/components/schemas/Pictures' }
+    Pictures:
+      type: object
+      description: Ids for getPicture. One that is left out doesn't exist.
+      properties:
+        poster: { type: string }
+        backdrop: { type: string }
+        logo: { type: string }
+        thumbnail: { type: string }
     ItemPage:
       type: object
       required: [items, total]

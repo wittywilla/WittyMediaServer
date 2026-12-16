@@ -18,7 +18,13 @@ fn sample(contract: &Value, operation: &Operation) -> (String, Option<String>) {
     let described = described(contract, operation);
     let body = described.pointer("/requestBody/content/application~1json/schema");
     let path = operation.path.split('/').map(|p| if p.starts_with('{') { "999999" } else { p });
-    let path = format!("{BASE_PATH}{}", path.collect::<Vec<_>>().join("/"));
+    let mut path = format!("{BASE_PATH}{}", path.collect::<Vec<_>>().join("/"));
+    let parameters = described["parameters"].as_array().into_iter().flatten();
+    for (n, p) in parameters.filter(|p| p["in"] == "query" && p["required"] == true).enumerate() {
+        let value = value(contract, &p["schema"]).to_string();
+        let mark = if n == 0 { '?' } else { '&' };
+        path.push_str(&format!("{mark}{}={}", p["name"].as_str().unwrap(), value.trim_matches('"')));
+    }
     (path, body.map(|schema| value(contract, schema).to_string()))
 }
 

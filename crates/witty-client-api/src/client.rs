@@ -71,7 +71,13 @@ impl<T: Transport> Client<T> {
         self.exchange(method, path, body).await.map(drop)
     }
 
-    async fn exchange(&self, method: Method, path: String, body: Option<&impl Serialize>) -> Result<Bytes, Error> {
+    /// The answer's bytes, as they came.
+    pub(crate) async fn exchange(
+        &self,
+        method: Method,
+        path: String,
+        body: Option<&impl Serialize>,
+    ) -> Result<Bytes, Error> {
         let contract = |e: &dyn std::fmt::Display| Error::Contract(e.to_string());
         let mut request = Request::builder().method(method).uri(path).header(header::ACCEPT, "application/json");
         if let Some(token) = &self.token {

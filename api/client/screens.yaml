@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /screens/{screenId}:
+    post:
+      operationId: renderScreen
+      tags: [screens]
+      summary: A page built for this person and this device, as an SDUI document. The first page is called home.
+      description: The document's schema belongs to WittyScreens. Read it with the witty-screens crate.
+      x-witty-auth: user
+      x-witty-status: planned
+      x-witty-raw: true
+      parameters:
+        - { name: screenId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScreenRequest' }
+      responses:
+        '200':
+          description: The document.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+  /pictures/{pictureId}:
+    get:
+      operationId: getPicture
+      tags: [screens]
+      summary: A picture, no bigger than asked for.
+      description: >-
+        It keeps its shape and fits inside width and height, which are in real pixels. The server has a few fixed sizes
+        and answers with the nearest one that isn't bigger, so it can keep what it made. It never enlarges. An id always
+        means the same picture, so apps can keep it for good. The answer is JPEG, or PNG when it has see-through parts.
+      x-witty-auth: user
+      x-witty-status: planned
+      x-witty-raw: true
+      parameters:
+        - { name: pictureId, in: path, required: true, schema: { type: string } }
+        - { name: width, in: query, required: true, schema: { type: integer, format: int32, minimum: 16, maximum: 3840 } }
+        - { name: height, in: query, required: true, schema: { type: integer, format: int32, minimum: 16, maximum: 3840 } }
+      responses:
+        '200':
+          description: The picture.
+          content:
+            image/jpeg: {}
+            image/png: {}
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    FormFactor:
+      type: string
+      enum: [tv, phone, tablet, desktop, web, headset]
+    ScreenRequest:
+      type: object
+      additionalProperties: false
+      required: [platform, formFactor, width, height, scalePercent, locale]
+      properties:
+        platform: { type: string, minLength: 1, maxLength: 40, description: 'Such as web, tvos, ios, android, androidtv or desktop.' }
+        formFactor: { $ref: '#/components/schemas/FormFactor' }
+        width: { type: integer, format: int32, minimum: 1, maximum: 20000, description: 'The window''s, in points.' }
+        height: { type: integer, format: int32, minimum: 1, maximum: 20000, description: 'The window''s, in points.' }
+        scalePercent: { type: integer, format: int32, minimum: 50, maximum: 800, description: 'Pixels for each point: 200 means two.' }
+        locale: { type: string, minLength: 2, maxLength: 35, description: 'A BCP 47 tag, such as en-GB.' }
+        capabilities: { type: array, maxItems: 50, items: { type: string, maxLength: 60 }, description: 'What the app can do, in WittyScreens'' words.' }
+        nativeViews: { type: array, maxItems: 100, items: { type: string, maxLength: 100 }, description: The module views the app can draw. }

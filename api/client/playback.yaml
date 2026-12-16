@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /items/{itemId}/playback:
+    post:
+      operationId: startPlayback
+      tags: [playback]
+      summary: Say what this device can play, and get the best way to play the title on it.
+      description: >-
+        To change quality, sound or burned-in subtitles, start another playback at the current position, then stop the
+        old one.
+      x-witty-auth: user
+      x-witty-status: planned
+      x-witty-max-body: 65536
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaybackRequest' }
+      responses:
+        '201':
+          description: How it will play.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Playback' }
+        default: { $ref: '#/components/responses/Problem' }
+  /playbacks/{playbackId}:
+    delete:
+      operationId: stopPlayback
+      tags: [playback]
+      summary: Stop. Its addresses end at once, and so does any transcoding.
+      x-witty-auth: user
+      x-witty-status: planned
+      parameters:
+        - { name: playbackId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Stopped. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    PlaybackRequest:
+      type: object
+      additionalProperties: false
+      required: [device]
+      properties:
+        device: { $ref: '#/components/schemas/PlaybackDevice' }
+        positionMs: { type: integer, format: int64, minimum: 0, description: 'Where to start. Left out, where this account got to.' }
+        maxBitrateKbps: { type: integer, format: int32, minimum: 64, description: The most the connection can carry. Left out means no limit. }
+        audioTrack: { type: integer, format: int32, minimum: 0, description: The index of the sound track wanted. }
+        subtitleTrack: { type: integer, format: int32, minimum: 0, description: The index of the subtitles wanted. }
+    PlaybackDevice:
+      type: object
+      description: What the device can play. Only what is listed here is ever sent to it. Names are FFmpeg's, in lower case.
+      additionalProperties: false
+      required: [containers, video, audio, subtitles, hls]
+      properties:
+        containers: { type: array, maxItems: 50, items: { type: string, maxLength: 40 }, description: 'Files it can open over HTTP, such as mp4 or matroska.' }
+        video: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/VideoSupport' } }
+        audio: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/AudioSupport' } }
+        subtitles: { type: array, maxItems: 50, items: { type: string, maxLength: 40 }, description: 'Subtitles it draws itself, such as webvtt or ass. Others are burned in.' }
+        hls: { type: boolean, description: Whether it plays HLS with fragmented MP4. }
+    VideoSupport:
+      type: object
+      description: A video codec. A limit that is left out means there is none.
+      additionalProperties: false
+      required: [codec]
+      properties:
+        codec: { type: string, minLength: 1, maxLength: 40 }
+        profiles: { type: array, maxItems: 50, items: { type: string, maxLength: 60 }, description: Left out means every profile. }
+        maxLevel: { type: integer, format: int32, minimum: 0, description: 'As FFmpeg numbers levels for this codec.' }
+        maxBitDepth: { type: integer, format: int32, minimum: 8, maximum: 16 }
+        maxWidth: { type: integer, format: int32, minimum: 1 }
+        maxHeight: { type: integer, format: int32, minimum: 1 }
+        maxFramesPerSecond: { type: integer, format: int32, minimum: 1 }
+        hdr: { type: array, maxItems: 4, items: { $ref: '#/components/schemas/HdrFormat' }, description: 'What it shows or tone maps well itself. Left out means SDR only.' }
+    HdrFormat:
+      type: string
+      enum: [hdr10, hdr10plus, hlg, dolbyVision]
+    AudioSupport:
+      type: object
+      additionalProperties: false
+      required: [codec]
+      properties:
+        codec: { type: string, minLength: 1, maxLength: 40 }
+        maxChannels: { type: integer, format: int32, minimum: 1, maximum: 64, description: 'The most it can decode, mixing down itself if it has to.' }
+        passthrough: { type: boolean, description: 'It hands this codec on to a receiver, and doesn''t decode it.' }
+    PlaybackMethod:
+      type: string
+      description: direct sends the file as it is, remux changes only the container, and transcode changes the video, the sound or both.
+      enum: [direct, remux, transcode]
+    Playback:
+      type: object
+      required: [id, method, reasons, url, mimeType, positionMs, audioTracks, subtitleTracks]
+      properties:
+        id: { type: string }
+        method: { $ref: '#/components/schemas/PlaybackMethod' }
+        reasons: { type: array, items: { $ref: '#/components/schemas/PlaybackReason' }, description: Why it isn't direct. Empty when it is. }
+        url:
+          type: string
+          format: password
+          description: >-
+            Open it as it is, relative to the server's own address. A system player needs no headers, and range
+            requests work when the method is direct. Whoever has it can play this title, so don't log or share it. It
+            ends when the playback is stopped, the session is signed out, or nothing has used it for a while. Start
+            another playback then.
+        mimeType: { type: string, description: 'application/vnd.apple.mpegurl means HLS.' }
+        positionMs: { type: integer, format: int64, description: 'Where to start. The address always covers the whole title.' }
+        runtimeMs: { type: integer, format: int64 }
+        audioTrack: { type: integer, format: int32, description: The index of the sound track chosen. }
+        subtitleTrack: { type: integer, format: int32, description: The index of the subtitles chosen. }
+        audioTracks: { type: array, items: { $ref: '#/components/schemas/Track' } }
+        subtitleTracks: { type: array, items: { $ref: '#/components/schemas/Track' } }
+    PlaybackReason:
+      type: object
+      required: [code, detail]
+      properties:
+        code: { type: string, description: 'A stable name, for programs.' }
+        detail: { type: string, description: 'The same in plain words, fit to show.' }
+    Track:
+      type: object
+      required: [index, codec, default, forced]
+      properties:
+        index: { type: integer, format: int32 }
+        codec: { type: string }
+        language: { type: string, description: 'A BCP 47 tag, such as en.' }
+        title: { type: string }
+        channels: { type: integer, format: int32 }
+        default: { type: boolean }
+        forced: { type: boolean }
+        url: { type: string, format: password, description: 'For subtitles the device draws itself when they aren''t inside the stream. The same rules as the playback''s url.' }

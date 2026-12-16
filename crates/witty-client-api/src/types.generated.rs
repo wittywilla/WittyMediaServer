@@ -333,6 +333,101 @@ impl Validate for Pairing {
     }
 }
 
+/// `PairingClaim`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairingClaim {
+    /// The one startPairing gave.
+    pub secret: Secret,
+}
+
+impl Validate for PairingClaim {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.secret;
+        check::length(v.expose(), Some(1), Some(256), &format!("{at}/secret"))?;
+
+        Ok(())
+    }
+}
+
+/// `PairingState`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PairingState {
+    /// `approved`
+    pub approved: bool,
+    /// `signedIn`
+    #[serde(rename = "signedIn")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_in: Option<SignedIn>,
+}
+
+impl Validate for PairingState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.signed_in {
+            v.validate(&format!("{at}/signedIn"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `PairingCode`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairingCode {
+    /// `code`
+    pub code: String,
+}
+
+impl Validate for PairingCode {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.code;
+        check::length(v, Some(1), Some(20), &format!("{at}/code"))?;
+
+        Ok(())
+    }
+}
+
+/// `PairingRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PairingRequest {
+    /// `id`
+    pub id: String,
+    /// `device`
+    pub device: String,
+    /// `platform`
+    pub platform: String,
+    /// Where it's asking from, so a stranger's device stands out.
+    pub address: String,
+    /// `expiresAt`
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+}
+
+impl Validate for PairingRequest {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `PairingAnswer`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairingAnswer {
+    /// The code again, so an id alone approves nothing.
+    pub code: String,
+    /// `approve`
+    pub approve: bool,
+}
+
+impl Validate for PairingAnswer {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.code;
+        check::length(v, Some(1), Some(20), &format!("{at}/code"))?;
+
+        Ok(())
+    }
+}
+
 /// `ItemKind`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ItemKind {
@@ -517,6 +612,9 @@ pub struct Item {
     /// `progress`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<Progress>,
+    /// `pictures`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures: Option<Pictures>,
 }
 
 impl Validate for Item {
@@ -527,6 +625,32 @@ impl Validate for Item {
         if let Some(v) = &self.progress {
             v.validate(&format!("{at}/progress"))?;
         }
+        if let Some(v) = &self.pictures {
+            v.validate(&format!("{at}/pictures"))?;
+        }
+        Ok(())
+    }
+}
+
+/// Ids for getPicture. One that is left out doesn't exist.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct Pictures {
+    /// `poster`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poster: Option<String>,
+    /// `backdrop`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backdrop: Option<String>,
+    /// `logo`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+    /// `thumbnail`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
+}
+
+impl Validate for Pictures {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -680,6 +804,527 @@ impl Validate for LibraryInput {
     }
 }
 
+/// `PlaybackRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlaybackRequest {
+    /// `device`
+    pub device: PlaybackDevice,
+    /// Where to start. Left out, where this account got to.
+    #[serde(rename = "positionMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_ms: Option<i64>,
+    /// The most the connection can carry. Left out means no limit.
+    #[serde(rename = "maxBitrateKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_bitrate_kbps: Option<i32>,
+    /// The index of the sound track wanted.
+    #[serde(rename = "audioTrack")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_track: Option<i32>,
+    /// The index of the subtitles wanted.
+    #[serde(rename = "subtitleTrack")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_track: Option<i32>,
+}
+
+impl Validate for PlaybackRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.device;
+        v.validate(&format!("{at}/device"))?;
+
+        if let Some(v) = &self.position_ms {
+            check::range(*v, Some(0), None, &format!("{at}/positionMs"))?;
+        }
+        if let Some(v) = &self.max_bitrate_kbps {
+            check::range(i64::from(*v), Some(64), None, &format!("{at}/maxBitrateKbps"))?;
+        }
+        if let Some(v) = &self.audio_track {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/audioTrack"))?;
+        }
+        if let Some(v) = &self.subtitle_track {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/subtitleTrack"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What the device can play. Only what is listed here is ever sent to it. Names are FFmpeg's, in lower case.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlaybackDevice {
+    /// Files it can open over HTTP, such as mp4 or matroska.
+    pub containers: Vec<String>,
+    /// `video`
+    pub video: Vec<VideoSupport>,
+    /// `audio`
+    pub audio: Vec<AudioSupport>,
+    /// Subtitles it draws itself, such as webvtt or ass. Others are burned in.
+    pub subtitles: Vec<String>,
+    /// Whether it plays HLS with fragmented MP4.
+    pub hls: bool,
+}
+
+impl Validate for PlaybackDevice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.containers;
+        check::count(v.len(), None, Some(50), &format!("{at}/containers"))?;
+        {
+            let at = &format!("{at}/containers");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, None, Some(40), &format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.video;
+        check::count(v.len(), None, Some(50), &format!("{at}/video"))?;
+        {
+            let at = &format!("{at}/video");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.audio;
+        check::count(v.len(), None, Some(50), &format!("{at}/audio"))?;
+        {
+            let at = &format!("{at}/audio");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.subtitles;
+        check::count(v.len(), None, Some(50), &format!("{at}/subtitles"))?;
+        {
+            let at = &format!("{at}/subtitles");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, None, Some(40), &format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// A video codec. A limit that is left out means there is none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VideoSupport {
+    /// `codec`
+    pub codec: String,
+    /// Left out means every profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profiles: Option<Vec<String>>,
+    /// As FFmpeg numbers levels for this codec.
+    #[serde(rename = "maxLevel")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_level: Option<i32>,
+    /// `maxBitDepth`
+    #[serde(rename = "maxBitDepth")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_bit_depth: Option<i32>,
+    /// `maxWidth`
+    #[serde(rename = "maxWidth")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_width: Option<i32>,
+    /// `maxHeight`
+    #[serde(rename = "maxHeight")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<i32>,
+    /// `maxFramesPerSecond`
+    #[serde(rename = "maxFramesPerSecond")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_frames_per_second: Option<i32>,
+    /// What it shows or tone maps well itself. Left out means SDR only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hdr: Option<Vec<HdrFormat>>,
+}
+
+impl Validate for VideoSupport {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.codec;
+        check::length(v, Some(1), Some(40), &format!("{at}/codec"))?;
+
+        if let Some(v) = &self.profiles {
+            check::count(v.len(), None, Some(50), &format!("{at}/profiles"))?;
+            {
+                let at = &format!("{at}/profiles");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, None, Some(60), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.max_level {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/maxLevel"))?;
+        }
+        if let Some(v) = &self.max_bit_depth {
+            check::range(i64::from(*v), Some(8), Some(16), &format!("{at}/maxBitDepth"))?;
+        }
+        if let Some(v) = &self.max_width {
+            check::range(i64::from(*v), Some(1), None, &format!("{at}/maxWidth"))?;
+        }
+        if let Some(v) = &self.max_height {
+            check::range(i64::from(*v), Some(1), None, &format!("{at}/maxHeight"))?;
+        }
+        if let Some(v) = &self.max_frames_per_second {
+            check::range(i64::from(*v), Some(1), None, &format!("{at}/maxFramesPerSecond"))?;
+        }
+        if let Some(v) = &self.hdr {
+            check::count(v.len(), None, Some(4), &format!("{at}/hdr"))?;
+            {
+                let at = &format!("{at}/hdr");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `HdrFormat`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HdrFormat {
+    /// `hdr10`
+    #[serde(rename = "hdr10")]
+    Hdr10,
+    /// `hdr10plus`
+    #[serde(rename = "hdr10plus")]
+    Hdr10plus,
+    /// `hlg`
+    #[serde(rename = "hlg")]
+    Hlg,
+    /// `dolbyVision`
+    #[serde(rename = "dolbyVision")]
+    DolbyVision,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl HdrFormat {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Hdr10 => "hdr10",
+            Self::Hdr10plus => "hdr10plus",
+            Self::Hlg => "hlg",
+            Self::DolbyVision => "dolbyVision",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for HdrFormat {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of hdr10, hdr10plus, hlg, dolbyVision")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `AudioSupport`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AudioSupport {
+    /// `codec`
+    pub codec: String,
+    /// The most it can decode, mixing down itself if it has to.
+    #[serde(rename = "maxChannels")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_channels: Option<i32>,
+    /// It hands this codec on to a receiver, and doesn't decode it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passthrough: Option<bool>,
+}
+
+impl Validate for AudioSupport {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.codec;
+        check::length(v, Some(1), Some(40), &format!("{at}/codec"))?;
+
+        if let Some(v) = &self.max_channels {
+            check::range(i64::from(*v), Some(1), Some(64), &format!("{at}/maxChannels"))?;
+        }
+        Ok(())
+    }
+}
+
+/// direct sends the file as it is, remux changes only the container, and transcode changes the video, the sound or both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PlaybackMethod {
+    /// `direct`
+    #[serde(rename = "direct")]
+    Direct,
+    /// `remux`
+    #[serde(rename = "remux")]
+    Remux,
+    /// `transcode`
+    #[serde(rename = "transcode")]
+    Transcode,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl PlaybackMethod {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Direct => "direct",
+            Self::Remux => "remux",
+            Self::Transcode => "transcode",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for PlaybackMethod {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of direct, remux, transcode")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `Playback`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Playback {
+    /// `id`
+    pub id: String,
+    /// `method`
+    pub method: PlaybackMethod,
+    /// Why it isn't direct. Empty when it is.
+    pub reasons: Vec<PlaybackReason>,
+    /// Open it as it is, relative to the server's own address. A system player needs no headers, and range requests work when the method is direct. Whoever has it can play this title, so don't log or share it. It ends when the playback is stopped, the session is signed out, or nothing has used it for a while. Start another playback then.
+    pub url: Secret,
+    /// application/vnd.apple.mpegurl means HLS.
+    #[serde(rename = "mimeType")]
+    pub mime_type: String,
+    /// Where to start. The address always covers the whole title.
+    #[serde(rename = "positionMs")]
+    pub position_ms: i64,
+    /// `runtimeMs`
+    #[serde(rename = "runtimeMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_ms: Option<i64>,
+    /// The index of the sound track chosen.
+    #[serde(rename = "audioTrack")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_track: Option<i32>,
+    /// The index of the subtitles chosen.
+    #[serde(rename = "subtitleTrack")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_track: Option<i32>,
+    /// `audioTracks`
+    #[serde(rename = "audioTracks")]
+    pub audio_tracks: Vec<Track>,
+    /// `subtitleTracks`
+    #[serde(rename = "subtitleTracks")]
+    pub subtitle_tracks: Vec<Track>,
+}
+
+impl Validate for Playback {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.method;
+        v.validate(&format!("{at}/method"))?;
+
+        let v = &self.reasons;
+        {
+            let at = &format!("{at}/reasons");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.audio_tracks;
+        {
+            let at = &format!("{at}/audioTracks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.subtitle_tracks;
+        {
+            let at = &format!("{at}/subtitleTracks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `PlaybackReason`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaybackReason {
+    /// A stable name, for programs.
+    pub code: String,
+    /// The same in plain words, fit to show.
+    pub detail: String,
+}
+
+impl Validate for PlaybackReason {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `Track`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Track {
+    /// `index`
+    pub index: i32,
+    /// `codec`
+    pub codec: String,
+    /// A BCP 47 tag, such as en.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// `title`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// `channels`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<i32>,
+    /// `default`
+    pub default: bool,
+    /// `forced`
+    pub forced: bool,
+    /// For subtitles the device draws itself when they aren't inside the stream. The same rules as the playback's url.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<Secret>,
+}
+
+impl Validate for Track {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `FormFactor`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FormFactor {
+    /// `tv`
+    #[serde(rename = "tv")]
+    Tv,
+    /// `phone`
+    #[serde(rename = "phone")]
+    Phone,
+    /// `tablet`
+    #[serde(rename = "tablet")]
+    Tablet,
+    /// `desktop`
+    #[serde(rename = "desktop")]
+    Desktop,
+    /// `web`
+    #[serde(rename = "web")]
+    Web,
+    /// `headset`
+    #[serde(rename = "headset")]
+    Headset,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl FormFactor {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Tv => "tv",
+            Self::Phone => "phone",
+            Self::Tablet => "tablet",
+            Self::Desktop => "desktop",
+            Self::Web => "web",
+            Self::Headset => "headset",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for FormFactor {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of tv, phone, tablet, desktop, web, headset")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `ScreenRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenRequest {
+    /// Such as web, tvos, ios, android, androidtv or desktop.
+    pub platform: String,
+    /// `formFactor`
+    #[serde(rename = "formFactor")]
+    pub form_factor: FormFactor,
+    /// The window's, in points.
+    pub width: i32,
+    /// The window's, in points.
+    pub height: i32,
+    /// Pixels for each point: 200 means two.
+    #[serde(rename = "scalePercent")]
+    pub scale_percent: i32,
+    /// A BCP 47 tag, such as en-GB.
+    pub locale: String,
+    /// What the app can do, in WittyScreens' words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<Vec<String>>,
+    /// The module views the app can draw.
+    #[serde(rename = "nativeViews")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_views: Option<Vec<String>>,
+}
+
+impl Validate for ScreenRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.platform;
+        check::length(v, Some(1), Some(40), &format!("{at}/platform"))?;
+
+        let v = &self.form_factor;
+        v.validate(&format!("{at}/formFactor"))?;
+
+        let v = &self.width;
+        check::range(i64::from(*v), Some(1), Some(20000), &format!("{at}/width"))?;
+
+        let v = &self.height;
+        check::range(i64::from(*v), Some(1), Some(20000), &format!("{at}/height"))?;
+
+        let v = &self.scale_percent;
+        check::range(i64::from(*v), Some(50), Some(800), &format!("{at}/scalePercent"))?;
+
+        let v = &self.locale;
+        check::length(v, Some(2), Some(35), &format!("{at}/locale"))?;
+
+        if let Some(v) = &self.capabilities {
+            check::count(v.len(), None, Some(50), &format!("{at}/capabilities"))?;
+            {
+                let at = &format!("{at}/capabilities");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, None, Some(60), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.native_views {
+            check::count(v.len(), None, Some(100), &format!("{at}/nativeViews"))?;
+            {
+                let at = &format!("{at}/nativeViews");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, None, Some(100), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 /// `Health`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Health {
@@ -761,6 +1406,28 @@ impl Validate for ListItemsQuery {
         if let Some(v) = &self.cursor {
             check::length(v, None, Some(500), &format!("{at}/cursor"))?;
         }
+        Ok(())
+    }
+}
+
+/// What `getPicture` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetPictureQuery {
+    /// `width`
+    pub width: i32,
+    /// `height`
+    pub height: i32,
+}
+
+impl Validate for GetPictureQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.width;
+        check::range(i64::from(*v), Some(16), Some(3840), &format!("{at}/width"))?;
+
+        let v = &self.height;
+        check::range(i64::from(*v), Some(16), Some(3840), &format!("{at}/height"))?;
+
         Ok(())
     }
 }

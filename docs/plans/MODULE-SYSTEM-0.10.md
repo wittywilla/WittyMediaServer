@@ -681,5 +681,5 @@ when measured. **Only on a Mac**: building and signing macOS packages. Nothing e
 (it is in the WittyScreens pull request, wittywilla/WittyModule#42). Until there is a sandbox, the egress proxy holds
 only modules whose HTTP client uses the proxy the host sets: one that opens its own sockets isn't stopped.
 
-**Next step**: merge the generator (#40) and WittyScreens (#42) pull requests into `sdk/witty-0.10` once the owner
+**Next step**: merge the WittyScreens pull request (#42) into `sdk/witty-0.10` once its review is settled and the owner
 agrees, then S4b above, then `dev --server` with the server session.

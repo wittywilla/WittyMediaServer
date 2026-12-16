@@ -215,7 +215,9 @@ cargo run -p witty-cli -- new ..\tonight --template screens
 cargo run -p witty-cli -- -C ..\tonight screens edit screens.json
 ```
 
-Expect "133 of 133 cases pass". The library has been checked to compile for Windows; the tests run on Windows
-only in CI (`.github/workflows/rust.yml`).
+Expect "133 of 133 cases pass". CI passes on Windows (x64 and ARM), macOS (Intel and Apple silicon) and Linux (x64
+and ARM): `.github/workflows/sdk.yml` and `screens.yml`. The editor has only been used on a Mac.
+
+Build output gets large. Set `CARGO_TARGET_DIR` to a folder on the large drive.
 
 **Next step:** move the web app to SDUI 9, then delete the old Go together with the module SDK session.

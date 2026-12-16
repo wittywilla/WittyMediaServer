@@ -32,7 +32,7 @@ const (
 	headerMachine = "X-Witty-Machine"
 )
 
-// Module routes (module API 5, docs/MODULES-API5.md). A module's integration.json lists the
+// Module routes (module API 6, docs/MODULES-API6.md). A module's integration.json lists the
 // HTTP routes it answers. The server mounts each at /api/modules/<id><path> (and /api/v1/...),
 // checks who may call it, the profile's features and screen time and the item it names, then
 // passes the request to the module's service at /http<path>, saying who is asking. The module

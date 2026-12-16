@@ -330,7 +330,7 @@ func cmdServe(args []string) int {
 	var settingsFrom atomic.Pointer[server.Server]
 	modMgr := modules.New(modules.Config{
 		UIChecks: server.UIChecks(),
-		// What a module of API 5 may add to this server (module_routes.go).
+		// What a module of API 6 may add to this server (module_routes.go).
 		IntegrationCheck: server.IntegrationCheck,
 		SettingsEnv: func(id string) []string {
 			if s := settingsFrom.Load(); s != nil {
@@ -383,10 +383,10 @@ func cmdServe(args []string) int {
 		Instance: lock.ID(),
 	}
 	settingsFrom.Store(srv)
-	// Where modules of API 5 ask this server for what only it has (internal/server/host_api.go):
+	// Where modules of API 6 ask this server for what only it has (internal/server/host_api.go):
 	// before anything can start a module's service, so every one is told where it is.
 	if err := srv.StartHostAPI(); err != nil {
-		log.Warn("the host API for modules could not start: modules of API 5 can't reach this server", "cat", "modules", "err", err)
+		log.Warn("the host API for modules could not start: modules of API 6 can't reach this server", "cat", "modules", "err", err)
 	}
 	if restoreDone != nil {
 		if restoreDone.OK {

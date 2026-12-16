@@ -182,7 +182,7 @@ export default function SetupWizard() {
   )
 }
 
-// A first-run step a module of API 5 draws itself (moduleRegistry.tsx), given the same props the
+// A first-run step a module of API 6 draws itself (moduleRegistry.tsx), given the same props the
 // app's own step has; the app's own while there is none, or if the module's step crashes, so
 // setup always goes on.
 function ModuleStep({ id, module, props, own }: { id: string; module?: string; props: Record<string, unknown>; own: React.ReactNode }) {

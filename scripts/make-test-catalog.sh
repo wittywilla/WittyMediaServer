@@ -78,7 +78,7 @@ for repo in "${mods[@]}"; do
       ln -s "$repos/WittyInk" "$work/node_modules/@wittywilla/wittyink"
     fi
     if grep -q 'kit/web/build-bundle.mjs' "$dir/package.json" 2>/dev/null; then
-      # Module API 5: WittyModule's kit builds it, with the module's own tools where it has them.
+      # Module API 6: WittyModule's kit builds it, with the module's own tools where it has them.
       if [ -d "$dir/node_modules" ]; then rm -rf "$work/node_modules"; ln -s "$dir/node_modules" "$work/node_modules"; fi
       (cd "$work" && node "$wittymodule_dir/kit/web/build-bundle.mjs" . >/dev/null)
     else

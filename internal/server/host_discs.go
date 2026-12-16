@@ -17,7 +17,7 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/pace"
 )
 
-// The host API's calls for the disc modules (module API 5, M5). A disc's page, its ranking, the
+// The host API's calls for the disc modules (module API 6, M5). A disc's page, its ranking, the
 // choice of film, the names of its titles, and finding what an audio CD is are WittyDVD's,
 // WittyBluray's and WittyCD's own routes and SDUI sources now; what they show still rests on what
 // only this server keeps and checks:

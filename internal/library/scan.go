@@ -58,7 +58,7 @@ type Scanner struct {
 	AnimeTitles func() string
 	// Agents returns the custom metadata agents, in the order they run.
 	Agents func() []Agent
-	// Modules are the modules that scan kinds of library (scan hooks, module API 5): games are
+	// Modules are the modules that scan kinds of library (scan hooks, module API 6): games are
 	// WittyPlay's. May be nil: then every library is scanned by the server's own walks.
 	Modules ScanModules
 	// TMDBBase replaces TMDB's address in tests.

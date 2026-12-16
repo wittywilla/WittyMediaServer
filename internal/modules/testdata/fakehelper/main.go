@@ -36,7 +36,7 @@ func main() {
 		m.Version = "9.9.9"
 		raw, _ = json.Marshal(m)
 	}
-	// "service": it answers the service start as a module of API 5 does, keeping where its host
+	// "service": it answers the service start as a module of API 6 does, keeping where its host
 	// API is, and a source answered without one fails as a real module's does.
 	var host string
 	wittymodule.Main(raw, func(method string, params json.RawMessage) (any, []byte, error) {

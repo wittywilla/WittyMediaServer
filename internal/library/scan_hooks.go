@@ -24,7 +24,7 @@ import (
 	"github.com/wittywilla/wittymodule"
 )
 
-// Scan hooks (module API 5, docs/MODULES-API5.md#scan-hooks). A module that owns a kind of
+// Scan hooks (module API 6, docs/MODULES-API6.md#scan-hooks). A module that owns a kind of
 // library (WittyPlay: games) says so in its integration.json's scan part. The server still
 // walks the library's folders, keeps the items and checks who may see them; the module says
 // what the files are (scan.identify) and what's known about each item (scan.describe). What

@@ -17,7 +17,7 @@ import (
 	"github.com/wittywilla/wittymodule/service"
 )
 
-// Scan hooks (module API 5, docs/MODULES-API5.md#scan-hooks): a library of a kind a module's
+// Scan hooks (module API 6, docs/MODULES-API6.md#scan-hooks): a library of a kind a module's
 // integration.json scan part lists is scanned through that module (library/scan_hooks.go).
 // This is the server's side of it: which module scans what, its calls, and what it says a
 // library can be held to (scan.choices: a games library's consoles).

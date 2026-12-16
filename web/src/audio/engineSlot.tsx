@@ -42,7 +42,7 @@ export type AudioEngine = {
 
 type EngineHook = (audio: RefObject<HTMLAudioElement | null>, hooks: EngineHooks) => AudioEngine
 
-/** The engine for a media kind, if a module of API 5 in use claims its player, and the element
+/** The engine for a media kind, if a module of API 6 in use claims its player, and the element
  * that runs it, to be drawn anywhere inside the audio player's tree. Until it is loaded, nothing
  * plays: now is null and every action does nothing. */
 export function useAudioEngineSlot(kind: string, audio: RefObject<HTMLAudioElement | null>, hooks: EngineHooks): { engine: AudioEngine; runner: ReactNode } {

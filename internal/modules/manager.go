@@ -178,7 +178,7 @@ type Status struct {
 	Requires      []string      `json:"requires,omitempty"`
 	RequiredBy    []string      `json:"requiredBy,omitempty"`
 
-	// What the version in use adds to this server, from its integration.json (module API 5).
+	// What the version in use adds to this server, from its integration.json (module API 6).
 	IntegrationAdds *StoreIntegration `json:"integrationAdds,omitempty"`
 
 	// A fork in place of the module's own repository.
@@ -239,7 +239,7 @@ type moduleState struct {
 	DataHigh       int                      `json:"dataHigh,omitempty"`  // the newest data format used so far
 	Withdrawn      *wittymodule.Withdrawals `json:"withdrawn,omitempty"` // the newest signed list seen
 	Events         []Event                  `json:"events,omitempty"`
-	// Integrated is the last version whose lifecycle call (install or upgrade, module API 5)
+	// Integrated is the last version whose lifecycle call (install or upgrade, module API 6)
 	// went through, so each version is set up once.
 	Integrated string `json:"integrated,omitempty"`
 }
@@ -259,7 +259,7 @@ type entry struct {
 	proc    *proc                    // for a helper; nil otherwise
 	web     *webFiles                // for a bundle; nil otherwise
 	ui      *sdui.ModuleUI           // its SDUI (sdui.json), checked; nil when it has none
-	integ   *wittymodule.Integration // its integration.json (module API 5), checked; nil when it has none
+	integ   *wittymodule.Integration // its integration.json (module API 6), checked; nil when it has none
 	pending string                   // a held download waiting for a go-ahead (override.go)
 	// relStatus and relNote are what the version in use says of itself: stable, beta,
 	// experimental or incomplete.
@@ -364,7 +364,7 @@ type Manager struct {
 	svcMu       sync.Mutex
 	services    map[string]*runningService
 	svcWatching bool
-	// The host API (module API 5): where it listens, and the secret each service was given
+	// The host API (module API 6): where it listens, and the secret each service was given
 	// at its start, by secret.
 	hostURL    string
 	hostMu     sync.Mutex // hostTokens' own: a host API call comes in while a service is starting (under svcMu)

@@ -147,7 +147,7 @@ export default function SettingsPage({ page }: { page?: React.ReactNode } = {}) 
   const modulePages = useModulePages().filter((p) => p.where === 'settings')
   const features = useMyLimits()?.features
   // Module settings are for a server that has them (feature module-settings).
-  // Sections modules of API 5 draw (moduleRegistry.tsx): one with a built-in section's id takes
+  // Sections modules of API 6 draw (moduleRegistry.tsx): one with a built-in section's id takes
   // its place, one after a built-in section goes there, any other under From modules.
   const moduleTabs = useModuleSettingsTabs().filter((t) => !t.admin || user?.isAdmin)
   const tabsKey = moduleTabs.map((t) => `${t.module}/${t.id}/${t.label}/${t.after || ''}`).join('|')

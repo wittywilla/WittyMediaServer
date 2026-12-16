@@ -30,7 +30,7 @@ import (
 	"github.com/wittywilla/wittymodule/service"
 )
 
-// The host API (module API 5, docs/MODULES-API5.md): how a module's service asks this server for
+// The host API (module API 6, docs/MODULES-API6.md): how a module's service asks this server for
 // what only the server has. It listens on this machine only, on an address of its own that is
 // never the server's public one, and each service is given a secret of its own when it starts
 // (modules.Manager.SetHost). Every call made on someone's behalf is answered with that

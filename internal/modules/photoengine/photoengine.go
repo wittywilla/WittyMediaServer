@@ -18,7 +18,7 @@ import (
 const photosID = "wittyphotos"
 
 // PhotoEngine reads what photos say about themselves through the WittyPhotos version in
-// use, calls on its service (module API 5: read, dimensions, preview, each given the file's
+// use, calls on its service (module API 6: read, dimensions, preview, each given the file's
 // path). With none, a scan carries on and the photos have only what their files say on the
 // outside. It is library.PhotoEngine.
 type PhotoEngine struct{ M *modules.Manager }

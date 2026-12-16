@@ -11,7 +11,7 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/livetv"
 )
 
-// The host API's part for WittyTuner (module API 5): the guide stays the server's. WittyTuner
+// The host API's part for WittyTuner (module API 6): the guide stays the server's. WittyTuner
 // fetches each of its guide sources and hands the guide over as it arrives; the server keeps the
 // programmes of the channels it has, and says which channels without a guide id of their own it
 // matched by name, for WittyTuner to keep. Only WittyTuner may call these.

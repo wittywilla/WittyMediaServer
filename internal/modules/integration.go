@@ -17,10 +17,10 @@ import (
 	"github.com/wittywilla/wittymodule/host"
 )
 
-// A module of API 5 says what it adds to this server in integration.json (wittymodule
+// A module of API 6 says what it adds to this server in integration.json (wittymodule
 // Integration): its routes, what its web bundle adds to the web app, its data and its
 // lifecycle. The server reads it from the version's folder, checks it before the version is
-// used, and applies it while the version is in use (docs/MODULES-API5.md).
+// used, and applies it while the version is in use (docs/MODULES-API6.md).
 
 // Offers is what this server offers a module, host feature by host feature: the versions a
 // module's integration.json ranges are checked against.

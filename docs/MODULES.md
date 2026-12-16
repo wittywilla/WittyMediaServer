@@ -11,7 +11,7 @@ To add, update or remove modules on a server, see [Modules and the store](MODULE
 - [Writing a helper](#writing-a-helper)
 - [The helper protocol](#the-helper-protocol)
 - [A module's SDUI](SDUI-MODULES.md)
-- [A module that owns its whole feature](MODULES-API5.md)
+- [A module that owns its whole feature](MODULES-API6.md)
 - [Writing a service](#writing-a-service)
 - [Writing a web part](#writing-a-web-part)
 - [What a module may ask for](#what-a-module-may-ask-for)
@@ -31,7 +31,7 @@ To add, update or remove modules on a server, see [Modules and the store](MODULE
 - [Overrides, custom modules and installing from a file](#overrides-custom-modules-and-installing-from-a-file)
 - [How the apps use modules](#how-the-apps-use-modules)
 
-**A server takes module API 6 only**, made for its own series of servers ([MODULES-API5.md](MODULES-API5.md) has what such a module carries; the file keeps its old name). It refuses a version built for any other API, and says why. A module made for an older server isn't loaded: it's turned off, with nothing it saved lost, and says it needs an update. `minServer` can't name anything older than 0.9.0-alpha, and a range is read as written.
+**A server takes module API 6 only**, made for its own series of servers ([MODULES-API6.md](MODULES-API6.md) has what such a module carries). It refuses a version built for any other API, and says why. A module made for an older server isn't loaded: it's turned off, with nothing it saved lost, and says it needs an update. `minServer` can't name anything older than 0.9.0-alpha, and a range is read as written.
 
 **Two numbers that aren't the same.** The *module API* (`api` in a manifest, 6 today, `wittymodule.API`) is the contract between a server and its modules. The *client API revision* (`apiRevision`, in [Client API](CLIENT-API.md)) is the one apps use, and has nothing to do with this.
 
@@ -85,7 +85,7 @@ Every module has a `module.json`, shipped in its releases and covered by their s
 {
   "id": "wittyphotos",
   "name": "WittyPhotos",
-  "version": "0.3.0",
+  "version": "0.6.0",
   "repo": "wittywilla/WittyPhotos",
   "license": "AGPL-3.0-or-later",
   "delivery": "helper",
@@ -126,7 +126,7 @@ Every module has a `module.json`, shipped in its releases and covered by their s
 | `pages` | Pages it adds to the app: see [Pages](#pages) |
 | `status`, `statusNote` | How finished this version is: `stable`, `beta`, `experimental` or `incomplete`. Every version says one. `statusNote` is one line on what isn't done or may break, and `experimental` and `incomplete` need it |
 
-**The module API.** A server takes API 6 only (`MinAPI` and `API` in `internal/modules/sdui.go`, both 6: the server's own numbers, which the `wittymodule` it is built with must not get ahead of). A release carries `sdui.json`, checked against the catalogue at install and before every use, and a version without one is refused unless an administrator [overrides](#overrides-custom-modules-and-installing-from-a-file) that, when it runs without its SDUI ([SDUI for modules](SDUI-MODULES.md)). It also carries `integration.json`, saying what it adds to the server ([MODULES-API5.md](MODULES-API5.md)). It's one number for the whole server, as the helper protocol and host interfaces are one contract. There is no backwards compatibility: a version built for API 5 or older isn't taken.
+**The module API.** A server takes API 6 only (`MinAPI` and `API` in `internal/modules/sdui.go`, both 6: the server's own numbers, which the `wittymodule` it is built with must not get ahead of). A release carries `sdui.json`, checked against the catalogue at install and before every use, and a version without one is refused unless an administrator [overrides](#overrides-custom-modules-and-installing-from-a-file) that, when it runs without its SDUI ([SDUI for modules](SDUI-MODULES.md)). It also carries `integration.json`, saying what it adds to the server ([MODULES-API6.md](MODULES-API6.md)). It's one number for the whole server, as the helper protocol and host interfaces are one contract. There is no backwards compatibility: a version built for API 5 or older isn't taken.
 
 `wittymodule check` (WittyModule 0.6.0) refuses a manifest with an API other than 6, a `minServer` below `0.9.0-alpha` (`wittymodule.FirstServer`), a `maxServer` that stops before it or covers a whole `0.x`, or no `status`. A server refuses such a release with a message that says so.
 
@@ -194,7 +194,7 @@ The server starts a helper on first use and stops it after a minute idle, with o
 A helper is started with `--wms-helper` and talks over stdin and stdout: one line of JSON per message, each at most 1 MiB, optionally followed by a binary blob of the size it announced (at most 128 MiB). Sizes are checked before memory is set aside.
 
 ```
-helper → {"module":"wittyphotos","version":"0.3.0","api":6}
+helper → {"module":"wittyphotos","version":"0.6.0","api":6}
 server → {"id":1,"method":"read","params":{"path":"..."}}
 helper → {"id":1,"result":{...},"blob":0}
 server → {"id":2,"method":"read","params":{"path":"..."}}
@@ -236,7 +236,7 @@ WittyPlay's standalone emulators are reached this way, under `/api/modules/witty
 
 See [SECURITY-ROUTES.md](SECURITY-ROUTES.md) for the full list.
 
-The server holds no stubs of a module's code: WittyPlay, WittyCouch and WittyRigs reach it through their routes, their scan hooks and the host API ([MODULES-API5.md](MODULES-API5.md)).
+The server holds no stubs of a module's code: WittyPlay, WittyCouch and WittyRigs reach it through their routes, their scan hooks and the host API ([MODULES-API6.md](MODULES-API6.md)).
 
 ## Writing a web part
 
@@ -371,7 +371,7 @@ A section written before this, with no headings, is read the same way as well as
 go run github.com/wittywilla/wittymodule/cmd/wittymodule check .
 go run github.com/wittywilla/wittymodule/cmd/wittymodule pack -out release .            # programs
 go run github.com/wittywilla/wittymodule/cmd/wittymodule pack -out release -web dist . # a bundle
-go run github.com/wittywilla/wittymodule/cmd/wittymodule sign release/wittyphotos-0.3.0-SHA256SUMS.txt
+go run github.com/wittywilla/wittymodule/cmd/wittymodule sign release/wittyphotos-0.6.0-SHA256SUMS.txt
 ```
 
 | Command | What it does |
@@ -470,7 +470,7 @@ https://github.com/wittywilla/WittyModuleCatalog/releases/download/catalog/catal
       "stays": "The photo pages in the app.",
       "versions": [
         {
-          "version": "0.3.0",
+          "version": "0.6.0",
           "delivery": "helper",
           "api": 6,
           "minServer": "0.9.0-alpha",
@@ -481,11 +481,11 @@ https://github.com/wittywilla/WittyModuleCatalog/releases/download/catalog/catal
           "released": "2026-11-01",
           "prerelease": false,
           "changelog": "Plain text: this version's section of the module's changelog.",
-          "sums": "https://github.com/wittywilla/WittyPhotos/releases/download/v0.3.0/wittyphotos-0.3.0-SHA256SUMS.txt",
-          "sig": "https://github.com/wittywilla/WittyPhotos/releases/download/v0.3.0/wittyphotos-0.3.0-SHA256SUMS.txt.sig",
-          "manifest": "https://github.com/wittywilla/WittyPhotos/releases/download/v0.3.0/wittyphotos-0.3.0-module.json",
+          "sums": "https://github.com/wittywilla/WittyPhotos/releases/download/v0.6.0/wittyphotos-0.6.0-SHA256SUMS.txt",
+          "sig": "https://github.com/wittywilla/WittyPhotos/releases/download/v0.6.0/wittyphotos-0.6.0-SHA256SUMS.txt.sig",
+          "manifest": "https://github.com/wittywilla/WittyPhotos/releases/download/v0.6.0/wittyphotos-0.6.0-module.json",
           "platforms": {
-            "linux-amd64": { "url": "https://github.com/…/wittyphotos-0.3.0-linux-amd64.tar.gz", "size": 1446318, "sha256": "…" }
+            "linux-amd64": { "url": "https://github.com/…/wittyphotos-0.6.0-linux-amd64.tar.gz", "size": 1446318, "sha256": "…" }
           },
           "withdrawn": { "severity": "security", "reason": "Only there when a version has been taken back." }
         }
@@ -528,7 +528,7 @@ Limits: 8 MiB for the file, read with that limit in force; 1000 modules; 100 ver
 
 ```bash
 wittymodule pack -out release/wittyphotos .
-wittymodule sign -key test.key release/wittyphotos/wittyphotos-0.3.0-SHA256SUMS.txt
+wittymodule sign -key test.key release/wittyphotos/wittyphotos-0.6.0-SHA256SUMS.txt
 wittymodule catalog-add -catalog catalog.json -base wittyphotos -pub <test public key> release/wittyphotos
 wittymodule catalog-sign -key test.key catalog.json
 ```

@@ -532,7 +532,7 @@ func (s *Server) RemoveModuleKeepingData(ctx context.Context, id string) (kept [
 	if err != nil {
 		return nil, err
 	}
-	// A module of API 5 is told first, keeping its data; one that can't be told still goes.
+	// A module of API 6 is told first, keeping its data; one that can't be told still goes.
 	if err := s.Modules.Uninstall(id, true); err != nil {
 		s.Log.WarnContext(ctx, "a module couldn't be told it is being taken off", "cat", "modules", "module", id, "err", err)
 	}

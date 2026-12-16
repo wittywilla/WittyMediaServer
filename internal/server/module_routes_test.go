@@ -27,7 +27,7 @@ type heard struct {
 }
 
 // withModule stands up a module service that answers anything with what it was sent, and has
-// the server use an integration for it, as a version of API 5 in use would.
+// the server use an integration for it, as a version of API 6 in use would.
 func withModule(t *testing.T, ts *testServer, in *wittymodule.Integration) *[]heard {
 	t.Helper()
 	var got []heard

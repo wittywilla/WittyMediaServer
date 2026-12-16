@@ -126,7 +126,7 @@ func (m *Manager) ServiceConn(id string) (*service.Conn, error) {
 		a.OnNotify(ns.heard)
 		var params any
 		if m.hostURL != "" {
-			// Where its host API is, and a secret for this start (module API 5).
+			// Where its host API is, and a secret for this start (module API 6).
 			tok := newHostToken()
 			m.hostMu.Lock()
 			for t, owner := range m.hostTokens {
@@ -149,7 +149,7 @@ func (m *Manager) ServiceConn(id string) (*service.Conn, error) {
 			a.failedNow(err)
 			return nil, err
 		}
-		// A version of API 5 is set up once, at its first start: its own data, a move from
+		// A version of API 6 is set up once, at its first start: its own data, a move from
 		// what the server kept before. It isn't used until that went through.
 		if err := m.integrate(id, a); err != nil {
 			a.Close()
@@ -392,7 +392,7 @@ var mayHave = map[string]map[string]bool{
 
 // serviceReachesHost are the modules whose service, and only their service, may reach the
 // network: the disc modules, whose helpers read untrusted disc images with no network at all, and
-// whose services only listen on this machine and ask the host API (module API 5). No system's
+// whose services only listen on this machine and ask the host API (module API 6). No system's
 // sandbox here can allow this machine's own address alone, so the service process has the
 // network a module with that permission has; it reads no disc.
 var serviceReachesHost = map[string]bool{"wittydvd": true, "wittybluray": true, "wittycd": true}
@@ -428,7 +428,7 @@ func (m *Manager) Capability(id, name string) []string {
 	return nil
 }
 
-// SetHost says where this server's host API listens (module API 5): services started from
+// SetHost says where this server's host API listens (module API 6): services started from
 // now on are told it, with a secret of their own.
 func (m *Manager) SetHost(url string) {
 	m.svcMu.Lock()
@@ -486,7 +486,7 @@ func (m *Manager) Requires(id string) []string {
 }
 
 // integrate makes the lifecycle call a version in use hasn't had yet: install for the first
-// version of API 5, upgrade when the version changed. A module that asks for neither is
+// version of API 6, upgrade when the version changed. A module that asks for neither is
 // simply noted as set up.
 func (m *Manager) integrate(id string, a *Attached) error {
 	m.mu.Lock()
@@ -536,7 +536,7 @@ func (m *Manager) integrate(id string, a *Attached) error {
 	return nil
 }
 
-// Uninstall tells a module of API 5 it is being taken off this server, and whether to keep its
+// Uninstall tells a module of API 6 it is being taken off this server, and whether to keep its
 // data, before it goes. A module that doesn't answer the call, or isn't running, is let go:
 // its data folder stays unless the server removes it.
 func (m *Manager) Uninstall(id string, keepData bool) error {
@@ -559,7 +559,7 @@ func (m *Manager) Uninstall(id string, keepData bool) error {
 }
 
 // serviceCall makes a helper-protocol call to a module's running service, starting it if need be:
-// for a module of API 5, whose service has its data and its host API. handled is false when there
+// for a module of API 6, whose service has its data and its host API. handled is false when there
 // is no service to ask.
 func (m *Manager) serviceCall(id, method string, params, out any) (blob []byte, err error, handled bool) {
 	for try := 0; ; try++ {

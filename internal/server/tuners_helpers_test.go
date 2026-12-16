@@ -10,7 +10,7 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/livetv/livetvtest"
 )
 
-// The tuners and their channels are WittyTuner's (module API 5): a test of the server's guide,
+// The tuners and their channels are WittyTuner's (module API 6): a test of the server's guide,
 // recordings or sets puts channels in a stand-in for it.
 
 // tunersInTest is the stand-in of the test running now, for helpers that change a channel.

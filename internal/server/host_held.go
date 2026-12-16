@@ -22,7 +22,7 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/logging"
 )
 
-// Libraries a module holds (module API 5, host API): a games library whose games come from
+// Libraries a module holds (module API 6, host API): a games library whose games come from
 // somewhere other than files, such as a gaming PC's (WittyRigs). They stay the server's own
 // libraries, so every access rule applies to their games, but nothing scans them: the module
 // adds, renames and removes them, and the games in them, here. Such a library has the console

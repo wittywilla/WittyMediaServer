@@ -246,7 +246,7 @@ Pictures are kept in the image cache and served only by this server, so no brows
 
 ## Video games
 
-A game's details are WittyPlay's, not the server's. A games library is scanned through WittyPlay's [scan hooks](MODULES-API5.md#scan-hooks): the server walks the folders, WittyPlay says what each file is, and its `scan.describe` answer fills in the game's title, summary, genres, makers, ratings, age rating and pictures. What it finds online later (libretro, Wikidata, IGDB, ScreenScraper, RAWG, TheGamesDB, RetroAchievements) it sets on the item through the host API, in the background, so a scan never waits on the internet. Which sources it uses, what each is sent and how a game is matched are in [WittyPlay's own docs](https://github.com/wittywilla/WittyPlay).
+A game's details are WittyPlay's, not the server's. A games library is scanned through WittyPlay's [scan hooks](MODULES-API6.md#scan-hooks): the server walks the folders, WittyPlay says what each file is, and its `scan.describe` answer fills in the game's title, summary, genres, makers, ratings, age rating and pictures. What it finds online later (libretro, Wikidata, IGDB, ScreenScraper, RAWG, TheGamesDB, RetroAchievements) it sets on the item through the host API, in the background, so a scan never waits on the internet. Which sources it uses, what each is sent and how a game is matched are in [WittyPlay's own docs](https://github.com/wittywilla/WittyPlay).
 
 The sources' keys (IGDB, ScreenScraper, RAWG, TheGamesDB, RetroAchievements) are WittyPlay's secrets: an administrator sets them in WittyPlay's settings, which keeps them with `PUT /api/modules/wittyplay/secrets/{name}`. The server never shows a secret again, and only WittyPlay reads it.
 

@@ -15,13 +15,13 @@ import (
 	"github.com/wittywilla/wittymodule"
 )
 
-// The module API this server speaks: 6, and only 6, made for 0.9 (docs/MODULES-API5.md has what
+// The module API this server speaks: 6, and only 6, made for 0.9 (docs/MODULES-API6.md has what
 // API 5 added, which API 6 keeps). The numbers are the server's own: it decides what it takes, and
 // the published wittymodule a server is built with may be older than the contract here (a test
 // keeps wittymodule's from getting ahead of these). A module built for an older server is turned
 // off, its data kept, until it's updated.
 //
-// A module of API 5 and later owns its whole feature: a version carries sdui.json, checked against the
+// A module of API 6 owns its whole feature: a version carries sdui.json, checked against the
 // catalogue before it is used, and integration.json, read by integration.go, saying which routes
 // it answers, what its web bundle adds, its data and its lifecycle. A version built for another
 // API isn't taken.
@@ -151,7 +151,7 @@ type ItemsAnswer struct {
 // ErrNotRunning is a module's SDUI call when the module has no helper running here.
 var ErrNotRunning = errors.New("the module isn't running on this server")
 
-// UIItems asks a module for one of its sources: a module of API 5 in its service, where its data
+// UIItems asks a module for one of its sources: a module of API 6 in its service, where its data
 // and its host API are (its helper process is started without them); any other in its helper.
 func (m *Manager) UIItems(id string, req ItemsRequest) (ItemsAnswer, error) {
 	var out ItemsAnswer

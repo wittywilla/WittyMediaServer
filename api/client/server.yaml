@@ -59,6 +59,48 @@ paths:
             text/event-stream:
               schema: { type: string }
         default: { $ref: '#/components/responses/Problem' }
+  /network:
+    get:
+      operationId: getNetwork
+      tags: [server]
+      summary: The port the server answers on, and where that is set.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The port.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Network' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: changePort
+      tags: [server]
+      summary: Choose the port for the next start. It goes in config.toml.
+      description: >-
+        Refused when the port is in use, when browsers refuse it, or when a flag or a variable sets the port, since
+        those outrank the file.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PortChange' }
+      responses:
+        '200':
+          description: The port, as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Network' }
+        default: { $ref: '#/components/responses/Problem' }
+  /network/restart:
+    post:
+      operationId: restartServer
+      tags: [server]
+      summary: Start the server again, so that a new port takes effect. Apps lose it for a few seconds.
+      x-witty-auth: admin
+      responses:
+        '204': { description: It restarts once this answer is sent. }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
     Health:
@@ -69,10 +111,12 @@ components:
         instance: { type: string, description: 'Made fresh at every start. It says nothing about the server.' }
     ServerInfo:
       type: object
-      required: [product, name, id, api, setupRequired]
+      required: [product, name, nameParts, mark, id, api, setupRequired]
       properties:
         product: { type: string, description: Always WittyMediaServer. }
         name: { type: string, description: The name its owner gave it. }
+        nameParts: { type: array, items: { $ref: '#/components/schemas/NamePart' }, description: 'The name as it''s drawn: joined, the parts give the name.' }
+        mark: { $ref: '#/components/schemas/NameBadge' }
         id: { type: string, description: Stays the same for as long as the server keeps its data. }
         api: { type: string, description: The version of this contract. }
         version: { type: string, description: The server's version. Only for someone signed in. }
@@ -90,3 +134,33 @@ components:
         kind: { $ref: '#/components/schemas/EventKind' }
         id: { type: string }
         task: { $ref: '#/components/schemas/Task' }
+    NamePart:
+      type: object
+      required: [text, color]
+      properties:
+        text: { type: string }
+        color: { $ref: '#/components/schemas/NameColour' }
+        bold: { type: boolean }
+    NameBadge:
+      type: object
+      required: [kind, shown]
+      properties:
+        kind: { $ref: '#/components/schemas/NameMarkKind' }
+        shown: { type: string, description: 'What the badge shows, unless it''s the picture.' }
+    PortSetBy:
+      type: string
+      description: 'default: nothing sets it, so it''s 9797. file: config.toml. command: a flag or a variable, which the settings can''t change.'
+      enum: [default, file, command]
+    Network:
+      type: object
+      required: [port, setBy, nextPort]
+      properties:
+        port: { type: integer, format: int32, description: The port it answers on now. }
+        setBy: { $ref: '#/components/schemas/PortSetBy' }
+        nextPort: { type: integer, format: int32, description: 'The port after the next start. When it isn''t port, a restart is needed.' }
+    PortChange:
+      type: object
+      additionalProperties: false
+      required: [port]
+      properties:
+        port: { type: integer, format: int32, minimum: 1, maximum: 65535 }

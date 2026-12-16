@@ -22,7 +22,7 @@ type caseFile struct {
 
 func readCases(t *testing.T) caseFile {
 	t.Helper()
-	b, err := os.ReadFile("testdata/cases.json")
+	b, err := os.ReadFile("../../crates/wms-core/testdata/name-colouring.json")
 	if err != nil {
 		t.Fatal(err)
 	}

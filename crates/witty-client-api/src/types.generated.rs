@@ -2241,6 +2241,11 @@ pub struct ServerInfo {
     pub product: String,
     /// The name its owner gave it.
     pub name: String,
+    /// The name as it's drawn: joined, the parts give the name.
+    #[serde(rename = "nameParts")]
+    pub name_parts: Vec<NamePart>,
+    /// `mark`
+    pub mark: NameBadge,
     /// Stays the same for as long as the server keeps its data.
     pub id: String,
     /// The version of this contract.
@@ -2254,7 +2259,18 @@ pub struct ServerInfo {
 }
 
 impl Validate for ServerInfo {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.name_parts;
+        {
+            let at = &format!("{at}/nameParts");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.mark;
+        v.validate(&format!("{at}/mark"))?;
+
         Ok(())
     }
 }
@@ -2334,12 +2350,137 @@ impl Validate for ServerEvent {
     }
 }
 
+/// `NamePart`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NamePart {
+    /// `text`
+    pub text: String,
+    /// `color`
+    pub color: NameColour,
+    /// `bold`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bold: Option<bool>,
+}
+
+impl Validate for NamePart {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.color;
+        v.validate(&format!("{at}/color"))?;
+
+        Ok(())
+    }
+}
+
+/// `NameBadge`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NameBadge {
+    /// `kind`
+    pub kind: NameMarkKind,
+    /// What the badge shows, unless it's the picture.
+    pub shown: String,
+}
+
+impl Validate for NameBadge {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// default: nothing sets it, so it's 9797. file: config.toml. command: a flag or a variable, which the settings can't change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PortSetBy {
+    /// `default`
+    #[serde(rename = "default")]
+    Default,
+    /// `file`
+    #[serde(rename = "file")]
+    File,
+    /// `command`
+    #[serde(rename = "command")]
+    Command,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl PortSetBy {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::File => "file",
+            Self::Command => "command",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for PortSetBy {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of default, file, command")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `Network`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Network {
+    /// The port it answers on now.
+    pub port: i32,
+    /// `setBy`
+    #[serde(rename = "setBy")]
+    pub set_by: PortSetBy,
+    /// The port after the next start. When it isn't port, a restart is needed.
+    #[serde(rename = "nextPort")]
+    pub next_port: i32,
+}
+
+impl Validate for Network {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.set_by;
+        v.validate(&format!("{at}/setBy"))?;
+
+        Ok(())
+    }
+}
+
+/// `PortChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortChange {
+    /// `port`
+    pub port: i32,
+}
+
+impl Validate for PortChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.port;
+        check::range(i64::from(*v), Some(1), Some(65535), &format!("{at}/port"))?;
+
+        Ok(())
+    }
+}
+
 /// `Settings`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     /// The name everyone sees.
     #[serde(rename = "serverName")]
     pub server_name: String,
+    /// The quick way to colour the name, used when nameSpans is empty. auto colours every second word in the theme's accent. one is all one colour. pick: and ranges of characters, such as pick:5-10,16-22, colours those.
+    #[serde(rename = "nameColouring")]
+    pub name_colouring: String,
+    /// The name's colours part by part. Letters between them are the theme's text colour.
+    #[serde(rename = "nameSpans")]
+    pub name_spans: Vec<NameSpan>,
+    /// `nameMark`
+    #[serde(rename = "nameMark")]
+    pub name_mark: NameMark,
     /// Whether adults without limits look after the kids' accounts, or only administrators do.
     #[serde(rename = "adultsManageKids")]
     pub adults_manage_kids: bool,
@@ -2356,6 +2497,17 @@ pub struct Settings {
 
 impl Validate for Settings {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.name_spans;
+        {
+            let at = &format!("{at}/nameSpans");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.name_mark;
+        v.validate(&format!("{at}/nameMark"))?;
+
         let v = &self.sign_in_screen;
         v.validate(&format!("{at}/signInScreen"))?;
 
@@ -2401,10 +2553,22 @@ impl Validate for SignInScreen {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct SettingsChange {
-    /// `serverName`
+    /// A new name needs its colours chosen again, in the same change, when they were picked by hand.
     #[serde(rename = "serverName")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_name: Option<String>,
+    /// `nameColouring`
+    #[serde(rename = "nameColouring")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_colouring: Option<String>,
+    /// `nameSpans`
+    #[serde(rename = "nameSpans")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_spans: Option<Vec<NameSpan>>,
+    /// `nameMark`
+    #[serde(rename = "nameMark")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_mark: Option<NameMark>,
     /// `adultsManageKids`
     #[serde(rename = "adultsManageKids")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2426,13 +2590,216 @@ pub struct SettingsChange {
 impl Validate for SettingsChange {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.server_name {
-            check::length(v, Some(1), Some(60), &format!("{at}/serverName"))?;
+            check::length(v, Some(1), Some(80), &format!("{at}/serverName"))?;
+        }
+        if let Some(v) = &self.name_colouring {
+            check::length(v, None, Some(200), &format!("{at}/nameColouring"))?;
+        }
+        if let Some(v) = &self.name_spans {
+            check::count(v.len(), None, Some(40), &format!("{at}/nameSpans"))?;
+            {
+                let at = &format!("{at}/nameSpans");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.name_mark {
+            v.validate(&format!("{at}/nameMark"))?;
         }
         if let Some(v) = &self.sign_in_screen {
             v.validate(&format!("{at}/signInScreen"))?;
         }
         if let Some(v) = &self.parents_pin {
             check::length(v.expose(), None, Some(12), &format!("{at}/parentsPin"))?;
+        }
+        Ok(())
+    }
+}
+
+/// fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NameColourKind {
+    /// `fg`
+    #[serde(rename = "fg")]
+    Fg,
+    /// `accent`
+    #[serde(rename = "accent")]
+    Accent,
+    /// `token`
+    #[serde(rename = "token")]
+    Token,
+    /// `static`
+    #[serde(rename = "static")]
+    Static,
+    /// `gradient`
+    #[serde(rename = "gradient")]
+    Gradient,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl NameColourKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Fg => "fg",
+            Self::Accent => "accent",
+            Self::Token => "token",
+            Self::Static => "static",
+            Self::Gradient => "gradient",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for NameColourKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of fg, accent, token, static, gradient")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `NameColour`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NameColour {
+    /// `kind`
+    pub kind: NameColourKind,
+    /// For token: its name, such as accentText or ok.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
+    /// For static: #rrggbb.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hex: Option<String>,
+    /// For gradient: its colours, #rrggbb.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stops: Option<Vec<String>>,
+    /// For gradient: its direction in degrees. 90 is left to right.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<i32>,
+}
+
+impl Validate for NameColour {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        if let Some(v) = &self.token {
+            check::length(v, Some(1), Some(25), &format!("{at}/token"))?;
+        }
+        if let Some(v) = &self.hex {
+            check::length(v, Some(7), Some(7), &format!("{at}/hex"))?;
+        }
+        if let Some(v) = &self.stops {
+            check::count(v.len(), Some(2), Some(4), &format!("{at}/stops"))?;
+            {
+                let at = &format!("{at}/stops");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, Some(7), Some(7), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.angle {
+            check::range(i64::from(*v), Some(0), Some(360), &format!("{at}/angle"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `NameSpan`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NameSpan {
+    /// The first character.
+    pub from: i32,
+    /// The character after the last.
+    pub to: i32,
+    /// `color`
+    pub color: NameColour,
+    /// `bold`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bold: Option<bool>,
+}
+
+impl Validate for NameSpan {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.from;
+        check::range(i64::from(*v), Some(0), Some(79), &format!("{at}/from"))?;
+
+        let v = &self.to;
+        check::range(i64::from(*v), Some(1), Some(80), &format!("{at}/to"))?;
+
+        let v = &self.color;
+        v.validate(&format!("{at}/color"))?;
+
+        Ok(())
+    }
+}
+
+/// What the badge beside the name holds: its first letter, the first letter of each word (up to three), one or two characters of your own, or the app's picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NameMarkKind {
+    /// `letter`
+    #[serde(rename = "letter")]
+    Letter,
+    /// `initials`
+    #[serde(rename = "initials")]
+    Initials,
+    /// `text`
+    #[serde(rename = "text")]
+    Text,
+    /// `image`
+    #[serde(rename = "image")]
+    Image,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl NameMarkKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Letter => "letter",
+            Self::Initials => "initials",
+            Self::Text => "text",
+            Self::Image => "image",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for NameMarkKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of letter, initials, text, image")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `NameMark`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NameMark {
+    /// `kind`
+    pub kind: NameMarkKind,
+    /// For text: one or two characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+impl Validate for NameMark {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        if let Some(v) = &self.text {
+            check::length(v, None, Some(8), &format!("{at}/text"))?;
         }
         Ok(())
     }

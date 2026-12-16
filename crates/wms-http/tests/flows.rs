@@ -257,6 +257,95 @@ async fn settings_change_together_or_not_at_all() {
     assert_eq!(server.client().get_server().await.unwrap().name, "The den");
 }
 
+#[tokio::test]
+async fn the_name_is_coloured_and_has_a_badge() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let info = server.client().get_server().await.unwrap();
+    let texts: Vec<_> = info.name_parts.iter().map(|p| p.text.as_str()).collect();
+    assert_eq!(texts, ["Witty", "Media", "Server"]);
+    assert_eq!(info.name_parts[1].color.kind, NameColourKind::Accent);
+    assert_eq!((info.mark.kind, info.mark.shown.as_str()), (NameMarkKind::Letter, "W"));
+
+    let fixed = |hex: &str| NameColour {
+        kind: NameColourKind::Static,
+        hex: Some(hex.into()),
+        token: None,
+        stops: None,
+        angle: None,
+    };
+    let spans = vec![NameSpan { from: 0, to: 3, color: fixed("#00aa88"), bold: Some(true) }];
+    let change = SettingsChange {
+        server_name: Some("The den".into()),
+        name_spans: Some(spans.clone()),
+        name_mark: Some(NameMark { kind: NameMarkKind::Initials, text: None }),
+        ..Default::default()
+    };
+    let now = owner.change_settings(&change).await.unwrap();
+    assert_eq!(now.name_spans, spans);
+    let info = server.client().get_server().await.unwrap();
+    assert_eq!(info.name_parts.len(), 2);
+    assert_eq!((info.name_parts[0].text.as_str(), info.name_parts[0].bold), ("The", Some(true)));
+    assert_eq!(info.mark.shown, "TD");
+
+    // Colours picked by hand were for the old letters, so a new name needs them again.
+    let renamed = SettingsChange { server_name: Some("Kim's room".into()), ..Default::default() };
+    assert_eq!(code(owner.change_settings(&renamed).await), "invalid");
+    let renamed = SettingsChange { name_spans: Some(vec![]), name_colouring: Some("pick:0-3".into()), ..renamed };
+    let now = owner.change_settings(&renamed).await.unwrap();
+    assert_eq!((now.name_colouring.as_str(), now.name_spans.len()), ("pick:0-3", 0));
+
+    for wrong in [
+        SettingsChange { name_colouring: Some("pick:5-2".into()), ..Default::default() },
+        SettingsChange {
+            name_spans: Some(vec![NameSpan { from: 0, to: 40, color: fixed("#00aa88"), bold: None }]),
+            ..Default::default()
+        },
+        SettingsChange {
+            name_spans: Some(vec![NameSpan { from: 0, to: 2, color: fixed("teal"), bold: None }]),
+            ..Default::default()
+        },
+        SettingsChange {
+            name_mark: Some(NameMark { kind: NameMarkKind::Text, text: Some("ABC".into()) }),
+            ..Default::default()
+        },
+    ] {
+        assert_eq!(code(owner.change_settings(&wrong).await), "invalid", "{wrong:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_port_is_chosen_for_the_next_start() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let now = owner.get_network().await.unwrap();
+    assert_eq!(
+        (now.port, now.set_by, now.next_port),
+        (i32::from(server.address.port()), PortSetBy::File, i32::from(server.address.port()))
+    );
+
+    // In use: this server's own port is fine, another listener's isn't.
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let busy = PortChange { port: taken.local_addr().unwrap().port().into() };
+    assert_eq!(code(owner.change_port(&busy).await), "port_refused");
+    assert_eq!(code(owner.change_port(&PortChange { port: 6000 }).await), "port_refused");
+    drop(taken);
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let now = owner.change_port(&PortChange { port: free.into() }).await.unwrap();
+    assert_eq!(now.next_port, i32::from(free));
+
+    // Only administrators, and the restart is only asked for: the server here keeps going.
+    let kid = add(&owner, "kid", Role::Kids).await;
+    let kid = server.sign_in(&kid.name).await;
+    assert_eq!(code(kid.get_network().await), "forbidden");
+    let asked = tokio::spawn({
+        let network = server.network.clone();
+        async move { network.restart_asked().await }
+    });
+    owner.restart_server().await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), asked).await.unwrap().unwrap();
+}
+
 fn pairing() -> NewPairing {
     NewPairing { device: "Living room".into(), platform: "tvos".into() }
 }

@@ -324,6 +324,21 @@ impl<T: Transport> Client<T> {
         path(&["events"])
     }
 
+    /// The port the server answers on, and where that is set.
+    pub async fn get_network(&self) -> Result<Network, Error> {
+        self.send(Method::GET, path(&["network"])?, None::<&()>).await
+    }
+
+    /// Choose the port for the next start. It goes in config.toml.
+    pub async fn change_port(&self, body: &PortChange) -> Result<Network, Error> {
+        self.send(Method::PUT, path(&["network"])?, Some(body)).await
+    }
+
+    /// Start the server again, so that a new port takes effect. Apps lose it for a few seconds.
+    pub async fn restart_server(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["network", "restart"])?, None::<&()>).await
+    }
+
     /// The server's settings.
     pub async fn get_settings(&self) -> Result<Settings, Error> {
         self.send(Method::GET, path(&["settings"])?, None::<&()>).await

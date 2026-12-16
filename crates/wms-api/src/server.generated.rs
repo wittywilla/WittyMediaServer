@@ -396,6 +396,16 @@ pub static OPERATIONS: &[Operation] = &[
         max_body: None,
     },
     Operation { id: "streamEvents", method: "GET", path: "/events", auth: Auth::User, planned: false, max_body: None },
+    Operation { id: "getNetwork", method: "GET", path: "/network", auth: Auth::Admin, planned: false, max_body: None },
+    Operation { id: "changePort", method: "PUT", path: "/network", auth: Auth::Admin, planned: false, max_body: None },
+    Operation {
+        id: "restartServer",
+        method: "POST",
+        path: "/network/restart",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
     Operation {
         id: "getSettings",
         method: "GET",
@@ -695,6 +705,12 @@ pub trait ServerApi: Host {
     fn get_contract(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Response>> + Send;
     /// Live updates for the signed-in device, as server-sent events.
     fn stream_events(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Response>> + Send;
+    /// The port the server answers on, and where that is set.
+    fn get_network(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Network>> + Send;
+    /// Choose the port for the next start. It goes in config.toml.
+    fn change_port(&self, ctx: Self::Ctx, body: PortChange) -> impl Future<Output = Outcome<Network>> + Send;
+    /// Start the server again, so that a new port takes effect. Apps lose it for a few seconds.
+    fn restart_server(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<()>> + Send;
 }
 
 /// The `settings` operations.
@@ -1281,9 +1297,39 @@ pub fn router<
             }),
         )
         .route(
-            "/settings",
+            "/network",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
                 rt::run(host, &OPERATIONS[53], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.get_network(ctx).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            })
+            .put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[54], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.change_port(ctx, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/network/restart",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[55], params, request, |host, ctx, call| async move {
+                    let _ = call;
+                    let reply = host.restart_server(ctx).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/settings",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[56], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.get_settings(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -1291,7 +1337,7 @@ pub fn router<
                 .await
             })
             .patch(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[54], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[57], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.change_settings(ctx, body).await?;
                     Ok(rt::json(200, reply))
@@ -1302,7 +1348,7 @@ pub fn router<
         .route(
             "/tasks",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[55], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[58], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.list_tasks(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -1310,7 +1356,7 @@ pub fn router<
                 .await
             })
             .post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[56], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[59], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.start_task(ctx, body).await?;
                     Ok(rt::json(202, reply))
@@ -1321,7 +1367,7 @@ pub fn router<
         .route(
             "/tasks/{taskId}",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[57], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[60], params, request, |host, ctx, call| async move {
                     let task_id = call.path("taskId")?;
                     let reply = host.get_task(ctx, task_id).await?;
                     Ok(rt::json(200, reply))
@@ -1332,7 +1378,7 @@ pub fn router<
         .route(
             "/tasks/{taskId}/cancel",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[58], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[61], params, request, |host, ctx, call| async move {
                     let task_id = call.path("taskId")?;
                     let reply = host.cancel_task(ctx, task_id).await?;
                     Ok(rt::empty(reply))

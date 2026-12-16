@@ -3,7 +3,7 @@
 // How the server's name is coloured: WittyMediaServer is drawn as Witty, Media
 // in the theme colour, then Server, and a name of the owner's own the same way.
 // The same rule is in internal/brandname on the server, and both are tested
-// against internal/brandname/testdata/cases.json. Offsets are characters (code
+// against crates/wms-core/testdata/name-colouring.json. Offsets are characters (code
 // points), as the server counts them, not UTF-16 units.
 
 export const DEFAULT_NAME = 'WittyMediaServer'

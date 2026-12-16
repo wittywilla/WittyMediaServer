@@ -35,9 +35,17 @@ components:
   schemas:
     Settings:
       type: object
-      required: [serverName, adultsManageKids, signInScreen, profilesAway, parentsPinSet]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet]
       properties:
         serverName: { type: string, description: The name everyone sees. }
+        nameColouring:
+          type: string
+          description: >-
+            The quick way to colour the name, used when nameSpans is empty. auto colours every second word in the
+            theme's accent. one is all one colour. pick: and ranges of characters, such as pick:5-10,16-22, colours
+            those.
+        nameSpans: { type: array, items: { $ref: '#/components/schemas/NameSpan' }, description: The name's colours part by part. Letters between them are the theme's text colour. }
+        nameMark: { $ref: '#/components/schemas/NameMark' }
         adultsManageKids: { type: boolean, description: 'Whether adults without limits look after the kids'' accounts, or only administrators do.' }
         signInScreen: { $ref: '#/components/schemas/SignInScreen' }
         profilesAway: { type: boolean, description: 'Whether the sign-in screen shows profiles away from home too. There, every profile needs its password.' }
@@ -50,8 +58,47 @@ components:
       type: object
       additionalProperties: false
       properties:
-        serverName: { type: string, minLength: 1, maxLength: 60 }
+        serverName: { type: string, minLength: 1, maxLength: 80, description: 'A new name needs its colours chosen again, in the same change, when they were picked by hand.' }
+        nameColouring: { type: string, maxLength: 200 }
+        nameSpans: { type: array, maxItems: 40, items: { $ref: '#/components/schemas/NameSpan' } }
+        nameMark: { $ref: '#/components/schemas/NameMark' }
         adultsManageKids: { type: boolean }
         signInScreen: { $ref: '#/components/schemas/SignInScreen' }
         profilesAway: { type: boolean }
         parentsPin: { type: string, format: password, maxLength: 12, description: 'Four to twelve digits. Empty takes it away.' }
+    NameColourKind:
+      type: string
+      description: >-
+        fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with
+        the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same.
+      enum: [fg, accent, token, static, gradient]
+    NameColour:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: { $ref: '#/components/schemas/NameColourKind' }
+        token: { type: string, minLength: 1, maxLength: 25, description: 'For token: its name, such as accentText or ok.' }
+        hex: { type: string, minLength: 7, maxLength: 7, description: 'For static: #rrggbb.' }
+        stops: { type: array, minItems: 2, maxItems: 4, items: { type: string, minLength: 7, maxLength: 7 }, description: 'For gradient: its colours, #rrggbb.' }
+        angle: { type: integer, format: int32, minimum: 0, maximum: 360, description: 'For gradient: its direction in degrees. 90 is left to right.' }
+    NameSpan:
+      type: object
+      additionalProperties: false
+      required: [from, to, color]
+      properties:
+        from: { type: integer, format: int32, minimum: 0, maximum: 79, description: The first character. }
+        to: { type: integer, format: int32, minimum: 1, maximum: 80, description: The character after the last. }
+        color: { $ref: '#/components/schemas/NameColour' }
+        bold: { type: boolean }
+    NameMarkKind:
+      type: string
+      description: 'What the badge beside the name holds: its first letter, the first letter of each word (up to three), one or two characters of your own, or the app''s picture.'
+      enum: [letter, initials, text, image]
+    NameMark:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: { $ref: '#/components/schemas/NameMarkKind' }
+        text: { type: string, maxLength: 8, description: 'For text: one or two characters.' }

@@ -60,6 +60,7 @@ socket2 = "0.6"
 subtle = "2"
 tempfile = "3"
 thiserror = "2"
+unicode-general-category = "1"
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 toml = "1"

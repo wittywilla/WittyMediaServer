@@ -8,7 +8,7 @@ use std::{net::SocketAddr, process::ExitCode};
 use clap::Parser;
 use wms_config::{Config, Options};
 use wms_core::{Core, Db};
-use wms_http::App;
+use wms_http::{App, Network};
 
 /// WittyMediaServer: your films, series and music, on every screen at home.
 #[derive(Debug, Parser)]
@@ -56,7 +56,14 @@ static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
     match run(Cli::parse()) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(Ended::Stopped) => ExitCode::SUCCESS,
+        Ok(Ended::Restart) => match again() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("The server couldn't start again: {error}");
+                ExitCode::FAILURE
+            }
+        },
         Err(error) => {
             // On the screen too: logging may not have started, and a service manager shows this.
             eprintln!("{error}");
@@ -65,14 +72,39 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(cli: Cli) -> Result<(), Error> {
+/// How the server ended.
+enum Ended {
+    Stopped,
+    /// An administrator asked for a restart, so that a new port takes effect.
+    Restart,
+}
+
+/// Starts the server again, with what it was started with, once everything of the old one is closed. On Unix the
+/// program replaces itself, keeping its process, so a service manager doesn't see it stop.
+fn again() -> std::io::Result<()> {
+    let program = std::env::current_exe()?;
+    let mut command = std::process::Command::new(program);
+    command.args(std::env::args_os().skip(1));
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        Err(command.exec())
+    }
+    #[cfg(not(unix))]
+    {
+        command.spawn().map(drop)
+    }
+}
+
+fn run(cli: Cli) -> Result<Ended, Error> {
     let config = Config::load(cli.options)?;
     // First: the log goes in this folder, so it has to be ours, and closed to other accounts.
     wms_db::prepare_folder(&config.data_dir)?;
     let _log = wms_log::start(&config.log_dir, &config.log_level)?;
     let db = Db::open(&config.data_dir)?;
     if let Some(command) = cli.command {
-        return tokio::runtime::Builder::new_current_thread().build()?.block_on(command.run(db));
+        tokio::runtime::Builder::new_current_thread().build()?.block_on(command.run(db))?;
+        return Ok(Ended::Stopped);
     }
     // A thread for each processor is more than this needs, and each costs memory. Threads for the database and for
     // hashing come and go.
@@ -104,7 +136,7 @@ impl Command {
     }
 }
 
-async fn start(config: Config, db: Db) -> Result<(), Error> {
+async fn start(config: Config, db: Db) -> Result<Ended, Error> {
     let core = Core::new(db).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
@@ -121,18 +153,27 @@ async fn start(config: Config, db: Db) -> Result<(), Error> {
         let core = core.clone();
         async move { core.do_jobs().await }
     });
+    let network = Network::new(address, config.set_by, config.file.clone());
+    let restart = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stop = {
-        let core = core.clone();
+        let (core, network, restart) = (core.clone(), network.clone(), restart.clone());
         async move {
-            stopped().await;
+            tokio::select! {
+                () = stopped() => {}
+                () = network.restart_asked() => restart.store(true, std::sync::atomic::Ordering::Relaxed),
+            }
             // Live streams never finish by themselves, and the server waits for open requests.
             core.stop();
         }
     };
-    wms_http::serve(listener, App::new(core, instance).router(), stop).await;
+    wms_http::serve(listener, App::new(core, instance, network).router(), stop).await;
     jobs.abort();
+    if restart.load(std::sync::atomic::Ordering::Relaxed) {
+        tracing::info!("the server has stopped, to start again");
+        return Ok(Ended::Restart);
+    }
     tracing::info!("the server has stopped");
-    Ok(())
+    Ok(Ended::Stopped)
 }
 
 /// Done when someone asks the server to stop.

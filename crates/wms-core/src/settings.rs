@@ -3,9 +3,16 @@
 
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{Core, Error, clean_name, events::Change};
+use crate::{
+    Core, Error, clean_name,
+    events::Change,
+    name::{self, MAX_NAME, Mark, Part, Span},
+};
 
 const SERVER_NAME: &str = "server-name";
+const NAME_COLOURING: &str = "name-colouring";
+const NAME_SPANS: &str = "name-spans";
+const NAME_MARK: &str = "name-mark";
 const ADULTS_MANAGE_KIDS: &str = "adults-manage-kids";
 const SIGN_IN_SCREEN: &str = "sign-in-screen";
 const PROFILES_AWAY: &str = "profiles-away";
@@ -26,6 +33,12 @@ pub enum SignInScreen {
 pub struct Settings {
     /// The name its owner gave it.
     pub server_name: String,
+    /// The quick way to colour the name: `auto`, `one`, or `pick:` and ranges. Used when there are no spans.
+    pub name_colouring: String,
+    /// The name's colours part by part.
+    pub name_spans: Vec<Span>,
+    /// The badge beside the name.
+    pub name_mark: Mark,
     /// Whether adults without limits look after kids' accounts, or only administrators do.
     pub adults_manage_kids: bool,
     /// What the sign-in screen shows.
@@ -41,6 +54,12 @@ pub struct Settings {
 pub struct SettingsChange {
     /// See [`Settings::server_name`].
     pub server_name: Option<String>,
+    /// See [`Settings::name_colouring`].
+    pub name_colouring: Option<String>,
+    /// See [`Settings::name_spans`].
+    pub name_spans: Option<Vec<Span>>,
+    /// See [`Settings::name_mark`].
+    pub name_mark: Option<Mark>,
     /// See [`Settings::adults_manage_kids`].
     pub adults_manage_kids: Option<bool>,
     /// See [`Settings::sign_in_screen`].
@@ -66,6 +85,10 @@ impl Settings {
     pub(crate) fn read(c: &Connection) -> Result<Settings, Error> {
         Ok(Settings {
             server_name: get(c, SERVER_NAME)?.unwrap_or_else(|| "WittyMediaServer".into()),
+            name_colouring: get(c, NAME_COLOURING)?.unwrap_or_else(|| "auto".into()),
+            // Kept as JSON. What can't be read is drawn as if there were none, never stops the server.
+            name_spans: get(c, NAME_SPANS)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default(),
+            name_mark: get(c, NAME_MARK)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default(),
             adults_manage_kids: get(c, ADULTS_MANAGE_KIDS)?.is_none_or(|v| v == "true"),
             sign_in_screen: match get(c, SIGN_IN_SCREEN)?.as_deref() {
                 Some("names") => SignInScreen::Names,
@@ -74,6 +97,11 @@ impl Settings {
             profiles_away: get(c, PROFILES_AWAY)?.is_some_and(|v| v == "true"),
             parents_pin_set: get(c, PARENTS_PIN)?.is_some_and(|v| !v.is_empty()),
         })
+    }
+
+    /// The name as it's drawn.
+    pub fn name_parts(&self) -> Vec<Part> {
+        name::parts(&self.server_name, &self.name_colouring, &self.name_spans)
     }
 
     /// Whether the sign-in screen shows profiles to someone there.
@@ -108,8 +136,43 @@ impl Core {
             None => None,
         };
         let write = self.inner.db.write(move |tx| {
-            if let Some(name) = change.server_name {
-                set(tx, SERVER_NAME, &clean_name(&name, "/serverName")?)?;
+            let was = Settings::read(tx)?;
+            let name = match change.server_name {
+                Some(name) => {
+                    let name = clean_name(&name, "/serverName")?;
+                    if name.chars().count() > MAX_NAME {
+                        return Err(Error::invalid("/serverName", format!("A name is at most {MAX_NAME} characters.")));
+                    }
+                    // Colours picked letter by letter were for the old letters.
+                    let by_hand = !was.name_spans.is_empty() || was.name_colouring.starts_with("pick:");
+                    let recoloured = change.name_spans.is_some() || change.name_colouring.is_some();
+                    if name != was.server_name && by_hand && !recoloured {
+                        return Err(Error::invalid("/nameSpans", "A new name needs its colours chosen again."));
+                    }
+                    set(tx, SERVER_NAME, &name)?;
+                    name
+                }
+                None => was.server_name,
+            };
+            if let Some(colouring) = change.name_colouring {
+                if !name::valid_colouring(&colouring) {
+                    return Err(Error::invalid(
+                        "/nameColouring",
+                        "The colouring is auto, one, or pick: and ranges such as pick:5-10.",
+                    ));
+                }
+                set(tx, NAME_COLOURING, &colouring)?;
+            }
+            if let Some(spans) = change.name_spans {
+                name::check_spans(&spans, &name, "/nameSpans")?;
+                set(tx, NAME_SPANS, &serde_json::to_string(&spans).map_err(|e| Error::Kept(e.to_string()))?)?;
+            } else if !was.name_spans.is_empty() && name::check_spans(&was.name_spans, &name, "").is_err() {
+                // A shorter name would leave them reaching past its end.
+                set(tx, NAME_SPANS, "[]")?;
+            }
+            if let Some(mark) = change.name_mark {
+                let mark = name::check_mark(mark, "/nameMark")?;
+                set(tx, NAME_MARK, &serde_json::to_string(&mark).map_err(|e| Error::Kept(e.to_string()))?)?;
             }
             if let Some(on) = change.adults_manage_kids {
                 set(tx, ADULTS_MANAGE_KIDS, yes(on))?;

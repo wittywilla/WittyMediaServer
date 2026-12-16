@@ -28,6 +28,7 @@ tower-http.workspace = true
 tracing.workspace = true
 witty-client-api.workspace = true
 wms-api.workspace = true
+wms-config.workspace = true
 wms-core.workspace = true
 wms-web.workspace = true
 

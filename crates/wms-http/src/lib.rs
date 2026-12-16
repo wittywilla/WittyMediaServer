@@ -5,6 +5,7 @@
 
 mod api;
 mod events;
+mod network;
 mod pages;
 mod serve;
 
@@ -22,6 +23,7 @@ use witty_client_api::{BASE_PATH, Secret};
 use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 
+pub use network::Network;
 pub use serve::{MAX_CONNECTIONS, bind, serve};
 
 /// The server, as its handlers see it.
@@ -30,6 +32,7 @@ pub struct App {
     core: Core,
     /// Made fresh at every start.
     instance: String,
+    network: Network,
 }
 
 /// What a handler is told about the caller.
@@ -59,8 +62,8 @@ pub struct Peer(pub SocketAddr);
 
 impl App {
     /// A server over these rules.
-    pub fn new(core: Core, instance: String) -> App {
-        App { core, instance }
+    pub fn new(core: Core, instance: String, network: Network) -> App {
+        App { core, instance, network }
     }
 
     /// Everything the server answers.

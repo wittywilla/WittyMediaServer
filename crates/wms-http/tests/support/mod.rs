@@ -27,6 +27,7 @@ pub const PASSWORD: &str = "correct-horse-battery";
 pub struct Server {
     pub address: SocketAddr,
     pub core: Core,
+    pub network: wms_http::Network,
     _folder: TempDir,
 }
 
@@ -96,9 +97,10 @@ impl Server {
         let core = Core::new(Db::open(folder.path()).unwrap()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
-        let router = App::new(core.clone(), "test".into()).router();
+        let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
+        let router = App::new(core.clone(), "test".into(), network.clone()).router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, _folder: folder }
+        Server { address, core, network, _folder: folder }
     }
 
     pub fn wire(&self) -> Wire {

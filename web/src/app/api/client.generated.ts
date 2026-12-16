@@ -505,6 +505,9 @@ export interface ServerInfo {
   product: string
   /** The name its owner gave it. */
   name: string
+  /** The name as it's drawn: joined, the parts give the name. */
+  nameParts: NamePart[]
+  mark: NameBadge
   /** Stays the same for as long as the server keeps its data. */
   id: string
   /** The version of this contract. */
@@ -524,9 +527,41 @@ export interface ServerEvent {
   task?: Task
 }
 
+export interface NamePart {
+  text: string
+  color: NameColour
+  bold?: boolean
+}
+
+export interface NameBadge {
+  kind: NameMarkKind
+  /** What the badge shows, unless it's the picture. */
+  shown: string
+}
+
+/** default: nothing sets it, so it's 9797. file: config.toml. command: a flag or a variable, which the settings can't change. */
+export type PortSetBy = 'default' | 'file' | 'command' | (string & {})
+
+export interface Network {
+  /** The port it answers on now. */
+  port: number
+  setBy: PortSetBy
+  /** The port after the next start. When it isn't port, a restart is needed. */
+  nextPort: number
+}
+
+export interface PortChange {
+  port: number
+}
+
 export interface Settings {
   /** The name everyone sees. */
   serverName: string
+  /** The quick way to colour the name, used when nameSpans is empty. auto colours every second word in the theme's accent. one is all one colour. pick: and ranges of characters, such as pick:5-10,16-22, colours those. */
+  nameColouring: string
+  /** The name's colours part by part. Letters between them are the theme's text colour. */
+  nameSpans: NameSpan[]
+  nameMark: NameMark
   /** Whether adults without limits look after the kids' accounts, or only administrators do. */
   adultsManageKids: boolean
   signInScreen: SignInScreen
@@ -540,12 +575,49 @@ export interface Settings {
 export type SignInScreen = 'profiles' | 'names' | (string & {})
 
 export interface SettingsChange {
+  /** A new name needs its colours chosen again, in the same change, when they were picked by hand. */
   serverName?: string
+  nameColouring?: string
+  nameSpans?: NameSpan[]
+  nameMark?: NameMark
   adultsManageKids?: boolean
   signInScreen?: SignInScreen
   profilesAway?: boolean
   /** Four to twelve digits. Empty takes it away. */
   parentsPin?: string
+}
+
+/** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
+export type NameColourKind = 'fg' | 'accent' | 'token' | 'static' | 'gradient' | (string & {})
+
+export interface NameColour {
+  kind: NameColourKind
+  /** For token: its name, such as accentText or ok. */
+  token?: string
+  /** For static: #rrggbb. */
+  hex?: string
+  /** For gradient: its colours, #rrggbb. */
+  stops?: string[]
+  /** For gradient: its direction in degrees. 90 is left to right. */
+  angle?: number
+}
+
+export interface NameSpan {
+  /** The first character. */
+  from: number
+  /** The character after the last. */
+  to: number
+  color: NameColour
+  bold?: boolean
+}
+
+/** What the badge beside the name holds: its first letter, the first letter of each word (up to three), one or two characters of your own, or the app's picture. */
+export type NameMarkKind = 'letter' | 'initials' | 'text' | 'image' | (string & {})
+
+export interface NameMark {
+  kind: NameMarkKind
+  /** For text: one or two characters. */
+  text?: string
 }
 
 /** The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself. */
@@ -719,9 +791,27 @@ export const LIMITS = {
     capabilities: { maxItems: 50 },
     nativeViews: { maxItems: 100 },
   },
+  PortChange: {
+    port: { minimum: 1, maximum: 65535 },
+  },
   SettingsChange: {
-    serverName: { minLength: 1, maxLength: 60 },
+    serverName: { minLength: 1, maxLength: 80 },
+    nameColouring: { maxLength: 200 },
+    nameSpans: { maxItems: 40 },
     parentsPin: { maxLength: 12 },
+  },
+  NameColour: {
+    token: { minLength: 1, maxLength: 25 },
+    hex: { minLength: 7, maxLength: 7 },
+    stops: { minItems: 2, maxItems: 4 },
+    angle: { minimum: 0, maximum: 360 },
+  },
+  NameSpan: {
+    from: { minimum: 0, maximum: 79 },
+    to: { minimum: 1, maximum: 80 },
+  },
+  NameMark: {
+    text: { maxLength: 8 },
   },
   Task: {
     percent: { minimum: 0, maximum: 100 },
@@ -1056,6 +1146,15 @@ export const streamEventsPath = (): string => '/events'
 
 /** Live updates for the signed-in device, as server-sent events. */
 export const streamEvents = (http: Http, options?: Options): Promise<Response> => http.raw('GET', streamEventsPath(), undefined, options)
+
+/** The port the server answers on, and where that is set. */
+export const getNetwork = (http: Http, options?: Options): Promise<Network> => http.json('GET', '/network', undefined, options)
+
+/** Choose the port for the next start. It goes in config.toml. */
+export const changePort = (http: Http, body: PortChange, options?: Options): Promise<Network> => http.json('PUT', '/network', body, options)
+
+/** Start the server again, so that a new port takes effect. Apps lose it for a few seconds. */
+export const restartServer = (http: Http, options?: Options): Promise<void> => http.none('POST', '/network/restart', undefined, options)
 
 /** The server's settings. */
 export const getSettings = (http: Http, options?: Options): Promise<Settings> => http.json('GET', '/settings', undefined, options)

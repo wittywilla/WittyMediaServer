@@ -179,6 +179,9 @@ fn settings(s: core::Settings) -> Settings {
         core::SignInScreen::Names => SignInScreen::Names,
     };
     Settings {
+        name_colouring: s.name_colouring,
+        name_spans: s.name_spans.into_iter().map(span).collect(),
+        name_mark: NameMark { kind: mark_kind(s.name_mark.kind), text: s.name_mark.text },
         server_name: s.server_name,
         adults_manage_kids: s.adults_manage_kids,
         sign_in_screen,
@@ -217,9 +220,15 @@ impl ServerApi for App {
     }
 
     async fn get_server(&self, caller: Caller) -> Outcome<ServerInfo> {
+        let settings = self.core.settings().await.map_err(problem)?;
         let info = ServerInfo {
             product: "WittyMediaServer".into(),
-            name: self.core.settings().await.map_err(problem)?.server_name,
+            name_parts: settings.name_parts().into_iter().map(name_part).collect(),
+            mark: NameBadge {
+                kind: mark_kind(settings.name_mark.kind),
+                shown: settings.name_mark.shown(&settings.server_name),
+            },
+            name: settings.server_name,
             id: self.core.server_id().into(),
             api: CONTRACT_VERSION.into(),
             version: caller.viewer.map(|_| env!("CARGO_PKG_VERSION").into()),
@@ -237,6 +246,95 @@ impl ServerApi for App {
         let events = self.core.events(caller.viewer()?, caller.last_event.as_deref()).map_err(problem)?;
         Ok(events::answer(events).into())
     }
+
+    async fn get_network(&self, _: Caller) -> Outcome<Network> {
+        Ok(self.network_now().into())
+    }
+
+    async fn change_port(&self, _: Caller, body: PortChange) -> Outcome<Network> {
+        // The contract has kept it from 1 to 65535.
+        self.network.choose(u16::try_from(body.port).unwrap_or(0))?;
+        Ok(self.network_now().into())
+    }
+
+    async fn restart_server(&self, caller: Caller) -> Outcome<()> {
+        tracing::warn!(by = caller.viewer()?.account.id, "the server is restarting, as an administrator asked");
+        self.network.ask_restart();
+        Ok(().into())
+    }
+}
+
+impl App {
+    fn network_now(&self) -> Network {
+        let (port, set_by, next) = self.network.now();
+        let set_by = match set_by {
+            wms_config::SetBy::Default => PortSetBy::Default,
+            wms_config::SetBy::File => PortSetBy::File,
+            wms_config::SetBy::Command => PortSetBy::Command,
+        };
+        Network { port: port.into(), set_by, next_port: next.into() }
+    }
+}
+
+fn colour(c: core::Colour) -> NameColour {
+    let plain = |kind| NameColour { kind, token: None, hex: None, stops: None, angle: None };
+    match c {
+        core::Colour::Fg => plain(NameColourKind::Fg),
+        core::Colour::Accent => plain(NameColourKind::Accent),
+        core::Colour::Token { token } => NameColour { token: Some(token), ..plain(NameColourKind::Token) },
+        core::Colour::Static { hex } => NameColour { hex: Some(hex), ..plain(NameColourKind::Static) },
+        core::Colour::Gradient { stops, angle } => {
+            NameColour { stops: Some(stops), angle: Some(angle.into()), ..plain(NameColourKind::Gradient) }
+        }
+    }
+}
+
+/// What's missing is refused by the rules, which say what a colour of its kind needs.
+fn colour_of(c: NameColour) -> core::Colour {
+    match c.kind {
+        NameColourKind::Accent => core::Colour::Accent,
+        NameColourKind::Token => core::Colour::Token { token: c.token.unwrap_or_default() },
+        NameColourKind::Static => core::Colour::Static { hex: c.hex.unwrap_or_default() },
+        NameColourKind::Gradient => core::Colour::Gradient {
+            stops: c.stops.unwrap_or_default(),
+            angle: u16::try_from(c.angle.unwrap_or(90)).unwrap_or(90),
+        },
+        NameColourKind::Fg | NameColourKind::Unknown => core::Colour::Fg,
+    }
+}
+
+fn name_part(p: core::Part) -> NamePart {
+    NamePart { text: p.text, color: colour(p.color), bold: p.bold.then_some(true) }
+}
+
+fn span(s: core::Span) -> NameSpan {
+    let at = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+    NameSpan { from: at(s.from), to: at(s.to), color: colour(s.color), bold: s.bold.then_some(true) }
+}
+
+fn span_of(s: NameSpan) -> core::Span {
+    // The contract has kept them from 0 to 80.
+    let at = |n: i32| usize::try_from(n).unwrap_or(0);
+    core::Span { from: at(s.from), to: at(s.to), color: colour_of(s.color), bold: s.bold.unwrap_or(false) }
+}
+
+fn mark_kind(k: core::MarkKind) -> NameMarkKind {
+    match k {
+        core::MarkKind::Letter => NameMarkKind::Letter,
+        core::MarkKind::Initials => NameMarkKind::Initials,
+        core::MarkKind::Text => NameMarkKind::Text,
+        core::MarkKind::Image => NameMarkKind::Image,
+    }
+}
+
+fn mark_of(m: NameMark) -> core::Mark {
+    let kind = match m.kind {
+        NameMarkKind::Initials => core::MarkKind::Initials,
+        NameMarkKind::Text => core::MarkKind::Text,
+        NameMarkKind::Image => core::MarkKind::Image,
+        NameMarkKind::Letter | NameMarkKind::Unknown => core::MarkKind::Letter,
+    };
+    core::Mark { kind, text: m.text }
 }
 
 impl AccountsApi for App {
@@ -483,6 +581,9 @@ impl SettingsApi for App {
         });
         let change = core::SettingsChange {
             server_name: body.server_name,
+            name_colouring: body.name_colouring,
+            name_spans: body.name_spans.map(|spans| spans.into_iter().map(span_of).collect()),
+            name_mark: body.name_mark.map(mark_of),
             adults_manage_kids: body.adults_manage_kids,
             sign_in_screen,
             profiles_away: body.profiles_away,

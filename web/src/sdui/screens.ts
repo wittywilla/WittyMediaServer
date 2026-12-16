@@ -426,7 +426,7 @@ export interface ShelfProps {
   /** How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses. */
   headingStyle?: 'plain' | 'band' | 'underline';
   /** How each item is drawn. Auto uses the style that suits the source. */
-  cardStyle?: 'auto' | 'poster' | 'landscape' | 'progress' | 'episode' | 'square' | 'circle' | 'album' | 'person' | 'book' | 'game' | 'photo' | 'channel' | 'tile' | 'chip' | 'plate' | 'block' | 'logo';
+  cardStyle?: 'auto' | 'poster' | 'landscape' | 'progress' | 'episode' | 'square' | 'circle' | 'album' | 'person' | 'book' | 'game' | 'case' | 'cart' | 'spine' | 'photo' | 'channel' | 'tile' | 'chip' | 'plate' | 'block' | 'logo';
   /** Small, medium or large cards. A profile may choose its own. */
   cardSize?: 's' | 'm' | 'l';
   /** Off draws the pictures alone; the titles are still read out. */
@@ -470,7 +470,7 @@ export interface GridProps {
   /** How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses. */
   headingStyle?: 'plain' | 'band' | 'underline';
   /** How each item is drawn. Auto uses the style that suits the source. */
-  cardStyle?: 'auto' | 'poster' | 'landscape' | 'progress' | 'episode' | 'square' | 'circle' | 'album' | 'person' | 'book' | 'game' | 'photo' | 'channel' | 'tile' | 'chip' | 'plate' | 'block' | 'logo';
+  cardStyle?: 'auto' | 'poster' | 'landscape' | 'progress' | 'episode' | 'square' | 'circle' | 'album' | 'person' | 'book' | 'game' | 'case' | 'cart' | 'spine' | 'photo' | 'channel' | 'tile' | 'chip' | 'plate' | 'block' | 'logo';
   /** Small, medium or large cards. A profile may choose its own. */
   cardSize?: 's' | 'm' | 'l';
   /** Off draws the pictures alone. */
@@ -592,7 +592,7 @@ export interface CarouselProps {
   /** How the title is drawn: plain, a coloured band across the row, or underlined. Left plain, the experience chooses. */
   headingStyle?: 'plain' | 'band' | 'underline';
   /** How each item is drawn. Auto uses the style that suits the source. */
-  cardStyle?: 'auto' | 'poster' | 'landscape' | 'progress' | 'episode' | 'square' | 'circle' | 'album' | 'person' | 'book' | 'game' | 'photo' | 'channel' | 'tile' | 'chip' | 'plate' | 'block' | 'logo';
+  cardStyle?: 'auto' | 'poster' | 'landscape' | 'progress' | 'episode' | 'square' | 'circle' | 'album' | 'person' | 'book' | 'game' | 'case' | 'cart' | 'spine' | 'photo' | 'channel' | 'tile' | 'chip' | 'plate' | 'block' | 'logo';
   /** Small, medium or large cards. A profile may choose its own. */
   cardSize?: 's' | 'm' | 'l';
   /** The focused card's title and facts under it. */
@@ -611,6 +611,8 @@ export interface CarouselProps {
   card?: CardBox;
   /** Items in all */
   total?: number;
+  /** Next page */
+  more?: More;
 }
 
 /** A horizontal bar of categories with a vertical list under the chosen one, as a game console has. Only the selected category's content is sent; choosing another asks for the page again with tab=<id>. */
@@ -665,6 +667,10 @@ export interface NumberedRowProps {
   emptyHint?: string;
   /** Button when empty */
   emptyAction?: LabelledAction;
+  /** Items in all */
+  total?: number;
+  /** Next page */
+  more?: More;
 }
 
 /** The controls that filter and sort a Grid on the same page. The server fills in each filter's choices from what the library holds; a change asks for the page again with the choice as a query parameter. With showCount, the server sends count (a number) and countText, the words to show ("1 title", "12 titles"). */
@@ -997,6 +1003,8 @@ export interface ListProps {
   emptyText?: string;
   /** Rows in all */
   total?: number;
+  /** Next page */
+  more?: More;
 }
 
 /** One row of a List. */
@@ -1039,6 +1047,8 @@ export interface ListItemProps {
   kind?: string;
   /** How far through, 0 to 1 */
   progress?: number;
+  /** Its place in a numbered row, counted on across pages. */
+  number?: string;
 }
 
 /** A group of rows with controls (switches, choices, fields, sliders) saved together: Save runs one command with every named control's value, Cancel goes back. Settings itself stays hand-built; a Form is for a page the server or a module serves. */
@@ -1297,6 +1307,231 @@ export interface Dismiss {
   op: string;
   /** Command parameters */
   params?: Record<string, unknown>;
+}
+
+/** A profile's player and music settings, as every app reads them. */
+export interface Settings {
+  /** The video player. */
+  player?: PlayerLook;
+  /** The music player. */
+  music?: MusicLook;
+}
+
+/** How the video player looks and behaves for a profile. */
+export interface PlayerLook {
+  /** The timeline is shown. */
+  seekBar?: boolean;
+  /** Chapter ticks are shown on the timeline. */
+  chapterMarks?: boolean;
+  /** Seconds before the controls hide: 0 (never), 2, 3.5 or 6. */
+  hideAfter?: 0 | 2 | 3.5 | 6;
+  /** A disc's subtitle scale, 0.75 to 1.5. */
+  subtitleSize?: number;
+  /** fit (black bars) or fill (zoom to fill the screen). */
+  picture?: 'fit' | 'fill';
+  /** A disc's remote is shown. */
+  remote?: boolean;
+  /** The remote: floating (a movable one), bar (its buttons in a strip above the timeline) or barBelow (below it). */
+  remoteStyle?: 'floating' | 'bar' | 'barBelow';
+  /** The video is 3D: off, sbs (two views side by side) or ou (one over the other). Kept for one item at a time, never for all. */
+  stereo?: 'off' | 'sbs' | 'ou';
+  /** How 3D is shown: 2d (one eye's view, flat) or anaglyph (red and cyan glasses). */
+  stereoOut?: '2d' | 'anaglyph';
+  /** A disc's forced captions (signs, foreign-language lines) are shown while subtitles are off. */
+  forcedSubs?: boolean;
+  /** A disc's bans on seeking and skipping are obeyed, as a disc player does. */
+  discLocks?: boolean;
+  /** The control bar: auto (simple on a phone or tablet, detailed on a wide screen), detailed (every button) or simple (the picture, and the rest in one Options sheet). */
+  controls?: 'auto' | 'detailed' | 'simple';
+  /** The scenes panel pauses the film while it is open: touch (on a phone, tablet or television, where it covers the picture) or always. */
+  scenesPause?: 'touch' | 'always';
+  /** How a stream is made: auto (the server's setting), standard or robust (a slow connection). */
+  streaming?: 'auto' | 'standard' | 'robust';
+  /** The most picture and data, at home and away. */
+  quality?: QualityCap;
+  /** What is skipped without pressing anything. */
+  autoSkip?: AutoSkip;
+}
+
+/** The most picture and data a device streams, for at home and for away. */
+export interface QualityCap {
+  /** At home. Empty: automatic, the profile's own. `original`: no limits of its own. Or limits such as `h720-b4000`: at most 720 lines and 4000 kbps. */
+  home?: string;
+  /** Away from home, the same way. */
+  away?: string;
+}
+
+/** What the profile has asked to be skipped without pressing anything, by kind of part. */
+export interface AutoSkip {
+  /** Skip the intro. */
+  intro?: boolean;
+  /** Skip the recap. */
+  recap?: boolean;
+  /** Skip the credits. */
+  credits?: boolean;
+  /** Skip adverts. */
+  adverts?: boolean;
+  /** Skip a preview of what comes next. */
+  preview?: boolean;
+  /** Skip a part someone named. */
+  custom?: boolean;
+  /** Also skip what a video's own file says to skip by itself. On unless turned off. */
+  fileAuto?: boolean;
+}
+
+/** How the now-playing screen of the music player looks for a profile. */
+export interface MusicLook {
+  /** What fills the back: art (the cover), canvas (a song's short video) or viz (the visualizer). */
+  mode?: 'art' | 'canvas' | 'viz';
+  /** The words: follow (follow along, the line sung now) or read (all of them). */
+  words?: 'follow' | 'read';
+  /** The mini player is folded to a small cover. */
+  collapsed?: boolean;
+  /** The visualizer is on. */
+  viz?: boolean;
+  /** Karaoke is on. */
+  karaoke?: boolean;
+}
+
+/** One change. `path` is `#id`, `#parent/children/n`, or `/field` for a field of the document. */
+export interface Patch {
+  /** What it does. */
+  op: PatchOp;
+  /** What it does it to. */
+  path: string;
+  /** The node that moves: `#id`. */
+  from?: string;
+  /** The node to add or to replace with. */
+  node?: Node;
+  /** The field's new value; left out, the field goes. */
+  value?: unknown;
+}
+
+/** What a patch does. */
+export type PatchOp = 'add' | 'remove' | 'replace' | 'move';
+
+/** A page of one section's items: what its props.more.url answers, and a season's url. */
+export interface SectionItems {
+  /** The version of SDUI. */
+  version: number;
+  /** The node the items belong to. */
+  section: string;
+  /** The items, to add after the ones the app has. */
+  items?: Node[];
+  /** "empty": there turned out to be nothing, and the app takes the section off the page. */
+  state?: string;
+  /** The section's own properties as they are now. */
+  props?: Record<string, unknown>;
+  /** The items go in place of the ones the app has. */
+  replace?: boolean;
+  /** Where the page after this one is. */
+  next?: string;
+}
+
+/** The main menu as an app is sent it. */
+export interface Menu {
+  /** The version of SDUI. */
+  version: number;
+  /** The device the placements were chosen for. */
+  formFactor: string;
+  /** The entries, in order. */
+  items: MenuEntry[];
+  /** What happens to entries past what fits: more (under a More entry) or scroll (a scrolling list). */
+  overflow: string;
+  /** What the profile may change about the menu, and every entry it could have. */
+  personal?: PersonalInfo;
+  /** How the app draws its frame. */
+  shell?: Shell;
+  /** The looks the profile may choose from. */
+  experiences?: ExperienceChoice;
+  /** The same for two menus that are the same. */
+  etag?: string;
+}
+
+/** One entry of the menu. */
+export interface MenuEntry {
+  /** Its name. */
+  id: string;
+  /** What it says. */
+  label: string;
+  /** Its icon. */
+  icon: string;
+  /** page (ask for `page` with `params`) or native (the app draws `screen`). */
+  kind: string;
+  /** Its place in the app. */
+  route: string;
+  /** primary (in the bar), more (behind More) or end (at the bar's far end). */
+  placement: string;
+  /** The page it opens. */
+  page?: string;
+  /** What the page is opened with. */
+  params?: Record<string, string>;
+  /** The screen of the app's own. */
+  screen?: string;
+  /** The heading it sits under, when the profile chose grouped entries. Entries of a group follow each other. */
+  group?: string;
+  /** The second column a library opens beside a rail. */
+  drawer?: MenuDrawer;
+}
+
+/** A library's second column: its name and the views of it. */
+export interface MenuDrawer {
+  /** The library's name. */
+  title: string;
+  /** Its icon. */
+  icon: string;
+  /** Its views. */
+  views: MenuView[];
+  /** How many titles it holds; 0: not known. */
+  count?: number;
+}
+
+/** One view of a library. */
+export interface MenuView {
+  /** Its name. */
+  id: string;
+  /** What it says. */
+  label: string;
+  /** Its icon. */
+  icon: string;
+  /** Its place in the app. */
+  route: string;
+  /** What the library's page is opened with. */
+  params?: Record<string, string>;
+}
+
+/** The looks a profile may choose from on a device. */
+export interface ExperienceChoice {
+  /** The one in force. */
+  current: string;
+  /** The choices. */
+  options: EnumOption[];
+  /** Where the choice is written. */
+  url: string;
+  /** The profile's own choice; "" when it follows the server. */
+  chosen?: string;
+  /** An administrator requires the one in force. */
+  required?: RequiredPart;
+}
+
+/** One choice of a property, a filter or a control. */
+export interface EnumOption {
+  /** What is kept. */
+  value: string;
+  /** What is shown. */
+  label: string;
+}
+
+/** One required value as an app is told it. */
+export interface RequiredPart {
+  /** The look or the theme. */
+  value: string;
+  /** Of whom: profile, kids or everyone. */
+  scope: string;
+  /** Who required it. */
+  by?: string;
+  /** When, RFC 3339. */
+  at?: string;
 }
 
 /** Each component's properties. */

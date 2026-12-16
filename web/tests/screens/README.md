@@ -39,16 +39,13 @@ to carry values:
   many it has in `data-columns`;
 - a Widget on a phone is stacked, so its width and height in grid cells are `data-w` and `data-h`;
 - `data-echo` marks what a focused card says, repeated beside its row; it is not read twice.
+- a numbered row's numbers are read from each row's `.sdui-row-num`, the number drawn at its start.
 
 The page has no server, so the harness answers the page's personal changes itself and counts what it saves: the
 Dock's View keeps a grid's way of showing there, and that counts as its `control.open`. A Grid drawn as rows, not
 columns, is one the profile sees as a list (`view: list`).
 
-## Cases that can't pass yet
+## Where it stands
 
-At WittyModule `f641ebd`, 93 of the 134 cases with a layout match (`detail-missing` has none). The other 41 come
-from the cases themselves. A rule there gives a line limit, or a peek, for something the page doesn't draw: a
-ListItem's subtitle when it has none, a Grid's or Shelf's title when it has none, a DetailHeader's overview when it has
-none, and the peek of an empty Shelf. `detail-show-playlist-no-pictures` expects a picture that, with
-`playlistPictures` off, nothing draws. These are reported to WittyModule rather than worked around here. The cases
-are not edited to pass.
+At WittyModule `b31a0e1`, all 139 golden cases with a layout match (`detail-missing` has none). A case that fails is
+reported to WittyModule, not worked around here, and the cases are never edited to pass.

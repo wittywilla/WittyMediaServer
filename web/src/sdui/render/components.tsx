@@ -1292,8 +1292,8 @@ function ListView({ view, depth }: { view: ViewOf<'List' | 'NumberedRow'>; depth
   const waiting = loading(view, page.busy(view.id))
   const p: ComponentProps['List'] = view.node.props || {}
   const rows = view.children.filter((c): c is ViewOf<'ListItem'> | CardDrawn => c.type === 'ListItem' || c.type === 'Card')
-  // Numbered by the number each title carries, or by its place in the list.
-  const numberOf = (c: (typeof rows)[number], i: number) => (view.type === 'NumberedRow' ? (c.type === 'Card' && c.node.props?.number) || String(i + 1) : undefined)
+  // Numbered by the number each title carries (its place, counted on across pages), or by its place in the list.
+  const numberOf = (c: (typeof rows)[number], i: number) => (view.type === 'NumberedRow' ? c.node.props?.number || String(i + 1) : undefined)
   return (
     <section {...drawn(view)} className={'sdui-list-section' + (p.dense === true ? ' dense' : '')} data-sdui-section={depth === 1 ? view.id : undefined} style={scopeStyle(view.node)}>
       <Heading view={view} id={id} />

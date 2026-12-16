@@ -16,7 +16,8 @@ export function olderSide(sent: unknown): Older | null {
 }
 
 export class VersionError extends Error {
-  constructor(readonly older: Older) { super(`SDUI ${SDUI_VERSION}: the ${older} is older`); this.name = 'VersionError' }
+  readonly older: Older
+  constructor(older: Older) { super(`SDUI ${SDUI_VERSION}: the ${older} is older`); this.older = older; this.name = 'VersionError' }
 }
 
 export function checkVersion(sent: unknown): void {

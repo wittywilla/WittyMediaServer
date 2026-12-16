@@ -595,7 +595,7 @@ function HeroView({ view }: { view: ViewOf<'Hero'> }) {
         const src = near(k) ? picture(s.node.props?.image) : ''
         return <div key={s.id} className="bg" data-slide={k === at ? 'now' : undefined} style={{ backgroundImage: src ? `url("${src}")` : undefined, opacity: k === at ? 1 : 0 }} />
       })}
-      {peek > 0 && <button type="button" className="sdui-hero-next" tabIndex={-1} aria-hidden="true" data-nav-skip onClick={() => step(1)} style={{ backgroundImage: picture(upNext.node.props?.image) ? `url("${picture(upNext.node.props?.image)}")` : undefined }} />}
+      {peek > 0 && <button type="button" className="sdui-hero-next" tabIndex={-1} aria-hidden="true" aria-label={t('Next')} title={t('Next')} data-nav-skip onClick={() => step(1)} style={{ backgroundImage: picture(upNext.node.props?.image) ? `url("${picture(upNext.node.props?.image)}")` : undefined }} />}
       <div className="shade" />
       <div className="info" {...drawn(slide)} role="group" aria-label={slide.label} aria-live={hold ? undefined : 'polite'}>
         {logo ? <h1 className="sdui-logo" data-part="title"><img src={logo} alt={slide.text.title || ''} /></h1> : <h1 className="sdui-clamp" data-part="title" style={clamp(slide.lines.title)}>{slide.text.title}</h1>}

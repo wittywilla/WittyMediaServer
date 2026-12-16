@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useRef, useState } from 'react'
-import { useApp } from '../../state'
 import { Dialog, Sheet } from '../../ui/Overlay'
 import { Dock, type DockAction } from '../../ui/Dock'
 import { Select } from '../../ui/Field'
 import { ServerKeyLegend } from '../../ui/KeyLegend'
 import { firstOf, moreOf, type ViewOf } from '../model'
-import { getList, letterOf, setList } from '../gridView'
+import { letterOf } from '../gridView'
+import { putView } from '../client'
+import { toast } from '../../ui/Toast'
 import type { Action, Node } from '../screens'
 import { drawn, focusOf, usePage } from './context'
 import { sduiIcon } from './icons'
@@ -26,19 +27,27 @@ const MAX_PAGES = 20
 // legend at the end. `control.open` is this client's: it opens the page's own choices for the grid it names.
 export function DockView({ view }: { view: ViewOf<'Dock'> }) {
   const page = usePage()
-  const { user } = useApp()
-  const who = user?.id ?? 0
   const [open, setOpen] = useState<'' | 'sort' | 'filter' | 'jump'>('')
   const [sheet, setSheet] = useState(false)
   const [want, setWant] = useState<{ letter: string; grid: string; pages: number } | null>(null)
   const root = page.doc.root
   const { sort: sortField, fields = [] } = firstOf(root, 'FilterBar')?.props || {}
   const legend = view.children.find((c): c is ViewOf<'KeyLegend'> => c.type === 'KeyLegend')
+  // View: the grid as a grid or as a list. The choice is kept with the page's personal changes, so it follows the
+  // profile; the page comes again from the server drawn the new way.
+  const flipView = async (grid: string) => {
+    const url = page.doc.personal?.url
+    if (!url) return
+    try {
+      const shown = find(root, grid)
+      await putView(url, grid, shown?.type === 'Grid' && shown.props?.view === 'list' ? 'grid' : 'list')
+    } catch (e) { toast((e as Error).message || t('Could not save that'), { tone: 'danger' }) }
+  }
   const control = (a: Action) => {
     const c = String(a.params?.control || ''), grid = String(a.params?.target || '')
     if (c === 'sort' || c === 'filter') setOpen(c)
     else if (c === 'jump') setOpen('jump')
-    else if (c === 'view') setList(page.doc.page.id, grid, who, !getList(page.doc.page.id, grid, who))
+    else if (c === 'view') void flipView(grid)
   }
   const actions: DockAction[] = view.children.filter((c): c is ViewOf<'Button'> => c.type === 'Button').map((b) => {
     const a = b.node.action

@@ -84,7 +84,7 @@ html[data-input="pad"] .key-legend kbd, html[data-input="remote"] .key-legend kb
 .sdui .hub-head h2 { font-size: var(--role-heading-size); letter-spacing: var(--tracking-heading); font-weight: var(--weight-heading); }
 
 /* ---- a grid drawn as a list (the Dock's View) and the letter picker ---- */
-.sdui-grid.as-list { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-s); }
+.sdui-grid.as-list { display: flex; flex-direction: column; row-gap: var(--space-s); }
 .sdui-grid.as-list .sdui-item .card { width: 100%; display: grid; grid-template-columns: 3.5rem 1fr; align-items: center; gap: var(--space-m); }
 .sdui-grid.as-list .sdui-item .card .poster { width: 3.5rem; }
 .sdui-grid.as-list .sdui-item .card .title { margin: 0; }

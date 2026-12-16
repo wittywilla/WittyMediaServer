@@ -202,6 +202,13 @@ export async function putPersonal(url: string, p: Personal): Promise<void> {
   bump(); nav = null
 }
 
+// putView: how the profile sees one section of a page (grid or list, cards or list), kept with the page's other
+// personal changes. The page then comes again, drawn that way.
+export async function putView(url: string, section: string, way: string): Promise<void> {
+  const was = (await getPersonal(url)).personal || {}
+  await putPersonal(url, { ...was, view: { ...was.view, [section]: way } })
+}
+
 export async function deletePersonal(url: string): Promise<void> {
   await ask('DELETE', personalPath(url))
   bump(); nav = null

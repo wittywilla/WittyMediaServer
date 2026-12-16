@@ -224,8 +224,21 @@ The design belongs to [MODULE-SYSTEM-0.10.md](https://github.com/wittywilla/Witt
 |---|---|---|
 | `witty-api` | Host API and Module API types, clients, traits and routers. Local sockets, which are named pipes on Windows | Built |
 | `witty-manifest` | Reading and checking `witty.json` | Built |
-| `witty-hostkit` | Tokens and the supervisor | Built, and run on macOS only |
-| `witty-hostkit` | The sandbox, the egress proxy, the event outbox and package checks | Not yet |
+| `witty-hostkit` | Tokens, the supervisor, the event outbox, the egress proxy and package checks | Built. Tests pass on macOS |
+| `witty-sandbox` | The sandbox, also used for FFmpeg | Not yet. This session writes it |
+
+**How the server uses `witty-hostkit` (RS5):**
+
+- One `outbox::Outbox` for each process. It delivers at least once and in order, so the server nudges it when the process runs.
+- One `egress::Egress` for each module, kept as long as the module is. Its `env()` goes in the process's environment, and the sandbox must leave it as the only way out.
+- `package::install` checks a package and puts it in its folder. Asking for consent, turning the module on and removing the old version are the server's.
+- `witty_manifest::fits` compares version ranges.
+
+**How it serves pages:** by the rules in WittyModule's [HOST.md](https://github.com/wittywilla/WittyModule/blob/sdk/sdui-0.10/docs/screens/HOST.md). What that adds here:
+
+- `witty-screens` is used with `default-features = false`, which leaves out its layout engine.
+- `ModuleUi::resolve` runs with a module's routes before its file is used, and a module with a missing operation is refused.
+- An app says which SDUI version it draws. The contract has to name that header, and the error that says which side is older. Both are added with `renderScreen` (RS3).
 
 The server adds the registry, the consent screens, the store, and mounting each module's routes at `/api/v2/modules/<id>/…`.
 
@@ -240,8 +253,9 @@ The same policy is used for modules, FFmpeg and any other child process. A small
 | **Windows** | AppContainer and folder permissions | AppContainer without the network capability | A Job object allowing no child processes | Job object |
 | **FreeBSD** | Capsicum | Capsicum | Capsicum | rctl where it's on, else rlimits |
 
-Three limits worth knowing:
+Four limits worth knowing:
 
+- **The egress proxy needs more than an open port.** Landlock's network rules name a port and not an address, so a module allowed the proxy's port could reach that port on any computer. An AppContainer can't reach the same computer's ports at all unless an administrator allows it. So on Linux the proxy has to be handed into an empty network namespace, and on Windows it has to be a named pipe. Only macOS can allow one port on this computer alone.
 - **FreeBSD:** Capsicum needs a program's help, as nothing can be opened by name once it's on. The Rust SDK can do that for modules: it opens the module's folders first and then locks itself in. 0.9 has no real sandbox there. FFmpeg gets its files as open handles.
 - **macOS:** one sandbox can't start another, so a module that starts programs needs the server to start them for it.
 - **Windows has Unix sockets, but Tokio doesn't support them there,** so the module contract's transport is a named pipe on Windows.

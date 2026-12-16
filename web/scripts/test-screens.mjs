@@ -43,6 +43,8 @@ const server = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
   const file = join(work, 'site', path === '/' ? 'index.html' : path)
   if (!path.includes('..') && existsSync(file)) { res.writeHead(200, { 'Content-Type': KINDS[extname(file)] || 'application/octet-stream' }); res.end(readFileSync(file)); return }
+  // No server behind the page: its own requests find nothing (pictures draw as one pixel).
+  if (req.headers['sec-fetch-dest'] === 'empty') { res.writeHead(404, { 'Content-Type': 'application/json' }); res.end('{"error":"none"}'); return }
   res.writeHead(200, { 'Content-Type': 'image/png' }); res.end(PIXEL)
 })
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
@@ -63,6 +65,8 @@ for (const name of readdirSync(join(sdk, pin.cases)).filter((f) => f.endsWith('.
   try {
     const layout = await page.eval(`window.sduiCase(${JSON.stringify(expected.document)})`)
     writeFileSync(join(out, id + '.json'), JSON.stringify(layout, null, 2) + '\n')
+    if (option('--probe')) console.log(id, await page.eval(option('--probe')))
+    if (args.includes('--html')) writeFileSync(join(out, id + '.html'), await page.eval('document.querySelector("main").outerHTML'))
     if (args.includes('--shots')) writeFileSync(join(out, id + '.png'), await page.shot())
     drawn++
   } catch (e) { failed++; console.error(`${id}: ${e.message.split('\n').slice(0, 4).join('\n  ')}`) }

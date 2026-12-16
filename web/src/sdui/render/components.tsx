@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The twenty-six components of a server-driven page (docs/SDUI.md, "Components"), drawn
+// The components of a server-driven page (SDUI 9: screens.ts), drawn
 // with this app's own widgets and classes, so a page looks like the rest of the app. Each
 // takes a view from the layout step (../model.ts) and draws what the view says: the text
 // parts, their line limits, the picture, the role and label. Nothing here works out what
@@ -14,21 +14,21 @@ import { QrCode } from '../../components/QrCode'
 import { countWords } from '../../libraryNouns'
 import { useApp } from '../../state'
 import { useAudio } from '../../audio/player'
-import { IconCheck, IconDown, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRight, IconSearch, IconStar } from '../../icons'
+import { IconCheck, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRight, IconSearch, IconStar } from '../../icons'
 import { listen, voiceSearchAvailable } from '../../voice'
 import { Pop } from '../../audio/controls'
 import { tokenVar } from '../../themeOverrides'
-import { Segmented, Tabs as TabStrip } from '../../ui/Choice'
+import { Tabs as TabStrip } from '../../ui/Choice'
 import { Select } from '../../ui/Field'
 import { DockView } from './DockView'
 import { useList } from '../gridView'
-import { KeyLegend } from '../../ui/KeyLegend'
+import { ServerKeyLegend } from '../../ui/KeyLegend'
 import { safeLink as safeHref } from '../../safeLink'
-import { buttonsOf, cardGap, CREDITS_FIND_FROM, creditGroups, creditLines, creditMatches, factsOf, fieldOf, gridColumns, initials, type ButtonSpec, type View } from '../model'
+import { buttonsOf, cardGap, choiceOf, CREDITS_FIND_FROM, creditGroups, creditLines, creditMatches, firstOf, gridColumns, initials, placeholders, type View, type ViewOf } from '../model'
 import { arrangeTabs, consolesOf, dotFor, focusedOf } from '../playModel'
 import { plan } from '../routes'
-import type { Action, Node, Props } from '../types'
-import { px, usePage, usePress } from './context'
+import type { Action, ActionButton, ComponentProps, Document, Fact, GridProps, LabelledAction, Node, Picture as PictureRef, SeasonTab } from '../screens'
+import { drawn, focusOf, px, stop, usePage, usePress } from './context'
 import { kindIcon, sduiIcon } from './icons'
 import { GameArtContext, RowLayoutContext, TabsContext, useGlyph } from './glyphs'
 import { chooseEpisodeView, useEpisodeView } from '../extras/episodeView'
@@ -38,7 +38,7 @@ import { Markdown } from './markdown'
 import { WidgetGridView } from './widgets'
 import { pointerChooser } from '../../ui/pointerChoose'
 import { CardRouteContext } from './cardRoute'
-import { gameTitleLabel, gameTitleParts, titleLang, type GameTitles } from './titles'
+import { gameTitleLabel, gameTitleParts, titleLang } from './titles'
 import { useGameTitlePref } from './useGameTitles'
 import { t, tn, tx, bidi } from '../../i18n'
 import { setWords } from '../words'
@@ -49,9 +49,9 @@ setWords(t, tn, tx, bidi)
 const NativeViewHost = lazy(() => import('./NativeViewHost'))
 const DetailExtras = lazy(() => import('../extras/DetailExtras'))
 
-const str = (p: Props | undefined, k: string): string => (p && typeof p[k] === 'string' ? p[k] as string : '')
-const num = (p: Props | undefined, k: string): number => (p && typeof p[k] === 'number' ? p[k] as number : 0)
-const obj = (p: Props | undefined, k: string): Props | undefined => (p && p[k] && typeof p[k] === 'object' && !Array.isArray(p[k]) ? p[k] as Props : undefined)
+type CardDrawn = ViewOf<'Card'>
+type CollectionView = ViewOf<'Shelf' | 'Carousel' | 'Grid'>
+const cardsOf = (view: View): CardDrawn[] => view.children.filter((c): c is CardDrawn => c.type === 'Card')
 
 // A node's theme scope: the colour tokens it overrides, for it and everything in it.
 export function scopeStyle(node: { tokens?: Record<string, string> } | undefined): CSSProperties | undefined {
@@ -72,22 +72,20 @@ const clamp = (lines: number | undefined): CSSProperties | undefined => (lines &
 const clampClass = (lines: number | undefined) => (lines && lines > 0 ? ' sdui-clamp' : '')
 
 // The picture a card or block asks for: the address as the server wrote it.
-const picture = (image: Props | undefined) => (image && typeof image.url === 'string' && image.url.startsWith('/api/') ? mediaUrl(image.url) : '')
+const picture = (image: PictureRef | undefined) => (image?.url.startsWith('/api/') ? mediaUrl(image.url) : '')
 // A game's cover for drawing it in its case: the card's own picture when that is the cover, else the game's cover (a wide row such as
 // Jump back in sends a backdrop, which isn't what goes on a cartridge's label).
-const coverOf = (p: Props) => {
-  const image = obj(p, 'image')
-  return image && str(image, 'kind') === 'poster' ? picture(image) : mediaUrl(`/api/items/${encodeURIComponent(String(p.itemId))}/poster?w=480`)
-}
+const coverOf = (p: ComponentProps['Card']) =>
+  (p.image?.kind === 'poster' ? picture(p.image) : mediaUrl(`/api/items/${encodeURIComponent(p.itemId || '')}/poster?w=480`))
 
 // Without a picture, a titled thing gets the colour of its own the app's other pages give
 // it (Placeholder); a thing with an icon, or no title, gets that icon on a plain ground.
-function Picture({ image, kind, icon, contain, title }: { image: Props | undefined; kind?: unknown; icon?: unknown; contain?: boolean; title?: string }) {
+function Picture({ image, kind, icon, contain, title }: { image: PictureRef | undefined; kind?: string; icon?: string; contain?: boolean; title?: string }) {
   const src = picture(image)
   const [failed, setFailed] = useState(false)
   useEffect(() => setFailed(false), [src])
   // Someone with no picture is shown by their initials.
-  const fill = title && !icon ? <Placeholder title={title} label={kind === 'person' ? initials(title) : undefined} /> : <span className="sdui-noart" aria-hidden="true">{icon ? sduiIcon(icon) : kindIcon(kind)}</span>
+  const fill = title && !icon ? <Placeholder title={title} label={kind === 'person' ? initials(title) : undefined} /> : <span className="sdui-noart" data-fallback={icon ? undefined : ''} aria-hidden="true">{icon ? sduiIcon(icon) : kindIcon(kind)}</span>
   if (!src || failed) return fill
   return <>{fill}<img className={contain ? 'sdui-contain' : undefined} src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} /></>
 }
@@ -96,21 +94,30 @@ function Picture({ image, kind, icon, contain, title }: { image: Props | undefin
 
 // A thing a person can act on: a link when it goes somewhere in the app, so it can be
 // opened in a new tab, and a button otherwise.
-function Pressable({ view, className, children, label, style, first, title }: { view: View; className?: string; children: ReactNode; label?: string; style?: CSSProperties; first?: boolean; title?: string }) {
+// part: it is one part of what the node is drawn as, which is marked itself.
+function Pressable({ view, className, children, label, style, first, title, part }: { view: View; className?: string; children: ReactNode; label?: string; style?: CSSProperties; first?: boolean; title?: string; part?: boolean }) {
   const page = usePress() // not the page: it changes with every page of items, and every card would draw again
   const route = useContext(CardRouteContext)
   const node = view.node
   const step = plan(node.action, { externalLinks: page.externalLinks })
+  const focusable = node.type === 'Card' && node.props?.focusable === true
   const common = {
-    className, style, title,
-    'data-sdui-focus': node.focus ? node.id : undefined,
+    ...(part ? { 'data-press': '' } : drawn(view)), className, style, title,
+    'data-style': view.type === 'Card' ? view.node.props?.style : undefined,
+    'data-native': node.action?.type === 'native' ? node.action.to : undefined,
+    ...focusOf(node),
     'data-card-id': view.type === 'Card' ? node.id : undefined,
     'data-tv-first': first || node.focus?.default || undefined,
     'aria-label': label ?? (view.label || undefined),
     onContextMenu: view.type === 'Card' && !page.inert ? (e: React.MouseEvent) => { e.preventDefault(); page.menu(view, { x: e.clientX, y: e.clientY }) } : undefined,
   }
   // Someone in a list that is operated by OK (the lobby) is a stop even with nowhere to go.
-  if (step.do === 'nothing' || page.inert) return <div {...common} role={view.role === 'button' ? 'group' : undefined} tabIndex={node.props?.focusable === true ? 0 : undefined}>{children}</div>
+  // A card is a button wherever it is (one with nothing to do is a button that is off); other things with nothing to do
+  // are what they say.
+  if (step.do === 'nothing' || page.inert) {
+    if (view.type === 'Card' && !page.inert) return <div {...common} role="button" aria-disabled="true" tabIndex={focusable || node.focus ? 0 : undefined}>{children}</div>
+    return <div {...common} role={view.type === 'ListItem' ? undefined : 'group'} tabIndex={focusable ? 0 : undefined}>{children}</div>
+  }
   if (step.do === 'go') return <Link {...common} to={view.type === 'Card' ? route(step.to) : step.to}>{children}</Link>
   if (step.do === 'open') return <a {...common} href={safeHref(step.url) || undefined} target="_blank" rel="noopener noreferrer">{children}</a>
   return <button type="button" {...common} onClick={() => page.act(node.action, view)}>{children}</button>
@@ -118,99 +125,92 @@ function Pressable({ view, className, children, label, style, first, title }: { 
 
 // ---------------------------------------------------------------- cards
 
-const list0 = (v: unknown) => (Array.isArray(v) && typeof v[0] === 'string' ? v[0] as string : '')
-
-// A card's badges as sent, each whole ("3D era" is one badge, not two); the joined text when the props have none.
-const badgesOf = (p: Record<string, unknown>, joined?: string) => {
-  const sent = Array.isArray(p.badges) ? p.badges.filter((b): b is string => typeof b === 'string' && b !== '') : []
-  return sent.length ? sent : (joined || '').split(' ').filter(Boolean)
-}
-
 const SHAPE_CLASS: Record<string, string> = { poster: '', landscape: ' wide', square: ' square', circle: ' square sdui-round', chip: '' }
 
-export const CardView = memo(function CardView({ view, showTitles }: { view: View; showTitles: boolean }) {
+export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
   const p = view.node.props || {}
   const { libraries } = useApp()
-  const style = str(p, 'style'), shape = str(p, 'shape') || 'poster'
+  const { style = '', shape = 'poster' } = p
   const shows = view.shows || []
-  const text = view.text || {}
+  const { text, lines } = view
+  const badges = shows.includes('badges') ? (p.badges || []).map((b) => <span key={b} className="badge" data-badge={b.toLowerCase()}>{tx(b)}</span>) : []
   // A game's name as the profile prefers it (/me/ui gameTitles), when the card carries the game's other names.
   const [titlePref] = useGameTitlePref()
-  const gameName = p.kind === 'game' && p.titles && text.title ? gameTitleParts({ title: text.title, titles: obj(p, 'titles') as GameTitles }, titlePref) : null
+  const gameName = p.kind === 'game' && p.titles && text.title ? gameTitleParts({ title: text.title, titles: p.titles }, titlePref) : null
   if (shape === 'chip') {
-    return <Pressable view={view} className="chip sdui-chip">{p.icon ? sduiIcon(p.icon) : null}<span>{text.title}</span></Pressable>
+    return <Pressable view={view} className="chip sdui-chip">{p.icon ? sduiIcon(p.icon) : null}<span className="sdui-clamp" data-part="title" style={clamp(lines.title)}>{text.title}</span></Pressable>
   }
   if (style === 'tile') {
-    // A library, a collection: its name over the picture, or beside an icon on a plain tile.
-    const image = obj(p, 'image')
-    const libId = /^lib(\d+)$/.exec(str(p, 'itemId'))?.[1]
+    // A library, a collection: its name over the picture, or over its icon where it has none.
+    const libId = /^lib(\d+)$/.exec(p.itemId || '')?.[1]
     const libraryType = libId ? libraries.find((l) => String(l.id) === libId)?.type : undefined
     return (
-      <Pressable view={view} className={'lib-tile sdui-tile' + (image ? ' pictured' : '')}>
-        {image ? <span className="sdui-tile-art"><Picture image={image} kind={p.kind} /></span> : <span className="lib-tile-ic" aria-hidden="true">{sduiIcon(p.icon) || kindIcon(p.kind)}</span>}
-        <span className="lib-tile-txt"><b>{text.title}</b>{text.count !== undefined && <span className="muted">{countWords(libraryType, Number(text.count))}</span>}</span>
+      <Pressable view={view} className="sdui-tile">
+        <span className="sdui-tile-art"><Picture image={p.image} kind={p.kind} icon={p.icon} /></span>
+        {(text.title || text.count !== undefined) && <span className="sdui-tile-txt">{text.title && <b className="sdui-clamp" data-part="title" style={clamp(lines.title)}>{text.title}</b>}{text.count !== undefined && <span data-part="count" data-value={text.count}>{countWords(libraryType, Number(text.count))}</span>}</span>}
+        {view.progress !== undefined && <span className="progress" data-part="progress"><i style={{ width: Math.min(100, view.progress) + '%' }} /></span>}
       </Pressable>
     )
   }
   if (style === 'person') {
-    // A person: their picture or initials in a circle, a dot for whether they are about, their name and what they are doing.
-    const presence = list0(p.badges)
-    const label = [text.title, presence, text.subtitle && text.subtitle !== presence ? text.subtitle : ''].filter(Boolean).join(', ')
+    // A person: their picture or initials in a circle, their name, what they are doing, and whether they are about.
     return (
-      <Pressable view={view} className="sdui-person" label={label}>
-        <span className="sdui-person-art"><Picture image={obj(p, 'image')} kind="person" title={text.title} /><i className={'sdui-dot ' + dotFor(presence, obj(p, 'badgeTones'))} aria-hidden="true" /></span>
-        <span className="sdui-person-text"><b>{text.title}</b>{text.subtitle && <span>{text.subtitle}</span>}</span>
+      <Pressable view={view} className="sdui-person">
+        <span className="sdui-person-art"><Picture image={p.image} kind="person" icon={p.icon} title={p.title} />{badges.length > 0 && <i className={'sdui-dot ' + dotFor(p.badges![0])} aria-hidden="true" />}</span>
+        <span className="sdui-person-text">
+          {text.title && <b className="sdui-clamp" data-part="title" style={clamp(lines.title)}>{text.title}</b>}
+          {text.subtitle && <span className="sdui-clamp" data-part="subtitle" style={clamp(lines.subtitle)}>{text.subtitle}</span>}
+          {badges.length > 0 && <span className="sdui-person-about" data-part="badges">{badges}</span>}
+        </span>
       </Pressable>
     )
   }
   const channel = style === 'channel'
-  const now = obj(p, 'now')
   // A shell may draw a game's picture its own way (WittyPlay's Game pictures: fitted, or in its case); null keeps the picture as sent.
   const gameArt = useContext(GameArtContext)
-  const drawn = gameArt && p.kind === 'game' && p.itemId != null
-    ? gameArt.art({ itemId: String(p.itemId), console: str(p, 'console'), image: coverOf(p), title: text.title || str(p, 'title') })
+  const art = gameArt && p.kind === 'game' && p.itemId
+    ? gameArt.art({ itemId: p.itemId, console: p.console || '', image: coverOf(p), title: p.title || '' })
     : null
   return (
-    <Pressable view={view} className={'card' + (SHAPE_CLASS[shape] ?? '') + (style === 'game' ? ' sdui-game' : '') + (channel ? ' sdui-channel' : '') + (style === 'plate' || style === 'block' || style === 'logo' ? ' sdui-' + style : '')} title={(gameName ? gameTitleLabel({ title: text.title, titles: obj(p, 'titles') as GameTitles }, titlePref) : str(p, 'title')) || undefined}>
-      {text.rank && <span className="sdui-rank" aria-hidden="true">{text.rank}</span>}
+    <Pressable view={view} className={'card' + (SHAPE_CLASS[shape] ?? '') + (channel ? ' sdui-channel' : '') + (style === 'plate' || style === 'block' || style === 'logo' ? ' sdui-' + style : '')} title={(gameName ? gameTitleLabel({ title: text.title, titles: p.titles }, titlePref) : p.title) || undefined}>
+      {text.rank && <span className="sdui-rank" aria-hidden="true" data-part="rank">{text.rank}</span>}
       <div className="poster">
-        {drawn ?? <Picture image={obj(p, 'image')} kind={p.kind} icon={p.icon} contain={str(obj(p, 'image'), 'kind') === 'logo'} title={channel ? undefined : gameName?.main || text.title || str(p, 'title') || undefined} />}
-        {shows.includes('badges') && <span className="sdui-badges">{badgesOf(p, text.badges).map((b) => <span key={b} className="badge" data-badge={b.toLowerCase()}>{tx(b)}</span>)}</span>}
-        {shows.includes('unwatched') && <span className="badge count" aria-hidden="true">{text.unwatched}</span>}
-        {shows.includes('watched') && <span className="badge seen" aria-hidden="true"><IconCheck /></span>}
-        {str(p, 'playId') && <div className="play"><span><IconPlay /></span></div>}
-        {view.progress !== undefined && view.progress > 0 && !channel && <div className="progress"><i style={{ width: Math.min(100, view.progress) + '%' }} /></div>}
+        {art ?? <Picture image={p.image} kind={p.kind} icon={p.icon} contain={p.image?.kind === 'logo'} title={channel ? undefined : gameName?.main || p.title} />}
+        {badges.length > 0 && <span className="sdui-badges" data-part="badges">{badges}</span>}
+        {text.unwatched && <span className="badge count" aria-hidden="true" data-part="unwatched">{text.unwatched}</span>}
+        {text.count && <span className="badge count" aria-hidden="true" data-part="count" data-value={text.count}>{text.count}</span>}
+        {shows.includes('watched') && <span className="badge seen" aria-hidden="true" data-part="watched"><IconCheck /></span>}
+        {p.playId && <div className="play"><span><IconPlay /></span></div>}
+        {view.progress !== undefined && <div className="progress" data-part="progress"><i style={{ width: Math.min(100, view.progress) + '%' }} /></div>}
       </div>
-      {channel ? (
-        <>
-          <div className="title sdui-clamp" style={clamp(view.lines?.title)}>{text.number && <span className="sdui-ch-no">{text.number}</span>}{showTitles ? text.title : null}</div>
-          {now && <div className="sub sdui-clamp" style={clamp(view.lines?.now)}>{text.now}</div>}
-          {view.progress !== undefined && <div className="sdui-ch-bar" aria-hidden="true"><i style={{ width: Math.min(100, view.progress) + '%' }} /></div>}
-          {text.next && <div className="sub sdui-next sdui-clamp" style={clamp(view.lines?.next)}>{t('Next: {title}', { title: text.next })}</div>}
-        </>
-      ) : (
-        <>
-          {text.title && <div className={'title' + (view.lines?.title && view.lines.title > 1 ? ' sdui-clamp' : '')} style={view.lines?.title && view.lines.title > 1 ? clamp(view.lines.title) : undefined} lang={gameName ? titleLang(gameName.main) : undefined}>{gameName ? gameName.main : text.title}</div>}
-          {gameName?.sub && <div className="sub game-title-sub" lang={titleLang(gameName.sub)}>{gameName.sub}</div>}
-          {(text.subtitle || text.remaining) && <div className="sub">{[text.subtitle, text.remaining].filter(Boolean).map(bidi).join(' · ')}</div>}
-          {text.synopsis && <div className="sub sdui-synopsis sdui-clamp" style={clamp(view.lines?.synopsis)}>{text.synopsis}</div>}
-        </>
+      {(text.title || text.number) && (
+        <div className="title sdui-clamp" style={clamp(lines.title)} lang={gameName ? titleLang(gameName.main) : undefined}>
+          {text.number && <span className="sdui-ch-no" data-part="number">{text.number}</span>}{text.title && <span data-part="title">{gameName ? gameName.main : text.title}</span>}
+        </div>
       )}
+      {gameName?.sub && <div className="sub game-title-sub" lang={titleLang(gameName.sub)}>{gameName.sub}</div>}
+      {text.subtitle && <div className="sub sdui-clamp" data-part="subtitle" style={clamp(lines.subtitle)}>{text.subtitle}</div>}
+      {text.synopsis && <div className="sub sdui-clamp" data-part="synopsis" style={clamp(lines.synopsis)}>{text.synopsis}</div>}
+      {text.now && <div className="sub sdui-clamp" data-part="now" style={clamp(lines.now)}>{text.now}</div>}
+      {text.next && <div className="sub sdui-clamp" data-part="next" style={clamp(lines.next)}>{text.next}</div>}
+      {text.remaining && <div className="sub sdui-remaining" data-part="remaining">{text.remaining}</div>}
     </Pressable>
   )
 })
 
-function Placeholders({ view, grid }: { view: View; grid?: boolean }) {
+// The grey cards of a section that is waiting: as many as the layout step says, or while a page of more items comes, a few.
+function Placeholders({ view, count }: { view: CollectionView; count?: number }) {
   const page = usePage()
-  const n = grid ? Math.max(view.columns || 0, view.placeholders || 0) || 6 : view.placeholders || 6
-  const shape = str(obj(view.node.props, 'card'), 'shape')
+  const n = count ?? view.placeholders ?? placeholders(page.layout, view.cardWidth || 0)
+  const shape = view.node.props?.card?.shape || ''
   return <>{Array.from({ length: n }, (_, i) => <div key={i} className={'card sdui-ph' + (SHAPE_CLASS[shape] ?? '') + (page.reducedMotion ? ' still' : '')} aria-hidden="true"><div className="poster"><i className="skel" /></div></div>)}</>
 }
 
 // ---------------------------------------------------------------- sections that hold cards
 
 // Asks for more when the marker comes within a screen of being seen.
-function Near({ onNear, margin = '100%', horizontal, root }: { onNear: () => void; margin?: string; horizontal?: boolean; root?: React.RefObject<HTMLElement | null> }) {
+// more: the section has items already and this is its next page, not its first.
+function Near({ onNear, margin = '100%', horizontal, root, more }: { onNear: () => void; margin?: string; horizontal?: boolean; root?: React.RefObject<HTMLElement | null>; more?: boolean }) {
   const mark = useRef<HTMLSpanElement | null>(null)
   const fn = useRef(onNear)
   fn.current = onNear
@@ -221,25 +221,25 @@ function Near({ onNear, margin = '100%', horizontal, root }: { onNear: () => voi
     io.observe(el)
     return () => io.disconnect()
   }, [margin, horizontal, root])
-  return <span ref={mark} className="sdui-near" aria-hidden="true" />
+  return <span ref={mark} className="sdui-near" data-part={more ? 'more' : undefined} aria-hidden="true" />
 }
 
 function cardVars(view: View, pt: number): CSSProperties {
   const w = view.cardWidth || 0
   if (!w) return {}
-  return { '--card-w': px(w, pt), '--card-wide-w': px(w, pt), '--sdui-card-h': px(view.cardHeight || 0, pt) } as CSSProperties
+  return { '--card-w': px(w, pt), '--card-wide-w': px(w, pt), '--sdui-card-ar': view.cardHeight ? `${w} / ${view.cardHeight}` : undefined } as CSSProperties
 }
 
-function Heading({ view, level = 2, id }: { view: View; level?: 2 | 3; id: string }) {
-  const title = view.text?.title
-  const sub = view.text?.subtitle
-  const H = level === 2 ? 'h2' : 'h3'
-  if (!title && !(view.seeAll && !view.seeAllCard)) return null
-  const style = str(view.node.props, 'headingStyle')
+type Titled = { headingStyle?: GridProps['headingStyle']; emptyHint?: string; emptyAction?: LabelledAction }
+
+function Heading({ view, id, all }: { view: View; id: string; all?: { route: string; label: string } }) {
+  const { title, subtitle } = view.text
+  if (!title && !all) return null
+  const style = (view.node.props as Titled | undefined)?.headingStyle
   return (
     <div className="hub-head" data-sdui-head data-heading={style === 'band' || style === 'underline' ? style : undefined}>
-      <div className="sdui-head-text">{title && <H id={id} className="sdui-clamp" style={clamp(view.lines?.title)}>{title}</H>}{sub && <p className="muted">{sub}</p>}</div>
-      {view.seeAll && !view.seeAllCard && view.seeAll.startsWith('/') && <Link to={view.seeAll} aria-label={t('See all: {title}', { title: title || '' })}>{tx(str(obj(view.node.props, 'seeAll'), 'label')) || t('See all')} <IconRight /></Link>}
+      <div className="sdui-head-text">{title && <h2 id={id} className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{title}</h2>}{subtitle && <p className="muted" data-part="subtitle">{subtitle}</p>}</div>
+      {all && <Link to={all.route} data-part="seeAll" aria-label={title ? t('{label}: {title}', { label: all.label, title }) : all.label}>{all.label} <IconRight /></Link>}
     </div>
   )
 }
@@ -247,15 +247,15 @@ function Heading({ view, level = 2, id }: { view: View; level?: 2 | 3; id: strin
 function StateLine({ view }: { view: View }) {
   const page = usePage()
   if (view.state === 'empty') {
-    // What the server says: the message, a line of advice, and one button that runs an ordinary action (docs/SDUI.md, empty sections).
-    const hint = tx(str(view.node.props, 'emptyHint'))
-    const go = obj(view.node.props, 'emptyAction')
-    const action = go && obj(go, 'action') as unknown as Action | undefined
+    // What the server says: the message, a line of advice, and one button that runs an ordinary action.
+    const { emptyHint, emptyAction: go } = (view.node.props || {}) as Titled
+    const hint = tx(emptyHint)
     return (
       <div className="sdui-empty sdui-empty-state">
-        <p className="sdui-empty-text">{view.text?.empty || t('Nothing here yet.')}</p>
+        {/* A section that sends no words of its own gets this app's; they aren't the page's (no data-part). */}
+        {view.text.empty ? <p className="sdui-empty-text" data-part="empty">{view.text.empty}</p> : <p className="sdui-empty-text">{t('Nothing here yet.')}</p>}
         {hint && <p className="muted sdui-empty-hint">{hint}</p>}
-        {go && action && str(go, 'label') && <button type="button" className="btn primary sm" disabled={page.inert} onClick={() => !page.inert && page.act(action, view)}>{tx(str(go, 'label'))}</button>}
+        {go && <button type="button" className="btn primary sm" disabled={page.inert} onClick={() => !page.inert && page.act(go.action, view)}>{tx(go.label)}</button>}
       </div>
     )
   }
@@ -270,14 +270,16 @@ const loading = (view: View, busy: boolean) => view.state === 'deferred' || (bus
 // The card that ends a shelf: the same size as its cards, so the row keeps its rhythm, and a link to the whole list.
 function SeeAllCard({ to, label, title, wide }: { to: string; label: string; title?: string; wide?: boolean }) {
   return (
-    <Link to={to} className={'card sdui-seeall' + (wide ? ' wide' : '')} aria-label={title ? t('{label}: {title}', { label, title }) : label}>
+    <Link to={to} data-part="seeAllCard" className={'card sdui-seeall' + (wide ? ' wide' : '')} aria-label={title ? t('{label}: {title}', { label, title }) : label}>
       <div className="poster"><span className="sdui-seeall-in"><IconRight size={28} /><b>{label}</b></span></div>
     </Link>
   )
 }
 
-function ShelfView({ view, depth }: { view: View; depth: number }) {
+function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth: number }) {
   const page = usePage()
+  const p: ComponentProps['Shelf'] = view.node.props || {}
+  const cards = cardsOf(view)
   const row = useRef<HTMLDivElement | null>(null)
   const prev = useRef<HTMLButtonElement | null>(null)
   const next = useRef<HTMLButtonElement | null>(null)
@@ -301,20 +303,17 @@ function ShelfView({ view, depth }: { view: View; depth: number }) {
     return () => { el.removeEventListener('scroll', later); size.disconnect(); cancelAnimationFrame(frame) }
   }, [view.children.length])
   const by = (dir: number) => { const el = row.current; if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: page.reducedMotion ? 'auto' : 'smooth' }) }
-  const showTitles = view.node.props?.showTitles !== false
-  const tiles = view.cardStyle === 'tile' && !view.children.some((c) => obj(c.node.props, 'image'))
   const chips = view.cardStyle === 'chip'
-  // See all is the last card of the row (as well as its heading's link): the end of the row says there is more.
-  const seeAllCard = !!view.seeAllCard && !!view.seeAll && view.seeAll.startsWith('/') && view.children.length > 0 && !chips
-  const seeAllLabel = tx(str(obj(view.node.props, 'seeAll'), 'label')) || t('See all')
-  const wideCards = view.cardStyle === 'landscape' || view.children[0]?.node.props?.shape === 'landscape'
+  // See all is in the row's heading, or is its last card, as the page says: the end of the row says there is more.
+  const all = p.seeAll?.route.startsWith('/') ? { route: p.seeAll.route, label: tx(p.seeAll.label) } : undefined
+  const wideCards = p.card?.shape === 'landscape'
   // focusGrow: the focused card is the large one and the rest stay small; detail: its title, line and actions under the row.
-  const grow = view.node.props?.focusGrow === true && !chips && !tiles
-  const detail = view.node.props?.detail === true && !chips && !tiles
+  const grow = p.focusGrow === true && !chips
+  const detail = p.detail === true && !chips
   // A games row whose cards say their console gets a bar of its consoles over it (All first): choosing one narrows the row.
-  const consoles = grow ? consolesOf(view.children.map((c) => c.node)) : []
+  const consoles = grow ? consolesOf(cards.map((c) => c.node)) : []
   const [onlyConsole, setOnlyConsole] = useState('')
-  const shown = onlyConsole && consoles.some((c) => c.name === onlyConsole) ? view.children.filter((c) => c.node.props?.console === onlyConsole) : view.children
+  const shown = onlyConsole && consoles.some((c) => c.name === onlyConsole) ? cards.filter((c) => c.node.props?.console === onlyConsole) : cards
   const [focusId, setFocusId] = useState('')
   const focused = focusedOf(shown, focusId)
   // The chosen card (drawn larger, or shown in the details) is the one the focus is on: arrows, a remote or a pad move it. A
@@ -333,23 +332,18 @@ function ShelfView({ view, depth }: { view: View; depth: number }) {
     if (to) { e.preventDefault(); e.stopPropagation(); to.focus(); to.scrollIntoView?.({ block: 'nearest' }) }
   }
   return (
-    <section className={'hub sdui-shelf' + (grow ? ' focus-grow layout-' + laid : '') + (grow && detail ? ' has-detail' : '') + (view.type === 'Carousel' ? ' sdui-carousel' : '') + (view.node.props?.focusGrow === true ? ' sdui-focusgrow' : '') + (view.node.props?.numbered ? ' numbered' : '')} style={{ ...cardVars(view, page.pt), '--peek': view.peek || 0, ...scopeStyle(view.node) } as CSSProperties} data-scope={view.scope} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
-      <Heading view={view} id={id} />
+    <section className={'hub sdui-shelf' + (grow ? ' focus-grow layout-' + laid : '') + (grow && detail ? ' has-detail' : '') + (view.type === 'Carousel' ? ' sdui-carousel' : '') + (p.focusGrow === true ? ' sdui-focusgrow' : '') + (p.numbered ? ' numbered' : '')} {...drawn(view)} style={{ ...cardVars(view, page.pt), '--peek': view.peek || 0, ...scopeStyle(view.node) } as CSSProperties} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
+      <Heading view={view} id={id} all={p.seeAllCard ? undefined : all} />
       {view.state === 'deferred' && !failed && <Near onNear={() => page.more(view.id)} />}
-      {consoles.length > 0 && !waiting && !failed && <ConsoleBar consoles={consoles} total={view.children.length} value={onlyConsole} onChange={(c) => { setOnlyConsole(c); setFocusId('') }} label={t('{name}: consoles', { name: view.text?.title || view.label || t('Games') })} />}
-      {failed || view.state === 'empty' ? <StateLine view={view} /> : tiles && !waiting ? (
-        // Plain tiles (libraries) wrap, as the app's library tiles always have.
-        <div className="lib-tiles" role="list" aria-labelledby={view.text?.title ? id : undefined} aria-label={view.text?.title ? undefined : view.label} data-nav-group>
-          {view.children.map((c) => <div role="listitem" key={c.id}><CardView view={c} showTitles={showTitles} /></div>)}
-        </div>
-      ) : (
+      {consoles.length > 0 && !waiting && !failed && <ConsoleBar consoles={consoles} total={cards.length} value={onlyConsole} onChange={(c) => { setOnlyConsole(c); setFocusId('') }} label={t('{name}: consoles', { name: view.text.title || t('Games') })} />}
+      {failed || view.state === 'empty' ? <StateLine view={view} /> : (
         <div className="row-wrap">
           <button ref={prev} type="button" className="row-arrow prev" tabIndex={-1} aria-hidden="true" aria-label={t('Back in this row')} title={t('Back in this row')} onClick={() => by(-1)} hidden><IconLeft /></button>
-          <div className={'row' + (chips ? ' sdui-chips' : '')} ref={row} data-nav-group role="list" onKeyDown={lines} aria-labelledby={view.text?.title ? id : undefined} aria-label={view.text?.title ? undefined : view.label || undefined}>
-            {waiting ? <Placeholders view={view} /> : shown.map((c) => <div role="listitem" key={c.id} className={'sdui-item' + (grow && c.id === focused?.id ? ' grown' : '')} onFocus={grow || detail ? () => setFocusId(c.id) : undefined} {...(grow || detail ? chooser(c.id) : {})} aria-current={(grow || detail) && c.id === focused?.id ? 'true' : undefined}><CardView view={c} showTitles={showTitles} /></div>)}
-            {view.hasMore && !waiting && <Near horizontal root={row} onNear={() => page.more(view.id)} />}
-            {page.busy(view.id) && !waiting && <Placeholders view={{ ...view, placeholders: 2 }} />}
-            {seeAllCard && !waiting && !view.hasMore && <div role="listitem" className="sdui-item"><SeeAllCard to={view.seeAll!} label={seeAllLabel} title={view.text?.title} wide={wideCards} /></div>}
+          <div className={'row' + (chips ? ' sdui-chips' : '')} ref={row} data-nav-group role="list" onKeyDown={lines} aria-label={view.label || undefined}>
+            {waiting ? <Placeholders view={view} /> : shown.map((c) => <div role="listitem" key={c.id} className={'sdui-item' + (grow && c.id === focused?.id ? ' grown' : '')} onFocus={grow || detail ? () => setFocusId(c.id) : undefined} {...(grow || detail ? chooser(c.id) : {})} aria-current={(grow || detail) && c.id === focused?.id ? 'true' : undefined}><CardView view={c} /></div>)}
+            {view.hasMore && !waiting && <Near more horizontal root={row} onNear={() => page.more(view.id)} />}
+            {page.busy(view.id) && !waiting && <Placeholders view={view} count={2} />}
+            {p.seeAllCard && all && cards.length > 0 && !waiting && !view.hasMore && <div role="listitem" className="sdui-item"><SeeAllCard to={all.route} label={all.label} title={view.text.title} wide={wideCards} /></div>}
           </div>
           <button ref={next} type="button" className="row-arrow next" tabIndex={-1} aria-hidden="true" aria-label={t('More in this row')} title={t('More in this row')} onClick={() => by(1)} hidden><IconRight /></button>
         </div>
@@ -430,28 +424,28 @@ function ConsoleBar({ consoles, total, value, onChange, label }: { consoles: { n
 
 // An item's own actions (a room's Start game, Invite and Leave) as buttons under it, with their keys: beside the item, not inside it, so
 // a button is never inside a button. A Shelf with a detail panel shows them there instead.
-const ItemActions = memo(function ItemActions({ view }: { view: View }) {
-  const buttons = buttonsOf(view.node.props)
+const ItemActions = memo(function ItemActions({ view }: { view: ViewOf<'Card' | 'ListItem'> }) {
+  const buttons = buttonsOf(view.node.props?.actions)
   if (!buttons.length) return null
   return <ActionButtons buttons={buttons} view={view} className="sdui-item-actions" />
 })
 
 // The panel under a row whose focused card is bound to it: its title large, its line, and its actions as buttons with their key.
-function ShelfDetail({ view, parent }: { view: View; parent: View }) {
-  const text = view.text || {}
+function ShelfDetail({ view, parent }: { view: CardDrawn; parent: View }) {
+  const text = view.text
   // An item with no actions of its own is opened by the card's action: shown as A.
   // With none marked primary, the A button is (Resume, Play): what the accent says "do this next" of.
-  const sent = buttonsOf(view.node.props)
+  const sent = buttonsOf(view.node.props?.actions)
   const lead = sent.some((b) => b.primary) ? -1 : Math.max(0, sent.findIndex((b) => b.glyph === 'a'))
   const own = sent.map((b, i) => (i === lead ? { ...b, primary: true } : b))
-  const buttons: ButtonSpec[] = own.length ? own : view.node.action ? [{ id: 'open', label: t('Open'), glyph: 'a', primary: true, action: view.node.action }] : []
+  const buttons: ActionButton[] = own.length ? own : view.node.action ? [{ id: 'open', label: t('Open'), glyph: 'a', primary: true, action: view.node.action }] : []
   // A game's card brings its bio, when the shell draws one (WittyPlay: logo, console, maker, rating, pictures and achievements).
   const p = view.node.props || {}
-  const game = p.kind === 'game' && p.itemId != null ? String(p.itemId) : ''
+  const game = p.kind === 'game' ? p.itemId || '' : ''
   // The shell's own part for a game (WittyPlay: how this game's picture is drawn): one more button at the end of the row.
   const gameArt = useContext(GameArtContext)
-  const extra = game && gameArt?.detail ? gameArt.detail({ itemId: game, console: str(p, 'console'), image: picture(obj(p, 'image')), title: text.title || '' }) : null
-  const cover = game && gameArt?.cover ? gameArt.cover({ itemId: game, console: str(p, 'console'), image: picture(obj(p, 'image')), title: text.title || '' }) : null
+  const extra = game && gameArt?.detail ? gameArt.detail({ itemId: game, console: p.console || '', image: picture(p.image), title: text.title || '' }) : null
+  const cover = game && gameArt?.cover ? gameArt.cover({ itemId: game, console: p.console || '', image: picture(p.image), title: text.title || '' }) : null
   const bio = game && gameArt?.bio ? gameArt.bio : null
   const actions = buttons.length > 0 && <ActionButtons buttons={buttons} view={parent} className="sdui-detail-actions" />
   const title = (
@@ -463,16 +457,16 @@ function ShelfDetail({ view, parent }: { view: View; parent: View }) {
   const buttonRow = extra ? <div className="sdui-detail-actrow" data-nav-group>{actions}{extra}</div> : actions
   const head = <>{title}{buttonRow}</>
   return (
-    <div className={'sdui-detail' + (bio ? ' has-bio' : '')} aria-live="polite" data-for={view.id}>
-      {bio ? bio({ itemId: game, console: str(p, 'console'), image: picture(obj(p, 'image')), title: text.title || '', top: cover, actions: buttonRow, children: title }) : head}
+    <div className={'sdui-detail' + (bio ? ' has-bio' : '')} data-echo aria-live="polite" data-for={view.id}>
+      {bio ? bio({ itemId: game, console: p.console || '', image: picture(p.image), title: text.title || '', top: cover, actions: buttonRow, children: title }) : head}
     </div>
   )
 }
 
-function GridView({ view, depth }: { view: View; depth: number }) {
+function GridView({ view, depth }: { view: ViewOf<'Grid'>; depth: number }) {
   const page = usePage()
   const box = useRef<HTMLDivElement | null>(null)
-  const sent = view.columns || 0
+  const sent = view.node.props?.columns || 0
   const [cols, setCols] = useState(sent)
   const id = 'sdui-h-' + view.id
   const width = view.cardWidth || 0
@@ -493,50 +487,55 @@ function GridView({ view, depth }: { view: View; depth: number }) {
   }, [width, sent, page.layout, page.pt, view.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const waiting = loading(view, page.busy(view.id))
   const failed = view.state === 'error' || page.failed(view.id)
-  const showTitles = view.node.props?.showTitles !== false
   const gap = px(cardGap(page.layout), page.pt)
-  const tiles = view.cardStyle === 'tile'
-  const role = view.role === 'grid' ? 'list' : view.role // cards are links: a list of them, in rows
   const { user } = useApp()
   const asList = useList(page.doc.page.id, view.id, user?.id ?? 0)
   return (
-    <section className="sdui-grid-section" style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-scope={view.scope} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
+    <section className="sdui-grid-section" {...drawn(view)} data-columns={cols || undefined} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
       <Heading view={view} id={id} />
       {view.state === 'deferred' && !failed && <Near onNear={() => page.more(view.id)} />}
       {failed || view.state === 'empty' ? <StateLine view={view} /> : (
-        <div ref={box} className={'grid sdui-grid' + (tiles ? ' sdui-tiles' : '') + (asList ? ' as-list' : '')} role={role} aria-labelledby={view.text?.title ? id : undefined} aria-label={view.text?.title ? undefined : view.label || undefined}
-          data-nav-group data-cols={cols} style={{ gridTemplateColumns: asList ? undefined : `repeat(${Math.max(1, cols || 1)}, minmax(0, 1fr))`, columnGap: gap }}>
-          {waiting ? <Placeholders view={view} grid /> : view.children.map((c) => <div role="listitem" key={c.id} className="sdui-item"><CardView view={c} showTitles={showTitles} /><ItemActions view={c} /></div>)}
-          {page.busy(view.id) && !waiting && <Placeholders view={{ ...view, columns: cols }} grid />}
+        <div ref={box} className={'grid sdui-grid' + (view.cardStyle === 'tile' ? ' sdui-tiles' : '') + (asList ? ' as-list' : '')} role="list" aria-label={view.label || undefined}
+          data-nav-group data-cols={cols} style={{ gridTemplateColumns: asList ? undefined : `repeat(${Math.max(1, cols || 1)}, minmax(0, 1fr))`, gap }}>
+          {waiting ? <Placeholders view={view} count={Math.max(cols, view.placeholders ?? cols)} /> : cardsOf(view).map((c) => <div role="listitem" key={c.id} className="sdui-item"><CardView view={c} /><ItemActions view={c} /></div>)}
+          {page.busy(view.id) && !waiting && <Placeholders view={view} count={cols || 1} />}
         </div>
       )}
-      {view.hasMore && !waiting && !failed && <Near margin="100%" onNear={() => page.more(view.id)} />}
+      {view.hasMore && !waiting && !failed && <Near more onNear={() => page.more(view.id)} />}
     </section>
   )
 }
 
 // ---------------------------------------------------------------- spotlight
 
-// A QR code for a link, for a phone to scan (docs/SDUI.md, "QR codes"): black on white whatever the theme, takes no focus, and on a
-// desktop the address is shown under it as text. A route is made absolute with the server's own address first.
-function QrView({ view }: { view: View }) {
+// A QR code for a link, for a phone to scan: black on white whatever the theme, takes no focus, and on a desktop the address is
+// shown under it as text. A route is made absolute with the server's own address first.
+function QrView({ view }: { view: ViewOf<'QR'> }) {
   const page = usePage()
-  const p = view.node.props || {}
-  const value = str(p, 'value')
+  const { value = '', isRoute, size = 'm' } = view.node.props || {}
   if (!value) return null
-  const address = p.isRoute === true ? (serverBase() || window.location.origin).replace(/\/+$/, '') + value : value
-  const label = tx(str(p, 'label')) || view.text?.title || ''
-  const px = ({ s: 112, m: 160, l: 224 } as Record<string, number>)[str(p, 'size') || 'm'] || 160
+  const address = isRoute ? (serverBase() || window.location.origin).replace(/\/+$/, '') + value : value
+  const side = { s: 112, m: 160, l: 224 }[size]
   return (
-    <figure className="sdui-qr" style={{ '--qr-size': px + 'px' } as CSSProperties}>
-      <QrCode text={address} label={label ? t('{label}: QR code for {address}', { label, address }) : t('QR code for {address}', { address })} />
-      {label && <figcaption>{label}</figcaption>}
+    <figure className="sdui-qr" data-sdui-section={view.id} style={{ '--qr-size': px(side, page.pt), ...scopeStyle(view.node) } as CSSProperties} {...drawn(view)}>
+      <QrCode text={address} label={view.label} />
+      {view.text.title && <figcaption data-part="title">{view.text.title}</figcaption>}
       {!page.touch && !page.tv && <code className="sdui-qr-address">{address}</code>}
     </figure>
   )
 }
 
-function ActionButtons({ buttons, view, className }: { buttons: ButtonSpec[]; view: View; className?: string }) {
+// What a title is known by, in one line: its year, length, rating and so on.
+function Facts({ facts }: { facts: Fact[] | undefined }) {
+  if (!facts?.length) return null
+  return (
+    <div className="meta" data-part="facts">
+      {facts.map((f) => (f.id === 'contentRating' ? <span key={f.id} className="pill">{f.value}</span> : f.id === 'rating' ? <span key={f.id} className="star"><IconStar /> {f.value}</span> : <span key={f.id}>{f.value}</span>))}
+    </div>
+  )
+}
+
+function ActionButtons({ buttons, view, className }: { buttons: ActionButton[]; view: View; className?: string }) {
   const page = usePage()
   const drawGlyph = useGlyph()
   return (
@@ -545,20 +544,20 @@ function ActionButtons({ buttons, view, className }: { buttons: ButtonSpec[]; vi
         const step = plan(b.action, { externalLinks: page.layout.externalLinks })
         const cls = 'btn' + (b.primary ? ' primary' : '')
         const glyph = b.glyph && (drawGlyph ? <i className={'sdui-glyph drawn g-' + b.glyph} aria-hidden="true">{drawGlyph(b.glyph)}</i> : <i className={'sdui-glyph g-' + b.glyph} aria-hidden="true">{b.glyph.toUpperCase()}</i>)
-        const body = <>{glyph || sduiIcon(b.icon)} {b.label}</>
+        const body = <>{glyph || sduiIcon(b.icon)} <span>{b.label}</span></>
         if (step.do === 'nothing') return null
-        if (step.do === 'go' && !page.inert) return <Link key={b.id} className={cls} to={step.to} data-tv-first={b.primary || undefined}>{body}</Link>
-        return <button key={b.id} type="button" className={cls} data-tv-first={b.primary || undefined} onClick={() => !page.inert && page.act(b.action, view)}>{body}</button>
+        if (step.do === 'go' && !page.inert) return <Link key={b.id} className={cls} to={step.to} data-button={b.primary ? 'main' : ''} data-tv-first={b.primary || undefined}>{body}</Link>
+        return <button key={b.id} type="button" className={cls} data-button={b.primary ? 'main' : ''} data-tv-first={b.primary || undefined} onClick={() => !page.inert && page.act(b.action, view)}>{body}</button>
       })}
     </div>
   )
 }
 
-function HeroView({ view }: { view: View }) {
+function HeroView({ view }: { view: ViewOf<'Hero'> }) {
   const page = usePage()
-  const slides = view.children
+  const { size, style, autoAdvanceSec: seconds = 0 } = view.node.props || {}
+  const slides = cardsOf(view)
   const [i, setI] = useState(0)
-  const seconds = num(view.node.props, 'autoAdvanceSec')
   const [paused, setPaused] = useState(() => page.reducedMotion || seconds <= 0)
   const [hold, setHold] = useState(false)
   const box = useRef<HTMLDivElement | null>(null)
@@ -583,30 +582,26 @@ function HeroView({ view }: { view: View }) {
   const p = slide.node.props || {}
   const n = slides.length
   const near = (k: number) => k === at || k === (at + 1) % n || k === (at + n - 1) % n
-  const facts = factsOf(p)
-  const factIds = (Array.isArray(p.facts) ? p.facts : []).map((f) => str(f as Props, 'id'))
-  const size = obj(view.node.props, 'size')
-  const logo = picture(obj(p, 'logo'))
+  const logo = picture(p.logo)
   const step = (d: number) => setI((x) => (x + d + n) % n)
+  // A sliver of the next title at the trailing edge, where the page asks for it: there is more to turn to.
+  const peek = view.peek && n > 1 ? view.peek : 0
+  const upNext = slides[(at + 1) % n]
   return (
-    <div ref={box} className={'hero sdui-hero' + (str(view.node.props, 'style') === 'banner' ? ' banner' : '') + (page.reducedMotion ? ' cut' : '') + (picture(obj(p, 'image')) ? '' : ' bare')} role="region" aria-label={view.label}
-      style={{ maxHeight: size ? px(num(size, 'height'), page.pt) : undefined, ...scopeStyle(view.node) }} data-sdui-stop={view.id} data-sdui-focus={view.node.focus ? view.id : undefined} data-sdui-section={view.id}
-      onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)} onFocus={() => setHold(true)} onBlur={() => setHold(false)}
-      data-sdui-hero-step onKeyDown={undefined}>
+    <div ref={box} {...drawn(view)} {...stop(view)} className={'hero sdui-hero' + (style === 'banner' ? ' banner' : '') + (page.reducedMotion ? ' cut' : '') + (picture(p.image) ? '' : ' bare') + (peek ? ' peek' : '')} role="region" aria-label={view.label} data-advance={seconds || undefined}
+      style={{ '--hero-ar': size ? `${Math.round(size.width * (1 + peek))} / ${size.height}` : undefined, '--slide-ar': size ? `${size.width} / ${size.height}` : undefined, '--hero-peek': peek || undefined, ...scopeStyle(view.node) } as CSSProperties}
+      onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)} onFocus={() => setHold(true)} onBlur={() => setHold(false)} data-sdui-hero-step>
       {slides.map((s, k) => {
-        const src = near(k) ? picture(obj(s.node.props, 'image')) : ''
-        return <div key={s.id} className="bg" style={{ backgroundImage: src ? `url("${src}")` : undefined, opacity: k === at ? 1 : 0 }} />
+        const src = near(k) ? picture(s.node.props?.image) : ''
+        return <div key={s.id} className="bg" data-slide={k === at ? 'now' : undefined} style={{ backgroundImage: src ? `url("${src}")` : undefined, opacity: k === at ? 1 : 0 }} />
       })}
+      {peek > 0 && <button type="button" className="sdui-hero-next" tabIndex={-1} aria-hidden="true" data-nav-skip onClick={() => step(1)} style={{ backgroundImage: picture(upNext.node.props?.image) ? `url("${picture(upNext.node.props?.image)}")` : undefined }} />}
       <div className="shade" />
-      <div className="info" role="group" aria-label={slide.label} aria-live={hold ? undefined : 'polite'}>
-        {logo ? <h1 className="sdui-logo"><img src={logo} alt={slide.text?.title || ''} /></h1> : <h1 className="sdui-clamp" style={clamp(slide.lines?.title)}>{slide.text?.title}</h1>}
-        {facts.length > 0 && (
-          <div className="meta">
-            {facts.map((f, k) => (factIds[k] === 'contentRating' ? <span key={k} className="pill">{f}</span> : factIds[k] === 'rating' ? <span key={k} className="star"><IconStar /> {f}</span> : <span key={k}>{f}</span>))}
-          </div>
-        )}
-        {slide.text?.synopsis && <p className="sdui-clamp" style={clamp(slide.lines?.synopsis)}>{slide.text.synopsis}</p>}
-        <ActionButtons buttons={buttonsOf(p)} view={slide} />
+      <div className="info" {...drawn(slide)} role="group" aria-label={slide.label} aria-live={hold ? undefined : 'polite'}>
+        {logo ? <h1 className="sdui-logo" data-part="title"><img src={logo} alt={slide.text.title || ''} /></h1> : <h1 className="sdui-clamp" data-part="title" style={clamp(slide.lines.title)}>{slide.text.title}</h1>}
+        <Facts facts={p.facts} />
+        {slide.text.synopsis && <p className="sdui-clamp" data-part="synopsis" style={clamp(slide.lines.synopsis)}>{slide.text.synopsis}</p>}
+        <ActionButtons buttons={buttonsOf(p.actions)} view={slide} />
       </div>
       {n > 1 && (
         <>
@@ -633,20 +628,20 @@ const AlbumCanvas = lazy(() => import('../../canvas/CanvasVideo').then((m) => ({
 export function trackIdsOf(root: Node): number[] {
   const out: number[] = []
   const walk = (n: Node) => {
-    if (n.type === 'Track' && /^\d+$/.test(str(n.props, 'itemId'))) out.push(Number(str(n.props, 'itemId')))
+    if (n.type === 'Track' && /^\d+$/.test(n.props?.itemId || '')) out.push(Number(n.props!.itemId))
     for (const c of n.children || []) walk(c)
   }
   walk(root)
   return out
 }
-function HeaderCanvas({ header, doc }: { header: Node; doc: { root: Node } }) {
+function HeaderCanvas({ header, doc }: { header: ViewOf<'DetailHeader'>['node']; doc: Document }) {
   const p = header.props || {}
-  if (str(p, 'kind') === 'album') {
+  if (p.kind === 'album') {
     const ids = trackIdsOf(doc.root)
     return ids.length ? <Suspense fallback={null}><AlbumCanvas trackIds={ids} /></Suspense> : null
   }
-  const own = str(p, 'itemId')
-  const plays = (buttonsOf(p).find((b) => b.action?.type === 'play')?.action?.item) || ''
+  const own = p.itemId || ''
+  const plays = p.actions?.find((b) => b.action.type === 'play')?.action.item || ''
   const id = /^\d+$/.test(own) ? Number(own) : /^\d+$/.test(plays) ? Number(plays) : 0
   return id ? <Suspense fallback={null}><TitleCanvas itemId={id} /></Suspense> : null
 }
@@ -654,37 +649,34 @@ function HeaderCanvas({ header, doc }: { header: Node; doc: { root: Node } }) {
 // Titles whose cover is square: what stands in for a missing one is square too.
 const SQUARE_KINDS = ['album', 'podcast', 'audiobook']
 
-function DetailHeaderView({ view }: { view: View }) {
+function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   const page = usePage()
   const p = view.node.props || {}
-  const images = obj(p, 'images')
-  const backdrop = picture(obj(images, 'backdrop'))
-  const poster = obj(images, 'poster')
-  const layout = str(p, 'layout') || 'backdrop'
+  const { poster } = p.images || {}
+  const backdrop = picture(p.images?.backdrop)
+  const layout = p.layout || 'backdrop'
   const [open, setOpen] = useState(false)
-  const facts = factsOf(p)
-  const factIds = (Array.isArray(p.facts) ? p.facts : []).map((f) => str(f as Props, 'id'))
-  const logo = picture(obj(images, 'logo'))
-  const buttons = buttonsOf(p)
+  const logo = picture(p.images?.logo)
+  const buttons = buttonsOf(p.actions)
   const primary = buttons.find((b) => b.primary)
   // The first menuAfter buttons stand on their own; the rest are in a More menu (an album's Add to queue, Go to artist, Share).
-  const menuAfter = typeof p.menuAfter === 'number' && p.menuAfter > 0 && p.menuAfter < buttons.length ? p.menuAfter : 0
+  const menuAfter = p.menuAfter && p.menuAfter > 0 && p.menuAfter < buttons.length ? p.menuAfter : 0
   const standing = menuAfter ? buttons.slice(0, menuAfter) : buttons
   const inMenu = menuAfter ? buttons.slice(menuAfter) : []
-  const overview = view.text?.overview
+  const overview = view.text.overview
   const button = (b: (typeof buttons)[number]) => {
     const step = plan(b.action, { externalLinks: page.layout.externalLinks })
     if (step.do === 'nothing') return null
     const icon = b.glyph ? <i className={'sdui-glyph g-' + b.glyph} aria-hidden="true">{b.glyph.toUpperCase()}</i> : sduiIcon(b.icon)
     // The main action is a filled button; the others, as on every app, an icon with its name under it.
     const cls = b.primary ? 'btn primary' : 'sdui-action'
-    const body = b.primary ? <>{icon} {b.label}</> : <><span className="sdui-action-icon">{icon}</span><span className="sdui-action-label">{b.label}</span></>
+    const body = b.primary ? <>{icon} <span>{b.label}</span></> : <><span className="sdui-action-icon">{icon}</span><span className="sdui-action-label">{b.label}</span></>
     const on = !b.primary && b.pressed ? true : undefined
-    if (step.do === 'go' && !page.inert) return <Link key={b.id} className={cls} to={step.to} data-tv-first={b === primary || undefined}>{body}</Link>
-    return <button key={b.id} type="button" className={cls} aria-pressed={on} data-tv-first={b === primary || undefined} onClick={() => !page.inert && page.act(b.action, view)}>{body}</button>
+    if (step.do === 'go' && !page.inert) return <Link key={b.id} className={cls} to={step.to} data-button={b.primary ? 'main' : ''} data-tv-first={b === primary || undefined}>{body}</Link>
+    return <button key={b.id} type="button" className={cls} aria-pressed={on} data-button={b.primary ? 'main' : ''} data-tv-first={b === primary || undefined} onClick={() => !page.inert && page.act(b.action, view)}>{body}</button>
   }
   return (
-    <div className={'sdui-detail layout-' + layout} role="region" aria-label={view.label} style={scopeStyle(view.node)} data-sdui-stop={view.id} data-sdui-focus={view.node.focus ? view.id : undefined} data-sdui-section={view.id}>
+    <div {...drawn(view)} {...stop(view)} className={'sdui-detail layout-' + layout} role="region" aria-label={view.label} style={scopeStyle(view.node)}>
       {layout !== 'compact' && (
         <div className={'detail-hero' + (backdrop ? '' : ' bare')}>
           <div className="bg" style={backdrop ? { backgroundImage: `url("${backdrop}")` } : undefined} />
@@ -693,17 +685,13 @@ function DetailHeaderView({ view }: { view: View }) {
         </div>
       )}
       <div className={'detail' + (layout === 'compact' ? ' compact' : '')}>
-        {poster && layout !== 'compact' && <div><div className={'poster' + (str(poster, 'aspect') === '1/1' ? ' square' : '')}><Picture image={poster} kind={p.kind} title={view.text?.title} /></div></div>}
-        {!poster && layout === 'poster' && <div><div className={'poster' + (SQUARE_KINDS.includes(str(p, 'kind')) ? ' square' : '')}><Picture image={undefined} kind={p.kind} title={view.text?.title} /></div></div>}
+        {poster && <div><div className={'poster' + (poster.aspect === '1/1' ? ' square' : '')}><Picture image={poster} kind={p.kind} title={p.title} /></div></div>}
+        {!poster && layout === 'poster' && <div><div className={'poster' + (SQUARE_KINDS.includes(p.kind || '') ? ' square' : '')}><Picture image={undefined} kind={p.kind} title={p.title} /></div></div>}
         <div>
-          {logo ? <h1 className="sdui-logo"><img src={logo} alt={view.text?.title || ''} /></h1> : <h1 className="sdui-clamp" style={clamp(view.lines?.title)}>{view.text?.title}</h1>}
-          {view.text?.tagline && <div className="tagline">{view.text.tagline}</div>}
-          {facts.length > 0 && (
-            <div className="meta">
-              {facts.map((f, k) => (factIds[k] === 'contentRating' ? <span key={k} className="pill">{f}</span> : factIds[k] === 'rating' ? <span key={k} className="star"><IconStar /> {f}</span> : <span key={k}>{f}</span>))}
-            </div>
-          )}
-          {view.progress !== undefined && view.progress > 0 && <div className="sdui-detail-progress" role="progressbar" aria-label={t('Watched')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.progress}><i style={{ width: view.progress + '%' }} /></div>}
+          {logo ? <h1 className="sdui-logo" data-part="title"><img src={logo} alt={view.text.title || ''} /></h1> : <h1 className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{view.text.title}</h1>}
+          {view.text.tagline && <div className="tagline" data-part="tagline">{view.text.tagline}</div>}
+          <Facts facts={p.facts} />
+          {view.progress !== undefined && <div className="sdui-detail-progress" data-part="progress" role="progressbar" aria-label={t('Watched')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.progress}><i style={{ width: view.progress + '%' }} /></div>}
           {/* The main action, then the rest (Watch later, Mark watched, Download, Share) as icons with their names, lined up
               under the title on a wide screen and centred under a full-width Play on a phone (sdui.css). */}
           <div className="actions sdui-detail-actions" data-nav-group>
@@ -712,15 +700,15 @@ function DetailHeaderView({ view }: { view: View }) {
               <div className="sdui-detail-more">
                 {standing.filter((b) => !b.primary).map(button)}
                 {inMenu.length > 0 && (
-                  <Pop label={t('More for {title}', { title: view.text?.title || '' })} icon={<><span className="sdui-action-icon"><IconMore /></span><span className="sdui-action-label">{t('More')}</span></>} className="sdui-action">
+                  <Pop label={t('More for {title}', { title: p.title || '' })} icon={<><span className="sdui-action-icon"><IconMore /></span><span className="sdui-action-label">{t('More')}</span></>} className="sdui-action">
                     {(close) => (
                       <div className="mp-menu" role="menu">
                         {inMenu.map((b) => {
                           const step = plan(b.action, { externalLinks: page.layout.externalLinks })
                           if (step.do === 'nothing') return null
                           const icon = sduiIcon(b.icon)
-                          if (step.do === 'go' && !page.inert) return <Link key={b.id} role="menuitem" className="mh-menu-link" to={step.to} onClick={close}>{icon} {b.label}</Link>
-                          return <button key={b.id} type="button" role="menuitem" onClick={() => { close(); if (!page.inert) page.act(b.action, view) }}>{icon} {b.label}</button>
+                          if (step.do === 'go' && !page.inert) return <Link key={b.id} role="menuitem" className="mh-menu-link" data-button={b.primary ? 'main' : ''} to={step.to} onClick={close}>{icon} <span>{b.label}</span></Link>
+                          return <button key={b.id} type="button" role="menuitem" data-button={b.primary ? 'main' : ''} onClick={() => { close(); if (!page.inert) page.act(b.action, view) }}>{icon} <span>{b.label}</span></button>
                         })}
                       </div>
                     )}
@@ -732,7 +720,7 @@ function DetailHeaderView({ view }: { view: View }) {
           </div>
           {overview && (
             <div className="sdui-overview">
-              <p className={'overview' + (open ? '' : ' sdui-clamp')} style={open ? undefined : clamp(view.lines?.overview)}>{overview}</p>
+              <p className={'overview' + (open ? '' : ' sdui-clamp')} data-part="overview" style={open ? undefined : clamp(view.lines.overview)}>{overview}</p>
               {overview.length > 280 && <button type="button" className="btn sm ghost" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? t('Less') : t('More')}</button>}
             </div>
           )}
@@ -746,7 +734,7 @@ function DetailHeaderView({ view }: { view: View }) {
 // ---------------------------------------------------------------- cast and crew
 
 // A row of portraits that scrolls sideways, with the arrows the app's other rows have.
-function PortraitRow({ views, label, labelledBy, reducedMotion }: { views: View[]; label: string; labelledBy?: string; reducedMotion: boolean }) {
+function PortraitRow({ views, label, labelledBy, reducedMotion }: { views: CardDrawn[]; label: string; labelledBy?: string; reducedMotion: boolean }) {
   const row = useRef<HTMLDivElement | null>(null)
   const prev = useRef<HTMLButtonElement | null>(null)
   const next = useRef<HTMLButtonElement | null>(null)
@@ -771,7 +759,7 @@ function PortraitRow({ views, label, labelledBy, reducedMotion }: { views: View[
     <div className="row-wrap">
       <button ref={prev} type="button" className="row-arrow prev" tabIndex={-1} aria-hidden="true" aria-label={t('Back in this row')} title={t('Back in this row')} onClick={() => by(-1)} hidden><IconLeft /></button>
       <div className="row sdui-portraits" ref={row} data-nav-group role="list" aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : label}>
-        {views.map((c) => <div role="listitem" key={c.id} className="sdui-item"><CardView view={c} showTitles /></div>)}
+        {views.map((c) => <div role="listitem" key={c.id} className="sdui-item"><CardView view={c} /></div>)}
       </div>
       <button ref={next} type="button" className="row-arrow next" tabIndex={-1} aria-hidden="true" aria-label={t('More in this row')} title={t('More in this row')} onClick={() => by(1)} hidden><IconRight /></button>
     </div>
@@ -784,7 +772,7 @@ function PortraitRow({ views, label, labelledBy, reducedMotion }: { views: View[
 // person's page. Parts that fit side by side share a line, a thin rule between them (creditLines,
 // the same rule on every client); a part wider than the line has its own row that scrolls sideways.
 // Show all asks for everyone in place of the first few.
-function CreditsView({ view, depth }: { view: View; depth: number }) {
+function CreditsView({ view, depth }: { view: ViewOf<'Credits'>; depth: number }) {
   const page = usePage()
   const p = view.node.props || {}
   const id = 'sdui-h-' + view.id
@@ -792,10 +780,10 @@ function CreditsView({ view, depth }: { view: View; depth: number }) {
   const busy = page.busy(view.id)
   const failed = view.state === 'error' || page.failed(view.id)
   const more = view.hasMore && !failed
-  const title = view.text?.title
+  const title = view.text.title
   // With many people, a box finds someone by name, part or job across every part. Typing asks for everyone first
   // (Show all), so no one is missed for not having been sent yet.
-  const total = Math.max(num(p, 'total') || 0, view.children.length)
+  const total = Math.max(p.total || 0, view.children.length)
   const findable = total > CREDITS_FIND_FROM && !failed
   const [query, setQuery] = useState('')
   const finding = findable && query.trim() !== ''
@@ -803,10 +791,10 @@ function CreditsView({ view, depth }: { view: View; depth: number }) {
   useEffect(() => {
     if (finding && more && !busy && !asked.current) { asked.current = true; page.more(view.id) }
   }, [finding, more, busy, page, view.id])
-  const byGroup = new Map<string, View[]>()
-  for (const c of view.children) {
-    if (finding && !creditMatches(c.text?.title || '', c.text?.subtitle || '', query)) continue
-    const g = str(c.node.props, 'group')
+  const byGroup = new Map<string, CardDrawn[]>()
+  for (const c of cardsOf(view)) {
+    if (finding && !creditMatches(c.text.title || '', c.text.subtitle || '', query)) continue
+    const g = c.node.props?.group || ''
     byGroup.set(g, [...(byGroup.get(g) || []), c])
   }
   const rows = groups.filter((g) => byGroup.get(g.id)?.length)
@@ -838,7 +826,7 @@ function CreditsView({ view, depth }: { view: View; depth: number }) {
     const hidden = finding ? 0 : g.total - g.shown
     const n = byGroup.get(g.id)?.length || 0
     return (
-      <div key={g.id} className="sdui-credits-part" data-credits-part={g.id} style={shared ? { width: Math.min(room.width, n * card + (n - 1) * room.gap) } : undefined}>
+      <div key={g.id} className="sdui-credits-part" data-credits-part={g.id} data-shown={g.shown} data-total={g.total} style={shared ? { width: Math.min(room.width, n * card + (n - 1) * room.gap) } : undefined}>
         {own && (
           <div className="sdui-credits-subhead">
             <h3 id={hid} className="sdui-credits-sub">{g.label}</h3>
@@ -850,10 +838,10 @@ function CreditsView({ view, depth }: { view: View; depth: number }) {
     )
   }
   return (
-    <section className="hub sdui-credits" style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-scope={view.scope} data-sdui-section={depth === 1 ? view.id : undefined}
-      data-credits-for={view.id} role="region" aria-labelledby={title ? id : undefined} aria-label={title ? undefined : t('Cast and crew')} aria-busy={busy || undefined}>
+    <section className="hub sdui-credits" {...drawn(view)} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={depth === 1 ? view.id : undefined}
+      data-credits-for={view.id} role="region" aria-labelledby={title ? id : undefined} aria-label={title ? undefined : view.label} aria-busy={busy || undefined}>
       <div className="hub-head" data-sdui-head>
-        <div className="sdui-head-text">{title && <h2 id={id} className="sdui-clamp" style={clamp(view.lines?.title)}>{title}</h2>}</div>
+        <div className="sdui-head-text">{title && <h2 id={id} className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{title}</h2>}</div>
         {findable && (
           <div className="sdui-credits-find" role="search">
             <IconSearch aria-hidden="true" />
@@ -861,7 +849,7 @@ function CreditsView({ view, depth }: { view: View; depth: number }) {
               aria-label={t('Find in the cast and crew')} placeholder={t('Find in the cast and crew')} autoComplete="off" spellCheck={false} disabled={page.inert} />
           </div>
         )}
-        {more && !finding && <button type="button" className="btn sm" onClick={() => page.more(view.id)} disabled={busy} aria-label={title ? t('Show all of {title}', { title }) : t('Show all of the cast and crew')}>{view.buttons?.[0] || t('Show all')}</button>}
+        {more && !finding && <button type="button" className="btn sm" data-part="more" data-button="" onClick={() => page.more(view.id)} disabled={busy} aria-label={title ? t('Show all of {title}', { title }) : t('Show all of the cast and crew')}>{tx(p.more?.label) || t('Show all')}</button>}
       </div>
       {findable && <p className="sdui-credits-found muted" role="status">{finding && !busy ? (found ? t('Matches: {count}', { count: found }) : t('No one in the cast and crew matches “{query}”.', { query: query.trim() })) : ''}</p>}
       {failed ? <StateLine view={view} /> : (
@@ -881,18 +869,17 @@ function CreditsView({ view, depth }: { view: View; depth: number }) {
 
 // The show a page is about, from its header ("show-5"), or ''.
 function showOf(root: Node): string {
-  if (root.type === 'DetailHeader') { const id = str(root.props, 'itemId'); return /^show-\d+$/.test(id) ? id : '' }
-  for (const c of root.children || []) { const hit = showOf(c); if (hit) return hit }
-  return ''
+  const id = firstOf(root, 'DetailHeader')?.props?.itemId || ''
+  return /^show-\d+$/.test(id) ? id : ''
 }
 
-function SeasonListView({ view }: { view: View }) {
+function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {
   const page = usePage()
   const p = view.node.props || {}
-  const seasons = (Array.isArray(p.seasons) ? p.seasons : []) as Props[]
+  const seasons = p.seasons || []
   const showId = showOf(page.doc.root)
   const own = useEpisodeView(showId)
-  const list = own ? own === 'list' : str(p, 'style') === 'list'
+  const list = own ? own === 'list' : p.style === 'list'
   const waiting = loading(view, page.busy(view.id) && view.children.length === 0)
   // As cards, the episodes are a grid whose column count is set by the width (sdui.css); a remote's
   // arrows move by row and column in it, so the page is told how many columns are drawn. A playlist is one.
@@ -908,13 +895,13 @@ function SeasonListView({ view }: { view: View }) {
     return () => ro.disconnect()
   }, [list, view.id]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <section className="sdui-seasons" role="region" aria-label={view.label} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={view.id}>
+    <section className="sdui-seasons" {...drawn(view)} role="region" aria-label={view.label} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={view.id}>
       {/* One bar above the episodes: the seasons as tabs (or, with one season, its name as a heading), and the
           Cards / Playlist switch at the far end. */}
       {(seasons.length > 0 || (showId && !page.inert)) && (
         <div className="sdui-season-bar" data-sdui-head data-nav-group>
           {seasons.length === 1 && (
-            <h2 className="sdui-season-one">{tx(str(seasons[0], 'title'))}{num(seasons[0], 'count') > 0 && <span className="muted">{seasonCount(seasons[0])}</span>}</h2>
+            <h2 className="sdui-season-one"><span data-button={seasons[0].selected ? 'main' : ''}>{tx(seasons[0].title)}</span>{!!seasons[0].count && <span className="muted">{seasonCount(seasons[0])}</span>}</h2>
           )}
           {seasons.length > 1 && (
             <div className="sdui-season-tabs" role="group" aria-label={t('Seasons')}>
@@ -922,9 +909,9 @@ function SeasonListView({ view }: { view: View }) {
                 const on = s.selected === true
                 const count = seasonCount(s)
                 return (
-                  <button key={str(s, 'title')} type="button" className={'sdui-season' + (on ? ' active' : '')} aria-pressed={on} aria-label={seasonName(tx(str(s, 'title')), count, on)}
-                    onClick={() => { if (!on && str(s, 'url')) page.more(view.id, str(s, 'url'), true) }}>
-                    <span className="t">{tx(str(s, 'title'))}</span>
+                  <button key={s.number} type="button" className={'sdui-season' + (on ? ' active' : '')} aria-pressed={on} aria-label={seasonName(tx(s.title), count, on)}
+                    onClick={() => { if (!on && s.url) page.more(view.id, s.url, true) }}>
+                    <span className="t" data-button={on ? 'main' : ''}>{tx(s.title)}</span>
                     {count && <span className="sub" aria-hidden="true">{count}</span>}
                   </button>
                 )
@@ -944,16 +931,16 @@ function SeasonListView({ view }: { view: View }) {
       <StateLine view={view} />
       <div ref={box} className={list ? 'sdui-episode-list' : 'sdui-episode-grid'} role="list" aria-label={t('Episodes')} data-nav-group aria-busy={page.busy(view.id) || undefined}>
         {waiting ? Array.from({ length: list ? 4 : 6 }, (_, k) => <div key={k} className={'episode sdui-ph' + (list ? '' : ' ep-card')} aria-hidden="true"><span className="thumb"><i className="skel" /></span><div className="info" /></div>)
-          : view.children.map((c) => <div role="listitem" key={c.id}><EpisodeRow view={c} compact={list} synopsis={p.showSynopsis !== false} picture={p.playlistPictures !== false} /></div>)}
+          : cardsOf(view).map((c) => <div role="listitem" key={c.id}><EpisodeRow view={c} compact={list} synopsis={p.showSynopsis !== false} picture={p.playlistPictures !== false} /></div>)}
       </div>
-      {view.hasMore && !waiting && <Near onNear={() => page.more(view.id)} />}
+      {view.hasMore && !waiting && <Near more onNear={() => page.more(view.id)} />}
     </section>
   )
 }
 
 // A season's count beside its name: "10 episodes", or "3 of 10 left" part way through; '' when unknown.
-function seasonCount(s: Props): string {
-  const count = num(s, 'count'), left = num(s, 'unwatched')
+function seasonCount(s: SeasonTab): string {
+  const { count = 0, unwatched: left = 0 } = s
   if (!(count > 0)) return ''
   if (left > 0 && left < count) return tn('{left} of {count} left', '{left} of {count} left', count, { left })
   return tn('{count} episode', '{count} episodes', count)
@@ -965,107 +952,92 @@ function seasonName(title: string, count: string, on: boolean): string {
   return on ? t('{tab}, selected', { tab: named }) : named
 }
 
-// "S2 · E5", or "Episode 5" for one outside a season ("S2 · E13–14" for a file that holds two), from
-// the numbers the card carries; and its
-// name without the "5. " the server puts before it for apps that show the title alone.
-function episodeLabel(p: Props, title: string): { number: string; name: string } {
-  const ep = num(p, 'episode'), season = num(p, 'season'), end = num(p, 'episodeEnd')
-  if (!(ep > 0)) return { number: '', name: title }
-  const lead = ep + '. '
-  const eps = end > ep ? `${ep}–${end}` : String(ep)
-  // Season 0 is the show's Specials (the server always sends the season with the episode).
-  const two = end > ep
-  const number = season > 0 ? t('S{season} · E{episode}', { season, episode: eps })
-    : p.season === 0 ? (two ? t('Specials {episodes}', { episodes: eps }) : t('Special {episode}', { episode: eps }))
-    : two ? t('Episodes {episodes}', { episodes: eps }) : t('Episode {episode}', { episode: eps })
-  return { number, name: title.startsWith(lead) ? title.slice(lead.length) : title }
-}
-
-// One episode. As a card: its still (which plays it) with the running time and how far it was
-// watched on it, then its number, its name and a short synopsis. In a playlist: a row, with a small still at the
-// left (how far through and the watched tick on it) unless the page turns playlistPictures off.
-function EpisodeRow({ view, compact, synopsis, picture }: { view: View; compact: boolean; synopsis: boolean; picture: boolean }) {
+// One episode. As a card: its still (which plays it) with the running time and how far it was watched on it, then its name
+// as the page has it ("5. …") and a short synopsis. In a playlist: a row, with a small still at the left (how far through and
+// the watched tick on it) unless the page turns playlistPictures off.
+function EpisodeRow({ view, compact, synopsis, picture }: { view: CardDrawn; compact: boolean; synopsis: boolean; picture: boolean }) {
   const page = usePage()
   const p = view.node.props || {}
-  const text = view.text || {}
-  const playId = str(p, 'playId')
+  const { text, lines } = view
   const watched = view.shows?.includes('watched')
   const still = (
     <>
-      <Picture image={obj(p, 'image')} kind={p.kind} />
-      {view.progress !== undefined && view.progress > 0 && <span className="progress"><i style={{ width: Math.min(100, view.progress) + '%' }} /></span>}
-      {watched && <span className="badge seen"><IconCheck /></span>}
+      <Picture image={p.image} kind={p.kind} icon={p.icon} />
+      {view.progress !== undefined && <span className="progress" data-part="progress"><i style={{ width: Math.min(100, view.progress) + '%' }} /></span>}
+      {watched && <span className="badge seen" data-part="watched"><IconCheck /></span>}
     </>
   )
+  // The still is for a pointer: the row's own button does the same for everyone else, and where it can be played, plays it.
+  const press = () => { if (!page.inert) page.act(p.playId ? { type: 'play', item: p.playId } : view.node.action, view) }
+  const words = synopsis && text.synopsis && <p className="sdui-clamp" data-part="synopsis" style={clamp(lines.synopsis)}>{text.synopsis}</p>
+  const name = <Pressable part view={view} className="t" title={text.title}><span className="sdui-clamp" data-part="title" style={clamp(lines.title)}>{text.title}</span></Pressable>
   if (compact) {
     return (
-      <div className={'episode compact' + (picture ? ' has-still' : '') + (watched ? ' seen' : '')}>
-        {picture && <button type="button" className="thumb" tabIndex={-1} aria-hidden="true" onClick={() => !page.inert && (playId ? page.act({ type: 'play', item: playId }, view) : page.act(view.node.action, view))}>{still}</button>}
+      <div {...drawn(view)} data-style={p.style} className={'episode compact' + (picture ? ' has-still' : '') + (watched ? ' seen' : '')} data-around={view.id}>
+        {picture && <button type="button" className="thumb" tabIndex={-1} aria-hidden="true" onClick={press}>{still}</button>}
         <div className="info">
-          <Pressable view={view} className="t">{text.title}</Pressable>
-          {text.subtitle && <div className="sub">{text.subtitle}{watched ? ' · ' + t('watched') : ''}</div>}
-          {synopsis && text.synopsis && <p className="sdui-clamp" style={clamp(view.lines?.synopsis)}>{text.synopsis}</p>}
+          {name}
+          {text.subtitle && <div className="sub sdui-clamp" data-part="subtitle" style={clamp(lines.subtitle)}>{text.subtitle}</div>}
+          {words}
         </div>
       </div>
     )
   }
-  const { number, name } = episodeLabel(p, text.title || '')
   return (
-    <div className={'episode ep-card' + (watched ? ' seen' : '')}>
-      <button type="button" className="thumb" tabIndex={-1} aria-hidden="true" onClick={() => !page.inert && (playId ? page.act({ type: 'play', item: playId }, view) : page.act(view.node.action, view))}>
+    <div {...drawn(view)} data-style={p.style} className={'episode ep-card' + (watched ? ' seen' : '')} data-around={view.id}>
+      <button type="button" className="thumb" tabIndex={-1} aria-hidden="true" onClick={press}>
         {still}
-        {playId && <span className="play"><span><IconPlay /></span></span>}
-        {text.subtitle && <span className="ep-time">{text.subtitle}</span>}
+        {p.playId && <span className="play"><span><IconPlay /></span></span>}
+        {text.subtitle && <span className="ep-time sdui-clamp" data-part="subtitle" style={clamp(lines.subtitle)}>{text.subtitle}</span>}
       </button>
       <div className="info">
-        {number && <div className="ep-num">{number}</div>}
-        {/* A name longer than two lines is cut; the whole of it shows on hover. */}
-        <Pressable view={view} className="t" title={name}>{name}</Pressable>
-        {synopsis && text.synopsis && <p className="sdui-clamp" style={clamp(view.lines?.synopsis)}>{text.synopsis}</p>}
+        {name}
+        {words}
       </div>
     </div>
   )
 }
 
-function TrackListView({ view }: { view: View }) {
+function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
   const page = usePage()
   const { current, playing } = useAudio()
   const waiting = loading(view, page.busy(view.id))
-  const showNumbers = view.node.props?.showNumbers !== false
+  const { showNumbers = true, discs: discCount = 0 } = view.node.props || {}
+  const songs = view.children.filter((c): c is ViewOf<'Track'> => c.type === 'Track')
   // A release on more than one disc: a heading before each disc's songs, numbered from 1 again (the server's numbers).
-  const discs = typeof view.node.props?.discs === 'number' && view.node.props.discs > 1
+  const discs = discCount > 1
   const discLabel = (n: number) => t('Disc {n}', { n })
   return (
-    <section className="sdui-tracks" style={scopeStyle(view.node)} data-sdui-section={view.id}>
+    <section className="sdui-tracks" {...drawn(view)} style={scopeStyle(view.node)} data-sdui-section={view.id}>
       <StateLine view={view} />
       <ol className="track-list" aria-label={view.label} data-nav-group>
-        {waiting ? Array.from({ length: 6 }, (_, k) => <li key={k} className="sdui-ph" aria-hidden="true"><i className="skel" /></li>) : view.children.map((t, i) => {
+        {waiting ? Array.from({ length: 6 }, (_, k) => <li key={k} className="sdui-ph" aria-hidden="true"><i className="skel" /></li>) : songs.map((t, i) => {
           const p = t.node.props || {}
-          const on = current != null && String(current.id) === str(p, 'itemId')
-          const disc = discs ? num(p, 'disc') || 1 : 0
-          const newDisc = discs && (i === 0 || (num(view.children[i - 1].node.props || {}, 'disc') || 1) !== disc)
+          const on = current != null && String(current.id) === p.itemId
+          const disc = discs ? p.disc || 1 : 0
+          const newDisc = discs && (i === 0 || (songs[i - 1].node.props?.disc || 1) !== disc)
           return (
             <li key={t.id} className={(on ? 'on' : '') + (newDisc ? ' new-disc' : '')} data-disc={newDisc ? discLabel(disc) : undefined}>
-              <button type="button" aria-label={t.label} aria-current={on ? 'true' : undefined} data-sdui-focus={t.node.focus ? t.id : undefined} data-tv-first={t.node.focus?.default || undefined} onClick={() => !page.inert && page.act(t.node.action, t)}>
-                <span className="tl-n">{on && playing ? <i className="ab-eq" aria-hidden="true"><b /><b /><b /></i> : showNumbers && num(p, 'number') ? num(p, 'number') : ''}</span>
-                <span className="tl-t"><b>{t.text?.title}</b>{t.text?.subtitle && <span className="muted">{t.text.subtitle}</span>}
-                  {t.progress !== undefined && t.progress > 0 && <span className="tl-prog" style={{ width: Math.min(100, t.progress) + '%' }} />}</span>
-                <span className="tl-d muted">{t.text?.duration}</span>
+              <button type="button" {...drawn(t)} aria-label={t.label} aria-current={on ? 'true' : undefined} {...focusOf(t.node)} data-tv-first={t.node.focus?.default || undefined} onClick={() => !page.inert && page.act(t.node.action, t)}>
+                <span className="tl-n">{on && playing ? <i className="ab-eq" aria-hidden="true"><b /><b /><b /></i> : showNumbers && p.number ? p.number : ''}</span>
+                <span className="tl-t"><b className="sdui-clamp" data-part="title" style={clamp(t.lines.title)}>{t.text.title}</b>{t.text.subtitle && <span className="muted" data-part="subtitle">{t.text.subtitle}</span>}
+                  {t.progress !== undefined && <span className="tl-prog" data-part="progress"><i style={{ width: Math.min(100, t.progress) + '%' }} /></span>}</span>
+                {t.text.duration && <span className="tl-d muted" data-part="duration">{t.text.duration}</span>}
               </button>
             </li>
           )
         })}
       </ol>
-      {view.hasMore && !waiting && <Near onNear={() => page.more(view.id)} />}
+      {view.hasMore && !waiting && <Near more onNear={() => page.more(view.id)} />}
     </section>
   )
 }
 
 // ---------------------------------------------------------------- tabs, filters, search
 
-function TabsView({ view, depth }: { view: View; depth: number }) {
+function TabsView({ view, depth }: { view: ViewOf<'Tabs' | 'CrossBar'>; depth: number }) {
   const page = usePage()
-  const tabs = view.children.filter((c) => c.type === 'Tab')
+  const tabs = view.children.filter((c): c is ViewOf<'Tab'> => c.type === 'Tab')
   const selected = tabs.find((t) => t.node.props?.selected === true) || tabs[0]
   // A Crossbar shows the row under focus or the pointer large beside the list: what it says and its picture, copied from the
   // row (an echo for the eye; the row itself is what a screen reader reaches).
@@ -1079,10 +1051,9 @@ function TabsView({ view, depth }: { view: View; depth: number }) {
   }
   useEffect(() => { setPeek(null) }, [selected?.id])
   if (!selected) return null
-  const choose = (id: string) => { const t = tabs.find((x) => x.id === id); if (t && t !== selected && !page.inert) page.act(t.node.action, t) }
-  const label = t('Views')
+  const choose = (id: string) => { const t = tabs.find((x) => x.id === id); if (t && !page.inert) page.act(t.node.action, t) }
   const panel = 'sdui-panel-' + view.id
-  const icon = (t: View) => sduiIcon(t.node.props?.icon)
+  const icon = (t: ViewOf<'Tab'>) => sduiIcon(t.node.props?.icon)
   // A shell's own tabs beside the page's (WittyPlay's Consoles), after the tab each names, unless the page has that tab itself.
   const extra = useContext(TabsContext)
   const mine = !!extra && extra.page === page.doc.page.id && depth === 1
@@ -1097,14 +1068,14 @@ function TabsView({ view, depth }: { view: View; depth: number }) {
     return arrangeTabs(out, extra.order, extra.hidden, selected.id)
   }
   return (
-    <section className={'sdui-tabs' + (view.type === 'CrossBar' ? ' sdui-crossbar' : '')} data-sdui-section={depth === 1 ? view.id : undefined} style={scopeStyle(view.node)}>
+    <section className={'sdui-tabs' + (view.type === 'CrossBar' ? ' sdui-crossbar' : '')} {...drawn(view)} data-sdui-section={depth === 1 ? view.id : undefined} style={scopeStyle(view.node)}>
       <div data-sdui-tabs={view.id} data-sdui-head>
-        {str(view.node.props, 'style') === 'segments'
-          ? <Segmented label={label} value={selected.id} onChange={choose} options={tabs.map((t) => ({ value: t.id, label: t.text?.title || '', icon: icon(t) }))} />
-          : <TabStrip label={label} value={selected.id} onChange={choose} panelId={panel} items={withExtra(tabs.map((t) => ({ value: t.id, label: <>{icon(t)}{t.text?.title}</> })))} />}
+        <TabStrip label={view.label} value={selected.id} onChange={choose} panelId={panel} look={view.node.props?.style === 'segments' ? 'seg' : 'tabs'}
+          items={withExtra(tabs.map((t) => ({ value: t.id, label: <>{icon(t)}<span className="sdui-clamp" data-part="title" style={clamp(t.lines.title)}>{t.text.title}</span></>,
+            data: { ...drawn(t), ...focusOf(t.node) } })))} />
         {mine && extra?.end}
       </div>
-      <div id={panel} role="tabpanel" aria-label={selected.text?.title} className="sdui-stack" aria-busy={page.busy('page') || undefined}
+      <div id={panel} role="tabpanel" aria-label={selected.text.title} className="sdui-stack" aria-busy={page.busy('page') || undefined}
         onFocus={cross ? aim : undefined} onMouseOver={cross ? aim : undefined}>
         {selected.children.map((c) => <Draw key={c.id} view={c} depth={depth + 1} />)}
         {cross && peek && <aside className="crossbar-preview" aria-hidden="true">{peek.art && <img src={peek.art} alt="" />}<b>{peek.title}</b>{peek.sub && <span>{peek.sub}</span>}</aside>}
@@ -1113,41 +1084,41 @@ function TabsView({ view, depth }: { view: View; depth: number }) {
   )
 }
 
-function FilterBarView({ view }: { view: View }) {
+function FilterBarView({ view }: { view: ViewOf<'FilterBar'> }) {
   const page = usePage()
-  const p = view.node.props || {}
-  const sort = obj(p, 'sort') ? fieldOf(obj(p, 'sort'), 'sort') : null
-  const fields = (Array.isArray(p.fields) ? p.fields : []).map((f) => fieldOf(f as Props))
-  const chosen = fields.filter((f) => f.value)
+  const { sort, fields = [] } = view.node.props || {}
+  const said = (o: { value: string; label: string }[]) => o.map((x) => ({ value: x.value, label: tx(x.label) }))
   const first = sort?.options[0]?.value || ''
   return (
-    <div className="sdui-filters toolbar" role="toolbar" aria-label={view.label} data-sdui-stop={view.id} data-sdui-focus={view.node.focus ? view.id : undefined} data-sdui-section={view.id} data-nav-group>
-      {sort && sort.options.length > 0 && (
+    <div className="sdui-filters toolbar" {...drawn(view)} {...stop(view)} role="toolbar" aria-label={view.label} data-nav-group>
+      {!!sort?.options.length && (
         <label className="sdui-filter"><span>{t('Sort')}</span>
-          <Select inputSize="sm" aria-label={t('Sort: {choice}', { choice: sort.options.find((o) => o.value === sort.value)?.label || '' })} value={sort.value} disabled={page.inert}
-            onChange={(e) => page.setQuery({ sort: e.target.value === first ? '' : e.target.value })} options={sort.options} />
+          <Select inputSize="sm" data-button="" aria-label={t('Sort: {choice}', { choice: choiceOf(sort) })} value={sort.value} disabled={page.inert}
+            onChange={(e) => page.setQuery({ sort: e.target.value === first ? '' : e.target.value })} options={said(sort.options)} />
         </label>
       )}
       {fields.map((f) => (
-        <label className="sdui-filter" key={f.id}><span>{f.label}</span>
-          <Select inputSize="sm" aria-label={t('{filter}: {choice}', { filter: f.label, choice: f.options.find((o) => o.value === f.value)?.label || t('Any') })} value={f.value} disabled={page.inert}
-            onChange={(e) => page.setQuery({ [f.id]: e.target.value })} options={[{ value: '', label: t('Any') }, ...f.options]} />
+        <label className="sdui-filter" key={f.id}><span>{tx(f.label)}</span>
+          <Select inputSize="sm" data-button="" aria-label={t('{filter}: {choice}', { filter: tx(f.label), choice: choiceOf(f) || t('Any') })} value={f.value || ''} disabled={page.inert}
+            onChange={(e) => page.setQuery({ [f.id]: e.target.value })} options={[{ value: '', label: t('Any') }, ...said(f.options)]} />
         </label>
       ))}
-      {chosen.length > 0 && <button type="button" className="btn sm ghost" onClick={() => page.setQuery(Object.fromEntries(fields.map((f) => [f.id, ''])))}>{t('Clear')}</button>}
+      {fields.some((f) => f.value) && <button type="button" className="btn sm ghost" onClick={() => page.setQuery(Object.fromEntries(fields.map((f) => [f.id, ''])))}>{t('Clear')}</button>}
       <span className="grow" />
-      {view.text?.count && <span className="count" role="status">{view.text.count}</span>}
+      {view.text.count && <span className="count" role="status" data-part="count">{view.text.count}</span>}
     </div>
   )
 }
 
 const KEYS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890'.split('')
 
-function SearchBoxView({ view }: { view: View }) {
+function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
   const page = usePage()
   const p = view.node.props || {}
   const onSearch = page.doc.page.kind === 'search'
-  const sent = str(p, 'query')
+  const sent = p.query || ''
+  // Where the box searches from a page that isn't the search page itself.
+  const go = (q: string) => page.act({ type: 'navigate', to: (view.node.action?.to || '/search') + '?q=' + encodeURIComponent(q) })
   const [text, setText] = useState(sent)
   const field = useRef<HTMLInputElement | null>(null)
   const typed = useRef(sent)
@@ -1163,7 +1134,7 @@ function SearchBoxView({ view }: { view: View }) {
   useEffect(() => { if (p.autofocus === true && !page.tv && !page.touch && !page.inert) field.current?.focus({ preventScroll: true }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const submit = () => {
     const q = text.trim()
-    if (onSearch) { typed.current = q; page.setQuery({ q }) } else if (q) page.act({ type: 'navigate', to: '/search?q=' + encodeURIComponent(q) })
+    if (onSearch) { typed.current = q; page.setQuery({ q }) } else if (q) go(q)
   }
   const type = (k: string) => setText((t) => t + (t && k !== ' ' ? k.toLowerCase() : k))
   // Voice, where the browser has speech recognition of its own: what is heard fills the box
@@ -1178,7 +1149,7 @@ function SearchBoxView({ view }: { view: View }) {
     stopVoice.current = listen((heard, final) => {
       setText(heard)
       if (final && heard) {
-        if (onSearch) { typed.current = heard; page.setQuery({ q: heard }) } else page.act({ type: 'navigate', to: '/search?q=' + encodeURIComponent(heard) })
+        if (onSearch) { typed.current = heard; page.setQuery({ q: heard }) } else go(heard)
       }
     }, () => { setListening(false); stopVoice.current = null })
   }
@@ -1194,8 +1165,8 @@ function SearchBoxView({ view }: { view: View }) {
   const input = (
     <form className={page.tv ? 'tvm-search-field' : 'search-page-box sdui-search'} role="search" onSubmit={(e) => { e.preventDefault(); submit() }}>
       <IconSearch />
-      <input ref={field} className="input" type="search" aria-label={view.label} placeholder={view.text?.placeholder} value={text} disabled={page.inert} autoComplete="off" spellCheck={false}
-        data-sdui-focus={page.tv ? undefined : view.node.focus ? view.id : undefined} onChange={(e) => setText(e.target.value)} onKeyDown={toResults} />
+      <input ref={field} {...drawn(view)} className="input" type="search" aria-label={view.label} placeholder={view.text.placeholder} value={text} disabled={page.inert} autoComplete="off" spellCheck={false}
+        {...(page.tv ? {} : focusOf(view.node))} onChange={(e) => setText(e.target.value)} onKeyDown={toResults} />
       {voice && (
         <button type="button" className={'btn icon sdui-voice' + (listening ? ' on' : '')} onClick={toggleVoice} aria-pressed={listening}
           aria-label={listening ? t('Stop listening') : t('Search by voice')} title={listening ? t('Listening… press again to stop') : t('Search by voice (your browser turns speech into text)')}>
@@ -1207,7 +1178,7 @@ function SearchBoxView({ view }: { view: View }) {
   if (!page.tv || !onSearch) return <div data-sdui-section={view.id}>{input}</div>
   // A television: letters a remote can reach, under the field a real keyboard types in.
   return (
-    <div className="sdui-tv-search" data-sdui-section={view.id} data-sdui-stop={view.id} data-sdui-focus={view.node.focus ? view.id : undefined}>
+    <div className="sdui-tv-search" data-sdui-section={view.id} data-sdui-stop={view.id} {...focusOf(view.node)}>
       {input}
       <div className="tvm-keys sdui-keys" role="group" aria-label={t('Keyboard')} data-nav-group data-sdui-keys>
         {KEYS.map((k, i) => <button key={k} data-tv-first={(i === 0 && view.node.focus?.default) || undefined} type="button" className="tvm-key" onClick={() => type(k)}>{k}</button>)}
@@ -1221,112 +1192,110 @@ function SearchBoxView({ view }: { view: View }) {
 
 // ---------------------------------------------------------------- blocks of text and pictures
 
-function BannerView({ view }: { view: View }) {
+function BannerView({ view }: { view: ViewOf<'Banner'> }) {
   const page = usePage()
   const p = view.node.props || {}
-  const src = picture(obj(p, 'image'))
-  const compact = str(p, 'style') === 'compact'
+  const src = picture(p.image)
+  const compact = p.style === 'compact'
   const body = (
     <>
       {src ? <span className="shuffle-art" style={{ backgroundImage: `url("${src}")` }} /> : null}
-      {compact && (src ? <img className="sdui-banner-thumb" src={src} alt="" loading="lazy" /> : <span className="lib-tile-ic" aria-hidden="true">{sduiIcon(p.icon) || kindIcon(p.kind)}</span>)}
+      {compact && (src ? <img className="sdui-banner-thumb" src={src} alt="" loading="lazy" /> : <span className="lib-tile-ic" aria-hidden="true">{sduiIcon(p.icon) || kindIcon(undefined)}</span>)}
       {!compact && !src && p.icon ? <span className="home-card-ic" aria-hidden="true">{sduiIcon(p.icon)}</span> : null}
       <span className="shuffle-info">
-        {view.text?.title && <b className="sdui-banner-title sdui-clamp" style={clamp(view.lines?.title)}>{view.text.title}</b>}
-        {view.text?.text && <span className="muted sdui-clamp" style={clamp(view.lines?.text)}>{view.text.text}</span>}
-        {view.text?.button && <span className="actions"><span className="btn primary" aria-hidden="true">{str(view.node.action as unknown as Props, 'type') === 'play' ? <IconPlay /> : null} {view.text.button}</span></span>}
+        {view.text.title && <b className="sdui-banner-title sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{view.text.title}</b>}
+        {view.text.text && <span className="muted sdui-clamp" data-part="text" style={clamp(view.lines.text)}>{view.text.text}</span>}
+        {view.text.button && <span className="actions"><span className="btn primary" aria-hidden="true">{view.node.action?.type === 'play' ? <IconPlay /> : null} <span data-part="button">{view.text.button}</span></span></span>}
       </span>
     </>
   )
   return (
-    <section className="hub sdui-banner-section" data-sdui-section={view.id} style={scopeStyle(view.node)} data-scope={view.scope}>
+    <section className="hub sdui-banner-section" data-sdui-section={view.id} style={scopeStyle(view.node)}>
       <Pressable view={view} className={'shuffle sdui-banner' + (compact ? ' compact' : ' promo') + (src ? ' pictured' : '')} style={!compact ? { maxHeight: px(360, page.pt) } : undefined}>{body}</Pressable>
     </section>
   )
 }
 
-const TEXT_TAG: Record<string, 'h1' | 'h2' | 'h3' | 'p'> = { 'heading 1': 'h1', 'heading 2': 'h2', 'heading 3': 'h3' }
+const TEXT_TAG: Partial<Record<string, 'h1' | 'h2' | 'h3'>> = { pageTitle: 'h1', heading: 'h2', title: 'h3' }
 
-function TextView({ view }: { view: View }) {
+function TextView({ view }: { view: ViewOf<'Text'> }) {
   const page = usePage()
-  const p = view.node.props || {}
-  const role = str(p, 'role') || 'body'
-  const cls = `sdui-text role-${role} align-${str(p, 'align') || 'start'}` + clampClass(view.lines?.text)
-  const style = clamp(view.lines?.text)
-  if (str(p, 'format') === 'markdown') {
-    return <div className={cls + ' sdui-md'} style={style}><Markdown text={view.text?.text || ''} externalLinks={page.layout.externalLinks !== false} inert={page.inert} /></div>
-  }
-  const Tag = TEXT_TAG[view.role] || 'p'
-  return <Tag className={cls} style={style}>{view.text?.text}</Tag>
+  const { role = 'body', align = 'start', format } = view.node.props || {}
+  const text = view.text.text || ''
+  const cls = `sdui-text role-${role} align-${align}` + clampClass(view.lines.text)
+  const common = { ...drawn(view), className: cls, style: { ...clamp(view.lines.text), ...scopeStyle(view.node) }, 'data-sdui-section': view.id }
+  if (format === 'markdown') return <div {...common} className={cls + ' sdui-md'} data-text={text}><Markdown text={text} externalLinks={page.layout.externalLinks !== false} inert={page.inert} /></div>
+  const Tag = TEXT_TAG[role] || 'p'
+  return <Tag {...common} data-part="text">{text}</Tag>
 }
 
 const TONE: Record<string, string> = { info: 'info', success: 'ok', warning: 'warn', danger: 'danger' }
 
-function NoticeView({ view }: { view: View }) {
+function NoticeView({ view }: { view: ViewOf<'Notice'> }) {
   const page = usePage()
   const p = view.node.props || {}
   const step = plan(view.node.action, { externalLinks: page.layout.externalLinks })
-  const focus = { 'data-sdui-focus': view.node.focus ? view.id : undefined, 'data-tv-first': view.node.focus?.default || undefined }
-  const main = view.text?.button && step.do !== 'nothing' ? (
-    step.do === 'go' && !page.inert ? <Link className="btn sm" to={step.to} {...focus}>{view.text.button}</Link>
-      : step.do === 'open' ? <a className="btn sm" href={safeHref(step.url) || undefined} target="_blank" rel="noopener noreferrer" {...focus}>{view.text.button}</a>
-        : <button type="button" className="btn sm" {...focus} onClick={() => !page.inert && page.act(view.node.action, view)}>{view.text.button}</button>
+  const focus = { ...focusOf(view.node), 'data-tv-first': view.node.focus?.default || undefined, 'data-native': view.node.action?.type === 'native' ? view.node.action.to : undefined }
+  const main = view.text.button && step.do !== 'nothing' ? (
+    step.do === 'go' && !page.inert ? <Link className="btn sm" to={step.to} {...focus} data-part="button">{view.text.button}</Link>
+      : step.do === 'open' ? <a className="btn sm" href={safeHref(step.url) || undefined} target="_blank" rel="noopener noreferrer" {...focus} data-part="button">{view.text.button}</a>
+        : <button type="button" className="btn sm" {...focus} data-part="button" onClick={() => !page.inert && page.act(view.node.action, view)}>{view.text.button}</button>
   ) : null
-  const dismiss = obj(p, 'dismiss')
-  const dismissing: Action | undefined = dismiss && str(dismiss, 'op') ? { type: 'command', op: str(dismiss, 'op'), params: (obj(dismiss, 'params') || {}) as Record<string, unknown> } : undefined
+  const { dismiss } = p
+  const dismissing: Action | undefined = dismiss && { type: 'command', op: dismiss.op, params: dismiss.params || {} }
   return (
-    <div className={'ui-notice sdui-notice ' + (TONE[str(p, 'tone')] || 'info')} role={view.role} data-sdui-section={view.id} style={scopeStyle(view.node)}>
+    <div {...drawn(view)} className={'ui-notice sdui-notice ' + (TONE[p.tone || ''] || 'info')} role={p.tone === 'warning' || p.tone === 'danger' ? 'alert' : 'status'} data-sdui-section={view.id} style={scopeStyle(view.node)}>
       {p.icon ? <span className="sdui-notice-ic" aria-hidden="true">{sduiIcon(p.icon)}</span> : null}
-      <div className="ui-notice-text">{view.text?.title && <strong>{view.text.title}</strong>}<span>{view.text?.text}</span></div>
+      <div className="ui-notice-text">{view.text.title && <strong data-part="title">{view.text.title}</strong>}<span data-part="text">{view.text.text}</span></div>
       {(main || dismissing) && (
         <div className="sdui-notice-actions">
           {main}
           {/* Dismiss: a second, quieter button after the main one (below it on a phone). It runs its command, and the
               page is asked for again. */}
-          {dismissing && <button type="button" className="btn sm ghost" onClick={() => !page.inert && page.act(dismissing, view)}>{tx(str(dismiss, 'label')) || t('Dismiss')}</button>}
+          {dismissing && <button type="button" className="btn sm ghost" onClick={() => !page.inert && page.act(dismissing, view)}>{tx(dismiss?.label) || t('Dismiss')}</button>}
         </div>
       )}
     </div>
   )
 }
 
-function ButtonView({ view }: { view: View }) {
-  const p = view.node.props || {}
-  const variant = str(p, 'variant')
-  return <Pressable view={view} className={'btn' + (variant === 'primary' ? ' primary' : variant === 'ghost' ? ' ghost' : '')} label={view.label}>{sduiIcon(p.icon)} <span className="sdui-clamp" style={clamp(view.lines?.title)}>{view.text?.title}</span></Pressable>
+function ButtonView({ view }: { view: ViewOf<'Button'> }) {
+  const { variant, icon } = view.node.props || {}
+  return <Pressable view={view} className={'btn' + (variant === 'primary' ? ' primary' : variant === 'ghost' ? ' ghost' : '')}>{sduiIcon(icon)} <span className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{view.text.title}</span></Pressable>
 }
 
-function ImageView({ view }: { view: View }) {
+function ImageView({ view }: { view: ViewOf<'Image'> }) {
   const page = usePage()
-  const p = view.node.props || {}
-  const image = obj(p, 'image')
+  const { image, aspect: asked, rounded, fit } = view.node.props || {}
   const src = picture(image)
   const [failed, setFailed] = useState(false)
-  const aspect = (str(image, 'aspect') || str(p, 'aspect') || '16/9').replace('/', ' / ')
-  const body = (
-    <span className={'sdui-image' + (p.rounded === false ? '' : ' rounded') + (str(p, 'fit') === 'contain' ? ' contain' : '')} style={{ aspectRatio: aspect, maxWidth: px(960, page.pt) }}>
-      {src && !failed ? <img src={src} alt={view.role === 'img' && !view.node.action ? view.label : ''} loading="lazy" decoding="async" onError={() => setFailed(true)} /> : <span className="sdui-noart" aria-hidden="true">{sduiIcon('photo')}</span>}
-    </span>
-  )
-  if (view.node.action) return <Pressable view={view} className="sdui-image-link" label={view.label || t('Open')}>{body}</Pressable>
-  return <div role={view.role === 'img' ? undefined : 'presentation'} aria-hidden={view.role === 'none' || undefined}>{body}</div>
+  const aspect = (image?.aspect || asked || '16/9').replace('/', ' / ')
+  const cls = 'sdui-image' + (rounded === false ? '' : ' rounded') + (fit === 'contain' ? ' contain' : '')
+  const style = { aspectRatio: aspect, maxWidth: px(960, page.pt) }
+  const body = src && !failed ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} /> : <span className="sdui-noart" aria-hidden="true">{sduiIcon('photo')}</span>
+  if (view.node.action) return <Pressable view={view} className="sdui-image-link" label={view.label || t('Open')}><span className={cls} style={style}>{body}</span></Pressable>
+  return <div {...drawn(view)} role={view.label ? 'img' : undefined} aria-label={view.label || undefined} aria-hidden={view.label ? undefined : true} className={cls} style={{ ...style, ...scopeStyle(view.node) }}>{body}</div>
 }
 
-function ListView({ view, depth }: { view: View; depth: number }) {
+function ListView({ view, depth }: { view: ViewOf<'List' | 'NumberedRow'>; depth: number }) {
   const page = usePage()
   const id = 'sdui-h-' + view.id
   const waiting = loading(view, page.busy(view.id))
+  const p: ComponentProps['List'] = view.node.props || {}
+  const rows = view.children.filter((c): c is ViewOf<'ListItem'> | CardDrawn => c.type === 'ListItem' || c.type === 'Card')
+  // Numbered by the number each title carries, or by its place in the list.
+  const numberOf = (c: (typeof rows)[number], i: number) => (view.type === 'NumberedRow' ? (c.type === 'Card' && c.node.props?.number) || String(i + 1) : undefined)
   return (
-    <section className={'sdui-list-section' + (view.node.props?.dense === true ? ' dense' : '')} data-sdui-section={depth === 1 ? view.id : undefined} style={scopeStyle(view.node)}>
+    <section {...drawn(view)} className={'sdui-list-section' + (p.dense === true ? ' dense' : '')} data-sdui-section={depth === 1 ? view.id : undefined} style={scopeStyle(view.node)}>
       <Heading view={view} id={id} />
       {view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}
       <StateLine view={view} />
       {view.state !== 'empty' && (
-        <ul className="sdui-list" aria-labelledby={view.text?.title ? id : undefined} aria-label={view.text?.title ? undefined : view.label || undefined} data-nav-group>
-          {waiting ? Array.from({ length: 4 }, (_, k) => <li key={k} className="sdui-ph" aria-hidden="true"><i className="skel" /></li>) : view.children.map((c, i) => <li key={c.id}><ListItemView view={c} number={view.type === 'NumberedRow' ? str(c.node.props, 'number') || String(i + 1) : undefined} /><ItemActions view={c} /></li>)}
+        <ul className="sdui-list" aria-label={view.label || undefined} data-nav-group>
+          {waiting ? Array.from({ length: 4 }, (_, k) => <li key={k} className="sdui-ph" aria-hidden="true"><i className="skel" /></li>) : rows.map((c, i) => <li key={c.id}><ListItemView view={c} number={numberOf(c, i)} /><ItemActions view={c} /></li>)}
         </ul>
       )}
-      {view.hasMore && !waiting && <Near onNear={() => page.more(view.id)} />}
+      {view.hasMore && !waiting && <Near more onNear={() => page.more(view.id)} />}
     </section>
   )
 }
@@ -1334,67 +1303,66 @@ function ListView({ view, depth }: { view: View; depth: number }) {
 // A line of a list. A title's picture keeps its own shape at the row's height (a poster
 // upright, a still wide, a cover square), with how far it was watched under it, and the
 // title's badges (two at most) after its words (docs/SDUI.md, "Layout options").
-const shapeOf = (image: Props | undefined): string => {
-  const a = str(image, 'aspect')
-  return a === '2/3' ? 'poster' : a === '16/9' ? 'wide' : a === '1/1' ? 'square' : str(image, 'kind') === 'poster' ? 'poster' : ''
-}
+const SHAPE_OF: Record<string, string> = { '2/3': 'poster', '16/9': 'wide', '1/1': 'square' }
+const shapeOf = (image: PictureRef): string => SHAPE_OF[image.aspect || ''] ?? (image.kind === 'poster' ? 'poster' : '')
 
-function ListItemView({ view, number }: { view: View; number?: string }) {
-  const p = view.node.props || {}
-  const control = controlOf(p)
+function ListItemView({ view, number }: { view: ViewOf<'ListItem'> | CardDrawn; number?: string }) {
+  const p: ComponentProps['ListItem'] & Pick<ComponentProps['Card'], 'number'> = view.node.props || {}
+  const { text, lines } = view
+  const control = controlOf(view.node)
+  const words = (
+    <span className="sdui-row-text">
+      <b className="sdui-clamp" data-part="title" style={clamp(lines.title)}>{text.title}</b>
+      {text.subtitle && <span className="muted sdui-clamp" id={control ? 'sdui-about-' + view.id : undefined} data-part="subtitle" style={clamp(lines.subtitle)}>{text.subtitle}</span>}
+    </span>
+  )
   // A row with a control is a row of text beside the control (a control is never inside a button).
   if (control) {
     return (
-      <div className={'sdui-row sdui-control-row' + (control.disabled ? ' off' : '')}>
+      <div {...drawn(view)} data-acts={view.node.action ? '' : undefined} className={'sdui-row sdui-control-row' + (control.disabled ? ' off' : '')}>
         {p.icon ? <span className="sdui-row-ic" aria-hidden="true">{sduiIcon(p.icon)}</span> : null}
-        <span className="sdui-row-text"><b>{view.text?.title}</b>{view.text?.subtitle && <span className="muted">{view.text.subtitle}</span>}</span>
-        {view.text?.trailing && <span className="muted sdui-row-end">{view.text.trailing}</span>}
-        <ControlView control={control} label={view.text?.title || view.label || t('Setting')} action={view.node.action} />
+        {words}
+        {text.trailing && <span className="muted sdui-row-end" id={'sdui-trail-' + view.id} data-part="trailing">{text.trailing}</span>}
+        <ControlView control={control} label={text.title || t('Setting')} about={[text.subtitle && 'sdui-about-' + view.id, text.trailing && 'sdui-trail-' + view.id].filter(Boolean).join(' ') || undefined} action={view.node.action} focus={view.node} />
       </div>
     )
   }
-  const image = obj(p, 'image')
-  const progress = typeof p.progress === 'number' && p.progress > 0 ? Math.min(1, p.progress) : 0
-  const badges = (Array.isArray(p.badges) ? p.badges : []).filter((b): b is string => typeof b === 'string').slice(0, 2)
+  const { image, badges = [], progress = 0 } = p
   return (
     <Pressable view={view} className={'sdui-row' + (number ? ' numbered' : '')}>
       {number && <span className="sdui-row-num">{number}</span>}
       {image ? (
         <span className={'sdui-row-art' + (shapeOf(image) ? ' ' + shapeOf(image) : '')}>
-          <Picture image={image} kind={p.kind} title={view.text?.title} />
-          {progress > 0 && <span className="sdui-row-progress" aria-hidden="true"><i style={{ width: Math.round(progress * 100) + '%' }} /></span>}
+          <Picture image={image} kind={p.kind} title={p.title} />
+          {progress > 0 && <span className="sdui-row-progress" aria-hidden="true"><i style={{ width: Math.min(100, Math.round(progress * 100)) + '%' }} /></span>}
         </span>
       ) : p.icon ? <span className="sdui-row-ic" aria-hidden="true">{sduiIcon(p.icon)}</span> : null}
-      <span className="sdui-row-text"><b className="sdui-clamp" style={clamp(view.lines?.title)}>{view.text?.title}</b>{view.text?.subtitle && <span className="muted sdui-clamp" style={clamp(view.lines?.subtitle)}>{view.text.subtitle}</span>}</span>
-      {badges.length > 0 && <span className="sdui-row-badges">{badges.map((b) => <span key={b} className="badge">{b}</span>)}</span>}
-      {view.text?.trailing && <span className="muted sdui-row-end">{view.text.trailing}</span>}
+      {words}
+      {badges.length > 0 && <span className="sdui-row-badges">{badges.slice(0, 2).map((b) => <span key={b} className="badge">{tx(b)}</span>)}</span>}
+      {text.trailing && <span className="muted sdui-row-end" data-part="trailing">{text.trailing}</span>}
       {view.node.action && <span className="sdui-row-go" aria-hidden="true"><IconRight /></span>}
     </Pressable>
   )
 }
 
-function StackView({ view, depth }: { view: View; depth: number }) {
+function StackView({ view, depth }: { view: ViewOf<'Stack'>; depth: number }) {
   const page = usePage()
-  const p = view.node.props || {}
-  const row = str(p, 'direction') === 'row'
-  const gap = page.layout.spacing[str(p, 'gap') || 'm'] ?? page.layout.spacing.m ?? 16
-  const align = str(p, 'align') || 'stretch'
-  const style: CSSProperties = { gap: px(gap, page.pt), alignItems: align === 'start' ? 'flex-start' : align === 'end' ? 'flex-end' : align, flexWrap: row && p.wrap !== false ? 'wrap' : undefined, ...scopeStyle(view.node) }
-  return <div className={'sdui-stack' + (row ? ' row-dir' : '')} style={style} data-nav-group={row || undefined} data-sdui-section={depth === 1 ? view.id : undefined} data-scope={view.scope}>{view.children.map((c) => <Draw key={c.id} view={c} depth={depth + 1} />)}</div>
+  const { direction, gap = 'm', align = 'stretch', wrap } = view.node.props || {}
+  const row = direction === 'row'
+  const style: CSSProperties = { gap: px(page.layout.spacing[gap] ?? 16, page.pt), alignItems: align === 'start' ? 'flex-start' : align === 'end' ? 'flex-end' : align, flexWrap: row && wrap !== false ? 'wrap' : undefined, ...scopeStyle(view.node) }
+  return <div {...drawn(view)} className={'sdui-stack' + (row ? ' row-dir' : '')} style={style} data-nav-group={row || undefined} data-sdui-section={depth === 1 ? view.id : undefined}><Inside view={view} depth={depth} /></div>
 }
 
 const BREAKS = ['compact', 'medium', 'expanded', 'large']
 
-function SplitView({ view, depth }: { view: View; depth: number }) {
+function SplitView({ view, depth }: { view: ViewOf<'Split'>; depth: number }) {
   const page = usePage()
-  const p = view.node.props || {}
-  const below = str(p, 'stackBelow') || 'medium'
+  const { stackBelow = 'medium', ratio = '1:1', gap = 'm' } = view.node.props || {}
   const ff = page.layout.formFactor
-  const side = ff === 'tv' ? true : ff === 'phone' ? false : BREAKS.indexOf(page.layout.breakpoint) >= BREAKS.indexOf(below)
-  const [a, b] = (str(p, 'ratio') || '1:1').split(':')
-  const gap = page.layout.spacing[str(p, 'gap') || 'm'] ?? 16
+  const side = ff === 'tv' ? true : ff === 'phone' ? false : BREAKS.indexOf(page.layout.breakpoint) >= BREAKS.indexOf(stackBelow)
+  const [a, b] = ratio.split(':')
   return (
-    <div className="sdui-split" data-sdui-section={depth === 1 ? view.id : undefined} style={{ gap: px(gap, page.pt), gridTemplateColumns: side ? `minmax(0, ${a || 1}fr) minmax(0, ${b || 1}fr)` : 'minmax(0, 1fr)', ...scopeStyle(view.node) }}>
+    <div {...drawn(view)} className="sdui-split" data-sdui-section={depth === 1 ? view.id : undefined} style={{ gap: px(page.layout.spacing[gap] ?? 16, page.pt), gridTemplateColumns: side ? `minmax(0, ${a}fr) minmax(0, ${b}fr)` : 'minmax(0, 1fr)', ...scopeStyle(view.node) }}>
       {view.children.map((c) => <div key={c.id} className="sdui-stack"><Draw view={c} depth={depth + 1} /></div>)}
     </div>
   )
@@ -1402,58 +1370,55 @@ function SplitView({ view, depth }: { view: View; depth: number }) {
 
 // ---------------------------------------------------------------- everything, by type
 
+const Inside = ({ view, depth }: { view: View; depth: number }): ReactNode => view.children.map((c) => <Draw key={c.id} view={c} depth={depth + 1} />)
+
 export function Draw({ view, depth }: { view: View; depth: number }): ReactNode {
   const page = usePage()
   switch (view.type) {
+    case 'Page': return <Inside view={view} depth={depth - 1} />
     case 'Hero': return <HeroView view={view} />
     case 'Shelf': case 'Carousel': return <ShelfView view={view} depth={depth} />
     case 'Grid': return <GridView view={view} depth={depth} />
-    case 'Card': return <CardView view={view} showTitles />
+    case 'Card': return <CardView view={view} />
     case 'Tabs': case 'CrossBar': return <TabsView view={view} depth={depth} />
-    case 'NumberedRow': return <ListView view={view} depth={depth} />
+    case 'List': case 'NumberedRow': return <ListView view={view} depth={depth} />
+    case 'ListItem': return <ListItemView view={view} />
     case 'WidgetGrid': return <WidgetGridView view={view} draw={(c) => <Draw view={c} depth={depth + 1} />} />
-    case 'Widget': return <>{view.children.map((c) => <Draw key={c.id} view={c} depth={depth + 1} />)}</>
-    case 'Tab': return <div className="sdui-stack">{view.children.map((c) => <Draw key={c.id} view={c} depth={depth + 1} />)}</div>
     case 'FilterBar': return <FilterBarView view={view} />
     case 'DetailHeader': return <DetailHeaderView view={view} />
     case 'SeasonList': return <SeasonListView view={view} />
     case 'TrackList': return <TrackListView view={view} />
     case 'Credits': return <CreditsView view={view} depth={depth} />
-    case 'Track': return null // drawn by its list
     case 'Banner': return <BannerView view={view} />
     case 'Text': return <TextView view={view} />
     case 'Notice': return <NoticeView view={view} />
-    // Two components of the catalogue (docs/plans/DESIGN-2.md): a screen's Dock and the key legend.
     case 'QR': return <QrView view={view} />
     case 'Dock': return <DockView view={view} />
-    case 'KeyLegend': return <KeyLegend />
-    case 'Divider': return <hr className={'sdui-divider' + (view.node.props?.inset === true ? ' inset' : '')} />
+    case 'KeyLegend': return <ServerKeyLegend {...drawn(view)} entries={view.node.props?.entries || []} />
+    case 'Divider': return <hr {...drawn(view)} className={'sdui-divider' + (view.node.props?.inset ? ' inset' : '')} />
     case 'Spacer': {
-      const size = page.layout.spacing[str(view.node.props, 'size') || 'm'] ?? 16
-      return <div className="sdui-spacer" aria-hidden="true" style={{ height: px(size, page.pt), width: px(size, page.pt) }} />
+      const size = px(page.layout.spacing[view.node.props?.size || 'm'] ?? 16, page.pt)
+      return <div {...drawn(view)} className="sdui-spacer" aria-hidden="true" style={{ height: size, width: size }} />
     }
+    case 'Stack': return <StackView view={view} depth={depth} />
     case 'Split': return <SplitView view={view} depth={depth} />
-    case 'Form': return <FormView title={view.text?.title} submitLabel={tx(str(view.node.props, 'submitLabel'))} cancelLabel={tx(str(view.node.props, 'cancelLabel'))} action={view.node.action} nodes={view.node.children}>{view.children.map((c) => <Draw key={c.id} view={c} depth={depth + 1} />)}</FormView>
+    case 'Form': return <FormView view={view}><Inside view={view} depth={depth} /></FormView>
     case 'Button': return <ButtonView view={view} />
     case 'Image': return <ImageView view={view} />
     case 'SearchBox': return <SearchBoxView view={view} />
-    case 'List': return <ListView view={view} depth={depth} />
-    case 'ListItem': return <ListItemView view={view} />
     case 'NativeView': return (
-      <Suspense fallback={<div className="loading-box" role="status" aria-label={t('Loading')}><div className="spinner" /></div>}>
-        <NativeViewHost view={str(view.node.props, 'view')} library={str(view.node.props, 'library')} inert={!!page.inert} props={view.node.props || {}}>
-          {view.children.map((c) => <Draw key={c.id} view={c} depth={depth + 1} />)}
-        </NativeViewHost>
-      </Suspense>
+      <section {...drawn(view)} className="sdui-stack" role="group" aria-label={view.label} data-sdui-section={depth === 1 ? view.id : undefined} style={scopeStyle(view.node)}>
+        <Suspense fallback={<div className="loading-box" role="status" aria-label={t('Loading')}><div className="spinner" /></div>}>
+          <NativeViewHost view={view.node.props?.view || ''} library={String(view.node.props?.library ?? '')} inert={!!page.inert} props={{ ...view.node.props }}><Inside view={view} depth={depth} /></NativeViewHost>
+        </Suspense>
+      </section>
     )
-    // A Stack, and anything this app doesn't know: a plain column of what is inside.
-    default: return <StackView view={view} depth={depth} />
+    // Drawn by what holds them: a list of songs, a strip of tabs, a board of widgets.
+    case 'Track': case 'Tab': case 'Widget': return null
+    default: return view satisfies never
   }
 }
 
 export function Sections({ views }: { views: View[] }) {
   return <>{views.map((v) => <Fragment key={v.id}><Draw view={v} depth={1} /></Fragment>)}</>
 }
-
-export type { Node }
-export { IconDown }

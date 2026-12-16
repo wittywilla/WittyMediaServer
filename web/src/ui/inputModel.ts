@@ -73,6 +73,17 @@ const PAD_GLYPHS: Record<PadFamily, Record<string, string>> = {
 const KEY_GLYPHS: Record<string, string> = { select: 'Enter', back: 'Esc', options: '.', search: '/', tab: 'Ctrl [ ]', page: 'PgUp / PgDn', top: 'Home', dock: 'F6', help: '?' }
 const REMOTE_GLYPHS: Record<string, string> = { select: 'OK', back: tk('Back'), options: tk('Hold OK'), search: tk('Search'), tab: 'CH +/-', page: 'CH +/-', top: tk('Up Up'), dock: tk('Menu'), help: tk('Hold Menu') }
 
+// keyGlyph: the key for what a server-driven page names in its legend (its Dock's KeyLegend).
+export type ServerKey = 'select' | 'back' | 'options' | 'play' | 'search' | 'menu' | 'left' | 'right' | 'up' | 'down'
+const ARROWS: Partial<Record<ServerKey, string>> = { left: '←', right: '→', up: '↑', down: '↓' }
+const PLAY_GLYPHS = { keys: 'K', pad: 'A', remote: tk('Play') }
+export function keyGlyph(key: ServerKey, kind: 'keys' | 'pad' | 'remote', family: PadFamily = 'generic'): string {
+  if (ARROWS[key]) return ARROWS[key]
+  if (key === 'play') return kind === 'pad' ? PAD_GLYPHS[family].select : PLAY_GLYPHS[kind]
+  const glyphs = kind === 'pad' ? PAD_GLYPHS[family] : kind === 'remote' ? REMOTE_GLYPHS : KEY_GLYPHS
+  return glyphs[key === 'menu' ? 'dock' : key]
+}
+
 const ORDER: [string, string, Action][] = [
   ['select', tk('Select'), 'select'], ['back', tk('Back'), 'back'], ['options', tk('Options'), 'options'], ['search', tk('Search'), 'search'],
   ['tab', tk('Tabs'), 'tabNext'], ['page', tk('Page'), 'pageDown'], ['dock', tk('Dock'), 'dock'], ['help', tk('Keys'), 'help'],

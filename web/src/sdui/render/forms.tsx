@@ -6,17 +6,17 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { Button } from '../../ui/Button'
 import { Input, Select, Switch } from '../../ui/Field'
-import type { Action } from '../types'
-import { formValues, saveAction, withValue, type Control } from '../formsModel'
-import type { Node } from '../types'
-import { usePage } from './context'
+import { formValues, saveAction, withValue } from '../formsModel'
+import type { ViewOf } from '../model'
+import type { Action, Control, Node } from '../screens'
+import { drawn, focusOf, usePage } from './context'
 import { t, tx } from '../../i18n'
 
 // What a Form is holding: values by control name, and whether it is in one.
 type FormState = { values: Record<string, unknown>; set: (name: string, v: unknown) => void } | null
 const FormCtx = createContext<FormState>(null)
 
-export function ControlView({ control, label, action }: { control: Control; label: string; action: Action | undefined }) {
+export function ControlView({ control, label, about, action, focus }: { control: Control; label: string; about?: string; action: Action | undefined; focus?: Pick<Node, 'id' | 'focus'> }) {
   const page = usePage()
   const form = useContext(FormCtx)
   const name = control.name || ''
@@ -30,32 +30,43 @@ export function ControlView({ control, label, action }: { control: Control; labe
   const off = !!control.disabled || !!page.inert
   const id = 'sdui-c-' + name
   const why = control.disabled && control.why ? <span className="muted sdui-control-why" id={id + 'w'}>{tx(control.why)}</span> : null
-  const described = why ? id + 'w' : undefined
+  const described = [about, why && id + 'w'].filter(Boolean).join(' ') || undefined
+  const at = focus && focusOf(focus)
   switch (control.type) {
-    case 'switch': return <span className="sdui-control">{why}<Switch label={label} checked={value === true} disabled={off} onChange={(v) => change(v, true)} /></span>
-    case 'select': return <span className="sdui-control">{why}<Select inputSize="sm" aria-label={label} aria-describedby={described} disabled={off} value={String(value ?? '')} options={(control.options || []).map((o) => ({ value: o.value, label: tx(o.label) }))} onChange={(e) => change(e.target.value, true)} /></span>
-    case 'field': return <span className="sdui-control">{why}<Input inputSize="sm" aria-label={label} aria-describedby={described} disabled={off} type={control.input === 'number' ? 'number' : control.input === 'url' ? 'url' : control.input === 'search' ? 'search' : control.input === 'password' ? 'password' : 'text'}
+    case 'switch': return <span className="sdui-control">{why}<Switch {...at} aria-describedby={described} label={label} checked={value === true} disabled={off} onChange={(v) => change(v, true)} /></span>
+    case 'select': return <span className="sdui-control">{why}<Select {...at} inputSize="sm" aria-label={label} aria-describedby={described} disabled={off} value={String(value ?? '')} options={(control.options || []).map((o) => ({ value: o.value, label: tx(o.label) }))} onChange={(e) => change(e.target.value, true)} /></span>
+    case 'field': return <span className="sdui-control">{why}<Input {...at} inputSize="sm" aria-label={label} aria-describedby={described} disabled={off} type={control.input === 'number' ? 'number' : control.input === 'url' ? 'url' : control.input === 'search' ? 'search' : 'text'}
       placeholder={tx(control.placeholder) || undefined} maxLength={control.maxLength} value={String(value ?? '')} onChange={(e) => change(e.target.value, false)}
       onBlur={() => { if (!form && !page.inert) page.act(withValue(action, control, value)) }} onKeyDown={(e) => { if (e.key === 'Enter' && !form) page.act(withValue(action, control, value)) }} /></span>
-    case 'slider': return <span className="sdui-control">{why}<input type="range" className="sdui-slider" aria-label={label} aria-describedby={described} disabled={off} min={control.min ?? 0} max={control.max ?? 100} step={control.step ?? 1} value={Number(value ?? control.min ?? 0)}
+    case 'slider': return <span className="sdui-control">{why}<input {...at} type="range" className="sdui-slider" aria-label={label} aria-describedby={described} disabled={off} min={control.min ?? 0} max={control.max ?? 100} step={control.step ?? 1} value={Number(value ?? control.min ?? 0)}
       onChange={(e) => change(Number(e.target.value), false)} onPointerUp={() => { if (!form && !page.inert) page.act(withValue(action, control, value)) }} onKeyUp={() => { if (!form && !page.inert) page.act(withValue(action, control, value)) }} />{control.unit && <span className="muted">{Number(value ?? 0)} {tx(control.unit)}</span>}</span>
   }
 }
 
 // The Form: its children (Lists, Text, Notices), then Save and Cancel. Save is off until something has changed.
-export function FormView({ title, submitLabel, cancelLabel, action, nodes, children }: { title?: string; submitLabel?: string; cancelLabel?: string; action: Action | undefined; nodes?: Node[]; children: ReactNode }) {
+export function FormView({ view, children }: { view: ViewOf<'Form'>; children: ReactNode }) {
   const page = usePage()
+  const { submitLabel, cancelLabel } = view.node.props || {}
+  const { action, children: nodes } = view.node
+  const title = view.text.title
+  const id = 'sdui-h-' + view.id
   const [values, setValues] = useState<Record<string, unknown>>({})
   const [busy, setBusy] = useState(false)
   const changed = Object.keys(values).length > 0
+  const save = () => {
+    if (!changed || page.inert) return
+    setBusy(true)
+    page.act(saveAction(action, formValues(nodes, values)))
+    window.setTimeout(() => { setBusy(false); setValues({}) }, 600)
+  }
   return (
     <FormCtx.Provider value={{ values, set: (n, v) => setValues((x) => ({ ...x, [n]: v })) }}>
-      <form className="sdui-form" onSubmit={(e) => { e.preventDefault(); if (!changed || page.inert) return; setBusy(true); page.act(saveAction(action, formValues(nodes, values))); window.setTimeout(() => { setBusy(false); setValues({}) }, 600) }}>
-        {title && <h2 className="sdui-form-title">{tx(title)}</h2>}
+      <form {...drawn(view)} className="sdui-form" aria-labelledby={title ? id : undefined} aria-label={title ? undefined : view.label} onSubmit={(e) => { e.preventDefault(); save() }}>
+        {title && <h2 id={id} className="sdui-form-title" data-part="title">{title}</h2>}
         {children}
         <div className="sdui-form-actions">
-          {cancelLabel && <Button variant="ghost" onClick={() => !page.inert && page.act({ type: 'back' })}>{cancelLabel}</Button>}
-          <Button type="submit" variant="primary" busy={busy} disabled={!changed || page.inert}>{submitLabel || t('Save')}</Button>
+          <Button type="submit" variant="primary" data-button="main" busy={busy} disabled={!changed || page.inert}>{tx(submitLabel) || t('Save')}</Button>
+          {cancelLabel && <Button variant="ghost" data-button="" onClick={() => !page.inert && page.act({ type: 'back' })}>{tx(cancelLabel)}</Button>}
         </div>
       </form>
     </FormCtx.Provider>

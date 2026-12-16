@@ -3,8 +3,6 @@
 // What this app says about the device with every SDUI request (docs/SDUI.md, "What a
 // client sends"), worked out from plain facts so it can be tested.
 
-import { CATALOG } from './types.ts'
-
 export type DeviceFacts = { width: number; height: number; tvMode: boolean; desktopShell: boolean; touch: boolean; pointer: boolean; reducedMotion: boolean; hdr: boolean; locale: string; uhd: boolean }
 
 export type Device = { platform: string; formFactor: string; deviceClass?: string; viewport?: string; capabilities: string[]; locale: string; views: string[]
@@ -37,7 +35,6 @@ export const deviceKey = (d: Device, width: number) => [d.platform, d.formFactor
 
 export function query(d: Device, extra: Record<string, string | undefined> = {}): string {
   const q = new URLSearchParams()
-  q.set('catalog', String(CATALOG))
   q.set('platform', d.platform)
   q.set('formFactor', d.formFactor)
   if (d.deviceClass) q.set('deviceClass', d.deviceClass)

@@ -28,8 +28,7 @@
 /* Rows and grids: the card's size is the page's. */
 .sdui-head-text { min-width: 0; }
 .sdui-head-text p { margin: 2px 0 0; font-size: var(--text-sm); }
-.sdui .row { gap: var(--sdui-m); }
-.sdui.bp-compact .row { gap: calc(var(--sdui-s) + var(--sdui-xs)); }
+.sdui .row { gap: var(--sdui-card-gap); }
 .sdui .row > .sdui-item { display: flex; }
 .sdui-item { min-width: 0; position: relative; }
 .sdui-grid { row-gap: var(--sdui-l); }
@@ -38,7 +37,6 @@
 .sdui .card.sdui-round .poster { border-radius: 50%; }
 .sdui .card.sdui-round .title, .sdui .card.sdui-round .sub { text-align: center; }
 .sdui .card.sdui-round .title.sdui-clamp { white-space: normal; }
-.sdui .card.sdui-game .poster { aspect-ratio: 3 / 4; }
 .sdui .card .poster img.sdui-contain { object-fit: contain; padding: var(--sp-3); background: var(--bg-3); }
 .sdui .card .title.sdui-clamp { white-space: normal; }
 .sdui-noart { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg-3); color: var(--fg-2); }
@@ -264,7 +262,6 @@ a.sdui-row:hover, button.sdui-row:hover { background: var(--hover); }
 /* A television: sizes on the page's own canvas, text for across the room. */
 .sdui.ff-tv .sdui-row { min-height: calc(90 * var(--sdui-pt) * 1px); }
 .sdui.ff-tv .btn { min-height: calc(66 * var(--sdui-pt) * 1px); }
-.sdui.ff-tv .row { scroll-padding-inline: var(--gutter); }
 .sdui.ff-tv .sdui-grid > .sdui-item > .card:focus-visible .poster, .sdui.ff-tv .row .card:focus-visible .poster { transform: scale(1.08); outline: 3px solid var(--focus); }
 @media (prefers-reduced-motion: reduce) { .sdui.ff-tv .card:focus-visible .poster { transform: none !important; } }
 
@@ -377,3 +374,36 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 .sdui-empty-state { display: grid; justify-items: start; gap: var(--sp-2, 8px); padding: var(--sp-3, 12px) 0; }
 .sdui-empty-text { margin: 0; font-weight: 600; }
 .sdui-empty-hint { margin: 0; max-width: 60ch; }
+
+/* The page's own sizes (SDUI 9: the layout it comes with), over the app's usual ones: what every app draws a page with.
+   Text sizes are the layout's roles (--sdui-text-*); a card is the width the page gives it, with the picture in its shape. */
+.sdui { --role-display-size: var(--sdui-text-display); --role-page-title-size: var(--sdui-text-pageTitle); --role-heading-size: var(--sdui-text-heading); --role-title-size: var(--sdui-text-title); --role-body-size: var(--sdui-text-body); --role-caption-size: var(--sdui-text-caption); --role-label-size: var(--sdui-text-badge); }
+.sdui .hub-head h2[data-part="title"] { font-size: var(--sdui-text-title); }
+.sdui .sdui-credits .hub-head h2[data-part="title"] { font-size: var(--sdui-text-heading); }
+.sdui .sdui-detail h1[data-part="title"], .sdui .sdui-detail .detail h1[data-part="title"] { font-size: var(--sdui-text-pageTitle); }
+.sdui .sdui-hero h1[data-part="title"] { font-size: var(--sdui-text-display); }
+.sdui .sdui-text.role-display { font-size: var(--sdui-text-display); }
+.sdui .sdui-text.role-pageTitle { font-size: var(--sdui-text-pageTitle); }
+.sdui .sdui-text.role-heading { font-size: var(--sdui-text-heading); }
+.sdui .sdui-text.role-title { font-size: var(--sdui-text-title); }
+.sdui .sdui-text.role-body { font-size: var(--sdui-text-body); }
+.sdui .sdui-text.role-caption { font-size: var(--sdui-text-caption); }
+.sdui [data-card-style] .card, .sdui [data-card-style] .card.wide { width: var(--card-w); }
+.sdui [data-card-style] .card .poster { aspect-ratio: var(--sdui-card-ar, 2 / 3); }
+.sdui .sdui-shelf:not(.sdui-carousel) .row { column-gap: var(--sdui-card-gap); scroll-padding-inline-end: calc(var(--card-w) * var(--peek, 0) + var(--sdui-card-gap)); }
+/* The Dock: as tall as the page says, its key legend in the page's hint size. */
+.sdui .dock.sdui-dock { box-sizing: border-box; height: var(--sdui-dock-h); min-height: 0; padding-block: 0; flex-wrap: nowrap; }
+.sdui .sdui-legend, .sdui .sdui-legend kbd { font-size: var(--sdui-text-hint); }
+.sdui-legend { display: flex; align-items: center; gap: var(--sp-2); }
+.sdui-legend ul { display: flex; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.sdui-legend li { display: inline-flex; align-items: center; gap: var(--sp-1); }
+/* The spotlight is the shape the page gives it; on a phone its picture is, with the words under it. */
+@media (min-width: 701px) { .sdui .hero.sdui-hero:not(.bare) { height: auto; min-height: 0; max-height: none; aspect-ratio: var(--hero-ar, 1600 / 620); } }
+@media (max-width: 700px) { .sdui:not(.ff-tv) .hero.sdui-hero:not(.bare) .bg { aspect-ratio: var(--hero-ar, 4 / 3); } }
+html.tv-mode .sdui .hero.sdui-hero:not(.bare) { height: auto; aspect-ratio: var(--hero-ar, 1920 / 620); }
+/* A sliver of the next title at the end, where the page asks for it. */
+.sdui-hero.peek { --hero-next: calc(100% * var(--hero-peek) / (1 + var(--hero-peek))); }
+.sdui-hero.peek > .bg, .sdui-hero.peek > .shade { inset-inline-end: var(--hero-next); }
+.sdui-hero-next { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 1; inline-size: var(--hero-next); padding: 0; border: 0; border-inline-start: 2px solid var(--bg); background: var(--bg-3) center / cover no-repeat; cursor: pointer; opacity: .8; }
+.sdui-hero-next:hover { opacity: 1; }
+@media (max-width: 700px) { .sdui:not(.ff-tv) .hero.sdui-hero.peek:not(.bare) .bg { aspect-ratio: var(--slide-ar, 4 / 3); inset-inline-end: var(--hero-next); } .sdui:not(.ff-tv) .sdui-hero.peek .sdui-hero-next { inset-block-end: auto; aspect-ratio: calc(var(--hero-peek) * 16) / 9; block-size: auto; } }

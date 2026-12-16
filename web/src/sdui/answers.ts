@@ -20,6 +20,8 @@ export type SectionItems = {
 export type Personal = {
   order?: string[]; hidden?: string[]; pinned?: string[]; density?: string
   cardSize?: Record<string, string>; defaultTab?: Record<string, string>
+  /** How a section is shown, by its ID: grid or list for a Grid, cards or list for a SeasonList. */
+  view?: Record<string, string>
 }
 
 export type MenuView = { id: string; label: string; icon: string; route: string; params?: Record<string, string> }

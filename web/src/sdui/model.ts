@@ -53,8 +53,8 @@ export function contentWidth(l: Layout): number {
   return width - 2 * sideMargin(l)
 }
 
-// sideMargin: what is kept free at each side: the safe area, or a step where there is none.
-export const sideMargin = (l: Layout): number => (l.safeArea.left + l.safeArea.right > 0 ? (l.safeArea.left + l.safeArea.right) / 2 : l.spacing.m || 0)
+// sideMargin: what is kept free at each side: the safe area, or where there is none a step (l on a desk, m elsewhere).
+export const sideMargin = (l: Layout): number => (l.safeArea.left + l.safeArea.right > 0 ? l.safeArea.left : (l.formFactor === 'desktop' || l.formFactor === 'web' ? l.spacing.l : l.spacing.m) || 0)
 
 // cardGap: the distance between cards in a row or grid.
 export const cardGap = (l: Layout): number => (l.breakpoint === 'compact' ? (l.spacing.s || 0) + (l.spacing.xs || 0) : l.spacing.m || 0)

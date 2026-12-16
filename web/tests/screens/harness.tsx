@@ -32,7 +32,19 @@ import { readPage } from './read'
 
 // What a press did, for the reader: an action the page was asked to run.
 const done: Action[] = []
-const acted = { take: () => { const a = done.at(-1); done.length = 0; return a } }
+// The page's personal changes it saved (the Dock's View keeps a grid's way of showing there), for the reader too.
+let saved = 0
+const acted = { take: () => { const a = done.at(-1); done.length = 0; return a }, saved: () => { const n = saved; saved = 0; return n > 0 } }
+// There is no server: the page's personal changes are read as none and saved as asked.
+const fetched = window.fetch.bind(window)
+window.fetch = async (input, init) => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  if (/\/personal(\?|$)/.test(url)) {
+    if ((init?.method || 'GET').toUpperCase() === 'PUT') saved++
+    return new Response(JSON.stringify({ editable: true, personal: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  return fetched(input, init)
+}
 
 const deviceOf = (doc: Document): Device => {
   const ff = doc.layout?.formFactor || 'web'

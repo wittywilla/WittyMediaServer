@@ -11,7 +11,7 @@ import type { ReactElement } from 'react'
 
 type Read = Record<string, unknown>
 type Accessible = HTMLElement & { computedRole: string; computedName: string }
-type Acted = { take: () => Action | undefined }
+type Acted = { take: () => Action | undefined; saved: () => boolean }
 
 const ISOLATES = /[⁦-⁩]/g
 const said = (s: string | null | undefined) => (s || '').replace(ISOLATES, '').replace(/\s+/g, ' ').trim()
@@ -121,7 +121,7 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
     // The app's own screens have addresses here; which screen it is, the link says.
     if (el instanceof HTMLAnchorElement && el.dataset.native) return `native ${el.dataset.native}`
     if (el instanceof HTMLAnchorElement) return el.target === '_blank' ? `external ${el.getAttribute('href')}` : `navigate ${el.getAttribute('href')}`
-    acted.take()
+    acted.take(); acted.saved()
     const lists = () => document.querySelectorAll('.as-list').length
     const had = lists()
     if (type === 'Form') {
@@ -154,7 +154,7 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
     // A Dock's control opens what it is for, here: choices to pick from, or the other way of laying the grid out.
     const opened = document.querySelector<HTMLElement>('[role=dialog]')
     if (opened) { opened.querySelector<HTMLElement>('button[aria-label="Close"], .modal-close')?.click(); await settle() }
-    return opened || lists() !== had ? 'command control.open' : ''
+    return opened || lists() !== had || acted.saved() ? 'command control.open' : ''
   }
 
   const read = async (was: Accessible, depth: number, parent: Accessible | null): Promise<void> => {
@@ -183,7 +183,9 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
     if (type === 'Text' && e.role !== 'text' && sayRole !== 'heading') e.role = 'text'
     if (type === 'ListItem' && sayRole === 'generic') e.role = 'text'
     if (control) e.role = el.dataset.acts !== undefined ? 'button' : 'text'
-    if (type === 'Grid' && e.role === 'list' && (formFactor === 'web' || formFactor === 'desktop' || page.dataset.focusEngine !== undefined)) e.role = 'grid'
+    // A grid the profile sees as a list is drawn as rows, not columns.
+    const rows = type === 'Grid' && !!list && getComputedStyle(list).display !== 'grid'
+    if (type === 'Grid' && !rows && e.role === 'list' && (formFactor === 'web' || formFactor === 'desktop' || page.dataset.focusEngine !== undefined)) e.role = 'grid'
     // A control is read with the words it is described by.
     // (Its subtitle and what it says at the end; a hint such as why it is off is said after the name, not in it.)
     const about = control ? (control.getAttribute('aria-describedby') || '').split(' ').filter(Boolean).map((x) => document.getElementById(x)!).filter((x) => x.dataset.part === 'subtitle' || x.dataset.part === 'trailing').map(words) : []
@@ -239,7 +241,7 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
         if (type === 'Grid') {
           // A grid's cards share its width out: each is the width asked for, or what its columns then leave.
           const gap = parseFloat(getComputedStyle(list || el).columnGap) / pt, n = list ? getComputedStyle(list).gridTemplateColumns.split(' ').length : 0
-          if (card && Math.abs(width(card) - ((width(list!) + gap) / n - gap)) > 1) e.cardWidth = width(card)
+          if (!rows && card && Math.abs(width(card) - ((width(list!) + gap) / n - gap)) > 1) e.cardWidth = width(card)
         } else if (card && type !== 'SeasonList') e.cardWidth = width(card)
         const ar = /([\d.]+) \/ ([\d.]+)/.exec(cs.getPropertyValue('--sdui-card-ar'))
         const art = one?.querySelector('.poster, .sdui-person-art')
@@ -311,7 +313,10 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
       case 'WidgetGrid': e.columns = formFactor === 'phone' ? Number(el.dataset.columns) : getComputedStyle(el).gridTemplateColumns.split(' ').length; break
       case 'Widget': text.kind = el.dataset.kind!; e.columns = formFactor === 'phone' ? Number(el.dataset.w) : Number(/span (\d+)/.exec(getComputedStyle(el).gridColumnEnd)?.[1]); e.cardHeight = Number(/span (\d+)/.exec(getComputedStyle(el).gridRowEnd)?.[1]) || Number(el.dataset.h); break
       // A grid with no cards draws no columns: it says how many it has.
-      case 'Grid': e.columns = list ? getComputedStyle(list).gridTemplateColumns.split(' ').length : Number(el.dataset.columns) || 0; break
+      case 'Grid':
+        e.columns = list && !rows ? getComputedStyle(list).gridTemplateColumns.split(' ').length : Number(el.dataset.columns) || 0
+        if (rows) text.view = 'list'
+        break
     }
 
     // What a press does is found out when everything has been read: a press can change the page.

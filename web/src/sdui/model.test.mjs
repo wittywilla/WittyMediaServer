@@ -62,8 +62,9 @@ test('a card is labelled by the parts its style shows, in the style\'s order', (
 
 test('the gaps follow the breakpoint', () => {
   const l = { formFactor: 'web', breakpoint: 'large', safeArea: { top: 0, right: 0, bottom: 0, left: 0 }, spacing: { xs: 4, s: 8, m: 16, l: 24 } }
-  assert.deepEqual([cardGap(l), sectionGap(l), contentWidth(l)], [16, 24, 1408])
-  const phone = { ...l, breakpoint: 'compact' }
+  // A desk keeps 24 points free at each side, a phone 16.
+  assert.deepEqual([cardGap(l), sectionGap(l), contentWidth(l)], [16, 24, 1392])
+  const phone = { ...l, formFactor: 'phone', breakpoint: 'compact' }
   assert.deepEqual([cardGap(phone), sectionGap(phone), contentWidth(phone)], [12, 16, 358])
 })
 

@@ -7,7 +7,7 @@
 import type { Personal } from './answers.ts'
 import type { PersonalInfo, PersonalSection } from './screens.ts'
 
-export type Draft = { rows: PersonalSection[]; density: string; cardSize: Record<string, string>; defaultTab: Record<string, string> }
+export type Draft = { rows: PersonalSection[]; density: string; cardSize: Record<string, string>; defaultTab: Record<string, string>; view: Record<string, string> }
 
 export const DENSITIES = ['compact', 'comfortable', 'spacious']
 export const CARD_SIZES = ['s', 'm', 'l']
@@ -19,7 +19,7 @@ export function draftOf(info: PersonalInfo | undefined): Draft {
     rows: (info?.sections || []).map((s) => ({ ...s })),
     density: info?.density || 'comfortable',
     // The page doesn't say these: Customise asks for the arrangement itself (document.personal.url).
-    cardSize: {}, defaultTab: {},
+    cardSize: {}, defaultTab: {}, view: {},
   }
 }
 
@@ -72,6 +72,13 @@ export function setDefaultTab(d: Draft, tabs: string, tab: string): Draft {
   return { ...d, defaultTab }
 }
 
+// setView: how one section is shown (grid or list for a Grid, cards or list for a SeasonList). The usual way is no entry.
+export function setView(d: Draft, id: string, way: string, usual: string): Draft {
+  const view = { ...d.view }
+  if (way && way !== usual) view[id] = way; else delete view[id]
+  return { ...d, view }
+}
+
 export const setDensity = (d: Draft, density: string): Draft => ({ ...d, density: DENSITIES.includes(density) ? density : 'comfortable' })
 
 // body: what to PUT. Only what the page allows is sent.
@@ -83,6 +90,7 @@ export function body(d: Draft, info: PersonalInfo | undefined): Personal {
   if (allows(info, 'density') && d.density !== 'comfortable') out.density = d.density
   if (allows(info, 'cardSize') && Object.keys(d.cardSize).length) out.cardSize = d.cardSize
   if (allows(info, 'defaultTab') && Object.keys(d.defaultTab).length) out.defaultTab = d.defaultTab
+  if (allows(info, 'view') && Object.keys(d.view).length) out.view = d.view
   return out
 }
 

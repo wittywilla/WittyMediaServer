@@ -495,6 +495,8 @@ export interface GridProps {
   more?: More;
   /** Items in all */
   total?: number;
+  /** list: the profile chose to see this grid as a list. Drawn as rows of a List, a picture at the start of each, the same cards in the same order. */
+  view?: 'list' | (string & {});
 }
 
 /** One item in a Shelf, Grid, Hero or SeasonList. Made by the server from the source's items; see the card styles for what each style shows. */
@@ -544,7 +546,7 @@ export interface CardProps {
   /** On next */
   next?: Programme;
   /** For tiles and chips without a picture. */
-  icon?: 'home' | 'library' | 'movie' | 'show' | 'tv' | 'live' | 'guide' | 'record' | 'music' | 'album' | 'artist' | 'mic' | 'radio' | 'podcast' | 'book' | 'audiobook' | 'comic' | 'photo' | 'video' | 'disc' | 'game' | 'collection' | 'list' | 'folder' | 'search' | 'settings' | 'user' | 'users' | 'kids' | 'star' | 'heart' | 'clock' | 'history' | 'calendar' | 'sparkles' | 'fire' | 'shuffle' | 'play' | 'download' | 'share' | 'globe' | 'info' | 'warning' | 'check' | 'plus' | 'grid' | 'filter' | 'sort' | 'plug' | 'chart' | 'devices' | 'more';
+  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
   /** Count */
   count?: number;
   /** Facts */
@@ -578,7 +580,7 @@ export interface TabProps {
   /** The tab's name. */
   label?: string;
   /** One of the built-in icons. */
-  icon?: 'home' | 'library' | 'movie' | 'show' | 'tv' | 'live' | 'guide' | 'record' | 'music' | 'album' | 'artist' | 'mic' | 'radio' | 'podcast' | 'book' | 'audiobook' | 'comic' | 'photo' | 'video' | 'disc' | 'game' | 'collection' | 'list' | 'folder' | 'search' | 'settings' | 'user' | 'users' | 'kids' | 'star' | 'heart' | 'clock' | 'history' | 'calendar' | 'sparkles' | 'fire' | 'shuffle' | 'play' | 'download' | 'share' | 'globe' | 'info' | 'warning' | 'check' | 'plus' | 'grid' | 'filter' | 'sort' | 'plug' | 'chart' | 'devices' | 'more';
+  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
   /** Shown now */
   selected?: boolean;
 }
@@ -824,7 +826,7 @@ export interface BannerProps {
   /** Picture */
   image?: Picture;
   /** One of the built-in icons. */
-  icon?: 'home' | 'library' | 'movie' | 'show' | 'tv' | 'live' | 'guide' | 'record' | 'music' | 'album' | 'artist' | 'mic' | 'radio' | 'podcast' | 'book' | 'audiobook' | 'comic' | 'photo' | 'video' | 'disc' | 'game' | 'collection' | 'list' | 'folder' | 'search' | 'settings' | 'user' | 'users' | 'kids' | 'star' | 'heart' | 'clock' | 'history' | 'calendar' | 'sparkles' | 'fire' | 'shuffle' | 'play' | 'download' | 'share' | 'globe' | 'info' | 'warning' | 'check' | 'plus' | 'grid' | 'filter' | 'sort' | 'plug' | 'chart' | 'devices' | 'more';
+  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
   /** Style */
   style?: 'promo' | 'compact';
   /** The button's label. */
@@ -862,7 +864,7 @@ export interface NoticeProps {
   /** Text */
   text?: string;
   /** One of the built-in icons. */
-  icon?: 'home' | 'library' | 'movie' | 'show' | 'tv' | 'live' | 'guide' | 'record' | 'music' | 'album' | 'artist' | 'mic' | 'radio' | 'podcast' | 'book' | 'audiobook' | 'comic' | 'photo' | 'video' | 'disc' | 'game' | 'collection' | 'list' | 'folder' | 'search' | 'settings' | 'user' | 'users' | 'kids' | 'star' | 'heart' | 'clock' | 'history' | 'calendar' | 'sparkles' | 'fire' | 'shuffle' | 'play' | 'download' | 'share' | 'globe' | 'info' | 'warning' | 'check' | 'plus' | 'grid' | 'filter' | 'sort' | 'plug' | 'chart' | 'devices' | 'more';
+  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
   /** Button */
   buttonLabel?: string;
   /** A place in the app, such as /library/3 or /page/family-night. */
@@ -930,7 +932,7 @@ export interface ButtonProps {
   /** Label */
   label?: string;
   /** One of the built-in icons. */
-  icon?: 'home' | 'library' | 'movie' | 'show' | 'tv' | 'live' | 'guide' | 'record' | 'music' | 'album' | 'artist' | 'mic' | 'radio' | 'podcast' | 'book' | 'audiobook' | 'comic' | 'photo' | 'video' | 'disc' | 'game' | 'collection' | 'list' | 'folder' | 'search' | 'settings' | 'user' | 'users' | 'kids' | 'star' | 'heart' | 'clock' | 'history' | 'calendar' | 'sparkles' | 'fire' | 'shuffle' | 'play' | 'download' | 'share' | 'globe' | 'info' | 'warning' | 'check' | 'plus' | 'grid' | 'filter' | 'sort' | 'plug' | 'chart' | 'devices' | 'more';
+  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
   /** Look */
   variant?: 'primary' | 'secondary' | 'ghost';
   /** A place in the app, such as /library/3 or /page/family-night. */
@@ -1004,7 +1006,7 @@ export interface ListItemProps {
   /** Subtitle */
   subtitle?: string;
   /** One of the built-in icons. */
-  icon?: 'home' | 'library' | 'movie' | 'show' | 'tv' | 'live' | 'guide' | 'record' | 'music' | 'album' | 'artist' | 'mic' | 'radio' | 'podcast' | 'book' | 'audiobook' | 'comic' | 'photo' | 'video' | 'disc' | 'game' | 'collection' | 'list' | 'folder' | 'search' | 'settings' | 'user' | 'users' | 'kids' | 'star' | 'heart' | 'clock' | 'history' | 'calendar' | 'sparkles' | 'fire' | 'shuffle' | 'play' | 'download' | 'share' | 'globe' | 'info' | 'warning' | 'check' | 'plus' | 'grid' | 'filter' | 'sort' | 'plug' | 'chart' | 'devices' | 'more';
+  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
   /** Text at the end */
   trailing?: string;
   /** A place in the app, such as /library/3 or /page/family-night. */
@@ -1220,7 +1222,7 @@ export interface ActionButton {
   /** Words */
   label: string;
   /** Icon */
-  icon?: 'home' | 'library' | 'movie' | 'show' | 'tv' | 'live' | 'guide' | 'record' | 'music' | 'album' | 'artist' | 'mic' | 'radio' | 'podcast' | 'book' | 'audiobook' | 'comic' | 'photo' | 'video' | 'disc' | 'game' | 'collection' | 'list' | 'folder' | 'search' | 'settings' | 'user' | 'users' | 'kids' | 'star' | 'heart' | 'clock' | 'history' | 'calendar' | 'sparkles' | 'fire' | 'shuffle' | 'play' | 'download' | 'share' | 'globe' | 'info' | 'warning' | 'check' | 'plus' | 'grid' | 'filter' | 'sort' | 'plug' | 'chart' | 'devices' | 'more';
+  icon?: 'album' | 'artist' | 'audiobook' | 'book' | 'calendar' | 'chart' | 'check' | 'clock' | 'collection' | 'comic' | 'devices' | 'disc' | 'download' | 'filter' | 'fire' | 'folder' | 'game' | 'globe' | 'grid' | 'guide' | 'heart' | 'history' | 'home' | 'info' | 'kids' | 'library' | 'list' | 'live' | 'mic' | 'more' | 'movie' | 'music' | 'photo' | 'play' | 'plug' | 'plus' | 'podcast' | 'radio' | 'record' | 'search' | 'settings' | 'share' | 'show' | 'shuffle' | 'sort' | 'sparkles' | 'star' | 'tv' | 'user' | 'users' | 'video' | 'warning';
   /** The controller key it is drawn with */
   glyph?: 'a' | 'b' | 'x' | 'y';
   /** The main button */

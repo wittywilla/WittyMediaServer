@@ -96,6 +96,27 @@ def main():
             time.sleep(10)
             found["idleCpuPercent"] = (cpu_seconds(server.pid) - before) * 10
 
+            # Twenty devices listening for live events, as many as a big household has on at once.
+            listening = []
+            for n in range(20):
+                if n % 5 == 0:  # One session may hold only a few.
+                    status, body = call(connect(), "POST", "/sessions", first)
+                    assert status == 201, body
+                connection = connect()
+                connection.request(
+                    "GET", "/api/v2/events", headers={"Authorization": f"Bearer {json.loads(body)['token']}"}
+                )
+                answer = connection.getresponse()
+                assert answer.status == 200
+                listening.append((connection, answer))
+            time.sleep(7)
+            found["listeningMB"], before = memory_mb(server.pid), cpu_seconds(server.pid)
+            time.sleep(10)
+            found["listeningCpuPercent"] = (cpu_seconds(server.pid) - before) * 10
+            for connection, answer in listening:
+                answer.close()
+                connection.close()
+
             def browse(_):
                 connection, times = connect(), []
                 for path in ["/me", "/libraries", "/server", "/sessions"] * 50:

@@ -80,8 +80,12 @@ impl Validate for Role {
 pub struct Account {
     /// `id`
     pub id: String,
-    /// `name`
+    /// The name to sign in with.
     pub name: String,
+    /// What to call them, when that isn't their name.
+    #[serde(rename = "displayName")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
     /// `role`
     pub role: Role,
     /// `createdAt`
@@ -417,12 +421,141 @@ pub struct PairingAnswer {
     pub code: String,
     /// `approve`
     pub approve: bool,
+    /// Sign it in to this kids or guest account instead, which the person asked looks after.
+    #[serde(rename = "accountId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<String>,
 }
 
 impl Validate for PairingAnswer {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.code;
         check::length(v, Some(1), Some(20), &format!("{at}/code"))?;
+
+        Ok(())
+    }
+}
+
+/// `AccountInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AccountInput {
+    /// `name`
+    pub name: String,
+    /// Left out means there is none.
+    #[serde(rename = "displayName")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+}
+
+impl Validate for AccountInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.name;
+        check::length(v, Some(1), Some(64), &format!("{at}/name"))?;
+
+        if let Some(v) = &self.display_name {
+            check::length(v, None, Some(64), &format!("{at}/displayName"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `PasswordReset`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PasswordReset {
+    /// `password`
+    pub password: Secret,
+    /// Your own, which is needed to change another administrator's.
+    #[serde(rename = "yourPassword")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub your_password: Option<Secret>,
+}
+
+impl Validate for PasswordReset {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.password;
+        check::length(v.expose(), Some(8), Some(256), &format!("{at}/password"))?;
+
+        if let Some(v) = &self.your_password {
+            check::length(v.expose(), None, Some(256), &format!("{at}/yourPassword"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What an account may see. A limit that is left out isn't there. musicAges is used for music in place of ages, as most songs have no rating. A title outside the limits doesn't exist for that account: not in lists, searches or counts, and not by its address.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Limits {
+    /// `ages`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ages: Option<AgeLimit>,
+    /// `musicAges`
+    #[serde(rename = "musicAges")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music_ages: Option<AgeLimit>,
+    /// Only these libraries. Empty means none.
+    #[serde(rename = "libraryIds")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_ids: Option<Vec<String>>,
+    /// Only titles with one of these.
+    #[serde(rename = "onlyGenres")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only_genres: Option<Vec<String>>,
+    /// `blockedGenres`
+    #[serde(rename = "blockedGenres")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked_genres: Option<Vec<String>>,
+}
+
+impl Validate for Limits {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.ages {
+            v.validate(&format!("{at}/ages"))?;
+        }
+        if let Some(v) = &self.music_ages {
+            v.validate(&format!("{at}/musicAges"))?;
+        }
+        if let Some(v) = &self.library_ids {
+            check::count(v.len(), None, Some(1000), &format!("{at}/libraryIds"))?;
+        }
+        if let Some(v) = &self.only_genres {
+            check::count(v.len(), Some(1), Some(200), &format!("{at}/onlyGenres"))?;
+            {
+                let at = &format!("{at}/onlyGenres");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, Some(1), Some(60), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.blocked_genres {
+            check::count(v.len(), None, Some(200), &format!("{at}/blockedGenres"))?;
+            {
+                let at = &format!("{at}/blockedGenres");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, Some(1), Some(60), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `AgeLimit`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgeLimit {
+    /// The highest age rating allowed: 7 allows what is fit for a seven-year-old.
+    pub age: i32,
+    /// Whether titles with no rating are allowed.
+    pub unrated: bool,
+}
+
+impl Validate for AgeLimit {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.age;
+        check::range(i64::from(*v), Some(0), Some(21), &format!("{at}/age"))?;
 
         Ok(())
     }
@@ -1361,6 +1494,273 @@ pub struct ServerInfo {
 
 impl Validate for ServerInfo {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EventKind {
+    /// `resync`
+    #[serde(rename = "resync")]
+    Resync,
+    /// `me`
+    #[serde(rename = "me")]
+    Me,
+    /// `server`
+    #[serde(rename = "server")]
+    Server,
+    /// `accounts`
+    #[serde(rename = "accounts")]
+    Accounts,
+    /// `libraries`
+    #[serde(rename = "libraries")]
+    Libraries,
+    /// `tasks`
+    #[serde(rename = "tasks")]
+    Tasks,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl EventKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Resync => "resync",
+            Self::Me => "me",
+            Self::Server => "server",
+            Self::Accounts => "accounts",
+            Self::Libraries => "libraries",
+            Self::Tasks => "tasks",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for EventKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of resync, me, server, accounts, libraries, tasks")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `ServerEvent`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ServerEvent {
+    /// `kind`
+    pub kind: EventKind,
+    /// `id`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// `task`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<Task>,
+}
+
+impl Validate for ServerEvent {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        if let Some(v) = &self.task {
+            v.validate(&format!("{at}/task"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `Settings`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Settings {
+    /// The name everyone sees.
+    #[serde(rename = "serverName")]
+    pub server_name: String,
+    /// Whether adults without limits look after the kids' accounts, or only administrators do.
+    #[serde(rename = "adultsManageKids")]
+    pub adults_manage_kids: bool,
+}
+
+impl Validate for Settings {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SettingsChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsChange {
+    /// `serverName`
+    #[serde(rename = "serverName")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_name: Option<String>,
+    /// `adultsManageKids`
+    #[serde(rename = "adultsManageKids")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adults_manage_kids: Option<bool>,
+}
+
+impl Validate for SettingsChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.server_name {
+            check::length(v, Some(1), Some(60), &format!("{at}/serverName"))?;
+        }
+        Ok(())
+    }
+}
+
+/// The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Job {
+    /// `housekeeping`
+    #[serde(rename = "housekeeping")]
+    Housekeeping,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl Job {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Housekeeping => "housekeeping",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for Job {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of housekeeping")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `TaskStart`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaskStart {
+    /// `job`
+    pub job: Job,
+}
+
+impl Validate for TaskStart {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.job;
+        v.validate(&format!("{at}/job"))?;
+
+        Ok(())
+    }
+}
+
+/// interrupted means the server stopped before the task was finished.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TaskState {
+    /// `running`
+    #[serde(rename = "running")]
+    Running,
+    /// `done`
+    #[serde(rename = "done")]
+    Done,
+    /// `failed`
+    #[serde(rename = "failed")]
+    Failed,
+    /// `cancelled`
+    #[serde(rename = "cancelled")]
+    Cancelled,
+    /// `interrupted`
+    #[serde(rename = "interrupted")]
+    Interrupted,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl TaskState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Done => "done",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+            Self::Interrupted => "interrupted",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for TaskState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of running, done, failed, cancelled, interrupted")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `Task`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Task {
+    /// `id`
+    pub id: String,
+    /// What sort of work, for programs, such as housekeeping.
+    pub kind: String,
+    /// The same in plain words, fit to show.
+    pub title: String,
+    /// `state`
+    pub state: TaskState,
+    /// How far it is, when that's known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub percent: Option<i32>,
+    /// What it's doing now, what it did, or why it failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// `startedAt`
+    #[serde(rename = "startedAt")]
+    pub started_at: String,
+    /// `endedAt`
+    #[serde(rename = "endedAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at: Option<String>,
+}
+
+impl Validate for Task {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        if let Some(v) = &self.percent {
+            check::range(i64::from(*v), Some(0), Some(100), &format!("{at}/percent"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `TaskList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TaskList {
+    /// `tasks`
+    pub tasks: Vec<Task>,
+}
+
+impl Validate for TaskList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.tasks;
+        {
+            let at = &format!("{at}/tasks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
         Ok(())
     }
 }

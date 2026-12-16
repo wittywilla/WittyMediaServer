@@ -13,9 +13,12 @@ workspace = true
 
 [dependencies]
 axum.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
 http.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
+serde_json.workspace = true
 socket2.workspace = true
 time.workspace = true
 tokio.workspace = true
@@ -28,8 +31,6 @@ wms-core.workspace = true
 
 [dev-dependencies]
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
-bytes.workspace = true
-serde_json.workspace = true
 http-body-util.workspace = true
 jsonschema.workspace = true
 tempfile.workspace = true

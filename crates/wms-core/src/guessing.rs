@@ -100,13 +100,16 @@ impl Guessing {
     }
 }
 
-fn callers(address: IpAddr, name: Option<&str>) -> Vec<Who> {
-    // One home has a whole IPv6 /64, so every address in it is one caller.
-    let address = match address.to_canonical() {
+/// One home has a whole IPv6 /64, so every address in it is one caller.
+pub(crate) fn one_caller(address: IpAddr) -> IpAddr {
+    match address.to_canonical() {
         IpAddr::V6(v6) => IpAddr::V6((u128::from(v6) & !u128::from(u64::MAX)).into()),
         v4 => v4,
-    };
-    std::iter::once(Who::Address(address)).chain(name.map(|n| Who::Name(n.into()))).collect()
+    }
+}
+
+fn callers(address: IpAddr, name: Option<&str>) -> Vec<Who> {
+    std::iter::once(Who::Address(one_caller(address))).chain(name.map(|n| Who::Name(n.into()))).collect()
 }
 
 #[cfg(test)]

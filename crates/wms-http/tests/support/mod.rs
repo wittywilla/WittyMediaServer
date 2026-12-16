@@ -10,13 +10,14 @@ use std::net::SocketAddr;
 use bytes::Bytes;
 use http::{Request, Response, StatusCode, header};
 use http_body_util::{BodyExt, Full};
+use hyper::body::Incoming;
 use hyper_util::{
     client::legacy::{Client as Http, connect::HttpConnector},
     rt::TokioExecutor,
 };
 use serde_json::Value;
 use tempfile::TempDir;
-use witty_client_api::{Client, Transport, types::*};
+use witty_client_api::{Client, Secret, Transport, types::*};
 use wms_core::{Core, Db};
 use wms_http::App;
 
@@ -40,14 +41,52 @@ impl Transport for Wire {
     type Error = std::io::Error;
 
     async fn send(&self, request: Request<Bytes>) -> Result<Response<Bytes>, std::io::Error> {
+        let (parts, body) = self.open(request).await?.into_parts();
+        Ok(Response::from_parts(parts, body.collect().await.map_err(std::io::Error::other)?.to_bytes()))
+    }
+}
+
+impl Wire {
+    /// Sends a request, and leaves the answer's body to be read.
+    async fn open(&self, request: Request<Bytes>) -> Result<Response<Incoming>, std::io::Error> {
         let (mut parts, body) = request.into_parts();
         parts.uri = format!("http://{}{}", self.address, parts.uri).parse().map_err(std::io::Error::other)?;
         for (name, value) in &self.extra {
             parts.headers.insert(*name, value.parse().unwrap());
         }
-        let answer = self.http.request(Request::from_parts(parts, Full::new(body))).await;
-        let (parts, body) = answer.map_err(std::io::Error::other)?.into_parts();
-        Ok(Response::from_parts(parts, body.collect().await.map_err(std::io::Error::other)?.to_bytes()))
+        self.http.request(Request::from_parts(parts, Full::new(body))).await.map_err(std::io::Error::other)
+    }
+}
+
+/// One device's live events.
+pub struct Listening {
+    body: Incoming,
+    text: String,
+}
+
+impl Listening {
+    /// The next event and its id, or `None` once the stream is over.
+    pub async fn next(&mut self) -> Option<(String, ServerEvent)> {
+        loop {
+            if let Some((message, rest)) = self.text.split_once("\n\n") {
+                let (message, rest) = (message.to_owned(), rest.to_owned());
+                self.text = rest;
+                // A line that only shows the connection works.
+                if message.starts_with(':') {
+                    continue;
+                }
+                let (id, data) = message.strip_prefix("id: ").unwrap().split_once("\ndata: ").unwrap();
+                return Some((id.to_owned(), serde_json::from_str(data).unwrap()));
+            }
+            let frame = tokio::time::timeout(std::time::Duration::from_secs(10), self.body.frame()).await;
+            let frame = frame.expect("no event came").and_then(Result::ok)?;
+            self.text.push_str(std::str::from_utf8(frame.data_ref().unwrap()).unwrap());
+        }
+    }
+
+    /// What the next event is about.
+    pub async fn kind(&mut self) -> Option<EventKind> {
+        self.next().await.map(|(_, event)| event.kind)
     }
 }
 
@@ -89,9 +128,13 @@ impl Server {
     }
 
     pub async fn sign_in(&self, name: &str) -> Client<Wire> {
+        self.client().with_token(self.token(name).await)
+    }
+
+    /// Signs in, and gives the token itself.
+    pub async fn token(&self, name: &str) -> Secret {
         let credentials = Credentials { name: name.into(), password: PASSWORD.into_secret(), device: "test".into() };
-        let made = self.client().create_session(&credentials).await.unwrap();
-        self.client().with_token(made.token)
+        self.client().create_session(&credentials).await.unwrap().token
     }
 
     /// One request, without the typed client.
@@ -110,9 +153,25 @@ impl Server {
             request = request.header(header::CONTENT_TYPE, kind);
         }
         let body = Bytes::from(body.map(|(_, text)| text.to_owned()).unwrap_or_default());
-        let answer = self.wire().send(request.body(body).unwrap()).await.unwrap();
-        let (parts, body) = answer.into_parts();
+        let (parts, body) = self.wire().open(request.body(body).unwrap()).await.unwrap().into_parts();
+        let endless = parts.headers.get(header::CONTENT_TYPE).is_some_and(|kind| kind == "text/event-stream");
+        let body = if endless { Bytes::new() } else { body.collect().await.unwrap().to_bytes() };
         (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    /// Listens to the live events.
+    pub async fn listen(&self, token: &Secret, last: Option<&str>) -> Listening {
+        let token = format!("Bearer {}", token.expose());
+        let mut request = Request::get("/api/v2/events").header(header::AUTHORIZATION, token);
+        if let Some(last) = last {
+            request = request.header("last-event-id", last);
+        }
+        // A browser would take it compressed, and then nothing could be read until a block is full.
+        let request = request.header(header::ACCEPT_ENCODING, "gzip").body(Bytes::new()).unwrap();
+        let answer = self.wire().open(request).await.unwrap();
+        assert_eq!(answer.status(), StatusCode::OK);
+        assert_eq!(answer.headers().get(header::CONTENT_ENCODING), None);
+        Listening { body: answer.into_body(), text: String::new() }
     }
 }
 

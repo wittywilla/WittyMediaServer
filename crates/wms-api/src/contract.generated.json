@@ -170,7 +170,8 @@
           "accounts"
         ],
         "summary": "Change this account's password. Every other device is signed out.",
-        "x-witty-auth": "user",
+        "description": "Kids and guests ask whoever looks after them.",
+        "x-witty-auth": "adult",
         "requestBody": {
           "required": true,
           "content": {
@@ -197,8 +198,9 @@
         "tags": [
           "accounts"
         ],
-        "summary": "Every account.",
-        "x-witty-auth": "admin",
+        "summary": "The accounts this person looks after, and their own. An administrator looks after all of them.",
+        "description": "An adult without limits looks after the kids' accounts, unless the server's settings say otherwise.",
+        "x-witty-auth": "adult",
         "responses": {
           "200": {
             "description": "The accounts, by name.",
@@ -220,8 +222,8 @@
         "tags": [
           "accounts"
         ],
-        "summary": "Add an account.",
-        "x-witty-auth": "admin",
+        "summary": "Add an account of a kind this person looks after.",
+        "x-witty-auth": "adult",
         "requestBody": {
           "required": true,
           "content": {
@@ -256,7 +258,7 @@
           "accounts"
         ],
         "summary": "Delete an account and everything kept for it. The last administrator can't be deleted.",
-        "x-witty-auth": "admin",
+        "x-witty-auth": "adult",
         "parameters": [
           {
             "name": "accountId",
@@ -275,6 +277,165 @@
             "$ref": "#/components/responses/Problem"
           }
         }
+      },
+      "put": {
+        "operationId": "updateAccount",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Change an account's names. Kids and guests keep the ones they were given.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/accounts/{accountId}/password": {
+      "put": {
+        "operationId": "resetPassword",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Give an account a new password, for someone who forgot theirs. It's signed out everywhere.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordReset"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Changed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/accounts/{accountId}/limits": {
+      "get": {
+        "operationId": "getLimits",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "What an account is limited to.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The limits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Limits"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setLimits",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Set an account's limits, in place of the ones it had. An administrator can't have any.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Limits"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Limits"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
       }
     },
     "/pairings": {
@@ -283,9 +444,8 @@
         "tags": [
           "accounts"
         ],
-        "summary": "Ask for a code that someone signed in can approve, to sign this device in.",
+        "summary": "Ask for a code that an adult can approve, to sign this device in.",
         "x-witty-auth": "public",
-        "x-witty-status": "planned",
         "requestBody": {
           "required": true,
           "content": {
@@ -322,7 +482,6 @@
         "summary": "Ask whether the code was approved yet, and sign in once it was. Ask every 3 seconds.",
         "description": "It signs in once. After that, or once the code has run out or been refused, the pairing doesn't exist.",
         "x-witty-auth": "public",
-        "x-witty-status": "planned",
         "parameters": [
           {
             "name": "pairingId",
@@ -367,8 +526,7 @@
           "accounts"
         ],
         "summary": "See which device is showing a code, before approving it.",
-        "x-witty-auth": "user",
-        "x-witty-status": "planned",
+        "x-witty-auth": "adult",
         "requestBody": {
           "required": true,
           "content": {
@@ -402,9 +560,8 @@
         "tags": [
           "accounts"
         ],
-        "summary": "Approve the device, which signs it in to this account, or refuse it.",
-        "x-witty-auth": "user",
-        "x-witty-status": "planned",
+        "summary": "Approve the device, which signs it in, or refuse it.",
+        "x-witty-auth": "adult",
         "parameters": [
           {
             "name": "pairingId",
@@ -778,8 +935,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Started."
+          "202": {
+            "description": "Started. Follow it with getTask or the live events.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -1052,9 +1216,8 @@
           "server"
         ],
         "summary": "Live updates for the signed-in device, as server-sent events.",
-        "description": "Each event has an id. Send the last one seen in Last-Event-ID to carry on from there.",
+        "description": "Each event's data is a ServerEvent in JSON. It says what changed, so the app can ask for it again. Each event has an id. Send the last one seen in Last-Event-ID to carry on from there. A line starting with a colon comes every 30 seconds, so silence for longer means the connection is gone. The stream ends when the session does.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "x-witty-raw": true,
         "responses": {
           "200": {
@@ -1066,6 +1229,185 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/settings": {
+      "get": {
+        "operationId": "getSettings",
+        "tags": [
+          "settings"
+        ],
+        "summary": "The server's settings.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Every setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "changeSettings",
+        "tags": [
+          "settings"
+        ],
+        "summary": "Change the settings that are given, all or none of them, and leave the others.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Every setting, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/tasks": {
+      "get": {
+        "operationId": "listTasks",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "The work the server is doing and has done lately, the newest first.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The tasks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "startTask",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Do one of the server's regular jobs now. 409 when it's running already.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/tasks/{taskId}": {
+      "get": {
+        "operationId": "getTask",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "One task.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/tasks/{taskId}/cancel": {
+      "post": {
+        "operationId": "cancelTask",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Ask a running task to stop. It stops at the next safe place. 409 when it isn't running.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Asked."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -1154,7 +1496,12 @@
             "type": "string"
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "The name to sign in with."
+          },
+          "displayName": {
+            "type": "string",
+            "description": "What to call them, when that isn't their name."
           },
           "role": {
             "$ref": "#/components/schemas/Role"
@@ -1483,6 +1830,112 @@
           },
           "approve": {
             "type": "boolean"
+          },
+          "accountId": {
+            "type": "string",
+            "description": "Sign it in to this kids or guest account instead, which the person asked looks after."
+          }
+        }
+      },
+      "AccountInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Left out means there is none."
+          }
+        }
+      },
+      "PasswordReset": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 8,
+            "maxLength": 256
+          },
+          "yourPassword": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 256,
+            "description": "Your own, which is needed to change another administrator's."
+          }
+        }
+      },
+      "Limits": {
+        "type": "object",
+        "description": "What an account may see. A limit that is left out isn't there. musicAges is used for music in place of ages, as most songs have no rating. A title outside the limits doesn't exist for that account: not in lists, searches or counts, and not by its address.",
+        "additionalProperties": false,
+        "properties": {
+          "ages": {
+            "$ref": "#/components/schemas/AgeLimit"
+          },
+          "musicAges": {
+            "$ref": "#/components/schemas/AgeLimit"
+          },
+          "libraryIds": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "string"
+            },
+            "description": "Only these libraries. Empty means none."
+          },
+          "onlyGenres": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "description": "Only titles with one of these."
+          },
+          "blockedGenres": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            }
+          }
+        }
+      },
+      "AgeLimit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "age",
+          "unrated"
+        ],
+        "properties": {
+          "age": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 21,
+            "description": "The highest age rating allowed: 7 allows what is fit for a seven-year-old."
+          },
+          "unrated": {
+            "type": "boolean",
+            "description": "Whether titles with no rating are allowed."
           }
         }
       },
@@ -2170,6 +2623,155 @@
           "setupRequired": {
             "type": "boolean",
             "description": "True until the first account exists."
+          }
+        }
+      },
+      "EventKind": {
+        "type": "string",
+        "description": "resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one.",
+        "enum": [
+          "resync",
+          "me",
+          "server",
+          "accounts",
+          "libraries",
+          "tasks"
+        ]
+      },
+      "ServerEvent": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EventKind"
+          },
+          "id": {
+            "type": "string"
+          },
+          "task": {
+            "$ref": "#/components/schemas/Task"
+          }
+        }
+      },
+      "Settings": {
+        "type": "object",
+        "required": [
+          "serverName",
+          "adultsManageKids"
+        ],
+        "properties": {
+          "serverName": {
+            "type": "string",
+            "description": "The name everyone sees."
+          },
+          "adultsManageKids": {
+            "type": "boolean",
+            "description": "Whether adults without limits look after the kids' accounts, or only administrators do."
+          }
+        }
+      },
+      "SettingsChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "serverName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "adultsManageKids": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Job": {
+        "type": "string",
+        "description": "The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself.",
+        "enum": [
+          "housekeeping"
+        ]
+      },
+      "TaskStart": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "job"
+        ],
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/Job"
+          }
+        }
+      },
+      "TaskState": {
+        "type": "string",
+        "description": "interrupted means the server stopped before the task was finished.",
+        "enum": [
+          "running",
+          "done",
+          "failed",
+          "cancelled",
+          "interrupted"
+        ]
+      },
+      "Task": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "state",
+          "startedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "What sort of work, for programs, such as housekeeping."
+          },
+          "title": {
+            "type": "string",
+            "description": "The same in plain words, fit to show."
+          },
+          "state": {
+            "$ref": "#/components/schemas/TaskState"
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "How far it is, when that's known."
+          },
+          "detail": {
+            "type": "string",
+            "description": "What it's doing now, what it did, or why it failed."
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TaskList": {
+        "type": "object",
+        "required": [
+          "tasks"
+        ],
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            }
           }
         }
       }

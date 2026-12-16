@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /settings:
+    get:
+      operationId: getSettings
+      tags: [settings]
+      summary: The server's settings.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: Every setting.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: changeSettings
+      tags: [settings]
+      summary: Change the settings that are given, all or none of them, and leave the others.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SettingsChange' }
+      responses:
+        '200':
+          description: Every setting, as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    Settings:
+      type: object
+      required: [serverName, adultsManageKids]
+      properties:
+        serverName: { type: string, description: The name everyone sees. }
+        adultsManageKids: { type: boolean, description: 'Whether adults without limits look after the kids'' accounts, or only administrators do.' }
+    SettingsChange:
+      type: object
+      additionalProperties: false
+      properties:
+        serverName: { type: string, minLength: 1, maxLength: 60 }
+        adultsManageKids: { type: boolean }

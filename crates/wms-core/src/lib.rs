@@ -1,20 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The server's rules, with no HTTP: who has an account, who is signed in, and which libraries there are.
+//! The server's rules, with no HTTP: accounts and their limits, signing in, libraries, settings, tasks and live events.
 
 mod accounts;
+mod events;
 mod guessing;
 mod libraries;
+mod limits;
+mod pairing;
 mod password;
 mod sessions;
+mod settings;
 mod setup;
+mod tasks;
 
 use std::{sync::Arc, time::SystemTime};
 
 pub use accounts::{Account, Role};
+pub use events::{Change, Events};
 pub use libraries::{Library, LibraryDraft, LibraryKind};
+pub use limits::{AgeLimit, Facts, Limits};
+pub use pairing::{Asking, Pairing};
 pub use sessions::{Origin, Session, SignedIn, Viewer};
+pub use settings::{Settings, SettingsChange};
+pub use tasks::{Job, Progress, Task, TaskState, Unfinished};
 pub use wms_db::Db;
 
 use guessing::Guessing;
@@ -38,6 +48,9 @@ pub enum Error {
         /// How long to wait.
         wait: std::time::Duration,
     },
+    /// This person may not do that.
+    #[error("{0}")]
+    NotAllowed(&'static str),
     /// It clashes with how things are.
     #[error("{0}")]
     Conflict(&'static str),
@@ -52,6 +65,9 @@ pub enum Error {
     /// Something failed that isn't the caller's fault.
     #[error(transparent)]
     Database(#[from] wms_db::Error),
+    /// Something in the database can't be read.
+    #[error("something kept in the database can't be read: {0}")]
+    Kept(String),
     /// The system gave no random numbers, or hashing failed.
     #[error("{0}")]
     Crypto(String),
@@ -80,6 +96,9 @@ struct Inner {
     db: Db,
     passwords: Passwords,
     guessing: Guessing,
+    hub: events::Hub,
+    pairings: pairing::Pairings,
+    tasks: tasks::Tasks,
     setup_code: String,
     server_id: String,
 }
@@ -92,6 +111,7 @@ impl Core {
             .write(move |tx| {
                 tx.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('server-id', ?1)", [fresh])?;
                 let id = tx.query_row("SELECT value FROM settings WHERE key = 'server-id'", [], |r| r.get(0))?;
+                tasks::tidy(tx)?;
                 Ok::<String, Error>(id)
             })
             .await?;
@@ -100,6 +120,9 @@ impl Core {
                 db,
                 passwords: Passwords::new().await?,
                 guessing: Guessing::default(),
+                hub: events::Hub::new(token(6)?),
+                pairings: pairing::Pairings::default(),
+                tasks: tasks::Tasks::default(),
                 setup_code: setup::code()?,
                 server_id,
             }),
@@ -109,16 +132,6 @@ impl Core {
     /// Stays the same for as long as the server keeps its data.
     pub fn server_id(&self) -> &str {
         &self.inner.server_id
-    }
-
-    /// The name the owner gave the server.
-    pub async fn server_name(&self) -> Result<String, Error> {
-        use wms_db::rusqlite::OptionalExtension;
-        let read = self.inner.db.read(|c| {
-            let sql = "SELECT value FROM settings WHERE key = 'server-name'";
-            Ok::<Option<String>, Error>(c.query_row(sql, [], |r| r.get(0)).optional()?)
-        });
-        Ok(read.await?.unwrap_or_else(|| "WittyMediaServer".into()))
     }
 }
 

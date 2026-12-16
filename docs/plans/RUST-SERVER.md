@@ -78,13 +78,13 @@ crates/
   wms-config              flags, environment and config.toml
   wms-log                 logging
   wms-db                  SQLite: connections, migrations
-  wms-core                the rules: accounts, sessions, libraries… No HTTP in here
+  wms-core                the rules: accounts, limits, pairing, settings, tasks, live events… No HTTP in here
   wms-http                the HTTP server: sign-in checks, limits, headers, the web app
   wms-server              the program
 web/                      the web app (TypeScript), as today
 ```
 
-Later steps add `wms-media` (FFmpeg and probing), `wms-scan`, `wms-play` (HLS and transcoding), `wms-guard` (encryption guards), `wms-metadata`, `wms-tasks`, `wms-modules`, `wms-remote`, `wms-backup`, `wms-update` and a crate for the tray app.
+Later steps add `wms-media` (FFmpeg and probing), `wms-scan`, `wms-play` (HLS and transcoding), `wms-guard` (encryption guards), `wms-metadata`, `wms-modules`, `wms-remote`, `wms-backup`, `wms-update` and a crate for the tray app.
 
 Names: `witty-*` crates are for use outside the server, and `wms-*` crates are the server's own.
 
@@ -139,7 +139,13 @@ Generated code is checked in, so a contract change shows its effect in review. A
 
 ### Live updates
 
-Each signed-in device can hold one stream of server-sent events: library changes, tasks, notifications and remote control. It replaces polling. It carries ids, so a device that reconnects picks up where it was. WebSocket is used only where both sides stream, such as watch parties.
+A signed-in device can listen to a stream of server-sent events. It replaces polling. An event says what to ask for again, and carries no more than its listener could ask for: a child isn't told about a library it can't open, and only administrators hear about tasks.
+
+- **Coming back:** each event has an id. A device that reconnects with the last one gets what it missed. If that was too long ago, or the server has restarted, it gets `resync`: ask for everything again. A new stream starts with that too, so an app needs only one rule.
+- **Losing access:** when a session ends, or an account's limits change, its open streams find out at once.
+- **Cost:** a session may hold eight streams, one for each browser tab. A slow device can fall 64 events behind before it has to resync, so it never makes the server keep more.
+
+Library changes, settings, accounts and tasks are there now. Notifications and remote control follow with their features. WebSocket is used only where both sides stream, such as watch parties.
 
 ### The module APIs
 
@@ -158,6 +164,12 @@ The Host API and the Module API belong to the module SDK ([MODULE-SYSTEM-0.10.md
 - **Permissions:** only the server's account can read the folder (on Windows, through the folder's own permissions).
 
 **Settings.** What the server must know before it opens the database is in `config.toml`, flags or the environment. Everything else is in the database. The port can be in either, and the config file wins, so `settings.ini` goes.
+
+**Limits** belong to an account, and every request gets them with its `Viewer`. Age ratings, libraries and genres are there now, with 0.9's safe start for children (7 and under, nothing unrated, music up to 16). Ages and genres have nothing to act on until titles arrive in RS3. A limit that the server can't read is an error, never "no limits". **The server takes no limit that it doesn't enforce:** screen time, switches for single features, and exceptions for single titles each come with the thing they limit.
+
+**Who looks after whom** is as in 0.9: administrators look after everyone, and adults look after kids' accounts unless the settings say otherwise or they have limits themselves.
+
+**Tasks** run one of a kind at a time, report how far they are, and can be stopped at safe places. The last 200 are kept. One that the server left unfinished is marked as interrupted.
 
 **Search** uses FTS5, with accents folded, in the same database.
 
@@ -253,6 +265,8 @@ The people it's defended against, and most of the rules, carry over from [SECURI
 
 **First run:** the first account needs the setup code the server shows on its own screen, unless the request comes from the same computer. It's never logged. How a background service shows it is settled with the installers (RS8).
 
+**Signing in with a code:** the device shows a six-character code, and an adult approves it after seeing what is asking and from where. A code lasts ten minutes, works once, and is worth nothing without a secret that only the device has. An adult can approve a device for a child they look after, but nobody can sign a device in as another adult. A new password takes back approvals that haven't been used.
+
 **Guessing passwords:** tries are limited per name and per address, with waits that grow. Signing in to an account of one's own doesn't clear the others. An unknown name takes as long to refuse as a wrong password.
 
 **Things that can't be undone** ask for the password again.
@@ -305,13 +319,15 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 | Start to first answer | 500 ms | 28 ms |
 | Memory, idle | 20 MB | 10.3 MB |
 | Processor, idle | 0.5% of one core | 0% |
+| Memory, 20 devices listening for events | 25 MB | RS1, see CI |
+| Processor, 20 devices listening | 0.5% of one core | RS1, see CI |
 | Memory, eight people browsing at once | 40 MB | 11.0 MB |
 | Memory, 32 sign-ins at once | 80 MB | 48.9 MB |
 | Answer time while eight people browse, 95th percentile | 25 ms | 2.0 ms |
 
-On macOS a slightly earlier build idled at 29.6 MB, in one run. The budgets are only enforced on Linux, and why macOS is higher isn't known yet.
+The budgets count on Linux only. On macOS the same measurement gave anything from 1 to 30 MB, because the system moves an idle program's memory away, or leaves freed memory with it, as it sees fit.
 
-These cover what RS0 does: accounts, sign-in and libraries as records. Each step that needs more has to raise a budget in the same pull request, where it can be seen.
+These cover what RS0 and RS1 do. Each step that needs more has to raise a budget in the same pull request, where it can be seen.
 
 ### Set now, checked as each part is built
 
@@ -449,7 +465,7 @@ Each step ends with something that runs. "Opens" says who can start because of i
 | Step | What | Opens |
 |---|---|---|
 | **RS0** | Workspace, config, logging, database, generator, HTTP server, contract tests, CI. First run, sign-in, accounts and libraries (as records) | Client and web sessions can build against a real server |
-| **RS1** | Settings, profiles and limits (`Viewer`), pairing, tasks, live events | Client: sign-in and pairing |
+| **RS1**, built | Settings, profiles and limits (`Viewer`), pairing, tasks, live events | Client: sign-in and pairing |
 | **RS2** | TypeScript client. The web app served, with setup, sign-in and settings on the new API | Web: everything else, area by area |
 | **RS3** | Scanning, probing, the guards, items, search, artwork | Client: browsing |
 | **RS4** | Playing: plans, direct play, HLS, transcoding, hardware, subtitles, progress | Client: the player |
@@ -457,6 +473,17 @@ Each step ends with something that runs. "Opens" says who can start because of i
 | **RS6** | Metadata sources, collections, music, notifications, sharing, watch parties | |
 | **RS7** | Remote access, peer to peer, backup, updates, diagnostics | Client: away from home |
 | **RS8** | Installers and the import tool. **The Go code is deleted** | Nightly builds |
+
+**What 0.9 has for accounts that isn't here yet,** and where it goes:
+
+| | Step |
+|---|---|
+| The *Who's watching?* screen, switching profile, signing in with a tap at home, a picture for each profile | RS2 |
+| Two-factor sign-in, asking for the password again before something is deleted for good | RS2 |
+| The server's name in colours, and its port in the settings | RS2 |
+| Which country's ratings to read, and limits by tag, collection or single title | RS3 |
+| Screen time, with asking for more | RS4 |
+| A switch for each feature a profile may use | With each feature |
 
 RS3 and RS5 can run side by side after RS1. RS5 waits on the SDK's crates more than on this server.
 
@@ -468,7 +495,7 @@ RS3 and RS5 can run side by side after RS1. RS5 waits on the SDK's crates more t
 |---|---|
 | **The size of it.** 0.9 is large, and its edge cases aren't all written down | Port its tests' intent area by area, before writing the area. Keep the order above, so there's always a server that works |
 | The web app is tied to the old API | RS2 comes early, and the contract keeps good shapes |
-| Two generators: `witty-openapi` here and `witty-gen` in the SDK were written at the same time | Make them one before RS1 adds much to the contract. Each supports only the OpenAPI we use, and refuses the rest by name |
+| Two generators: `witty-openapi` here and `witty-gen` in the SDK were written at the same time | Make them one before RS2 adds much to the contract. Each supports only the OpenAPI we use, and refuses the rest by name |
 | Four sessions change contracts at once | Each contract has one owner, and a change shows up as a diff in generated code |
 | Sandboxes differ between systems and versions | Hostile tests on real systems, and an honest status in Settings |
 | iroh is younger than libp2p, and its relays belong to one company | The trait, the trial, and our own relay |
@@ -493,7 +520,7 @@ For carrying this workstream on from the owner's Windows machine. [HANDOFF-WINDO
 
 The draft pull request goes to `independent-modules`. It moves to `testing` once that branch is in use.
 
-**What works now (RS0):** config, logging, the database with migrations, the generator, the HTTP server, the first account, sign-in, accounts, and libraries as records. **What doesn't:** anything to do with media, the web app, HTTPS, and running as a Windows service.
+**What works now (RS0 and RS1):** config, logging, the database with migrations, the generator, the HTTP server, the first account, sign-in with a password or a code, accounts and their limits, settings, tasks, live events, and libraries as records. **What doesn't:** anything to do with media, the web app, HTTPS, and running as a Windows service.
 
 **Setting up**
 
@@ -535,7 +562,7 @@ cargo run -p wms-server -- --data D:\WittyDev\data\rust-server --listen 127.0.0.
 - Nothing is sandboxed yet, on any system. The Windows sandbox (AppContainer and a Job object) goes in the SDK's `witty-hostkit` and has to be tested on a real Windows machine, so that's a good piece to do there.
 - Files are checked out with LF line endings (`.gitattributes`). Generated code and migrations are compared byte for byte, so keep it that way.
 
-**Next step:** make the two generators one with the module SDK session, then RS1: settings, profiles and limits, pairing, tasks and live events.
+**Next step:** RS2: the TypeScript client, and the web app's setup, sign-in and settings on the new API. Before it adds much to the contract, make the two generators one with the module SDK session.
 
 ---
 

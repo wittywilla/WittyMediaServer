@@ -6,14 +6,14 @@
 use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
-use witty_client_api::{Secret, types::*};
+use witty_client_api::{Invalid, Secret, types::*};
 use wms_api::{
     Outcome, Problem,
-    server::{AccountsApi, ItemsApi, LibrariesApi, PlaybackApi, ScreensApi, ServerApi},
+    server::{AccountsApi, ItemsApi, LibrariesApi, PlaybackApi, ScreensApi, ServerApi, SettingsApi, TasksApi},
 };
 use wms_core as core;
 
-use crate::{App, Caller};
+use crate::{App, Caller, events};
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {
@@ -31,13 +31,16 @@ pub(crate) fn problem(error: core::Error) -> Problem {
                 .detail(words)
                 .retry_after(wait)
         }
+        core::Error::NotAllowed(_) => {
+            Problem::new(StatusCode::FORBIDDEN, "not_allowed", "That isn't allowed").detail(words)
+        }
         core::Error::Conflict(_) => {
             Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words)
         }
         core::Error::Invalid { field, .. } => {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words).field(field)
         }
-        core::Error::Database(_) | core::Error::Crypto(_) => Problem::internal(&words),
+        core::Error::Database(_) | core::Error::Crypto(_) | core::Error::Kept(_) => Problem::internal(&words),
     }
 }
 
@@ -58,7 +61,7 @@ fn account(a: core::Account) -> Account {
         core::Role::Kids => Role::Kids,
         core::Role::Guest => Role::Guest,
     };
-    Account { id: a.id.to_string(), name: a.name, role, created_at: when(a.created_at) }
+    Account { id: a.id.to_string(), name: a.name, display_name: a.display_name, role, created_at: when(a.created_at) }
 }
 
 fn signed_in(s: core::SignedIn) -> SignedIn {
@@ -88,6 +91,63 @@ fn draft(l: LibraryInput) -> Result<core::LibraryDraft, Problem> {
     Ok(core::LibraryDraft { name: l.name, kind, folders: l.folders })
 }
 
+fn shown_limits(l: core::Limits) -> Limits {
+    let ages = |a: core::AgeLimit| AgeLimit { age: a.age.into(), unrated: a.unrated };
+    Limits {
+        ages: l.ages.map(ages),
+        music_ages: l.music_ages.map(ages),
+        library_ids: l.libraries.map(|ids| ids.iter().map(i64::to_string).collect()),
+        only_genres: l.only_genres,
+        blocked_genres: (!l.blocked_genres.is_empty()).then_some(l.blocked_genres),
+    }
+}
+
+fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
+    let ages = |a: AgeLimit| -> Result<core::AgeLimit, Problem> {
+        // The contract's checks have made sure it fits.
+        let age = u8::try_from(a.age).map_err(|e| Problem::internal(&e))?;
+        Ok(core::AgeLimit { age, unrated: a.unrated })
+    };
+    let libraries = l.library_ids.map(|ids| {
+        let ids = ids.iter().enumerate().map(|(i, id)| {
+            let wrong = |_| Problem::from(Invalid::new(&format!("/libraryIds/{i}"), "isn't a library's id"));
+            id.parse().map_err(wrong)
+        });
+        ids.collect::<Result<_, _>>()
+    });
+    Ok(core::Limits {
+        ages: l.ages.map(ages).transpose()?,
+        music_ages: l.music_ages.map(ages).transpose()?,
+        libraries: libraries.transpose()?,
+        only_genres: l.only_genres,
+        blocked_genres: l.blocked_genres.unwrap_or_default(),
+    })
+}
+
+fn settings(s: core::Settings) -> Settings {
+    Settings { server_name: s.server_name, adults_manage_kids: s.adults_manage_kids }
+}
+
+pub(crate) fn task(t: core::Task) -> Task {
+    let state = match t.state {
+        core::TaskState::Running => TaskState::Running,
+        core::TaskState::Done => TaskState::Done,
+        core::TaskState::Failed => TaskState::Failed,
+        core::TaskState::Cancelled => TaskState::Cancelled,
+        core::TaskState::Interrupted => TaskState::Interrupted,
+    };
+    Task {
+        id: t.id.to_string(),
+        kind: t.kind,
+        title: t.title,
+        state,
+        percent: t.percent.map(Into::into),
+        detail: t.detail,
+        started_at: when(t.started_at),
+        ended_at: t.ended_at.map(when),
+    }
+}
+
 fn text(secret: Secret) -> String {
     secret.expose().to_owned()
 }
@@ -100,7 +160,7 @@ impl ServerApi for App {
     async fn get_server(&self, caller: Caller) -> Outcome<ServerInfo> {
         let info = ServerInfo {
             product: "WittyMediaServer".into(),
-            name: self.core.server_name().await.map_err(problem)?,
+            name: self.core.settings().await.map_err(problem)?.server_name,
             id: self.core.server_id().into(),
             api: CONTRACT_VERSION.into(),
             version: caller.viewer.map(|_| env!("CARGO_PKG_VERSION").into()),
@@ -112,6 +172,11 @@ impl ServerApi for App {
     async fn get_contract(&self, _: Caller) -> Outcome<Response> {
         let json = [(header::CONTENT_TYPE, HeaderValue::from_static("application/json"))];
         Ok((json, wms_api::CONTRACT).into_response().into())
+    }
+
+    async fn stream_events(&self, caller: Caller) -> Outcome<Response> {
+        let events = self.core.events(caller.viewer()?, caller.last_event.as_deref()).map_err(problem)?;
+        Ok(events::answer(events).into())
     }
 }
 
@@ -159,12 +224,12 @@ impl AccountsApi for App {
         Ok(().into())
     }
 
-    async fn list_accounts(&self, _: Caller) -> Outcome<AccountList> {
-        let accounts = self.core.accounts().await.map_err(problem)?;
+    async fn list_accounts(&self, caller: Caller) -> Outcome<AccountList> {
+        let accounts = self.core.accounts(caller.viewer()?).await.map_err(problem)?;
         Ok(AccountList { accounts: accounts.into_iter().map(account).collect() }.into())
     }
 
-    async fn create_account(&self, _: Caller, body: NewAccount) -> Outcome<Account> {
+    async fn create_account(&self, caller: Caller, body: NewAccount) -> Outcome<Account> {
         let role = match body.role {
             Role::Admin => core::Role::Admin,
             Role::Adult => core::Role::Adult,
@@ -172,12 +237,62 @@ impl AccountsApi for App {
             // The contract's checks have refused `Unknown` already. If that ever changed, it gets the least.
             Role::Guest | Role::Unknown => core::Role::Guest,
         };
-        let made = self.core.create_account(&body.name, role, text(body.password)).await.map_err(problem)?;
+        let made = self.core.create_account(caller.viewer()?, &body.name, role, text(body.password));
+        let made = made.await.map_err(problem)?;
         Ok(account(made).into())
     }
 
-    async fn delete_account(&self, _: Caller, account_id: String) -> Outcome<()> {
-        self.core.delete_account(number(&account_id)?).await.map_err(problem)?;
+    async fn delete_account(&self, caller: Caller, account_id: String) -> Outcome<()> {
+        self.core.delete_account(caller.viewer()?, number(&account_id)?).await.map_err(problem)?;
+        Ok(().into())
+    }
+
+    async fn update_account(&self, caller: Caller, account_id: String, body: AccountInput) -> Outcome<Account> {
+        let id = number(&account_id)?;
+        let changed = self.core.update_account(caller.viewer()?, id, &body.name, body.display_name).await;
+        Ok(account(changed.map_err(problem)?).into())
+    }
+
+    async fn reset_password(&self, caller: Caller, account_id: String, body: PasswordReset) -> Outcome<()> {
+        let (id, own) = (number(&account_id)?, body.your_password.map(text));
+        let reset = self.core.reset_password(caller.viewer()?, id, text(body.password), own, caller.origin.address);
+        reset.await.map_err(problem)?;
+        Ok(().into())
+    }
+
+    async fn get_limits(&self, caller: Caller, account_id: String) -> Outcome<Limits> {
+        let limits = self.core.limits(caller.viewer()?, number(&account_id)?).await;
+        Ok(shown_limits(limits.map_err(problem)?).into())
+    }
+
+    async fn set_limits(&self, caller: Caller, account_id: String, body: Limits) -> Outcome<Limits> {
+        let limits = self.core.set_limits(caller.viewer()?, number(&account_id)?, asked_limits(body)?).await;
+        Ok(shown_limits(limits.map_err(problem)?).into())
+    }
+
+    async fn start_pairing(&self, caller: Caller, body: NewPairing) -> Outcome<Pairing> {
+        let made = self.core.start_pairing(&body.device, &body.platform, caller.origin.address).map_err(problem)?;
+        let core::Pairing { id, code, secret, expires_at } = made;
+        Ok(Pairing { id, code, secret: secret.into(), expires_at: when(expires_at) }.into())
+    }
+
+    async fn claim_pairing(&self, _: Caller, pairing_id: String, body: PairingClaim) -> Outcome<PairingState> {
+        let claimed = self.core.claim_pairing(&pairing_id, body.secret.expose()).await.map_err(problem)?;
+        Ok(PairingState { approved: claimed.is_some(), signed_in: claimed.map(signed_in) }.into())
+    }
+
+    async fn find_pairing(&self, caller: Caller, body: PairingCode) -> Outcome<PairingRequest> {
+        let asking = self.core.find_pairing(&body.code, caller.origin.address).map_err(problem)?;
+        let core::Asking { id, device, platform, address, expires_at } = asking;
+        let address = address.to_string();
+        Ok(PairingRequest { id, device, platform, address, expires_at: when(expires_at) }.into())
+    }
+
+    async fn answer_pairing(&self, caller: Caller, pairing_id: String, body: PairingAnswer) -> Outcome<()> {
+        let account = body.account_id.as_deref().map(number).transpose()?;
+        let (viewer, address) = (caller.viewer()?, caller.origin.address);
+        let answer = self.core.answer_pairing(viewer, &pairing_id, &body.code, body.approve, account, address);
+        answer.await.map_err(problem)?;
         Ok(().into())
     }
 }
@@ -204,6 +319,43 @@ impl LibrariesApi for App {
 
     async fn delete_library(&self, _: Caller, library_id: String) -> Outcome<()> {
         self.core.delete_library(number(&library_id)?).await.map_err(problem)?;
+        Ok(().into())
+    }
+}
+
+impl SettingsApi for App {
+    async fn get_settings(&self, _: Caller) -> Outcome<Settings> {
+        Ok(settings(self.core.settings().await.map_err(problem)?).into())
+    }
+
+    async fn change_settings(&self, _: Caller, body: SettingsChange) -> Outcome<Settings> {
+        let change =
+            core::SettingsChange { server_name: body.server_name, adults_manage_kids: body.adults_manage_kids };
+        Ok(settings(self.core.change_settings(change).await.map_err(problem)?).into())
+    }
+}
+
+impl TasksApi for App {
+    async fn list_tasks(&self, _: Caller) -> Outcome<TaskList> {
+        let tasks = self.core.tasks().await.map_err(problem)?;
+        Ok(TaskList { tasks: tasks.into_iter().map(task).collect() }.into())
+    }
+
+    async fn start_task(&self, _: Caller, body: TaskStart) -> Outcome<Task> {
+        let job = match body.job {
+            Job::Housekeeping => core::Job::Housekeeping,
+            // The contract's checks have refused it already.
+            Job::Unknown => return Err(Problem::not_found()),
+        };
+        Ok(task(self.core.start_job(job).await.map_err(problem)?).into())
+    }
+
+    async fn get_task(&self, _: Caller, task_id: String) -> Outcome<Task> {
+        Ok(task(self.core.task(number(&task_id)?).await.map_err(problem)?).into())
+    }
+
+    async fn cancel_task(&self, _: Caller, task_id: String) -> Outcome<()> {
+        self.core.cancel_task(number(&task_id)?).await.map_err(problem)?;
         Ok(().into())
     }
 }

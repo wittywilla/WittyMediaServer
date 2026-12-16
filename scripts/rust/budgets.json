@@ -3,6 +3,8 @@
   "startMs": 500,
   "idleMB": 20,
   "idleCpuPercent": 0.5,
+  "listeningMB": 25,
+  "listeningCpuPercent": 0.5,
   "busyMB": 40,
   "signInFloodMB": 80,
   "requestP95Ms": 25

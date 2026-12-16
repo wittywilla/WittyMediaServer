@@ -5,7 +5,7 @@ use std::path::Path;
 
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::{Core, Error, Viewer, clean_name, now};
+use crate::{Core, Error, Viewer, clean_name, events::Change, now};
 
 /// What a library holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,18 +111,13 @@ fn for_viewer(c: &Connection, mut library: Library, admin: bool) -> Result<Libra
 
 impl Core {
     /// The libraries this person may open, by name.
-    ///
-    /// Kids' and guest profiles get none yet: what they may see is chosen for each one, and that choice comes with
-    /// the limits in RS1.
     pub async fn libraries(&self, viewer: &Viewer) -> Result<Vec<Library>, Error> {
-        if !viewer.account.role.is_adult() {
-            return Ok(Vec::new());
-        }
-        let admin = viewer.is_admin();
+        let (admin, limits) = (viewer.is_admin(), viewer.limits.clone());
         let read = self.inner.db.read(move |c| {
             let sql = "SELECT id, name, kind, created_at FROM libraries ORDER BY name COLLATE NOCASE, id";
             let libraries: Vec<Library> = c.prepare_cached(sql)?.query_map([], read)?.collect::<Result<_, _>>()?;
-            libraries.into_iter().map(|l| for_viewer(c, l, admin)).collect()
+            let libraries = libraries.into_iter().filter(|l| limits.allows_library(l.id));
+            libraries.map(|l| for_viewer(c, l, admin)).collect()
         });
         read.await
     }
@@ -142,9 +137,11 @@ impl Core {
             tx.execute(sql, params![draft.name, draft.kind.word(), created_at])?;
             let id = tx.last_insert_rowid();
             set_folders(tx, id, &draft.folders)?;
-            Ok(Library { id, name: draft.name, kind: draft.kind, folders: draft.folders, created_at })
+            Ok::<_, Error>(Library { id, name: draft.name, kind: draft.kind, folders: draft.folders, created_at })
         });
-        write.await
+        let library = write.await?;
+        self.tell(Change::Libraries(library.id));
+        Ok(library)
     }
 
     /// Changes a library's name and folders.
@@ -160,7 +157,9 @@ impl Core {
             set_folders(tx, id, &draft.folders)?;
             Ok(Library { name: draft.name, folders: draft.folders, ..library })
         });
-        write.await
+        let library = write.await?;
+        self.tell(Change::Libraries(library.id));
+        Ok(library)
     }
 
     /// Takes a library off the server. Its files stay.
@@ -169,6 +168,8 @@ impl Core {
             0 => Err(Error::NotFound),
             _ => Ok(()),
         });
-        write.await
+        write.await?;
+        self.tell(Change::Libraries(id));
+        Ok(())
     }
 }

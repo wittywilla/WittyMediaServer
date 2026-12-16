@@ -1,0 +1,422 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Work that takes a while: what's running, how far it is, and what happened lately.
+
+use std::{
+    collections::HashMap,
+    future::Future,
+    sync::{Mutex, PoisonError},
+    time::{Duration, Instant},
+};
+
+use tokio::sync::watch;
+use wms_db::rusqlite::{OptionalExtension, Row, params};
+
+use crate::{Core, Error, events::Change, now};
+
+/// How many finished tasks are kept.
+const KEPT: i64 = 200;
+
+/// How often a task's progress is told.
+const NEWS: Duration = Duration::from_millis(500);
+
+/// How a task is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TaskState {
+    /// Going on now.
+    Running,
+    /// Finished.
+    Done,
+    /// It couldn't be finished.
+    Failed,
+    /// Someone stopped it.
+    Cancelled,
+    /// The server stopped first.
+    Interrupted,
+}
+
+impl TaskState {
+    const ALL: [TaskState; 5] =
+        [TaskState::Running, TaskState::Done, TaskState::Failed, TaskState::Cancelled, TaskState::Interrupted];
+
+    fn word(self) -> &'static str {
+        match self {
+            TaskState::Running => "running",
+            TaskState::Done => "done",
+            TaskState::Failed => "failed",
+            TaskState::Cancelled => "cancelled",
+            TaskState::Interrupted => "interrupted",
+        }
+    }
+}
+
+/// Some work the server does or did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Task {
+    /// Its number.
+    pub id: i64,
+    /// What sort of work, for programs.
+    pub kind: String,
+    /// The same in plain words.
+    pub title: String,
+    /// How it is.
+    pub state: TaskState,
+    /// How far it is, when that's known.
+    pub percent: Option<u8>,
+    /// What it's doing, what it did, or why it failed.
+    pub detail: Option<String>,
+    /// When it began.
+    pub started_at: i64,
+    /// When it ended.
+    pub ended_at: Option<i64>,
+}
+
+/// Why a task ended without being finished.
+#[derive(Debug)]
+pub enum Unfinished {
+    /// It was asked to stop, and did.
+    Cancelled,
+    /// It failed, for this reason, in words fit to show.
+    Failed(String),
+}
+
+impl From<Error> for Unfinished {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::Database(_) | Error::Crypto(_) | Error::Kept(_) => {
+                tracing::error!(%error, "a task failed");
+                Unfinished::Failed("Something went wrong on the server. Its log has the details.".into())
+            }
+            other => Unfinished::Failed(other.to_string()),
+        }
+    }
+}
+
+/// The server's regular jobs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Job {
+    /// Clears out what's no longer needed.
+    Housekeeping,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Tasks {
+    running: Mutex<HashMap<&'static str, Running>>,
+}
+
+/// `task` is `None` while its record is being made.
+#[derive(Debug)]
+struct Running {
+    task: Option<Task>,
+    told: Instant,
+    stop: watch::Sender<bool>,
+}
+
+impl Tasks {
+    fn with<T>(&self, work: impl FnOnce(&mut HashMap<&'static str, Running>) -> T) -> T {
+        work(&mut self.running.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    pub(crate) fn stop(&self) {
+        self.with(|running| {
+            running.values().for_each(|r| {
+                r.stop.send_replace(true);
+            })
+        });
+    }
+}
+
+/// A running task's own handle.
+#[derive(Debug, Clone)]
+pub struct Progress {
+    core: Core,
+    kind: &'static str,
+    stop: watch::Receiver<bool>,
+}
+
+impl Progress {
+    /// Says how far it is. It can be called as often as it likes: only some of it is passed on.
+    pub fn report(&self, percent: Option<u8>, detail: impl Into<String>) {
+        let news = self.core.inner.tasks.with(|running| {
+            let running = running.get_mut(self.kind)?;
+            let task = running.task.as_mut()?;
+            task.percent = percent.map(|p| p.min(100));
+            task.detail = Some(detail.into());
+            let due = running.told.elapsed() >= NEWS;
+            if due {
+                running.told = Instant::now();
+            }
+            due.then(|| task.clone())
+        });
+        if let Some(task) = news {
+            self.core.tell(Change::Task(task));
+        }
+    }
+
+    /// Ends the task here if it was asked to stop. Call it wherever stopping is safe.
+    pub fn check(&self) -> Result<(), Unfinished> {
+        if *self.stop.borrow() { Err(Unfinished::Cancelled) } else { Ok(()) }
+    }
+}
+
+fn read(row: &Row<'_>) -> wms_db::rusqlite::Result<Task> {
+    let word: String = row.get(3)?;
+    let state = TaskState::ALL.into_iter().find(|s| s.word() == word).unwrap_or(TaskState::Interrupted);
+    Ok(Task {
+        id: row.get(0)?,
+        kind: row.get(1)?,
+        title: row.get(2)?,
+        state,
+        percent: None,
+        detail: row.get(4)?,
+        started_at: row.get(5)?,
+        ended_at: row.get(6)?,
+    })
+}
+
+const COLUMNS: &str = "id, kind, title, state, detail, started_at, ended_at";
+
+/// Marks what an earlier run left unfinished.
+pub(crate) fn tidy(c: &wms_db::rusqlite::Connection) -> Result<(), Error> {
+    c.execute("UPDATE tasks SET state = 'interrupted', ended_at = ?1 WHERE state = 'running'", [now()])?;
+    Ok(())
+}
+
+impl Core {
+    /// Starts `work`, unless work of this kind is running already. What it answers is kept as what it did.
+    pub async fn start_task<F, W>(&self, kind: &'static str, title: &str, work: F) -> Result<Task, Error>
+    where
+        F: FnOnce(Progress) -> W,
+        W: Future<Output = Result<String, Unfinished>> + Send + 'static,
+    {
+        let (stop, stopped) = watch::channel(false);
+        self.inner.tasks.with(|running| {
+            if running.contains_key(kind) {
+                return Err(Error::Conflict("That's running already."));
+            }
+            running.insert(kind, Running { task: None, told: Instant::now(), stop });
+            Ok(())
+        })?;
+        let (title, started_at) = (title.to_owned(), now());
+        let insert = move |tx: &wms_db::rusqlite::Transaction<'_>| {
+            let sql = "INSERT INTO tasks (kind, title, state, started_at) VALUES (?1, ?2, 'running', ?3)";
+            tx.execute(sql, params![kind, title, started_at])?;
+            let id = tx.last_insert_rowid();
+            Ok::<_, Error>(tx.query_row(&format!("SELECT {COLUMNS} FROM tasks WHERE id = ?1"), [id], read)?)
+        };
+        // On a task of its own, so that it isn't left half-started when whoever asked goes away.
+        let core = self.clone();
+        let work = work(Progress { core: self.clone(), kind, stop: stopped });
+        let started = tokio::spawn(async move {
+            let task = match core.inner.db.write(insert).await {
+                Ok(task) => task,
+                Err(error) => {
+                    core.inner.tasks.with(|running| running.remove(kind));
+                    return Err(error);
+                }
+            };
+            core.inner.tasks.with(|running| {
+                if let Some(running) = running.get_mut(kind) {
+                    running.task = Some(task.clone());
+                }
+            });
+            core.tell(Change::Task(task.clone()));
+            let id = task.id;
+            tokio::spawn(async move {
+                // Its own task once more: if the work panics, the record still ends.
+                let outcome = match tokio::spawn(work).await {
+                    Ok(outcome) => outcome,
+                    Err(error) => {
+                        tracing::error!(%error, kind, "a task broke off");
+                        Err(Unfinished::Failed("It broke off. The server's log has the details.".into()))
+                    }
+                };
+                core.end_task(kind, id, outcome).await;
+            });
+            Ok(task)
+        });
+        started.await.map_err(|_| Error::Database(wms_db::Error::Stopped))?
+    }
+
+    async fn end_task(&self, kind: &'static str, id: i64, outcome: Result<String, Unfinished>) {
+        let (state, detail) = match outcome {
+            Ok(did) => (TaskState::Done, Some(did)),
+            Err(Unfinished::Cancelled) => (TaskState::Cancelled, None),
+            Err(Unfinished::Failed(why)) => (TaskState::Failed, Some(why)),
+        };
+        let write = self.inner.db.write(move |tx| {
+            let sql = "UPDATE tasks SET state = ?1, detail = ?2, ended_at = ?3 WHERE id = ?4";
+            tx.execute(sql, params![state.word(), detail, now(), id])?;
+            let old = "DELETE FROM tasks WHERE state <> 'running' AND id <= (SELECT max(id) FROM tasks) - ?1";
+            tx.execute(old, [KEPT])?;
+            Ok::<_, Error>(tx.query_row(&format!("SELECT {COLUMNS} FROM tasks WHERE id = ?1"), [id], read)?)
+        });
+        let ended = write.await;
+        self.inner.tasks.with(|running| running.remove(kind));
+        match ended {
+            Ok(task) => {
+                tracing::info!(task = id, kind, state = state.word(), "a task ended");
+                self.tell(Change::Task(task));
+            }
+            Err(error) => tracing::error!(%error, task = id, kind, "a task's end couldn't be kept"),
+        }
+    }
+
+    /// What's running, and what was lately, the newest first.
+    pub async fn tasks(&self) -> Result<Vec<Task>, Error> {
+        let read = self.inner.db.read(|c| {
+            let mut query = c.prepare_cached(&format!("SELECT {COLUMNS} FROM tasks ORDER BY id DESC LIMIT ?1"))?;
+            let rows = query.query_map([KEPT], read)?;
+            Ok::<Vec<Task>, Error>(rows.collect::<Result<_, _>>()?)
+        });
+        let mut tasks = read.await?;
+        tasks.iter_mut().for_each(|task| self.as_it_is(task));
+        Ok(tasks)
+    }
+
+    /// One task.
+    pub async fn task(&self, id: i64) -> Result<Task, Error> {
+        let read = self.inner.db.read(move |c| {
+            let sql = format!("SELECT {COLUMNS} FROM tasks WHERE id = ?1");
+            c.query_row(&sql, [id], read).optional()?.ok_or(Error::NotFound)
+        });
+        let mut task = read.await?;
+        self.as_it_is(&mut task);
+        Ok(task)
+    }
+
+    /// Adds how far a running task is, which isn't kept in the database.
+    fn as_it_is(&self, task: &mut Task) {
+        self.inner.tasks.with(|running| {
+            let now = running.values().filter_map(|r| r.task.as_ref()).find(|t| t.id == task.id);
+            if let Some(now) = now.filter(|_| task.state == TaskState::Running) {
+                task.clone_from(now);
+            }
+        });
+    }
+
+    /// Asks a task to stop at its next safe place.
+    pub async fn cancel_task(&self, id: i64) -> Result<(), Error> {
+        self.task(id).await?;
+        let asked = self.inner.tasks.with(|running| {
+            let running = running.values().find(|r| r.task.as_ref().is_some_and(|t| t.id == id));
+            running.map(|r| r.stop.send_replace(true)).is_some()
+        });
+        if asked { Ok(()) } else { Err(Error::Conflict("It isn't running any more.")) }
+    }
+
+    /// Does one of the regular jobs now.
+    pub async fn start_job(&self, job: Job) -> Result<Task, Error> {
+        let core = self.clone();
+        match job {
+            Job::Housekeeping => {
+                self.start_task("housekeeping", "Clearing out what's no longer needed", |progress| async move {
+                    progress.check()?;
+                    let write = core.inner.db.write(|tx| {
+                        let gone = tx.execute("DELETE FROM sessions WHERE expires_at <= ?1", [now()])?;
+                        // Keeps the facts SQLite plans its queries with up to date. It only looks where it has to.
+                        tx.execute_batch("PRAGMA optimize")?;
+                        Ok::<_, Error>(gone)
+                    });
+                    Ok(match write.await? {
+                        0 => "There was nothing to clear out.".into(),
+                        1 => "Cleared out 1 sign-in that had run out.".into(),
+                        n => format!("Cleared out {n} sign-ins that had run out."),
+                    })
+                })
+                .await
+            }
+        }
+    }
+
+    /// Does the regular jobs by themselves, for as long as it's awaited: the first ones a little after the start, so
+    /// they don't slow it down, and then daily.
+    pub async fn do_jobs(&self) {
+        let mut wait = Duration::from_secs(10 * 60);
+        loop {
+            tokio::time::sleep(wait).await;
+            if let Err(error) = self.start_job(Job::Housekeeping).await {
+                tracing::warn!(%error, "the housekeeping didn't start");
+            }
+            wait = Duration::from_secs(24 * 60 * 60);
+        }
+    }
+}
+
+#[cfg(test)]
+impl Task {
+    pub(crate) fn example(id: i64, percent: u8) -> Task {
+        Task {
+            id,
+            kind: "example".into(),
+            title: "Example".into(),
+            state: TaskState::Running,
+            percent: Some(percent),
+            detail: None,
+            started_at: 0,
+            ended_at: None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Db;
+
+    async fn ended(core: &Core, id: i64) -> Task {
+        for _ in 0..500 {
+            let task = core.task(id).await.expect("task");
+            if task.state != TaskState::Running {
+                return task;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the task didn't end");
+    }
+
+    async fn core() -> (tempfile::TempDir, Core) {
+        let folder = tempfile::tempdir().expect("folder");
+        let core = Core::new(Db::open(folder.path()).expect("database")).await.expect("core");
+        (folder, core)
+    }
+
+    #[tokio::test]
+    async fn one_of_a_kind_runs_at_a_time_and_stops_when_asked() {
+        let (_folder, core) = core().await;
+        let work = |progress: Progress| async move {
+            loop {
+                progress.check()?;
+                progress.report(Some(40), "Working");
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let task = core.start_task("test", "Test", work).await.expect("started");
+        assert!(matches!(core.start_task("test", "Test", work).await, Err(Error::Conflict(_))));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(core.task(task.id).await.expect("task").percent, Some(40));
+        core.cancel_task(task.id).await.expect("asked");
+        assert_eq!(ended(&core, task.id).await.state, TaskState::Cancelled);
+        assert!(matches!(core.cancel_task(task.id).await, Err(Error::Conflict(_))));
+    }
+
+    #[tokio::test]
+    async fn a_task_that_breaks_still_ends() {
+        let (_folder, core) = core().await;
+        let broken = core.start_task("test", "Test", |_| async { panic!("on purpose") }).await.expect("started");
+        assert_eq!(ended(&core, broken.id).await.state, TaskState::Failed);
+        let again = core.start_task("test", "Test", |_| async { Ok("Done.".into()) }).await;
+        assert_eq!(ended(&core, again.expect("started").id).await.detail.as_deref(), Some("Done."));
+    }
+
+    #[tokio::test]
+    async fn what_a_stopped_server_left_is_interrupted() {
+        let folder = tempfile::tempdir().expect("folder");
+        let db = Db::open(folder.path()).expect("database");
+        let sql = "INSERT INTO tasks (kind, title, state, started_at) VALUES ('test', 'Test', 'running', 1)";
+        db.write(move |tx| Ok::<_, Error>(tx.execute(sql, [])?)).await.expect("row");
+        let core = Core::new(db).await.expect("core");
+        assert_eq!(core.tasks().await.expect("tasks")[0].state, TaskState::Interrupted);
+    }
+}

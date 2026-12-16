@@ -4,6 +4,7 @@
 //! The server's HTTP side: the client API, and what applies to every request.
 
 mod api;
+mod events;
 mod serve;
 
 use std::net::{IpAddr, SocketAddr};
@@ -35,6 +36,8 @@ pub struct App {
 pub struct Caller {
     viewer: Option<Viewer>,
     origin: Origin,
+    /// The last live event the device saw.
+    last_event: Option<String>,
 }
 
 impl Caller {
@@ -93,7 +96,8 @@ impl Host for App {
         if !allowed {
             return Err(Problem::forbidden());
         }
-        Ok(Caller { viewer, origin })
+        let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
+        Ok(Caller { viewer, origin, last_event })
     }
 }
 

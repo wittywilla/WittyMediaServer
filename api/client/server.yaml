@@ -46,9 +46,11 @@ paths:
       operationId: streamEvents
       tags: [server]
       summary: Live updates for the signed-in device, as server-sent events.
-      description: Each event has an id. Send the last one seen in Last-Event-ID to carry on from there.
+      description: >-
+        Each event's data is a ServerEvent in JSON. It says what changed, so the app can ask for it again. Each event
+        has an id. Send the last one seen in Last-Event-ID to carry on from there. A line starting with a colon comes
+        every 30 seconds, so silence for longer means the connection is gone. The stream ends when the session does.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-raw: true
       responses:
         '200':
@@ -75,3 +77,16 @@ components:
         api: { type: string, description: The version of this contract. }
         version: { type: string, description: The server's version. Only for someone signed in. }
         setupRequired: { type: boolean, description: True until the first account exists. }
+    EventKind:
+      type: string
+      description: >-
+        resync means some events were missed, so ask for everything again. me is this account or its limits. The
+        others name a list that changed, and id the one in it, when it was one.
+      enum: [resync, me, server, accounts, libraries, tasks]
+    ServerEvent:
+      type: object
+      required: [kind]
+      properties:
+        kind: { $ref: '#/components/schemas/EventKind' }
+        id: { type: string }
+        task: { $ref: '#/components/schemas/Task' }

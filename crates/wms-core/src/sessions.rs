@@ -6,7 +6,7 @@ use std::net::IpAddr;
 use sha2::{Digest, Sha256};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{Account, Core, Error, Role, accounts::name_key, now, token};
+use crate::{Account, Core, Error, Limits, Role, accounts, accounts::name_key, events::Change, now, token};
 
 /// How long a session lasts without being used.
 const LIFETIME: i64 = 90 * 24 * 60 * 60;
@@ -30,6 +30,8 @@ pub struct Viewer {
     pub account: Account,
     /// The session they're using.
     pub session: i64,
+    /// What they may see. Every question about libraries and titles asks these.
+    pub limits: Limits,
 }
 
 impl Viewer {
@@ -79,7 +81,7 @@ pub(crate) fn issue(c: &Connection, account: Account, device: &str) -> Result<Si
 }
 
 /// A token is 256 random bits, so a plain hash is enough: there's nothing to guess.
-fn hash(token: &str) -> Vec<u8> {
+pub(crate) fn hash(token: &str) -> Vec<u8> {
     Sha256::digest(token).to_vec()
 }
 
@@ -97,7 +99,7 @@ impl Core {
         let lookup = key.clone();
         let read = self.inner.db.read(move |c| {
             let sql = format!("SELECT {}, a.password_hash FROM accounts a WHERE a.name_key = ?1", Account::COLUMNS);
-            let row = c.query_row(&sql, [lookup], |r| Ok((Account::read(r)?, r.get::<_, String>(4)?)));
+            let row = c.query_row(&sql, [lookup], |r| Ok((Account::read(r)?, r.get::<_, String>(Account::WIDTH)?)));
             Ok::<_, Error>(row.optional()?)
         });
         let (account, stored) = read.await?.unzip();
@@ -122,18 +124,35 @@ impl Core {
 
     /// Who a token belongs to, if it's still good.
     pub async fn viewer(&self, token: &str) -> Result<Option<Viewer>, Error> {
-        let (hash, now) = (hash(token), now());
+        self.find_viewer("s.token_hash = ?1", hash(token)).await
+    }
+
+    /// Who's using a session, as things are now, if it's still good.
+    pub(crate) async fn viewer_of(&self, session: i64) -> Result<Option<Viewer>, Error> {
+        self.find_viewer("s.id = ?1", session).await
+    }
+
+    async fn find_viewer(
+        &self,
+        which: &'static str,
+        value: impl wms_db::rusqlite::ToSql + Send + 'static,
+    ) -> Result<Option<Viewer>, Error> {
+        let now = now();
         let read = self.inner.db.read(move |c| {
             let sql = format!(
-                "SELECT {}, s.id, s.last_seen_at FROM sessions s JOIN accounts a ON a.id = s.account_id
-                 WHERE s.token_hash = ?1 AND s.expires_at > ?2",
+                "SELECT {}, a.limits, s.id, s.last_seen_at FROM sessions s JOIN accounts a ON a.id = s.account_id
+                 WHERE {which} AND s.expires_at > ?2",
                 Account::COLUMNS
             );
+            const NEXT: usize = Account::WIDTH;
             let mut query = c.prepare_cached(&sql)?;
-            let row = query.query_row(params![hash, now], |r| {
-                Ok((Viewer { account: Account::read(r)?, session: r.get(4)? }, r.get::<_, i64>(5)?))
+            let row = query.query_row(params![value, now], |r| {
+                let limits: Option<String> = r.get(NEXT)?;
+                Ok((Account::read(r)?, limits, r.get(NEXT + 1)?, r.get::<_, i64>(NEXT + 2)?))
             });
-            Ok::<_, Error>(row.optional()?)
+            let Some((account, limits, session, seen)) = row.optional()? else { return Ok(None) };
+            let limits = Limits::kept(account.role, limits.as_deref()).map_err(|e| Error::Kept(e.to_string()))?;
+            Ok::<_, Error>(Some((Viewer { account, session, limits }, seen)))
         });
         let Some((viewer, seen)) = read.await? else { return Ok(None) };
         if now - seen >= SEEN_EVERY {
@@ -173,7 +192,9 @@ impl Core {
                 _ => Ok(()),
             }
         });
-        write.await
+        write.await?;
+        self.session_ended(session);
+        Ok(())
     }
 
     /// Changes the account's own password, and signs out its other devices.
@@ -207,6 +228,65 @@ impl Core {
         });
         write.await?;
         tracing::info!(account, "a password was changed");
+        self.account_changed(account);
         Ok(())
+    }
+
+    /// Gives an account this person looks after a new password, and signs it out everywhere. Changing another
+    /// administrator's takes the password of whoever is asking.
+    pub async fn reset_password(
+        &self,
+        viewer: &Viewer,
+        id: i64,
+        new: String,
+        own: Option<String>,
+        address: IpAddr,
+    ) -> Result<(), Error> {
+        if id == viewer.account.id {
+            return Err(Error::Conflict("Change your own password with the one you have now."));
+        }
+        let asking = viewer.clone();
+        let find = self.inner.db.read(move |c| {
+            let target = accounts::looked_after(c, &asking, id)?;
+            let sql = "SELECT password_hash FROM accounts WHERE id = ?1";
+            let stored: Option<String> = c.query_row(sql, [asking.account.id], |r| r.get(0)).optional()?;
+            Ok::<_, Error>((target, stored))
+        });
+        let (target, stored) = find.await?;
+        if target.role == Role::Admin {
+            let Some(own) = own else {
+                return Err(Error::invalid("/yourPassword", "Enter your own password to change an administrator's."));
+            };
+            let key = name_key(&viewer.account.name);
+            self.inner.guessing.begin(address, Some(&key))?;
+            if !self.inner.passwords.check(own, stored).await? {
+                return Err(Error::WrongPassword);
+            }
+            self.inner.guessing.right(address, Some(&key));
+        }
+        let hash = self.inner.passwords.hash(new).await?;
+        let write = self.inner.db.write(move |tx| {
+            if tx.execute("UPDATE accounts SET password_hash = ?1 WHERE id = ?2", params![hash, id])? == 0 {
+                return Err(Error::NotFound);
+            }
+            tx.execute("DELETE FROM sessions WHERE account_id = ?1", [id])?;
+            Ok(())
+        });
+        write.await?;
+        tracing::info!(account = id, by = viewer.account.id, "a password was reset");
+        self.account_changed(id);
+        Ok(())
+    }
+
+    /// Something about an account changed: its open streams look again at who they're for, and devices that were
+    /// approved but haven't signed in yet have to ask again.
+    pub(crate) fn account_changed(&self, account: i64) {
+        self.inner.pairings.forget(account);
+        self.tell(Change::Me(account));
+        self.inner.hub.check_account(account);
+    }
+
+    fn session_ended(&self, session: i64) {
+        self.inner.hub.check_session(session);
     }
 }

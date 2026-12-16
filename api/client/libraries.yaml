@@ -85,7 +85,11 @@ paths:
       parameters:
         - { name: libraryId, in: path, required: true, schema: { type: string } }
       responses:
-        '204': { description: Started. }
+        '202':
+          description: Started. Follow it with getTask or the live events.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
         default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:

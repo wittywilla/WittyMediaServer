@@ -10,7 +10,8 @@ use crate::Error;
 
 /// The steps from an empty database to the newest. A step that has been released never changes: a later change is a
 /// new step.
-pub(crate) const STEPS: &[&str] = &[include_str!("../migrations/0001_start.sql")];
+pub(crate) const STEPS: &[&str] =
+    &[include_str!("../migrations/0001_start.sql"), include_str!("../migrations/0002_profiles_tasks.sql")];
 
 /// Runs the steps the database hasn't had, each in one transaction. With `copy_to`, a copy of the database is put in
 /// that folder's `backups` first, if there's anything to run.

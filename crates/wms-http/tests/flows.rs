@@ -134,8 +134,17 @@ async fn libraries() {
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].folders, None, "only administrators are told where files are");
     let kid = server.sign_in("kid").await;
-    assert!(kid.list_libraries().await.unwrap().libraries.is_empty());
+    assert_eq!(kid.list_libraries().await.unwrap().libraries.len(), 1);
+    let kid_id = kid.get_me().await.unwrap().id;
+    let none = Limits { library_ids: Some(vec![]), ..Limits::default() };
+    owner.set_limits(&kid_id, &none).await.unwrap();
+    assert!(kid.list_libraries().await.unwrap().libraries.is_empty(), "it applies at once");
     assert_eq!(code(kid.get_library(&made.id).await), "not_found");
+    let missing = Limits { library_ids: Some(vec![made.id.clone(), "999".into()]), ..Limits::default() };
+    assert_eq!(code(owner.set_limits(&kid_id, &missing).await), "invalid");
+    let only = Limits { library_ids: Some(vec![made.id.clone()]), ..Limits::default() };
+    owner.set_limits(&kid_id, &only).await.unwrap();
+    assert_eq!(kid.list_libraries().await.unwrap().libraries.len(), 1);
 
     let renamed = LibraryInput { name: "Movies".into(), ..input.clone() };
     assert_eq!(owner.update_library(&made.id, &renamed).await.unwrap().name, "Movies");
@@ -144,4 +153,215 @@ async fn libraries() {
     owner.delete_library(&made.id).await.unwrap();
     assert_eq!(code(owner.delete_library(&made.id).await), "not_found");
     assert!(folder.path().is_dir(), "the files stay");
+    assert_eq!(owner.get_limits(&kid_id).await.unwrap().library_ids, Some(vec![]), "a deleted library is in no list");
+}
+
+#[tokio::test]
+async fn who_looks_after_whom() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let me = owner.get_me().await.unwrap();
+    let adult = add(&owner, "adult", Role::Adult).await;
+    let guest = add(&owner, "guest", Role::Guest).await;
+    let parent = server.sign_in("adult").await;
+    let kid = add(&parent, "kid", Role::Kids).await;
+
+    let seen = parent.list_accounts().await.unwrap().accounts;
+    assert_eq!(seen.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["adult", "kid"]);
+    for role in [Role::Admin, Role::Adult, Role::Guest] {
+        let new = NewAccount { name: "new".into(), password: PASSWORD.into_secret(), role };
+        assert_eq!(code(parent.create_account(&new).await), "not_allowed");
+    }
+    let reset = |own: Option<&str>| PasswordReset {
+        password: "a whole new one".into_secret(),
+        your_password: own.map(IntoSecret::into_secret),
+    };
+    let names =
+        |name: &str, shown: Option<&str>| AccountInput { name: name.into(), display_name: shown.map(Into::into) };
+    for other in [&me.id, &guest.id] {
+        assert_eq!(code(parent.get_limits(other).await), "not_found");
+        assert_eq!(code(parent.set_limits(other, &Limits::default()).await), "not_found");
+        assert_eq!(code(parent.update_account(other, &names("mine", None)).await), "not_found");
+        assert_eq!(code(parent.reset_password(other, &reset(None)).await), "not_found");
+        assert_eq!(code(parent.delete_account(other).await), "not_found");
+    }
+
+    // A child starts with limits, and can't change anything about itself.
+    let start = parent.get_limits(&kid.id).await.unwrap();
+    assert_eq!(start.ages, Some(AgeLimit { age: 7, unrated: false }));
+    let child = server.sign_in("kid").await;
+    assert_eq!(code(child.set_limits(&kid.id, &Limits::default()).await), "forbidden");
+    let change = PasswordChange { current: PASSWORD.into_secret(), new: "mine alone now".into_secret() };
+    assert_eq!(code(child.change_my_password(&change).await), "forbidden");
+    assert_eq!(code(parent.update_account(&kid.id, &names("ADULT", None)).await), "conflict");
+    parent.update_account(&kid.id, &names("kid", Some("Kiddo"))).await.unwrap();
+    assert_eq!(child.get_me().await.unwrap().display_name.as_deref(), Some("Kiddo"));
+    parent.reset_password(&kid.id, &reset(None)).await.unwrap();
+    assert_eq!(code(child.get_me().await), "signed_out");
+
+    // An adult with limits could get around them in a child's account, so they look after nobody.
+    let limited = Limits { blocked_genres: Some(vec!["Horror".into()]), ..Limits::default() };
+    owner.set_limits(&adult.id, &limited).await.unwrap();
+    assert_eq!(code(parent.get_limits(&kid.id).await), "not_found");
+    assert_eq!(parent.get_limits(&adult.id).await.unwrap(), limited, "their own can be seen");
+    assert_eq!(code(parent.set_limits(&adult.id, &Limits::default()).await), "not_found");
+    owner.set_limits(&adult.id, &Limits::default()).await.unwrap();
+    parent.get_limits(&kid.id).await.unwrap();
+    owner.change_settings(&SettingsChange { adults_manage_kids: Some(false), ..Default::default() }).await.unwrap();
+    assert_eq!(code(parent.get_limits(&kid.id).await), "not_found");
+
+    // Administrators: no limits, and their passwords take the password of whoever asks.
+    assert_eq!(code(owner.set_limits(&me.id, &Limits::default()).await), "conflict");
+    assert_eq!(code(owner.reset_password(&me.id, &reset(Some(PASSWORD))).await), "conflict");
+    let second = add(&owner, "second", Role::Admin).await;
+    assert_eq!(code(owner.reset_password(&second.id, &reset(None)).await), "invalid");
+    assert_eq!(code(owner.reset_password(&second.id, &reset(Some("not it"))).await), "wrong_password");
+    owner.reset_password(&second.id, &reset(Some(PASSWORD))).await.unwrap();
+}
+
+#[tokio::test]
+async fn settings_change_together_or_not_at_all() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let both = |name: &str| SettingsChange { server_name: Some(name.into()), adults_manage_kids: Some(false) };
+    assert_eq!(code(owner.change_settings(&both("a\u{200b}b")).await), "invalid");
+    assert!(owner.get_settings().await.unwrap().adults_manage_kids);
+    let now = owner.change_settings(&both(" The den ")).await.unwrap();
+    assert_eq!((now.server_name.as_str(), now.adults_manage_kids), ("The den", false));
+    assert_eq!(server.client().get_server().await.unwrap().name, "The den");
+}
+
+fn pairing() -> NewPairing {
+    NewPairing { device: "Living room".into(), platform: "tvos".into() }
+}
+
+#[tokio::test]
+async fn a_code_signs_a_device_in_once() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    let second = add(&owner, "second", Role::Admin).await;
+    let device = server.client();
+    let p = device.start_pairing(&pairing()).await.unwrap();
+    let claim = PairingClaim { secret: p.secret.clone() };
+    assert!(!device.claim_pairing(&p.id, &claim).await.unwrap().approved);
+    let wrong = PairingClaim { secret: "made up".into_secret() };
+    assert_eq!(code(device.claim_pairing(&p.id, &wrong).await), "not_found");
+
+    // Only an adult can look, or answer.
+    let typed = PairingCode { code: p.code.to_lowercase().replace('-', " ") };
+    let child = server.sign_in("kid").await;
+    assert_eq!(code(child.find_pairing(&typed).await), "forbidden");
+    let found = owner.find_pairing(&typed).await.unwrap();
+    assert_eq!(
+        (found.id.as_str(), found.device.as_str(), found.address.as_str()),
+        (&*p.id, "Living room", "127.0.0.1")
+    );
+    let answer = |code: &str, account: Option<&str>| PairingAnswer {
+        code: code.into(),
+        approve: true,
+        account_id: account.map(Into::into),
+    };
+    assert_eq!(code(owner.answer_pairing(&p.id, &answer("AAAAAA", None)).await), "not_found");
+    assert_eq!(code(owner.answer_pairing(&p.id, &answer(&p.code, Some(&second.id))).await), "not_allowed");
+    owner.answer_pairing(&p.id, &answer(&p.code, Some(&kid.id))).await.unwrap();
+    assert_eq!(code(owner.find_pairing(&typed).await), "not_found", "it's been answered");
+
+    let signed_in = device.claim_pairing(&p.id, &claim).await.unwrap().signed_in.unwrap();
+    assert_eq!(signed_in.account.name, "kid");
+    device.with_token(signed_in.token).get_me().await.unwrap();
+    assert_eq!(code(server.client().claim_pairing(&p.id, &claim).await), "not_found", "once only");
+}
+
+#[tokio::test]
+async fn a_code_can_be_refused_or_taken_back() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let device = server.client();
+    let claim = |p: &Pairing| PairingClaim { secret: p.secret.clone() };
+    let answer = |p: &Pairing, approve| PairingAnswer { code: p.code.clone(), approve, account_id: None };
+
+    let p = device.start_pairing(&pairing()).await.unwrap();
+    owner.answer_pairing(&p.id, &answer(&p, false)).await.unwrap();
+    assert_eq!(code(device.claim_pairing(&p.id, &claim(&p)).await), "not_found");
+
+    let p = device.start_pairing(&pairing()).await.unwrap();
+    owner.answer_pairing(&p.id, &answer(&p, true)).await.unwrap();
+    let change = PasswordChange { current: PASSWORD.into_secret(), new: "another good one".into_secret() };
+    owner.change_my_password(&change).await.unwrap();
+    assert_eq!(code(device.claim_pairing(&p.id, &claim(&p)).await), "not_found", "a new password takes it back");
+
+    for _ in 0..10 {
+        device.start_pairing(&pairing()).await.unwrap();
+    }
+    assert_eq!(code(device.start_pairing(&pairing()).await), "too_many_tries");
+}
+
+#[tokio::test]
+async fn live_events_reach_only_those_they_are_for() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    let (mut admin, mut child) = (
+        server.listen(&server.token("owner").await, None).await,
+        server.listen(&server.token("kid").await, None).await,
+    );
+    assert_eq!(admin.kind().await, Some(EventKind::Resync));
+    let (seen, first) = child.next().await.unwrap();
+    assert_eq!(first.kind, EventKind::Resync);
+
+    // A task is the administrator's news. The child hears nothing of it, and then of the new name.
+    let task = owner.start_task(&TaskStart { job: Job::Housekeeping }).await.unwrap();
+    let mut states = Vec::new();
+    while states.last() != Some(&TaskState::Done) {
+        let (_, event) = admin.next().await.unwrap();
+        assert_eq!((event.kind, event.id.as_ref()), (EventKind::Tasks, Some(&task.id)));
+        states.push(event.task.unwrap().state);
+    }
+    let name = SettingsChange { server_name: Some("The den".into()), ..Default::default() };
+    owner.change_settings(&name).await.unwrap();
+    assert_eq!(child.kind().await, Some(EventKind::Server));
+
+    // Coming back with the last id brings what was missed, and an unknown id starts over.
+    let token = server.token("kid").await;
+    assert_eq!(server.listen(&token, Some(&seen)).await.kind().await, Some(EventKind::Server));
+    assert_eq!(server.listen(&token, Some("gone-1")).await.kind().await, Some(EventKind::Resync));
+
+    // New limits apply to a stream that's open.
+    let none = Limits { library_ids: Some(vec![]), ..Limits::default() };
+    owner.set_limits(&kid.id, &none).await.unwrap();
+    assert_eq!(child.kind().await, Some(EventKind::Me));
+    let folder = tempfile::tempdir().unwrap();
+    let folders = vec![folder.path().to_str().unwrap().to_owned()];
+    owner.create_library(&LibraryInput { name: "Films".into(), kind: LibraryKind::Movies, folders }).await.unwrap();
+    owner.change_settings(&name).await.unwrap();
+    assert_eq!(child.kind().await, Some(EventKind::Server), "nothing about a library it can't see");
+
+    owner.delete_account(&kid.id).await.unwrap();
+    while let Some((_, event)) = child.next().await {
+        assert_eq!(event.kind, EventKind::Me);
+    }
+}
+
+#[tokio::test]
+async fn a_stream_ends_with_its_session_or_the_server() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let (here, there) = (server.token("owner").await, server.token("owner").await);
+    let (mut one, mut two) = (server.listen(&here, None).await, server.listen(&there, None).await);
+    assert_eq!((one.kind().await, two.kind().await), (Some(EventKind::Resync), Some(EventKind::Resync)));
+    server.client().with_token(here).delete_session("current").await.unwrap();
+    assert_eq!(one.kind().await, None);
+
+    let mut open = Vec::new();
+    for _ in 0..7 {
+        open.push(server.listen(&there, None).await);
+    }
+    let (status, _, text) = server.raw("GET", "/api/v2/events", Some(there.expose()), None).await;
+    assert_eq!((status.as_u16(), text.contains("too many")), (409, true));
+    drop(open);
+
+    owner.get_me().await.unwrap();
+    server.core.stop();
+    assert_eq!(two.kind().await, None);
 }

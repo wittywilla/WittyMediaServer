@@ -10,11 +10,16 @@ use crate::{Core, Error, Role, SignedIn, accounts, sessions};
 /// Letters and digits that aren't mistaken for one another.
 const LETTERS: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-/// Ten characters, 50 bits, in two groups.
-pub(crate) fn code() -> Result<String, Error> {
-    let mut random = [0; 10];
+/// `count` random ones, worth five bits each.
+pub(crate) fn letters(count: usize) -> Result<String, Error> {
+    let mut random = vec![0; count];
     getrandom::fill(&mut random).map_err(|e| Error::Crypto(e.to_string()))?;
-    let letters: String = random.iter().map(|b| LETTERS[usize::from(b % 32)] as char).collect();
+    Ok(random.iter().map(|b| LETTERS[usize::from(b % 32)] as char).collect())
+}
+
+/// Ten characters, in two groups.
+pub(crate) fn code() -> Result<String, Error> {
+    let letters = letters(10)?;
     Ok(format!("{}-{}", &letters[..5], &letters[5..]))
 }
 

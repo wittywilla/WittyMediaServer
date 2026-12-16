@@ -2005,6 +2005,8 @@ dependencies = [
  "base64 0.22.1",
  "getrandom",
  "rusqlite",
+ "serde",
+ "serde_json",
  "sha2",
  "subtle",
  "tempfile",
@@ -2032,6 +2034,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "axum",
  "bytes",
+ "futures-util",
  "http",
  "http-body-util",
  "hyper",

@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /tasks:
+    get:
+      operationId: listTasks
+      tags: [tasks]
+      summary: The work the server is doing and has done lately, the newest first.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The tasks.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: startTask
+      tags: [tasks]
+      summary: Do one of the server's regular jobs now. 409 when it's running already.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskStart' }
+      responses:
+        '202':
+          description: Started.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        default: { $ref: '#/components/responses/Problem' }
+  /tasks/{taskId}:
+    get:
+      operationId: getTask
+      tags: [tasks]
+      summary: One task.
+      x-witty-auth: admin
+      parameters:
+        - { name: taskId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The task.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        default: { $ref: '#/components/responses/Problem' }
+  /tasks/{taskId}/cancel:
+    post:
+      operationId: cancelTask
+      tags: [tasks]
+      summary: Ask a running task to stop. It stops at the next safe place. 409 when it isn't running.
+      x-witty-auth: admin
+      parameters:
+        - { name: taskId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Asked. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    Job:
+      type: string
+      description: The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself.
+      enum: [housekeeping]
+    TaskStart:
+      type: object
+      additionalProperties: false
+      required: [job]
+      properties:
+        job: { $ref: '#/components/schemas/Job' }
+    TaskState:
+      type: string
+      description: interrupted means the server stopped before the task was finished.
+      enum: [running, done, failed, cancelled, interrupted]
+    Task:
+      type: object
+      required: [id, kind, title, state, startedAt]
+      properties:
+        id: { type: string }
+        kind: { type: string, description: 'What sort of work, for programs, such as housekeeping.' }
+        title: { type: string, description: 'The same in plain words, fit to show.' }
+        state: { $ref: '#/components/schemas/TaskState' }
+        percent: { type: integer, format: int32, minimum: 0, maximum: 100, description: 'How far it is, when that''s known.' }
+        detail: { type: string, description: 'What it''s doing now, what it did, or why it failed.' }
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: string, format: date-time }
+    TaskList:
+      type: object
+      required: [tasks]
+      properties:
+        tasks: { type: array, items: { $ref: '#/components/schemas/Task' } }

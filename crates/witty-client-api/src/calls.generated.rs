@@ -39,12 +39,12 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::PUT, path(&["me", "password"]), Some(body)).await
     }
 
-    /// Every account.
+    /// The accounts this person looks after, and their own. An administrator looks after all of them.
     pub async fn list_accounts(&self) -> Result<AccountList, Error> {
         self.send(Method::GET, path(&["accounts"]), None::<&()>).await
     }
 
-    /// Add an account.
+    /// Add an account of a kind this person looks after.
     pub async fn create_account(&self, body: &NewAccount) -> Result<Account, Error> {
         self.send(Method::POST, path(&["accounts"]), Some(body)).await
     }
@@ -54,30 +54,42 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["accounts", account_id]), None::<&()>).await
     }
 
-    /// Ask for a code that someone signed in can approve, to sign this device in.
-    ///
-    /// Planned: the server answers 501 for now.
+    /// Change an account's names. Kids and guests keep the ones they were given.
+    pub async fn update_account(&self, account_id: &str, body: &AccountInput) -> Result<Account, Error> {
+        self.send(Method::PUT, path(&["accounts", account_id]), Some(body)).await
+    }
+
+    /// Give an account a new password, for someone who forgot theirs. It's signed out everywhere.
+    pub async fn reset_password(&self, account_id: &str, body: &PasswordReset) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["accounts", account_id, "password"]), Some(body)).await
+    }
+
+    /// What an account is limited to.
+    pub async fn get_limits(&self, account_id: &str) -> Result<Limits, Error> {
+        self.send(Method::GET, path(&["accounts", account_id, "limits"]), None::<&()>).await
+    }
+
+    /// Set an account's limits, in place of the ones it had. An administrator can't have any.
+    pub async fn set_limits(&self, account_id: &str, body: &Limits) -> Result<Limits, Error> {
+        self.send(Method::PUT, path(&["accounts", account_id, "limits"]), Some(body)).await
+    }
+
+    /// Ask for a code that an adult can approve, to sign this device in.
     pub async fn start_pairing(&self, body: &NewPairing) -> Result<Pairing, Error> {
         self.send(Method::POST, path(&["pairings"]), Some(body)).await
     }
 
     /// Ask whether the code was approved yet, and sign in once it was. Ask every 3 seconds.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn claim_pairing(&self, pairing_id: &str, body: &PairingClaim) -> Result<PairingState, Error> {
         self.send(Method::POST, path(&["pairings", pairing_id, "claim"]), Some(body)).await
     }
 
     /// See which device is showing a code, before approving it.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn find_pairing(&self, body: &PairingCode) -> Result<PairingRequest, Error> {
         self.send(Method::POST, path(&["pairings", "find"]), Some(body)).await
     }
 
-    /// Approve the device, which signs it in to this account, or refuse it.
-    ///
-    /// Planned: the server answers 501 for now.
+    /// Approve the device, which signs it in, or refuse it.
     pub async fn answer_pairing(&self, pairing_id: &str, body: &PairingAnswer) -> Result<(), Error> {
         self.send_empty(Method::POST, path(&["pairings", pairing_id, "answer"]), Some(body)).await
     }
@@ -131,8 +143,8 @@ impl<T: Transport> Client<T> {
     /// Look for new, changed and missing files.
     ///
     /// Planned: the server answers 501 for now.
-    pub async fn start_scan(&self, library_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::POST, path(&["libraries", library_id, "scan"]), None::<&()>).await
+    pub async fn start_scan(&self, library_id: &str) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["libraries", library_id, "scan"]), None::<&()>).await
     }
 
     /// Say what this device can play, and get the best way to play the title on it.
@@ -184,10 +196,38 @@ impl<T: Transport> Client<T> {
 
     /// Live updates for the signed-in device, as server-sent events.
     ///
-    /// Planned: the server answers 501 for now.
-    ///
     /// This only makes the address, for the app to open with its own reader.
     pub fn stream_events_path(&self) -> String {
         path(&["events"])
+    }
+
+    /// The server's settings.
+    pub async fn get_settings(&self) -> Result<Settings, Error> {
+        self.send(Method::GET, path(&["settings"]), None::<&()>).await
+    }
+
+    /// Change the settings that are given, all or none of them, and leave the others.
+    pub async fn change_settings(&self, body: &SettingsChange) -> Result<Settings, Error> {
+        self.send(Method::PATCH, path(&["settings"]), Some(body)).await
+    }
+
+    /// The work the server is doing and has done lately, the newest first.
+    pub async fn list_tasks(&self) -> Result<TaskList, Error> {
+        self.send(Method::GET, path(&["tasks"]), None::<&()>).await
+    }
+
+    /// Do one of the server's regular jobs now. 409 when it's running already.
+    pub async fn start_task(&self, body: &TaskStart) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["tasks"]), Some(body)).await
+    }
+
+    /// One task.
+    pub async fn get_task(&self, task_id: &str) -> Result<Task, Error> {
+        self.send(Method::GET, path(&["tasks", task_id]), None::<&()>).await
+    }
+
+    /// Ask a running task to stop. It stops at the next safe place. 409 when it isn't running.
+    pub async fn cancel_task(&self, task_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["tasks", task_id, "cancel"]), None::<&()>).await
     }
 }

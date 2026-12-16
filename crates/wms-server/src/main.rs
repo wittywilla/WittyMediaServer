@@ -77,7 +77,20 @@ async fn start(config: Config, db: Db) -> Result<(), Error> {
     // Says which port was used when the system chose it.
     println!("Listening on {address}");
     let instance = format!("{:016x}", std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), address));
-    wms_http::serve(listener, App::new(core, instance).router(), stopped()).await;
+    let jobs = tokio::spawn({
+        let core = core.clone();
+        async move { core.do_jobs().await }
+    });
+    let stop = {
+        let core = core.clone();
+        async move {
+            stopped().await;
+            // Live streams never finish by themselves, and the server waits for open requests.
+            core.stop();
+        }
+    };
+    wms_http::serve(listener, App::new(core, instance).router(), stop).await;
+    jobs.abort();
     tracing::info!("the server has stopped");
     Ok(())
 }

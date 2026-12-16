@@ -95,7 +95,7 @@ export function Sidebar({ open, rail, drawer, onClose, withDrawer }: { open: boo
 function DrawerView({ view, onGo }: { view: { id: string; label: string; icon: string; route: string }; onGo: () => void }) {
   const loc = useLocation()
   const [path, query = ''] = view.route.split('?')
-  // A view with no query of its own (All, Collections) is the library's page as it opens: current only if nothing else is.
+  // A view with no query of its own (All) is the library's page as it opens: current only if nothing else is.
   const here = loc.pathname === path && !!query && loc.search.replace(/^\?/, '') === query
   return <Link to={view.route} className={'nav-link' + (here ? ' active' : '')} aria-current={here ? 'page' : undefined} onClick={onGo}>{sduiIcon(view.icon)} <span>{tx(view.label)}</span></Link>
 }

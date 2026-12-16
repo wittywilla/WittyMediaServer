@@ -246,9 +246,9 @@ Covers the 183 route lines in routes-part-03 (method, path, file:line) in server
 | RT4-236 | Settings key `updateCheck`: look for new releases on GitHub | Default 1 (twice a day); 1 or 0 | internal/server/api_admin.go:35 | none | server | todo |  |
 | RT4-237 | Settings key `moduleUpdateCheck`: look for module updates | Empty (default, follows updateCheck), 0 or 1 | internal/server/api_admin.go:35 | none | server | todo |  |
 | RT4-238 | Settings key `moduleAutoInstall`: install compatible module updates without asking | Default 0 (off until the owner turns it on); 0 or 1 | internal/server/api_admin.go:35 | none | server | todo |  |
-| RT4-239 | Settings key `uploads`: adults may add photos from their devices | Default 1; 1 or 0 | internal/server/api_admin.go:35 | none | module WittyPhotos | todo |  |
-| RT4-240 | Settings key `uploadMaxMb`: the largest single upload | Default 4096 (megabytes); a number | internal/server/api_admin.go:35 | none | module WittyPhotos | todo |  |
-| RT4-241 | Settings key `uploadAccountMb`: the total upload space each account may use | Default 102400 (megabytes); 0 to 1073741824 | internal/server/api_admin.go:35 | none | module WittyPhotos | todo |  |
+| RT4-239 | Settings key `uploads`: adults may add photos from their devices | Default 1; 1 or 0 | internal/server/api_admin.go:35 | none | server | todo |  |
+| RT4-240 | Settings key `uploadMaxMb`: the largest single upload | Default 4096 (megabytes); a number | internal/server/api_admin.go:35 | none | server | todo |  |
+| RT4-241 | Settings key `uploadAccountMb`: the total upload space each account may use | Default 102400 (megabytes); 0 to 1073741824 | internal/server/api_admin.go:35 | none | server | todo |  |
 | RT4-242 | Settings key `shareLinks`: links that share with someone without an account | Default 1; 1 or 0 (0 turns off making new links) | internal/server/api_admin.go:35 | internal/server/gallery_test.go:TestPublicLinks | server | todo |  |
 | RT4-243 | Settings key `lanDiscovery`: apps on the home network can find this server | Default 1; 1 or 0 | internal/server/api_admin.go:35 | internal/server/pair_test.go:TestSettingsTellDiscovery | server | todo |  |
 | RT4-244 | Settings key `radioDirectory`: search the free station directory and refresh stations from it | Default 1; 1 or 0 | internal/server/api_admin.go:35 | none | server | todo |  |

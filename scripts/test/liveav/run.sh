@@ -79,13 +79,13 @@ rig() { # rig <name> <browser> <args...>
 mkdir -p "$SMOKE_OUT/liveav"
 bad=0
 for br in $BROWSERS; do
-  rig "$br-main" "$br" --plan "ref@12,$CB@75,up@30,down@30,pause:8@20" --secs 30 || bad=1
-  rig "$br-mpeg2" "$br" --plan "ref@12,$CM@40" || bad=1
+  rig "$br-main" "$br" --plan "ref@20,$CB@75,up@30,down@30,pause:8@20" --secs 30 || bad=1
+  rig "$br-mpeg2" "$br" --plan "ref@20,$CM@40" || bad=1
 done
 if [ "$set" = all ]; then
-  rig chromium-throttled chromium --throttle --plan "ref@12,$CB@60,$CM@40" || bad=1
-  rig chromium-phone chromium --phone --plan "ref@12,$CB@60" || bad=1
-  for name in DLAV FLAV; do rig "chromium-$name" chromium --plan "ref@12,$(key $name)@40" || bad=1; done
+  rig chromium-throttled chromium --throttle --plan "ref@20,$CB@60,$CM@40" || bad=1
+  rig chromium-phone chromium --phone --plan "ref@20,$CB@60" || bad=1
+  for name in DLAV FLAV; do rig "chromium-$name" chromium --plan "ref@20,$(key $name)@40" || bad=1; done
 fi
 [ $bad = 0 ] || fail "a viewer would have noticed: see liveav.txt"
 finish

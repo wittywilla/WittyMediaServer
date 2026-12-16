@@ -61,7 +61,8 @@ function throttleProxy(target) {
   return new Promise((d) => srv.listen(0, '127.0.0.1', () => d(srv)))
 }
 
-// The reference clip, served here: a page with the clip playing, as a plain file plays.
+// The reference clip, served here: a page with the clip, as a plain file plays. It starts only once the meter is
+// listening (below), as on the TV page, where the meter has the video long before its stream starts.
 function refServer() {
   const srv = createServer((q, s) => {
     if (q.url === '/ref.mp4') {
@@ -69,7 +70,7 @@ function refServer() {
       if (m) { const a = +m[1], e = m[2] ? +m[2] : b.length - 1; s.writeHead(206, { 'Content-Type': 'video/mp4', 'Content-Range': `bytes ${a}-${e}/${b.length}`, 'Accept-Ranges': 'bytes' }); s.end(b.subarray(a, e + 1)); return }
       s.writeHead(200, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes' }); s.end(b); return
     }
-    s.writeHead(200, { 'Content-Type': 'text/html' }); s.end('<!doctype html><video src="/ref.mp4" autoplay playsinline style="width:640px"></video>')
+    s.writeHead(200, { 'Content-Type': 'text/html' }); s.end('<!doctype html><video src="/ref.mp4" playsinline style="width:640px"></video>')
   })
   return new Promise((d) => srv.listen(0, '127.0.0.1', () => d(srv)))
 }
@@ -190,6 +191,10 @@ try {
     const [step, secs = SECS] = item.split('@')
     if (step === 'ref') {
       await go(`http://127.0.0.1:${ref.address().port}/`)
+      // Played once the meter has taken its sound. Taken while it already plays, the sound reaches the meter by
+      // another way: in Chromium about 25 ms later than a stream the meter had from the start, which then read as
+      // that much sound ahead on every channel.
+      await b.eval(`new Promise((ok) => { const v = document.querySelector('video'); const t = setInterval(() => { if (window.__tm?.video !== v) return; clearInterval(t); v.play().then(() => ok(true), () => ok(false)) }, 20) })`)
       page.steps.push({ step, kind: 'ref', t0: await now() })
     } else if (step === 'up' || step === 'down') {
       const t0 = await now()

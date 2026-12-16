@@ -27,6 +27,7 @@ wms-api = { path = "crates/wms-api" }
 wms-config = { path = "crates/wms-config" }
 wms-core = { path = "crates/wms-core" }
 wms-db = { path = "crates/wms-db" }
+wms-diag = { path = "crates/wms-diag" }
 wms-http = { path = "crates/wms-http" }
 wms-log = { path = "crates/wms-log" }
 wms-web = { path = "crates/wms-web" }
@@ -50,6 +51,7 @@ hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
 jsonschema = { version = "0.66", default-features = false }
 mimalloc = { version = "0.1", default-features = false }
+regex-lite = "0.1"
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -58,12 +60,14 @@ sha1 = "0.11"
 sha2 = "0.11"
 socket2 = "0.6"
 subtle = "2"
+sysinfo = { version = "0.37", default-features = false, features = ["system", "disk", "network", "component"] }
 tempfile = "3"
 thiserror = "2"
 unicode-general-category = "1"
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 toml = "1"
+zip = { version = "4", default-features = false, features = ["deflate-flate2"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["compression-gzip"] }
 tracing = "0.1"

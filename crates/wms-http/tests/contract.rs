@@ -99,8 +99,8 @@ async fn call(server: &Server, contract: &Value, operation: &Operation, token: O
 
 /// A new session each time: some operations end the one they're called with.
 async fn token(server: &Server, name: &str) -> String {
-    let address = "192.0.2.7".parse().unwrap();
-    server.core.sign_in(name, PASSWORD.into(), "test".into(), address).await.unwrap().token
+    let away = wms_core::Origin { address: "192.0.2.7".parse().unwrap(), here: false, home: false };
+    server.core.sign_in(name, Some(PASSWORD.into()), "test".into(), away).await.unwrap().token
 }
 
 #[tokio::test]
@@ -109,7 +109,10 @@ async fn every_operation_keeps_the_contract() {
     let owner = server.owner().await;
     for (name, role) in [("adult", Role::Adult), ("kid", Role::Kids)] {
         let password = support::IntoSecret::into_secret(PASSWORD);
-        owner.create_account(&NewAccount { name: name.into(), password, role }).await.unwrap();
+        owner
+            .create_account(&NewAccount { name: name.into(), password: Some(password), role, picture: None })
+            .await
+            .unwrap();
     }
     for operation in OPERATIONS {
         let id = operation.id;

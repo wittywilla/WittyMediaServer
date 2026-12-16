@@ -20,7 +20,10 @@ fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
 }
 
 async fn add(owner: &Client<Wire>, name: &str, role: Role) -> Account {
-    owner.create_account(&NewAccount { name: name.into(), password: PASSWORD.into_secret(), role }).await.unwrap()
+    owner
+        .create_account(&NewAccount { name: name.into(), password: Some(PASSWORD.into_secret()), role, picture: None })
+        .await
+        .unwrap()
 }
 
 fn first(code: Option<&str>) -> FirstAccount {
@@ -61,7 +64,8 @@ async fn signing_in_and_out() {
     second.delete_session("current").await.unwrap();
     assert_eq!(code(second.get_me().await), "signed_out");
 
-    let wrong = |name: &str| Credentials { name: name.into(), password: "not it".into_secret(), device: "d".into() };
+    let wrong =
+        |name: &str| Credentials { name: name.into(), password: Some("not it".into_secret()), device: "d".into() };
     let known = server.client().create_session(&wrong("owner")).await.unwrap_err().to_string();
     let unknown = server.client().create_session(&wrong("nobody")).await.unwrap_err().to_string();
     assert_eq!(known, unknown, "a wrong name and a wrong password look the same");
@@ -71,7 +75,7 @@ async fn signing_in_and_out() {
 async fn guessing_is_slowed_down() {
     let server = Server::start().await;
     server.owner().await;
-    let wrong = Credentials { name: "owner".into(), password: "not it".into_secret(), device: "d".into() };
+    let wrong = Credentials { name: "owner".into(), password: Some("not it".into_secret()), device: "d".into() };
     for _ in 0..5 {
         assert_eq!(code(server.client().create_session(&wrong).await), "wrong_password");
     }
@@ -99,7 +103,8 @@ async fn accounts_come_and_go() {
     let server = Server::start().await;
     let owner = server.owner().await;
     let ada = add(&owner, "Ada", Role::Adult).await;
-    let taken = NewAccount { name: " ADA ".into(), password: PASSWORD.into_secret(), role: Role::Adult };
+    let taken =
+        NewAccount { name: " ADA ".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
     assert_eq!(code(owner.create_account(&taken).await), "conflict");
     let hidden = NewAccount { name: "A\u{202e}da".into(), ..taken };
     assert_eq!(code(owner.create_account(&hidden).await), "invalid");
@@ -170,15 +175,18 @@ async fn who_looks_after_whom() {
     let seen = parent.list_accounts().await.unwrap().accounts;
     assert_eq!(seen.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["adult", "kid"]);
     for role in [Role::Admin, Role::Adult, Role::Guest] {
-        let new = NewAccount { name: "new".into(), password: PASSWORD.into_secret(), role };
+        let new = NewAccount { name: "new".into(), password: Some(PASSWORD.into_secret()), role, picture: None };
         assert_eq!(code(parent.create_account(&new).await), "not_allowed");
     }
     let reset = |own: Option<&str>| PasswordReset {
         password: "a whole new one".into_secret(),
         your_password: own.map(IntoSecret::into_secret),
     };
-    let names =
-        |name: &str, shown: Option<&str>| AccountInput { name: name.into(), display_name: shown.map(Into::into) };
+    let names = |name: &str, shown: Option<&str>| AccountInput {
+        name: name.into(),
+        display_name: shown.map(Into::into),
+        picture: None,
+    };
     for other in [&me.id, &guest.id] {
         assert_eq!(code(parent.get_limits(other).await), "not_found");
         assert_eq!(code(parent.set_limits(other, &Limits::default()).await), "not_found");
@@ -224,7 +232,11 @@ async fn who_looks_after_whom() {
 async fn settings_change_together_or_not_at_all() {
     let server = Server::start().await;
     let owner = server.owner().await;
-    let both = |name: &str| SettingsChange { server_name: Some(name.into()), adults_manage_kids: Some(false) };
+    let both = |name: &str| SettingsChange {
+        server_name: Some(name.into()),
+        adults_manage_kids: Some(false),
+        ..Default::default()
+    };
     assert_eq!(code(owner.change_settings(&both("a\u{200b}b")).await), "invalid");
     assert!(owner.get_settings().await.unwrap().adults_manage_kids);
     let now = owner.change_settings(&both(" The den ")).await.unwrap();
@@ -406,4 +418,140 @@ async fn a_browser_keeps_its_sign_in_in_a_cookie() {
 
     assert_eq!(status("DELETE", "/api/v2/sessions/current", &[("cookie", cookie), ("origin", &page)]).await, 204);
     assert_eq!(status("GET", "/api/v2/me", &[("cookie", cookie)]).await, 401);
+}
+
+fn tap(name: &str) -> Credentials {
+    Credentials { name: name.into(), password: None, device: "tv".into() }
+}
+
+/// A kids' account with no password.
+async fn add_child(owner: &Client<Wire>, name: &str) -> Account {
+    let new = NewAccount { name: name.into(), password: None, role: Role::Kids, picture: None };
+    owner.create_account(&new).await.unwrap()
+}
+
+/// A device signed in with a tap.
+async fn tapped(server: &Server, name: &str) -> Client<Wire> {
+    server.client().with_token(server.client().create_session(&tap(name)).await.unwrap().token)
+}
+
+fn star() -> Picture {
+    Picture { shape: PictureShape::Star, colour: PictureColour::Blue }
+}
+
+#[tokio::test]
+async fn whos_watching() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    add(&owner, "adult", Role::Adult).await;
+    let kid = NewAccount { name: "kid".into(), password: None, role: Role::Kids, picture: Some(star()) };
+    let kid = owner.create_account(&kid).await.unwrap();
+    assert!(!kid.has_password);
+    let no_password = NewAccount { name: "grown".into(), password: None, role: Role::Adult, picture: None };
+    assert_eq!(code(owner.create_account(&no_password).await), "invalid");
+
+    // At home: everyone, with a picture, and who needs no password.
+    let shown = server.client().list_profiles().await.unwrap();
+    assert!(shown.shown);
+    let names: Vec<_> = shown.profiles.iter().map(|p| (p.name.as_str(), p.needs_password)).collect();
+    assert_eq!(names, [("adult", true), ("kid", false), ("owner", true)]);
+    assert_eq!(shown.profiles[1].picture, Some(star()));
+    let child = server.client().create_session(&tap("kid")).await.unwrap();
+    assert_eq!(child.account.name, "kid");
+    assert_eq!(code(server.client().create_session(&tap("adult")).await), "wrong_password");
+    let typed = Credentials { password: Some("anything".into_secret()), ..tap("kid") };
+    assert_eq!(code(server.client().create_session(&typed).await), "wrong_password", "a password matches none");
+
+    // Away from home: nothing, unless the settings say so, and then everyone needs a password.
+    let away = server.away().list_profiles().await.unwrap();
+    assert!(!away.shown && away.profiles.is_empty());
+    let on = SettingsChange { profiles_away: Some(true), ..Default::default() };
+    owner.change_settings(&on).await.unwrap();
+    let away = server.away().list_profiles().await.unwrap();
+    assert!(away.shown && away.profiles.iter().all(|p| p.needs_password));
+    assert_eq!(code(server.away().create_session(&tap("kid")).await), "wrong_password");
+
+    // Names instead of pictures: no tapping, even at home.
+    let names = SettingsChange { sign_in_screen: Some(SignInScreen::Names), ..Default::default() };
+    assert_eq!(owner.change_settings(&names).await.unwrap().sign_in_screen, SignInScreen::Names);
+    assert!(!server.client().list_profiles().await.unwrap().shown);
+    assert_eq!(code(server.client().create_session(&tap("kid")).await), "wrong_password");
+
+    // A password can be taken away from a child, never from an adult.
+    let adult = owner.list_accounts().await.unwrap().accounts.into_iter().find(|a| a.name == "adult").unwrap();
+    assert_eq!(code(owner.remove_password(&adult.id).await), "conflict");
+    let guest = add(&owner, "guest", Role::Guest).await;
+    assert!(guest.has_password);
+    owner.remove_password(&guest.id).await.unwrap();
+    let back = SettingsChange { sign_in_screen: Some(SignInScreen::Profiles), ..Default::default() };
+    owner.change_settings(&back).await.unwrap();
+    server.client().create_session(&tap("guest")).await.unwrap();
+}
+
+#[tokio::test]
+async fn pictures_are_chosen_from_a_list() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add_child(&owner, "kid").await;
+    assert_eq!(kid.picture, None, "the first letter");
+    let token = server.client().create_session(&tap("kid")).await.unwrap().token;
+    let child = server.client().with_token(token.clone());
+    let chosen = child.set_my_picture(&PictureChoice { picture: Some(star()) }).await.unwrap();
+    assert_eq!(chosen.picture, Some(star()));
+    let input = AccountInput { name: "kid".into(), display_name: None, picture: None };
+    assert_eq!(owner.update_account(&kid.id, &input).await.unwrap().picture, None);
+    let (status, _, _) = server
+        .raw(
+            "PUT",
+            "/api/v2/me/picture",
+            Some(token.expose()),
+            Some(("application/json", r#"{"picture":{"shape":"skull","colour":"blue"}}"#)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "only the shapes on the list");
+}
+
+#[tokio::test]
+async fn switching_profile() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    add(&owner, "adult", Role::Adult).await;
+    let kid = add_child(&owner, "kid").await;
+    add_child(&owner, "sis").await;
+
+    // To an account with a password, and the device is signed out of the one it had.
+    let to = |name: &str, password: Option<&str>, pin: Option<&str>| ProfileSwitch {
+        name: name.into(),
+        password: password.map(IntoSecret::into_secret),
+        device: "tv".into(),
+        parents_pin: pin.map(IntoSecret::into_secret),
+    };
+    let device = server.sign_in("owner").await;
+    assert_eq!(code(device.switch_profile(&to("OWNER", Some(PASSWORD), None)).await), "conflict");
+    assert_eq!(code(device.switch_profile(&to("adult", Some("wrong"), None)).await), "wrong_password");
+    device.get_me().await.expect("still signed in after a wrong try");
+    let switched = device.switch_profile(&to("adult", Some(PASSWORD), None)).await.unwrap();
+    assert_eq!(code(device.get_me().await), "signed_out");
+    let device = server.client().with_token(switched.token);
+    assert_eq!(device.get_me().await.unwrap().name, "adult");
+
+    // A child kept on a device needs a parent to leave it.
+    let kept = Limits { kept_on_device: Some(true), ..Limits::default() };
+    owner.set_limits(&kid.id, &kept).await.unwrap();
+    // Without a PIN set, nothing is asked for.
+    tapped(&server, "kid").await.switch_profile(&to("sis", None, None)).await.unwrap();
+    let bad = SettingsChange { parents_pin: Some("12ab".into_secret()), ..Default::default() };
+    assert_eq!(code(owner.change_settings(&bad).await), "invalid");
+    let pin = SettingsChange { parents_pin: Some("2468".into_secret()), ..Default::default() };
+    assert!(owner.change_settings(&pin).await.unwrap().parents_pin_set);
+    let device = tapped(&server, "kid").await;
+    assert_eq!(code(device.switch_profile(&to("sis", None, None)).await), "parents_pin");
+    assert_eq!(code(device.switch_profile(&to("sis", None, Some("1357"))).await), "wrong_pin");
+    device.get_me().await.expect("still the child's");
+    device.switch_profile(&to("sis", None, Some("2468"))).await.unwrap();
+    // Or the password of the account it goes to.
+    tapped(&server, "kid").await.switch_profile(&to("adult", Some(PASSWORD), None)).await.unwrap();
+    // A child that isn't kept on the device goes where a tap goes.
+    let sis = tapped(&server, "sis").await;
+    sis.switch_profile(&to("kid", None, None)).await.unwrap();
 }

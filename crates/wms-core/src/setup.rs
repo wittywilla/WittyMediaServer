@@ -58,7 +58,7 @@ impl Core {
             }
             self.inner.guessing.right(address, None);
         }
-        let new = accounts::New::check(name, Role::Admin, self.inner.passwords.hash(password).await?)?;
+        let new = accounts::New::check(name, Role::Admin, Some(self.inner.passwords.hash(password).await?), None)?;
         let write = self.inner.db.write(move |tx| {
             // Asked again inside the write: two people may have got this far at once.
             if !accounts::none(tx)? {

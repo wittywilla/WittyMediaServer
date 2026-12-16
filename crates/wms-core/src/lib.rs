@@ -17,13 +17,13 @@ mod tasks;
 
 use std::{sync::Arc, time::SystemTime};
 
-pub use accounts::{Account, Role};
+pub use accounts::{Account, COLOURS, Role, SHAPES};
 pub use events::{Change, Events};
 pub use libraries::{Library, LibraryDraft, LibraryKind};
 pub use limits::{AgeLimit, Facts, Limits};
 pub use pairing::{Asking, Pairing};
 pub use sessions::{Origin, Session, SignedIn, Viewer};
-pub use settings::{Settings, SettingsChange};
+pub use settings::{Settings, SettingsChange, SignInScreen};
 pub use tasks::{Job, Progress, Task, TaskState, Unfinished};
 pub use wms_db::Db;
 
@@ -39,6 +39,12 @@ pub enum Error {
     /// The name or password is wrong. It never says which.
     #[error("That name and password don't match.")]
     WrongPassword,
+    /// Leaving this account on this device takes the parents' PIN.
+    #[error("Leaving this account takes the parents' PIN.")]
+    PinNeeded,
+    /// The parents' PIN is wrong.
+    #[error("That isn't the parents' PIN.")]
+    WrongPin,
     /// The setup code is missing or wrong.
     #[error("Enter the setup code the server shows on its own computer.")]
     SetupCode,

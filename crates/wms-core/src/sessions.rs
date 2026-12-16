@@ -6,7 +6,9 @@ use std::net::IpAddr;
 use sha2::{Digest, Sha256};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{Account, Core, Error, Limits, Role, accounts, accounts::name_key, events::Change, now, token};
+use crate::{
+    Account, Core, Error, Limits, Role, Settings, accounts, accounts::name_key, events::Change, now, settings, token,
+};
 
 /// How long a session lasts without being used.
 const LIFETIME: i64 = 90 * 24 * 60 * 60;
@@ -21,6 +23,9 @@ pub struct Origin {
     pub address: IpAddr,
     /// Whether it was made at the server's own computer.
     pub here: bool,
+    /// Whether it was made on the home network, or at the server's own computer. Kids and guests without a password
+    /// sign in only here.
+    pub home: bool,
 }
 
 /// Someone signed in. Everything that depends on who's asking takes one.
@@ -86,24 +91,38 @@ pub(crate) fn hash(token: &str) -> Vec<u8> {
 }
 
 impl Core {
-    /// Signs in with a name and password.
+    /// Signs in with a name and password. Without a password it signs in to a kids' or guest account that has none,
+    /// and only at home while the sign-in screen shows profiles there.
     pub async fn sign_in(
         &self,
         name: &str,
-        password: String,
+        password: Option<String>,
         device: String,
-        address: IpAddr,
+        origin: Origin,
     ) -> Result<SignedIn, Error> {
+        let address = origin.address;
         let key = name_key(name);
         self.inner.guessing.begin(address, Some(&key))?;
         let lookup = key.clone();
         let read = self.inner.db.read(move |c| {
             let sql = format!("SELECT {}, a.password_hash FROM accounts a WHERE a.name_key = ?1", Account::COLUMNS);
             let row = c.query_row(&sql, [lookup], |r| Ok((Account::read(r)?, r.get::<_, String>(Account::WIDTH)?)));
-            Ok::<_, Error>(row.optional()?)
+            Ok::<_, Error>((row.optional()?, Settings::read(c)?))
         });
-        let (account, stored) = read.await?.unzip();
-        let right = self.inner.passwords.check(password, stored.clone()).await?;
+        let (found, settings) = read.await?;
+        let (account, stored) = found.unzip();
+        let right = match password {
+            // An empty hash is no password, and nothing typed matches it.
+            Some(password) => self.inner.passwords.check(password, stored.clone().filter(|s| !s.is_empty())).await?,
+            None => {
+                let tap = stored.as_deref() == Some("") && origin.home && settings.shows_profiles(true);
+                if !tap {
+                    // As long as checking a password, so a refusal doesn't say whether the account has one.
+                    self.inner.passwords.check(String::new(), None).await?;
+                }
+                tap
+            }
+        };
         let (Some(account), Some(stored), true) = (account, stored, right) else {
             tracing::warn!(%address, "a sign-in was refused");
             return Err(Error::WrongPassword);
@@ -120,6 +139,67 @@ impl Core {
         let signed_in = write.await?;
         tracing::info!(account = signed_in.account.id, %address, "signed in");
         Ok(signed_in)
+    }
+
+    /// The accounts to pick from on the sign-in screen, by name, and whether to show them here at all.
+    pub async fn profiles(&self, origin: Origin) -> Result<(bool, Vec<Account>), Error> {
+        let read = self.inner.db.read(move |c| {
+            if !Settings::read(c)?.shows_profiles(origin.home) {
+                return Ok((false, Vec::new()));
+            }
+            let sql = format!("SELECT {} FROM accounts a ORDER BY a.name_key", Account::COLUMNS);
+            let accounts = c.prepare_cached(&sql)?.query_map([], Account::read)?.collect::<Result<_, _>>()?;
+            Ok::<_, Error>((true, accounts))
+        });
+        read.await
+    }
+
+    /// Signs this device in to another account, and out of this one. If it fails, the device stays as it was.
+    pub async fn switch_profile(
+        &self,
+        viewer: &Viewer,
+        name: &str,
+        password: Option<String>,
+        device: String,
+        pin: Option<String>,
+        origin: Origin,
+    ) -> Result<SignedIn, Error> {
+        if name_key(name) == name_key(&viewer.account.name) {
+            return Err(Error::Conflict("This device is already signed in to that account."));
+        }
+        // A child can't leave an account that's kept on the device. A parent shows they're there with the PIN, or by
+        // signing in with a password, which only the other account's owner knows.
+        let kept = !viewer.account.role.is_adult() && viewer.limits.kept_on_device;
+        if kept && self.inner.db.read(settings::parents_pin).await?.is_some() {
+            match (&pin, &password) {
+                (Some(pin), _) => self.check_parents_pin(viewer, pin.clone(), origin.address).await?,
+                (None, Some(_)) => {}
+                (None, None) => return Err(Error::PinNeeded),
+            }
+        }
+        let signed_in = self.sign_in(name, password, device, origin).await?;
+        let session = viewer.session;
+        let write = self.inner.db.write(move |tx| {
+            tx.execute("DELETE FROM sessions WHERE id = ?1", [session])?;
+            Ok::<(), Error>(())
+        });
+        write.await?;
+        self.session_ended(session);
+        tracing::info!(from = viewer.account.id, to = signed_in.account.id, "a device switched account");
+        Ok(signed_in)
+    }
+
+    /// Checks the parents' PIN. Wrong tries are counted for the account and the address, like wrong passwords.
+    async fn check_parents_pin(&self, viewer: &Viewer, pin: String, address: IpAddr) -> Result<(), Error> {
+        let key = format!("pin:{}", viewer.account.id);
+        self.inner.guessing.begin(address, Some(&key))?;
+        let stored = self.inner.db.read(settings::parents_pin).await?;
+        if !self.inner.passwords.check(pin, stored).await? {
+            tracing::warn!(account = viewer.account.id, %address, "a wrong parents' PIN");
+            return Err(Error::WrongPin);
+        }
+        self.inner.guessing.right(address, Some(&key));
+        Ok(())
     }
 
     /// Who a token belongs to, if it's still good.

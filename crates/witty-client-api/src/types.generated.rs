@@ -88,6 +88,12 @@ pub struct Account {
     pub display_name: Option<String>,
     /// `role`
     pub role: Role,
+    /// `picture`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Picture>,
+    /// False for a kids' or guest account that signs in with a tap at home.
+    #[serde(rename = "hasPassword")]
+    pub has_password: bool,
     /// `createdAt`
     #[serde(rename = "createdAt")]
     pub created_at: String,
@@ -98,6 +104,289 @@ impl Validate for Account {
         let v = &self.role;
         v.validate(&format!("{at}/role"))?;
 
+        if let Some(v) = &self.picture {
+            v.validate(&format!("{at}/picture"))?;
+        }
+        Ok(())
+    }
+}
+
+/// A picture the apps draw, in a colour. No picture is ever uploaded.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Picture {
+    /// `shape`
+    pub shape: PictureShape,
+    /// `colour`
+    pub colour: PictureColour,
+}
+
+impl Validate for Picture {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.shape;
+        v.validate(&format!("{at}/shape"))?;
+
+        let v = &self.colour;
+        v.validate(&format!("{at}/colour"))?;
+
+        Ok(())
+    }
+}
+
+/// `PictureShape`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PictureShape {
+    /// `star`
+    #[serde(rename = "star")]
+    Star,
+    /// `heart`
+    #[serde(rename = "heart")]
+    Heart,
+    /// `moon`
+    #[serde(rename = "moon")]
+    Moon,
+    /// `sun`
+    #[serde(rename = "sun")]
+    Sun,
+    /// `bolt`
+    #[serde(rename = "bolt")]
+    Bolt,
+    /// `diamond`
+    #[serde(rename = "diamond")]
+    Diamond,
+    /// `crown`
+    #[serde(rename = "crown")]
+    Crown,
+    /// `flower`
+    #[serde(rename = "flower")]
+    Flower,
+    /// `music`
+    #[serde(rename = "music")]
+    Music,
+    /// `planet`
+    #[serde(rename = "planet")]
+    Planet,
+    /// `paw`
+    #[serde(rename = "paw")]
+    Paw,
+    /// `tree`
+    #[serde(rename = "tree")]
+    Tree,
+    /// `rocket`
+    #[serde(rename = "rocket")]
+    Rocket,
+    /// `gamepad`
+    #[serde(rename = "gamepad")]
+    Gamepad,
+    /// `book`
+    #[serde(rename = "book")]
+    Book,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl PictureShape {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Star => "star",
+            Self::Heart => "heart",
+            Self::Moon => "moon",
+            Self::Sun => "sun",
+            Self::Bolt => "bolt",
+            Self::Diamond => "diamond",
+            Self::Crown => "crown",
+            Self::Flower => "flower",
+            Self::Music => "music",
+            Self::Planet => "planet",
+            Self::Paw => "paw",
+            Self::Tree => "tree",
+            Self::Rocket => "rocket",
+            Self::Gamepad => "gamepad",
+            Self::Book => "book",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for PictureShape {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(
+                at,
+                "must be one of star, heart, moon, sun, bolt, diamond, crown, flower, music, planet, paw, tree, rocket, gamepad, book",
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `PictureColour`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PictureColour {
+    /// `red`
+    #[serde(rename = "red")]
+    Red,
+    /// `orange`
+    #[serde(rename = "orange")]
+    Orange,
+    /// `yellow`
+    #[serde(rename = "yellow")]
+    Yellow,
+    /// `green`
+    #[serde(rename = "green")]
+    Green,
+    /// `teal`
+    #[serde(rename = "teal")]
+    Teal,
+    /// `blue`
+    #[serde(rename = "blue")]
+    Blue,
+    /// `purple`
+    #[serde(rename = "purple")]
+    Purple,
+    /// `pink`
+    #[serde(rename = "pink")]
+    Pink,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl PictureColour {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Red => "red",
+            Self::Orange => "orange",
+            Self::Yellow => "yellow",
+            Self::Green => "green",
+            Self::Teal => "teal",
+            Self::Blue => "blue",
+            Self::Purple => "purple",
+            Self::Pink => "pink",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for PictureColour {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of red, orange, yellow, green, teal, blue, purple, pink"))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `PictureChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PictureChoice {
+    /// `picture`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Picture>,
+}
+
+impl Validate for PictureChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.picture {
+            v.validate(&format!("{at}/picture"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `Profile`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Profile {
+    /// `id`
+    pub id: String,
+    /// The name to sign in with.
+    pub name: String,
+    /// `displayName`
+    #[serde(rename = "displayName")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+    /// `role`
+    pub role: Role,
+    /// `picture`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Picture>,
+    /// False when a tap signs in. Always true away from home.
+    #[serde(rename = "needsPassword")]
+    pub needs_password: bool,
+}
+
+impl Validate for Profile {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.role;
+        v.validate(&format!("{at}/role"))?;
+
+        if let Some(v) = &self.picture {
+            v.validate(&format!("{at}/picture"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `ProfileList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProfileList {
+    /// Whether to show profiles here, or a form for a name and password.
+    pub shown: bool,
+    /// `profiles`
+    pub profiles: Vec<Profile>,
+}
+
+impl Validate for ProfileList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.profiles;
+        {
+            let at = &format!("{at}/profiles");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ProfileSwitch`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProfileSwitch {
+    /// `name`
+    pub name: String,
+    /// `password`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<Secret>,
+    /// `device`
+    pub device: String,
+    /// `parentsPin`
+    #[serde(rename = "parentsPin")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parents_pin: Option<Secret>,
+}
+
+impl Validate for ProfileSwitch {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.name;
+        check::length(v, Some(1), Some(64), &format!("{at}/name"))?;
+
+        if let Some(v) = &self.password {
+            check::length(v.expose(), Some(1), Some(256), &format!("{at}/password"))?;
+        }
+        let v = &self.device;
+        check::length(v, Some(1), Some(100), &format!("{at}/device"))?;
+
+        if let Some(v) = &self.parents_pin {
+            check::length(v.expose(), Some(4), Some(12), &format!("{at}/parentsPin"))?;
+        }
         Ok(())
     }
 }
@@ -163,8 +452,9 @@ impl Validate for FirstAccount {
 pub struct Credentials {
     /// `name`
     pub name: String,
-    /// `password`
-    pub password: Secret,
+    /// Left out to sign in with a tap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<Secret>,
     /// What to call this device in the list of sessions.
     pub device: String,
 }
@@ -174,9 +464,9 @@ impl Validate for Credentials {
         let v = &self.name;
         check::length(v, Some(1), Some(64), &format!("{at}/name"))?;
 
-        let v = &self.password;
-        check::length(v.expose(), Some(1), Some(256), &format!("{at}/password"))?;
-
+        if let Some(v) = &self.password {
+            check::length(v.expose(), Some(1), Some(256), &format!("{at}/password"))?;
+        }
         let v = &self.device;
         check::length(v, Some(1), Some(100), &format!("{at}/device"))?;
 
@@ -208,10 +498,14 @@ impl Validate for SignedIn {
 pub struct NewAccount {
     /// `name`
     pub name: String,
-    /// `password`
-    pub password: Secret,
+    /// Left out only for kids and guests, who then sign in with a tap at home.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<Secret>,
     /// `role`
     pub role: Role,
+    /// `picture`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Picture>,
 }
 
 impl Validate for NewAccount {
@@ -219,12 +513,15 @@ impl Validate for NewAccount {
         let v = &self.name;
         check::length(v, Some(1), Some(64), &format!("{at}/name"))?;
 
-        let v = &self.password;
-        check::length(v.expose(), Some(8), Some(256), &format!("{at}/password"))?;
-
+        if let Some(v) = &self.password {
+            check::length(v.expose(), Some(8), Some(256), &format!("{at}/password"))?;
+        }
         let v = &self.role;
         v.validate(&format!("{at}/role"))?;
 
+        if let Some(v) = &self.picture {
+            v.validate(&format!("{at}/picture"))?;
+        }
         Ok(())
     }
 }
@@ -446,6 +743,9 @@ pub struct AccountInput {
     #[serde(rename = "displayName")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
+    /// Left out shows the first letter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Picture>,
 }
 
 impl Validate for AccountInput {
@@ -455,6 +755,9 @@ impl Validate for AccountInput {
 
         if let Some(v) = &self.display_name {
             check::length(v, None, Some(64), &format!("{at}/displayName"))?;
+        }
+        if let Some(v) = &self.picture {
+            v.validate(&format!("{at}/picture"))?;
         }
         Ok(())
     }
@@ -507,6 +810,10 @@ pub struct Limits {
     #[serde(rename = "blockedGenres")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocked_genres: Option<Vec<String>>,
+    /// Leaving the account on a device it's signed in on takes the parents' PIN, once one is set.
+    #[serde(rename = "keptOnDevice")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_on_device: Option<bool>,
 }
 
 impl Validate for Limits {
@@ -1800,11 +2107,57 @@ pub struct Settings {
     /// Whether adults without limits look after the kids' accounts, or only administrators do.
     #[serde(rename = "adultsManageKids")]
     pub adults_manage_kids: bool,
+    /// `signInScreen`
+    #[serde(rename = "signInScreen")]
+    pub sign_in_screen: SignInScreen,
+    /// Whether the sign-in screen shows profiles away from home too. There, every profile needs its password.
+    #[serde(rename = "profilesAway")]
+    pub profiles_away: bool,
+    /// Whether there's a parents' PIN. The PIN itself is never shown.
+    #[serde(rename = "parentsPinSet")]
+    pub parents_pin_set: bool,
 }
 
 impl Validate for Settings {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.sign_in_screen;
+        v.validate(&format!("{at}/signInScreen"))?;
+
         Ok(())
+    }
+}
+
+/// profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SignInScreen {
+    /// `profiles`
+    #[serde(rename = "profiles")]
+    Profiles,
+    /// `names`
+    #[serde(rename = "names")]
+    Names,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SignInScreen {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Profiles => "profiles",
+            Self::Names => "names",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SignInScreen {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of profiles, names")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -1820,12 +2173,30 @@ pub struct SettingsChange {
     #[serde(rename = "adultsManageKids")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adults_manage_kids: Option<bool>,
+    /// `signInScreen`
+    #[serde(rename = "signInScreen")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_in_screen: Option<SignInScreen>,
+    /// `profilesAway`
+    #[serde(rename = "profilesAway")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profiles_away: Option<bool>,
+    /// Four to twelve digits. Empty takes it away.
+    #[serde(rename = "parentsPin")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parents_pin: Option<Secret>,
 }
 
 impl Validate for SettingsChange {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.server_name {
             check::length(v, Some(1), Some(60), &format!("{at}/serverName"))?;
+        }
+        if let Some(v) = &self.sign_in_screen {
+            v.validate(&format!("{at}/signInScreen"))?;
+        }
+        if let Some(v) = &self.parents_pin {
+            check::length(v.expose(), None, Some(12), &format!("{at}/parentsPin"))?;
         }
         Ok(())
     }

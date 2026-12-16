@@ -19,9 +19,19 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["sessions"])?, None::<&()>).await
     }
 
-    /// Sign in with a name and password.
+    /// Sign in with a name and password, or with a tap.
     pub async fn create_session(&self, body: &Credentials) -> Result<SignedIn, Error> {
         self.send(Method::POST, path(&["sessions"])?, Some(body)).await
+    }
+
+    /// Sign this device in to another account, and out of this one.
+    pub async fn switch_profile(&self, body: &ProfileSwitch) -> Result<SignedIn, Error> {
+        self.send(Method::POST, path(&["sessions", "switch"])?, Some(body)).await
+    }
+
+    /// The accounts to pick from on the sign-in screen, for "Who's watching?".
+    pub async fn list_profiles(&self) -> Result<ProfileList, Error> {
+        self.send(Method::GET, path(&["profiles"])?, None::<&()>).await
     }
 
     /// Move this sign-in into a cookie the page's scripts can't read.
@@ -39,6 +49,11 @@ impl<T: Transport> Client<T> {
     /// The signed-in account.
     pub async fn get_me(&self) -> Result<Account, Error> {
         self.send(Method::GET, path(&["me"])?, None::<&()>).await
+    }
+
+    /// Choose this account's picture. Without one it shows its first letter.
+    pub async fn set_my_picture(&self, body: &PictureChoice) -> Result<Account, Error> {
+        self.send(Method::PUT, path(&["me", "picture"])?, Some(body)).await
     }
 
     /// Change this account's password. Every other device is signed out.
@@ -61,7 +76,7 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["accounts", account_id])?, None::<&()>).await
     }
 
-    /// Change an account's names. Kids and guests keep the ones they were given.
+    /// Change an account's names and picture. Kids and guests keep the names they were given.
     pub async fn update_account(&self, account_id: &str, body: &AccountInput) -> Result<Account, Error> {
         self.send(Method::PUT, path(&["accounts", account_id])?, Some(body)).await
     }
@@ -69,6 +84,11 @@ impl<T: Transport> Client<T> {
     /// Give an account a new password, for someone who forgot theirs. It's signed out everywhere.
     pub async fn reset_password(&self, account_id: &str, body: &PasswordReset) -> Result<(), Error> {
         self.send_empty(Method::PUT, path(&["accounts", account_id, "password"])?, Some(body)).await
+    }
+
+    /// Let a kids' or guest account sign in with a tap at home, without a password.
+    pub async fn remove_password(&self, account_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["accounts", account_id, "password"])?, None::<&()>).await
     }
 
     /// What an account is limited to.

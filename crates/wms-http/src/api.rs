@@ -23,6 +23,12 @@ pub(crate) fn problem(error: core::Error) -> Problem {
         core::Error::WrongPassword => {
             Problem::new(StatusCode::FORBIDDEN, "wrong_password", "Wrong name or password").detail(words)
         }
+        core::Error::PinNeeded => Problem::new(StatusCode::FORBIDDEN, "parents_pin", "The parents' PIN is needed")
+            .detail(words)
+            .field("/parentsPin"),
+        core::Error::WrongPin => Problem::new(StatusCode::FORBIDDEN, "wrong_pin", "That isn't the parents' PIN")
+            .detail(words)
+            .field("/parentsPin"),
         core::Error::SetupCode => Problem::new(StatusCode::FORBIDDEN, "setup_code", "The setup code is needed")
             .detail(words)
             .field("/setupCode"),
@@ -54,14 +60,45 @@ fn when(seconds: i64) -> String {
     time.format(&Rfc3339).unwrap_or_default()
 }
 
-fn account(a: core::Account) -> Account {
-    let role = match a.role {
+fn role(r: core::Role) -> Role {
+    match r {
         core::Role::Admin => Role::Admin,
         core::Role::Adult => Role::Adult,
         core::Role::Kids => Role::Kids,
         core::Role::Guest => Role::Guest,
+    }
+}
+
+/// A picture, from how it's kept. One that can't be read shows the first letter.
+fn picture(kept: Option<&str>) -> Option<Picture> {
+    let (shape, colour) = kept?.split_once(':')?;
+    let word = |w: &str| serde_json::Value::String(w.into());
+    Some(Picture {
+        shape: serde_json::from_value(word(shape)).ok()?,
+        colour: serde_json::from_value(word(colour)).ok()?,
+    })
+}
+
+/// A picture, as it's kept. The contract's checks have made sure both words are known.
+fn kept_picture(p: Option<Picture>) -> Result<Option<String>, Problem> {
+    let Some(p) = p else { return Ok(None) };
+    let word = |v: serde_json::Result<serde_json::Value>| match v {
+        Ok(serde_json::Value::String(w)) => Ok(w),
+        _ => Err(Problem::internal(&"a picture's words")),
     };
-    Account { id: a.id.to_string(), name: a.name, display_name: a.display_name, role, created_at: when(a.created_at) }
+    Ok(Some(format!("{}:{}", word(serde_json::to_value(p.shape))?, word(serde_json::to_value(p.colour))?)))
+}
+
+fn account(a: core::Account) -> Account {
+    Account {
+        id: a.id.to_string(),
+        picture: picture(a.picture.as_deref()),
+        name: a.name,
+        display_name: a.display_name,
+        role: role(a.role),
+        has_password: a.has_password,
+        created_at: when(a.created_at),
+    }
 }
 
 fn signed_in(s: core::SignedIn) -> SignedIn {
@@ -99,6 +136,7 @@ fn shown_limits(l: core::Limits) -> Limits {
         library_ids: l.libraries.map(|ids| ids.iter().map(i64::to_string).collect()),
         only_genres: l.only_genres,
         blocked_genres: (!l.blocked_genres.is_empty()).then_some(l.blocked_genres),
+        kept_on_device: l.kept_on_device.then_some(true),
     }
 }
 
@@ -121,11 +159,22 @@ fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
         libraries: libraries.transpose()?,
         only_genres: l.only_genres,
         blocked_genres: l.blocked_genres.unwrap_or_default(),
+        kept_on_device: l.kept_on_device.unwrap_or(false),
     })
 }
 
 fn settings(s: core::Settings) -> Settings {
-    Settings { server_name: s.server_name, adults_manage_kids: s.adults_manage_kids }
+    let sign_in_screen = match s.sign_in_screen {
+        core::SignInScreen::Profiles => SignInScreen::Profiles,
+        core::SignInScreen::Names => SignInScreen::Names,
+    };
+    Settings {
+        server_name: s.server_name,
+        adults_manage_kids: s.adults_manage_kids,
+        sign_in_screen,
+        profiles_away: s.profiles_away,
+        parents_pin_set: s.parents_pin_set,
+    }
 }
 
 pub(crate) fn task(t: core::Task) -> Task {
@@ -202,8 +251,40 @@ impl AccountsApi for App {
     }
 
     async fn create_session(&self, caller: Caller, body: Credentials) -> Outcome<SignedIn> {
-        let made = self.core.sign_in(&body.name, text(body.password), body.device, caller.origin.address);
+        let made = self.core.sign_in(&body.name, body.password.map(text), body.device, caller.origin);
         Ok(signed_in(made.await.map_err(problem)?).into())
+    }
+
+    async fn switch_profile(&self, caller: Caller, body: ProfileSwitch) -> Outcome<SignedIn> {
+        let (password, pin) = (body.password.map(text), body.parents_pin.map(text));
+        let switched =
+            self.core.switch_profile(caller.viewer()?, &body.name, password, body.device, pin, caller.origin);
+        Ok(signed_in(switched.await.map_err(problem)?).into())
+    }
+
+    async fn list_profiles(&self, caller: Caller) -> Outcome<ProfileList> {
+        let home = caller.origin.home;
+        let (shown, accounts) = self.core.profiles(caller.origin).await.map_err(problem)?;
+        let profiles = accounts.into_iter().map(|a| Profile {
+            id: a.id.to_string(),
+            picture: picture(a.picture.as_deref()),
+            name: a.name,
+            display_name: a.display_name,
+            role: role(a.role),
+            // Away from home nobody needs to know which accounts have none.
+            needs_password: a.has_password || !home,
+        });
+        Ok(ProfileList { shown, profiles: profiles.collect() }.into())
+    }
+
+    async fn set_my_picture(&self, caller: Caller, body: PictureChoice) -> Outcome<Account> {
+        let chosen = self.core.set_my_picture(caller.viewer()?, kept_picture(body.picture)?).await;
+        Ok(account(chosen.map_err(problem)?).into())
+    }
+
+    async fn remove_password(&self, caller: Caller, account_id: String) -> Outcome<()> {
+        self.core.remove_password(caller.viewer()?, number(&account_id)?).await.map_err(problem)?;
+        Ok(().into())
     }
 
     async fn keep_in_browser(&self, caller: Caller) -> Outcome<Response> {
@@ -255,7 +336,8 @@ impl AccountsApi for App {
             // The contract's checks have refused `Unknown` already. If that ever changed, it gets the least.
             Role::Guest | Role::Unknown => core::Role::Guest,
         };
-        let made = self.core.create_account(caller.viewer()?, &body.name, role, text(body.password));
+        let (password, picture) = (body.password.map(text), kept_picture(body.picture)?);
+        let made = self.core.create_account(caller.viewer()?, &body.name, role, password, picture);
         let made = made.await.map_err(problem)?;
         Ok(account(made).into())
     }
@@ -267,7 +349,8 @@ impl AccountsApi for App {
 
     async fn update_account(&self, caller: Caller, account_id: String, body: AccountInput) -> Outcome<Account> {
         let id = number(&account_id)?;
-        let changed = self.core.update_account(caller.viewer()?, id, &body.name, body.display_name).await;
+        let picture = kept_picture(body.picture)?;
+        let changed = self.core.update_account(caller.viewer()?, id, &body.name, body.display_name, picture).await;
         Ok(account(changed.map_err(problem)?).into())
     }
 
@@ -347,8 +430,18 @@ impl SettingsApi for App {
     }
 
     async fn change_settings(&self, _: Caller, body: SettingsChange) -> Outcome<Settings> {
-        let change =
-            core::SettingsChange { server_name: body.server_name, adults_manage_kids: body.adults_manage_kids };
+        let sign_in_screen = body.sign_in_screen.map(|s| match s {
+            SignInScreen::Names => core::SignInScreen::Names,
+            // The contract's checks have refused `Unknown` already.
+            SignInScreen::Profiles | SignInScreen::Unknown => core::SignInScreen::Profiles,
+        });
+        let change = core::SettingsChange {
+            server_name: body.server_name,
+            adults_manage_kids: body.adults_manage_kids,
+            sign_in_screen,
+            profiles_away: body.profiles_away,
+            parents_pin: body.parents_pin.map(text),
+        };
         Ok(settings(self.core.change_settings(change).await.map_err(problem)?).into())
     }
 }

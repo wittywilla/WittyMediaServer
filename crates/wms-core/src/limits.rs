@@ -23,6 +23,9 @@ pub struct Limits {
     /// No titles with any of these genres.
     #[serde(default)]
     pub blocked_genres: Vec<String>,
+    /// Whether leaving the account on a device takes the parents' PIN, once there is one.
+    #[serde(default)]
+    pub kept_on_device: bool,
 }
 
 /// An age limit.

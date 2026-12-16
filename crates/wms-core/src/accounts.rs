@@ -55,22 +55,53 @@ pub struct Account {
     pub display_name: Option<String>,
     /// What it is.
     pub role: Role,
+    /// Its picture, as "shape:colour". Without one it shows its first letter.
+    pub picture: Option<String>,
+    /// Whether it has a password. A kids' or guest account without one signs in with a tap at home.
+    pub has_password: bool,
     /// When it was made, in seconds since 1970.
     pub created_at: i64,
 }
 
+/// The shapes a picture can have. The apps draw them; no picture is ever uploaded.
+pub const SHAPES: [&str; 15] = [
+    "star", "heart", "moon", "sun", "bolt", "diamond", "crown", "flower", "music", "planet", "paw", "tree", "rocket",
+    "gamepad", "book",
+];
+
+/// The colours behind them.
+pub const COLOURS: [&str; 8] = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"];
+
+/// Checks a picture: "shape:colour", from the lists.
+pub(crate) fn check_picture(picture: Option<String>, field: &str) -> Result<Option<String>, Error> {
+    let Some(picture) = picture else { return Ok(None) };
+    match picture.split_once(':') {
+        Some((shape, colour)) if SHAPES.contains(&shape) && COLOURS.contains(&colour) => Ok(Some(picture)),
+        _ => Err(Error::invalid(field, "That isn't one of the pictures an account can have.")),
+    }
+}
+
 impl Account {
     /// The columns [`Account::read`] takes.
-    pub(crate) const COLUMNS: &str = "a.id, a.name, a.role, a.created_at, a.display_name";
+    pub(crate) const COLUMNS: &str =
+        "a.id, a.name, a.role, a.created_at, a.display_name, a.picture, a.password_hash <> ''";
 
     /// How many columns that is.
-    pub(crate) const WIDTH: usize = 5;
+    pub(crate) const WIDTH: usize = 7;
 
     pub(crate) fn read(row: &Row<'_>) -> wms_db::rusqlite::Result<Account> {
         let word: String = row.get(2)?;
         // The table allows only known words. If it ever held another, the least allowed is the safe reading.
         let role = Role::ALL.into_iter().find(|r| r.word() == word).unwrap_or(Role::Guest);
-        Ok(Account { id: row.get(0)?, name: row.get(1)?, role, created_at: row.get(3)?, display_name: row.get(4)? })
+        Ok(Account {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            role,
+            created_at: row.get(3)?,
+            display_name: row.get(4)?,
+            picture: row.get(5)?,
+            has_password: row.get(6)?,
+        })
     }
 }
 
@@ -88,25 +119,39 @@ pub(crate) fn none(c: &Connection) -> wms_db::rusqlite::Result<bool> {
 pub(crate) struct New {
     name: String,
     role: Role,
+    /// Empty for none.
     hash: String,
+    picture: Option<String>,
 }
 
 impl New {
-    pub(crate) fn check(name: &str, role: Role, hash: String) -> Result<New, Error> {
-        Ok(New { name: clean_name(name, "/name")?, role, hash })
+    pub(crate) fn check(name: &str, role: Role, hash: Option<String>, picture: Option<String>) -> Result<New, Error> {
+        if hash.is_none() && role.is_adult() {
+            return Err(Error::invalid("/password", "An adult's account needs a password."));
+        }
+        let picture = check_picture(picture, "/picture")?;
+        Ok(New { name: clean_name(name, "/name")?, role, hash: hash.unwrap_or_default(), picture })
     }
 
     pub(crate) fn insert(self, c: &Connection) -> Result<Account, Error> {
         let created_at = now();
         let added = c.execute(
-            "INSERT INTO accounts (name, name_key, role, password_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5)
+            "INSERT INTO accounts (name, name_key, role, password_hash, picture, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT (name_key) DO NOTHING",
-            params![self.name, name_key(&self.name), self.role.word(), self.hash, created_at],
+            params![self.name, name_key(&self.name), self.role.word(), self.hash, self.picture, created_at],
         )?;
         if added == 0 {
             return Err(Error::Conflict("There's already an account with that name."));
         }
-        Ok(Account { id: c.last_insert_rowid(), name: self.name, display_name: None, role: self.role, created_at })
+        Ok(Account {
+            id: c.last_insert_rowid(),
+            name: self.name,
+            display_name: None,
+            role: self.role,
+            picture: self.picture,
+            has_password: !self.hash.is_empty(),
+            created_at,
+        })
     }
 }
 
@@ -143,35 +188,43 @@ impl Core {
         read.await
     }
 
-    /// Adds an account, of a kind this person looks after.
+    /// Adds an account, of a kind this person looks after. Kids and guests may have no password: they sign in with a
+    /// tap at home.
     pub async fn create_account(
         &self,
         viewer: &Viewer,
         name: &str,
         role: Role,
-        password: String,
+        password: Option<String>,
+        picture: Option<String>,
     ) -> Result<Account, Error> {
         let asking = viewer.clone();
         let allowed = self.inner.db.read(move |c| looks_after(c, &asking, role));
         if !allowed.await? {
             return Err(Error::NotAllowed("You can't add an account of this kind."));
         }
-        let new = New::check(name, role, self.inner.passwords.hash(password).await?)?;
+        let hash = match password {
+            Some(password) => Some(self.inner.passwords.hash(password).await?),
+            None => None,
+        };
+        let new = New::check(name, role, hash, picture)?;
         let account = self.inner.db.write(move |tx| new.insert(tx)).await?;
         tracing::info!(account = account.id, role = %account.role, by = viewer.account.id, "an account was added");
         self.tell(Change::Accounts);
         Ok(account)
     }
 
-    /// Changes an account's names: one this person looks after, or an adult's own.
+    /// Changes an account's names and picture: one this person looks after, or an adult's own.
     pub async fn update_account(
         &self,
         viewer: &Viewer,
         id: i64,
         name: &str,
         display_name: Option<String>,
+        picture: Option<String>,
     ) -> Result<Account, Error> {
         let name = clean_name(name, "/name")?;
+        let picture = check_picture(picture, "/picture")?;
         // An empty one is the same as none.
         let display_name = display_name.filter(|n| !n.trim().is_empty());
         let display_name = display_name.map(|n| clean_name(&n, "/displayName")).transpose()?;
@@ -187,15 +240,49 @@ impl Core {
                 return Err(Error::Conflict("There's already an account with that name."));
             }
             tx.execute(
-                "UPDATE accounts SET name = ?1, name_key = ?2, display_name = ?3 WHERE id = ?4",
-                params![name, name_key(&name), display_name, id],
+                "UPDATE accounts SET name = ?1, name_key = ?2, display_name = ?3, picture = ?4 WHERE id = ?5",
+                params![name, name_key(&name), display_name, picture, id],
             )?;
-            Ok(Account { name, display_name, ..account })
+            Ok(Account { name, display_name, picture, ..account })
         });
         let account = write.await?;
         self.account_changed(id);
         self.tell(Change::Accounts);
         Ok(account)
+    }
+
+    /// Chooses the picture of the account that's signed in. Anyone may choose their own, kids too.
+    pub async fn set_my_picture(&self, viewer: &Viewer, picture: Option<String>) -> Result<Account, Error> {
+        let picture = check_picture(picture, "/picture")?;
+        let account = viewer.account.clone();
+        let id = account.id;
+        let write = self.inner.db.write(move |tx| {
+            tx.execute("UPDATE accounts SET picture = ?1 WHERE id = ?2", params![picture, id])?;
+            Ok::<_, Error>(Account { picture, ..account })
+        });
+        let account = write.await?;
+        self.account_changed(id);
+        self.tell(Change::Accounts);
+        Ok(account)
+    }
+
+    /// Takes the password away from a kids' or guest account this person looks after, so that it signs in with a tap
+    /// at home and not at all away from it. Its devices stay signed in.
+    pub async fn remove_password(&self, viewer: &Viewer, id: i64) -> Result<(), Error> {
+        let asking = viewer.clone();
+        let write = self.inner.db.write(move |tx| {
+            let account = looked_after(tx, &asking, id)?;
+            if account.role.is_adult() {
+                return Err(Error::Conflict("An adult's account needs a password."));
+            }
+            tx.execute("UPDATE accounts SET password_hash = '' WHERE id = ?1", [id])?;
+            Ok(())
+        });
+        write.await?;
+        tracing::info!(account = id, by = viewer.account.id, "a password was taken away");
+        self.account_changed(id);
+        self.tell(Change::Accounts);
+        Ok(())
     }
 
     /// Deletes an account this person looks after, and everything kept for it. The last administrator stays.

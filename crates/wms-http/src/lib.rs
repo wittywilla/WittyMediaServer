@@ -86,7 +86,8 @@ impl Host for App {
             return Err(Problem::internal(&"a request came without the address it's from"));
         };
         let address = peer.ip().to_canonical();
-        let origin = Origin { address, here: is_here(address, &request.headers) };
+        let here = is_here(address, &request.headers);
+        let origin = Origin { address, here, home: here || is_home(address, &request.headers) };
         let page = own_page(&request.headers).map(str::to_owned);
         let token = bearer(&request.headers).map(Secret::new);
         let cookie = match token {
@@ -162,6 +163,36 @@ fn is_here(address: IpAddr, headers: &HeaderMap) -> bool {
     }
 }
 
+/// Whether a request was made on the home network: straight from an address only a home network has, naming the
+/// server by a name only a home network can find.
+///
+/// A proxy's requests could come from anywhere, so nothing passed on counts; RS7 adds proxies the owner trusts. The
+/// name matters because a page on the internet can make its own name lead to this server (DNS rebinding) and reach it
+/// from a visitor's browser at home. It can't do that with an address or a name like these.
+fn is_home(address: IpAddr, headers: &HeaderMap) -> bool {
+    const PASSED_ON: [&str; 5] = ["forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip", "via"];
+    let private = match address {
+        IpAddr::V4(a) => a.is_loopback() || a.is_private() || a.is_link_local(),
+        IpAddr::V6(a) => a.is_loopback() || a.is_unique_local() || a.is_unicast_link_local(),
+    };
+    if !private || PASSED_ON.iter().any(|h| headers.contains_key(*h)) {
+        return false;
+    }
+    let Some(host) = headers.get(header::HOST).and_then(|h| h.to_str().ok()) else { return false };
+    let name = match host.rsplit_once(':') {
+        Some((name, port)) if port.bytes().all(|b| b.is_ascii_digit()) => name,
+        _ => host,
+    };
+    let name = name.trim_start_matches('[').trim_end_matches(']').trim_end_matches('.').to_ascii_lowercase();
+    const LOCAL: [&str; 9] =
+        [".localhost", ".local", ".localdomain", ".lan", ".home", ".home.arpa", ".fritz.box", ".internal", ".intranet"];
+    let local = name.parse::<IpAddr>().is_ok()
+        || (!name.is_empty() && !name.contains('.'))
+        || LOCAL.iter().any(|end| name.ends_with(end));
+    // A browser says which page asked. It has to be this server's own.
+    local && (!headers.contains_key(header::ORIGIN) || own_page(headers).is_some())
+}
+
 /// Headers that go on every answer.
 async fn every_answer(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await.into_response();
@@ -203,6 +234,25 @@ mod tests {
             HeaderMap::from_iter([(header::COOKIE, HeaderValue::from_static("a=1; witty_12=no; witty_1=yes"))]);
         assert_eq!(cookie(&headers, "witty_1"), Some("yes"));
         assert_eq!(cookie(&headers, "witty_3"), None);
+    }
+
+    #[test]
+    fn only_the_home_network_is_home() {
+        let home = |address: &str, headers: &[(&'static str, &'static str)]| {
+            let headers =
+                headers.iter().map(|(k, v)| (k.parse().expect("name"), HeaderValue::from_static(v))).collect();
+            is_home(address.parse().expect("address"), &headers)
+        };
+        assert!(home("192.168.1.20", &[("host", "192.168.1.2:9797")]));
+        assert!(home("10.0.0.5", &[("host", "media.lan"), ("origin", "http://media.lan")]));
+        assert!(home("fd00::5", &[("host", "[fd00::2]:9797")]));
+        assert!(home("fe80::1", &[("host", "nas:9797")]), "a computer's own name");
+        assert!(!home("203.0.113.9", &[("host", "192.168.1.2:9797")]), "the internet");
+        assert!(!home("100.64.0.7", &[("host", "192.168.1.2:9797")]), "a VPN's shared addresses");
+        assert!(!home("192.168.1.20", &[("host", "media.example.com")]), "a name the internet can find");
+        assert!(!home("192.168.1.20", &[("host", "192.168.1.2"), ("origin", "http://evil.example")]), "another page");
+        assert!(!home("192.168.1.20", &[("host", "192.168.1.2"), ("x-forwarded-for", "203.0.113.9")]), "a proxy");
+        assert!(!home("192.168.1.20", &[]), "no name at all");
     }
 
     #[test]

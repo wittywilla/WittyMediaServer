@@ -1534,6 +1534,30 @@ export interface RequiredPart {
   at?: string;
 }
 
+/** What one profile changed about one page for itself. */
+export interface Personal {
+  /** The order of the page's sections. */
+  order?: string[];
+  /** The sections it hid. */
+  hidden?: string[];
+  /** The sections it put first, in order. */
+  pinned?: string[];
+  /** compact, comfortable or spacious. */
+  density?: string;
+  /** s, m or l, by section. */
+  cardSize?: Record<string, string>;
+  /** The tab a Tabs section opens on, by section. */
+  defaultTab?: Record<string, string>;
+  /** How a section is shown, by section: grid or list for a Grid, cards or list for a SeasonList. A Grid of games can also be cases, carts or spines. */
+  view?: Record<string, string>;
+  /** The menu, on a television: the IDs of libraries to add to the top menu, in order. */
+  top?: string[];
+  /** The menu: entries under group headings. */
+  grouped?: boolean;
+  /** The menu: what happens to entries past what fits. more puts them under More, scroll keeps them in a scrolling list. Empty: the look's. */
+  overflow?: string;
+}
+
 /** Each component's properties. */
 export interface ComponentProps {
   Page: PageProps;

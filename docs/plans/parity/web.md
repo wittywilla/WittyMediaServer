@@ -501,7 +501,7 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-491 | Sharing | disabled while uploads are off | web/src/pages/settings/Sharing.tsx:27-30 | none | web | todo |  |
 | WEB-492 | Sharing | per account across galleries; administrators have no limit | web/src/pages/settings/Sharing.tsx:32-35 | none | web | todo |  |
 | WEB-493 | Sharing | on or off | web/src/pages/settings/Sharing.tsx:38-41 | none | web | todo |  |
-| WEB-494 | Sharing | shown as planned and not available; disabled switch | web/src/pages/settings/Sharing.tsx:44-46 | none | module WittyPhotos | todo |  |
+| WEB-494 | Sharing | shown as planned and not available; disabled switch | web/src/pages/settings/Sharing.tsx:44-46 | none | web | todo |  |
 | WEB-495 | Sharing | administrators: Everyone’s (list all people’s links) | web/src/pages/settings/Sharing.tsx:57-70 | none | web | todo |  |
 | WEB-496 | Sharing | End link (asks first; anyone with it can no longer open it; DELETE /api/shares/:id) | web/src/pages/settings/Sharing.tsx:61-62,70 | none | web | todo |  |
 | WEB-497 | Sharing | on or off (remoteControl) | web/src/pages/settings/RemoteControl.tsx:41-43 | none | web | todo |  |

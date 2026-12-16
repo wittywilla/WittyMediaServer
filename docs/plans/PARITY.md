@@ -53,7 +53,7 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [HTTP routes, part 3](parity/routes-3.md) | 204 |
 | [HTTP routes, part 4](parity/routes-4.md) | 278 |
 | [Settings, preferences, flags and environment](parity/settings.md) | 280 |
-| [Library, background jobs and playing](parity/library.md) | 151 |
+| [Library, background jobs and playing](parity/library.md) | 152 |
 | [Playing, transcoding, notifications and storage](parity/playing.md) | 154 |
 | [Web app pages](parity/web.md) | 668 |
 | [TV mode, remote, audio and canvas](parity/tv-mode.md) | 175 |
@@ -64,11 +64,11 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 |
 | [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 |
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 |
-| **All** | **5,043** |
+| **All** | **5,044** |
 
 Status on 2026-12-16: 104 `done` and 133 `partial` (signing in, *Who's watching?*, two-factor, sessions, accounts,
 profile pictures, pairing, settings, libraries as records, tasks, live events, health, and module SDK pieces),
-4,792 `todo` (a few rows with a `|` in their text count apart).
+4,793 `todo` (a few rows with a `|` in their text count apart).
 
 ## Who takes which rows
 

@@ -186,6 +186,20 @@ components:
       required: [personal]
       properties:
         personal: { type: object, description: 'WittyScreens'' Personal, which replaces what was kept. Its schema belongs to WittyScreens; the server checks it with the witty-screens crate.' }
+    ScreenParams:
+      type: object
+      additionalProperties: false
+      description: What the page is about, from WittyScreens' routes table (catalogue routes.json). Each page reads the ones its route fills in; the rest are left out.
+      properties:
+        item: { type: string, minLength: 1, maxLength: 40 }
+        show: { type: string, minLength: 1, maxLength: 40 }
+        library: { type: string, minLength: 1, maxLength: 40 }
+        collection: { type: string, minLength: 1, maxLength: 40 }
+        person: { type: string, minLength: 1, maxLength: 40 }
+        album: { type: string, minLength: 1, maxLength: 300 }
+        artist: { type: string, minLength: 1, maxLength: 300 }
+        name: { type: string, minLength: 1, maxLength: 300, description: 'The name of a studio, network or category.' }
+        q: { type: string, minLength: 1, maxLength: 300, description: 'What is searched for.' }
     PersonalFor:
       type: string
       enum: [me, everyone]
@@ -212,3 +226,4 @@ components:
         locale: { type: string, minLength: 2, maxLength: 35, description: 'A BCP 47 tag, such as en-GB.' }
         capabilities: { type: array, maxItems: 50, items: { type: string, maxLength: 60 }, description: 'What the app can do, in WittyScreens'' words.' }
         nativeViews: { type: array, maxItems: 100, items: { type: string, maxLength: 100 }, description: The module views the app can draw. }
+        params: { $ref: '#/components/schemas/ScreenParams' }

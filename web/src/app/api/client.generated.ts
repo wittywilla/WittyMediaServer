@@ -416,6 +416,21 @@ export interface PersonalChange {
   personal: Record<string, unknown>
 }
 
+/** What the page is about, from WittyScreens' routes table (catalogue routes.json). Each page reads the ones its route fills in; the rest are left out. */
+export interface ScreenParams {
+  item?: string
+  show?: string
+  library?: string
+  collection?: string
+  person?: string
+  album?: string
+  artist?: string
+  /** The name of a studio, network or category. */
+  name?: string
+  /** What is searched for. */
+  q?: string
+}
+
 export type PersonalFor = 'me' | 'everyone' | (string & {})
 
 export interface LookChoice {
@@ -442,6 +457,7 @@ export interface ScreenRequest {
   capabilities?: string[]
   /** The module views the app can draw. */
   nativeViews?: string[]
+  params?: ScreenParams
 }
 
 export interface Health {
@@ -637,6 +653,17 @@ export const LIMITS = {
     height: { minimum: 1 },
     framesPerSecond: { minimum: 1 },
     hdr: { maxItems: 4 },
+  },
+  ScreenParams: {
+    item: { minLength: 1, maxLength: 40 },
+    show: { minLength: 1, maxLength: 40 },
+    library: { minLength: 1, maxLength: 40 },
+    collection: { minLength: 1, maxLength: 40 },
+    person: { minLength: 1, maxLength: 40 },
+    album: { minLength: 1, maxLength: 300 },
+    artist: { minLength: 1, maxLength: 300 },
+    name: { minLength: 1, maxLength: 300 },
+    q: { minLength: 1, maxLength: 300 },
   },
   LookChoice: {
     look: { minLength: 1, maxLength: 60 },

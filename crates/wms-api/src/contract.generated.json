@@ -3255,6 +3255,60 @@
           }
         }
       },
+      "ScreenParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "What the page is about, from WittyScreens' routes table (catalogue routes.json). Each page reads the ones its route fills in; the rest are left out.",
+        "properties": {
+          "item": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "show": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "library": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "collection": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "person": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "album": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "artist": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "The name of a studio, network or category."
+          },
+          "q": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "What is searched for."
+          }
+        }
+      },
       "PersonalFor": {
         "type": "string",
         "enum": [
@@ -3357,6 +3411,9 @@
               "maxLength": 100
             },
             "description": "The module views the app can draw."
+          },
+          "params": {
+            "$ref": "#/components/schemas/ScreenParams"
           }
         }
       },

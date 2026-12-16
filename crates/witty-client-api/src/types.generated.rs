@@ -1878,6 +1878,72 @@ impl Validate for PersonalChange {
     }
 }
 
+/// What the page is about, from WittyScreens' routes table (catalogue routes.json). Each page reads the ones its route fills in; the rest are left out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenParams {
+    /// `item`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// `show`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<String>,
+    /// `library`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+    /// `collection`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<String>,
+    /// `person`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    /// `album`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    /// `artist`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist: Option<String>,
+    /// The name of a studio, network or category.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// What is searched for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
+}
+
+impl Validate for ScreenParams {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.item {
+            check::length(v, Some(1), Some(40), &format!("{at}/item"))?;
+        }
+        if let Some(v) = &self.show {
+            check::length(v, Some(1), Some(40), &format!("{at}/show"))?;
+        }
+        if let Some(v) = &self.library {
+            check::length(v, Some(1), Some(40), &format!("{at}/library"))?;
+        }
+        if let Some(v) = &self.collection {
+            check::length(v, Some(1), Some(40), &format!("{at}/collection"))?;
+        }
+        if let Some(v) = &self.person {
+            check::length(v, Some(1), Some(40), &format!("{at}/person"))?;
+        }
+        if let Some(v) = &self.album {
+            check::length(v, Some(1), Some(300), &format!("{at}/album"))?;
+        }
+        if let Some(v) = &self.artist {
+            check::length(v, Some(1), Some(300), &format!("{at}/artist"))?;
+        }
+        if let Some(v) = &self.name {
+            check::length(v, Some(1), Some(300), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.q {
+            check::length(v, Some(1), Some(300), &format!("{at}/q"))?;
+        }
+        Ok(())
+    }
+}
+
 /// `PersonalFor`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PersonalFor {
@@ -2009,6 +2075,9 @@ pub struct ScreenRequest {
     #[serde(rename = "nativeViews")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub native_views: Option<Vec<String>>,
+    /// `params`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub params: Option<ScreenParams>,
 }
 
 impl Validate for ScreenRequest {
@@ -2048,6 +2117,9 @@ impl Validate for ScreenRequest {
                     check::length(v, None, Some(100), &format!("{at}/{i}"))?;
                 }
             }
+        }
+        if let Some(v) = &self.params {
+            v.validate(&format!("{at}/params"))?;
         }
         Ok(())
     }

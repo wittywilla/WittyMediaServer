@@ -293,11 +293,11 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-283 | WittyLog | on or off | web/src/pages/settings/logs/WhatToLog.tsx:60-63 | none | web | todo |  |
 | WEB-284 | WittyLog | on or off | web/src/pages/settings/logs/WhatToLog.tsx:64-66 | none | web | todo |  |
 | WEB-285 | WittyLog | takes effect at once with no restart; changing the client-reporting area also updates the apps’ preferences | web/src/pages/settings/logs/WhatToLog.tsx:12-18,29-40,68-75 | none | web | todo |  |
-| WEB-286 | WittyLog | takes effect at once | web/src/pages/settings/logs/LogModules.tsx:19-38,62-71 | none | sdk | todo |  |
-| WEB-287 | WittyLog | shown when the module has topics | web/src/pages/settings/logs/LogModules.tsx:41-55 | none | sdk | todo |  |
-| WEB-288 | WittyLog | Modules tab: Show what this module logged (opens the Viewer filtered to the module) | web/src/pages/settings/logs/LogModules.tsx:40 | none | sdk | todo |  |
-| WEB-289 | WittyLog | Modules tab: new modules notice with Dismiss (marks the new modules as seen) | web/src/pages/settings/logs/LogModules.tsx:64,72-74,77-84 | none | sdk | todo |  |
-| WEB-290 | WittyLog | Modules tab: “No longer installed” tag on a module that was removed | web/src/pages/settings/logs/LogModules.tsx:29 | none | sdk | todo |  |
+| WEB-286 | WittyLog | takes effect at once | web/src/pages/settings/logs/LogModules.tsx:19-38,62-71 | none | web | todo |  |
+| WEB-287 | WittyLog | shown when the module has topics | web/src/pages/settings/logs/LogModules.tsx:41-55 | none | web | todo |  |
+| WEB-288 | WittyLog | Modules tab: Show what this module logged (opens the Viewer filtered to the module) | web/src/pages/settings/logs/LogModules.tsx:40 | none | web | todo |  |
+| WEB-289 | WittyLog | Modules tab: new modules notice with Dismiss (marks the new modules as seen) | web/src/pages/settings/logs/LogModules.tsx:64,72-74,77-84 | none | web | todo |  |
+| WEB-290 | WittyLog | Modules tab: “No longer installed” tag on a module that was removed | web/src/pages/settings/logs/LogModules.tsx:29 | none | web | todo |  |
 | WEB-291 | WittyLog | Files tab: Where the logs are (shows the folder; Open folder, when the server can open it) | web/src/pages/settings/logs/Files.tsx:24-28 | none | web | todo |  |
 | WEB-292 | WittyLog | saves the folder (“Log folder saved”); new lines go to the new folder, older files stay | web/src/pages/settings/logs/Files.tsx:17-35 | none | web | todo |  |
 | WEB-293 | WittyLog | read-only note | web/src/pages/settings/logs/Files.tsx:36-39 | none | web | todo |  |
@@ -428,7 +428,7 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-418 | Settings | unseen crash notice (for administrators, on every Settings page but WittyLog) with a link to the crash reports and a Dismiss button (`POST /api/logs/crashes/:id/seen`) | web/src/pages/SettingsPage.tsx:171-184,212-216 | none | web | todo |  |
 | WEB-419 | Settings | Back link to the Settings home (on each page) | web/src/pages/SettingsPage.tsx:210 | none | web | todo |  |
 | WEB-420 | Settings | update banner and module choice banner shown on every Settings page except About | web/src/pages/SettingsPage.tsx:218-219 | none | web | todo |  |
-| WEB-421 | Settings | admin-only sections hidden from others | web/src/pages/SettingsPage.tsx:137-158,187-193 | none | sdk | todo |  |
+| WEB-421 | Settings | admin-only sections hidden from others | web/src/pages/SettingsPage.tsx:137-158,187-193 | none | web | todo |  |
 | WEB-422 | Settings routes (each a page of Settings) | /settings/libraries (Libraries); /settings/pages (Pages and menu); /settings/metadata; /settings/playback; /settings/quality; /settings/channels (Live TV settings); /settings/transcoding; /settings/library-transcoding; /settings/appearance; /settings/users; /settings/sharing; /settings/logs; /settings/network; /settings/data-folder; /settings/remote; /settings/security; /settings/activity; /settings/notifications; /settings/diagnoser; /settings/backup; /settings/repair; /settings/health (library health); /settings/reset; /settings/modules (module store); /settings/module-settings; /settings/module-settings/:module; /settings/modules/store (older browse); /settings/modules/store/:id and /:store/:id (module store page); /settings/modules/stores (other stores); /settings/about; /settings/legal | web/src/pages/SettingsPage.tsx:222-259 | none | web | todo |  |
 | WEB-423 | Settings redirects (old addresses) | /settings/server → Metadata; /settings/theme, themes, look, looks → Appearance Theme; /settings/colours, colors → Appearance colours; /settings/wittytv, tv-look → Appearance WittyTV look; /settings/metadata-files → Repair files tab; any other address → Libraries (administrators) or Users | web/src/pages/SettingsPage.tsx:228,233-235,246,260 | none | web | todo |  |
 | WEB-424 | Settings | `/settings/open/...` pages (a page with an address elsewhere, such as Sign in a TV, opened inside Settings with the menu beside it) | web/src/pages/settings/open.ts; web/src/App.tsx:264-265 | none | web | todo |  |

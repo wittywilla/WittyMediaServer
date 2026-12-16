@@ -8,6 +8,46 @@ All notable changes to WittyMediaServer. Versions follow [semantic versioning](h
 Changes since the last release are kept one to a file in `changes/unreleased/` until the
 release brings them here. `node scripts/changelog.mjs` shows them as they will read.
 
+## 0.9.5-alpha
+
+Released 2026-12-16.
+
+The last 0.9 release, and another for WittyTV. A channel's logo can stay up except during commercials and bumpers, and every library channel without a logo gets one drawn for what it plays. Logos can be shown in colour or with the channel's name under them, and each logo's white and dark versions can be fixed by hand. End credits can squeeze into a corner to show what's on next. On a phone, Live TV's guide bar folds to one line. The server is built with Go 1.27.5 and the newest network library, which fix published security problems.
+
+### Added
+
+- The short legal notices at the foot of pages have a **Hide** button that folds them to a small **Legal notice** button, which opens them again. The choice is kept with your account, so it follows you to every device, and **Settings → Appearance → Legal notices** turns them back on. **Settings → Legal** always has them in full.
+- A channel's logo over the picture can stay up all the time, leaving only while a commercial or bumper plays: choose **Always, except commercials and bumpers** under **Shows over**, in **Settings → Channels** for every channel or in a channel's own editor.
+- WittyTV channels can **squeeze the end credits into a box**: while a programme's credits roll, the picture shrinks into a framed corner and the rest of the screen shows what's on next. On by default where the credits are known; each channel chooses under **Coming up next**, or follows the server's setting.
+
+**Logos**
+
+- A logo's white and dark versions can now be fixed in its logo editor, shown beside the original: drawn automatically (with a finer or coarser cut), as the whole shape, inverted, or in full colour on a plate, or replaced by uploads of your own. The choice and the uploads stay through new downloads and every redraw.
+- WittyTV draws a logo for every library channel that has none of its own, matched to what the channel plays: 40 kinds, from each genre and decade to networks, studios, collections, show marathons, films, Saturday mornings, discs and followed stations, with over a thousand designs each. Every logo is an emblem (a bold frame with a picture for its kind) and the channel's name in WittyTV's own lettering, one colour on a transparent background, white on dark screens and dark on light ones, the same in the guide, the banner, the corner of the picture and every app. A channel keeps its design through restarts and renames, and channels next to each other always look different. Turn the name off with **Channel name on drawn logos** in **Settings → Library channels & WittyTV → Options**. A logo you upload or choose always comes first, and **No logo** still means none.
+
+**WittyTV**
+
+- Channel logos can be shown in colour, on a plate, instead of white (still the default), for every viewer, in Settings, Library channels & WittyTV. The channel's name can be shown under its logo, too.
+- The channel logo over the picture can sit in the corners of the video by its own aspect ratio (as before, so a 4:3 programme keeps it off the bars), of a 16:9 frame, or of the whole screen.
+
+### Changed
+
+- **The module API guide is `docs/MODULES-API6.md`,** named for the module API a 0.9 server takes (it was `MODULES-API5.md`). Help, the other guides and the server's comments link to the new name, and say module API 6 where they said API 5.
+- On a phone, Live TV's **Guide** bar is one line, the title, the set of channels and an arrow; the arrow opens **Find a channel** and the time buttons, and the app remembers which you left it on. The programme's buttons and the guide's are centred on the page.
+
+### Fixed
+
+- On a Mac, Settings' graphics status no longer says there's no graphics device when VideoToolbox encodes video on the chip: any hardware encoder that passes its test now counts as video encoding on the chip. `wittymediaserver hardware` says Windows and macOS list no devices and tests their encoders instead.
+- On a phone, the Live TV page in the **Classic** guide look squeezed the programme's name, times and buttons into a thin strip beside the preview. The preview now sits above them across the screen, as in every other look.
+
+**Logos**
+
+- White and dark logos keep their inner detail. Letters or shapes set inside a logo in a clearly different colour (light letters on a dark disc, coloured letters on a black backdrop) used to come out as a plain white blob; they're now cut out, while emblems, frames, outlines and shadows beside the logo stay. Logos already downloaded are redrawn once, the next time the server starts, with nothing downloaded again.
+
+### Security
+
+- Built with Go 1.27.5 and the newest `golang.org/x/net`, which fix published problems in HTTP/2, HTTP request handling, multipart uploads and JSON decoding.
+
 ## 0.9.4-alpha
 
 Released 2026-12-08.

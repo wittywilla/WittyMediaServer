@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wittywilla/WittyMediaServer/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-0.9.4--alpha-6d4aff?style=for-the-badge"></a>
+  <a href="https://github.com/wittywilla/WittyMediaServer/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-0.9.5--alpha-6d4aff?style=for-the-badge"></a>
   <a href="https://wittymediaserver.com"><img alt="Website" src="https://img.shields.io/badge/Website-wittymediaserver.com-1f1d2b?style=for-the-badge"></a>
   <a href="docs/GETTING_STARTED.md"><img alt="Get started" src="https://img.shields.io/badge/Get%20started-guide-1f1d2b?style=for-the-badge"></a>
 </p>
@@ -75,7 +75,7 @@ The server runs on a computer you already have. Every other screen reaches it in
 > [!TIP]
 > The apps aren't in the app stores yet: for now, each one is installed by hand (sideloaded) from the [WittyMediaClient releases page](https://github.com/wittywilla/WittyMediaClient/releases/latest). App store listings are coming soon.
 
-WittyMediaClient 0.7.0 goes with WittyMediaServer 0.9.4-alpha. An older app says it needs a newer version.
+WittyMediaClient 0.7.0 goes with WittyMediaServer 0.9.5-alpha. An older app says it needs a newer version.
 
 ## Install
 
@@ -106,17 +106,15 @@ Turn on **Use this server away from home** in **Settings → Remote access**, an
 
 Until you choose a way in, the server answers on your home network only. See [Remote access](docs/REMOTE.md).
 
-## New in 0.9.4-alpha
+## New in 0.9.5-alpha
 
-- **Live TV fills the screen.** Only the guide scrolls, and the guide moves on with the clock. A **Full-screen guide** button gives the whole page to the guide, with a small player you can drag anywhere.
-- **Classic look.** The preview is bigger, and the clock sits beside it. Ultrawide screens keep everything towards the middle.
-- **On-screen logo.** A channel can show its logo in a corner. You choose how see-through it is and what it shows over.
-- **Up next.** A banner tells viewers what's on next, with a What's next screen between programmes. After a scan, the server finds where end credits start.
-- **Keep watching.** A channel plays on in the app's mini player. Live is always on screen, and watch parties have a **Sync** button.
-- **Channels.** New channels start with commercials, making a channel looks like the rest of the app, and channel suggestions appear almost at once.
-- **Cast and crew.** On a show's page, the cast and crew are cards you can open.
+- **Channel logos.** A logo can stay up except during commercials and bumpers, show in colour or with the channel's name under it, and sit in the corners of the video, a 16:9 frame or the whole screen. Library channels with no logo get one drawn for what they play.
+- **Logo editor.** Fix a logo's white and dark versions by hand, or upload your own.
+- **Credits squeeze.** While the end credits roll, the picture shrinks into a corner and the rest of the screen shows what's on next.
+- **Live TV on a phone.** The guide bar folds to one line, with Find a channel and the time buttons behind an arrow.
+- **Security.** Built with Go 1.27.5 and the newest network library.
 
-Also since 0.9.0-alpha: post-update setup can always be finished (0.9.1); live TV starts with picture and sound together (0.9.2); and Live TV works on Intel graphics in Docker (0.9.3).
+Also since 0.9.0-alpha: post-update setup can always be finished (0.9.1); live TV starts with picture and sound together (0.9.2); Live TV works on Intel graphics in Docker (0.9.3); and Live TV fills the screen, with an Up next banner, the mini player and cast and crew cards (0.9.4).
 
 The [Changelog](CHANGELOG.md) has everything.
 
@@ -214,7 +212,7 @@ A test server, filled with openly licensed media to show what it can do. Every w
 
 ## Where it has been run
 
-The server is written for Windows, Linux, macOS and FreeBSD, and runs in Docker. 0.9.4-alpha was checked by the automated builds and tests; what follows was run by hand on the versions it names.
+The server is written for Windows, Linux, macOS and FreeBSD, and runs in Docker. 0.9.5-alpha was checked by the automated builds and tests; what follows was run by hand on the versions it names.
 
 - **macOS:** built and tested on a Mac with Apple silicon. The `.pkg` has been installed on GitHub's Mac machines, not yet by a person on a real Mac.
 - **Windows and Linux:** run by hand on a real PC in an earlier alpha. The Linux packages are installed, upgraded and removed on Debian, Ubuntu and Fedora before each release.
@@ -265,4 +263,4 @@ The app's own **Legal** page (*Settings → Legal*, or `/legal` on any server) h
 
 ---
 
-<p align="center"><sub>WittyMediaServer 0.9.4-alpha · AGPL-3.0-or-later · Made by <a href="https://github.com/wittywilla">WittyWilla</a> · <a href="https://wittymediaserver.com">wittymediaserver.com</a></sub></p>
+<p align="center"><sub>WittyMediaServer 0.9.5-alpha · AGPL-3.0-or-later · Made by <a href="https://github.com/wittywilla">WittyWilla</a> · <a href="https://wittymediaserver.com">wittymediaserver.com</a></sub></p>

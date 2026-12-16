@@ -5,7 +5,7 @@ name: liveav
 # the whole set runs every night, and by hand (on a release commit before it is tagged).
 on:
   pull_request:
-    branches: ['v0.*']
+    branches: [testing, nightly, alpha]
     paths:
       - 'internal/hls/**'
       - 'internal/livetv/**'

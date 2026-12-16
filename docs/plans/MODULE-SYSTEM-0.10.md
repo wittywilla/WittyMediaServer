@@ -334,7 +334,10 @@ Only macOS can allow a module the proxy's port and nothing else. Landlock on Lin
 an AppContainer on Windows reaches no port of its own computer. So the proxy also takes connections from a listener it
 is handed (`Egress::serve`), such as a Unix socket or a named pipe. The plan, not yet tried: on Linux the module runs in
 an empty network namespace, where the sandbox's launcher leads a loopback port to that socket. On Windows the sandbox
-makes the pipe, open to the module's container, and the SDK's HTTP client uses it.
+makes the pipe, open to the module's container, and the SDK's HTTP client uses it. Its address is in
+`WITTY_EGRESS_SOCKET`, set only there; the secret stays in the proxy variables. The sandbox makes the Host API's pipe the
+same way. The module's own pipe is made by the module, inside the container, so the host reaches it by another address
+than the module is given: the sandbox's launcher sets the inner one, and the supervisor's `socket` is the outer one.
 
 Where a platform lacks a layer (Landlock on an old kernel), the host says so in the admin UI and in `witty doctor`,
 and treats `high`-risk modules as needing a second confirmation there.

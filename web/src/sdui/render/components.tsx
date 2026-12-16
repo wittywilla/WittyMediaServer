@@ -21,7 +21,6 @@ import { tokenVar } from '../../themeOverrides'
 import { Tabs as TabStrip } from '../../ui/Choice'
 import { Select } from '../../ui/Field'
 import { DockView } from './DockView'
-import { useList } from '../gridView'
 import { ServerKeyLegend } from '../../ui/KeyLegend'
 import { safeLink as safeHref } from '../../safeLink'
 import { buttonsOf, cardGap, choiceOf, CREDITS_FIND_FROM, creditGroups, creditLines, creditMatches, firstOf, gridColumns, initials, placeholders, type View, type ViewOf } from '../model'
@@ -31,7 +30,9 @@ import type { Action, ActionButton, ComponentProps, Document, Fact, GridProps, L
 import { drawn, focusOf, px, stop, usePage, usePress } from './context'
 import { kindIcon, sduiIcon } from './icons'
 import { GameArtContext, RowLayoutContext, TabsContext, useGlyph } from './glyphs'
-import { chooseEpisodeView, useEpisodeView } from '../extras/episodeView'
+import { chooseEpisodeView, type EpisodeView } from '../extras/episodeView'
+import { putView } from '../client'
+import { toast } from '../../ui/Toast'
 import { ControlView, FormView } from './forms'
 import { controlOf } from '../formsModel'
 import { Markdown } from './markdown'
@@ -488,8 +489,8 @@ function GridView({ view, depth }: { view: ViewOf<'Grid'>; depth: number }) {
   const waiting = loading(view, page.busy(view.id))
   const failed = view.state === 'error' || page.failed(view.id)
   const gap = px(cardGap(page.layout), page.pt)
-  const { user } = useApp()
-  const asList = useList(page.doc.page.id, view.id, user?.id ?? 0)
+  // The profile chose to see this grid as a list (kept with the page's personal changes): rows, the same cards in order.
+  const asList = view.node.props?.view === 'list'
   return (
     <section className="sdui-grid-section" {...drawn(view)} data-columns={cols || undefined} style={{ ...cardVars(view, page.pt), ...scopeStyle(view.node) }} data-sdui-section={depth === 1 ? view.id : undefined} aria-busy={waiting || undefined}>
       <Heading view={view} id={id} />
@@ -878,8 +879,14 @@ function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {
   const p = view.node.props || {}
   const seasons = p.seasons || []
   const showId = showOf(page.doc.root)
-  const own = useEpisodeView(showId)
-  const list = own ? own === 'list' : p.style === 'list'
+  // Cards or a playlist: the server draws the profile's choice, else the show's, else its default.
+  const list = p.style === 'list'
+  const url = page.doc.personal?.url
+  const mayChoose = !!url && (page.doc.personal?.allow || []).includes('view')
+  const pick = (v: EpisodeView) => {
+    chooseEpisodeView(showId, v)
+    if (mayChoose) putView(url!, view.id, v).catch((e) => toast((e as Error).message || t('Could not save that'), { tone: 'danger' }))
+  }
   const waiting = loading(view, page.busy(view.id) && view.children.length === 0)
   // As cards, the episodes are a grid whose column count is set by the width (sdui.css); a remote's
   // arrows move by row and column in it, so the page is told how many columns are drawn. A playlist is one.
@@ -921,8 +928,8 @@ function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {
           {showId && !page.inert && (
             <div className="sdui-episode-view">
               <div className="seg" role="group" aria-label={t('Show episodes as')}>
-                <button type="button" className={!list ? 'active' : ''} aria-pressed={!list} onClick={() => chooseEpisodeView(showId, 'cards')}>{t('Cards')}</button>
-                <button type="button" className={list ? 'active' : ''} aria-pressed={list} onClick={() => chooseEpisodeView(showId, 'list')}>{t('Playlist')}</button>
+                <button type="button" className={!list ? 'active' : ''} aria-pressed={!list} onClick={() => pick('cards')}>{t('Cards')}</button>
+                <button type="button" className={list ? 'active' : ''} aria-pressed={list} onClick={() => pick('list')}>{t('Playlist')}</button>
               </div>
             </div>
           )}

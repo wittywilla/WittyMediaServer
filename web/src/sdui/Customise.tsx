@@ -35,7 +35,7 @@ export default function Customise({ doc, onClose }: { doc: Document; onClose: ()
     getPersonal(url).then((r) => {
       if (!live || loaded.current) return
       loaded.current = true
-      setDraft((d) => ({ ...d, cardSize: { ...(r.personal?.cardSize || {}) }, defaultTab: { ...(r.personal?.defaultTab || {}) }, density: r.personal?.density || d.density }))
+      setDraft((d) => ({ ...d, cardSize: { ...(r.personal?.cardSize || {}) }, defaultTab: { ...(r.personal?.defaultTab || {}) }, view: { ...(r.personal?.view || {}) }, density: r.personal?.density || d.density }))
     }).catch(() => { /* the list still works */ })
     return () => { live = false }
   }, [url])
@@ -83,7 +83,7 @@ export default function Customise({ doc, onClose }: { doc: Document; onClose: ()
     try {
       await deletePersonal(url)
       setHistory([])
-      setDraft({ rows: draftOf(info).rows.map((r) => ({ ...r, hidden: undefined, pinned: undefined })), density: 'comfortable', cardSize: {}, defaultTab: {} })
+      setDraft({ rows: draftOf(info).rows.map((r) => ({ ...r, hidden: undefined, pinned: undefined })), density: 'comfortable', cardSize: {}, defaultTab: {}, view: {} })
       toast(t('The page is back as everyone has it'), { tone: 'ok' })
     } catch (e) { toast((e as Error).message, { tone: 'danger' }) } finally { setSaving(false) }
   }

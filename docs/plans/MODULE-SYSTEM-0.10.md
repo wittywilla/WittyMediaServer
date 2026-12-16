@@ -640,6 +640,22 @@ The old Go packages in WittyModule are deleted in the same change that moves the
    crates.io, from the first 0.10 alpha.
 7. **Sigstore provenance**: optional or required for a listing. Recommended: optional during alpha.
 
+### Decided while the owner was away
+
+The owner asked sessions to make the best call and keep going (2026-12-16). These can still be changed.
+
+1. **The home network, beside the proxy.** Discovering tuners, SAT>IP and game streaming need UDP, multicast and RTSP,
+   which no HTTP proxy carries. So `network.listen.lan` also lets a module reach the home network directly, UDP
+   included, and not the internet: that still goes through the proxy. The sandbox allows private addresses only
+   (nftables or a namespace with its own rules on Linux, a Seatbelt rule for local addresses on macOS, the
+   `privateNetworkClientServer` capability on Windows). Why: without it WittyTuner, WittyCouch and WittyRigs can't
+   keep their features, and parity is a release gate. It stays a high-risk capability, with a second confirmation.
+2. **Native code is always signed.** Libraries a module loads, such as emulator cores, come in a signed package: the
+   module's own, or a package of their own that the module depends on. A module never runs or loads code it
+   downloaded. Why: the signature has to cover everything that runs, or checking it means nothing.
+3. **Module rewrites start with WittyDisc**, the smallest, whose disc image reader WittyDVD and WittyBluray build on.
+   Its Rust port is on WittyDisc's `rust-0.10` branch.
+
 ## 19. Small computers
 
 The owner's priority: a weak PC runs most of what we offer. For modules that means:

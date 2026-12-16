@@ -546,6 +546,7 @@ RS3 and RS5 can run side by side after RS1. RS5 waits on the SDK's crates more t
 5. **One config file, `config.toml`,** in place of `wms.json` and `settings.ini`.
 6. **Merging WittyModule's pull requests 42 and 43** (the SDK's egress socket, and the generator's TypeScript client). Both pass CI, and the SDK session agrees. This branch pins the generator by commit, so it doesn't wait on the merge.
 7. **The parity review's decisions,** D1 to D6 in [PARITY.md](PARITY.md): chiefly that music, radio, short videos and karaoke stay in the server rather than becoming new modules, and that WittyTV becomes a module.
+8. **Dropping the live metrics stream** (parity row RT4-077): WittyStats, its only user, will ask for the current readings every 2 seconds while its view is on screen, through the module capability `stats.read`. Nothing samples when no one is looking. Proposed: drop it.
 
 ## Windows handoff
 

@@ -936,7 +936,7 @@ the page under Settings → Modules → Board games. An administrator sets `list
 
 For each module repository:
 
-1. **Set `api` to 6 in `module.json`**, with the WittyModule that speaks API 6 (0.6.0), and give it its `integration.json` ([MODULES-API5.md](MODULES-API5.md)).
+1. **Set `api` to 6 in `module.json`**, with the WittyModule that speaks API 6 (0.6.0), and give it its `integration.json` ([MODULES-API6.md](MODULES-API6.md)).
 2. **Write the module's SDUI.**
    - A Go module: build it in Go with `github.com/wittywilla/wittymodule/sdui`, and write
      `sdui.json` from it.

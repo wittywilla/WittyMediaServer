@@ -9,8 +9,8 @@ How games are built and why, for anyone changing them. To play games, see [Games
 | Part | Where | What it holds |
 |---|---|---|
 | The module | The **WittyPlay** repository | Console tables, settings, the runner (`host`, `libretro`, `cmd/wittyplay-game-runner`), streaming (`stream`), core installs (`cores`), patches (`patch`), the service (`rpc`, `cmd/wittyplay-module`), the player and pages (`web/`), and what a game file is and its details (`gameid`, `gamearchive`, `gamemeta`, `gameregion`) |
-| Routes | WittyPlay's `integration.json` | Every games route is the module's, under `/api/modules/wittyplay/`. The server checks sign-in, the feature `games`, the item and screen time before passing a request on ([MODULES-API5.md](MODULES-API5.md#routes)) |
-| Scanning | `internal/library` in the server, and WittyPlay's scan hooks | The server walks a games library's folders and keeps the items; WittyPlay says what each file is and fills in its details ([scan hooks](MODULES-API5.md#scan-hooks)) |
+| Routes | WittyPlay's `integration.json` | Every games route is the module's, under `/api/modules/wittyplay/`. The server checks sign-in, the feature `games`, the item and screen time before passing a request on ([MODULES-API6.md](MODULES-API6.md#routes)) |
+| Scanning | `internal/library` in the server, and WittyPlay's scan hooks | The server walks a games library's folders and keeps the items; WittyPlay says what each file is and fills in its details ([scan hooks](MODULES-API6.md#scan-hooks)) |
 
 The server has no games code of its own: it keeps generic items (kind `game`, with `console` as a facet), held libraries for game PCs, play sessions, screen time and "Continue playing", and the parental feature `games`. A change to what the server and WittyPlay say to each other is a change to WittyModule (`integration.json`, the scan hooks, the host API) as well. [Modules](MODULES.md) has the rest of how a service runs and is released.
 
@@ -342,7 +342,7 @@ Every game runs on the server and is streamed. The device you hold only decodes 
 
 ## Libraries and scanning
 
-- **Library type `games`**, scanned through WittyPlay: the server walks the folders and WittyPlay decides what each file is ([scan hooks](MODULES-API5.md#scan-hooks)). Without WittyPlay installed and on, a games library can't be made, and a scan of one keeps its games as they are. A library has a `console` (`nes`, `snes`, and so on) or `auto` for one folder holding many consoles. Several libraries of one console work the same way as several Movies libraries: the add flow's "combine or separate" choice applies per console.
+- **Library type `games`**, scanned through WittyPlay: the server walks the folders and WittyPlay decides what each file is ([scan hooks](MODULES-API6.md#scan-hooks)). Without WittyPlay installed and on, a games library can't be made, and a scan of one keeps its games as they are. A library has a `console` (`nes`, `snes`, and so on) or `auto` for one folder holding many consoles. Several libraries of one console work the same way as several Movies libraries: the add flow's "combine or separate" choice applies per console.
 - **Items** have kind `game` and a `console`. Multi-file games: a `.cue`, `.gdi` or `.ccd` hides the files it names, and an `.m3u` hides the discs it lists.
 - **Archives** count as the game inside them, so nothing needs unpacking first.
 - **What gets skipped:** BIOS folders (`bios`, `system`), and anything shown not to be a game.

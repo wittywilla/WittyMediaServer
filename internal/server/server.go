@@ -178,7 +178,7 @@ type Server struct {
 	// What sign-ins have open, ended when they end: see live_ends.go.
 	open openStreams
 
-	// Module API 5 (module_routes.go): the routes of the modules in use.
+	// Module API 6 (module_routes.go): the routes of the modules in use.
 	modRouting *moduleRouting
 	// integrations stands in for Modules.Integrations in tests.
 	integrations func() ([]modmgr.InUse, uint64)
@@ -233,7 +233,7 @@ func (s *Server) StartMetadata() {
 		}, "cat", "channels")
 		s.logos().Kick()
 		s.Scanner.KickListings()
-		s.hostEvents().publish("scan.finished", nil) // modules of API 5 hear of it (host_api.go)
+		s.hostEvents().publish("scan.finished", nil) // modules of API 6 hear of it (host_api.go)
 	}
 	after := s.Scanner.AfterScan
 	s.Scanner.AfterScan = func(id int64) {
@@ -561,7 +561,7 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("GET /api/modules/web", s.requireUser(s.handleModulesWeb))
 	m.Handle("GET /api/modules/{id}/web/{version}/{path...}", s.requireUser(s.handleModuleWebFile))
 	m.Handle("POST /api/modules/{id}/failed", s.requireUser(s.handleModuleFailed))
-	// A module's own routes (module API 5): who may call each is checked in module_routes.go.
+	// A module's own routes (module API 6): who may call each is checked in module_routes.go.
 	m.HandleFunc("/api/modules/{id}/{path...}", s.handleModuleRoute)
 	m.Handle("GET /api/module-images/{module}/{name}", s.requireUser(s.handleModuleImage))
 	s.remoteRoutes(m)

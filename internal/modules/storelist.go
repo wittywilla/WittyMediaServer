@@ -115,7 +115,7 @@ type StoreItem struct {
 	StatusNote    string `json:"statusNote,omitempty"`
 	// The SDUI the offered version adds to every app, as the catalogue sums it up.
 	UI *StoreUI `json:"ui,omitempty"`
-	// What the offered version adds to this server (module API 5): its routes, screens,
+	// What the offered version adds to this server (module API 6): its routes, screens,
 	// settings and data, as the catalogue sums up its integration.json.
 	Integration *StoreIntegration `json:"integration,omitempty"`
 	// The override the version in use was installed with, when it was.

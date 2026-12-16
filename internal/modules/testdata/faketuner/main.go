@@ -1,4 +1,4 @@
-// A WittyTuner service for the tests (module API 5). It reads its manifest from beside itself.
+// A WittyTuner service for the tests (module API 6). It reads its manifest from beside itself.
 // Its channels say how they behave when the server opens them:
 //
 //	1 clear MPEG-TS, 2 scrambled MPEG-TS, 3 an address FFmpeg mustn't open, 4 an HLS address to

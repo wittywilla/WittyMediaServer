@@ -116,7 +116,7 @@ The last runs every web unit test: each `*.test.mjs` under `web/src` and `web/sc
 | `cmd/wittyconnect`, `pkg/wittyconnect` | Private connections, for reaching a server away from home: [P2P](docs/P2P.md) |
 | `internal/server` | The HTTP API |
 | `internal/library` | Libraries, the scanner, TV parsing, metadata agents, NFO reading and writing |
-| `internal/modules` | The module manager, the catalogue, the helpers' sandbox, and what a Module API 5 module brings: its routes, screens, data and setup steps. See [Module API 5](docs/MODULES-API5.md) |
+| `internal/modules` | The module manager, the catalogue, the helpers' sandbox, and what a Module API 6 module brings: its routes, screens, data and setup steps. See [Module API 6](docs/MODULES-API6.md) |
 | `pkg/sdui` | Server-driven screens: the pages every app draws. See [SDUI](docs/SDUI.md) |
 | `internal/hls`, `internal/ffmpeg` | On-demand transcoding, and choosing an encoder |
 | `internal/dvdsession`, `internal/bdsession` | Turning a disc engine's steps into what the browser shows |

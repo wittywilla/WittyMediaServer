@@ -30,7 +30,7 @@ export type OverrideRecord = {
 
 // What a module's SDUI adds to the app: from the catalogue (`ui`) or the installed copy (`uiAdds`).
 export type UiSummary = { pages?: { id: string; title?: string }[]; navigation?: string[]; settings?: boolean; sources?: number; inserts?: number }
-// What a version adds to the server (module API 5, its integration.json): from the catalogue
+// What a version adds to the server (module API 6, its integration.json): from the catalogue
 // (`integration`, counts only) or the installed copy (`integrationAdds`, with who may call its
 // routes, its setup steps and the libraries whose pages it draws).
 export type RouteKinds = { user?: number; admin?: number; ticket?: number; items?: number; streams?: number; plays?: number }

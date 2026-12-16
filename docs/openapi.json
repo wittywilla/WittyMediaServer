@@ -31581,7 +31581,7 @@
                 }
               }
             },
-            "description": "A picture a module of API 5 kept through the host API (PNG, JPEG, GIF or WebP), named by its content."
+            "description": "A picture a module of API 6 kept through the host API (PNG, JPEG, GIF or WebP), named by its content."
           },
           "404": {
             "description": "There is none."

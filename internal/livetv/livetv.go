@@ -3,7 +3,7 @@
 
 // Package livetv is the server's half of live TV from tuners: the guide data from XMLTV and from
 // the broadcasts themselves, opening channels through WittyTuner and guarding every stream, and
-// recording. The tuners, their channels and the guide sources are WittyTuner's own (module API 5):
+// recording. The tuners, their channels and the guide sources are WittyTuner's own (module API 6):
 // the server reaches them through a Directory, and keeps only what the guide, recordings,
 // favourites and sets need.
 package livetv

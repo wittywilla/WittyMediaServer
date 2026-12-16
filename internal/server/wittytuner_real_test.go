@@ -20,7 +20,7 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/modules/modtest"
 )
 
-// The real WittyTuner (module API 5), from the test catalogue: a tuner added through its own
+// The real WittyTuner (module API 6), from the test catalogue: a tuner added through its own
 // routes is in the server's guide, its channel opens through WittyTuner and plays through the
 // server's own guard, its SDUI pages answer for an administrator, and its guide sources hand a
 // guide to the server's host API.

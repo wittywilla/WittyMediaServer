@@ -112,7 +112,7 @@ function Shell() {
   const tvMode = useTvMode()
   // A channel playing on in the mini player keeps the TV section's player (TvHost) going.
   const tvDocked = !!useDockTv()
-  // Screens modules of API 5 draw themselves (moduleRegistry.tsx): a full-window one takes the
+  // Screens modules of API 6 draw themselves (moduleRegistry.tsx): a full-window one takes the
   // place of the app's frame, as the app's own players and WittyPlay's frame do.
   const moduleWeb = useModuleWeb()
   // A module's pages can be tinted differently from the rest (the theme engine's module overrides).
@@ -270,7 +270,7 @@ export function PageRoutes() {
 }
 
 function PageRoutesAt() {
-  // A page a module of API 5 draws inside the app's frame comes before the app's own.
+  // A page a module of API 6 draws inside the app's frame comes before the app's own.
   const moduleWeb = useModuleWeb()
   const loc = useLocation()
   const { libraries } = useApp()

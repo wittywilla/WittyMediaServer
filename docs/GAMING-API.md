@@ -9,7 +9,7 @@ The server runs the game. A client shows a video stream, plays an audio stream a
 states, so there is no emulator or game logic to write. Playing, saves, settings, cores and consoles, and a game's details, matching, review and pictures, are the WittyPlay
 module's own routes (module API 6), under `/modules/wittyplay/` (`/api/v1/modules/wittyplay/...`): WittyPlay's `api`
 package answers them, and the server checks sign-in, the game and screen time before passing them on. A server without
-WittyPlay answers them `424`. A games library is scanned through WittyPlay too ([scan hooks](MODULES-API5.md#scan-hooks)):
+WittyPlay answers them `424`. A games library is scanned through WittyPlay too ([scan hooks](MODULES-API6.md#scan-hooks)):
 the server keeps the games as items. [The design](GAMING.md) explains it.
 
 ## Playing a game

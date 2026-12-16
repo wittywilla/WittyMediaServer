@@ -8,7 +8,7 @@ import { ModuleMissing } from './components/ModuleMissing'
 import { CardRouteContext } from './sdui/render/cardRoute'
 import { GameArtContext, type GameArtApi, type GameArtArgs } from './sdui/render/glyphs'
 
-// What modules add to the web app (docs/MODULES-API5.md, "The web part"). A module's
+// What modules add to the web app (docs/MODULES-API6.md, "The web part"). A module's
 // integration.json says what it claims: its routes and frames, its cards, players, readers,
 // Settings sections, setup steps and menu folding. The server sends that with the bundle list
 // (GET /modules/web, `integration`), so the app knows before any of the module's code loads.

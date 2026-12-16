@@ -1304,7 +1304,7 @@ interface reads the first two from the server too.
 
 ## Game details
 
-A games library is scanned through WittyPlay (its scan hooks, [MODULES-API5.md](MODULES-API5.md#scan-hooks)): the scan
+A games library is scanned through WittyPlay (its scan hooks, [MODULES-API6.md](MODULES-API6.md#scan-hooks)): the scan
 lists a game's file, and WittyPlay fills in its details then and in the background, so a game's item fills in over
 time. `title`, `year`, `overview`, `genres`, `studio` (its developer), `rating` (out of 10: critics
 if any, otherwise players), `contentRating` and the art on `GET /items/{id}` are already the merged result,
@@ -1600,7 +1600,7 @@ Paths are relative to `/api/v1`. Full request and response shapes are in `openap
 | `GET /modules/{id}/icon` | user | Its picture, kept by the server and checked against the signed catalogue. |
 | `GET /module-store/{id}/{key}` | user | A little JSON a module's page kept for this person, or null. |
 | `PUT /module-store/{id}/{key}` | user | Keeps it: at most 64 KB a key and 32 keys a module. |
-| `GET /module-images/{module}/{name}` | user | A picture a module of API 5 kept through the host API (docs/MODULES-API5.md), named by its content. |
+| `GET /module-images/{module}/{name}` | user | A picture a module of API 6 kept through the host API (docs/MODULES-API6.md), named by its content. |
 | `GET /modules/{id}/notices` | user | The licenses of the libraries in its programs, as plain text. |
 | `POST /modules/{id}/pin` | admin | Keep the version in use; automatic updates leave it alone. A version withdrawn for security reasons goes out of use anyway. |
 | `DELETE /modules/{id}/pin` | admin | Let automatic updates move it again. |
@@ -1846,7 +1846,7 @@ What the store's pages use. Everything a catalogue says is plain text, to be sho
 | `GET /items/{id}/disc/thumb/{ttn}/{n}` | user, `st` | A picture of a title (n = 0) or chapter; the first request makes it. |
 | `GET /items/{id}/scene/{sec}` | user, `st` | A small picture (320 wide) of a video file at a whole second, for its scene picker and the seek-bar preview; the first request makes it, at most two at once. |
 
-A disc's page, why a title is its film, the choice of another and the names of its titles are WittyDVD's and WittyBluray's own routes (module API 5), under `/modules/wittydvd/` for a DVD and `/modules/wittybluray/` for a Blu-ray. Each answers for its own kind of disc only (404 for the other's), and 424 with `module` while the module isn't in use. Their sections on a title's page (Feature Presentation, Scenes, Why this title and the rest) come with the page from the modules' `sdui.json`, and their rows run the modules' own commands (`wittydvd.choose`, `wittydvd.clearChoice`, `wittydvd.rank`; `wittybluray.*` the same, and `wittybluray.compare`).
+A disc's page, why a title is its film, the choice of another and the names of its titles are WittyDVD's and WittyBluray's own routes (module API 6), under `/modules/wittydvd/` for a DVD and `/modules/wittybluray/` for a Blu-ray. Each answers for its own kind of disc only (404 for the other's), and 424 with `module` while the module isn't in use. Their sections on a title's page (Feature Presentation, Scenes, Why this title and the rest) come with the page from the modules' `sdui.json`, and their rows run the modules' own commands (`wittydvd.choose`, `wittydvd.clearChoice`, `wittydvd.rank`; `wittybluray.*` the same, and `wittybluray.compare`).
 
 | Route (under `/modules/wittydvd` or `/modules/wittybluray`) | Sign-in | What it does |
 |---|---|---|
@@ -1869,7 +1869,7 @@ The player in a browser is WittyDisc's web part, which WittyDVD and WittyBluray 
 | `GET /cd/{id}/graphics` | user, `st` | CD+G packets for a run of sectors. |
 | `GET /cd-covers/{release}` | admin | A release's cover, small, for choosing between matches. |
 
-Finding what a disc is is WittyCD's own (module API 5), under `/modules/wittycd/`, and answers 424 with `module` while WittyCD isn't in use. The CD player in a browser is WittyCD's web part (`/cd/{id}`); on TV, the SDUI page `wittycd-identify?item=<id>` lists the matches, each row running `wittycd.identify`.
+Finding what a disc is is WittyCD's own (module API 6), under `/modules/wittycd/`, and answers 424 with `module` while WittyCD isn't in use. The CD player in a browser is WittyCD's web part (`/cd/{id}`); on TV, the SDUI page `wittycd-identify?item=<id>` lists the matches, each row running `wittycd.identify`.
 
 | Route (under `/modules/wittycd`) | Sign-in | What it does |
 |---|---|---|
@@ -2162,7 +2162,7 @@ The contract is [SDUI.md](SDUI.md): the model, every component and data source, 
 | `POST /recordings` | user | Schedule. Only a channel whose `canRecord` is true: 400 for a library channel, 403 for an encrypted one, one marked not to be recorded, or a profile without recordings, 404 for a channel turned off, 409 at 50 waiting (not for an administrator). See "Recording". |
 | `DELETE /recordings/{id}` | user | Cancel a recording of this account's; an administrator, anyone's. |
 
-**Tuners, their channels and guide sources are WittyTuner's** (module API 5): their routes are the module's own, under `/modules/wittytuner/`, checked by the server as [MODULES-API5.md](MODULES-API5.md) says, and answer 424 with `module` while WittyTuner isn't in use. Its `integration.json` lists them with who may call each. The guide, live TV, catch-up, recordings, favourites, reminders and sets above stay the server's, and a channel's key is still `tun-<id>`, its id in WittyTuner. Its TV screens are SDUI pages of the module's own (`wittytuner`, `wittytuner-tuner`, `wittytuner-setup`); its first-run step is `tv`.
+**Tuners, their channels and guide sources are WittyTuner's** (module API 6): their routes are the module's own, under `/modules/wittytuner/`, checked by the server as [MODULES-API6.md](MODULES-API6.md) says, and answer 424 with `module` while WittyTuner isn't in use. Its `integration.json` lists them with who may call each. The guide, live TV, catch-up, recordings, favourites, reminders and sets above stay the server's, and a channel's key is still `tun-<id>`, its id in WittyTuner. Its TV screens are SDUI pages of the module's own (`wittytuner`, `wittytuner-tuner`, `wittytuner-setup`); its first-run step is `tv`.
 
 | Route (under `/modules/wittytuner`) | Sign-in | What it does |
 |---|---|---|
@@ -2189,7 +2189,7 @@ The contract is [SDUI.md](SDUI.md): the model, every component and data source, 
 
 ### Games
 
-Playing, a game's details and matching, review, pictures and achievements are WittyPlay's, a module of API 5: its routes are under `/modules/wittyplay/`, checked by the server as [MODULES-API5.md](MODULES-API5.md) says (feature `games`), and answer 424 with `module` while the module isn't in use. [GAMING-API.md](GAMING-API.md) has the routes for playing. Lists of games are the server's own `/items` (`kind=game`, `console=`).
+Playing, a game's details and matching, review, pictures and achievements are WittyPlay's, a module of API 6: its routes are under `/modules/wittyplay/`, checked by the server as [MODULES-API6.md](MODULES-API6.md) says (feature `games`), and answer 424 with `module` while the module isn't in use. [GAMING-API.md](GAMING-API.md) has the routes for playing. Lists of games are the server's own `/items` (`kind=game`, `console=`).
 
 | Route (under `/modules/wittyplay`) | Sign-in | What it does |
 |---|---|---|
@@ -2230,7 +2230,7 @@ Playing, a game's details and matching, review, pictures and achievements are Wi
 
 ### Game PCs and game rigs (WittyCouch, WittyRigs)
 
-Both are modules of API 5: their routes are their own, under `/modules/wittycouch/` and `/modules/wittyrigs/`, checked by the server as [MODULES-API5.md](MODULES-API5.md) says (feature `games`), and answer 424 with `module` while the module isn't in use. Each module's `integration.json` lists them with who may call each; [GAME-RIGS.md](GAME-RIGS.md) is the design. Their TV screens are SDUI pages of the modules' own (`wittycouch`, `wittycouch-host`, `wittyrigs`, `wittyrigs-rig`, `wittyrigs-local`).
+Both are modules of API 6: their routes are their own, under `/modules/wittycouch/` and `/modules/wittyrigs/`, checked by the server as [MODULES-API6.md](MODULES-API6.md) says (feature `games`), and answer 424 with `module` while the module isn't in use. Each module's `integration.json` lists them with who may call each; [GAME-RIGS.md](GAME-RIGS.md) is the design. Their TV screens are SDUI pages of the modules' own (`wittycouch`, `wittycouch-host`, `wittyrigs`, `wittyrigs-rig`, `wittyrigs-local`).
 
 **WittyCouch** plays the games on any PC running Sunshine. Each account has its own list of PCs, and its own pairing with each. A client can show the player in a web view (`/couch/{id}/play/{app}`), or start a stream and connect with `POST /modules/wittycouch/sessions/{sid}/webrtc`: H.264 and Opus, with data channels `control` (reliable) and `input` (unordered), whose messages are in `PROTOCOL.md` in WittyCouchHost.
 
@@ -2264,7 +2264,7 @@ Both are modules of API 5: their routes are their own, under `/modules/wittycouc
 
 ### Photos
 
-The server keeps the pictures, what each says about itself (EXIF), uploads and share links. Albums, the online map under the photo map, and the gallery's screens are WittyPhotos' (module API 5): its routes are under `/modules/wittyphotos`, below; without it they answer 424.
+The server keeps the pictures, what each says about itself (EXIF), uploads and share links. Albums, the online map under the photo map, and the gallery's screens are WittyPhotos' (module API 6): its routes are under `/modules/wittyphotos`, below; without it they answer 424.
 
 | Route | Sign-in | What it does |
 |---|---|---|

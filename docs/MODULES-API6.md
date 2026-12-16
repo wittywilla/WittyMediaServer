@@ -1,7 +1,5 @@
 # Module API 6: a module owns its whole feature
 
-This file keeps its old name, `MODULES-API5.md`, so that links to it keep working. It describes module API 6, the only one a server takes.
-
 For developers of modules and of the server: what a module of API 6 carries, what the server does with it, and how a module's feature reaches the apps unchanged. The plan this comes from, with the order modules move in, is [plans/MODULAR-MODULES.md](plans/MODULAR-MODULES.md). The rest of the module contract is [MODULES.md](MODULES.md) and [SDUI-MODULES.md](SDUI-MODULES.md).
 
 - [In short](#in-short)

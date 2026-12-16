@@ -11,7 +11,7 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/logging"
 )
 
-// A module's secrets (module API 5): keys and passwords an administrator gives a module, such as
+// A module's secrets (module API 6): keys and passwords an administrator gives a module, such as
 // a game metadata source's. The server keeps them (module.<id>.secret.<name>) and gives each only
 // to its own module, through the host API's GET /secrets/{name}. A value is never sent back to
 // a browser, nor written to the log or the audit log: only that it was set or removed.

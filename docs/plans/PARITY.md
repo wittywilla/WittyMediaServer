@@ -66,8 +66,9 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 |
 | **All** | **5,043** |
 
-Status on 2026-12-16: 73 `done` and 80 `partial` (signing in, *Who's watching?*, sessions, accounts, profile pictures, pairing,
-settings, libraries as records, tasks, live events, health, and the first module SDK pieces), 4,890 `todo` (a few rows with a `|` in their text count apart).
+Status on 2026-12-16: 104 `done` and 133 `partial` (signing in, *Who's watching?*, two-factor, sessions, accounts,
+profile pictures, pairing, settings, libraries as records, tasks, live events, health, and module SDK pieces),
+4,792 `todo` (a few rows with a `|` in their text count apart).
 
 ## Who takes which rows
 

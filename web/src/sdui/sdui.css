@@ -417,3 +417,9 @@ html[data-page-frame="fullscreen"] .app { --sidebar: 0px; --rail: 0px; }
   :root { --focus-width: 3px; }
   html.ten-foot, html.using-controller { --focus-width: 4.5px; }
 }
+/* The app's frame, painted where witty-screens' Frame put it (sdui/frame/FrameView.tsx). The paint is for the eyes;
+   the links and buttons over it are for pointers, keys and readers, and draw nothing of their own but focus. */
+.sdui-frame, .sdui-frame-paint, .sdui-frame-access { position: absolute; inset: 0; pointer-events: none; }
+.sdui-frame-stop { pointer-events: auto; display: block; padding: 0; margin: 0; border: 0; background: none; color: transparent; font-size: 0; cursor: pointer; }
+.sdui-frame-stop:focus-visible { outline: none; }
+.sdui-frame-say { margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; color: transparent; }

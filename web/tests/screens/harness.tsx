@@ -29,6 +29,9 @@ import type { Action, Document } from '../../src/sdui/screens'
 import { AudioProvider } from '../../src/audio/player'
 import { setCommandSpecs } from '../../src/sdui/routes'
 import { readPage } from './read'
+import FrameView from '../../src/sdui/frame/FrameView'
+import type { Scene } from '../../src/sdui/frame/scene'
+import { readFrame } from './frame'
 
 // What a press did, for the reader: an action the page was asked to run.
 const done: Action[] = []
@@ -87,4 +90,21 @@ async function sduiCase(doc: Document) {
   return readPage(doc, acted)
 }
 
-Object.assign(window, { sduiCase })
+// A golden frame: the scene Frame painted, the page's window inside it and the frame's regions (Frame::page and
+// Frame::parts), drawn with the app's own frame. scripts/test-screens.mjs calls it; it answers with the frame as read.
+async function sduiFrame(scene: Scene, insets: number[], parts: { id: string; rect: number[] }[], rightToLeft: boolean) {
+  localStorage.clear()
+  setTvMode(false)
+  const [top, right, bottom, left] = insets
+  flushSync(() => root.render(
+    <div key={++n} id="frame-test" style={{ position: 'fixed', inset: 0 }}>
+      <main id="main" style={{ position: 'absolute', top, right, bottom, left }} />
+      <FrameView scene={scene} rightToLeft={rightToLeft} parts={parts} onPick={() => {}} />
+    </div>,
+  ))
+  await document.fonts.ready
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  return readFrame(document.getElementById('frame-test')!, document.getElementById('main')!)
+}
+
+Object.assign(window, { sduiCase, sduiFrame })

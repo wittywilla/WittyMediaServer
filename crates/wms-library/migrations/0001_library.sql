@@ -1,12 +1,15 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Copyright (C) 2026 WittyWilla and contributors
 -- The library and playback: titles, their files, what was read from them, pictures, people, and where each account got
--- to. Times are Unix seconds, lengths are milliseconds. Owned by wms-library.
+-- to. Times are Unix seconds, lengths are milliseconds. Owned by wms-library, on its own track of steps (area "library").
 
 -- Each library's options beyond its name, kind and folders, as JSON (naming rules, metadata language, rating country,
 -- whether NFO files are read or written...). Read through wms-library, which knows the defaults.
-ALTER TABLE libraries ADD COLUMN options TEXT NOT NULL DEFAULT '{}';
-ALTER TABLE libraries ADD COLUMN last_scan_at INTEGER;
+CREATE TABLE library_options (
+  library_id   INTEGER PRIMARY KEY REFERENCES libraries (id) ON DELETE CASCADE,
+  options      TEXT NOT NULL DEFAULT '{}',
+  last_scan_at INTEGER
+) STRICT;
 
 -- Every title is an item, in one tree: a show holds seasons, a season holds episodes, an album artist holds albums and
 -- an album holds tracks. A film or a video has no parent.

@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Where each account got to, and what it has watched.
+
+use wms_core::Viewer;
+use wms_db::rusqlite::{Connection, OptionalExtension, params};
+
+use crate::{Error, Library, items};
+
+/// Past this share of a title, it counts as watched (0.9's rule).
+pub const WATCHED_SHARE: f64 = 0.92;
+
+/// A start less than this far in begins from the start instead (LIB2-017).
+pub const RESUME_FLOOR_MS: i64 = 60_000;
+
+/// Where an account got to in a title.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Progress {
+    /// Where it stopped.
+    pub position_ms: i64,
+    /// Whether it's watched.
+    pub watched: bool,
+    /// How many times it was watched to the end.
+    pub play_count: i64,
+    /// When it last changed.
+    pub updated_at: i64,
+}
+
+/// Whether a position counts as watched.
+pub fn counts_as_watched(position_ms: i64, runtime_ms: Option<i64>) -> bool {
+    runtime_ms.is_some_and(|r| r > 0 && position_ms as f64 / r as f64 > WATCHED_SHARE)
+}
+
+/// Where to start: a saved place under a minute in, or in the watched tail, starts from the beginning.
+pub fn resume_at(saved: Option<Progress>, runtime_ms: Option<i64>) -> i64 {
+    match saved {
+        Some(p) if !p.watched && p.position_ms >= RESUME_FLOOR_MS && !counts_as_watched(p.position_ms, runtime_ms) => {
+            p.position_ms
+        }
+        _ => 0,
+    }
+}
+
+pub(crate) fn read(c: &Connection, account: i64, item: i64) -> Result<Option<Progress>, Error> {
+    let sql = "SELECT position_ms, watched, play_count, updated_at FROM progress WHERE account_id = ?1 AND item_id = ?2";
+    Ok(c.prepare_cached(sql)?
+        .query_row([account, item], |r| {
+            Ok(Progress { position_ms: r.get(0)?, watched: r.get(1)?, play_count: r.get(2)?, updated_at: r.get(3)? })
+        })
+        .optional()?)
+}
+
+/// What a device says when it saves progress.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ProgressInput {
+    /// Where it is.
+    pub position_ms: i64,
+    /// Set to mark the title by hand.
+    pub watched: Option<bool>,
+}
+
+fn write(
+    tx: &Connection,
+    viewer: &Viewer,
+    item_id: i64,
+    input: ProgressInput,
+    now: i64,
+) -> Result<Progress, Error> {
+    let item = items::get(tx, viewer, item_id)?;
+    if !item.kind.playable() {
+        // A show or an album is marked by marking what it holds.
+        let watched = input.watched.ok_or_else(|| Error::invalid("watched", "Only whole titles can be marked."))?;
+        let mut children = vec![item.id];
+        let mut i = 0;
+        while i < children.len() && children.len() < 100_000 {
+            let mut s = tx.prepare_cached("SELECT id FROM items WHERE parent_id = ?1 AND missing = 0")?;
+            let more: Vec<i64> = s.query_map([children[i]], |r| r.get(0))?.collect::<Result<_, _>>()?;
+            children.extend(more);
+            i += 1;
+        }
+        for child in children.into_iter().skip(1) {
+            let child_item = items::get(tx, viewer, child);
+            if matches!(child_item, Ok(ref c) if c.kind.playable()) {
+                write(tx, viewer, child, ProgressInput { position_ms: 0, watched: Some(watched) }, now)?;
+            }
+        }
+        return Ok(Progress { position_ms: 0, watched, play_count: 0, updated_at: now });
+    }
+    let before = read(tx, viewer.account.id, item.id)?;
+    let position = input.position_ms.max(0).min(item.runtime_ms.unwrap_or(i64::MAX));
+    let watched = input.watched.unwrap_or_else(|| counts_as_watched(position, item.runtime_ms));
+    let was_watched = before.is_some_and(|b| b.watched);
+    let play_count = before.map_or(0, |b| b.play_count) + i64::from(watched && !was_watched);
+    // Watched titles keep no place: the next play starts at the beginning.
+    let position = if watched { 0 } else { position };
+    tx.execute(
+        "INSERT INTO progress (account_id, item_id, position_ms, runtime_ms, watched, play_count, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT (account_id, item_id) DO UPDATE SET position_ms = excluded.position_ms,
+           runtime_ms = excluded.runtime_ms, watched = excluded.watched, play_count = excluded.play_count,
+           updated_at = excluded.updated_at",
+        params![viewer.account.id, item.id, position, item.runtime_ms, watched, play_count, now],
+    )?;
+    Ok(Progress { position_ms: position, watched, play_count, updated_at: now })
+}
+
+impl Library {
+    /// Keeps where the viewer got to in a title, or marks it watched or not.
+    pub async fn save_progress(&self, viewer: &Viewer, item: i64, input: ProgressInput) -> Result<Progress, Error> {
+        let viewer = viewer.clone();
+        let now = crate::now();
+        self.db.write(move |tx| write(tx, &viewer, item, input, now)).await
+    }
+
+    /// Where the viewer got to in a title.
+    pub async fn progress(&self, viewer: &Viewer, item: i64) -> Result<Option<Progress>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                let item = items::get(c, &viewer, item)?;
+                read(c, viewer.account.id, item.id)
+            })
+            .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_minute_starts_over() {
+        let p = |position_ms, watched| Some(Progress { position_ms, watched, play_count: 0, updated_at: 0 });
+        assert_eq!(resume_at(p(59_000, false), Some(3_600_000)), 0);
+        assert_eq!(resume_at(p(60_000, false), Some(3_600_000)), 60_000);
+        assert_eq!(resume_at(p(3_400_000, false), Some(3_600_000)), 0, "in the end credits");
+        assert_eq!(resume_at(p(600_000, true), Some(3_600_000)), 0, "watched");
+        assert_eq!(resume_at(None, None), 0);
+    }
+
+    #[test]
+    fn watched_past_ninety_two_percent() {
+        assert!(!counts_as_watched(920, Some(1000)));
+        assert!(counts_as_watched(921, Some(1000)));
+        assert!(!counts_as_watched(5000, None));
+        assert!(!counts_as_watched(5000, Some(0)));
+    }
+}

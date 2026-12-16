@@ -37,6 +37,7 @@
 
 > [!NOTE]
 > **Alpha.** 0.9.x-alpha is still changing quickly. It can fail or lose data. Keep backups, and back up your data folder before you upgrade.
+> In case people can't read a GitHub repository, git history, or contributors (as come to find out many people don't know how to read), I'm plainly saying this up here: This is an AI-derived project. 
 
 ## What it does
 

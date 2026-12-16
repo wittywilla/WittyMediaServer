@@ -354,19 +354,19 @@ a.sdui-row:hover, button.sdui-row:hover { background: var(--hover); }
 .sdui-portraits .sdui-item { flex: none; inline-size: var(--card-w, 140px); }
 /* A person in the credits is a tile: the round portrait the card's width, the name and the part or job centred under it.
    (The same card style in a lobby is a row with a presence dot: play.css.) */
-.sdui-portraits .sdui-person { flex-direction: column; align-items: center; gap: var(--sp-2); inline-size: var(--card-w, 140px); min-block-size: 0; padding: 0; background: none; border-radius: var(--r-md); text-align: center; text-decoration: none; }
-.sdui-portraits .sdui-person .sdui-person-art { inline-size: var(--card-w, 140px); block-size: var(--card-w, 140px); background: var(--bg-3); border-radius: 50%; transition: transform var(--dur-1, 120ms) ease; }
-.sdui-portraits .sdui-person .ph b { font-size: calc(var(--card-w, 140px) * 0.3); letter-spacing: 0.02em; }
-.sdui-portraits .sdui-person .sdui-dot { display: none; }
-.sdui-portraits .sdui-person-text { justify-items: center; gap: 2px; inline-size: 100%; }
-.sdui-portraits .sdui-person-text b, .sdui-portraits .sdui-person-text span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.sdui-portraits .sdui-person:hover .sdui-person-art { box-shadow: 0 0 0 3px var(--hover); }
-.sdui-portraits .sdui-person:focus-visible { outline: none; background: none; }
-.sdui-portraits .sdui-person:focus-visible .sdui-person-art { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
-@media (prefers-reduced-motion: no-preference) { html.tv-mode .sdui-portraits .sdui-person:focus .sdui-person-art { transform: scale(1.06); } }
-html.tv-mode .sdui-portraits .sdui-person:focus .sdui-person-art { outline: var(--tv-ring) solid var(--focus); outline-offset: var(--focus-offset); }
-html.tv-mode .sdui-portraits .sdui-person-text b { font-size: var(--tv-secondary); }
-html.tv-mode .sdui-portraits .sdui-person-text span { font-size: var(--tv-caption); }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person { flex-direction: column; align-items: center; gap: var(--sp-2); inline-size: var(--card-w, 140px); min-block-size: 0; padding: 0; background: none; border-radius: var(--r-md); text-align: center; text-decoration: none; }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person .sdui-person-art { inline-size: var(--card-w, 140px); block-size: var(--card-w, 140px); background: var(--bg-3); border-radius: 50%; transition: transform var(--dur-1, 120ms) ease; }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person .ph b { font-size: calc(var(--card-w, 140px) * 0.3); letter-spacing: 0.02em; }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person .sdui-dot { display: none; }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person-text { justify-items: center; gap: 2px; inline-size: 100%; }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person-text b, :is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person-text span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person:hover .sdui-person-art { box-shadow: 0 0 0 3px var(--hover); }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person:focus-visible { outline: none; background: none; }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person:focus-visible .sdui-person-art { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
+@media (prefers-reduced-motion: no-preference) { html.tv-mode :is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person:focus .sdui-person-art { transform: scale(1.06); } }
+html.tv-mode :is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person:focus .sdui-person-art { outline: var(--tv-ring) solid var(--focus); outline-offset: var(--focus-offset); }
+html.tv-mode :is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person-text b { font-size: var(--tv-secondary); }
+html.tv-mode :is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person-text span { font-size: var(--tv-caption); }
 html.tv-mode .sdui-credits-sub { font-size: var(--tv-body); }
 html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 
@@ -393,7 +393,7 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 .sdui .sdui-shelf:not(.sdui-carousel) .row { column-gap: var(--sdui-card-gap); scroll-padding-inline-end: calc(var(--card-w) * var(--peek, 0) + var(--sdui-card-gap)); }
 /* The Dock: as tall as the page says, its key legend in the page's hint size. */
 .sdui .dock.sdui-dock { box-sizing: border-box; height: var(--sdui-dock-h); min-height: 0; padding-block: 0; flex-wrap: nowrap; }
-.sdui .sdui-legend, .sdui .sdui-legend kbd { font-size: var(--sdui-text-hint); }
+.sdui .sdui-legend, .sdui .sdui-legend kbd, .sdui .sdui-legend li, .sdui .sdui-legend [data-key] { font-size: var(--sdui-text-hint); }
 .sdui-legend { display: flex; align-items: center; gap: var(--sp-2); }
 .sdui-legend ul { display: flex; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
 .sdui-legend li { display: inline-flex; align-items: center; gap: var(--sp-1); }
@@ -407,3 +407,8 @@ html.tv-mode .sdui .hero.sdui-hero:not(.bare) { height: auto; aspect-ratio: var(
 .sdui-hero-next { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 1; inline-size: var(--hero-next); padding: 0; border: 0; border-inline-start: 2px solid var(--bg); background: var(--bg-3) center / cover no-repeat; cursor: pointer; opacity: .8; }
 .sdui-hero-next:hover { opacity: 1; }
 @media (max-width: 700px) { .sdui:not(.ff-tv) .hero.sdui-hero.peek:not(.bare) .bg { aspect-ratio: var(--slide-ar, 4 / 3); inset-inline-end: var(--hero-next); } .sdui:not(.ff-tv) .sdui-hero.peek .sdui-hero-next { inset-block-end: auto; aspect-ratio: calc(var(--hero-peek) * 16) / 9; block-size: auto; } }
+/* A tile is a card's size and shape, as every other card is: its icon in the middle, its words at the foot. */
+.sdui [data-card-style] .sdui-tile { position: relative; display: flex; flex-direction: column; justify-content: flex-end; inline-size: var(--card-w); block-size: auto; aspect-ratio: var(--sdui-card-ar, 16 / 9); box-sizing: border-box; padding: var(--sp-3); border-radius: var(--r-md); background: var(--bg-3); overflow: hidden; }
+.sdui [data-card-style] .sdui-tile:not(.pictured) .sdui-tile-art { position: absolute; inset: 0 0 auto; block-size: 60%; display: grid; place-items: center; }
+.sdui [data-card-style] .sdui-tile:not(.pictured) .sdui-tile-art svg { inline-size: 2.5rem; block-size: 2.5rem; color: var(--fg-2); }
+.sdui [data-card-style] .sdui-tile .sdui-tile-txt { position: relative; display: grid; min-inline-size: 0; }

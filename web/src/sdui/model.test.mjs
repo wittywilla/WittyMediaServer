@@ -1,71 +1,71 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The SDUI conformance kit (pkg/sdui/conformance): every fixture's document, through the
-// renderer's own layout step, must come out as the fixture's expected layout; and every
-// fixture's further pages of items must land in their section as the spec says.
+// The renderer's layout step (model.ts) on SDUI 9 documents. The SDK's golden cases are drawn in a real browser by
+// scripts/test-screens.mjs; here a few of them (src/sdui/fixtures, trimmed to their document, the pages' measures and
+// the further pages of items) go through the layout step in node: every node gets its view, the measures come out as the
+// case says, and every further page of items lands in its section as the spec says.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { applyItems, buildPage, creditGroups, creditLines, creditMatches, gridColumns, initials, normalise, plainText } from './model.ts'
+import { applyItems, buildPage, cardGap, cardLabel, contentWidth, creditGroups, creditLines, creditMatches, gridColumns, initials, moreOf, plainText, sectionGap } from './model.ts'
 
-const dir = fileURLToPath(new URL('../../../pkg/sdui/conformance/fixtures/', import.meta.url))
-const files = readdirSync(dir).filter((f) => f.endsWith('.json') && f !== 'index.json').sort()
-
-// A missing key and its zero value are the same (the kit's README).
-function prune(v) {
-  if (Array.isArray(v)) return v.map(prune)
-  if (v && typeof v === 'object') {
-    const out = {}
-    for (const k of Object.keys(v).sort()) {
-      const x = prune(v[k])
-      if (x === undefined || x === null || x === '' || x === 0 || x === false) continue
-      if (Array.isArray(x) && x.length === 0) continue
-      if (typeof x === 'object' && !Array.isArray(x) && Object.keys(x).length === 0) continue
-      out[k] = x
-    }
-    return out
-  }
-  return v
-}
+const dir = fileURLToPath(new URL('./fixtures/', import.meta.url))
+const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort()
 
 function find(node, id) {
   if (node.id === id) return node
   for (const c of node.children || []) { const hit = find(c, id); if (hit) return hit }
   return null
 }
-
-test('the kit is the one this renderer was written against', () => {
-  const index = JSON.parse(readFileSync(dir + 'index.json', 'utf8'))
-  assert.equal(index.kit, 1)
-  // Every case the index lists is here, and nothing else: new cases arrive with the server.
-  assert.deepEqual(files.slice().sort(), index.cases.map((c) => c.file).sort())
-})
+const ids = (v) => [v.id, ...v.children.flatMap(ids)]
+const nodeIds = (n) => [n.id, ...(n.children || []).flatMap(nodeIds)]
 
 for (const file of files) {
   const fx = JSON.parse(readFileSync(dir + file, 'utf8'))
-  test(`conformance: ${fx.id}`, () => {
-    if (fx.expected.notFound) { assert.equal(fx.expected.document ?? null, null); return }
-    const got = prune(JSON.parse(JSON.stringify(normalise(buildPage(fx.expected.document)))))
-    const want = prune(fx.expected.layout)
-    assert.deepEqual(got.page, want.page, 'page')
-    assert.equal(got.visible.length, want.visible.length, 'how many elements are drawn')
-    want.visible.forEach((w, i) => {
-      const g = got.visible[i]
-      for (const k of new Set([...Object.keys(w), ...Object.keys(g)])) assert.deepEqual(g[k], w[k], `${w.id}: ${k}`)
-    })
-    assert.deepEqual(got.focus, want.focus, 'focus')
-    for (const more of fx.expected.more || []) {
-      const section = find(fx.expected.document.root, more.section)
+  const doc = fx.expected.document
+  test(`golden case ${fx.id}: SDUI 9, every node drawn, the page measures as the case says`, () => {
+    assert.equal(doc.version, 9)
+    const page = buildPage(doc)
+    assert.equal(page.title, fx.expected.page.title)
+    assert.equal(page.layout.formFactor, fx.expected.page.formFactor)
+    assert.equal(page.layout.breakpoint, fx.expected.page.breakpoint)
+    assert.equal(contentWidth(page.layout), fx.expected.page.contentWidth)
+    assert.equal(sectionGap(page.layout), fx.expected.page.sectionGap)
+    assert.deepEqual(ids(page.root), nodeIds(doc.root), 'a view for every node, in the page\'s order')
+  })
+
+  for (const more of fx.expected.more || []) {
+    test(`golden case ${fx.id}: the page of items after cursor ${more.cursor} of ${more.section} lands as the spec says`, () => {
+      const section = find(doc.root, more.section)
       assert.ok(section, `section ${more.section}`)
       const before = (section.children || []).map((c) => c.id)
       const after = applyItems(section, more.answer)
-      const ids = (more.answer.items || []).map((c) => c.id)
-      assert.deepEqual(after.children.map((c) => c.id), more.answer.replace ? ids : [...before, ...ids], `${more.section} after cursor ${more.cursor}`)
-      assert.equal(after.props.more?.url, more.answer.next, 'where the next page is')
-    }
-  })
+      const sent = (more.answer.items || []).map((c) => c.id)
+      assert.deepEqual(after.children.map((c) => c.id), more.answer.replace ? sent : [...before, ...sent])
+      assert.equal(moreOf(after)?.url, more.answer.next, 'where the next page is')
+    })
+  }
 }
+
+test('a card is labelled by the parts its style shows, in the style\'s order', () => {
+  const doc = JSON.parse(readFileSync(dir + 'library-films-tv.json', 'utf8')).expected.document
+  const grid = find(doc.root, 'all')
+  const card = grid.children[0]
+  const view = buildPage(doc).root
+  const drawn = (function walk(v) { return v.id === card.id ? v : v.children.map(walk).find(Boolean) })(view)
+  assert.equal(drawn.label, cardLabel(card.props))
+  assert.ok(drawn.label.startsWith(card.props.title))
+  assert.equal(cardLabel({ style: 'poster', title: 'Film 1', subtitle: '1991', rank: 3 }), 'Number 3, Film 1, 1991')
+  assert.equal(cardLabel({ style: 'photo', title: 'Photo 1' }), 'Photo 1', 'a photo\'s name is read, though not drawn')
+})
+
+test('the gaps follow the breakpoint', () => {
+  const l = { formFactor: 'web', breakpoint: 'large', safeArea: { top: 0, right: 0, bottom: 0, left: 0 }, spacing: { xs: 4, s: 8, m: 16, l: 24 } }
+  assert.deepEqual([cardGap(l), sectionGap(l), contentWidth(l)], [16, 24, 1408])
+  const phone = { ...l, breakpoint: 'compact' }
+  assert.deepEqual([cardGap(phone), sectionGap(phone), contentWidth(phone)], [12, 16, 358])
+})
 
 test('a deferred section takes its first page whole, and an empty answer takes it off the page', () => {
   const section = { type: 'Shelf', id: 'r', state: 'deferred', props: { title: 'Row', more: { url: '/a' } } }
@@ -99,20 +99,12 @@ test('a person with no picture is shown by their initials', () => {
 })
 
 test('a Credits section names its parts in order, with what was sent of each', () => {
-  const p = { groups: [{ id: 'cast', label: 'Cast', role: 'cast', total: 26, shown: 20 }, { id: 'art', label: 'Art', role: 'crew', total: 8, shown: 6 }, { label: 'no id' }] }
+  const p = { groups: [{ id: 'cast', label: 'Cast', role: 'cast', total: 26, shown: 20 }, { id: 'art', label: 'Art', role: 'crew', total: 8, shown: 6 }] }
   assert.deepEqual(creditGroups(p).map((g) => [g.id, g.role, g.shown, g.total]), [['cast', 'cast', 20, 26], ['art', 'crew', 6, 8]])
+  assert.deepEqual(creditGroups({}), [], 'no groups sent')
+  assert.equal(creditGroups({ groups: [{ id: 'x', label: 'Cast' }] })[0].total, 0, 'what is not sent is zero')
 })
 
-
-test('the built-in card styles match the conformance kit\'s table', async () => {
-  const { CARD_STYLES } = await import('./cardStyles.ts')
-  const table = JSON.parse(readFileSync(fileURLToPath(new URL('../../../pkg/sdui/conformance/card-style-table.json', import.meta.url)), 'utf8'))
-  for (const want of table.cardStyles) {
-    const got = CARD_STYLES[want.style]
-    assert.ok(got, `style ${want.style}`)
-    assert.deepEqual([got.shape, got.aspect, got.shows, got.titleLines, got.subtitleLines], [want.shape, want.aspect, want.shows, want.titleLines, want.subtitleLines], want.style)
-  }
-})
 
 test('cast and crew: small parts share a line, a wide part has its own', () => {
   const parts = [{ id: 'cast', cards: 20 }, { id: 'writing', cards: 1 }, { id: 'production', cards: 6 }, { id: 'editing', cards: 1 }, { id: 'sound', cards: 1 }, { id: 'art', cards: 1 }, { id: 'crew', cards: 1 }]

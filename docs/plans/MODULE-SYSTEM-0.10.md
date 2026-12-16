@@ -330,6 +330,12 @@ refuses names that aren't listed, and a listed name that leads to this computer 
 point a name inside. With `any` the home network is allowed, this computer still isn't. It can't tell apart sites that
 share an address behind one name. Each connection shows in WittyStudio.
 
+Only macOS can allow a module the proxy's port and nothing else. Landlock on Linux allows a port on every computer, and
+an AppContainer on Windows reaches no port of its own computer. So the proxy also takes connections from a listener it
+is handed (`Egress::serve`), such as a Unix socket or a named pipe. The plan, not yet tried: on Linux the module runs in
+an empty network namespace, where the sandbox's launcher leads a loopback port to that socket. On Windows the sandbox
+makes the pipe, open to the module's container, and the SDK's HTTP client uses it.
+
 Where a platform lacks a layer (Landlock on an old kernel), the host says so in the admin UI and in `witty doctor`,
 and treats `high`-risk modules as needing a second confirmation there.
 

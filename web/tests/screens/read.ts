@@ -98,6 +98,8 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
       const clamp = Number(s.getPropertyValue('-webkit-line-clamp'))
       if (clamp > 0) return clamp
       if (s.whiteSpace === 'nowrap' && s.textOverflow === 'ellipsis') return 1
+      // Text that wraps inside a line that doesn't is not cut short.
+      if (s.whiteSpace !== 'nowrap' && at.parentElement && getComputedStyle(at.parentElement).whiteSpace === 'nowrap') return 0
       if (at.hasAttribute('data-node')) break
     }
     return 0
@@ -183,7 +185,8 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
     if (control) e.role = el.dataset.acts !== undefined ? 'button' : 'text'
     if (type === 'Grid' && e.role === 'list' && (formFactor === 'web' || formFactor === 'desktop' || page.dataset.focusEngine !== undefined)) e.role = 'grid'
     // A control is read with the words it is described by.
-    const about = control ? (control.getAttribute('aria-describedby') || '').split(' ').filter(Boolean).map((x) => words(document.getElementById(x)!)) : []
+    // (Its subtitle and what it says at the end; a hint such as why it is off is said after the name, not in it.)
+    const about = control ? (control.getAttribute('aria-describedby') || '').split(' ').filter(Boolean).map((x) => document.getElementById(x)!).filter((x) => x.dataset.part === 'subtitle' || x.dataset.part === 'trailing').map(words) : []
     // Chrome gives no computed name for a search field with words in it; its label is still what a screen reader says.
     const name = said(at.computedName) || (at.matches('input') ? said(at.getAttribute('aria-label')) : '')
     const named = [name, ...about].filter(Boolean).join(', ')
@@ -265,7 +268,7 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
 
     // Pictures.
     const drawnPictures = own(el, '*').concat(el).map(imageIn).filter(Boolean)
-    const svg = own(el, 'svg').filter((s) => !s.closest('[data-fallback], [data-part], .play, [data-press]'))
+    const svg = own(el, 'svg').filter((s) => !s.closest('[data-fallback], [data-part], .play, [data-press]') && [el, null].includes(s.closest<HTMLElement>('button, a') === el ? el : s.closest('button, a')))
     if (drawnPictures.length) e.image = [...new Set(drawnPictures)].join(', ')
     else if (type === 'Card') { const icon = svg.map((s) => iconOf(s, [...icons])).find(Boolean); if (icon) e.image = `icon ${icon}` }
 
@@ -359,7 +362,8 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
     const next = el.querySelector('.sdui-hero-next')
     if (next) e.peek = Math.round(next.getBoundingClientRect().width / (box.width - next.getBoundingClientRect().width) * 100) / 100
     const art = el.querySelector('[data-slide=now]')!.getBoundingClientRect()
-    const ar = /([\d.]+) \/ ([\d.]+)/.exec(getComputedStyle(el).getPropertyValue('--hero-ar'))
+    // The size of one slide (a sliver of the next may show beside it).
+    const ar = /([\d.]+) \/ ([\d.]+)/.exec(getComputedStyle(el).getPropertyValue('--slide-ar'))
     if (ar) [e.cardWidth, e.cardHeight] = [Number(ar[1]), Number(ar[2])]
     if (ar && Math.abs(art.width / art.height - Number(ar[1]) / Number(ar[2])) > 0.02) e.cardHeight = Math.round(Number(ar[1]) * art.height / art.width)
     const dots = el.querySelectorAll<HTMLElement>('.dots [data-sdui-slide]')
@@ -404,14 +408,14 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
     if (owner && owner !== page && owner.dataset.node !== id) (groups[owner.dataset.node!] ||= []).push(id)
   }
   // The distance between sections: the one most of them keep.
-  const sections = Array.from(page.children).filter((c) => c.hasAttribute('data-node') && (c as HTMLElement).offsetHeight > 0).map((c) => c.getBoundingClientRect())
+  const sections = Array.from(page.children).filter((c) => c.hasAttribute('data-node') && (c as HTMLElement).dataset.type !== 'Dock' && (c as HTMLElement).offsetHeight > 0).map((c) => c.getBoundingClientRect())
   const gaps = sections.slice(1).map((r, i) => Math.round(r.top - sections[i].bottom)).filter((d) => d > 0)
   const gap = gaps.sort((a, b) => gaps.filter((x) => x === b).length - gaps.filter((x) => x === a).length)[0]
   const scope = page.dataset.pageScope
   return {
     page: {
       title: words(page.querySelector('h1')!), formFactor, breakpoint: cls('bp-'), density: cls('density-'),
-      contentWidth: points(page.getBoundingClientRect().width, pt), sectionGap: points(gap ?? parseFloat(css.rowGap), pt),
+      contentWidth: points(page.getBoundingClientRect().width, pt), sectionGap: points(gap ?? (parseFloat(css.rowGap) || parseFloat(css.getPropertyValue('--sdui-gap'))), pt), // one section: the gap the page keeps
       ...(scope ? { scope } : {}), ...(doc.layout?.shell ? { shell: doc.layout.shell } : {}),
     },
     visible,

@@ -280,17 +280,6 @@ a.sdui-row:hover, button.sdui-row:hover { background: var(--hover); }
 .sdui-locked { font-size: var(--text-sm); flex: none; }
 .sdui-card-menu { z-index: var(--z-popover); }
 
-/* On a phone the spotlight grows with its words: a long title, a tagline and two lines of
-   overview never reach up under the top bar, which lies over the picture. */
-@media (max-width: 700px) {
-  .sdui:not(.ff-tv) .hero { height: auto; min-height: min(66vh, 520px); display: flex; flex-direction: column; justify-content: flex-end; padding-top: calc(var(--bar-space) + var(--sp-12)); }
-  .sdui:not(.ff-tv) .hero .info { position: relative; left: auto; bottom: auto; margin: 0 var(--gutter) var(--sp-6); width: auto; }
-  /* A wide picture filling a tall phone frame kept a third of its width, and cut off the faces at its sides.
-     It keeps a 4:3 window at the top instead, nearly the whole picture across, and fades into the page above
-     the words. */
-  .sdui:not(.ff-tv) .hero:not(.bare) .bg { bottom: auto; aspect-ratio: 4 / 3; background-position: center 30%; -webkit-mask-image: linear-gradient(var(--hero-top, #000 0%), #000 62%, transparent); mask-image: linear-gradient(var(--hero-top, #000 0%), #000 62%, transparent); } /* design-ok: a mask only reads how solid it is; --hero-top fades the top in when something sits above (design2.css) */
-}
-
 /* The app's own tools under a page's title (extras/PageTools.tsx). */
 .sdui-tools { display: grid; gap: var(--sp-2); margin-bottom: var(--sdui-m); }
 .sdui-tools-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
@@ -397,18 +386,19 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 .sdui-legend { display: flex; align-items: center; gap: var(--sp-2); }
 .sdui-legend ul { display: flex; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
 .sdui-legend li { display: inline-flex; align-items: center; gap: var(--sp-1); }
-/* The spotlight is the shape the page gives it; on a phone its picture is, with the words under it. */
-@media (min-width: 701px) { .sdui .hero.sdui-hero:not(.bare) { height: auto; min-height: 0; max-height: none; aspect-ratio: var(--hero-ar, 1600 / 620); } }
-@media (max-width: 700px) { .sdui:not(.ff-tv) .hero.sdui-hero:not(.bare) .bg { aspect-ratio: var(--hero-ar, 4 / 3); } }
-html.tv-mode .sdui .hero.sdui-hero:not(.bare) { height: auto; aspect-ratio: var(--hero-ar, 1920 / 620); }
+/* The spotlight is the shape the page gives it, at every width, its words over its picture. */
+.sdui .hero.sdui-hero, html.tv-mode .sdui .hero.sdui-hero { height: auto; min-height: 0; max-height: none; aspect-ratio: var(--hero-ar, 1600 / 620); }
 /* A sliver of the next title at the end, where the page asks for it. */
 .sdui-hero.peek { --hero-next: calc(100% * var(--hero-peek) / (1 + var(--hero-peek))); }
 .sdui-hero.peek > .bg, .sdui-hero.peek > .shade { inset-inline-end: var(--hero-next); }
 .sdui-hero-next { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 1; inline-size: var(--hero-next); padding: 0; border: 0; border-inline-start: 2px solid var(--bg); background: var(--bg-3) center / cover no-repeat; cursor: pointer; opacity: .8; }
 .sdui-hero-next:hover { opacity: 1; }
-@media (max-width: 700px) { .sdui:not(.ff-tv) .hero.sdui-hero.peek:not(.bare) .bg { aspect-ratio: var(--slide-ar, 4 / 3); inset-inline-end: var(--hero-next); } .sdui:not(.ff-tv) .sdui-hero.peek .sdui-hero-next { inset-block-end: auto; aspect-ratio: calc(var(--hero-peek) * 16) / 9; block-size: auto; } }
 /* A tile is a card's size and shape, as every other card is: its icon in the middle, its words at the foot. */
 .sdui [data-card-style] .sdui-tile { position: relative; display: flex; flex-direction: column; justify-content: flex-end; inline-size: var(--card-w); block-size: auto; aspect-ratio: var(--sdui-card-ar, 16 / 9); box-sizing: border-box; padding: var(--sp-3); border-radius: var(--r-md); background: var(--bg-3); overflow: hidden; }
 .sdui [data-card-style] .sdui-tile:not(.pictured) .sdui-tile-art { position: absolute; inset: 0 0 auto; block-size: 60%; display: grid; place-items: center; }
 .sdui [data-card-style] .sdui-tile:not(.pictured) .sdui-tile-art svg { inline-size: 2.5rem; block-size: 2.5rem; color: var(--fg-2); }
 .sdui [data-card-style] .sdui-tile .sdui-tile-txt { position: relative; display: grid; min-inline-size: 0; }
+/* A carousel's cards keep their width (the row scrolls; they never squeeze to fit it). */
+.sdui .sdui-carousel .sdui-item { flex: none; }
+/* A song's artist wraps rather than being cut short. */
+.sdui .track-list .tl-t [data-part="subtitle"] { display: block; white-space: normal; }

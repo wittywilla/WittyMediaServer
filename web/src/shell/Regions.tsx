@@ -7,7 +7,8 @@ import { cornerName } from '../api'
 import { date, t, tx } from '../i18n'
 import { IconExpand, IconHelp, IconReturn } from '../icons'
 import { sduiIcon } from '../sdui/render/icons'
-import { dockCurrent, type DockEntry, type StatusPart } from '../sdui/regions'
+import { dockCurrent } from '../sdui/regions'
+import type { DockEntry, StatusItem } from '../sdui/screens'
 import { useApp } from '../state'
 import './regions.css'
 
@@ -45,7 +46,7 @@ function useFullscreen(): [boolean, (() => void) | null] {
   return [on, () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); else void document.documentElement.requestFullscreen().catch(() => {}) }]
 }
 
-export function StatusBar({ parts, onExit, onHelp }: { parts: StatusPart[]; onExit?: () => void; onHelp?: () => void }) {
+export function StatusBar({ parts, onExit, onHelp }: { parts: StatusItem[]; onExit?: () => void; onHelp?: () => void }) {
   const { user, brandName } = useApp()
   const pads = usePads()
   const time = useClock()

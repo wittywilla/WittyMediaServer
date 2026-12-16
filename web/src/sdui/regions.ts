@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The content a page gives the shell's optional regions (document.regions, catalogue revision 7): a status bar's profile, server and
+// The content a page gives the shell's optional regions (document.regions): a status bar's profile, server and
 // text, and a circular system dock's destinations. The page showing sets them and takes them away when it goes, so the shell can
 // draw them. Nothing here touches the page (regions.test.mjs).
 import { useSyncExternalStore } from 'react'
+import type { DockEntry, PageRegions } from './screens.ts'
 
-export type StatusPart = { id: string; kind: 'profile' | 'server' | 'text'; text?: string }
-export type DockEntry = { id: string; label: string; icon?: string; route: string; as?: string }
-export type PageRegions = { statusBar?: StatusPart[]; systemDock?: DockEntry[] }
 
 let current: PageRegions | undefined
 const listeners = new Set<() => void>()

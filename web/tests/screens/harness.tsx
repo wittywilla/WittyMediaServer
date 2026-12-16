@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// Draws a golden case's document with the app's own page, components and styles. What was drawn is read by read.ts.
+// window.sduiCase(document) is what scripts/test-screens.mjs calls for each case; it answers with the layout as read.
+import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
+import { MemoryRouter } from 'react-router-dom'
+// The app's styles, in the order main.tsx has them.
+import '../../src/pages/setup/setup.css'
+import '../../src/pages/pair.css'
+import { PageView } from '../../src/sdui/SduiPage'
+import '../../src/styles.css'
+import '../../src/design2.css'
+import '../../src/finish.css'
+import '../../src/bidi.css'
+import '../../src/player.css'
+import '../../src/player/bar.css'
+import '../../src/oobe.css'
+import '../../src/shell.css'
+import '../../src/ui/ui.css'
+import '../../src/audio.css'
+import '../../src/pages/settings/settings.css'
+import '../../src/tvmode/tvmode.css'
+import { AppContext } from '../../src/state'
+import { setTvMode } from '../../src/tvmode/mode'
+import type { Device } from '../../src/sdui/device'
+import { buildPage, sideMargin } from '../../src/sdui/model'
+import type { Action, Document } from '../../src/sdui/screens'
+import { AudioProvider } from '../../src/audio/player'
+import { setCommandSpecs } from '../../src/sdui/routes'
+import { readPage } from './read'
+
+// What a press did, for the reader: an action the page was asked to run.
+const done: Action[] = []
+const acted = { take: () => { const a = done.at(-1); done.length = 0; return a } }
+
+const deviceOf = (doc: Document): Device => {
+  const ff = doc.layout?.formFactor || 'web'
+  return { platform: 'web', formFactor: ff, locale: 'en', views: [], capabilities: ff === 'phone' || ff === 'tablet' ? ['touch'] : ['pointer', 'keyboard'] }
+}
+
+// A server lists the commands of the modules it has, and the golden cases use some. Each is known here, so that it can be pressed.
+const commandsIn = (v: unknown, out = new Set<string>()): Set<string> => {
+  if (v && typeof v === 'object') { const o = v as Record<string, unknown>; if (typeof o.op === 'string') out.add(o.op); Object.values(o).forEach((x) => commandsIn(x, out)) }
+  return out
+}
+
+const app = { libraries: [], user: null, brandName: '', brandColouring: 'auto', refreshLibraries: async () => {}, setUser: () => {} } as unknown as React.ContextType<typeof AppContext>
+const root = createRoot(document.getElementById('root')!)
+let n = 0
+
+async function sduiCase(doc: Document) {
+  const layout = buildPage(doc).layout
+  const tv = layout.formFactor === 'tv'
+  localStorage.clear()
+  setTvMode(tv)
+  setCommandSpecs([...commandsIn(doc.root)].map((op) => ({ op, method: 'POST', path: '/api/v1/x' })))
+  const handlers = {
+    act: (a: Action | undefined) => { if (a) done.push(a) },
+    more: () => {}, busy: () => false, failed: () => false, menu: () => {},
+    setQuery: (q: Record<string, string>) => { done.push({ type: 'query', params: q } as unknown as Action) },
+  }
+  // The app's frame around a page is not part of it, so there is none here: the page's own side margins take its place.
+  flushSync(() => root.render(
+    <MemoryRouter key={++n}>
+      <AppContext.Provider value={app}><AudioProvider>
+        <main className="content" id="main" style={{ padding: `0 ${sideMargin(layout)}px`, margin: 0, maxWidth: 'none' }}>
+          <PageView doc={doc} device={deviceOf(doc)} handlers={handlers} />
+        </main>
+      </AudioProvider></AppContext.Provider>
+    </MemoryRouter>,
+  ))
+  await document.fonts.ready
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  return readPage(doc, acted)
+}
+
+Object.assign(window, { sduiCase })

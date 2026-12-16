@@ -16,16 +16,18 @@ import { LinkButton } from '../ui/Button'
 import { fetchItems, fetchPage, kept, onChange, remember, bump } from './client'
 import { deviceKey, type Device } from './device'
 import { focusMap, next as nextFocus, type Dir } from './focus'
-import { applyItems, buildPage, sectionGap, type View } from './model'
+import { applyItems, buildPage, cardGap, moreOf, sectionGap, type View, type ViewOf } from './model'
 import { hasTools, nativeInstead } from './native'
 import { plan, withQuery } from './routes'
 import { changedRows, refreshDelay, sectionRetryDelay } from './refresh'
 import { Ctx, PressContext, px, type PageCtx, type PressCtx } from './render/context'
 import { scopeStyle, Sections } from './render/components'
+import { UpdateScreen } from './render/UpdateScreen'
+import { VersionError, type Older } from './version'
 import { setPageMove } from '../tv'
 import { useTvMode } from '../tvmode/mode'
 import { OnAComputer, OnAComputerDialog } from '../tvmode/OnAComputer'
-import type { Action, Document, Node } from './types'
+import type { Action, Document, Node } from './screens'
 import { useDevice } from './useSdui'
 import { ask } from '../ui/Overlay'
 import { setPageRegions } from './regions'
@@ -73,11 +75,11 @@ export function findNode(root: Node, id: string): Node | null {
 function carryOver(fresh: Document, drawn: Document | null): Document {
   if (!drawn || fresh.page.id !== drawn.page.id) return fresh
   const walk = (n: Node): Node => {
-    const was = n.state === 'deferred' || (n.props?.more && n.children?.length) ? findNode(drawn.root, n.id) : null
+    const was = n.state === 'deferred' || (moreOf(n) && n.children?.length) ? findNode(drawn.root, n.id) : null
     if (was && was.type === n.type) {
       if (n.state === 'deferred' && was.state !== 'deferred' && was.state !== 'error') return was
       const a = n.children || [], b = was.children || []
-      if (n.state !== 'deferred' && b.length > a.length && a.every((c, i) => c.id === b[i].id)) return { ...n, children: [...a, ...b.slice(a.length)], props: { ...n.props, more: was.props?.more } }
+      if (n.state !== 'deferred' && b.length > a.length && a.every((c, i) => c.id === b[i].id)) return { ...n, children: [...a, ...b.slice(a.length)], props: { ...n.props, more: moreOf(was) } } as Node
     }
     if (!n.children?.length) return n
     const kids = n.children.map(walk)
@@ -171,21 +173,23 @@ export function PageView({ doc, device, handlers, width, children }: { doc: Docu
   // grid is labelled Collections for screen readers but draws no heading, which left the page with no title at all.
   // A native view that draws its own head: the TV guide and the photo views, or one whose page says so (ownHeading).
   // Others (WittyInk's bookshelf starts with its tabs) are under the page's title, as any other row is (#874).
-  const drawsOwnHead = (n: typeof first) => ['guide', 'photoTimeline', 'photoMap'].includes(String(n?.node?.props?.view ?? '')) || n?.node?.props?.ownHeading === true
+  const drawsOwnHead = (n: typeof first) => n?.type === 'NativeView' && (['guide', 'photoTimeline', 'photoMap'].includes(n.node.props?.view || '') || n.node.props?.ownHeading === true)
   const sameWords = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
   const inSettings = useInSettings()
-  const ownHeading = !first || homeWithPicture || first.type === 'Hero' || first.type === 'DetailHeader' || (first.type === 'NativeView' && drawsOwnHead(first)) || (first.type === 'Text' && first.role === 'heading 1')
+  const ownHeading = !first || homeWithPicture || first.type === 'Hero' || first.type === 'DetailHeader' || drawsOwnHead(first) || (first.type === 'Text' && first.node.props?.role === 'pageTitle')
     || ((first.type === 'Shelf' || first.type === 'Grid') && sameWords(first.text?.title, title))
   const style = {
-    '--sdui-gap': px(sectionGap(l), pt), '--section-gap': px(sectionGap(l), pt), '--sdui-pt': String(pt),
+    '--sdui-gap': px(sectionGap(l), pt), '--sdui-card-gap': px(cardGap(l), pt), '--sdui-dock-h': px(l.dock.height, pt), '--sdui-text-hint': tv ? px(l.dock.hintSize, pt) : l.dock.hintSize / 16 + 'rem', '--section-gap': px(sectionGap(l), pt), '--sdui-pt': String(pt),
     '--sdui-xs': px(l.spacing.xs || 4, pt), '--sdui-s': px(l.spacing.s || 8, pt), '--sdui-m': px(l.spacing.m || 16, pt), '--sdui-l': px(l.spacing.l || 24, pt), '--sdui-xl': px(l.spacing.xl || 48, pt),
+    // Its text sizes: on a television in its own points; elsewhere in rem, so that larger text chosen in the browser counts.
+    ...Object.fromEntries(Object.entries(l.text).map(([role, size]) => [`--sdui-text-${role}`, tv ? px(size, pt) : size / 16 + 'rem'])),
     ...scopeStyle(doc.theme), ...scopeStyle(doc.root),
   } as CSSProperties
   return (
     <Ctx.Provider value={ctx}>
       <PressContext.Provider value={press}>
       <div ref={box} className={`sdui ff-${l.formFactor} bp-${l.breakpoint} density-${l.density || 'comfortable'} kind-${doc.page.kind}` + (inert ? ' inert' : '')} style={style}
-        data-sdui-page={doc.page.id} data-scope={doc.theme?.scope || undefined} data-source={doc.meta?.source === 'draft' ? 'draft' : undefined}>
+        data-sdui-page={doc.page.id} data-node={model.root.id} data-type="Page" data-scope={model.root.scope || doc.theme?.scope || undefined} data-root-scope={model.root.scope} data-focus-engine={l.focusEngine ? '' : undefined} data-page-scope={doc.theme?.scope || undefined} data-source={doc.meta?.source === 'draft' ? 'draft' : undefined}>
         {/* Opened inside Settings (pages/settings/open.ts), the page has Settings' head, as every Settings page does. */}
         {title && (inSettings && !tv ? <PageHead title={title} /> : <h1 className={tv || ownHeading ? 'sr-only' : 'sdui-page-title'}>{title}</h1>)}
         {children}
@@ -295,7 +299,8 @@ function movePage(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTM
 
 // ---------------------------------------------------------------- the page, live
 
-type Problem = { status: number; message: string }
+type Problem = { status: number; message: string; older?: Older }
+const problemOf = (e: unknown): Problem => ({ status: e instanceof ApiError ? e.status : e instanceof VersionError ? 426 : 0, message: (e as Error).message, older: e instanceof VersionError ? e.older : undefined })
 
 export default function SduiPage({ page, params, fallback }: { page: string; params: Record<string, string>; fallback?: ReactNode }) {
   const device = useDevice()
@@ -311,7 +316,7 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
   const [busy, setBusy] = useState<Set<string>>(() => new Set())
   const [failed, setFailed] = useState<Set<string>>(() => new Set())
   const [customising, setCustomising] = useState(false)
-  const [menu, setMenu] = useState<{ card: View; x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ card: ViewOf<'Card'>; x: number; y: number } | null>(null)
   const [screen, setScreen] = useState<{ screen: string; item: string; title: string } | null>(null)
   // A page shown over this one (navigate with as "layer"): the game's quick menu.
   const [layer, setLayer] = useState('')
@@ -344,8 +349,8 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
       setDoc((was) => (was && was.meta?.etag === d.meta?.etag && was.page.id === d.page.id && was.page.route === d.page.route ? was : carryOver(d, was)))
     }).catch((e) => {
       // A refresh that didn't arrive leaves the page as it is; the next one tries again.
-      if (ctl.signal.aborted || still) return
-      setProblem({ status: e instanceof ApiError ? e.status : 0, message: (e as Error).message })
+      if (ctl.signal.aborted || (still && !(e instanceof VersionError))) return
+      setProblem(problemOf(e))
     }).finally(() => {
       if (ctl.signal.aborted) return
       if (!still) setBusy((b) => { const n = new Set(b); n.delete('page'); return n })
@@ -399,7 +404,7 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
   const more = useCallback(function more(sectionId: string, url?: string, replace?: boolean, now?: boolean) {
     const d = drawn.current
     const node = d ? findNode(d.root, sectionId) : null
-    const from = url || (node?.props?.more as { url?: string } | undefined)?.url
+    const from = url || (node && moreOf(node)?.url)
     if (!d || !node || !from) return
     const tried = tries.current.get(sectionId)
     if (tried && !now && Date.now() < tried.next) return // its timer asks when the wait is over
@@ -417,7 +422,8 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
         remember(page, device, params, next)
         return next
       })
-    }).catch(() => {
+    }).catch((e) => {
+      if (e instanceof VersionError) { setProblem(problemOf(e)); return }
       setFailed((f) => (f.has(sectionId) ? f : new Set(f).add(sectionId)))
       const n = (tries.current.get(sectionId)?.n || 0) + 1
       const wait = sectionRetryDelay(n)
@@ -460,7 +466,7 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
   }, [audio, libraries, nav, opener])
 
   const actNow = useCallback((a: Action | undefined, from?: View) => {
-    const step = plan(a, { externalLinks: drawn.current?.layout.externalLinks })
+    const step = plan(a, { externalLinks: drawn.current?.layout?.externalLinks })
     switch (step.do) {
       case 'go': nav(step.to); break
       case 'layer': setLayer(step.to); break
@@ -473,7 +479,7 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
       case 'screen': {
         if (step.screen === 'download' && step.item && /^\d+$/.test(step.item)) { downloadFile(`/items/${step.item}/original`, from?.label || 'download').catch((e) => toast((e as Error).message, { tone: 'danger' })); break }
         if (step.screen === 'nowPlaying') { document.querySelector<HTMLElement>('.audio-bar [data-open-full], .audio-bar .ab-open')?.click(); break }
-        if (step.item) setScreen({ screen: step.screen, item: step.item, title: from?.text?.title || from?.label || drawn.current?.page.title || '' })
+        if (step.item) setScreen({ screen: step.screen, item: step.item, title: from?.text.title || from?.label || drawn.current?.page.title || '' })
         break
       }
       // The game player's own panels answer these: it listens for the event.
@@ -489,7 +495,7 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
   }, [nav, play, setQuery])
   // A command with a question asks it first, with Cancel beside, and runs only on a yes.
   const act = useCallback((a: Action | undefined, from?: View) => {
-    if (a?.confirm) { void ask({ title: tx(a.confirm), confirm: String(from?.text?.title || from?.label || t('Yes')) }).then((yes) => { if (yes) actNow({ ...a, confirm: undefined }, from) }); return }
+    if (a?.confirm) { void ask({ title: tx(a.confirm), confirm: from?.text.title || from?.label || t('Yes') }).then((yes) => { if (yes) actNow({ ...a, confirm: undefined }, from) }); return }
     actNow(a, from)
   }, [actNow])
 
@@ -499,6 +505,8 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
     menu: (card, at) => setMenu({ card, ...at }),
   }), [act, more, setQuery, busy, failed])
 
+  // Another version of SDUI: nothing of it is drawn, not even what was kept.
+  if (problem?.older) return <UpdateScreen older={problem.older} admin={!!user?.isAdmin} />
   if (problem && (!doc || problem.status === 404 || problem.status === 403)) {
     if (problem.status === 404) {
       return <><h1 className="sr-only">{t('Not available')}</h1><EmptyState icon={<IconInfo />} title={t('This isn’t available')} text={t('It may have been removed, or this profile may not be allowed to see it.')} action={<LinkButton variant="primary" to="/">{t('Go to Home')}</LinkButton>} /></>
@@ -510,19 +518,6 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
   // One of the app's own screens stands in for this page (native.ts says when).
   if (fallback && nativeInstead(doc, libraries)) return <>{fallback}</>
 
-  // A page for a kind of library, with no such library yet: say so and offer the next step (canvas 'empty').
-  const wantsLibrary = ({ photos: ['photos'], books: ['books', 'audiobooks'], music: ['music'] } as Record<string, string[]>)[doc.page.kind]
-  if (wantsLibrary && !libraries.some((l) => wantsLibrary.includes(l.type))) {
-    const kind = doc.page.kind === 'photos' ? 'photos' : doc.page.kind === 'books' ? 'books' : 'music'
-    const words = {
-      photos: { name: t('Photos'), title: t('No photos yet'), add: t('Add a library of photos and it appears here.'), ask: t('Ask whoever runs this server to add a library of photos.') },
-      books: { name: t('Books'), title: t('No books yet'), add: t('Add a library of books and it appears here.'), ask: t('Ask whoever runs this server to add a library of books.') },
-      music: { name: t('Music'), title: t('No music yet'), add: t('Add a library of music and it appears here.'), ask: t('Ask whoever runs this server to add a library of music.') },
-    }[kind]
-    return <><h1 className="sr-only">{tx(doc.page.title) || words.name}</h1><EmptyState icon={<IconInfo />} title={words.title}
-      text={user?.isAdmin ? words.add : words.ask}
-      action={user?.isAdmin ? <LinkButton variant="primary" to="/settings/libraries">{t('Add a library')}</LinkButton> : undefined} /></>
-  }
   const personal = doc.personal
   const canCustomise = !!personal?.editable && (personal.allow || []).length > 0 && (personal.sections || []).length > 0
   const st = doc.screenTime

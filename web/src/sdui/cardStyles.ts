@@ -1,34 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The fourteen card styles (docs/SDUI.md, "Card styles"): what each shows of what a
-// card carries, in reading order, and how many lines its title and subtitle may take.
-// A style this table doesn't have is drawn as its shape: title and subtitle under the picture.
+// Copied from wittywilla/WittyModule: schemas/sdui/9/catalogue/cardStyles.json
+// by web/scripts/sdui-sdk.mjs. Don't edit it: change the SDK, then run `node scripts/sdui-sdk.mjs --update` in web/.
+// web/sdui-sdk.json says which commit it is from, and CI checks that it is the same.
 
-export type CardStyle = { shape: string; aspect: string; shows: string[]; titleLines: number; subtitleLines: number }
-
-const style = (shape: string, aspect: string, shows: string, titleLines: number, subtitleLines: number): CardStyle =>
-  ({ shape, aspect, shows: shows ? shows.split(' ') : [], titleLines, subtitleLines })
+/** What a card of one style shows, in reading order, and how many lines its title and subtitle may take. */
+export type CardStyle = { shape: string; shows: string[]; titleLines: number; subtitleLines: number; badgeTones?: Record<string, string> }
 
 export const CARD_STYLES: Record<string, CardStyle> = {
-  poster: style('poster', '2/3', 'title subtitle progress watched unwatched badges', 1, 1),
-  landscape: style('landscape', '16/9', 'title subtitle badges', 1, 1),
-  progress: style('landscape', '16/9', 'title subtitle progress remaining', 1, 1),
-  episode: style('landscape', '16/9', 'title subtitle synopsis progress watched', 1, 1),
-  square: style('square', '1/1', 'title subtitle', 1, 1),
-  album: style('square', '1/1', 'title subtitle', 1, 1),
-  circle: style('circle', '1/1', 'title', 2, 0),
-  person: style('circle', '1/1', 'title subtitle badges', 1, 1),
-  book: style('poster', '2/3', 'title subtitle progress', 2, 1),
-  game: style('poster', '3/4', 'title subtitle badges', 1, 1),
-  photo: style('square', '1/1', '', 0, 0),
-  channel: style('landscape', '16/9', 'number title now next progress', 1, 2),
-  tile: style('landscape', '16/9', 'title count', 1, 0),
-  plate: style('poster', '2/3', 'title subtitle badges', 2, 1),
-  block: style('landscape', '16/9', 'title subtitle', 2, 1),
-  logo: style('landscape', '16/9', 'number title', 1, 0),
-  chip: style('chip', '', 'title', 1, 0),
+  poster: {"shape":"poster","shows":["title","subtitle","progress","watched","unwatched","badges"],"titleLines":1,"subtitleLines":1},
+  landscape: {"shape":"landscape","shows":["title","subtitle","badges"],"titleLines":1,"subtitleLines":1},
+  progress: {"shape":"landscape","shows":["title","subtitle","progress","remaining"],"titleLines":1,"subtitleLines":1},
+  episode: {"shape":"landscape","shows":["title","subtitle","synopsis","progress","watched"],"titleLines":1,"subtitleLines":1},
+  square: {"shape":"square","shows":["title","subtitle"],"titleLines":1,"subtitleLines":1},
+  album: {"shape":"square","shows":["title","subtitle"],"titleLines":1,"subtitleLines":1},
+  circle: {"shape":"circle","shows":["title"],"titleLines":2,"subtitleLines":0},
+  person: {"shape":"circle","shows":["title","subtitle","badges"],"titleLines":1,"subtitleLines":1,"badgeTones":{"Away":"warn","Offline":"muted","Online":"ok","Playing":"ok"}},
+  book: {"shape":"poster","shows":["title","subtitle","progress"],"titleLines":2,"subtitleLines":1},
+  game: {"shape":"poster","shows":["title","subtitle","badges"],"titleLines":1,"subtitleLines":1},
+  photo: {"shape":"square","shows":[],"titleLines":0,"subtitleLines":0},
+  channel: {"shape":"landscape","shows":["number","title","now","next","progress"],"titleLines":1,"subtitleLines":2},
+  tile: {"shape":"landscape","shows":["title","count"],"titleLines":1,"subtitleLines":0},
+  plate: {"shape":"poster","shows":["title","subtitle","badges"],"titleLines":2,"subtitleLines":1},
+  block: {"shape":"landscape","shows":["title","subtitle"],"titleLines":2,"subtitleLines":1},
+  logo: {"shape":"landscape","shows":["number","title"],"titleLines":1,"subtitleLines":0},
+  chip: {"shape":"chip","shows":["title"],"titleLines":1,"subtitleLines":0},
 }
-
-export const UNKNOWN_STYLE: CardStyle = style('poster', '2/3', 'title subtitle', 1, 1)
-
-export const cardStyle = (name: unknown): CardStyle | undefined => (typeof name === 'string' ? CARD_STYLES[name] : undefined)

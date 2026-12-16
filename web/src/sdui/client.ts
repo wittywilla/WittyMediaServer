@@ -8,7 +8,9 @@ import { ApiError, getToken, serverBase } from '../api'
 import { t } from '../i18n'
 import { applyPatches } from './patch'
 import { query, type Device } from './device'
-import { VERSION, type Document, type Navigation, type Patch, type Personal, type SectionItems } from './types'
+import type { Menu, Patch, Personal, SectionItems } from './answers'
+import type { Document } from './screens'
+import { checkVersion, VersionError } from './version'
 
 type Answer<T> = { status: number; etag: string; data: T | null }
 
@@ -84,7 +86,7 @@ export function kept(page: string, device: Device, params: Record<string, string
 }
 
 function keep(key: string, doc: Document, etag: string) {
-  if (doc.version !== VERSION) throw new ApiError(0, t('This server sends pages in a form this app doesn’t know. Updating the app should fix it.'))
+  checkVersion(doc)
   pages.delete(key)
   pages.set(key, { doc, etag: etag || doc.meta?.etag || '', at: Date.now() })
   while (pages.size > MAX_KEPT) pages.delete(pages.keys().next().value as string)
@@ -101,7 +103,7 @@ export async function fetchPage(page: string, device: Device, params: Record<str
   const ahead = early.get(key)
   if (ahead) {
     early.delete(key)
-    try { return await ahead } catch (e) { if (e instanceof ApiError && e.status !== 0) throw e }
+    try { return await ahead } catch (e) { if (e instanceof VersionError || (e instanceof ApiError && e.status !== 0)) throw e }
   }
   const path = `${BASE}/pages/${encodeURIComponent(page)}`
   const had = pages.get(key)
@@ -114,7 +116,7 @@ export async function fetchPage(page: string, device: Device, params: Record<str
       if (next) { next.meta = { ...next.meta, etag: r.data.etag }; return keep(key, next, r.data.etag) }
     } catch (e) {
       if (opts.signal?.aborted) throw e
-      if (e instanceof ApiError && (e.status === 404 || e.status === 403 || e.status === 0)) throw e
+      if (e instanceof VersionError || (e instanceof ApiError && (e.status === 404 || e.status === 403 || e.status === 0))) throw e
       // Anything else: the whole page, below.
     }
     pages.delete(key)
@@ -161,24 +163,25 @@ export function fetchItems(url: string, device: Device): Promise<SectionItems> {
   const key = getToken() + ' ' + full
   const going = inFlight.get(key)
   if (going) return going
-  const p = ask<SectionItems>('GET', full).then((r) => r.data || { version: 1, section: '' }).finally(() => inFlight.delete(key))
+  const p = ask<SectionItems>('GET', full).then((r) => { checkVersion(r.data); return r.data! }).finally(() => inFlight.delete(key))
   inFlight.set(key, p)
   return p
 }
 
 // ---------------------------------------------------------------- navigation
 
-let nav: { key: string; etag: string; data: Navigation } | null = null
+let nav: { key: string; etag: string; data: Menu } | null = null
 
-export const keptNavigation = (device: Device): Navigation | null => (nav && nav.key === navKey(device) ? nav.data : null)
+export const keptNavigation = (device: Device): Menu | null => (nav && nav.key === navKey(device) ? nav.data : null)
 const navKey = (device: Device) => getToken() + ' ' + serverBase() + ' ' + query(device, { preview: preview || undefined })
 
-export async function fetchNavigation(device: Device): Promise<Navigation> {
+export async function fetchNavigation(device: Device): Promise<Menu> {
   const key = navKey(device)
   const had = nav?.key === key ? nav : null
-  const r = await ask<Navigation>('GET', `${BASE}/navigation?${query(device, { preview: preview || undefined })}`, { headers: had?.etag ? { 'If-None-Match': had.etag } : undefined })
+  const r = await ask<Menu>('GET', `${BASE}/navigation?${query(device, { preview: preview || undefined })}`, { headers: had?.etag ? { 'If-None-Match': had.etag } : undefined })
   if (r.status === 304 && had) return had.data
   if (!r.data) throw new ApiError(0, t('The server sent no menu.'))
+  checkVersion(r.data)
   nav = { key, etag: r.etag || r.data.etag || '', data: r.data }
   return r.data
 }

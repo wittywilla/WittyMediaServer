@@ -42,11 +42,13 @@ type Settings = {
   token?: string
   /** Told when the server says nobody is signed in. */
   signedOut?: () => void
+  /** Asked when the server wants the password again (confirm_needed). True once it's confirmed: the call is made again. */
+  confirm?: () => Promise<boolean>
 }
 
 /** The server this page came from. */
 export function connect(settings: Settings = {}): Http {
-  const raw = async (method: string, path: string, body?: unknown, options?: Options): Promise<Response> => {
+  const raw = async (method: string, path: string, body?: unknown, options?: Options, again = false): Promise<Response> => {
     const headers: Record<string, string> = { Accept: 'application/json' }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     if (settings.token) headers.Authorization = 'Bearer ' + settings.token
@@ -61,11 +63,14 @@ export function connect(settings: Settings = {}): Http {
     if (answer.ok) return answer
     const said = await answer.json().catch(() => null) as { code?: string; title?: string; detail?: string; fix?: string; field?: string } | null
     if (answer.status === 401) settings.signedOut?.()
+    if (answer.status === 403 && said?.code === 'confirm_needed' && !again && settings.confirm && await settings.confirm()) {
+      return raw(method, path, body, options, true)
+    }
     const wait = Number(answer.headers.get('Retry-After')) || undefined
     throw new Failed(said?.code ?? 'unknown', answer.status, said?.detail ?? said?.title ?? '', { field: said?.field, fix: said?.fix, wait })
   }
   return {
-    raw,
+    raw: (method, path, body, options) => raw(method, path, body, options),
     json: async <T>(method: string, path: string, body?: unknown, options?: Options) => (await raw(method, path, body, options)).json() as Promise<T>,
     none: async (method, path, body, options) => { await raw(method, path, body, options) },
   }

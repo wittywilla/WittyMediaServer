@@ -6,7 +6,7 @@ import { t } from '../i18n'
 import { Button } from '../ui/Button'
 import { Field, Input } from '../ui/Field'
 import { LIMITS, listProfiles, switchProfile, type Profile } from './api/client.generated'
-import { Choose } from './Choose'
+import { Choose, type Send } from './Choose'
 import { deviceName } from './device'
 import { useMe, useSession } from './session'
 import { useTitle } from './ui/a11y'
@@ -32,8 +32,8 @@ export default function Switch() {
   }
   useEffect(load, [http])
 
-  const send = (n: string, password?: string, pin?: string) =>
-    switchProfile(http, { name: n, password, parentsPin: pin, device: deviceName(navigator.userAgent, LIMITS.ProfileSwitch.device.maxLength) })
+  const send: Send = (n, { password, pin, code }) =>
+    switchProfile(http, { name: n, password, parentsPin: pin, code, device: deviceName(navigator.userAgent, LIMITS.ProfileSwitch.device.maxLength) })
   const done = async (s: Parameters<typeof keep>[0]) => { await keep(s); go('/') }
 
   if (failed) return <LoadFailed what={t('The accounts')} why={why(failed)} retry={load} />

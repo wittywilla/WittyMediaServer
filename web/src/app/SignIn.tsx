@@ -5,6 +5,7 @@ import { t } from '../i18n'
 import { Button } from '../ui/Button'
 import { Field, Input } from '../ui/Field'
 import { Choose } from './Choose'
+import { CodeField, codeAsked, codeProblem } from './code'
 import { createSession, LIMITS, listProfiles, type Profile } from './api/client.generated'
 import { Failed } from './api/http'
 import { deviceName } from './device'
@@ -16,7 +17,7 @@ import { why } from './words'
 
 const Pairing = lazy(() => import('./Pairing'))
 
-type Problems = { name?: string; password?: string }
+type Problems = { name?: string; password?: string; code?: string }
 
 /**
  * Sign in. At home this is "Who's watching?", a tile for each profile, unless the server's settings ask for names. Or
@@ -33,6 +34,8 @@ export default function SignIn() {
   const [phone, setPhone] = useState(false)
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
+  const [askCode, setAskCode] = useState(false)
   const [problems, setProblems] = useState<Problems>({})
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
@@ -49,17 +52,20 @@ export default function SignIn() {
     const found: Problems = {}
     if (!name.trim()) found.name = t('Type a name to sign in with.')
     if (!password) found.password = t('Type your password.')
+    if (askCode && !code.trim()) found.code = t('Type the code from your authenticator app.')
     setProblems(found)
-    if (found.name || found.password) { focusInvalid(form.current); return }
+    if (found.name || found.password || found.code) { focusInvalid(form.current); return }
     setBusy(true)
     try {
-      const signedIn = await createSession(http, { name: name.trim(), password, device: device() })
+      const signedIn = await createSession(http, { name: name.trim(), password, code: askCode ? code : undefined, device: device() })
       // It is not needed again, and nothing else may hold it.
       setPassword('')
+      setCode('')
       await keep(signedIn)
     } catch (e) {
       // A wrong name or password is the password's to say, so a screen reader lands there and hears it.
       if (e instanceof Failed && e.code === 'wrong_password') setProblems({ password: why(e) })
+      else if (codeAsked(e)) { setAskCode(true); setProblems({ code: codeProblem(e) }) }
       else setFailure(why(e))
       focusInvalid(form.current)
       setBusy(false)
@@ -81,7 +87,7 @@ export default function SignIn() {
         <Choose
           title={t('Who’s watching?')}
           profiles={profiles}
-          send={(n, p) => createSession(http, { name: n, password: p, device: device() })}
+          send={(n, { password: p, code: c }) => createSession(http, { name: n, password: p, code: c, device: device() })}
           done={keep}
           links={<><button type="button" className="sa-text-btn" onClick={() => setOther(true)}>{t('Sign in with another account')}</button>{withPhone}</>}
         />
@@ -98,6 +104,7 @@ export default function SignIn() {
         <Field label={t('Password')} required error={problems.password}>
           <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} maxLength={LIMITS.Credentials.password.maxLength} autoComplete="current-password" />
         </Field>
+        {askCode && <CodeField value={code} onChange={setCode} error={problems.code} autoFocus />}
         {failure && <div className="error" role="alert">{failure}</div>}
         <Button type="submit" variant="primary" size="big" busy={busy}>{busy ? t('Signing in…') : t('Sign in')}</Button>
       </form>

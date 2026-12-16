@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ask, Dialog } from '../../ui/Overlay'
 import { date, t } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import {
-  answerPairing, changeMyPassword, deleteSession, findPairing, LIMITS, listAccounts, listSessions, setMyPicture, type PairingRequest, type Picture,
+  answerPairing, changeMyPassword, deleteSession, findPairing, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type PairingRequest, type Picture,
   type Session,
 } from '../api/client.generated'
+import { QrCode } from '../../components/QrCode'
 import { Failed } from '../api/http'
+import { CodeField, codeProblem } from '../code'
 import { useChanges } from '../events'
 import { focusInvalid, useReload, wrongField } from '../forms'
 import { PicturePicker } from '../profiles'
@@ -190,6 +193,95 @@ function Approve() {
   )
 }
 
+// Two-factor sign-in: a code from an authenticator app as well as the password. Adults only.
+function TwoStep() {
+  const { http, refresh } = useSession()
+  const state = useReload(() => getTwoFactor(http))
+  const [setup, setSetup] = useState<TwoFactorSetup | null>(null)
+  const [codes, setCodes] = useState<string[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const s = state.value
+  const start = async () => {
+    if (busy) return
+    setBusy(true)
+    // Asks for the password again first, by itself.
+    try { setSetup(await startTwoFactor(http)) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
+  }
+  const off = async () => {
+    if (!await ask({ title: t('Turn off two-factor sign-in?'), body: t('Your password alone signs in again, and your recovery codes stop working.'), confirm: t('Turn it off'), danger: true })) return
+    try { await turnOffTwoFactor(http); state.reload(); await refresh(); toast(t('Two-factor sign-in is off')) } catch (e) { toast(why(e), { tone: 'danger' }) }
+  }
+  return (
+    <Section title={t('Two-factor sign-in')} desc={t('Signing in takes a code from an authenticator app on your phone as well as your password.')}>
+      {state.failed && !s ? <LoadFailed what={t('Two-factor sign-in')} why={why(state.failed)} retry={state.reload} />
+        : !s ? <Spinner />
+        : s.on ? (
+          <Row label={t('On')} desc={t('{n} recovery codes left', { n: s.recoveryLeft })}>
+            <Button size="sm" onClick={() => void off()}>{t('Turn off')}</Button>
+          </Row>
+        ) : (
+          <Row label={t('Off')} desc={t('Recommended for administrators.')}>
+            <Button size="sm" busy={busy} onClick={() => void start()}>{t('Turn on')}</Button>
+          </Row>
+        )}
+      {setup && <SetUpDialog setup={setup} close={() => setSetup(null)} done={(c) => { setSetup(null); setCodes(c); state.reload(); void refresh() }} />}
+      {codes && <CodesDialog codes={codes} close={() => setCodes(null)} />}
+    </Section>
+  )
+}
+
+function SetUpDialog({ setup, close, done }: { setup: TwoFactorSetup; close: () => void; done: (codes: string[]) => void }) {
+  const { http } = useSession()
+  const [code, setCode] = useState('')
+  const [problem, setProblem] = useState<string | undefined>()
+  const [busy, setBusy] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    if (!code.trim()) { setProblem(t('Type the code from your authenticator app.')); focusInvalid(form.current); return }
+    setBusy(true)
+    try {
+      const answer = await turnOnTwoFactor(http, { code })
+      setCode('')
+      done(answer.codes)
+    } catch (err) {
+      setBusy(false)
+      setProblem(err instanceof Failed && err.code === 'code_wrong' ? codeProblem(err) : why(err))
+      setTimeout(() => focusInvalid(form.current))
+    }
+  }
+  const grouped = setup.secret.replace(/(.{4})/g, '$1 ').trim()
+  return (
+    <Dialog title={t('Turn on two-factor sign-in')} size="sm" onClose={close}>
+      <form ref={form} className="ui-dialog-form" noValidate onSubmit={submit}>
+        <p className="set-prose">{t('Scan this with an authenticator app on your phone, or type the key into it. Then type the code it shows.')}</p>
+        <div className="app-qr"><QrCode text={setup.uri} label={t('QR code for your authenticator app')} /></div>
+        <p className="set-prose">{t('Key')}: <code className="app-secret">{grouped}</code></p>
+        <p className="set-prose"><a href={setup.uri}>{t('Open in an authenticator app on this device')}</a></p>
+        <CodeField value={code} onChange={setCode} error={problem} autoFocus fresh />
+        <div className="actions app-actions">
+          <Button variant="ghost" onClick={close}>{t('Cancel')}</Button>
+          <Button type="submit" variant="primary" busy={busy}>{t('Turn on')}</Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+function CodesDialog({ codes, close }: { codes: string[]; close: () => void }) {
+  const copy = () => { void navigator.clipboard?.writeText(codes.join('\n')).then(() => toast(t('Copied'))) }
+  return (
+    <Dialog title={t('Save these recovery codes')} size="sm" onClose={close} description={t('Each one signs you in once, if you lose your phone. They’re shown only now: keep them somewhere safe, like a password manager.')}
+      actions={<>
+        <Button variant="ghost" onClick={copy}>{t('Copy')}</Button>
+        <Button variant="primary" onClick={close}>{t('I’ve saved them')}</Button>
+      </>}>
+      <ul className="app-codes">{codes.map((c) => <li key={c}><code>{c}</code></li>)}</ul>
+    </Dialog>
+  )
+}
+
 // Anyone chooses their own picture, kids too. It's kept as soon as it's chosen.
 function YourPicture() {
   const { http, refresh } = useSession()
@@ -219,7 +311,7 @@ export function YourAccount() {
       <PageHead title={t('Your account')} desc={t('{name}, {role}', { name: me.displayName || me.name, role: roleName(me.role) })} />
       <YourPicture />
       {adult
-        ? <Password onChanged={sessions.reload} />
+        ? <><Password onChanged={sessions.reload} /><TwoStep /></>
         : <Section title={t('Your password')}><p className="set-prose">{t('Ask whoever looks after your account to change your password.')}</p></Section>}
       <Devices sessions={sessions.value?.sessions} failed={sessions.failed} reload={sessions.reload} />
       {adult && <Approve />}

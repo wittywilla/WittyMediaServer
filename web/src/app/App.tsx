@@ -5,6 +5,7 @@ import { BrowserRouter, useNavigate } from 'react-router-dom'
 import { t } from '../i18n'
 import { Button } from '../ui/Button'
 import { AskHost } from '../ui/Overlay'
+import { ConfirmHost } from './Confirm'
 import { ToastHost } from '../ui/Toast'
 import { Failed } from './api/http'
 import Frame from './Frame'
@@ -82,6 +83,7 @@ export default function App() {
       <BrowserRouter>
         <SessionProvider waiting={(failed, retry) => <Waiting failed={failed} retry={retry} />}>
           <Root />
+          <ConfirmHost />
         </SessionProvider>
         <ToastHost />
         <AskHost />

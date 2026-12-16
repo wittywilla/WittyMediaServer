@@ -482,7 +482,7 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-472 | Data folder | Delete old copy (after a move; asks for the owner’s password and authenticator code; `POST /api/data-location/old/delete`) | web/src/pages/settings/DataFolder.tsx:70-76,91-92 | none | web | todo |  |
 | WEB-473 | Settings, Sign-in and security (`/settings/security`) | Sign out one device; Sign out the others (everywhere except this device, asks first) | web/src/pages/settings/Security.tsx:23-61 | none | web | todo |  |
 | WEB-474 | Security | off or on (`GET /api/me/2fa`; `POST /api/me/2fa/setup`, `/confirm`, `/disable`) | web/src/pages/settings/Security.tsx:60-100 | none | web | todo |  |
-| WEB-475 | Security | lists profiles that use two-factor sign-in (not the administrator’s own) | web/src/pages/settings/Security.tsx:108-122 | none | web | todo |  |
+| WEB-475 | Security | lists profiles that use two-factor sign-in (not the administrator’s own) | web/src/pages/settings/Security.tsx:108-122 | none | web | partial | crates/wms-http/tests/flows.rs: two_factor_sign_in; People shows a Two-factor tag and Reset two-factor, checked in the browser; the Security page comes with RS7 |
 | WEB-476 | Settings, Remote access (`/settings/remote`) | read-only status with a Go there link to the relevant step | web/src/pages/settings/RemoteAccess.tsx:59-200 | none | web | todo |  |
 | WEB-477 | Remote access | Copy per address (`Copy {value}`) | web/src/pages/settings/RemoteAccess.tsx:76-80,196-207 | none | web | todo |  |
 | WEB-478 | Remote access | `PUT /api/remote` for each change; a confirmation asked before turning the internet on or closing the HTTPS port | web/src/pages/settings/RemoteAccess.tsx:222-300 | none | web | todo |  |
@@ -641,7 +641,7 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-631 | Setup, TV guide (drawn by WittyTuner when in use) | - | web/src/pages/setup/plan.ts (tvguide step) | none | module WittyTuner | todo |  |
 | WEB-632 | Setup, Network (HomeNetwork.tsx; port, Find this server automatically (switch, saved as lanDiscovery)) | - | web/src/pages/setup/HomeNetwork.tsx:25-35 | none | web | todo |  |
 | WEB-633 | Setup, Remote (remote access; Advanced.tsx and Done.tsx; TurnOnAway) | - | web/src/pages/setup/Done.tsx:56 | none | web | todo |  |
-| WEB-634 | Setup, Two-step sign-in (TwoStep.tsx; Set up two-step sign-in; Save these recovery codes; I’ve saved them) | - | web/src/pages/setup/TwoStep.tsx:29-43 | none | web | todo |  |
+| WEB-634 | Setup, Two-step sign-in (TwoStep.tsx; Set up two-step sign-in; Save these recovery codes; I’ve saved them) | - | web/src/pages/setup/TwoStep.tsx:29-43 | none | web | partial | checked in the browser: Your account sets it up with a QR code and shows the recovery codes once; setup offers it later |
 | WEB-635 | Setup, Done (Done.tsx; You’re all set) | Connect a device (dialog; pairs another device), Turn on away (TurnOnAway), Address copied, What you chose summary | web/src/pages/setup/Done.tsx:56-119 | none | web | todo |  |
 | WEB-636 | Setup, Back and Continue on each step (StepActions; Customize dialog; Done) | - | web/src/pages/setup/parts.tsx:40-74 | none | web | todo |  |
 | WEB-637 | Post-update setup (`/setup/update`; PostUpdate.tsx; admins only after an update) | found-version list; Update (module), Remove, Keep off for now per module; Finish setup (Setup is finished) | web/src/pages/setup/PostUpdate.tsx:80-136 | none | web | todo |  |

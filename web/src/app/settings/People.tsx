@@ -8,10 +8,9 @@ import { Field, Input, Select, Switch, Textarea } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
-  createAccount, deleteAccount, getLimits, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, setLimits, updateAccount,
+  createAccount, deleteAccount, getLimits, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, updateAccount,
   type Account, type Limits, type Picture, type Role,
 } from '../api/client.generated'
-import { Failed } from '../api/http'
 import { useChanges } from '../events'
 import { useFormState, useReload } from '../forms'
 import { PicturePicker, ProfilePicture } from '../profiles'
@@ -40,6 +39,11 @@ export function People() {
     if (!await ask({ title: t('Remove {name}?', { name: a.displayName || a.name }), body: t('Their account and everything kept for it are deleted. This can’t be undone.'), confirm: t('Remove'), danger: true })) return
     try { await deleteAccount(http, a.id); reload(); toast(t('{name} removed', { name: a.displayName || a.name })) } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
+  const resetCode = async (a: Account) => {
+    const name = a.displayName || a.name
+    if (!await ask({ title: t('Turn off {name}’s two-factor sign-in?', { name }), body: t('For a lost phone and lost recovery codes. They’re signed out everywhere, and sign in with their password alone until they turn it on again.'), confirm: t('Turn it off'), danger: true })) return
+    try { await resetTwoFactor(http, a.id); reload(); toast(t('Two-factor sign-in is off for {name}', { name })) } catch (e) { toast(why(e), { tone: 'danger' }) }
+  }
   const tapOnly = async (a: Account) => {
     const name = a.displayName || a.name
     if (!await ask({ title: t('Take {name}’s password away?', { name }), body: t('They sign in with a tap on the home network, and can’t sign in away from home until they have a password again.'), confirm: t('Take it away') })) return
@@ -59,11 +63,12 @@ export function People() {
               const manage = admin || (me.role === 'adult' && a.role === 'kids')
               const name = a.displayName || a.name
               return (
-                <Row key={a.id} label={<span className="app-person"><ProfilePicture who={a} />{name} <span className="set-pill">{roleName(a.role)}</span>{!a.hasPassword && <> <span className="set-pill">{t('Tap to sign in')}</span></>}{mine && <> <span className="set-pill live">{t('You')}</span></>}</span>}
+                <Row key={a.id} label={<span className="app-person"><ProfilePicture who={a} />{name} <span className="set-pill">{roleName(a.role)}</span>{!a.hasPassword && <> <span className="set-pill">{t('Tap to sign in')}</span></>}{a.twoFactor && <> <span className="set-pill">{t('Two-factor')}</span></>}{mine && <> <span className="set-pill live">{t('You')}</span></>}</span>}
                   desc={a.displayName ? t('Signs in as {name}', { name: a.name }) : undefined}>
                   {(manage || mine) && <Button size="sm" onClick={() => setDoing({ is: 'edit', account: a })} aria-label={t('Edit {name}', { name })}>{t('Edit')}</Button>}
                   {manage && !mine && <Button size="sm" onClick={() => setDoing({ is: 'password', account: a })} aria-label={t('New password for {name}', { name })}>{t('New password')}</Button>}
                   {manage && !mine && limited(a) && a.hasPassword && <Button size="sm" onClick={() => void tapOnly(a)} aria-label={t('Take {name}’s password away', { name })}>{t('No password')}</Button>}
+                  {admin && !mine && a.twoFactor && a.role !== 'admin' && <Button size="sm" onClick={() => void resetCode(a)} aria-label={t('Turn off {name}’s two-factor sign-in', { name })}>{t('Reset two-factor')}</Button>}
                   {manage && !mine && limited(a) && <Button size="sm" onClick={() => setDoing({ is: 'limits', account: a })} aria-label={t('Limits for {name}', { name })}>{t('Limits')}</Button>}
                   {manage && !mine && <Button size="sm" onClick={() => void remove(a)} aria-label={t('Remove {name}', { name })}>{t('Remove')}</Button>}
                 </Row>
@@ -181,26 +186,23 @@ function PasswordDialog({ account, close }: Close & { account: Account }) {
   const { http } = useSession()
   const [password, setPassword] = useState('')
   const [again, setAgain] = useState('')
-  const [mine, setMine] = useState('')
   const [show, setShow] = useState(false)
-  const f = useFormState<'password' | 'again' | 'yourPassword'>()
+  const f = useFormState<'password' | 'again'>()
   const min = LIMITS.PasswordReset.password.minLength
-  // Another administrator's password is only changed by someone who proves they are one.
-  const needsMine = account.role === 'admin'
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (f.busy) return
-    const found: { password?: string; again?: string; yourPassword?: string } = {}
+    const found: { password?: string; again?: string } = {}
     if (password.length < min) found.password = t('Your password needs at least {n} characters.', { n: min })
     else if (password !== again) found.again = t('The two passwords are different. Type it again.')
-    if (needsMine && !mine) found.yourPassword = t('Type your own password.')
     if (!f.check(found)) return
-    void f.send(['password', 'yourPassword'], async () => {
-      await resetPassword(http, account.id, { password, ...(needsMine ? { yourPassword: mine } : {}) })
-      setPassword(''); setAgain(''); setMine('')
+    // Another administrator's asks for this person's own password first (confirm_needed), on its own.
+    void f.send(['password'], async () => {
+      await resetPassword(http, account.id, { password })
+      setPassword(''); setAgain('')
       close(); toast(t('New password saved for {name}. They’re signed out on their devices.', { name: account.displayName || account.name }))
-    }, (e) => (e instanceof Failed && e.code === 'wrong_password' ? { yourPassword: t('That isn’t your password. Try again.') } : undefined))
+    })
   }
   const type = show ? 'text' : 'password'
   return (
@@ -212,11 +214,6 @@ function PasswordDialog({ account, close }: Close & { account: Account }) {
         <Field label={t('Type it again')} required error={f.problems.again}>
           <Input type={type} value={again} onChange={(e) => setAgain(e.target.value)} maxLength={LIMITS.PasswordReset.password.maxLength} autoComplete="new-password" />
         </Field>
-        {needsMine && (
-          <Field label={t('Your own password')} required hint={t('It is needed to change another administrator’s password.')} error={f.problems.yourPassword}>
-            <Input type={type} value={mine} onChange={(e) => setMine(e.target.value)} maxLength={LIMITS.PasswordReset.yourPassword.maxLength} autoComplete="current-password" />
-          </Field>
-        )}
         <Tick checked={show} onChange={setShow} title={t('Show what I’m typing')} />
         {f.failure && <div className="error" role="alert">{f.failure}</div>}
         <Actions close={close} busy={f.busy} submit={t('Change password')} />

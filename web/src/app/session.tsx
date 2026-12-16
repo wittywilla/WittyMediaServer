@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { deleteSession, getMe, getServer, keepInBrowser, type Account, type ServerInfo, type SignedIn } from './api/client.generated'
 import { connect, type Http } from './api/http'
+import { askForPassword } from './Confirm'
 import { stopEvents } from './events'
 
 type Session = {
@@ -46,6 +47,7 @@ export function SessionProvider({ children, waiting }: { children: ReactNode; wa
       stopEvents()
       setState((s) => s && { ...s, me: null })
     },
+    confirm: askForPassword,
   }), [])
 
   const refresh = useCallback(async () => {

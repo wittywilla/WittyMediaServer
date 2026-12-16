@@ -6,15 +6,17 @@ import { Button } from '../ui/Button'
 import { Field, Input } from '../ui/Field'
 import { LIMITS, type Profile, type SignedIn } from './api/client.generated'
 import { Failed } from './api/http'
+import { CodeField, codeAsked, codeProblem } from './code'
 import { focusInvalid } from './forms'
 import { ProfileGrid, ProfilePicture, shownName } from './profiles'
 import { useHeadingFocus } from './ui/a11y'
 import { why } from './words'
 
-/** Signs in to an account: its name, its password when it has one, and the parents' PIN when leaving needs it. */
-export type Send = (name: string, password?: string, pin?: string) => Promise<SignedIn>
+/** Signs in to an account: its name, its password when it has one, the parents' PIN when leaving needs it, and a
+ * two-factor code when the account has that. */
+export type Send = (name: string, proof: { password?: string; pin?: string; code?: string }) => Promise<SignedIn>
 
-type Problems = { password?: string; pin?: string }
+type Problems = { password?: string; pin?: string; code?: string }
 
 /**
  * "Who's watching?": a tile for each profile. A tap signs in to one with no password; one with a password asks for it.
@@ -36,20 +38,23 @@ export function Choose({ title, profiles, send, done, current, links, start, can
   const [password, setPassword] = useState('')
   const [pin, setPin] = useState('')
   const [askPin, setAskPin] = useState(false)
+  const [code, setCode] = useState('')
+  const [askCode, setAskCode] = useState(false)
   const [problems, setProblems] = useState<Problems>({})
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const form = useRef<HTMLFormElement>(null)
   useHeadingFocus(chosen ? 'chosen' : 'grid')
 
-  const go = async (p: Profile, typed?: string, typedPin?: string) => {
+  const go = async (p: Profile, typed?: string, typedPin?: string, typedCode?: string) => {
     if (busy) return
     setBusy(true)
     setFailure('')
     try {
-      const signedIn = await send(p.name, typed || undefined, typedPin || undefined)
+      const signedIn = await send(p.name, { password: typed || undefined, pin: typedPin || undefined, code: typedCode || undefined })
       setPassword('')
       setPin('')
+      setCode('')
       await done(signedIn)
     } catch (e) {
       setBusy(false)
@@ -58,6 +63,10 @@ export function Choose({ title, profiles, send, done, current, links, start, can
         setChosen(p)
         setAskPin(true)
         setProblems({ pin: code === 'wrong_pin' ? why(e) : t('Ask a parent to type the PIN.') })
+      } else if (codeAsked(e)) {
+        setChosen(p)
+        setAskCode(true)
+        setProblems({ code: codeProblem(e) })
       } else if (code === 'wrong_password' && p.needsPassword) {
         setChosen(p)
         setProblems({ password: t('That password isn’t right. Try again.') })
@@ -73,6 +82,7 @@ export function Choose({ title, profiles, send, done, current, links, start, can
     setProblems({})
     setFailure('')
     setAskPin(false)
+    setAskCode(false)
     if (p.needsPassword) setChosen(p)
     else go(p)
   }
@@ -83,9 +93,10 @@ export function Choose({ title, profiles, send, done, current, links, start, can
     const found: Problems = {}
     if (chosen.needsPassword && !password) found.password = t('Type your password.')
     if (askPin && (pin || !chosen.needsPassword) && !/^[0-9]{4,12}$/.test(pin)) found.pin = t('The PIN is four to twelve digits.')
+    if (askCode && !code.trim()) found.code = t('Type the code from your authenticator app.')
     setProblems(found)
-    if (found.password || found.pin) { focusInvalid(form.current); return }
-    go(chosen, password, askPin ? pin : undefined)
+    if (found.password || found.pin || found.code) { focusInvalid(form.current); return }
+    go(chosen, password, askPin ? pin : undefined, askCode ? code : undefined)
   }
 
   if (!chosen) {
@@ -98,7 +109,7 @@ export function Choose({ title, profiles, send, done, current, links, start, can
       </>
     )
   }
-  const back = () => { if (cancel) { cancel(); return } setChosen(null); setAskPin(false); setProblems({}); setPassword(''); setPin('') }
+  const back = () => { if (cancel) { cancel(); return } setChosen(null); setAskPin(false); setAskCode(false); setProblems({}); setPassword(''); setPin(''); setCode('') }
   return (
     <>
       <div className="auth-profile">
@@ -118,6 +129,7 @@ export function Choose({ title, profiles, send, done, current, links, start, can
             <Input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} maxLength={LIMITS.ProfileSwitch.parentsPin.maxLength} autoComplete="off" autoFocus={!chosen.needsPassword} />
           </Field>
         )}
+        {askCode && <CodeField value={code} onChange={setCode} error={problems.code} autoFocus />}
         {failure && <div className="error" role="alert">{failure}</div>}
         <Button type="submit" variant="primary" size="big" busy={busy}>{busy ? t('Signing in…') : t('Sign in')}</Button>
       </form>

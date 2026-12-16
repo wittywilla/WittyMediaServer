@@ -1,6 +1,6 @@
 [package]
-name = "witty-openapi"
-description = "Generates Rust types, a server and a client from OpenAPI 3.1 documents"
+name = "wms-contract"
+description = "Joins the client API's files into one contract and generates its code with witty-gen"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,8 +14,4 @@ workspace = true
 [dependencies]
 serde_json.workspace = true
 serde-saphyr.workspace = true
-thiserror.workspace = true
-
-[[bin]]
-name = "witty-openapi"
-path = "src/main.rs"
+witty-gen.workspace = true

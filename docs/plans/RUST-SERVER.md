@@ -72,7 +72,7 @@ Why not a new repository: the web app, packaging, docs, FFmpeg builds, issues an
 Cargo.toml                the workspace
 api/client/               the client API, OpenAPI 3.1, one YAML file per area (the source of truth)
 crates/
-  witty-openapi           generator: OpenAPI → Rust types, server traits and router, client
+  wms-contract            joins the YAML files and generates the code below, with WittyModule's witty-gen
   witty-client-api        generated types and typed client; WittyMediaClient uses it
   wms-api                 generated server traits and router, and their small runtime
   wms-config              flags, environment and config.toml
@@ -112,7 +112,7 @@ Each choice is weighed against small machines in [What this says about the stack
 
 ### The contract comes first
 
-`api/client/*.yaml` is written by hand and reviewed like code. From it, `witty-openapi` generates:
+`api/client/*.yaml` is written by hand and reviewed like code. From it, `cargo run -p wms-contract` generates the following, using `witty-gen`, the generator of the module SDK:
 
 | Output | For |
 |---|---|
@@ -495,7 +495,7 @@ RS3 and RS5 can run side by side after RS1. RS5 waits on the SDK's crates more t
 |---|---|
 | **The size of it.** 0.9 is large, and its edge cases aren't all written down | Port its tests' intent area by area, before writing the area. Keep the order above, so there's always a server that works |
 | The web app is tied to the old API | RS2 comes early, and the contract keeps good shapes |
-| Two generators: `witty-openapi` here and `witty-gen` in the SDK were written at the same time | Make them one before RS2 adds much to the contract. Each supports only the OpenAPI we use, and refuses the rest by name |
+| The generator is in another repository, WittyModule | `Cargo.toml` pins `witty-gen` to a commit, so the code only changes when we move the pin. It supports only the OpenAPI we use, and refuses the rest by name |
 | Four sessions change contracts at once | Each contract has one owner, and a change shows up as a diff in generated code |
 | Sandboxes differ between systems and versions | Hostile tests on real systems, and an honest status in Settings |
 | iroh is younger than libp2p, and its relays belong to one company | The trait, the trial, and our own relay |
@@ -547,7 +547,7 @@ cargo fmt --all
 After changing anything in `api/client`:
 
 ```powershell
-cargo run -p witty-openapi
+cargo run -p wms-contract
 ```
 
 To run the server, in a folder of its own and never on 9797, which is the owner's own server:
@@ -562,7 +562,7 @@ cargo run -p wms-server -- --data D:\WittyDev\data\rust-server --listen 127.0.0.
 - Nothing is sandboxed yet, on any system. The Windows sandbox (AppContainer and a Job object) goes in the SDK's `witty-hostkit` and has to be tested on a real Windows machine, so that's a good piece to do there.
 - Files are checked out with LF line endings (`.gitattributes`). Generated code and migrations are compared byte for byte, so keep it that way.
 
-**Next step:** RS2: the TypeScript client, and the web app's setup, sign-in and settings on the new API. Before that, the two generators become one: `witty-gen` in WittyModule learns to write the server's code (branch `sdk/gen-client-api`), and `witty-openapi` goes once that's merged. Then `witty-sandbox`, also in WittyModule, before RS3 needs FFmpeg.
+**Next step:** RS2: the TypeScript client, and the web app's setup, sign-in and settings on the new API. `witty-sandbox`, in WittyModule, comes before RS3 needs FFmpeg.
 
 ---
 

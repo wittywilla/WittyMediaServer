@@ -22,7 +22,6 @@ todo = "warn"
 unwrap_used = "warn"
 
 [workspace.dependencies]
-witty-openapi = { path = "crates/witty-openapi" }
 witty-client-api = { path = "crates/witty-client-api" }
 wms-api = { path = "crates/wms-api" }
 wms-config = { path = "crates/wms-config" }
@@ -30,6 +29,9 @@ wms-core = { path = "crates/wms-core" }
 wms-db = { path = "crates/wms-db" }
 wms-http = { path = "crates/wms-http" }
 wms-log = { path = "crates/wms-log" }
+
+# The Witty generator. Pinned to a commit: a new one may write different code.
+witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "f6f878006451376dcabedd7c510c7baa8fb88662" }
 
 argon2 = "0.6"
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio"] }

@@ -4,7 +4,7 @@
 # The client API of WittyMediaServer: what every app, the web app included, can rely on.
 # This file and the ones beside it are the source of truth. Code is generated from them:
 #
-#   cargo run -p witty-openapi
+#   cargo run -p wms-contract
 #
 # docs/plans/RUST-SERVER.md has the rules of the contract.
 openapi: 3.1.0

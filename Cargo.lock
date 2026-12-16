@@ -1961,12 +1961,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "witty-openapi"
+name = "witty-gen"
 version = "0.10.0-alpha"
+source = "git+https://github.com/wittywilla/WittyModule?rev=f6f878006451376dcabedd7c510c7baa8fb88662#f6f878006451376dcabedd7c510c7baa8fb88662"
 dependencies = [
- "serde-saphyr",
+ "regex",
  "serde_json",
- "thiserror",
+ "witty-schemas",
+]
+
+[[package]]
+name = "witty-schemas"
+version = "0.10.0-alpha"
+source = "git+https://github.com/wittywilla/WittyModule?rev=f6f878006451376dcabedd7c510c7baa8fb88662#f6f878006451376dcabedd7c510c7baa8fb88662"
+dependencies = [
+ "jsonschema",
+ "serde_json",
 ]
 
 [[package]]
@@ -1995,6 +2005,15 @@ dependencies = [
  "tempfile",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "wms-contract"
+version = "0.10.0-alpha"
+dependencies = [
+ "serde-saphyr",
+ "serde_json",
+ "witty-gen",
 ]
 
 [[package]]

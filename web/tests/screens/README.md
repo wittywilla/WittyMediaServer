@@ -47,5 +47,5 @@ columns, is one the profile sees as a list (`view: list`).
 
 ## Where it stands
 
-At WittyModule `7a24d53`, all 140 golden cases with a layout match (`detail-missing` has none). A case that fails is
+At WittyModule `5cd2013`, all 140 golden cases with a layout match (`detail-missing` has none), and so do all 23 golden frames. A case that fails is
 reported to WittyModule, not worked around here, and the cases are never edited to pass.

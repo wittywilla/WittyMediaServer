@@ -325,6 +325,11 @@ One policy, compiled from the granted capabilities:
 `network.hosts` list is finally **enforced**, on every platform, not only shown. SDKs set the proxy for their HTTP
 clients; the sandbox makes the proxy the only route out.
 
+The proxy is built (`witty-hostkit`, `egress`). Each module has its own, on a port of this computer, with a secret. It
+refuses names that aren't listed, and a listed name that leads to this computer or the home network, so nobody can
+point a name inside. With `any` the home network is allowed, this computer still isn't. It can't tell apart sites that
+share an address behind one name. Each connection shows in WittyStudio.
+
 Where a platform lacks a layer (Landlock on an old kernel), the host says so in the admin UI and in `witty doctor`,
 and treats `high`-risk modules as needing a second confirmation there.
 
@@ -390,7 +395,8 @@ This deletes `moduleHost.ts`'s `token`, the `@wms/app/*` exports, `kit/web/app-e
   `server.starting/stopping`. A module subscribes in `witty.json` `events.subscribe`.
 - **Delivery** is a push to the module's `POST /v1/events` with an envelope `{id, type, time, source, data}` (CloudEvents
   field names), **at least once**: the host keeps a per-module outbox (bounded, 24 h) and retries with backoff; a module
-  dedupes by `id`. A module that is stopped and `on-demand` is started for an event only if it subscribes with
+  dedupes by `id`. An event a module refuses five times is given up, so it can't hold up the rest. One it couldn't be
+  reached for is kept until it is a day old. Each process has its own outbox of at most 1,000 events and 1 MB. A module that is stopped and `on-demand` is started for an event only if it subscribes with
   `"wake": true`; otherwise events wait in the outbox for its next start.
 - **Module events**: `events.emit` lists the module's own event types with a JSON Schema each; other modules
   subscribe as `<module>.<event>`. Emitting goes through the host (`POST /v1/events`), which checks the schema.
@@ -431,7 +437,9 @@ The calls planned in MODULE-API7.md (`disc.analysis`, `disc.playback`, `music.di
   first-party and third-party alike). Optional **Sigstore** keyless provenance from GitHub Actions (SLSA level 3)
   is recorded and shown when present.
 - **Install checks**: digest of every file, publisher signature, catalogue countersignature (or an admin's explicit
-  "install unlisted" with the publisher fingerprint shown), manifest schema, API and server range, consent.
+  "install unlisted" with the publisher fingerprint shown), manifest schema, API and server range, platform, consent.
+  Built (`witty-hostkit`, `package::install`), but for the catalogue and consent: an update must be by the same key and
+  newer, files are read in small pieces, and a package is put in place whole or not at all.
 - **Publishing**: `witty publish` uploads the packages to the module's GitHub release and opens the catalogue entry
   (a pull request to WittyModuleCatalog, as today), by channel (alpha, beta, stable) per RELEASE-CHANNELS.md.
 
@@ -597,7 +605,8 @@ then `alpha`.
 | **S1** | SDK | Schemas, checking, diagnostics, generator, the Rust SDK | done |
 | **S2** | SDK | Supervisor, tokens, WittyHost | done |
 | **S3** | SDK | CLI, templates, conformance, WittyStudio, CI, Action, reference pages | done, except the commands marked later |
-| **S4** | SDK | Event outbox that survives a restart, egress proxy, install-time package checks, WebSocket pass-through | next |
+| **S4** | SDK | Event outbox that survives a restart, egress proxy, install-time package checks | done |
+| **S4b** | SDK | WebSocket pass-through; tools and devices by grant | next |
 | **S5** | server session | `witty-sandbox`; the server's module runtime on `witty-hostkit`; consent | their branch |
 | **S6** | SDK | `dev --server`, `publish`, `logs`, `app`; signed SDK releases | needs S5, and a release |
 | **H2** | server + apps | Views and extension points in every app | after S5 |
@@ -637,7 +646,7 @@ The owner's priority: a weak PC runs most of what we offer. For modules that mea
 
 ## 20. Windows handoff and state
 
-As of 2026-12-15. Keep this current with every push.
+As of 2026-12-16. Keep this current with every push.
 
 | Repository | Branch | What |
 |---|---|---|
@@ -647,9 +656,9 @@ As of 2026-12-15. Keep this current with every push.
 **Built and tried on macOS arm64**: every crate above, both templates from `witty new` through `check --strict`,
 `test`, `pack`, `sign` and `verify`, seven deliberately broken modules (all caught), and WittyStudio in headless Chrome.
 
-**On Windows and Linux**: it compiles without warnings for x64, checked from a Mac. `.github/workflows/sdk.yml` runs
-everything on six systems (macOS, Linux and Windows, arm64 and x64); its results are on the pull request. Until
-they are green, treat Windows as untried.
+**On Windows and Linux**: `.github/workflows/sdk.yml` runs the formatter, the linter, every test, and both templates from
+`witty new` to a verified package on six systems (macOS, Linux and Windows, arm64 and x64). All six passed at
+`b0319e1`. Newer commits are checked on the pull request. WittyStudio itself was tried on macOS and Linux only.
 
 **To build and test on Windows**: install Rust 1.95 or later with the MSVC build tools, then:
 
@@ -668,8 +677,9 @@ node crates/witty-studio/tests/page.mjs target/debug/witty.exe <a module made wi
 all it started, and committed memory for the budget (`witty-hostkit/src/usage.rs`), whose peak is only what was seen
 when measured. **Only on a Mac**: building and signing macOS packages. Nothing else.
 
-**Not built**: the sandbox, the egress proxy (so `network` host lists are shown and not enforced), an event outbox
-that survives a restart, install-time package checks, WebSocket pass-through, `dev --server`, `publish`, `logs`,
-`app`, and an SDUI template.
+**Not built**: the sandbox, WebSocket pass-through, `dev --server`, `publish`, `logs`, `app`, and an SDUI template
+(it is in the WittyScreens pull request, wittywilla/WittyModule#42). Until there is a sandbox, the egress proxy holds
+only modules whose HTTP client uses the proxy the host sets: one that opens its own sockets isn't stopped.
 
-**Next step**: make the six-system CI green, then S4 above.
+**Next step**: merge the generator (#40) and WittyScreens (#42) pull requests into `sdk/witty-0.10` once the owner
+agrees, then S4b above, then `dev --server` with the server session.

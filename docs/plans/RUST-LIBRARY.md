@@ -1,0 +1,57 @@
+# The Rust server: library and playing (RS3 and RS4)
+
+The plan for the library and playing core of the Rust server: scanning and watching folders, metadata and pictures,
+direct play, remux and transcode (hardware encoders included), subtitles, sound tracks, resume points and watched
+state. Its rows are [parity/library.md](parity/library.md) (LIB-*) and [parity/playing.md](parity/playing.md)
+(LIB2-*), and their routes in `parity/routes-*.md`. The whole server's design is [RUST-SERVER.md](RUST-SERVER.md),
+which owns the architecture; this plan only adds to it.
+
+**Branch:** `rust-library`, off `rust-server-0.10`, merged back by pull request.
+
+## Crates
+
+| Crate | Holds | Database |
+|---|---|---|
+| `wms-media` | `MediaInfo` (what a file holds), ffprobe and FFmpeg as child processes, Rust header readers, finding FFmpeg, encoders, hardware tests, machine classes | No |
+| `wms-guard` | The encryption guard. FFmpeg takes only a `Checked` input | No |
+| `wms-scan` | Walking folders, reading names (titles, years, episodes, parts, extras, rules), sidecar files (NFO, wittyinfo, JSON, pictures), subtitles beside media, music tags and grouping, playlists, metadata folder | No |
+| `wms-metadata` | Metadata sources (TMDB, TheTVDB, TVmaze, AniList, Wikidata, Wikimedia Commons), match scores, cleaning what a service sends | No |
+| `wms-pictures` | Thumbnails at fixed widths, the image cache and its limits, checking pictures by their bytes, cleaning SVG, made posters | No |
+| `wms-play` | The plan (direct, remux, transcode, with reasons), device profiles, quality, HLS sessions, FFmpeg command lines, pacing, library conversion | No |
+| `wms-library` | The library's records and jobs: running scans, items, progress and watched state, search, parental checks on titles, screen time | Yes |
+
+Everything below `wms-library` is pure: it takes paths, bytes or `MediaInfo` and gives back facts, so it is tested
+with tables and generated files, without a database.
+
+## Decisions
+
+Made without waiting, as the owner asked. Each with its reason.
+
+1. **The library's SQL lives in `wms-library`**, not `wms-core`. RUST-SERVER.md puts SQL in `wms-db` and `wms-core`;
+   a third place keeps two sessions out of each other's files, and `wms-library` still never sees HTTP. (2026-12-16)
+2. **One `items` tree** instead of 0.9's `items`, `shows` and `seasons` tables: a show, season, album artist and album
+   are items with children. One way to list, search, limit and picture everything. (2026-12-16)
+3. **`MediaInfo` is the one shape a probe gives**, whoever read the file (ffprobe or a Rust reader). It is stored as
+   JSON per file, so adding a fact needs no migration. (2026-12-16)
+4. **Migrations:** mine are `0005_library.sql` onward. Steps are renumbered at merge if another session adds one first;
+   nothing is released, so the checksums don't bind yet. (2026-12-16)
+5. **Parallel work:** each area is ported by its own worker in its own git worktree and crate, from the Go source and
+   tests, then merged here. Workers never touch another crate. (2026-12-16)
+
+## Order
+
+1. Foundations: schema, crates, `MediaInfo`. **Done.**
+2. Wave one, side by side: probing; names and extras; subtitles and music tags; the playback plan; pictures.
+3. Wave two: encoders and hardware; sidecars, NFO and metadata folder; metadata sources and matching; HLS sessions;
+   library conversion.
+4. `wms-library`: scans end to end, items, progress, search, limits, screen time. Then the routes in `wms-http`.
+5. Budgets: a scan of generated media and a transcode in the memory and CPU job.
+
+## Windows handoff
+
+- Everything builds with `cargo build --workspace` on Windows. FFmpeg is found the same way as on the other systems
+  (beside the program, then `PATH`).
+- Windows-only code: file ids (the file index from `GetFileInformationByHandle`) in `wms-scan`, and process priority
+  and job objects for FFmpeg in `wms-media`. Each is behind `cfg(windows)` with a test that runs on the Windows CI
+  runner.
+- Hardware encoders to try on Windows: NVENC, Quick Sync (`qsv`), AMF. Each is tested with a tiny real job at start.

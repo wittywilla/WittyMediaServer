@@ -1,0 +1,20 @@
+[package]
+name = "wms-pictures"
+description = "Artwork, thumbnails, the image cache, and checking pictures from outside"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror.workspace = true
+tracing.workspace = true
+wms-media.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

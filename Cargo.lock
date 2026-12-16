@@ -2090,6 +2090,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "wms-guard"
+version = "0.10.0-alpha"
+dependencies = [
+ "tempfile",
+ "thiserror",
+ "wms-media",
+]
+
+[[package]]
 name = "wms-http"
 version = "0.10.0-alpha"
 dependencies = [
@@ -2119,6 +2128,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "wms-library"
+version = "0.10.0-alpha"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "wms-core",
+ "wms-db",
+ "wms-guard",
+ "wms-media",
+ "wms-metadata",
+ "wms-pictures",
+ "wms-play",
+ "wms-scan",
+]
+
+[[package]]
 name = "wms-log"
 version = "0.10.0-alpha"
 dependencies = [
@@ -2127,6 +2157,66 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "wms-media"
+version = "0.10.0-alpha"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "wms-metadata"
+version = "0.10.0-alpha"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "wms-pictures"
+version = "0.10.0-alpha"
+dependencies = [
+ "tempfile",
+ "thiserror",
+ "tracing",
+ "wms-media",
+]
+
+[[package]]
+name = "wms-play"
+version = "0.10.0-alpha"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "wms-guard",
+ "wms-media",
+]
+
+[[package]]
+name = "wms-scan"
+version = "0.10.0-alpha"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tracing",
+ "wms-media",
 ]
 
 [[package]]

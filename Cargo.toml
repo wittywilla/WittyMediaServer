@@ -29,6 +29,13 @@ wms-core = { path = "crates/wms-core" }
 wms-db = { path = "crates/wms-db" }
 wms-http = { path = "crates/wms-http" }
 wms-log = { path = "crates/wms-log" }
+wms-media = { path = "crates/wms-media" }
+wms-guard = { path = "crates/wms-guard" }
+wms-scan = { path = "crates/wms-scan" }
+wms-metadata = { path = "crates/wms-metadata" }
+wms-pictures = { path = "crates/wms-pictures" }
+wms-play = { path = "crates/wms-play" }
+wms-library = { path = "crates/wms-library" }
 wms-web = { path = "crates/wms-web" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.

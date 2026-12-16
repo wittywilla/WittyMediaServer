@@ -733,3 +733,15 @@ only modules whose HTTP client uses the proxy the host sets: one that opens its 
 
 **Next step**: merge the WittyScreens pull request (#42) into `sdk/witty-0.10` once its review is settled and the owner
 agrees, then S4b above, then `dev --server` with the server session.
+
+- **Readers get their book through the view bridge, and WittyInk becomes a library.** In 0.9 a reader (WittyComics, WittyPDF, WittyEbook) was a component in the web app. WittyInk handed it a `ReaderHost`: the book's details and start, comic page addresses, PDF bytes, EPUB chapters and search, annotations, progress, dictionary look-ups, and the profile's reader settings. All of that already lived in the server. In API 7 a reader is a sandboxed view (`extends.readers [{formats, view}]`), so the bridge gains a `reader` group of calls. The host answers them for the person reading, only for the item the view was opened with:
+  - `hello` params `{item, format, reading, start, key, book}`;
+  - `reader.page {n}` gives an image address;
+  - `reader.file` gives a PDF's bytes as a short-lived address the view may fetch with ranges;
+  - `reader.chapter {path}` and `reader.search {q}` for EPUBs;
+  - `reader.annotations.list|add|update|remove`;
+  - `reader.progress {position, total}`;
+  - `reader.define {word}`, missing when there's no dictionary;
+  - `reader.settings.get|save`, for the shared reader settings, kept per person by the host.
+  
+  WittyInk stops being a module. It becomes the shared reader kit, an npm package each reader bundles, mapping those calls onto the same `ReaderHost`, so the readers barely change. Its settings become the host's shared reader settings. Its parity rows are proven by the kit's tests and the readers' tests. Reason: one book, one set of rules about who may read it, and they stay in the server; no module needs a capability to read books.

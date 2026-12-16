@@ -51,8 +51,7 @@ This document says what was wrong with ours, what replaces it, and what is left.
   4 lists and 3 shelves.
 - The catalogue gave 13 components no colour for being focused, pointed at or pressed.
 - Text is sent in English and translated by the web app, in 26 languages. The native apps showed English.
-- The tool that collects text to translate reads Go source. It must learn to read the catalogue's JSON
-  and Rust. `witty screens gen` now writes every text to `schemas/sdui/9/text.json`.
+- The tool that collects text to translate reads Go source. In its place, `witty screens gen` now writes every text to `schemas/sdui/9/text.json`.
 
 ### Modules
 
@@ -178,7 +177,8 @@ The server's name keeps its custom colour: it belongs to the app's frame, which 
 
 ## Not done
 
-1. **No app uses it.** The Rust client has agreed to the scene and paints it. The web app must move to the
+1. **No app uses it.** The Rust client has agreed to the scene, and will use it once the client runs on iOS
+   and Android. The web app must move to the
    SDUI 9 types and write its layouts for conformance.
 2. **No real server serves it.** The Rust server plans to use the crate. What it must do is in WittyModule's
    `docs/screens/HOST.md`.

@@ -1,0 +1,567 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /setup/account:
+    post:
+      operationId: createFirstAccount
+      tags: [accounts]
+      summary: Make the first account, an administrator, and sign it in.
+      description: >-
+        409 once any account exists. Away from the server's own computer it needs the setup code the server
+        prints when it starts.
+      x-witty-auth: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FirstAccount' }
+      responses:
+        '201':
+          description: Made, and signed in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignedIn' }
+        default: { $ref: '#/components/responses/Problem' }
+  /sessions:
+    get:
+      operationId: listSessions
+      tags: [accounts]
+      summary: The devices this account is signed in on.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The sessions, the newest first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createSession
+      tags: [accounts]
+      summary: Sign in with a name and password, or with a tap.
+      description: >-
+        429 with Retry-After after repeated failures. Without a password it signs in to a kids' or guest account that
+        has none, and only on the home network while the sign-in screen shows profiles there.
+      x-witty-auth: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '201':
+          description: Signed in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignedIn' }
+        default: { $ref: '#/components/responses/Problem' }
+  /sessions/switch:
+    post:
+      operationId: switchProfile
+      tags: [accounts]
+      summary: Sign this device in to another account, and out of this one.
+      description: >-
+        The other account's password, or a tap as for signing in. Leaving a kids' or guest account that is kept on its
+        device also takes the parents' PIN, or the password of an account that has one. 409 for the account already
+        signed in. If it fails, the device stays signed in as it was.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfileSwitch' }
+      responses:
+        '201':
+          description: Signed in to the other account. The token signed in before no longer works.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignedIn' }
+        default: { $ref: '#/components/responses/Problem' }
+  /profiles:
+    get:
+      operationId: listProfiles
+      tags: [accounts]
+      summary: The accounts to pick from on the sign-in screen, for "Who's watching?".
+      description: >-
+        Empty, with shown false, when the server's settings ask for names instead, and away from home unless the settings
+        show profiles there too. Away from home every profile needs its password.
+      x-witty-auth: public
+      responses:
+        '200':
+          description: The profiles, by name.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfileList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /sessions/cookie:
+    post:
+      operationId: keepInBrowser
+      tags: [accounts]
+      summary: Move this sign-in into a cookie the page's scripts can't read.
+      description: >-
+        For the server's own web page, right after signing in. The page then forgets the token. The cookie works only
+        for that page: a request signed in by it that changes anything must say it comes from there (Origin).
+      x-witty-auth: user
+      x-witty-raw: true
+      responses:
+        '204': { description: Moved. The answer sets the cookie. }
+        default: { $ref: '#/components/responses/Problem' }
+  /sessions/{sessionId}:
+    delete:
+      operationId: deleteSession
+      tags: [accounts]
+      summary: Sign a device out. "current" means this one.
+      description: A child's account that's kept on its device can't sign out (parents_pin). A parent switches it to another account with the PIN.
+      x-witty-auth: user
+      parameters:
+        - { name: sessionId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Signed out. }
+        default: { $ref: '#/components/responses/Problem' }
+  /me:
+    get:
+      operationId: getMe
+      tags: [accounts]
+      summary: The signed-in account.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The account.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/picture:
+    put:
+      operationId: setMyPicture
+      tags: [accounts]
+      summary: Choose this account's picture. Without one it shows its first letter.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PictureChoice' }
+      responses:
+        '200':
+          description: The account, as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/password:
+    put:
+      operationId: changeMyPassword
+      tags: [accounts]
+      summary: Change this account's password. Every other device is signed out.
+      description: Kids and guests ask whoever looks after them.
+      x-witty-auth: adult
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordChange' }
+      responses:
+        '204': { description: Changed. }
+        default: { $ref: '#/components/responses/Problem' }
+  /accounts:
+    get:
+      operationId: listAccounts
+      tags: [accounts]
+      summary: The accounts this person looks after, and their own. An administrator looks after all of them.
+      description: An adult without limits looks after the kids' accounts, unless the server's settings say otherwise.
+      x-witty-auth: adult
+      responses:
+        '200':
+          description: The accounts, by name.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createAccount
+      tags: [accounts]
+      summary: Add an account of a kind this person looks after.
+      x-witty-auth: adult
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewAccount' }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        default: { $ref: '#/components/responses/Problem' }
+  /accounts/{accountId}:
+    delete:
+      operationId: deleteAccount
+      tags: [accounts]
+      summary: Delete an account and everything kept for it. The last administrator can't be deleted.
+      x-witty-auth: adult
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Deleted. }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: updateAccount
+      tags: [accounts]
+      summary: Change an account's names and picture. Kids and guests keep the names they were given.
+      x-witty-auth: adult
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountInput' }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        default: { $ref: '#/components/responses/Problem' }
+  /accounts/{accountId}/password:
+    put:
+      operationId: resetPassword
+      tags: [accounts]
+      summary: Give an account a new password, for someone who forgot theirs. It's signed out everywhere.
+      x-witty-auth: adult
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordReset' }
+      responses:
+        '204': { description: Changed. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: removePassword
+      tags: [accounts]
+      summary: Let a kids' or guest account sign in with a tap at home, without a password.
+      description: Away from home it can't sign in at all until it's given a password again.
+      x-witty-auth: adult
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed. }
+        default: { $ref: '#/components/responses/Problem' }
+  /accounts/{accountId}/limits:
+    get:
+      operationId: getLimits
+      tags: [accounts]
+      summary: What an account is limited to.
+      x-witty-auth: adult
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The limits.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Limits' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setLimits
+      tags: [accounts]
+      summary: Set an account's limits, in place of the ones it had. An administrator can't have any.
+      x-witty-auth: adult
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Limits' }
+      responses:
+        '200':
+          description: Set.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Limits' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pairings:
+    post:
+      operationId: startPairing
+      tags: [accounts]
+      summary: Ask for a code that an adult can approve, to sign this device in.
+      x-witty-auth: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewPairing' }
+      responses:
+        '201':
+          description: The code to show.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pairing' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pairings/{pairingId}/claim:
+    post:
+      operationId: claimPairing
+      tags: [accounts]
+      summary: Ask whether the code was approved yet, and sign in once it was. Ask every 3 seconds.
+      description: >-
+        It signs in once. After that, or once the code has run out or been refused, the pairing doesn't exist.
+      x-witty-auth: public
+      parameters:
+        - { name: pairingId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PairingClaim' }
+      responses:
+        '200':
+          description: Where it stands.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PairingState' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pairings/find:
+    post:
+      operationId: findPairing
+      tags: [accounts]
+      summary: See which device is showing a code, before approving it.
+      x-witty-auth: adult
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PairingCode' }
+      responses:
+        '200':
+          description: The device asking.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PairingRequest' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pairings/{pairingId}/answer:
+    post:
+      operationId: answerPairing
+      tags: [accounts]
+      summary: Approve the device, which signs it in, or refuse it.
+      x-witty-auth: adult
+      parameters:
+        - { name: pairingId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PairingAnswer' }
+      responses:
+        '204': { description: Done. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    Role:
+      type: string
+      description: What an account is. admin runs the server, adult has no limits of its own, and kids and guest are limited.
+      enum: [admin, adult, kids, guest]
+    Account:
+      type: object
+      required: [id, name, role, hasPassword, createdAt]
+      properties:
+        id: { type: string }
+        name: { type: string, description: The name to sign in with. }
+        displayName: { type: string, description: 'What to call them, when that isn''t their name.' }
+        role: { $ref: '#/components/schemas/Role' }
+        picture: { $ref: '#/components/schemas/Picture' }
+        hasPassword: { type: boolean, description: 'False for a kids'' or guest account that signs in with a tap at home.' }
+        createdAt: { type: string, format: date-time }
+    Picture:
+      type: object
+      description: A picture the apps draw, in a colour. No picture is ever uploaded.
+      additionalProperties: false
+      required: [shape, colour]
+      properties:
+        shape: { $ref: '#/components/schemas/PictureShape' }
+        colour: { $ref: '#/components/schemas/PictureColour' }
+    PictureShape:
+      type: string
+      enum: [star, heart, moon, sun, bolt, diamond, crown, flower, music, planet, paw, tree, rocket, gamepad, book]
+    PictureColour:
+      type: string
+      enum: [red, orange, yellow, green, teal, blue, purple, pink]
+    PictureChoice:
+      type: object
+      additionalProperties: false
+      properties:
+        picture: { $ref: '#/components/schemas/Picture' }
+    Profile:
+      type: object
+      required: [id, name, role, needsPassword]
+      properties:
+        id: { type: string }
+        name: { type: string, description: The name to sign in with. }
+        displayName: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        picture: { $ref: '#/components/schemas/Picture' }
+        needsPassword: { type: boolean, description: 'False when a tap signs in. Always true away from home.' }
+    ProfileList:
+      type: object
+      required: [shown, profiles]
+      properties:
+        shown: { type: boolean, description: 'Whether to show profiles here, or a form for a name and password.' }
+        profiles: { type: array, items: { $ref: '#/components/schemas/Profile' } }
+    ProfileSwitch:
+      type: object
+      additionalProperties: false
+      required: [name, device]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        password: { type: string, format: password, minLength: 1, maxLength: 256 }
+        device: { type: string, minLength: 1, maxLength: 100 }
+        parentsPin: { type: string, format: password, minLength: 4, maxLength: 12 }
+    AccountList:
+      type: object
+      required: [accounts]
+      properties:
+        accounts: { type: array, items: { $ref: '#/components/schemas/Account' } }
+    FirstAccount:
+      type: object
+      additionalProperties: false
+      required: [name, password, device]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        password: { type: string, format: password, minLength: 8, maxLength: 256 }
+        device: { type: string, minLength: 1, maxLength: 100, description: 'What to call this device in the list of sessions.' }
+        setupCode: { type: string, maxLength: 64 }
+    Credentials:
+      type: object
+      additionalProperties: false
+      required: [name, device]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        password: { type: string, format: password, minLength: 1, maxLength: 256, description: Left out to sign in with a tap. }
+        device: { type: string, minLength: 1, maxLength: 100, description: 'What to call this device in the list of sessions.' }
+    SignedIn:
+      type: object
+      required: [token, account]
+      properties:
+        token: { type: string, format: password, description: 'Send it as Authorization: Bearer. Keep it in secure storage.' }
+        account: { $ref: '#/components/schemas/Account' }
+    NewAccount:
+      type: object
+      additionalProperties: false
+      required: [name, role]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        password: { type: string, format: password, minLength: 8, maxLength: 256, description: 'Left out only for kids and guests, who then sign in with a tap at home.' }
+        role: { $ref: '#/components/schemas/Role' }
+        picture: { $ref: '#/components/schemas/Picture' }
+    PasswordChange:
+      type: object
+      additionalProperties: false
+      required: [current, new]
+      properties:
+        current: { type: string, format: password, minLength: 1, maxLength: 256 }
+        new: { type: string, format: password, minLength: 8, maxLength: 256 }
+    Session:
+      type: object
+      required: [id, device, createdAt, lastSeenAt, current]
+      properties:
+        id: { type: string }
+        device: { type: string }
+        createdAt: { type: string, format: date-time }
+        lastSeenAt: { type: string, format: date-time }
+        current: { type: boolean, description: Whether this is the session asking. }
+    SessionList:
+      type: object
+      required: [sessions]
+      properties:
+        sessions: { type: array, items: { $ref: '#/components/schemas/Session' } }
+    NewPairing:
+      type: object
+      additionalProperties: false
+      required: [device, platform]
+      properties:
+        device: { type: string, minLength: 1, maxLength: 100 }
+        platform: { type: string, minLength: 1, maxLength: 40 }
+    Pairing:
+      type: object
+      required: [id, code, secret, expiresAt]
+      properties:
+        id: { type: string }
+        code: { type: string, description: The code to show the person. }
+        secret: { type: string, format: password, description: 'Proves later that this device asked. Never show it.' }
+        expiresAt: { type: string, format: date-time }
+    PairingClaim:
+      type: object
+      additionalProperties: false
+      required: [secret]
+      properties:
+        secret: { type: string, format: password, minLength: 1, maxLength: 256, description: The one startPairing gave. }
+    PairingState:
+      type: object
+      required: [approved]
+      properties:
+        approved: { type: boolean }
+        signedIn: { $ref: '#/components/schemas/SignedIn' }
+    PairingCode:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 20 }
+    PairingRequest:
+      type: object
+      required: [id, device, platform, address, expiresAt]
+      properties:
+        id: { type: string }
+        device: { type: string }
+        platform: { type: string }
+        address: { type: string, description: 'Where it''s asking from, so a stranger''s device stands out.' }
+        expiresAt: { type: string, format: date-time }
+    PairingAnswer:
+      type: object
+      additionalProperties: false
+      required: [code, approve]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 20, description: 'The code again, so an id alone approves nothing.' }
+        approve: { type: boolean }
+        accountId: { type: string, description: 'Sign it in to this kids or guest account instead, which the person asked looks after.' }
+    AccountInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        displayName: { type: string, maxLength: 64, description: Left out means there is none. }
+        picture: { $ref: '#/components/schemas/Picture', description: Left out shows the first letter. }
+    PasswordReset:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password: { type: string, format: password, minLength: 8, maxLength: 256 }
+        yourPassword: { type: string, format: password, maxLength: 256, description: 'Your own, which is needed to change another administrator''s.' }
+    Limits:
+      type: object
+      description: >-
+        What an account may see. A limit that is left out isn't there. musicAges is used for music in place of ages, as
+        most songs have no rating. A title outside the limits doesn't exist for
+        that account: not in lists, searches or counts, and not by its address.
+      additionalProperties: false
+      properties:
+        ages: { $ref: '#/components/schemas/AgeLimit' }
+        musicAges: { $ref: '#/components/schemas/AgeLimit' }
+        libraryIds: { type: array, maxItems: 1000, items: { type: string }, description: Only these libraries. Empty means none. }
+        onlyGenres: { type: array, minItems: 1, maxItems: 200, items: { type: string, minLength: 1, maxLength: 60 }, description: Only titles with one of these. }
+        blockedGenres: { type: array, maxItems: 200, items: { type: string, minLength: 1, maxLength: 60 } }
+        keptOnDevice: { type: boolean, description: 'Leaving the account on a device it''s signed in on takes the parents'' PIN, once one is set.' }
+    AgeLimit:
+      type: object
+      additionalProperties: false
+      required: [age, unrated]
+      properties:
+        age: { type: integer, format: int32, minimum: 0, maximum: 21, description: 'The highest age rating allowed: 7 allows what is fit for a seven-year-old.' }
+        unrated: { type: boolean, description: Whether titles with no rating are allowed. }

@@ -3,6 +3,7 @@
 .tools/
 dist/
 web/node_modules/
+web/dist-app/
 !web/dist/
 web/dist/*
 !web/dist/.gitkeep
@@ -27,3 +28,6 @@ Thumbs.db
 go.work
 go.work.sum
 .dev-modules
+
+# Rust
+/target/

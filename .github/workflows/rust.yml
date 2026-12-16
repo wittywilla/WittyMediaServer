@@ -1,0 +1,88 @@
+# The Rust server (docs/plans/RUST-SERVER.md): checks, tests on every system, and its budgets on a small machine.
+name: rust
+on:
+  push:
+    branches: [testing, nightly, alpha]
+  pull_request:
+    paths:
+      - "api/**"
+      - "crates/**"
+      - "scripts/rust/**"
+      - "web/app/**"
+      - "web/src/app/**"
+      - web/vite.app.config.ts
+      - web/package-lock.json
+      - Cargo.toml
+      - Cargo.lock
+      - deny.toml
+      - rust-toolchain.toml
+      - rustfmt.toml
+      - .github/workflows/rust.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo fmt --all --check
+      - name: The generated code is what the contract says
+        run: cargo run --locked -p wms-contract -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Every source file has its licence header, and scripts can be run
+        run: python3 scripts/license-headers.py && bash scripts/check-executable.sh
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test --locked --workspace
+
+  # The program as it ships on Linux, held to one processor core and 256 MB of memory.
+  budgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: The web app, which is part of the program
+        run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app
+      - run: sudo apt-get install -y --no-install-recommends musl-tools
+      - run: rustup target add x86_64-unknown-linux-musl
+      - run: cargo build --locked --release --target x86_64-unknown-linux-musl -p wms-server
+      - name: Budgets
+        run: >-
+          sudo systemd-run --scope --quiet -p CPUQuota=100% -p MemoryMax=256M -p MemorySwapMax=0
+          env "GITHUB_STEP_SUMMARY=$GITHUB_STEP_SUMMARY"
+          python3 scripts/rust/budgets.py target/x86_64-unknown-linux-musl/release/wittymediaserver

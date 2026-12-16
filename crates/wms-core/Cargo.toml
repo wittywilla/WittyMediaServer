@@ -1,0 +1,29 @@
+[package]
+name = "wms-core"
+description = "The server's rules: accounts, sessions and libraries, with no HTTP"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+argon2.workspace = true
+base64.workspace = true
+getrandom.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+wms-db.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

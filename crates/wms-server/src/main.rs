@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! WittyMediaServer.
+
+use std::{net::SocketAddr, process::ExitCode};
+
+use clap::Parser;
+use wms_config::{Config, Options};
+use wms_core::{Core, Db};
+use wms_http::App;
+
+/// WittyMediaServer: your films, series and music, on every screen at home.
+#[derive(Debug, Parser)]
+#[command(name = "wittymediaserver", version)]
+struct Cli {
+    #[command(flatten)]
+    options: Options,
+}
+
+#[derive(Debug, thiserror::Error)]
+enum Error {
+    #[error(transparent)]
+    Config(#[from] wms_config::Error),
+    #[error(transparent)]
+    Log(#[from] wms_log::Error),
+    #[error(transparent)]
+    Database(#[from] wms_db::Error),
+    #[error(transparent)]
+    Core(#[from] wms_core::Error),
+    #[error("The server can't answer on {address}: {source}. Choose another with --listen.")]
+    Listen { address: SocketAddr, source: std::io::Error },
+    #[error("The system refused something the server needs: {0}")]
+    System(#[from] std::io::Error),
+}
+
+/// The system's own allocator keeps the 19 MB of the last password it hashed for as long as the server runs.
+#[cfg(target_os = "macos")]
+#[global_allocator]
+static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
+fn main() -> ExitCode {
+    match run(Cli::parse()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            // On the screen too: logging may not have started, and a service manager shows this.
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(cli: Cli) -> Result<(), Error> {
+    let config = Config::load(cli.options)?;
+    // First: the log goes in this folder, so it has to be ours, and closed to other accounts.
+    wms_db::prepare_folder(&config.data_dir)?;
+    let _log = wms_log::start(&config.log_dir, &config.log_level)?;
+    let db = Db::open(&config.data_dir)?;
+    // A thread for each processor is more than this needs, and each costs memory. Threads for the database and for
+    // hashing come and go.
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(workers)
+        .max_blocking_threads(16)
+        .thread_stack_size(1 << 20)
+        .thread_keep_alive(std::time::Duration::from_secs(5))
+        .enable_all()
+        .build()?
+        .block_on(start(config, db))
+}
+
+async fn start(config: Config, db: Db) -> Result<(), Error> {
+    let core = Core::new(db).await?;
+    let listen = |source| Error::Listen { address: config.listen, source };
+    let listener = wms_http::bind(config.listen).map_err(listen)?;
+    let address = listener.local_addr()?;
+    tracing::info!(%address, data = %config.data_dir.display(), version = env!("CARGO_PKG_VERSION"), "the server is up");
+    if core.setup_required().await? {
+        // Only on the screen, never in the log: it lets whoever has it own the server.
+        println!("This server isn't set up yet. From another computer, its setup code is {}", core.setup_code());
+    }
+    // Says which port was used when the system chose it.
+    println!("Listening on {address}");
+    let instance = format!("{:016x}", std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), address));
+    let jobs = tokio::spawn({
+        let core = core.clone();
+        async move { core.do_jobs().await }
+    });
+    let stop = {
+        let core = core.clone();
+        async move {
+            stopped().await;
+            // Live streams never finish by themselves, and the server waits for open requests.
+            core.stop();
+        }
+    };
+    wms_http::serve(listener, App::new(core, instance).router(), stop).await;
+    jobs.abort();
+    tracing::info!("the server has stopped");
+    Ok(())
+}
+
+/// Done when someone asks the server to stop.
+async fn stopped() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let Ok(mut terminate) = signal(SignalKind::terminate()) else {
+            let _ = tokio::signal::ctrl_c().await;
+            return;
+        };
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = terminate.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}

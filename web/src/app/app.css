@@ -1,0 +1,93 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* What the new app adds to the old app's styles (which it loads first): its frame, and the few parts the old app drew from
+   other pieces. Tokens only, so it follows the theme in use. */
+
+/* Something moved to by script (a page's heading, the main area, a dialog) needs no ring of its own: it is not a control.
+   Only these: the arrow-key items of a tab list or a menu are controls, and keep theirs. */
+:is(main, h1, h3, .modal)[tabindex="-1"]:is(:focus, :focus-visible) { outline: none; }
+
+/* ---------------------------------------------------------------- the frame */
+.app-frame { min-height: 100%; }
+.app-skip { position: fixed; inset-block-start: var(--sp-2); inset-inline-start: var(--sp-2); z-index: calc(var(--z-topbar) + 1); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-md); background: var(--bg-3); color: var(--fg); font-weight: 600; transform: translateY(-200%); }
+.app-skip:focus { transform: none; }
+.app-bar { position: sticky; top: 0; z-index: var(--z-topbar); display: flex; align-items: center; gap: var(--sp-3); box-sizing: border-box; min-height: var(--topbar-h); padding: var(--sp-2) var(--page-inset); background: var(--bg); border-bottom: 1px solid var(--border); }
+.app-brand { display: flex; align-items: center; gap: var(--sp-2); flex: 1 1 0; min-width: 0; color: var(--fg); font-weight: 700; font-size: var(--text-lg); letter-spacing: var(--tracking-heading); }
+.app-brand .brand-mark { flex: none; width: 28px; height: 28px; object-fit: contain; border-radius: var(--r-sm); }
+.app-brand .brand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-brand .brand-name b { color: var(--brand-accent); font-weight: inherit; }
+.app-links { display: flex; flex: none; gap: var(--sp-1); }
+.app-link { display: flex; align-items: center; gap: var(--sp-2); min-height: 40px; padding: 0 var(--sp-3); border-radius: var(--r-md); color: var(--fg-2); font-weight: 500; font-size: var(--text-md); transition: background var(--dur-2), color var(--dur-2); }
+.app-link:hover { background: var(--hover); color: var(--fg); }
+.app-link.active { background: var(--accent-soft); color: var(--fg); font-weight: 600; }
+.app-link svg { width: 1.125rem; height: 1.125rem; flex: none; }
+.app-bar .avatar-btn { flex: none; }
+/* A phone: the link is its icon, named for a screen reader by its words. */
+@media (max-width: 480px) { .app-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .app-link { padding: 0; justify-content: center; width: 40px; } }
+.app-content { padding: var(--page-top) var(--gutter) var(--sp-16); min-width: 0; max-width: var(--page-max); margin-inline: auto; }
+
+/* Back is towards the start of the line, so its arrow turns with it. */
+[dir="rtl"] .app-frame .back-link svg { transform: scaleX(-1); }
+
+/* Home */
+.app-page h1 { margin: 0 0 var(--sp-2); font-size: var(--page-title); letter-spacing: var(--tracking-display); }
+.app-lead { margin: 0 0 var(--sp-6); max-width: 62ch; color: var(--fg-2); font-size: var(--text-md); line-height: var(--leading-body); }
+.app-page h2 { margin: 0 0 var(--sp-3); font-size: var(--text-lg); font-weight: var(--weight-heading); }
+.app-libs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.app-lib { display: grid; gap: var(--sp-1); min-width: 0; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); overflow-wrap: anywhere; }
+
+/* ---------------------------------------------------------------- sign in with a phone */
+/* The code, large and spaced (the base is the old pages' spec.css; pair.css makes it fit a card). */
+.app-code { display: flex; justify-content: center; }
+.spec-code-chars { display: inline-flex; gap: var(--sp-2); }
+.spec-code-chars i { width: var(--sp-2); }
+.spec-code-chars b { display: inline-grid; place-items: center; min-width: 1.6em; padding: var(--sp-2); border-radius: var(--r-md); background: var(--bg-3); font-size: var(--text-2xl, 1.75rem); font-variant-numeric: tabular-nums; }
+.pair-device .sa-lead { margin-inline: auto; }
+
+/* ---------------------------------------------------------------- setup */
+.app-setup-libs { display: grid; gap: var(--sp-2); margin: var(--sp-4) 0; padding: 0; list-style: none; }
+.app-setup-libs li { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); }
+.app-setup-libs li > div { min-width: 0; overflow-wrap: anywhere; }
+.app-start { display: flex; justify-content: center; margin: var(--sp-4) 0 var(--sp-3); }
+.su-narrow .warn-box { margin-bottom: var(--sp-4); }
+
+/* ---------------------------------------------------------------- settings */
+/* The old Settings layout (settings-page.css, which holds the old pages' own rules and so isn't loaded here): the menu and
+   the page side by side, centred; one column where the menu is a page of its own. */
+.app-settings { --set-nav-w: calc(232px + var(--sp-5) + var(--sp-2)); display: grid; grid-template-columns: var(--set-nav-w) minmax(0, 760px); gap: var(--sp-12); justify-content: center; align-items: start; max-width: 1100px; margin-inline: auto; }
+.app-settings-title { margin: 0 0 2px; margin-inline-start: var(--sp-3); font-size: var(--page-title); font-weight: var(--weight-heading); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
+@media (min-width: 761px) and (max-width: 1280px) { .app-settings { --set-nav-w: calc(200px + var(--sp-5)); gap: var(--sp-8); max-width: none; } }
+@media (max-width: 760px) { .app-settings { grid-template-columns: minmax(0, 1fr); gap: 8px; max-width: 760px; } .app-settings-title { margin-inline-start: 0; } }
+.app-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px 24px; margin: 4px 0 16px; }
+.app-facts div { min-width: 0; }
+.app-facts dt { font-size: var(--text-2xs); font-weight: 600; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--fg-3); margin-bottom: 2px; }
+.app-facts dd { margin: 0; font-weight: 500; font-size: var(--text-md); overflow-wrap: anywhere; }
+.app-facts dd.mono { font-family: var(--font-mono); font-weight: 400; font-size: var(--text-sm); color: var(--fg-2); }
+/* A library's folders: full paths, which can be long and have no spaces to break at. */
+.app-paths { display: grid; gap: 2px; margin: var(--sp-1) 0 0; padding: 0; list-style: none; font-family: var(--font-mono); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.set-row-ctl { flex-wrap: wrap; }
+.set-main > .warn-box { margin-bottom: var(--sp-4); }
+.set-main > .error { margin-top: var(--sp-3); }
+.app-pad { padding-block: var(--sp-3); }
+.app-sub { margin: 0; font-size: var(--text-md); }
+.app-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: flex-end; }
+.app-pad .app-actions { justify-content: flex-start; }
+.app-task-bar { width: 8rem; }
+.app-ticks { display: grid; gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-3); }
+.app-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.app-fieldset > legend { padding: 0; margin-bottom: var(--sp-1); font-size: var(--text-lg); font-weight: var(--weight-heading); }
+.app-fieldset .set-row { border-top-color: var(--border); }
+/* Setup, Settings and the dialogs start at the same edge, and a dialog never wider than the screen (320 px). */
+.set-modal { max-width: calc(100vw - var(--sp-4)); }
+@media (prefers-reduced-motion: reduce) { .app-skip { transition: none; } }
+
+/* A person's picture beside their name, in a list. */
+.app-person { display: inline-flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.app-person .avatar-tile { width: 28px; height: 28px; font-size: 13px; flex: none; }
+
+/* Switching account: "Who's watching?" inside the app. */
+.app-switch { max-width: 960px; margin: 0 auto; padding-block: var(--sp-6); text-align: center; }
+.app-switch h1 { margin-block-end: var(--sp-5); }
+.app-switch .sa-form { max-width: 360px; margin-inline: auto; text-align: start; }
+.app-switch .who-grid { margin-inline: auto; }
+.who-tile[aria-current] .who-name::after { content: ' ✓'; }

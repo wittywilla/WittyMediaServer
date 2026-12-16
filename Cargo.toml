@@ -1,0 +1,79 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = ["crates/wms-server"]
+
+[workspace.package]
+version = "0.10.0-alpha"
+edition = "2024"
+rust-version = "1.95"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/wittywilla/WittyMediaServer"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+
+[workspace.dependencies]
+witty-client-api = { path = "crates/witty-client-api" }
+wms-api = { path = "crates/wms-api" }
+wms-config = { path = "crates/wms-config" }
+wms-core = { path = "crates/wms-core" }
+wms-db = { path = "crates/wms-db" }
+wms-http = { path = "crates/wms-http" }
+wms-log = { path = "crates/wms-log" }
+wms-web = { path = "crates/wms-web" }
+
+# The Witty generator. Pinned to a commit: a new one may write different code.
+witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "2602be7157303af4b7322fe3e438a87cbb6c1931" }
+
+argon2 = "0.6"
+axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio"] }
+base64 = "0.22"
+bytes = "1"
+clap = { version = "4", features = ["derive", "env"] }
+flate2 = "1"
+futures-util = { version = "0.3", default-features = false }
+getrandom = "0.4"
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "http2", "server"] }
+hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
+jsonschema = { version = "0.66", default-features = false }
+mimalloc = { version = "0.1", default-features = false }
+rusqlite = { version = "0.44", features = ["bundled", "backup"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde-saphyr = "3"
+sha2 = "0.11"
+socket2 = "0.6"
+subtle = "2"
+tempfile = "3"
+thiserror = "2"
+time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+toml = "1"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7", features = ["compression-gzip"] }
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+
+[profile.dev]
+debug = "line-tables-only"
+
+# Password hashing is slow on purpose, and far too slow without optimisation.
+[profile.dev.package."*"]
+opt-level = 1

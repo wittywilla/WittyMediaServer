@@ -12,6 +12,7 @@
 # Documentation is: Markdown and pictures under docs/, docs/LICENSE, and Markdown anywhere else outside the code's
 # folders (README.md, CHANGELOG.md, .github/*.md). Not documentation, though under docs/: docs/openapi.json,
 # docs/media-types.json, docs/whatsnew/ and docs/brand/, which the server builds from or tests against.
+# The Rust server's files aren't Go's either: rust.yml builds and tests those.
 set -uo pipefail
 out=${GITHUB_OUTPUT:-/dev/stdout}
 # full: the whole matrix (the workflow works it out: a run by hand or on a schedule, or a pull request labelled full-ci
@@ -29,6 +30,7 @@ while IFS= read -r f; do
   case "$f" in
     docs/openapi.json | docs/media-types.json | docs/whatsnew/* | docs/brand/*) why=$f; code=true ;;
     docs/LICENSE | docs/*.md | docs/*.png | docs/*.jpg | docs/*.jpeg | docs/*.webp | docs/*.gif | docs/*.svg) ;;
+    api/* | crates/* | scripts/rust/* | Cargo.toml | Cargo.lock | deny.toml | rust-toolchain.toml | rustfmt.toml | .github/workflows/rust.yml) ;;
     web/src/* | internal/* | cmd/* | pkg/* | scripts/*) why=$f; code=true ;;
     *.md) ;;
     *) why=$f; code=true ;;

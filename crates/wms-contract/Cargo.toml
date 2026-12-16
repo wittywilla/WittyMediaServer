@@ -1,0 +1,17 @@
+[package]
+name = "wms-contract"
+description = "Joins the client API's files into one contract and generates its code with witty-gen"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+serde-saphyr.workspace = true
+witty-gen.workspace = true

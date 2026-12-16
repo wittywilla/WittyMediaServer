@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /settings:
+    get:
+      operationId: getSettings
+      tags: [settings]
+      summary: The server's settings.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: Every setting.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: changeSettings
+      tags: [settings]
+      summary: Change the settings that are given, all or none of them, and leave the others.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SettingsChange' }
+      responses:
+        '200':
+          description: Every setting, as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    Settings:
+      type: object
+      required: [serverName, adultsManageKids, signInScreen, profilesAway, parentsPinSet]
+      properties:
+        serverName: { type: string, description: The name everyone sees. }
+        adultsManageKids: { type: boolean, description: 'Whether adults without limits look after the kids'' accounts, or only administrators do.' }
+        signInScreen: { $ref: '#/components/schemas/SignInScreen' }
+        profilesAway: { type: boolean, description: 'Whether the sign-in screen shows profiles away from home too. There, every profile needs its password.' }
+        parentsPinSet: { type: boolean, description: 'Whether there''s a parents'' PIN. The PIN itself is never shown.' }
+    SignInScreen:
+      type: string
+      description: 'profiles: pictures to pick from ("Who''s watching?"). names: a form for a name and password.'
+      enum: [profiles, names]
+    SettingsChange:
+      type: object
+      additionalProperties: false
+      properties:
+        serverName: { type: string, minLength: 1, maxLength: 60 }
+        adultsManageKids: { type: boolean }
+        signInScreen: { $ref: '#/components/schemas/SignInScreen' }
+        profilesAway: { type: boolean }
+        parentsPin: { type: string, format: password, maxLength: 12, description: 'Four to twelve digits. Empty takes it away.' }

@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+# What the Rust server may depend on: cargo deny check
+
+[graph]
+targets = [
+  "x86_64-unknown-linux-musl",
+  "aarch64-unknown-linux-musl",
+  "x86_64-pc-windows-msvc",
+  "aarch64-pc-windows-msvc",
+  "x86_64-apple-darwin",
+  "aarch64-apple-darwin",
+  "x86_64-unknown-freebsd",
+]
+
+[licenses]
+allow = [
+  "0BSD", "AGPL-3.0-or-later", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "MIT",
+  "MIT-0", "Unicode-3.0", "Zlib",
+]
+# Not every licence in the list is in use at any one time.
+unused-allowed-license = "allow"
+
+[bans]
+wildcards = "deny"
+allow-wildcard-paths = true
+multiple-versions = "warn"
+deny = [
+  { crate = "openssl-sys", reason = "rustls does TLS, the same on every system" },
+  { crate = "native-tls", reason = "rustls does TLS, the same on every system" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = ["https://github.com/wittywilla/WittyModule"]

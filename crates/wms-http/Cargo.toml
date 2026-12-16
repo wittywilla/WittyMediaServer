@@ -1,0 +1,39 @@
+[package]
+name = "wms-http"
+description = "The server's HTTP side"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+bytes.workspace = true
+flate2.workspace = true
+futures-util.workspace = true
+http.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+serde_json.workspace = true
+socket2.workspace = true
+time.workspace = true
+tokio.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+witty-client-api.workspace = true
+wms-api.workspace = true
+wms-core.workspace = true
+wms-web.workspace = true
+
+[dev-dependencies]
+hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
+http-body-util.workspace = true
+jsonschema.workspace = true
+tempfile.workspace = true
+wms-db.workspace = true

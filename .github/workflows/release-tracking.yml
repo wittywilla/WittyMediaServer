@@ -1,14 +1,12 @@
 name: release tracking
 # Keeps one issue per release, "Release <version> tracking", labelled release, with the checklist
-# in .github/release-checklist.md. It is opened, or brought up to date, when a release branch
-# (v0.8.0-alpha, v0.9.0-beta, v1.0.0) is made or this is started by hand. Once the release is
-# published, the lines that name a file are ticked from the files the release has, and the issue
-# is closed when nothing is left. scripts/release-tracking.sh does the work, and running it
-# twice changes nothing the second time.
+# in .github/release-checklist.md. Releases are tagged from the alpha branch (testing, then nightly,
+# then alpha; see RELEASE-CHANNELS.md), so there are no release branches: the issue is opened, or
+# brought up to date, when this is started by hand for a version. Once the release is published,
+# the lines that name a file are ticked from the files the release has, and the issue is closed
+# when nothing is left. scripts/release-tracking.sh does the work, and running it twice changes
+# nothing the second time.
 on:
-  push:
-    # Only the push that makes the branch does anything: see the job's "if".
-    branches: ["v[0-9]*"]
   release:
     types: [published]
   workflow_dispatch:
@@ -42,8 +40,8 @@ concurrency:
 
 jobs:
   issue:
-    # Called or started by hand, a published release, or the push that made a release branch.
-    if: ${{ inputs.version != '' || github.event_name == 'release' || (github.event_name == 'push' && github.event.created) }}
+    # Called or started by hand, or a published release.
+    if: ${{ inputs.version != '' || github.event_name == 'release' }}
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -63,19 +61,16 @@ jobs:
           INPUT_PUBLISHED: ${{ inputs.published }}
           EVENT: ${{ github.event_name }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
-          BRANCH: ${{ github.ref_name }}
         run: |
           if [ -n "$INPUT_VERSION" ]; then
             version="$INPUT_VERSION"; mode=open
             [ "$INPUT_PUBLISHED" = true ] && mode=published
-          elif [ "$EVENT" = release ]; then
-            version="$RELEASE_TAG"; mode=published
           else
-            version="$BRANCH"; mode=open
-            # A branch such as v2-experiments is nobody's release.
-            if ! printf '%s' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)[0-9A-Za-z.-]*)?$'; then
-              echo "::notice::$version isn't a release branch: nothing to do"
-              exit 0
-            fi
+            version="$RELEASE_TAG"; mode=published
+          fi
+          # Only a version is a release: a release with any other tag is nobody's.
+          if ! printf '%s' "$version" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)[0-9A-Za-z.-]*)?$'; then
+            echo "::notice::$version isn't a version: nothing to do"
+            exit 0
           fi
           bash scripts/release-tracking.sh "$mode" "$version"

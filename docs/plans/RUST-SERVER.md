@@ -505,7 +505,7 @@ Each step ends with something that runs. "Opens" says who can start because of i
 |---|---|---|
 | **RS0** | Workspace, config, logging, database, generator, HTTP server, contract tests, CI. First run, sign-in, accounts and libraries (as records) | Client and web sessions can build against a real server |
 | **RS1**, built | Settings, profiles and limits (`Viewer`), pairing, tasks, live events | Client: sign-in and pairing |
-| **RS2**, being built | TypeScript client. The web app served, with setup, sign-in and settings on the new API | Web: everything else, area by area |
+| **RS2**, built | TypeScript client. The web app served, with setup, sign-in and settings on the new API | Web: everything else, area by area |
 | **RS3** | Scanning, probing, the guards, items, search, artwork | Client: browsing |
 | **RS4** | Playing: plans, direct play, HLS, transcoding, hardware, subtitles, progress | Client: the player |
 | **RS5** | The module host on the SDK's crates, sandboxes, store, SDUI | WittyPlay, the proof, and then stage 2 |
@@ -519,7 +519,7 @@ Each step ends with something that runs. "Opens" says who can start because of i
 |---|---|
 | The *Who's watching?* screen, switching profile, signing in with a tap at home, a picture for each profile | RS2, done |
 | Two-factor sign-in, asking for the password again before something is deleted for good | RS2, done |
-| The server's name in colours, and its port in the settings | RS2 |
+| The server's name in colours, and its port in the settings | RS2, done |
 | Which country's ratings to read, and limits by tag, collection or single title | RS3 |
 | Screen time, with asking for more | RS4 |
 | A switch for each feature a profile may use | With each feature |
@@ -564,7 +564,7 @@ For carrying this workstream on from the owner's Windows machine. [HANDOFF-WINDO
 
 The draft pull request goes to `independent-modules`. It moves to `testing` once that branch is in use.
 
-**What works now (RS0, RS1 and the first three parts of RS2):** config, logging, the database with migrations, the generator, the HTTP server, the first account, sign-in with a password or a code, accounts and their limits, settings, tasks, live events, libraries as records, and the web app's setup, sign-in and settings. Also *Who's watching?*, a tap to sign in at home, switching account, profile pictures, the parents' PIN, two-factor sign-in, `wittymediaserver reset-2fa`, and asking for the password again. **What doesn't:** anything to do with media, HTTPS, and running as a Windows service.
+**What works now (RS0, RS1 and RS2):** config, logging, the database with migrations, the generator, the HTTP server, the first account, sign-in with a password or a code, accounts and their limits, settings, tasks, live events, libraries as records, and the web app's setup, sign-in and settings. Also *Who's watching?*, a tap to sign in at home, switching account, profile pictures, the parents' PIN, two-factor sign-in, `wittymediaserver reset-2fa`, asking for the password again, the server's name in colours with its badge, and the port in the settings with a restart from the page (`wittymediaserver config path` and `config port` too). **What doesn't:** anything to do with media, HTTPS, and running as a Windows service.
 
 **Setting up**
 
@@ -614,7 +614,7 @@ To work on the pages with instant reloads, run the server as above and then `npm
 - Nothing is sandboxed yet, on any system. The Windows sandbox (AppContainer and a Job object) goes in the SDK's `witty-hostkit` and has to be tested on a real Windows machine, so that's a good piece to do there.
 - Files are checked out with LF line endings (`.gitattributes`). Generated code and migrations are compared byte for byte, so keep it that way.
 
-**Next step:** the last part of RS2: the coloured server name and the port in settings. `witty-sandbox`, in WittyModule, comes before RS3 needs FFmpeg.
+**Next step:** RS3. Still owed from RS2: an uploaded logo for the badge (LAY-046), which waits for uploads in the contract, and carrying 0.9's name colours and settings.ini port over (UPG-004, UPG-005). `witty-sandbox`, in WittyModule, comes before RS3 needs FFmpeg.
 
 ---
 

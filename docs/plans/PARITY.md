@@ -66,9 +66,9 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 |
 | **All** | **5,044** |
 
-Status on 2026-12-16: 104 `done` and 133 `partial` (signing in, *Who's watching?*, two-factor, sessions, accounts,
-profile pictures, pairing, settings, libraries as records, tasks, live events, health, and module SDK pieces),
-4,793 `todo` (a few rows with a `|` in their text count apart).
+Status on 2026-12-16: 174 `done` and 142 `partial` (signing in, *Who's watching?*, two-factor, sessions, accounts,
+profile pictures, pairing, settings, the server's name in colours, the port, libraries as records, tasks, live events,
+health, and module pieces), 4,714 `todo` (a few rows with a `|` in their text count apart).
 
 ## Who takes which rows
 
@@ -113,6 +113,8 @@ These were made overnight under the owner's "decide and keep going"; each can be
 | UPG-001 | Upgrading a 0.9 server: the owner's episode view becomes the show page's season list style | `/prefs` `episodeView` default carried into the stock show page's SeasonList `style` | internal/server/api_shows.go:452 | none | server | todo | |
 | UPG-002 | Upgrading a 0.9 server: each account's home order and hidden rows become its personal changes to the home page | `/me/ui` `home` `{order, hidden}` carried into the home page's personal changes | internal/server/server.go:293; internal/server/api_auth.go | none | server | todo | |
 | UPG-003 | Upgrading a 0.9 server: each account's player and music settings in `/me/ui` become its `witty_screens::Settings` (LAY-229) | Carried over under the same key names, then checked with `validate` and `clamp` | internal/server/api_auth.go:409; web/src/ui/userPrefs.ts | none | server | todo |  |
+| UPG-004 | Upgrading a 0.9 server: its name, colours and badge (`brandName` or `serverName`, `brandColouring`, `brandSpans`, `brandMark`) become `serverName`, `nameColouring`, `nameSpans` and `nameMark` | Spans and the badge carried as JSON, then checked; what fails the check falls back to auto and the app's picture | internal/server/api_admin.go:227 | internal/brandname/brandname_test.go | server | todo |  |
+| UPG-005 | Upgrading a 0.9 server: the port in `settings.ini` (the data folder's, then the one beside the program) goes in `config.toml` | Only when no config.toml sets `listen`; the old file is left as it was | internal/config | none | server | todo |  |
 
 ## No Go left
 

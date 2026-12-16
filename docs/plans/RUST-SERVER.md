@@ -298,7 +298,9 @@ The people it's defended against, and most of the rules, carry over from [SECURI
 
 **The parents' PIN:** four to twelve digits, stored only as an Argon2 hash. A kid's account that's kept on its device can't sign out, and can switch to someone else only with the PIN or the other account's password. Wrong PINs are counted per account, like passwords.
 
-**Things that can't be undone** ask for the password again.
+**Things that can't be undone** ask for the password again. Planned for RS2 slice 3 (designed, not built): like "sudo mode", a sensitive call answers 403 `confirm_needed`; the app asks for the password (and the two-factor code when it's on), sends `POST /me/confirm`, and tries again. The session stays confirmed for ten minutes. Wrong passwords count like wrong sign-ins. It replaces `yourPassword` on resetPassword. It guards: adding an administrator, deleting another administrator, resetting another administrator's password or making someone one, approving a device as an administrator, and starting or turning off two-factor. Later steps use it for backups, the data folder and module routes marked confirm.
+
+**Two-factor sign-in** (slice 3, designed): as in 0.9. A secret of 20 random bytes; six-digit codes with a 30-second step, accepted one step either side, each usable once; eight recovery codes shown once and kept only as SHA-256 hashes. Adults only. Calls: `getTwoFactor` {on, recoveryLeft, available}, `startTwoFactor` (confirmed) → {secret, uri}, `turnOnTwoFactor` {code} → recovery codes (other devices signed out), `turnOffTwoFactor` (confirmed), and for administrators `resetTwoFactor` on another non-administrator's account. Signing in and switching account take `code`; problems `code_needed` and `code_wrong`. Account gains `twoFactor`. The command `wittymediaserver reset-2fa <name>` is the way back for an administrator. It needs the `hmac`, `sha1` and a base32 crate.
 
 **Dependencies:** `cargo deny` checks licences, advisories and sources on every pull request. Releases carry a software bill of materials and build provenance.
 

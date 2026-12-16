@@ -313,17 +313,17 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 
 `scripts/rust/budgets.py` starts the release build as it ships on Linux, uses it, and compares it with `scripts/rust/budgets.json`:
 
-| | Budget | Linux CI, 2026-12-15 |
+| | Budget | Linux CI, 2026-12-15, RS1 |
 |---|---|---|
-| Program size | 12 MB | 8.1 MB |
-| Start to first answer | 500 ms | 28 ms |
-| Memory, idle | 20 MB | 10.3 MB |
+| Program size | 12 MB | 9.4 MB |
+| Start to first answer | 500 ms | 44 ms |
+| Memory, idle | 20 MB | 10.7 MB |
 | Processor, idle | 0.5% of one core | 0% |
-| Memory, 20 devices listening for events | 25 MB | RS1, see CI |
-| Processor, 20 devices listening | 0.5% of one core | RS1, see CI |
-| Memory, eight people browsing at once | 40 MB | 11.0 MB |
-| Memory, 32 sign-ins at once | 80 MB | 48.9 MB |
-| Answer time while eight people browse, 95th percentile | 25 ms | 2.0 ms |
+| Memory, 20 devices listening for events | 25 MB | 11.2 MB |
+| Processor, 20 devices listening | 0.5% of one core | 0% |
+| Memory, eight people browsing at once | 40 MB | 11.8 MB |
+| Memory, 32 sign-ins at once | 80 MB | 49.9 MB |
+| Answer time while eight people browse, 95th percentile | 25 ms | 3.4 ms |
 
 The budgets count on Linux only. On macOS the same measurement gave anything from 1 to 30 MB, because the system moves an idle program's memory away, or leaves freed memory with it, as it sees fit.
 
@@ -562,7 +562,7 @@ cargo run -p wms-server -- --data D:\WittyDev\data\rust-server --listen 127.0.0.
 - Nothing is sandboxed yet, on any system. The Windows sandbox (AppContainer and a Job object) goes in the SDK's `witty-hostkit` and has to be tested on a real Windows machine, so that's a good piece to do there.
 - Files are checked out with LF line endings (`.gitattributes`). Generated code and migrations are compared byte for byte, so keep it that way.
 
-**Next step:** RS2: the TypeScript client, and the web app's setup, sign-in and settings on the new API. Before it adds much to the contract, make the two generators one with the module SDK session.
+**Next step:** RS2: the TypeScript client, and the web app's setup, sign-in and settings on the new API. Before that, the two generators become one: `witty-gen` in WittyModule learns to write the server's code (branch `sdk/gen-client-api`), and `witty-openapi` goes once that's merged. Then `witty-sandbox`, also in WittyModule, before RS3 needs FFmpeg.
 
 ---
 

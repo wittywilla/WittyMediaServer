@@ -63,7 +63,7 @@ func checkBugSetting(v string) (string, error) {
 // answer. Nothing is added when the bug is off or shows over nothing.
 func (s *Server) addBug(ctx context.Context, info *tuneInfo, c *channels.Channel, from time.Time) {
 	b := c.BugFor(s.defaultBug(ctx))
-	if !b.On || len(b.Over) == 0 {
+	if !b.ShowsAtAll() {
 		return
 	}
 	list, err := s.Channels.Window(ctx, c, from, from.Add(screensAhead))

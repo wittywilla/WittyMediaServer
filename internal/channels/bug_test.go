@@ -54,6 +54,27 @@ func TestBugOffShowsNothing(t *testing.T) {
 	}
 }
 
+func TestBugAlwaysLeavesOnlyForCommercialsAndBumpers(t *testing.T) {
+	b := DefaultBug()
+	b.Always = true
+	b.Over = nil
+	if err := b.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for screen, want := range map[string]bool{ScreenProgramme: true, ScreenSlate: true, "": true, ScreenCommercial: false, ScreenBumper: false} {
+		if got := b.Shows(screen); got != want {
+			t.Errorf("always, over %q: %v, want %v", screen, got, want)
+		}
+	}
+	if !b.ShowsAtAll() {
+		t.Error("always, over nothing chosen, said it never shows")
+	}
+	b.On = false
+	if b.Shows(ScreenProgramme) || b.ShowsAtAll() {
+		t.Error("always, but off, showed")
+	}
+}
+
 func TestScreenOfEachStretch(t *testing.T) {
 	cases := []struct {
 		p    Programme

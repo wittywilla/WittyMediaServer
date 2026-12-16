@@ -192,13 +192,13 @@ asked for decisions without waiting):
 | Page order, hidden, pinned, spacing per page, card size, first tab | Already the page's personal changes | Done |
 | Look, theme, personal colours, where the frame's parts go, key legend shown | Already looks, theme scopes and region placements | Done |
 | Menu entries hidden and in order | Already the menu's personal changes | Done |
-| Web menu style (side, top, both), its groups and overflow, folded; the rail kept open (native) | The look and region placements say where the menu is. Groups and overflow become part of the menu's personal changes; folded and kept open are the device's, sent to the layout with the window | **Gap**: groups, overflow and folded aren't expressible yet |
-| Spacing for every page at once (web, per device) | The profile's spacing, used by every page that has none of its own | **Gap** |
-| Libraries added to a television's top menu (TV apps only) | Part of the menu's personal changes, so the web app's TV mode has it too | **Gap** |
+| Web menu style (side, top, both), its groups and overflow, folded; the rail kept open (native) | The look and region placements say where the menu is. Groups and overflow become part of the menu's personal changes; folded and kept open are the device's, sent to the layout with the window | Done: `grouped` and `overflow` in the menu's personal changes. Folded and kept open are the device's |
+| Spacing for every page at once (web, per device) | The profile's spacing, used by every page that has none of its own | Done: the profile's `density` |
+| Libraries added to a television's top menu (TV apps only) | Part of the menu's personal changes, so the web app's TV mode has it too | Done: `top` |
 | WittyTV guide: its shapes, row size, hours across, now line, progress, logos, art, preview, channels per page | The guide becomes a screen the shared layout draws from `tvThemes`; the choices stay on the account (`tvLook`). Today three apps draw every shape themselves | **Gap**, the biggest one; its own piece of work |
-| Player: seek bar, chapter marks, hide-after, fit or fill, on-screen remote and its style, 3D, quality, streaming, skipping | The player isn't a page. Its settings get one shared definition in the crate, read by every app under the same keys | **Gap**: the definition |
-| Music now playing: what fills the back, lyrics mode, visualizer, karaoke; mini player folded | As the player: the catalogue's music tables already say what exists; the settings get one shared definition | **Gap**: the definition |
-| WittyPlay shelf as cases, cartridges or spines (Apple only) | A card style a profile chooses for a games grid, so every app has it | **Gap** |
+| Player: seek bar, chapter marks, hide-after, fit or fill, on-screen remote and its style, 3D, quality, streaming, skipping | The player isn't a page. Its settings get one shared definition in the crate, read by every app under the same keys | Done: `PlayerLook` in `settings.rs` and `settings.json`, with the web's key names |
+| Music now playing: what fills the back, lyrics mode, visualizer, karaoke; mini player folded | As the player: the catalogue's music tables already say what exists; the settings get one shared definition | Done: `MusicLook` |
+| WittyPlay shelf as cases, cartridges or spines (Apple only) | A card style a profile chooses for a games grid, so every app has it | Done: card styles `case`, `cart` and `spine`, chosen through `view` |
 | Moving posters, moving backgrounds | Account settings every app reads; reduced motion always wins | Kept as it is |
 | TV mode on a computer | The app asks for the tv device profile | Kept as it is |
 | Home order and hidden in the account (older Android Home) | Replaced by the home page's personal changes | The Rust server must move this data across when it upgrades a server |
@@ -214,23 +214,26 @@ asked for decisions without waiting):
 
 ## Not done
 
-1. **No app uses it.** The Rust client has agreed to the scene, and will use it once the client runs on iOS
-   and Android. The web app must move to the
-   SDUI 9 types and write its layouts for conformance.
+1. **Apps.** The Rust client draws with `witty-screens`. It switches to `witty-screens-text` once that uses the
+   same parley as the client (after the toolchain moves to Rust 1.96). The web app's renderer is moving to the
+   SDUI 9 types on `web-sdui-9`, and is checked against the golden cases.
 2. **No real server serves it.** The Rust server plans to use the crate. What it must do is in WittyModule's
    `docs/screens/HOST.md`.
 3. **The old Go** (`sdui/`, `kit/sdui`, `docs/sdui`) is still in WittyModule, because Go that the module SDK
    session is replacing imports it. It goes in the same change as the rest. The first Go draft of this SDK is gone.
 4. Translating on the native apps. The texts are collected now, but text that the layout puts together, such as
    "Disc 2", is in English. Recommended: the server translates while it renders, so that no app has to.
-5. Text is measured roughly in the editor, so lines may break elsewhere than in the app, until the client's
-   text measuring is available as a crate.
+5. Done: `witty-screens-text` lays out text once, for measuring and for painting. The editor and
+   `witty screens draw` use it. A `text` feature, on by default, lets a module's CI build without it.
 6. Measurements on a real small computer, and picture comparisons.
-7. The layout gaps in "Layout parity with 0.9".
+7. The WittyTV guide, the last layout gap in "Layout parity with 0.9" (proposed as its own session). Three
+   0.9 web hooks for modules are being added to the screens file: full-screen pages (`frame`), folding a
+   library kind into a module's menu entry (`folds`), and a module's card style for its library kind
+   (`cardStyles`).
 
 ## Windows handoff
 
-**State, 2026-12-15:** everything is pushed. Nothing needed is only on the Mac.
+**State, 2026-12-16:** everything is pushed. Nothing needed is only on the Mac.
 
 | Repository | Branch | What |
 |---|---|---|

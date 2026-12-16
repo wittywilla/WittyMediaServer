@@ -4,7 +4,11 @@
 // "Coming up next" (docs/CHANNELS.md): the server says when the "Up next" strip shows over the programme on now, and
 // for how long; the player shows it while the picture is at one of those moments of the schedule.
 
-export type UpNextPlan = { at: number[]; sec: number; logo?: string; poster?: string }
+export type UpNextPlan = {
+  at: number[]; sec: number; logo?: string; poster?: string
+  // The programme's end credits, where known; squeeze: shrink the picture into a box over them.
+  credits?: { start: number; end: number }; squeeze?: boolean
+}
 
 // The moment the strip went up, if the picture at `t` (Unix seconds by the schedule) is within one of its showings.
 export function upNextAt(plan: UpNextPlan | null | undefined, t: number | null): number | null {
@@ -19,3 +23,11 @@ export function upNextArt(plan: UpNextPlan): { kind: 'logo' | 'poster' | 'title'
   if (plan.poster) return { kind: 'poster', src: plan.poster }
   return { kind: 'title', src: '' }
 }
+
+// Whether the picture at `t` is in the programme's end credits and the channel squeezes them into a box. The
+// squeeze ends a moment before the credits do, so the picture is back to full size for what follows.
+export function squeezing(plan: UpNextPlan | null | undefined, t: number | null): boolean {
+  const c = plan?.credits
+  return !!plan?.squeeze && !!c && t != null && t >= c.start && t < c.end - SQUEEZE_RETURN
+}
+export const SQUEEZE_RETURN = 1.5

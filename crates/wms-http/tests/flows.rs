@@ -265,7 +265,7 @@ async fn the_name_is_coloured_and_has_a_badge() {
     let texts: Vec<_> = info.name_parts.iter().map(|p| p.text.as_str()).collect();
     assert_eq!(texts, ["Witty", "Media", "Server"]);
     assert_eq!(info.name_parts[1].color.kind, NameColourKind::Accent);
-    assert_eq!((info.mark.kind, info.mark.shown.as_str()), (NameMarkKind::Letter, "W"));
+    assert_eq!((info.mark.kind, info.mark.shown.as_str()), (NameMarkKind::Image, "W"));
 
     let fixed = |hex: &str| NameColour {
         kind: NameColourKind::Static,

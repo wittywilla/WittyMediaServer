@@ -52,7 +52,7 @@ function Root() {
   setSiteName(server.name)
   if (setup) {
     return (
-      <Suspense fallback={<StandaloneCard name={server.name}><Spinner /></StandaloneCard>}>
+      <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}>
         <Setup onFinish={() => { setSetup(false); navigate('/', { replace: true }) }} />
       </Suspense>
     )

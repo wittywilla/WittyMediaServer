@@ -8,23 +8,25 @@ import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import { changeSettings, getSettings, LIMITS, type Settings, type SettingsChange } from '../api/client.generated'
 import { useChanges } from '../events'
-import { focusInvalid, useReload, wrongField } from '../forms'
+import { focusInvalid, useReload } from '../forms'
 import { useSession } from '../session'
-import { LoadFailed, PageHead, Row, SaveBar, Section, Spinner } from '../ui/parts'
+import { Brand, BrandMark, LoadFailed, PageHead, Row, SaveBar, Section, Spinner } from '../ui/parts'
+import { NameDialog } from './NameDialog'
+import { Port } from './Port'
 import { why } from '../words'
 
 // The settings the save bar keeps. The parents' PIN is set on its own.
-const KEPT = ['serverName', 'adultsManageKids', 'signInScreen', 'profilesAway'] as const
+const KEPT = ['adultsManageKids', 'signInScreen', 'profilesAway'] as const
 const same = (a: Settings, b: Settings) => KEPT.every((k) => a[k] === b[k])
 
 // What the whole server is called, and who looks after the kids' accounts. Changes are kept with the save bar, as the old
 // app does for settings that several fields make up.
 export function General() {
-  const { http, refresh } = useSession()
+  const { http, refresh, server } = useSession()
   const { value: saved, failed, reload } = useReload(() => getSettings(http))
   useChanges(['server'], reload)
+  const [naming, setNaming] = useState(false)
   const [draft, setDraft] = useState<Settings | null>(null)
-  const [problem, setProblem] = useState('')
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const was = useRef<Settings | null>(null)
@@ -44,11 +46,8 @@ export function General() {
 
   const save = async () => {
     setFailure('')
-    if (!draft.serverName.trim()) { setProblem(t('Type a name for this server.')); focusInvalid(form.current); return }
-    setProblem('')
     // Only what changed goes: the server keeps the rest as it is.
     const change: SettingsChange = {}
-    if (draft.serverName.trim() !== saved.serverName) change.serverName = draft.serverName.trim()
     if (draft.adultsManageKids !== saved.adultsManageKids) change.adultsManageKids = draft.adultsManageKids
     if (draft.signInScreen !== saved.signInScreen) change.signInScreen = draft.signInScreen
     if (draft.profilesAway !== saved.profilesAway) change.profilesAway = draft.profilesAway
@@ -61,40 +60,42 @@ export function General() {
       await refresh()
       toast(t('Settings saved'))
     } catch (e) {
-      if (wrongField(e) === 'serverName') setProblem(why(e)); else setFailure(why(e))
-      focusInvalid(form.current)
+      setFailure(why(e))
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    // A form, so that Enter in the name saves it.
-    <form ref={form} noValidate onSubmit={(e) => { e.preventDefault(); if (dirty && !busy) void save() }}>
-      <PageHead title={t('General')} desc={t('What this server is called, and who looks after the kids’ accounts.')} />
-      <Section>
-        <div className="set-row stack">
-          <Field label={t('Server name')} required hint={t('What everyone sees at the top of every page.')} error={problem}>
-            <Input value={draft.serverName} maxLength={LIMITS.SettingsChange.serverName.maxLength} autoComplete="off" onChange={(e) => setDraft({ ...draft, serverName: e.target.value })} />
-          </Field>
-        </div>
-        <Row label={t('Adults look after the kids’ accounts')} desc={t('Adults without limits can add, change and remove the kids’ accounts. Off, only administrators can.')}>
-          <Switch label={t('Adults look after the kids’ accounts')} checked={draft.adultsManageKids} onChange={(v) => setDraft({ ...draft, adultsManageKids: v })} />
-        </Row>
-      </Section>
-      <Section title={t('Signing in')}>
-        <Row label={t('Sign-in screen')} desc={t('Pictures to pick from, “Who’s watching?”, or a form for a name and password.')}>
-          <Select aria-label={t('Sign-in screen')} value={draft.signInScreen} onChange={(e) => setDraft({ ...draft, signInScreen: e.target.value })}
-            options={[{ value: 'profiles', label: t('Pictures to pick from') }, { value: 'names', label: t('Name and password') }]} />
-        </Row>
-        <Row label={t('Show the pictures away from home')} desc={t('Away from home everyone still needs their password, and kids’ accounts without one can’t sign in.')}>
-          <Switch label={t('Show the pictures away from home')} checked={draft.profilesAway} disabled={draft.signInScreen !== 'profiles'} onChange={(v) => setDraft({ ...draft, profilesAway: v })} />
-        </Row>
-        <ParentsPin set={saved.parentsPinSet} changed={reload} />
-      </Section>
-      {failure && <div className="error" role="alert">{failure}</div>}
-      <SaveBar dirty={dirty} busy={busy} save={() => void save()} discard={() => { setDraft(saved); setProblem(''); setFailure('') }} />
-    </form>
+    // A form, so that Enter saves it. The port is a form of its own, beside it: forms can't hold forms.
+    <>
+      <form ref={form} noValidate onSubmit={(e) => { e.preventDefault(); if (dirty && !busy) void save() }}>
+        <PageHead title={t('General')} desc={t('What this server is called, who looks after the kids’ accounts, and its port.')} />
+        <Section>
+          <Row label={t('Server name')} desc={t('What everyone sees at the top of every page, in its colours, with its badge.')}>
+            <span className="app-name-shown"><BrandMark server={server} /><Brand server={server} /></span>
+            <Button size="sm" onClick={() => setNaming(true)}>{t('Change')}</Button>
+            {naming && <NameDialog saved={saved} close={() => setNaming(false)} />}
+          </Row>
+          <Row label={t('Adults look after the kids’ accounts')} desc={t('Adults without limits can add, change and remove the kids’ accounts. Off, only administrators can.')}>
+            <Switch label={t('Adults look after the kids’ accounts')} checked={draft.adultsManageKids} onChange={(v) => setDraft({ ...draft, adultsManageKids: v })} />
+          </Row>
+        </Section>
+        <Section title={t('Signing in')}>
+          <Row label={t('Sign-in screen')} desc={t('Pictures to pick from, “Who’s watching?”, or a form for a name and password.')}>
+            <Select aria-label={t('Sign-in screen')} value={draft.signInScreen} onChange={(e) => setDraft({ ...draft, signInScreen: e.target.value })}
+              options={[{ value: 'profiles', label: t('Pictures to pick from') }, { value: 'names', label: t('Name and password') }]} />
+          </Row>
+          <Row label={t('Show the pictures away from home')} desc={t('Away from home everyone still needs their password, and kids’ accounts without one can’t sign in.')}>
+            <Switch label={t('Show the pictures away from home')} checked={draft.profilesAway} disabled={draft.signInScreen !== 'profiles'} onChange={(v) => setDraft({ ...draft, profilesAway: v })} />
+          </Row>
+          <ParentsPin set={saved.parentsPinSet} changed={reload} />
+        </Section>
+        {failure && <div className="error" role="alert">{failure}</div>}
+        <SaveBar dirty={dirty} busy={busy} save={() => void save()} discard={() => { setDraft(saved); setFailure('') }} />
+      </form>
+      <Port />
+    </>
   )
 }
 

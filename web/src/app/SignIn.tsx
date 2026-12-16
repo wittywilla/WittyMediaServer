@@ -74,16 +74,16 @@ export default function SignIn() {
 
   if (phone) {
     return (
-      <Suspense fallback={<StandaloneCard name={server.name}><Spinner /></StandaloneCard>}>
+      <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}>
         <Pairing back={() => setPhone(false)} />
       </Suspense>
     )
   }
   const withPhone = <button type="button" className="sa-text-btn" onClick={() => setPhone(true)}>{t('Sign in with your phone')}</button>
-  if (profiles === undefined) return <StandaloneCard name={server.name}><Spinner /></StandaloneCard>
+  if (profiles === undefined) return <StandaloneCard server={server}><Spinner /></StandaloneCard>
   if (picking) {
     return (
-      <StandaloneCard name={server.name} wide className="who-card">
+      <StandaloneCard server={server} wide className="who-card">
         <Choose
           title={t('Who’s watching?')}
           profiles={profiles}
@@ -95,7 +95,7 @@ export default function SignIn() {
     )
   }
   return (
-    <StandaloneCard name={server.name}>
+    <StandaloneCard server={server}>
       <h1>{t('Sign in')}</h1>
       <form ref={form} className="sa-form" noValidate onSubmit={submit}>
         <Field label={t('Name to sign in with')} required error={problems.name}>

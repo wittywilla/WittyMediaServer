@@ -98,3 +98,8 @@
 .app-secret { font-family: var(--font-mono, ui-monospace, monospace); word-break: break-all; user-select: all; }
 .app-codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: var(--sp-2); padding: 0; list-style: none; }
 .app-codes code { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--text-base); user-select: all; }
+
+/* The server's name as Settings shows it: its badge and its colours, as at the top of every page. */
+.app-name-shown { display: inline-flex; align-items: center; gap: var(--sp-2, 8px); min-inline-size: 0; font-weight: 600; }
+.app-name-shown .brand-mark { inline-size: 1.75rem; block-size: 1.75rem; }
+.app-brand .brand-badge { inline-size: 1.75rem; block-size: 1.75rem; font-size: var(--text-sm); }

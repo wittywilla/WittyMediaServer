@@ -100,7 +100,7 @@ export default function Pairing({ back }: { back: () => void }) {
   // The dash is only there to read the code by, and needn't be typed.
   const chars = pairing ? Array.from(pairing.code).filter((c) => c.trim()) : []
   return (
-    <StandaloneCard name={server.name} className="pair-device">
+    <StandaloneCard server={server} className="pair-device">
       <h1>{t('Sign in with your phone')}</h1>
       {stage.is === 'starting' && <Spinner />}
       {pairing && (

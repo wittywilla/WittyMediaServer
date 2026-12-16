@@ -199,7 +199,7 @@ export default function Setup({ onFinish }: { onFinish: () => void }) {
       <div className="oobe-glow" aria-hidden="true" />
       <div className="oobe-shell">
         <header className="oobe-head">
-          <div className="brand"><BrandMark /><Brand name={server.name} /></div>
+          <div className="brand"><BrandMark server={server} /><Brand server={server} /></div>
           <div className="su-progress">
             <div className="su-progress-line">
               <p className="su-progress-words" id="su-where">{t('Step {at} of {of}', { at: at + 1, of: STEPS.length })}<span className="su-where-name"> · {tx(STEPS[at].label)}</span></p>

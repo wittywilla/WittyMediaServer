@@ -1,37 +1,45 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { cloneElement, Fragment, isValidElement, useId, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, isValidElement, useId, type CSSProperties, type ReactElement, type ReactNode } from 'react'
 import { brandParts, DEFAULT_NAME } from '../../brandName'
+import { markStyle, type BrandColor, type StyledPart } from '../../brandStyle.ts'
+import { BrandText } from '../../components/BrandText'
 import { t } from '../../i18n'
 import { IconCheck, IconFilm, IconInfo } from '../../icons'
 import { LinkButton } from '../../ui/Button'
 import { Input, Select, Textarea } from '../../ui/Field'
+import type { NamePart, ServerInfo } from '../api/client.generated'
 import { useTitle } from './a11y'
 
 // Small versions of what the old app draws with its own state (common.tsx, StandaloneCard, settings/ui.tsx): the same
 // markup and classes, so the same CSS draws them, with nothing from the old API behind them.
 
-export function BrandMark() {
-  return <img className="brand-mark" src="/icon.svg" alt="" />
+/** What the server says about its name: enough to draw it, and its badge. */
+export type NameShown = Pick<ServerInfo, 'name' | 'nameParts' | 'mark'>
+
+// The server sends its name in parts, each with its colour, so every app draws it alike. A kind this app doesn't know
+// yet is drawn in the plain text colour.
+const styled = (parts: NamePart[]): StyledPart[] => parts.map((p) => ({ text: p.text, color: p.color as BrandColor, bold: p.bold }))
+
+/** The square badge beside the name: the app's picture, or letters in the name's colours. */
+export function BrandMark({ server }: { server?: NameShown }) {
+  if (!server || server.mark.kind === 'image' || !server.mark.shown) return <img className="brand-mark" src="/icon.svg" alt="" />
+  return <span className="brand-mark brand-badge" aria-hidden="true" style={markStyle(styled(server.nameParts)) as CSSProperties}>{server.mark.shown}</span>
 }
 
-/** The server's name, with every other word in the theme's colour: the old app's default. Screen readers get it whole. */
-export function Brand({ name }: { name: string }) {
+/** The server's name in its colours. Before the server has said, every other word is in the theme's colour. */
+export function Brand({ server, name = server?.name ?? '' }: { server?: NameShown; name?: string }) {
   const shown = name || DEFAULT_NAME
-  return (
-    <span className="brand-name">
-      <span className="sr-only">{shown}</span>
-      <span aria-hidden="true" title={shown}>{brandParts(shown, 'auto').map((p, i) => <Fragment key={i}>{p.accent ? <b>{p.text}</b> : p.text}</Fragment>)}</span>
-    </span>
-  )
+  const parts = server?.nameParts.length ? styled(server.nameParts) : brandParts(shown, 'auto')
+  return <BrandText name={shown} parts={parts} title={shown} />
 }
 
 /** A page of its own, with no app around it: one card, centred, with the server's mark and name at the top. */
-export function StandaloneCard({ children, name = '', wide, label, className, foot }: { children: ReactNode; name?: string; wide?: boolean; label?: string; className?: string; foot?: ReactNode }) {
+export function StandaloneCard({ children, server, wide, label, className, foot }: { children: ReactNode; server?: NameShown; wide?: boolean; label?: string; className?: string; foot?: ReactNode }) {
   return (
     <main className="sa-page" id="main" tabIndex={-1}>
       <section className={'sa-card' + (wide ? ' wide' : '') + (className ? ' ' + className : '')} data-standalone-card aria-label={label}>
-        <div className="sa-brand"><BrandMark /><Brand name={name} /></div>
+        <div className="sa-brand"><BrandMark server={server} /><Brand server={server} /></div>
         {children}
         {foot && <div className="sa-foot">{foot}</div>}
       </section>

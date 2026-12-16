@@ -51,7 +51,9 @@ function Home() {
 
 /** The signed-in app: a simple bar along the top, and the page under it. */
 export default function Frame({ arrived }: { arrived: boolean }) {
-  const { server, me, signOut } = useSession()
+  const { server, me, signOut, refresh } = useSession()
+  // A new name, or new colours for it, from this device or another.
+  useChanges(['server'], () => void refresh())
   const here = useLocation().pathname
   const go = useNavigate()
   // A page change moves focus to the new page's heading, as a full page load would start there.
@@ -73,7 +75,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
     <div className="app-frame">
       <a className="app-skip" href="#main">{t('Skip to content')}</a>
       <header className="app-bar">
-        <Link to="/" className="app-brand"><BrandMark /><Brand name={server.name} /></Link>
+        <Link to="/" className="app-brand"><BrandMark server={server} /><Brand server={server} /></Link>
         <nav className="app-links" aria-label={t('Main')}>
           <NavLink to="/settings" className="app-link"><IconSettings /><span>{t('Settings')}</span></NavLink>
         </nav>

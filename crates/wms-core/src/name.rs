@@ -74,13 +74,13 @@ pub struct Part {
 #[serde(rename_all = "lowercase")]
 pub enum MarkKind {
     /// The name's first letter.
-    #[default]
     Letter,
     /// The first letter of each word, up to three.
     Initials,
     /// One or two characters of the owner's own.
     Text,
-    /// The uploaded logo, or the app's own.
+    /// The uploaded logo, or the app's own: what a server that never chose shows.
+    #[default]
     Image,
 }
 
@@ -387,7 +387,7 @@ mod tests {
 
     #[test]
     fn badges() {
-        assert_eq!(Mark::default().shown("WittyMediaServer"), "W");
+        assert_eq!(Mark { kind: MarkKind::Letter, text: None }.shown("WittyMediaServer"), "W");
         assert_eq!(Mark { kind: MarkKind::Initials, text: None }.shown("WittyMediaServer"), "WMS");
         assert_eq!(Mark { kind: MarkKind::Initials, text: None }.shown("Kim's TV Room"), "KTR");
         assert!(check_mark(Mark { kind: MarkKind::Text, text: Some("ABC".into()) }, "/nameMark").is_err());

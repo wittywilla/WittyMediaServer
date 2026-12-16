@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { Fragment, memo, useSyncExternalStore, type CSSProperties } from 'react'
+import { memo, useSyncExternalStore, type CSSProperties } from 'react'
 import { brandMark, servedBrandParts, subscribeMark } from '../theme'
-import { partStyle, type StyledPart } from '../brandStyle.ts'
+import { markStyle, type StyledPart } from '../brandStyle.ts'
+import { BrandText } from './BrandText'
 import { avatarColor } from '../ui/avatarColor'
 import { Link } from 'react-router-dom'
 import { PosterCard } from '../ui/Surface'
@@ -120,13 +121,6 @@ export function VersionTag({ version }: { version: string }) {
 // logoUrl: the server's custom logo, or the app icon.
 export const logoUrl = (version: string) => (version ? `${serverBase()}/api/branding/logo?v=${encodeURIComponent(version)}` : '/icon.svg')
 
-// The badge's letter follows the name's colours: the first part that is not the plain text colour, unless it is the accent.
-export const markStyle = (parts?: StyledPart[]): CSSProperties | undefined => {
-  const c = parts?.find((p) => p.color && p.color.kind !== 'fg' && p.color.kind !== 'accent')?.color
-  const st = partStyle(c)
-  return st ? (c?.kind === 'gradient' ? st : { color: st.color }) as CSSProperties : undefined
-}
-
 // BrandMark is the picture beside the name: the custom logo or the app icon.
 // src overrides it (a logo being previewed before it is saved).
 // With the theme engine's mark it is a square badge with its content centred (a letter, initials, the owner's own
@@ -156,16 +150,7 @@ export function Brand({ name, colouring, parts: given, oneLine }: { name: string
   // tried, or a preview, is worked out here.
   const own = given ?? (colouring === undefined && (name || '') === brandName && served?.length && served.map((p) => p.text).join('') === shown ? served : undefined)
   const parts: StyledPart[] = own ?? brandParts(shown, colouring ?? brandColouring)
-  const joined = (i: number) => !oneLine && i > 0 && !/\s$/u.test(parts[i - 1].text) && !/^\s/u.test(parts[i].text)
-  return (
-    <span className="brand-name">
-      <span className="sr-only">{shown}</span>
-      <span aria-hidden="true" title={name || undefined}>{parts.map((p, i) => {
-        const style = partStyle(p.color)
-        return <Fragment key={i}>{joined(i) && <wbr />}{p.accent ? <b>{p.text}</b> : style ? <span className="brand-part" style={style}>{p.text}</span> : p.text}</Fragment>
-      })}</span>
-    </span>
-  )
+  return <BrandText name={shown} parts={parts} oneLine={oneLine} title={name || undefined} />
 }
 
 // UpdateDot: admins see that a newer version can be installed (Settings,

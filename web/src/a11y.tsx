@@ -6,6 +6,7 @@ import { focusFirst, focusIsAnyonesChoice } from './tv'
 import { applyPageTitle } from './theme'
 import { isBackKey } from './ui/spatial'
 import { t } from './i18n'
+import { announce, speakThrough } from './announce'
 
 // Accessibility shared by every page: dialogs that hold the keyboard while
 // open, page changes announced and focused, and a polite voice for things
@@ -102,11 +103,8 @@ const describe = (el: Element) => {
 }
 const focusMemory = new Map<string, string>()
 
-let say: (text: string) => void = () => {}
-
-// announce: a short message for screen readers, read when they are idle
-// ("Paused", "Subtitles: English").
-export function announce(text: string) { say(text) }
+// announce lives apart, so that what the new app shares with this one can use it too.
+export { announce }
 
 // Announcer: the live region announce() speaks through, and the page-change
 // announcement: after a navigation it reads the new page's heading and moves
@@ -135,8 +133,7 @@ export function Announcer() {
   }, [])
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>
-    say = (text) => { setMsg(''); clearTimeout(t); t = setTimeout(() => setMsg(text), 60) }
-    return () => { say = () => {} }
+    return speakThrough((text) => { setMsg(''); clearTimeout(t); t = setTimeout(() => setMsg(text), 60) })
   }, [])
   useEffect(() => {
     if (first.current) { first.current = false; return }

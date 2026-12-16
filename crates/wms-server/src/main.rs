@@ -22,12 +22,26 @@ struct Cli {
 
 #[derive(Debug, clap::Subcommand)]
 enum Command {
+    /// What the server starts with: its config file, its folders and its port.
+    #[command(subcommand)]
+    Config(ConfigCommand),
     /// Turns off an account's two-factor sign-in and signs it out everywhere, for a lost phone and lost recovery codes.
     /// It works on the server's own computer only, where its data is.
     #[command(name = "reset-2fa")]
     ResetTwoFactor {
         /// The name the account signs in with.
         name: String,
+    },
+}
+
+#[derive(Debug, clap::Subcommand)]
+enum ConfigCommand {
+    /// Show the config file, the folders and the port, and what set each.
+    Path,
+    /// Show the port, or choose one for the next start: it goes in the config file.
+    Port {
+        /// From 1 to 65535.
+        port: Option<u16>,
     },
 }
 
@@ -45,6 +59,10 @@ enum Error {
     Listen { address: SocketAddr, source: std::io::Error },
     #[error("No account is called {0}.")]
     NoAccount(String),
+    #[error(transparent)]
+    Port(#[from] wms_config::PortProblem),
+    #[error("--listen or WITTY_LISTEN sets the port, and they outrank the config file. Change it there.")]
+    PortSetElsewhere,
     #[error("The system refused something the server needs: {0}")]
     System(#[from] std::io::Error),
 }
@@ -98,6 +116,11 @@ fn again() -> std::io::Result<()> {
 
 fn run(cli: Cli) -> Result<Ended, Error> {
     let config = Config::load(cli.options)?;
+    // These only read or write the config file, so they work while the server runs.
+    if let Some(Command::Config(command)) = cli.command {
+        command.run(&config)?;
+        return Ok(Ended::Stopped);
+    }
     // First: the log goes in this folder, so it has to be ours, and closed to other accounts.
     wms_db::prepare_folder(&config.data_dir)?;
     let _log = wms_log::start(&config.log_dir, &config.log_level)?;
@@ -119,9 +142,43 @@ fn run(cli: Cli) -> Result<Ended, Error> {
         .block_on(start(config, db))
 }
 
+impl ConfigCommand {
+    fn run(self, config: &Config) -> Result<(), Error> {
+        let set_by = match config.set_by {
+            wms_config::SetBy::Default => "nothing sets it, so it's the usual one".to_owned(),
+            wms_config::SetBy::File => format!("set in {}", config.file.display()),
+            wms_config::SetBy::Command => "set by --listen or WITTY_LISTEN".to_owned(),
+        };
+        match self {
+            ConfigCommand::Path => {
+                let file = if config.file.exists() { "" } else { " (not there: everything is as usual)" };
+                println!("Config file: {}{file}", config.file.display());
+                println!("Data folder: {}", config.data_dir.display());
+                println!("Logs:        {}", config.log_dir.display());
+                println!("Port:        {} ({set_by})", config.listen.port());
+            }
+            ConfigCommand::Port { port: None } => println!("{} ({set_by})", config.listen.port()),
+            ConfigCommand::Port { port: Some(port) } => {
+                if config.set_by == wms_config::SetBy::Command {
+                    return Err(Error::PortSetElsewhere);
+                }
+                // The port it's on now may be busy with this very server.
+                if port != config.listen.port() {
+                    wms_config::check_port(config.listen, port)?;
+                }
+                wms_config::save_port(&config.file, config.listen, port)?;
+                println!("Saved in {}. The server answers on port {port} from its next start.", config.file.display());
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Command {
     async fn run(self, db: Db) -> Result<(), Error> {
         match self {
+            // Done before the database is opened.
+            Command::Config(_) => Ok(()),
             Command::ResetTwoFactor { name } => {
                 let shown = name.clone();
                 match db.write(move |tx| wms_core::reset_two_factor_by_name(tx, &name)).await {

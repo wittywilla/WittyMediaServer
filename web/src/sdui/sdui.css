@@ -406,3 +406,6 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
    styles.css). Zero specificity: a component's own look wins where it has one. */
 :where(.sdui) :where([data-sdui-focus], [data-press], [data-button], [role=tab]):where(a, button, [role=button], [tabindex]):not(:disabled, [aria-disabled=true]):hover { box-shadow: inset 0 0 0 100vmax var(--hover); }
 :where(.sdui) :where([data-sdui-focus], [data-press], [data-button], [role=tab]):where(a, button, [role=button], [tabindex]):not(:disabled, [aria-disabled=true]):active { box-shadow: inset 0 0 0 100vmax var(--pressed); }
+/* A fullscreen page (page.frame): the app's bars, menus and foot are left out; the page has the whole window. */
+html[data-page-frame="fullscreen"] :is(.app > .sidebar, .topbar, .tabbar, .play-status, .play-dock, .legal-foot, .page-foot, .skip-link) { display: none; }
+html[data-page-frame="fullscreen"] .app { --sidebar: 0px; --rail: 0px; }

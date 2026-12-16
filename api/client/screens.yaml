@@ -24,6 +24,137 @@ paths:
             application/json:
               schema: { type: object }
         default: { $ref: '#/components/responses/Problem' }
+  /menu:
+    post:
+      operationId: renderMenu
+      tags: [screens]
+      summary: The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
+      description: Asked with the same request as a page, so it fits the same device. Read it with the witty-screens crate.
+      x-witty-auth: user
+      x-witty-status: planned
+      x-witty-raw: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScreenRequest' }
+      responses:
+        '200':
+          description: The menu.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+  /screens/{screenId}/personal:
+    get:
+      operationId: getPagePersonal
+      tags: [screens]
+      summary: How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
+      description: For me is this person's own; for everyone is what every profile starts from.
+      x-witty-auth: user
+      x-witty-status: planned
+      x-witty-raw: true
+      parameters:
+        - { name: screenId, in: path, required: true, schema: { type: string } }
+        - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+      responses:
+        '200':
+          description: The arrangement. An empty object when nothing is changed.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: savePagePersonal
+      tags: [screens]
+      summary: Arrange a page. Only what the page allows is kept, checked with the witty-screens crate.
+      description: For everyone takes an administrator. Sends the event me, or server for everyone.
+      x-witty-auth: user
+      x-witty-status: planned
+      parameters:
+        - { name: screenId, in: path, required: true, schema: { type: string } }
+        - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PersonalChange' }
+      responses:
+        '204': { description: Saved. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: resetPagePersonal
+      tags: [screens]
+      summary: Put a page back as it was, for me or (an administrator) for everyone.
+      x-witty-auth: user
+      x-witty-status: planned
+      parameters:
+        - { name: screenId, in: path, required: true, schema: { type: string } }
+        - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+      responses:
+        '204': { description: Put back. }
+        default: { $ref: '#/components/responses/Problem' }
+  /menu/personal:
+    get:
+      operationId: getMenuPersonal
+      tags: [screens]
+      summary: How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
+      x-witty-auth: user
+      x-witty-status: planned
+      x-witty-raw: true
+      parameters:
+        - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+      responses:
+        '200':
+          description: The arrangement. An empty object when nothing is changed.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: saveMenuPersonal
+      tags: [screens]
+      summary: Arrange the main menu. Only what the menu allows is kept.
+      description: For everyone takes an administrator. Sends the event me, or server for everyone.
+      x-witty-auth: user
+      x-witty-status: planned
+      parameters:
+        - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PersonalChange' }
+      responses:
+        '204': { description: Saved. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: resetMenuPersonal
+      tags: [screens]
+      summary: Put the main menu back as it was, for me or (an administrator) for everyone.
+      x-witty-auth: user
+      x-witty-status: planned
+      parameters:
+        - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+      responses:
+        '204': { description: Put back. }
+        default: { $ref: '#/components/responses/Problem' }
+  /looks/current:
+    put:
+      operationId: chooseLook
+      tags: [screens]
+      summary: Choose a look (one of the menu's experiences), for me or (an administrator) for everyone.
+      description: Sends the event me, or server for everyone.
+      x-witty-auth: user
+      x-witty-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LookChoice' }
+      responses:
+        '204': { description: Chosen. }
+        default: { $ref: '#/components/responses/Problem' }
   /pictures/{pictureId}:
     get:
       operationId: getPicture
@@ -49,6 +180,22 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
+    PersonalChange:
+      type: object
+      additionalProperties: false
+      required: [personal]
+      properties:
+        personal: { type: object, description: 'WittyScreens'' Personal, which replaces what was kept. Its schema belongs to WittyScreens; the server checks it with the witty-screens crate.' }
+    PersonalFor:
+      type: string
+      enum: [me, everyone]
+    LookChoice:
+      type: object
+      additionalProperties: false
+      required: [look, for]
+      properties:
+        look: { type: string, minLength: 1, maxLength: 60, description: 'A look''s id from the menu''s experiences. An empty look isn''t allowed; reset the menu instead.' }
+        for: { $ref: '#/components/schemas/PersonalFor' }
     FormFactor:
       type: string
       enum: [tv, phone, tablet, desktop, web, headset]

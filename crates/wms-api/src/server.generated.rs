@@ -272,6 +272,63 @@ pub static OPERATIONS: &[Operation] = &[
         planned: true,
         max_body: None,
     },
+    Operation { id: "renderMenu", method: "POST", path: "/menu", auth: Auth::User, planned: true, max_body: None },
+    Operation {
+        id: "getPagePersonal",
+        method: "GET",
+        path: "/screens/{screenId}/personal",
+        auth: Auth::User,
+        planned: true,
+        max_body: None,
+    },
+    Operation {
+        id: "savePagePersonal",
+        method: "PUT",
+        path: "/screens/{screenId}/personal",
+        auth: Auth::User,
+        planned: true,
+        max_body: None,
+    },
+    Operation {
+        id: "resetPagePersonal",
+        method: "DELETE",
+        path: "/screens/{screenId}/personal",
+        auth: Auth::User,
+        planned: true,
+        max_body: None,
+    },
+    Operation {
+        id: "getMenuPersonal",
+        method: "GET",
+        path: "/menu/personal",
+        auth: Auth::User,
+        planned: true,
+        max_body: None,
+    },
+    Operation {
+        id: "saveMenuPersonal",
+        method: "PUT",
+        path: "/menu/personal",
+        auth: Auth::User,
+        planned: true,
+        max_body: None,
+    },
+    Operation {
+        id: "resetMenuPersonal",
+        method: "DELETE",
+        path: "/menu/personal",
+        auth: Auth::User,
+        planned: true,
+        max_body: None,
+    },
+    Operation {
+        id: "chooseLook",
+        method: "PUT",
+        path: "/looks/current",
+        auth: Auth::User,
+        planned: true,
+        max_body: None,
+    },
     Operation {
         id: "getPicture",
         method: "GET",
@@ -482,6 +539,75 @@ pub trait ScreensApi: Host {
     ) -> impl Future<Output = Outcome<Response>> + Send {
         let _ = (ctx, screen_id, body);
         async { Err(rt::Problem::planned("renderScreen")) }
+    }
+    /// The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
+    fn render_menu(&self, ctx: Self::Ctx, body: ScreenRequest) -> impl Future<Output = Outcome<Response>> + Send {
+        let _ = (ctx, body);
+        async { Err(rt::Problem::planned("renderMenu")) }
+    }
+    /// How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
+    fn get_page_personal(
+        &self,
+        ctx: Self::Ctx,
+        screen_id: String,
+        query: GetPagePersonalQuery,
+    ) -> impl Future<Output = Outcome<Response>> + Send {
+        let _ = (ctx, screen_id, query);
+        async { Err(rt::Problem::planned("getPagePersonal")) }
+    }
+    /// Arrange a page. Only what the page allows is kept, checked with the witty-screens crate.
+    fn save_page_personal(
+        &self,
+        ctx: Self::Ctx,
+        screen_id: String,
+        query: SavePagePersonalQuery,
+        body: PersonalChange,
+    ) -> impl Future<Output = Outcome<()>> + Send {
+        let _ = (ctx, screen_id, query, body);
+        async { Err(rt::Problem::planned("savePagePersonal")) }
+    }
+    /// Put a page back as it was, for me or (an administrator) for everyone.
+    fn reset_page_personal(
+        &self,
+        ctx: Self::Ctx,
+        screen_id: String,
+        query: ResetPagePersonalQuery,
+    ) -> impl Future<Output = Outcome<()>> + Send {
+        let _ = (ctx, screen_id, query);
+        async { Err(rt::Problem::planned("resetPagePersonal")) }
+    }
+    /// How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
+    fn get_menu_personal(
+        &self,
+        ctx: Self::Ctx,
+        query: GetMenuPersonalQuery,
+    ) -> impl Future<Output = Outcome<Response>> + Send {
+        let _ = (ctx, query);
+        async { Err(rt::Problem::planned("getMenuPersonal")) }
+    }
+    /// Arrange the main menu. Only what the menu allows is kept.
+    fn save_menu_personal(
+        &self,
+        ctx: Self::Ctx,
+        query: SaveMenuPersonalQuery,
+        body: PersonalChange,
+    ) -> impl Future<Output = Outcome<()>> + Send {
+        let _ = (ctx, query, body);
+        async { Err(rt::Problem::planned("saveMenuPersonal")) }
+    }
+    /// Put the main menu back as it was, for me or (an administrator) for everyone.
+    fn reset_menu_personal(
+        &self,
+        ctx: Self::Ctx,
+        query: ResetMenuPersonalQuery,
+    ) -> impl Future<Output = Outcome<()>> + Send {
+        let _ = (ctx, query);
+        async { Err(rt::Problem::planned("resetMenuPersonal")) }
+    }
+    /// Choose a look (one of the menu's experiences), for me or (an administrator) for everyone.
+    fn choose_look(&self, ctx: Self::Ctx, body: LookChoice) -> impl Future<Output = Outcome<()>> + Send {
+        let _ = (ctx, body);
+        async { Err(rt::Problem::planned("chooseLook")) }
     }
     /// A picture, no bigger than asked for.
     fn get_picture(
@@ -894,9 +1020,90 @@ pub fn router<
             }),
         )
         .route(
+            "/menu",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[34], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.render_menu(ctx, body).await?;
+                    Ok(rt::raw(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/screens/{screenId}/personal",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[35], params, request, |host, ctx, call| async move {
+                    let screen_id = call.path("screenId")?;
+                    let query = call.query()?;
+                    let reply = host.get_page_personal(ctx, screen_id, query).await?;
+                    Ok(rt::raw(reply))
+                })
+                .await
+            })
+            .put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[36], params, request, |host, ctx, call| async move {
+                    let screen_id = call.path("screenId")?;
+                    let query = call.query()?;
+                    let body = call.body().await?;
+                    let reply = host.save_page_personal(ctx, screen_id, query, body).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            })
+            .delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[37], params, request, |host, ctx, call| async move {
+                    let screen_id = call.path("screenId")?;
+                    let query = call.query()?;
+                    let reply = host.reset_page_personal(ctx, screen_id, query).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/menu/personal",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[38], params, request, |host, ctx, call| async move {
+                    let query = call.query()?;
+                    let reply = host.get_menu_personal(ctx, query).await?;
+                    Ok(rt::raw(reply))
+                })
+                .await
+            })
+            .put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[39], params, request, |host, ctx, call| async move {
+                    let query = call.query()?;
+                    let body = call.body().await?;
+                    let reply = host.save_menu_personal(ctx, query, body).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            })
+            .delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[40], params, request, |host, ctx, call| async move {
+                    let query = call.query()?;
+                    let reply = host.reset_menu_personal(ctx, query).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/looks/current",
+            routing::put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[41], params, request, |host, ctx, call| async move {
+                    let body = call.body().await?;
+                    let reply = host.choose_look(ctx, body).await?;
+                    Ok(rt::empty(reply))
+                })
+                .await
+            }),
+        )
+        .route(
             "/pictures/{pictureId}",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[34], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[42], params, request, |host, ctx, call| async move {
                     let picture_id = call.path("pictureId")?;
                     let query = call.query()?;
                     let reply = host.get_picture(ctx, picture_id, query).await?;
@@ -908,7 +1115,7 @@ pub fn router<
         .route(
             "/health",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[35], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[43], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.get_health(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -919,7 +1126,7 @@ pub fn router<
         .route(
             "/server",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[36], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[44], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.get_server(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -930,7 +1137,7 @@ pub fn router<
         .route(
             "/openapi.json",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[37], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[45], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.get_contract(ctx).await?;
                     Ok(rt::raw(reply))
@@ -941,7 +1148,7 @@ pub fn router<
         .route(
             "/events",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[38], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[46], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.stream_events(ctx).await?;
                     Ok(rt::raw(reply))
@@ -952,7 +1159,7 @@ pub fn router<
         .route(
             "/settings",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[39], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[47], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.get_settings(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -960,7 +1167,7 @@ pub fn router<
                 .await
             })
             .patch(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[40], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[48], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.change_settings(ctx, body).await?;
                     Ok(rt::json(200, reply))
@@ -971,7 +1178,7 @@ pub fn router<
         .route(
             "/tasks",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[41], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[49], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.list_tasks(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -979,7 +1186,7 @@ pub fn router<
                 .await
             })
             .post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[42], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[50], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.start_task(ctx, body).await?;
                     Ok(rt::json(202, reply))
@@ -990,7 +1197,7 @@ pub fn router<
         .route(
             "/tasks/{taskId}",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[43], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[51], params, request, |host, ctx, call| async move {
                     let task_id = call.path("taskId")?;
                     let reply = host.get_task(ctx, task_id).await?;
                     Ok(rt::json(200, reply))
@@ -1001,7 +1208,7 @@ pub fn router<
         .route(
             "/tasks/{taskId}/cancel",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[44], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[52], params, request, |host, ctx, call| async move {
                     let task_id = call.path("taskId")?;
                     let reply = host.cancel_task(ctx, task_id).await?;
                     Ok(rt::empty(reply))

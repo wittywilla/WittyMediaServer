@@ -411,6 +411,19 @@ export interface Track {
   url?: string
 }
 
+export interface PersonalChange {
+  /** WittyScreens' Personal, which replaces what was kept. Its schema belongs to WittyScreens; the server checks it with the witty-screens crate. */
+  personal: Record<string, unknown>
+}
+
+export type PersonalFor = 'me' | 'everyone' | (string & {})
+
+export interface LookChoice {
+  /** A look's id from the menu's experiences. An empty look isn't allowed; reset the menu instead. */
+  look: string
+  for: PersonalFor
+}
+
 export type FormFactor = 'tv' | 'phone' | 'tablet' | 'desktop' | 'web' | 'headset' | (string & {})
 
 export interface ScreenRequest {
@@ -625,6 +638,9 @@ export const LIMITS = {
     framesPerSecond: { minimum: 1 },
     hdr: { maxItems: 4 },
   },
+  LookChoice: {
+    look: { minLength: 1, maxLength: 60 },
+  },
   ScreenRequest: {
     platform: { minLength: 1, maxLength: 40 },
     width: { minimum: 1, maximum: 20000 },
@@ -656,6 +672,36 @@ export interface ListItemsQuery {
   limit?: number
   /** The last page's nextCursor. */
   cursor?: string
+}
+
+/** What `getPagePersonal` can be asked. */
+export interface GetPagePersonalQuery {
+  for: PersonalFor
+}
+
+/** What `savePagePersonal` can be asked. */
+export interface SavePagePersonalQuery {
+  for: PersonalFor
+}
+
+/** What `resetPagePersonal` can be asked. */
+export interface ResetPagePersonalQuery {
+  for: PersonalFor
+}
+
+/** What `getMenuPersonal` can be asked. */
+export interface GetMenuPersonalQuery {
+  for: PersonalFor
+}
+
+/** What `saveMenuPersonal` can be asked. */
+export interface SaveMenuPersonalQuery {
+  for: PersonalFor
+}
+
+/** What `resetMenuPersonal` can be asked. */
+export interface ResetMenuPersonalQuery {
+  for: PersonalFor
 }
 
 /** What `getPicture` can be asked. */
@@ -807,6 +853,80 @@ export const stopPlayback = (http: Http, playbackId: string, options?: Options):
  * Not built yet.
  */
 export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
+
+/**
+ * The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
+ *
+ * Not built yet.
+ */
+export const renderMenu = (http: Http, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', '/menu', body, options)
+
+/**
+ * How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ *
+ * Not built yet.
+ */
+export const getPagePersonalPath = (screenId: string, query: GetPagePersonalQuery): string => `/screens/${segment(screenId)}/personal${search(query)}`
+
+/**
+ * How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
+ *
+ * Not built yet.
+ */
+export const getPagePersonal = (http: Http, screenId: string, query: GetPagePersonalQuery, options?: Options): Promise<Response> => http.raw('GET', getPagePersonalPath(screenId, query), undefined, options)
+
+/**
+ * Arrange a page. Only what the page allows is kept, checked with the witty-screens crate.
+ *
+ * Not built yet.
+ */
+export const savePagePersonal = (http: Http, screenId: string, body: PersonalChange, query: SavePagePersonalQuery, options?: Options): Promise<void> => http.none('PUT', `/screens/${segment(screenId)}/personal${search(query)}`, body, options)
+
+/**
+ * Put a page back as it was, for me or (an administrator) for everyone.
+ *
+ * Not built yet.
+ */
+export const resetPagePersonal = (http: Http, screenId: string, query: ResetPagePersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/screens/${segment(screenId)}/personal${search(query)}`, undefined, options)
+
+/**
+ * How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ *
+ * Not built yet.
+ */
+export const getMenuPersonalPath = (query: GetMenuPersonalQuery): string => `/menu/personal${search(query)}`
+
+/**
+ * How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
+ *
+ * Not built yet.
+ */
+export const getMenuPersonal = (http: Http, query: GetMenuPersonalQuery, options?: Options): Promise<Response> => http.raw('GET', getMenuPersonalPath(query), undefined, options)
+
+/**
+ * Arrange the main menu. Only what the menu allows is kept.
+ *
+ * Not built yet.
+ */
+export const saveMenuPersonal = (http: Http, body: PersonalChange, query: SaveMenuPersonalQuery, options?: Options): Promise<void> => http.none('PUT', `/menu/personal${search(query)}`, body, options)
+
+/**
+ * Put the main menu back as it was, for me or (an administrator) for everyone.
+ *
+ * Not built yet.
+ */
+export const resetMenuPersonal = (http: Http, query: ResetMenuPersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/menu/personal${search(query)}`, undefined, options)
+
+/**
+ * Choose a look (one of the menu's experiences), for me or (an administrator) for everyone.
+ *
+ * Not built yet.
+ */
+export const chooseLook = (http: Http, body: LookChoice, options?: Options): Promise<void> => http.none('PUT', '/looks/current', body, options)
 
 /**
  * A picture, no bigger than asked for.

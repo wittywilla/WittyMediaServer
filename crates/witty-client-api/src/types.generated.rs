@@ -1864,6 +1864,76 @@ impl Validate for Track {
     }
 }
 
+/// `PersonalChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PersonalChange {
+    /// WittyScreens' Personal, which replaces what was kept. Its schema belongs to WittyScreens; the server checks it with the witty-screens crate.
+    pub personal: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Validate for PersonalChange {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `PersonalFor`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PersonalFor {
+    /// `me`
+    #[serde(rename = "me")]
+    Me,
+    /// `everyone`
+    #[serde(rename = "everyone")]
+    Everyone,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl PersonalFor {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Me => "me",
+            Self::Everyone => "everyone",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for PersonalFor {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of me, everyone")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `LookChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LookChoice {
+    /// A look's id from the menu's experiences. An empty look isn't allowed; reset the menu instead.
+    pub look: String,
+    /// `for`
+    pub r#for: PersonalFor,
+}
+
+impl Validate for LookChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.look;
+        check::length(v, Some(1), Some(60), &format!("{at}/look"))?;
+
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
+        Ok(())
+    }
+}
+
 /// `FormFactor`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum FormFactor {
@@ -2395,6 +2465,108 @@ impl Validate for ListItemsQuery {
         if let Some(v) = &self.cursor {
             check::length(v, None, Some(500), &format!("{at}/cursor"))?;
         }
+        Ok(())
+    }
+}
+
+/// What `getPagePersonal` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetPagePersonalQuery {
+    /// `for`
+    pub r#for: PersonalFor,
+}
+
+impl Validate for GetPagePersonalQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
+        Ok(())
+    }
+}
+
+/// What `savePagePersonal` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavePagePersonalQuery {
+    /// `for`
+    pub r#for: PersonalFor,
+}
+
+impl Validate for SavePagePersonalQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
+        Ok(())
+    }
+}
+
+/// What `resetPagePersonal` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResetPagePersonalQuery {
+    /// `for`
+    pub r#for: PersonalFor,
+}
+
+impl Validate for ResetPagePersonalQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
+        Ok(())
+    }
+}
+
+/// What `getMenuPersonal` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetMenuPersonalQuery {
+    /// `for`
+    pub r#for: PersonalFor,
+}
+
+impl Validate for GetMenuPersonalQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
+        Ok(())
+    }
+}
+
+/// What `saveMenuPersonal` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SaveMenuPersonalQuery {
+    /// `for`
+    pub r#for: PersonalFor,
+}
+
+impl Validate for SaveMenuPersonalQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
+        Ok(())
+    }
+}
+
+/// What `resetMenuPersonal` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResetMenuPersonalQuery {
+    /// `for`
+    pub r#for: PersonalFor,
+}
+
+impl Validate for ResetMenuPersonalQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
         Ok(())
     }
 }

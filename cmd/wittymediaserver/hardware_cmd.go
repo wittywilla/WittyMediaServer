@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -56,7 +57,11 @@ func cmdHardware(args []string) int {
 		}
 		fmt.Println()
 		fmt.Println("\nGraphics devices:")
-		if len(gpus) == 0 {
+		switch {
+		case len(gpus) == 0 && runtime.GOOS != "linux" && runtime.GOOS != "freebsd":
+			// Windows and macOS have no device files to list: the encoders' own tests below find the chip.
+			fmt.Println("  not listed on this system: the hardware encoders below are tested instead")
+		case len(gpus) == 0:
 			fmt.Println("  none found")
 		}
 		for _, d := range gpus {

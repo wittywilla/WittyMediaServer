@@ -31,7 +31,7 @@ wms-http = { path = "crates/wms-http" }
 wms-log = { path = "crates/wms-log" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
-witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "f6f878006451376dcabedd7c510c7baa8fb88662" }
+witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "c5931f8d25872dcd1910bd7c9a0059fd2f6dde84" }
 
 argon2 = "0.6"
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio"] }

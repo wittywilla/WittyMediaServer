@@ -1963,7 +1963,7 @@ dependencies = [
 [[package]]
 name = "witty-gen"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=f6f878006451376dcabedd7c510c7baa8fb88662#f6f878006451376dcabedd7c510c7baa8fb88662"
+source = "git+https://github.com/wittywilla/WittyModule?rev=c5931f8d25872dcd1910bd7c9a0059fd2f6dde84#c5931f8d25872dcd1910bd7c9a0059fd2f6dde84"
 dependencies = [
  "regex",
  "serde_json",
@@ -1973,7 +1973,7 @@ dependencies = [
 [[package]]
 name = "witty-schemas"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=f6f878006451376dcabedd7c510c7baa8fb88662#f6f878006451376dcabedd7c510c7baa8fb88662"
+source = "git+https://github.com/wittywilla/WittyModule?rev=c5931f8d25872dcd1910bd7c9a0059fd2f6dde84#c5931f8d25872dcd1910bd7c9a0059fd2f6dde84"
 dependencies = [
  "jsonschema",
  "serde_json",

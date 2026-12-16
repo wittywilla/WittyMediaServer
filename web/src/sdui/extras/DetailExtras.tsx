@@ -21,7 +21,7 @@ import { desktopOnlyWords, editorAllowed } from '../../wittyinfo/desktopOnly'
 import { Menu, type MenuEntry } from '../../ui/Menu'
 import { bump } from '../client'
 import { useModuleItemMenu } from '../../moduleRegistry'
-import type { Document, Node } from '../types'
+import type { Document, Node, NodeOf } from '../screens'
 import { t, tn, tx } from '../../i18n'
 import { LangList } from '../../components/LangList'
 
@@ -41,8 +41,8 @@ function infoEntry(open: () => void, label = t('Edit scenes and skips')): MenuEn
 
 type Target = { target: 'item'; id: number } | { target: 'show'; id: number } | null
 
-function targetOf(header: Node): Target {
-  const id = typeof header.props?.itemId === 'string' ? header.props.itemId : ''
+function targetOf(header: NodeOf<'DetailHeader'>): Target {
+  const id = header.props?.itemId || ''
   if (/^\d+$/.test(id)) return { target: 'item', id: Number(id) }
   const show = /^show-(\d+)$/.exec(id)
   return show ? { target: 'show', id: Number(show[1]) } : null
@@ -77,7 +77,7 @@ function Credit({ provider, providerId }: { provider?: string; providerId?: stri
   return null
 }
 
-export default function DetailExtras({ place, header, doc }: { place: 'tools' | 'below'; header: Node; doc: Document }) {
+export default function DetailExtras({ place, header, doc }: { place: 'tools' | 'below'; header: NodeOf<'DetailHeader'>; doc: Document }) {
   const { user } = useApp()
   const tg = targetOf(header)
   const title = useTitle(tg, doc.meta?.etag || '')
@@ -233,8 +233,8 @@ function AlbumCanvasTool({ doc }: { doc: Document }) {
   const [open, setOpen] = useState(false)
   const songs: { id: number; title: string; track?: number | null; runtimeSec: number }[] = []
   const walk = (n: Node) => {
-    const id = typeof n.props?.itemId === 'string' ? n.props.itemId : ''
-    if (n.type === 'Track' && /^\d+$/.test(id)) songs.push({ id: Number(id), title: String(n.props?.title || ''), track: typeof n.props?.number === 'number' ? n.props.number : null, runtimeSec: typeof n.props?.durationSec === 'number' ? n.props.durationSec : 0 })
+    const id = n.type === 'Track' ? n.props?.itemId || '' : ''
+    if (n.type === 'Track' && /^\d+$/.test(id)) songs.push({ id: Number(id), title: n.props?.title || '', track: n.props?.number ?? null, runtimeSec: n.props?.durationSec ?? 0 })
     for (const c of n.children || []) walk(c)
   }
   walk(doc.root)

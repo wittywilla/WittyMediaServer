@@ -56,7 +56,7 @@ import * as m44 from './sdui/regions'
 import * as m45 from './sdui/render/cardRoute'
 import * as m46 from './sdui/render/glyphs'
 import * as m47 from './sdui/render/icons'
-import * as m48 from './sdui/types'
+import * as m48 from './sdui/screens'
 import * as m49 from './shell/navModel'
 import * as m50 from './shell/useNav'
 import * as m51 from './spec/SpecPage'
@@ -125,7 +125,7 @@ export const appModules: Record<string, unknown> = {
   'sdui/render/cardRoute': m45,
   'sdui/render/glyphs': m46,
   'sdui/render/icons': m47,
-  'sdui/types': m48,
+  'sdui/screens': m48,
   'shell/navModel': m49,
   'shell/useNav': m50,
   'spec/SpecPage': m51,

@@ -15,7 +15,7 @@ import { toast } from '../ui/Toast'
 import { ArrangeList } from './ArrangeList'
 import { deletePersonal, getPersonal, putPersonal } from './client'
 import { allows, body, draftOf, move, same, setCardSize, setDefaultTab, setDensity, setHidden, setPinned, type Draft } from './personal'
-import type { Document, Node } from './types'
+import type { Document, Node } from './screens'
 import { t, tk, tx } from '../i18n'
 
 const DENSITY: Record<string, string> = { compact: tk('Compact'), comfortable: tk('Comfortable'), spacious: tk('Spacious') }

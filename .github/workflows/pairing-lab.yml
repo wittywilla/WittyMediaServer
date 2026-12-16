@@ -3,14 +3,14 @@ name: pairing-lab
 # UDP blocked, the owner's own WittyRelay, direct), phone states and server states, on the first
 # try: scripts/pairing-lab/README.md says what each case is and how to read the results.
 #
-#   every pull request and push to a release branch that touches pairing (the paths below): the fast
+#   every pull request and push to testing, nightly or alpha that touches pairing (the paths below): the fast
 #     set (about a dozen cases). Other changes wait for the nightly run, which keeps the runner queue short.
-#   nightly, on the newest release branch: the whole matrix, in shards
+#   nightly, on the nightly branch: the whole matrix, in shards
 #   by hand (Actions, pairing-lab, Run workflow; or gh workflow run pairing-lab.yml -r <branch> -f set=full):
 #     the whole matrix before a release tag. tag.yml wants every check on the commit green, this one included.
 on:
   pull_request:
-    branches: ['v0.*']
+    branches: [testing, nightly, alpha]
     paths:
       - 'internal/p2p/**'
       - 'internal/remote/**'
@@ -29,7 +29,7 @@ on:
       - 'go.sum'
       - '.github/workflows/pairing-lab.yml'
   push:
-    branches: ['v0.*']
+    branches: [testing, nightly, alpha]
     paths:
       - 'internal/p2p/**'
       - 'internal/remote/**'
@@ -55,9 +55,9 @@ on:
         description: 'fast, full, or a filter such as "net=symmetric-relay way=link"'
         default: full
       relay_ref:
-        description: 'WittyRelay tag or branch (empty means main)'
+        description: 'WittyRelay tag or branch (empty means alpha)'
       server_ref:
-        description: 'Test this WittyMediaServer ref instead (for example v0.8.4-alpha, to see what a release does)'
+        description: 'Test this WittyMediaServer ref instead (for example the tag v0.9.5-alpha, to see what a release does)'
 
 permissions:
   contents: read
@@ -85,8 +85,8 @@ jobs:
         run: |
           ref=${PICK:-${{ github.sha }}}
           if [ "$EVENT" = schedule ]; then
-            # Nightly: the release branch being worked on, the newest v0.*.
-            ref=$(git ls-remote --heads https://github.com/${{ github.repository }} 'v0.*' | sed 's|.*refs/heads/||' | sort -V | tail -1)
+            # Nightly: the branch the nightly builds come from.
+            ref=nightly
           fi
           set=fast
           [ "$EVENT" = schedule ] && set=full
@@ -122,7 +122,7 @@ jobs:
         with:
           persist-credentials: false
           repository: wittywilla/WittyRelay
-          ref: ${{ inputs.relay_ref || 'main' }}
+          ref: ${{ inputs.relay_ref || 'alpha' }}
           path: relay
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:

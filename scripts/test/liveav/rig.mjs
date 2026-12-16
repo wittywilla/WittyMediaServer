@@ -33,6 +33,18 @@ const server = process.env.WMS_URL, token = process.env.WMS_TOKEN
 if (!server || !token) { console.error('WMS_URL and WMS_TOKEN are needed'); process.exit(2) }
 const METER = readFileSync(join(here, 'meter.js'), 'utf8')
 const wait = (ms) => new Promise((d) => setTimeout(d, ms))
+// A browser that stops answering (one that never starts, or a call it never returns) ends the run here, with what it
+// was doing, rather than holding the job until its timeout: the plan's own time, and three minutes more.
+const procs = []
+const say = (m) => console.error(`rig ${browser}: ${m}`)
+let doing = 'starting the browser'
+const budget = PLAN_SECS() + 180
+setTimeout(() => {
+  say(`no answer after ${budget} s, while ${doing}`)
+  for (const p of procs) try { p.kill('SIGKILL') } catch { /* gone */ }
+  process.exit(3)
+}, budget * 1000).unref()
+function PLAN_SECS() { return PLAN.reduce((n, item) => n + Number(item.split('@')[1] ?? SECS) + (item.startsWith('pause') ? Number(item.split('@')[0].split(':')[1] || 10) : 0) + 15, 0) }
 const width = PHONE ? 390 : 1280, height = PHONE ? 844 : 800
 // Nothing of a test browser's may reach a person's screen as a crash dialogue.
 const quiet = { ...process.env, MOZ_CRASHREPORTER_DISABLE: '1', MOZ_CRASHREPORTER: '0', MOZ_CRASHREPORTER_NO_REPORT: '1', MOZ_ENABLE_WAYLAND: '0' }
@@ -61,7 +73,8 @@ function throttleProxy(target) {
   return new Promise((d) => srv.listen(0, '127.0.0.1', () => d(srv)))
 }
 
-// The reference clip, served here: a page with the clip playing, as a plain file plays.
+// The reference clip, served here: a page with the clip, as a plain file plays. It starts only once the meter is
+// listening (below), as on the TV page, where the meter has the video long before its stream starts.
 function refServer() {
   const srv = createServer((q, s) => {
     if (q.url === '/ref.mp4') {
@@ -69,7 +82,7 @@ function refServer() {
       if (m) { const a = +m[1], e = m[2] ? +m[2] : b.length - 1; s.writeHead(206, { 'Content-Type': 'video/mp4', 'Content-Range': `bytes ${a}-${e}/${b.length}`, 'Accept-Ranges': 'bytes' }); s.end(b.subarray(a, e + 1)); return }
       s.writeHead(200, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes' }); s.end(b); return
     }
-    s.writeHead(200, { 'Content-Type': 'text/html' }); s.end('<!doctype html><video src="/ref.mp4" autoplay playsinline style="width:640px"></video>')
+    s.writeHead(200, { 'Content-Type': 'text/html' }); s.end('<!doctype html><video src="/ref.mp4" playsinline style="width:640px"></video>')
   })
   return new Promise((d) => srv.listen(0, '127.0.0.1', () => d(srv)))
 }
@@ -91,6 +104,7 @@ async function chromium(kind) {
     '--disable-crash-reporter', '--disable-breakpad', '--disable-sync', '--disable-background-networking', '--disable-dev-shm-usage',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
     ...(HEADLESS ? ['--headless=new'] : []), `--window-size=${width + 16},${height + 120}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env: quiet })
+  procs.push(proc)
   const ws = await new Promise((ok, no) => {
     let err = ''; const t = setTimeout(() => no(new Error(`${kind} did not start: ${err}`)), 30000)
     proc.stderr.on('data', (d) => { err += d; const m = /DevTools listening on (ws:\/\/\S+)/.exec(err); if (m) { clearTimeout(t); ok(m[1]) } })
@@ -129,6 +143,7 @@ async function firefox() {
   const port = 9400 + Math.floor(Math.random() * 400)
   const proc = spawn(exe, ['--remote-debugging-port', String(port), '--profile', dir, '--no-remote', '--new-instance', ...(HEADLESS ? ['--headless'] : []),
     '-width', String(width + 16), '-height', String(height + 120), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], env: quiet })
+  procs.push(proc)
   let c
   for (let i = 0; i < 60 && !c; i++) {
     await wait(500)
@@ -183,13 +198,22 @@ const harvest = async () => {
 }
 const go = async (u) => { await harvest(); await b.go(u) }
 const now = () => b.eval('performance.now()')
+doing = 'signing in'
 try {
   await b.go(base + '/legal')
   await b.eval(`(localStorage.setItem('wms.token', ${JSON.stringify(token)}), localStorage.setItem('wms.tvmode', '0'), true)`)
   for (const item of PLAN) {
     const [step, secs = SECS] = item.split('@')
+    doing = `step ${step}`
+    say(doing)
     if (step === 'ref') {
       await go(`http://127.0.0.1:${ref.address().port}/`)
+      // Played once the meter has taken its sound. Taken while it already plays, the sound reaches the meter by
+      // another way: in Chromium about 25 ms later than a stream the meter had from the start, which then read as
+      // that much sound ahead on every channel.
+      // Never waits more than 10 s for the meter, nor 5 s for play() to answer: a clip that didn't play shows as too
+      // few flashes, not as a run that never ends.
+      await b.eval(`new Promise((ok) => { const v = document.querySelector('video'), t0 = performance.now(); const t = setInterval(() => { if (window.__tm?.video !== v && performance.now() - t0 < 10000) return; clearInterval(t); setTimeout(() => ok(false), 5000); v.play().then(() => ok(true), () => ok(false)) }, 20) })`)
       page.steps.push({ step, kind: 'ref', t0: await now() })
     } else if (step === 'up' || step === 'down') {
       const t0 = await now()
@@ -207,8 +231,10 @@ try {
     }
     await wait(Number(secs) * 1000)
   }
+  doing = 'reading the recording'
   await harvest()
 } finally {
+  doing = 'closing the browser'
   try { await b.go('about:blank') } catch { /* gone */ } // the page says it's leaving, so the next run is a cold tune-in
   await wait(1500)
   await b.close()

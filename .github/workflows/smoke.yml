@@ -4,9 +4,9 @@ name: smoke
 # repository runs its own (Android phone and TV, the desktop app) against this branch's server.
 on:
   pull_request:
-    branches: ['v0.*']
+    branches: [testing, nightly, alpha]
   push:
-    branches: ['v0.*']
+    branches: [testing, nightly, alpha]
   # By hand, to show what the tests make of an older module (empty: as for a pull request).
   workflow_dispatch:
     inputs:

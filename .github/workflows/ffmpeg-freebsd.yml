@@ -6,7 +6,7 @@ on:
   workflow_call:
   workflow_dispatch:
   push:
-    branches: [master, main]
+    branches: [testing, nightly, alpha]
     paths:
       - scripts/build-ffmpeg-static.sh
       - .github/workflows/ffmpeg-freebsd.yml

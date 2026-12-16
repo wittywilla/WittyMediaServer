@@ -16,13 +16,11 @@ This document says what was wrong with ours, what replaces it, and what is left.
   also opens from WittyStudio. There is no separate program.
 - There is one version, **SDUI 9**. Older documents are refused.
 
-## Decisions for the owner
+## Decisions
 
-1. **The name.** WittyScreens is in use for now. It appears in crate names, the command and the docs.
-2. **An app older than its server.** App stores can take days to approve an update. Recommended: an app
-   draws exactly one version, and otherwise shows "update the app" or "update the server". The
-   alternative is to have servers render the previous version too, which is the backwards
-   compatibility you have ruled out.
+1. **An app draws exactly one version** (owner, 2026-12-15). When an app and its server differ, the app shows
+   "update the app" or "update the server". Servers never render an older version.
+2. **The name WittyScreens is waiting for the owner.** It appears in crate names, the command and the docs.
 
 ## What was wrong
 
@@ -54,7 +52,7 @@ This document says what was wrong with ours, what replaces it, and what is left.
 - The catalogue gave 13 components no colour for being focused, pointed at or pressed.
 - Text is sent in English and translated by the web app, in 26 languages. The native apps showed English.
 - The tool that collects text to translate reads Go source. It must learn to read the catalogue's JSON
-  and Rust. **Not done.**
+  and Rust. `witty screens gen` now writes every text to `schemas/sdui/9/text.json`.
 
 ### Modules
 
@@ -162,6 +160,8 @@ For the Rust client session to agree. Each applies on every platform.
 | A list or grid without a title is announced by its page's name, and so are tabs | Screen readers said nothing |
 | QR codes and forms are described as what they are | They were announced as plain groups |
 | Music, photos, books and games pages say how to begin when they are empty | They were blank |
+| Studio, network and category pages have one grid of everything, in place of one for films and one for shows | The second grid came after an endless one, so it was hard to reach |
+| A page can have 40 sections on every device; a television had 12 | The last rows of a big home page were left out without a word |
 | The menu drawer of a film or show library has no "Collections" entry | It opened the same page as "All" |
 | Layout makes room for larger text, and mirrors for right-to-left | So text isn't cut off, and every language reads the right way |
 
@@ -183,14 +183,12 @@ The server's name keeps its custom colour: it belongs to the app's frame, which 
 2. **No real server serves it.** The Rust server plans to use the crate. What it must do is in WittyModule's
    `docs/screens/HOST.md`.
 3. **The old Go** (`sdui/`, `kit/sdui`, `docs/sdui`) is still in WittyModule, because Go that the module SDK
-   session is replacing imports it. It goes in the same change as the rest.
-4. Collecting text to translate from the catalogue and from Rust.
+   session is replacing imports it. It goes in the same change as the rest. The first Go draft of this SDK is gone.
+4. Translating on the native apps. The texts are collected now, but text that the layout puts together, such as
+   "Disc 2", is in English. Recommended: the server translates while it renders, so that no app has to.
 5. Text is measured roughly in the editor, so lines may break elsewhere than in the app, until the client's
    text measuring is available as a crate.
 6. Measurements on a real small computer, and picture comparisons.
-7. The built-in studio, network and category pages still get advice from the linter: each has two endless grids,
-   so the second is hard to reach, and nothing to show when both are empty. With six libraries the home page
-   loads more than 8 sections at once. The server should send the later ones when they are scrolled to.
 
 ## Windows handoff
 

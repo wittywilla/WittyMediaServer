@@ -510,6 +510,8 @@ RS3 and RS5 can run side by side after RS1. RS5 waits on the SDK's crates more t
 
 **Stage 1 is done when** the server passes the host half of the SDK's conformance suite, WittyPlay runs on it, the web app uses nothing but the new API, and no Go is left.
 
+**0.10.0 is done when** every row of [the parity inventory](PARITY.md) is `done` or dropped with the owner's OK: 5,041 rows across the server, the web app, the modules and the SDK, with the apps' own list linked from it. `scripts/rust/go-left.py --release` must find no `.go` file in any repository.
+
 ## Risks
 
 | Risk | What we do about it |
@@ -524,10 +526,12 @@ RS3 and RS5 can run side by side after RS1. RS5 waits on the SDK's crates more t
 ## Decisions for the owner
 
 1. **Where it lives:** this repository, top level, on the long-lived branch `rust-server-0.10` (proposed, and used so far), or a new repository.
-2. **Peer to peer:** iroh (proposed), knowing that its public relays belong to one company until WittyRelay is hosted, or rust-libp2p.
+2. **Peer to peer:** iroh (proposed), knowing that its public relays belong to one company until WittyRelay is hosted, or rust-libp2p. The client session has since built iroh 1.7.0 for tvOS (it needs `-lresolv`) and for 32-bit Android, so nothing in the apps stands in its way.
 3. **Data from 0.9:** a clean start with a one-time import tool (proposed), or a clean start only.
 4. **The API's new address, `/api/v2`,** with nothing answering at v1. Apps made for 0.9 stop working with a 0.10 server, as already planned.
 5. **One config file, `config.toml`,** in place of `wms.json` and `settings.ini`.
+6. **Merging WittyModule's pull requests 42 and 43** (the SDK's egress socket, and the generator's TypeScript client). Both pass CI, and the SDK session agrees. This branch pins the generator by commit, so it doesn't wait on the merge.
+7. **The parity review's decisions,** D1 to D6 in [PARITY.md](PARITY.md): chiefly that music, radio, short videos and karaoke stay in the server rather than becoming new modules, and that WittyTV becomes a module.
 
 ## Windows handoff
 

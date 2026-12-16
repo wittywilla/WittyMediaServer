@@ -1,0 +1,12 @@
+[package]
+name = "wms-mpegts"
+description = "MPEG transport stream guard, keyframe start and programme steadying for live TV"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

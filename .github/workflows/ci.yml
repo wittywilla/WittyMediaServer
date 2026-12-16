@@ -119,6 +119,40 @@ jobs:
         run: python3 scripts/license-headers.py
       - name: Known vulnerabilities in web packages
         run: cd web && npm audit --audit-level=high
+      # The SDUI 9 types are WittyModule's, copied at the commit web/sdui-sdk.json names: nobody edits the copy.
+      - name: The SDUI types are WittyModule's, unedited
+        run: cd web && npm run sdui-sdk:check
+
+  # The browser draws every SDUI 9 golden case the way the Rust apps do: each page is drawn in headless, muted Chrome,
+  # its layout is read off the page, and WittyModule's own `witty screens test` compares it with the case.
+  web-screens:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: The WittyModule commit the web app is pinned to
+        id: pin
+        run: echo "commit=$(node -p "require('./web/sdui-sdk.json').commit")" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: wittywilla/WittyModule
+          ref: ${{ steps.pin.outputs.commit }}
+          path: wittymodule
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: cd web && npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build witty
+        run: cargo build --quiet --release --bin witty --manifest-path wittymodule/Cargo.toml
+      - name: Every golden case, drawn by the browser
+        run: cd web && WV_BROWSER=$(command -v google-chrome) WITTY_MODULE="$GITHUB_WORKSPACE/wittymodule" WITTY="$GITHUB_WORKSPACE/wittymodule/target/release/witty" npm run test:screens
 
   # Go's checks that run no tests: formatting, vet, vulnerabilities, what the modules may bring in,
   # and the list of modules the server is built with.
@@ -658,7 +692,7 @@ jobs:
 
   # One result for the whole workflow, whichever jobs ran: what failed, or that everything that ran passed.
   summary:
-    needs: [changes, docs, dependencies, executable-bits, web, checks, test, perf-budget, rtl, package, race, macos, with-modules]
+    needs: [changes, docs, dependencies, executable-bits, web, web-screens, checks, test, perf-budget, rtl, package, race, macos, with-modules]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions: {}

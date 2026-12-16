@@ -313,6 +313,8 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
       case 'WidgetGrid': e.columns = formFactor === 'phone' ? Number(el.dataset.columns) : getComputedStyle(el).gridTemplateColumns.split(' ').length; break
       case 'Widget': text.kind = el.dataset.kind!; e.columns = formFactor === 'phone' ? Number(el.dataset.w) : Number(/span (\d+)/.exec(getComputedStyle(el).gridColumnEnd)?.[1]); e.cardHeight = Number(/span (\d+)/.exec(getComputedStyle(el).gridRowEnd)?.[1]) || Number(el.dataset.h); break
       // A grid with no cards draws no columns: it says how many it has.
+      // The numbers a numbered row's items are drawn with.
+      case 'NumberedRow': text.numbers = children.map((c) => words(c.querySelector('.sdui-row-num') || document.createElement('i'))).join(' '); break
       case 'Grid':
         e.columns = list && !rows ? getComputedStyle(list).gridTemplateColumns.split(' ').length : Number(el.dataset.columns) || 0
         if (rows) text.view = 'list'

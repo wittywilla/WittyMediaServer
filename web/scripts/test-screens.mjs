@@ -71,6 +71,29 @@ for (const name of readdirSync(join(sdk, pin.cases)).filter((f) => f.endsWith('.
     drawn++
   } catch (e) { failed++; console.error(`${id}: ${e.message.split('\n').slice(0, 4).join('\n  ')}`) }
 }
+// The golden frames: the frame Frame lays out, drawn by the app's frame painter and read back (tests/screens/frame.ts).
+// Until the WebAssembly build of Frame is here, the scene comes from \`witty screens frame --json\`, and the page's
+// window and the regions from the frame's golden layout.
+const frames = join(sdk, dirname(pin.cases), 'frames')
+const known = existsSync(join(frames, '..', 'frames.json')) ? JSON.parse(readFileSync(join(frames, '..', 'frames.json'), 'utf8')) : {}
+const wittyCmd = process.env.WITTY ? [process.env.WITTY, []] : ['cargo', ['run', '--quiet', '--release', '--manifest-path', join(sdk, 'Cargo.toml'), '--bin', 'witty', '--']]
+let framed = 0
+for (const name of existsSync(frames) ? readdirSync(frames).filter((f) => f.endsWith('.json')).sort() : []) {
+  const golden = JSON.parse(readFileSync(join(frames, name), 'utf8'))
+  if (!known[golden.id] || (only && !golden.id.includes(only))) continue
+  const r = spawnSync(wittyCmd[0], [...wittyCmd[1], 'screens', 'frame', join(frames, name), '--json'], { encoding: 'utf8', cwd: sdk, maxBuffer: 1 << 26 })
+  if (r.status !== 0) { failed++; console.error(`frame ${golden.id}: witty screens frame failed`); continue }
+  await page.send('Emulation.setDeviceMetricsOverride', { width: golden.width, height: golden.height, deviceScaleFactor: 1, mobile: false })
+  try {
+    const { insets, parts = [] } = known[golden.id].layout
+    const layout = await page.eval(`window.sduiFrame(${r.stdout.trim()}, ${JSON.stringify(insets)}, ${JSON.stringify(parts)}, ${!!golden.rightToLeft})`)
+    writeFileSync(join(out, golden.id + '.frame.json'), JSON.stringify(layout, null, 2) + '\n')
+    if (args.includes('--shots')) writeFileSync(join(out, golden.id + '.frame.png'), await page.shot())
+    framed++
+  } catch (e) { failed++; console.error(`frame ${golden.id}: ${e.message.split('\n').slice(0, 4).join('\n  ')}`) }
+}
+console.log(`Drew ${framed} golden frames in the browser.`)
+
 const errors = page.logs.filter((l) => l.startsWith('exception') || l.startsWith('error'))
 if (errors.length) console.error([...new Set(errors)].slice(0, 10).join('\n'))
 page.close(); await browser.close(); server.close()

@@ -1565,6 +1565,44 @@ export interface Personal {
   overflow?: string;
 }
 
+/** A frame as another renderer must lay it out, without points that depend on its fonts: the page's insets, where the fixed parts are, and every entry in order with what it is. */
+export interface NormalisedFrame {
+  /** The page's insets in it: top, right, bottom, left. */
+  insets: number[];
+  /** The parts the frame draws and where they are: x, y, width, height. */
+  parts?: NormalisedPart[];
+  /** Everything that can be selected, in the order focus meets it within each group. */
+  entries?: NormalisedEntry[];
+}
+
+/** One part of the frame. */
+export interface NormalisedPart {
+  /** statusBar, brand, nav, search, legend or systemDock. */
+  id: string;
+  /** Where it is: x, y, width, height. */
+  rect: number[];
+}
+
+/** One thing in the frame that can be selected. */
+export interface NormalisedEntry {
+  /** The node: a menu entry's ID. */
+  node: string;
+  /** Where it is: nav, nav.more, nav.group, nav.drawer, search, profile, systemDock. */
+  group: string;
+  /** Its place in its group, from 1. */
+  order: number;
+  /** The part of the node, when it has several. */
+  part?: string;
+  /** What it is to assistive technology: link, button, menuitem. */
+  role?: string;
+  /** What is read out. */
+  label?: string;
+  /** It is the current one. */
+  selected?: boolean;
+  /** It opens a list or a drawer, which is open. */
+  expanded?: boolean;
+}
+
 /** Each component's properties. */
 export interface ComponentProps {
   Page: PageProps;

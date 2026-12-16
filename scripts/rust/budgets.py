@@ -14,6 +14,7 @@ import http.client
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -24,12 +25,13 @@ PASSWORD = "correct-horse-battery"
 
 
 def memory_mb(pid):
-    """The memory the process holds now."""
+    """The memory the process holds now, with what the system has compressed or swapped out."""
     status = pathlib.Path(f"/proc/{pid}/status")
     if status.exists():
-        line = next(l for l in status.read_text().splitlines() if l.startswith("VmRSS"))
-        return int(line.split()[1]) / 1024
-    return int(subprocess.check_output(["ps", "-o", "rss=", "-p", str(pid)])) / 1024
+        lines = (l.split() for l in status.read_text().splitlines())
+        return sum(int(l[1]) for l in lines if l and l[0] in ("VmRSS:", "VmSwap:")) / 1024
+    report = subprocess.check_output(["footprint", "-f", "bytes", "-p", str(pid)], text=True)
+    return int(re.search(r"Footprint: (\d+) B", report)[1]) / 1024 / 1024
 
 
 def cpu_seconds(pid):

@@ -3,6 +3,9 @@
 **Module API 7, in WittyMediaServer 0.10.x.** It takes [MODULE-API7.md](MODULE-API7.md) (extension points, shared
 features) and folds it into one version with everything below. That replaces API 7's earlier landing plan.
 
+**Design, 2026-12-15:** [MODULE-SYSTEM-0.10.md](MODULE-SYSTEM-0.10.md) is how this is built: one package model, a
+schema-first contract, capability consent, isolated views and the `witty` SDK. Where the two differ, it wins.
+
 **Decided, 2026-12-15:**
 
 - **Everything is Rust in 0.10.0-alpha** (the owner: "Everything needs to be rewritten in rust… Nothing left in GO

@@ -402,3 +402,7 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 .sdui .sdui-carousel .sdui-item { flex: none; }
 /* A song's artist wraps rather than being cut short. */
 .sdui .track-list .tl-t [data-part="subtitle"] { display: block; white-space: normal; }
+/* Every part of a page that does something shows when it is pointed at and pressed (focus has its outline,
+   styles.css). Zero specificity: a component's own look wins where it has one. */
+:where(.sdui) :where([data-sdui-focus], [data-press], [data-button], [role=tab]):where(a, button, [role=button], [tabindex]):not(:disabled, [aria-disabled=true]):hover { box-shadow: inset 0 0 0 100vmax var(--hover); }
+:where(.sdui) :where([data-sdui-focus], [data-press], [data-button], [role=tab]):where(a, button, [role=button], [tabindex]):not(:disabled, [aria-disabled=true]):active { box-shadow: inset 0 0 0 100vmax var(--pressed); }

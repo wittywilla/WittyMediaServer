@@ -36,7 +36,9 @@
     "test:layout-pages": "node scripts/test-layout-pages.mjs",
     "test:pointer": "node scripts/test-pointer-choose.mjs",
     "test:touch": "node scripts/test-touch.mjs",
-    "test:visualizer": "node scripts/test-visualizer.mjs"
+    "test:visualizer": "node scripts/test-visualizer.mjs",
+    "sdui-sdk:check": "node scripts/sdui-sdk.mjs --check",
+    "test:screens": "node scripts/test-screens.mjs"
   },
   "dependencies": {
     "hls.js": "^1.7.4",

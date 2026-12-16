@@ -619,9 +619,33 @@ then `alpha`.
 | **S5** | server session | `witty-sandbox`; the server's module runtime on `witty-hostkit`; consent | their branch |
 | **S6** | SDK | `dev --server`, `publish`, `logs`, `app`; signed SDK releases | needs S5, and a release |
 | **H2** | server + apps | Views and extension points in every app | after S5 |
-| **M*** | modules | Each module rewritten in Rust on `witty.json`, WittyTV first | `witty test` passes on both hosts |
+| **S7** | SDK | Parity with the Go `wittymodule` tool: `bump`, `needs-bump`, withdrawals, the catalogue, `check --server`. Extension points the old modules use: scan identify, facets and file types, admin checks, settings per person | next |
+| **M*** | modules | Each module rewritten in Rust on `witty.json`, with every row of its parity page | `witty test` passes on both hosts |
 
 The old Go packages in WittyModule are deleted in the same change that moves the last user off them.
+
+### The module rewrites
+
+Parity with 0.9 is a release gate: every feature of every module, with every option and layout, and no `.go` file
+left (WittyMediaServer's `docs/plans/PARITY.md`). This session owns the `sdk` rows and every `module` row, about
+2,400. Each module is rewritten on its repository's `rust-0.10` branch, following the SDK's
+`docs/PORTING-FROM-API-6.md`, and marks its rows (Status, Rust test) on this branch's copy of the parity pages,
+merged into `rust-server-0.10`.
+
+| Order | Module | Rows | Why here |
+|---|---|---|---|
+| 1 | WittyDisc | 50 | The disc library WittyDVD and WittyBluray build on. Ported: WittyDisc#42 |
+| 2 | SDK (S7) | 103 | Every module's release steps still run the Go tool |
+| 3 | WittyPhotos, WittyStats, WittyIntegratedFileBrowser | 168 | Small, and use most of the host API: they prove the port guide |
+| 4 | WittyEbook, WittyReader, WittyPDF, WittyComics, WittyInk, WittyVisualizer | 306 | TypeScript today: they move to SDUI pages and views, with no process or a small one |
+| 5 | WittyCD, WittyDVD, WittyBluray | 292 | On WittyDisc; parsers of untrusted files, with no permissions in their process |
+| 6 | WittyTuner, then WittyTV | 500 | WittyTV leaves the server (step H2 and S5 first); it needs the home network rule of section 18 |
+| 7 | WittyCouch, WittyCouchHost, WittyRigs, WittyRelay | 208 | Game streaming over UDP: the home network rule |
+| 8 | WittyPlay | 694 | The largest, with native emulator cores in signed packages |
+
+A module counts as ported when `witty check --strict` and `witty test` pass, every Go test has a Rust test, its
+rows are `done` or `partial` with a named test, and its repository has no Go. Its features that need the Rust
+server's module runtime (S5) are tested on WittyHost until then, and again on the server once it runs modules.
 
 ## 18. Decisions for the owner
 

@@ -243,6 +243,12 @@ The design belongs to [MODULE-SYSTEM-0.10.md](https://github.com/wittywilla/Witt
 
 The server adds the registry, the consent screens, the store, and mounting each module's routes at `/api/v2/modules/<id>/…`.
 
+Asked for by the module rewrites, for RS5:
+
+- **The store** uses witty-hostkit's `read_catalog` (catalogue format 7), `read_withdrawals` and `withdrawn()`, and passes the withdrawals to `install`, which refuses a version withdrawn for security and says when one was withdrawn as broken.
+- **The Host API** gains an `ids` filter on `listItems` and a `library.removed` event (WittyPhotos needs both).
+- **Pictures and uploads stay with the server.** Any library's pictures, motion clips and originals, uploads into a library, and the upload settings are the server's, because they decode, resize and write into library folders. WittyPhotos keeps albums, EXIF, RAW previews, the map and its pages.
+
 ### The sandbox on each system
 
 The same policy is used for modules, FFmpeg and any other child process. A small launcher (the server's own program, started in a special mode) applies the limits to itself and then becomes the target. It has one thread at that point, so a limit can't miss one.

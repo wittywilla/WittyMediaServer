@@ -3,6 +3,8 @@
 import { Link } from 'react-router-dom'
 import notices from '../../../internal/legal/notices.json'
 import { useApp } from '../state'
+import { useLegalNotesShown } from '../ui/legalNotesPref'
+import { toast } from '../ui'
 import { t, tx } from '../i18n'
 
 // The short legal notices, in one place. The words live in
@@ -27,10 +29,23 @@ export function legalAckText() { return tx(notices.ack) }
 export default function LegalNote({ kind, className, newTab }: { kind: LegalKind; className?: string; newTab?: boolean }) {
   const n = notices.notices[kind]
   const to = useLegalPath(n.section)
+  const { user } = useApp()
+  const [shown, setShown] = useLegalNotesShown()
+  // Signed out (a shared link, the setup wizard) there's no account to remember a choice, so it's always spelled out.
+  const choose = user ? (on: boolean) => { setShown(on).catch(() => toast(t('Could not save that'), { tone: 'danger' })) } : null
+  const cls = 'legal-note' + (className ? ' ' + className : '')
+  if (choose && !shown) {
+    return (
+      <p className={cls + ' folded'} role="note" aria-label={t('Legal notice')} data-legal={kind}>
+        <button type="button" className="legal-unfold" aria-expanded={false} onClick={() => choose(true)} title={t('Show the legal notices again')}>{t('Legal notice')}</button>
+      </p>
+    )
+  }
   return (
-    <p className={'legal-note' + (className ? ' ' + className : '')} role="note" aria-label={t('Legal notice')} data-legal={kind}>
+    <p className={cls} role="note" aria-label={t('Legal notice')} data-legal={kind}>
       {tx(n.text)}{' '}
       <Link to={to} target={newTab ? '_blank' : undefined} aria-label={newTab ? t('Read the legal notes on this (opens in a new tab)') : t('Read the legal notes on this')}>{tx(notices.linkText)}</Link>
+      {choose && <>{' '}<button type="button" className="legal-fold" aria-expanded={true} onClick={() => choose(false)} aria-label={t('Hide the legal notices')} title={t('Hide the legal notices, everywhere you sign in. Settings, Appearance brings them back.')}>{t('Hide')}</button></>}
     </p>
   )
 }

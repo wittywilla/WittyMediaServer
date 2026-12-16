@@ -409,3 +409,11 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 /* A fullscreen page (page.frame): the app's bars, menus and foot are left out; the page has the whole window. */
 html[data-page-frame="fullscreen"] :is(.app > .sidebar, .topbar, .tabbar, .play-status, .play-dock, .legal-foot, .page-foot, .skip-link) { display: none; }
 html[data-page-frame="fullscreen"] .app { --sidebar: 0px; --rail: 0px; }
+/* More contrast (prefers-contrast, as the apps' Window.high_contrast): quieter text is as strong as the rest, and the
+   focus ring half as thick again (at least a point more), as witty-screens draws them. */
+@media (prefers-contrast: more) {
+  .sdui { --fg-2: var(--fg); --fg-3: var(--fg); }
+  .sdui .muted { color: var(--fg); }
+  :root { --focus-width: 3px; }
+  html.ten-foot, html.using-controller { --focus-width: 4.5px; }
+}

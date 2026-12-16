@@ -1,7 +1,7 @@
 {
   "repository": "wittywilla/WittyModule",
   "branch": "sdk/sdui-0.10",
-  "commit": "a0d21d843bc3dec761715aa109a7b8a182b965d1",
+  "commit": "7a24d5311cc9fd027acf5bdfed605ad56ce1e44a",
   "types": "bindings/typescript/screens.ts",
   "cardStyles": "schemas/sdui/9/catalogue/cardStyles.json",
   "cases": "schemas/sdui/9/cases",

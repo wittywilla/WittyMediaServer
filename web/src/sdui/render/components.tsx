@@ -47,6 +47,10 @@ import { setWords } from '../words'
 // The layout step (model.ts) is also run by node's tests, so it is handed the app's words here.
 setWords(t, tn, tx, bidi)
 
+// A card's place in its list, counting the cards not loaded yet, so a reader says "2 of 120" and not "2 of 20".
+// With every card drawn the browser counts them itself.
+const placeIn = (i: number, drawn: number, total?: number) => (total && total > drawn ? { 'aria-posinset': i + 1, 'aria-setsize': total } : {})
+
 const NativeViewHost = lazy(() => import('./NativeViewHost'))
 const DetailExtras = lazy(() => import('../extras/DetailExtras'))
 
@@ -341,7 +345,7 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
         <div className="row-wrap">
           <button ref={prev} type="button" className="row-arrow prev" tabIndex={-1} aria-hidden="true" aria-label={t('Back in this row')} title={t('Back in this row')} onClick={() => by(-1)} hidden><IconLeft /></button>
           <div className={'row' + (chips ? ' sdui-chips' : '')} ref={row} data-nav-group role="list" onKeyDown={lines} aria-label={view.label || undefined}>
-            {waiting ? <Placeholders view={view} /> : shown.map((c) => <div role="listitem" key={c.id} className={'sdui-item' + (grow && c.id === focused?.id ? ' grown' : '')} onFocus={grow || detail ? () => setFocusId(c.id) : undefined} {...(grow || detail ? chooser(c.id) : {})} aria-current={(grow || detail) && c.id === focused?.id ? 'true' : undefined}><CardView view={c} /></div>)}
+            {waiting ? <Placeholders view={view} /> : shown.map((c, i) => <div role="listitem" key={c.id} {...placeIn(i, shown.length, onlyConsole ? 0 : p.total)} className={'sdui-item' + (grow && c.id === focused?.id ? ' grown' : '')} onFocus={grow || detail ? () => setFocusId(c.id) : undefined} {...(grow || detail ? chooser(c.id) : {})} aria-current={(grow || detail) && c.id === focused?.id ? 'true' : undefined}><CardView view={c} /></div>)}
             {view.hasMore && !waiting && <Near more horizontal root={row} onNear={() => page.more(view.id)} />}
             {page.busy(view.id) && !waiting && <Placeholders view={view} count={2} />}
             {p.seeAllCard && all && cards.length > 0 && !waiting && !view.hasMore && <div role="listitem" className="sdui-item"><SeeAllCard to={all.route} label={all.label} title={view.text.title} wide={wideCards} /></div>}
@@ -498,7 +502,7 @@ function GridView({ view, depth }: { view: ViewOf<'Grid'>; depth: number }) {
       {failed || view.state === 'empty' ? <StateLine view={view} /> : (
         <div ref={box} className={'grid sdui-grid' + (view.cardStyle === 'tile' ? ' sdui-tiles' : '') + (asList ? ' as-list' : '')} role="list" aria-label={view.label || undefined}
           data-nav-group data-cols={cols} style={{ gridTemplateColumns: asList ? undefined : `repeat(${Math.max(1, cols || 1)}, minmax(0, 1fr))`, gap }}>
-          {waiting ? <Placeholders view={view} count={Math.max(cols, view.placeholders ?? cols)} /> : cardsOf(view).map((c) => <div role="listitem" key={c.id} className="sdui-item"><CardView view={c} /><ItemActions view={c} /></div>)}
+          {waiting ? <Placeholders view={view} count={Math.max(cols, view.placeholders ?? cols)} /> : cardsOf(view).map((c, i, all) => <div role="listitem" key={c.id} {...placeIn(i, all.length, view.node.props?.total)} className="sdui-item"><CardView view={c} /><ItemActions view={c} /></div>)}
           {page.busy(view.id) && !waiting && <Placeholders view={view} count={cols || 1} />}
         </div>
       )}
@@ -1424,6 +1428,8 @@ export function Draw({ view, depth }: { view: View; depth: number }): ReactNode 
     )
     // Drawn by what holds them: a list of songs, a strip of tabs, a board of widgets.
     case 'Track': case 'Tab': case 'Widget': return null
+    // The app's frame is drawn around the page, never inside it.
+    case 'Frame': return null
     default: return view satisfies never
   }
 }

@@ -34,6 +34,11 @@ enum Error {
     System(#[from] std::io::Error),
 }
 
+/// The system's own allocator keeps the 19 MB of the last password it hashed for as long as the server runs.
+#[cfg(target_os = "macos")]
+#[global_allocator]
+static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() -> ExitCode {
     match run(Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,

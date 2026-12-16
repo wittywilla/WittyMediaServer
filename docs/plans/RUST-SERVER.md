@@ -57,7 +57,7 @@ In 0.10.0-alpha, all module code leaves the server. What's left is the host:
 | Playing video and audio: direct play, remuxing, transcoding, HLS, subtitles | Games, books, photos, podcasts or shorts (their modules) |
 | The encryption guards | Any way for a module to get around them |
 | The module host: supervisor, sandbox, permissions, registry, store, signatures | Any module id in its own code |
-| Serving SDUI documents and the web app | Drawing anything |
+| Building each person's SDUI documents, and serving the web app | Laying out or drawing them |
 | Remote access, backup, logging, tasks, updates | |
 
 The Go server's non-test code is about 225,000 lines in `internal/`, 60,000 of them in `internal/server` alone, where the HTTP handlers hold much of the logic. The new server keeps the lessons and the tests' intent, but not that structure.
@@ -84,7 +84,7 @@ crates/
 web/                      the web app (TypeScript), as today
 ```
 
-Later steps add `wms-media` (FFmpeg and probing), `wms-scan`, `wms-play` (HLS and transcoding), `wms-guard` (encryption guards), `wms-metadata`, `wms-tasks`, `wms-modules`, `wms-remote`, `wms-backup`, `wms-update` and `wms-tray`.
+Later steps add `wms-media` (FFmpeg and probing), `wms-scan`, `wms-play` (HLS and transcoding), `wms-guard` (encryption guards), `wms-metadata`, `wms-tasks`, `wms-modules`, `wms-remote`, `wms-backup`, `wms-update` and a crate for the tray app.
 
 Names: `witty-*` crates are for use outside the server, and `wms-*` crates are the server's own.
 
@@ -143,7 +143,7 @@ Each signed-in device can hold one stream of server-sent events: library changes
 
 ### The module APIs
 
-The Host API and the Module API belong to the module SDK ([MODULE-SYSTEM-0.10.md](MODULE-SYSTEM-0.10.md)), and SDUI's schema to the SDUI SDK. The server implements them from the SDKs' crates. It keeps no copy of either.
+The Host API and the Module API belong to the module SDK ([MODULE-SYSTEM-0.10.md](https://github.com/wittywilla/WittyMediaServer/blob/module-system-0.10/docs/plans/MODULE-SYSTEM-0.10.md)), and SDUI's schema to WittyScreens, the SDUI SDK. The server implements them from the SDKs' crates. It keeps no copy of either.
 
 ## Data
 
@@ -198,7 +198,7 @@ The Rust reader is checked against `ffprobe` on the whole test corpus, and is tu
 
 ## The module host
 
-The design belongs to [MODULE-SYSTEM-0.10.md](MODULE-SYSTEM-0.10.md). This server is one of its two hosts. The other is the SDK's standalone host.
+The design belongs to [MODULE-SYSTEM-0.10.md](https://github.com/wittywilla/WittyMediaServer/blob/module-system-0.10/docs/plans/MODULE-SYSTEM-0.10.md). This server is one of its two hosts. The other is the SDK's standalone host.
 
 **Agreed with the module SDK session:** the parts both hosts need are written once, in the SDK's workspace (WittyModule, branch `sdk/witty-0.10`), and the server depends on them. It never goes the other way.
 
@@ -293,15 +293,17 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 
 `scripts/rust/budgets.py` starts the release build as it ships on Linux, uses it, and compares it with `scripts/rust/budgets.json`:
 
-| | Budget |
-|---|---|
-| Program size | 12 MB |
-| Start to first answer | 500 ms |
-| Memory, idle | 20 MB |
-| Processor, idle | 0.5% of one core |
-| Memory, eight people browsing at once | 40 MB |
-| Memory, 32 sign-ins at once | 80 MB |
-| Answer time while eight people browse, 95th percentile | 25 ms |
+| | Budget | Linux CI, 2026-12-15 |
+|---|---|---|
+| Program size | 12 MB | 8.1 MB |
+| Start to first answer | 500 ms | 28 ms |
+| Memory, idle | 20 MB | 10.3 MB |
+| Processor, idle | 0.5% of one core | 0% |
+| Memory, eight people browsing at once | 40 MB | 11.0 MB |
+| Memory, 32 sign-ins at once | 80 MB | 48.9 MB |
+| Answer time while eight people browse, 95th percentile | 25 ms | 2.0 ms |
+
+On macOS a slightly earlier build idled at 29.6 MB, in one run. The budgets are only enforced on Linux, and why macOS is higher isn't known yet.
 
 These cover what RS0 does: accounts, sign-in and libraries as records. Each step that needs more has to raise a budget in the same pull request, where it can be seen.
 
@@ -384,7 +386,7 @@ Tests make their own media, with no sound played and no real titles. They use a 
 
 **WittyMediaClient** uses `witty-client-api`: the generated types and client, over a transport it's given. The same calls work at home and over peer to peer. It's a git dependency until there's a reason to publish it.
 
-**SDUI documents** are served by this server, and their types come from the SDUI SDK's crate.
+**SDUI documents** are built by this server for one person and one device, with `render` from WittyScreens' crate, `witty-screens`. The server's part is to answer the crate's questions (which items, which seasons, which filters), giving only what that person may see. Laying a document out and drawing it is the app's work, so the crate's layout engine goes behind a Cargo feature that the server leaves off. The WittyScreens session measured 0.35 ms for the heaviest page and 1.9 MB of memory for the catalogue, on an M-series Mac.
 
 ## Packaging
 

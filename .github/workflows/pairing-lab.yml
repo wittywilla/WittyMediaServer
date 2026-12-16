@@ -10,7 +10,7 @@ name: pairing-lab
 #     the whole matrix before a release tag. tag.yml wants every check on the commit green, this one included.
 on:
   pull_request:
-    branches: ['v0.*']
+    branches: [testing, nightly, alpha]
     paths:
       - 'internal/p2p/**'
       - 'internal/remote/**'
@@ -29,7 +29,7 @@ on:
       - 'go.sum'
       - '.github/workflows/pairing-lab.yml'
   push:
-    branches: ['v0.*']
+    branches: [testing, nightly, alpha]
     paths:
       - 'internal/p2p/**'
       - 'internal/remote/**'

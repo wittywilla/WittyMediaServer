@@ -1,4 +1,4 @@
-# The module system of 0.10.x: module API 7 and the Witty SDK
+# The module system of 0.10.x: module API 7 and WittySDK
 
 For the owner and every session working on modules, the server, the apps or the SDK. This is the design of
 module API 7 as it ships in WittyMediaServer 0.10.x. It builds on and replaces the delivery parts of
@@ -9,7 +9,16 @@ shared features) all stand. What changes is **how** a module is built, shipped, 
 **The brief (owner, 2026-12-15):** "Don't be afraid to make things even more robust, or rebuild how we implement
 modules in general if that would allow us more of an ability for developers to make their own modules. Make a
 module SDK as well. This needs to actually be robust… The SDK needs a CLI and basic GUI." And: "Change things
-DRASTICALLY if you need to… rebuild stuff to be better if that's the best option."
+DRASTICALLY if you need to… rebuild stuff to be better if that's the best option." Then: "Let's make everything Rust now - with all the new sdks
+and such… Nothing left in GO even modules", no Electron, and "a MAJOR priority is going to be memory management and
+the ability for things to run on lower end hardware with ease."
+
+**Design and fact.** This says what 0.10.x will be. What is built and tried today is in
+[Windows handoff and state](#20-windows-handoff-and-state), which is the part to trust for status.
+
+**Names** (proposed, the owner decides): WittySDK (the kit), `witty` (the command), WittyStudio (the GUI), WittyHost
+(the dev and standalone host), WittyUI (`witty-ui`, `@wittywilla/witty-ui`) and WittyScreens (`witty-screens`, the
+SDUI SDK).
 
 **The rules it is held to:** strict no backwards compatibility in 0.10.x (no shims, aliases or legacy paths; every
 consumer moves in the same step), the same look on every platform, nothing in the server that only one module uses,
@@ -28,13 +37,15 @@ and third-party modules built exactly as first-party ones.
 - [9. Events](#9-events)
 - [10. Extension points and shared features](#10-extension-points-and-shared-features)
 - [11. Packaging, signing and publishing](#11-packaging-signing-and-publishing)
-- [12. The dev host and the standalone host](#12-the-dev-host-and-the-standalone-host)
+- [12. WittyHost: the dev and standalone host](#12-wittyhost-the-dev-and-standalone-host)
 - [13. Conformance](#13-conformance)
-- [14. The SDK: CLI, Studio, generated SDKs](#14-the-sdk-cli-studio-generated-sdks)
+- [14. The SDK: CLI, Studio, crates](#14-the-sdk-cli-studio-crates)
 - [15. Versioning](#15-versioning)
 - [16. Compared with mature plugin ecosystems](#16-compared-with-mature-plugin-ecosystems)
 - [17. The work, in order](#17-the-work-in-order)
 - [18. Decisions for the owner](#18-decisions-for-the-owner)
+- [19. Small computers](#19-small-computers)
+- [20. Windows handoff and state](#20-windows-handoff-and-state)
 
 ---
 
@@ -44,18 +55,18 @@ and third-party modules built exactly as first-party ones.
 |---|---|---|
 | Shape of a module | Five delivery kinds (`helper`, `program`, `web`, `library`, `builtin`); services ride on helpers | **One package**, one manifest (`witty.json`), with optional parts: processes, UI documents, views, assets, migrations |
 | Contract | Go structs matched by field name; prose docs | **JSON Schema 2020-12** for the manifest and **OpenAPI 3.1** for both APIs, published, versioned, the source of truth |
-| SDKs | Go only, hand-written | **Generated** Go and TypeScript SDKs, plus thin ergonomic wrappers; any language can generate its own |
-| Transport | Line-delimited JSON over stdin/stdout, one call at a time; a TCP service with a shared secret | **HTTP/1.1 and HTTP/2 over a Unix socket** (Windows: AF_UNIX), both directions, concurrent, streaming, WebSocket |
+| SDKs | Go only, hand-written | **Generated Rust** client, types, trait and router, plus a thin ergonomic crate (`witty`); any language can generate its own from the same documents |
+| Transport | Line-delimited JSON over stdin/stdout, one call at a time; a TCP service with a shared secret | **HTTP/1.1 over a local socket** (a Unix socket; on Windows a named pipe), both directions, concurrent, streaming |
 | Permissions | `mayHave`, a hard-coded list of our module ids; anyone else gets nothing | **Capabilities** declared in the manifest, each with a reason, **consented by an admin at install**, enforced on every Host API call by **scoped, short-lived tokens** |
 | Processes | Started by the module manager, ad hoc restart | A **supervisor**: on-demand start, readiness and liveness, restart with backoff, crash-loop disable, resource limits, deadlines, structured logs, metrics |
 | Sandbox | Per-module exceptions in server code | One policy compiled from the consented capabilities, per OS (Linux namespaces + Landlock + seccomp + cgroups; macOS Seatbelt; Windows AppContainer + Job objects); network by **host-name allowlist through an egress proxy** |
-| Web UI | Bundles run inside the web app's JS realm, share its React, import ~130 `@wms/app/*` internals, receive the person's session token | **SDUI by default**, drawn natively by every app. Custom views run in a **sandboxed, opaque-origin iframe** with a typed **postMessage bridge** and a **view token** that can only call the module's own routes |
+| Web UI | Bundles run inside the web app's JS realm, share its React, import ~130 `@wms/app/*` internals, receive the person's session token | **SDUI by default**, drawn natively by every app. Custom views run in a **sandboxed, opaque-origin iframe** with a typed **postMessage bridge**. A view holds **no token**: the app makes its calls, and only to the module's own routes |
 | Data | `data.store: sqlite`, backup part names | Each module owns a data folder and declares its data; **migrations** are numbered, run before activation, with a **snapshot and automatic rollback**; backup, export and uninstall read the declaration |
 | Events | A long-poll `GET /events` | Typed events in the OpenAPI `webhooks` section, **pushed** to the module, at-least-once with ids, and module-emitted events with schemas |
 | Extension points | Typed in Go (`extend.go`) | Same points, **typed in the manifest schema**; shared features carry **their own OpenAPI document** |
 | Signing | Ed25519 over the manifest; catalogue signature | Ed25519 over a **digest of every file** in a reproducible package, a publisher key with rotation statements, catalogue countersignature, optional Sigstore keyless provenance |
-| Second host | Planned | The SDK's **dev host** is the standalone host: same Host API, one binary, used by `witty dev`, `witty test` and `witty app` |
-| Tools | `wittymodule` (check, pack, sign, bump, catalogue) | **`witty`** CLI (new, dev, check, test, build, pack, sign, publish, doctor, logs, app, explain, schema, sdui) with `--json`, stable exit codes and error codes, plus **Studio**, a local GUI on the same engine |
+| Second host | Planned | The SDK's **WittyHost** is the dev and the standalone host: same Host API, one binary, used by `witty dev`, `witty test` and `witty app` |
+| Tools | `wittymodule` (check, pack, sign, bump, catalogue) | **`witty`** CLI (new, dev, check, test, build, pack, sign, verify, publish, doctor, logs, app, explain, schema, screens) with `--json`, stable exit codes and error codes, plus **WittyStudio**, a local GUI on the same engine |
 
 ---
 
@@ -116,7 +127,7 @@ A **module** is one package. It has one manifest, `witty.json`, at its root, and
 
 | Part | What it is | Replaces |
 |---|---|---|
-| `processes` | Zero or more programs, each a separate OS process with its own sandbox and capabilities. All speak the same Module API (OpenAPI) on a Unix socket | `helper`, `program`, service-on-helper |
+| `processes` | Zero or more programs, each a separate OS process with its own sandbox and capabilities. All speak the same Module API (OpenAPI) on a local socket | `helper`, `program`, service-on-helper |
 | `ui` | SDUI documents: pages, navigation, settings, home rows, sources, actions (schema owned by the SDUI SDK, version 9) | `sdui.json` |
 | `views` | Custom views: static web apps run in an isolated frame (section 7) | `web` bundles, `web.routes` |
 | `extends` | Contributions to the host's extension points (section 10) | `extends`, `web.cards/players/readers/…` |
@@ -131,7 +142,7 @@ sandboxed parser process with no network and no data (`processes.parser`, `run: 
 helper-plus-service, now with **one** way to talk to both. A one-shot program is a process with
 `run: "on-demand"` and an idle timeout of zero.
 
-`library` is not a delivery: a library is an SDK package (Go module or npm package) and never reaches a server.
+`library` is not a delivery: a library is a Rust crate and never reaches a server.
 `builtin` goes, as INDEPENDENT-MODULES.md decided: video and audio playback become host core and stop being listed as
 modules.
 
@@ -156,11 +167,11 @@ modules.
     { "capability": "notify", "why": "Sends a hello when a scan finishes." }
   ],
   "processes": {
-    "main": { "run": "on-demand", "idleStop": "5m", "limits": { "memory": "128MB" } }
+    "main": { "run": "on-demand", "idleStop": "5m", "limits": { "memory": "24MB", "cpu": 0.25 } }
   },
   "ui": { "documents": ["ui/*.json"] },
   "extends": {
-    "menus": [{ "id": "wittyhello", "menu": "account", "label": "Say hello", "icon": "wave", "run": { "call": "hello.say" } }]
+    "menus": [{ "id": "wittyhello", "menu": "account", "label": "Say hello", "icon": "hand-wave", "run": { "call": "sayHello" } }]
   },
   "events": { "subscribe": ["library.scan.finished"] },
   "data": { "format": 1, "backup": "settings", "uninstall": "ask" }
@@ -190,10 +201,11 @@ carries the old route flags as extensions: `x-witty-auth` (`user`, `admin`, `tic
 `x-witty-plays`, `x-witty-stream`, `x-witty-confirm`, `x-witty-limits`. Apps and other languages can generate a client
 for any module from its `api.json`.
 
-**Source of truth.** The documents are written by hand and reviewed; Go and TypeScript types are **generated** from
-them (`witty gen`), and a golden test fails if the checked-in generated code differs from what the generator makes.
-Nothing goes the other way. The server implements the Host API by importing the generated Go server interface, so a
-host that drifts from the schema does not compile.
+**Source of truth.** The documents are written by hand and reviewed; the Rust types, client, trait and router are
+**generated** from them (crate `witty-gen`), and a golden test fails if the checked-in code differs from what the
+generator makes. Nothing goes the other way. A host implements the generated trait `witty_api::host::HostApi`, so one
+that drifts from the schema does not compile. The generator refuses, by name, anything in a document it doesn't
+understand. The reference pages (`docs/reference/`) come from the same documents and are held the same way.
 
 **Every operation is annotated** with `x-witty-capability` (which capability its token must carry) and
 `x-witty-since` (the API minor it arrived in). The conformance suite and the token checker read the same annotation.
@@ -203,19 +215,23 @@ modules) and a `fix`, everywhere.
 
 ## 3. Transport
 
-Both directions are **HTTP over a Unix domain socket** (Go and Node support AF_UNIX on Windows 10 1803 and later):
+Both directions are **HTTP/1.1 over a local socket**: a Unix domain socket on Linux and macOS, a **named pipe on
+Windows**. (Windows has AF_UNIX, but the async runtimes don't support it there, and a pipe has an access list.)
 
-- The host listens on `<runtime>/host.sock` and gives each process its path in `WITTY_HOST_SOCKET`.
-- Each process listens on the socket path the host gives it in `WITTY_MODULE_SOCKET` (inside its own runtime folder,
-  which only that process and the host can open). It must answer `GET /.well-known/witty/ready` within its start
-  deadline.
-- HTTP/1.1 with keep-alive and h2c, so calls overlap, answers stream, and a person's WebSocket is passed through.
-- No TCP, so the OS sandbox can deny every network socket to a process that has no `network` capability and it can
-  still reach the host. This deletes `serviceReachesHost`.
-- Large bodies stream; there is no blob side channel.
+- The host gives each process `WITTY_HOST_SOCKET`, the address it calls, and `WITTY_MODULE_SOCKET`, the address it
+  answers on, with `WITTY_PROCESS` and, with the `data` capability, `WITTY_DATA`. Nothing else of the host's
+  environment is passed on.
+- The **boot line**, one line of JSON on standard input, holds what is secret: `{token, expires, secret}`. An
+  environment can be read by other programs of the same account; a pipe can't. Standard input stays open, and its end
+  means stop, so a module never outlives its host.
+- Both sides prove themselves: the module calls with its token, and the host calls with the `secret`, so nothing else
+  on the computer can pretend to be the host.
+- Calls overlap and answers stream. The module's own routes are under `/http/`. Passing a person's WebSocket through
+  is designed, not built.
+- No TCP, so the sandbox can refuse every network socket to a process without `network`, and it still reaches the
+  host. This deletes `serviceReachesHost`.
 
-A remote module (on another machine) is out of scope for 0.10.x; the same API over HTTPS with mutual TLS is the
-obvious extension.
+A remote module (on another machine) is out of scope for 0.10.x.
 
 ## 4. Capabilities, consent and tokens
 
@@ -255,12 +271,13 @@ server has no list of modules: first-party modules ask and are consented exactly
 |---|---|---|---|
 | Process token | a module process | the module's granted capabilities, module-wide (jobs, scans) | 15 minutes, renewed over the socket (`POST /v1/token`) |
 | Delegated token | a module process, per request | the **intersection** of the person's rights and the module's grants, bound to that person and that request | the request, at most 5 minutes |
-| View token | a custom view's frame | only the module's own `api.json` operations (`x-witty-auth: user`) for that person, and the view bridge | 10 minutes, renewed through the bridge |
+| Ticket | an address a player or download opens | one operation of the module's, for that person | the ticket's |
 | Feature token | a provider, during a feature call | the caller's person, the feature's declared calls | the call |
 
 Tokens are opaque to modules (HMAC-signed, `wtk_` prefix, key rotated at host start) so the format can change
-without a contract change. The person's own session token never leaves the host's own apps. The host passes the
-delegated token to the module in `Witty-Token` with each proxied request, and the SDK's wrapper attaches it to every
+without a contract change. The person's own session token never leaves the host's own apps, and **a custom view gets no
+token at all** (section 7). Stopping or removing a module ends every token it had. The host passes the
+delegated token to the module in `witty-token` with each proxied request, and the SDK's wrapper attaches it to every
 host call made while handling that request. The Host API refuses a call whose capability the token lacks with
 `403 WM2003`.
 
@@ -276,7 +293,10 @@ One supervisor in the host runs every process of every module, driven by the man
 - **Crash-loop disable**: five crashes in 10 minutes disables the module, records why, notifies admins, and shows a
   "Try again" in the admin UI. A disabled module's extension points disappear from every app at once.
 - **Resource limits** per process, defaults and caps by the host: memory, CPU share, process count, open files, disk
-  quota of its data folder. Enforced by cgroups v2 (Linux), Job objects (Windows), rlimits plus a watchdog (macOS).
+  quota of its data folder. Memory and CPU are **required**
+  in the manifest. The supervisor measures what is really held (macOS footprint, Linux resident plus swapped, Windows
+  committed memory), not what is resident, which on a busy computer leaves out compressed pages. Over memory: ended
+  (WM5005). Over CPU for a minute: lowest priority (WM5006). Hard limits by the system come with the sandbox.
 - **Deadlines**: every call has one (`x-witty-limits.time`, default 30 s; streams excepted), propagated as
   `Witty-Deadline` and enforced by the host.
 - **Logs**: a process writes JSON lines (or plain text, wrapped) to stdout/stderr; the supervisor adds
@@ -289,13 +309,15 @@ One supervisor in the host runs every process of every module, driven by the man
 
 ## 6. The OS sandbox
 
-One policy, compiled from the granted capabilities, applied by the supervisor before the process runs:
+Designed, not built. The Rust server session owns the crate (`witty-sandbox`, with nothing about modules in it): a
+launcher that limits itself and then becomes the program. The supervisor starts it in front of the module's command.
+One policy, compiled from the granted capabilities:
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
 | Filesystem | Landlock (5.13+): read the package, read-write the data and runtime folders, read picked folders; fall back to a mount namespace | Seatbelt profile generated per process (`sandbox_init` with a compiled profile) | AppContainer with ACLs on the package, data and runtime folders |
 | Network | network namespace with no interfaces unless `network`; with it, traffic goes through the host's **egress proxy**, which allows only the listed host names | Seatbelt denies `network*` except the host socket; with `network`, outbound only, through the proxy (`HTTPS_PROXY`), and a Seatbelt rule for the proxy's port | AppContainer without `internetClient` unless `network`; with it, the proxy |
-| Syscalls | seccomp allowlist (from `hostsandbox`), `programs` adds `execve` | Seatbelt `process-exec` only for listed programs | Job object: no child processes unless `programs` |
+| Syscalls | seccomp allowlist, `programs` adds `execve` | Seatbelt `process-exec` only for listed programs | Job object: no child processes unless `programs` |
 | Resources | cgroups v2 | rlimits + watchdog | Job object limits |
 | Devices | only the device nodes granted | IOKit rules for granted classes | device interface ACLs |
 
@@ -324,15 +346,19 @@ host actions (navigate, play, open a native screen). This covers almost everythi
   `network` and lists the host (then `connect-src` lists it too);
 - on Apple and Android in a `WKWebView`/`WebView` with the same bridge, no app cookies, and navigation locked to the
   view;
-- with its **own** framework and **own** copy of the UI kit (`@wittywilla/ui`, owned by the SDUI SDK; tokens and
+- with its **own** framework and **own** copy of the UI kit (WittyUI, owned by the SDUI SDK; tokens and
   web components), so it looks like the host and breaks with nothing the host changes;
-- talking to the host only through **`@wittywilla/view-bridge`**: JSON-RPC 2.0 over `postMessage`, messages typed
+- talking to the host only through the **view bridge** (one small file, copied into the module): JSON-RPC 2.0 over a message port, messages typed
   by `view-bridge.json`, every message checked on both sides against the schema, the source window checked, and a
   per-frame channel set up with a `MessageChannel` port so nothing else on the page can speak on it.
 
-Bridge calls (first set): `call` (an operation of the module's own `api.json`, made by the host with the view
-token), `navigate`, `play`, `notify`, `theme` (current tokens, and a subscription), `size` (the frame asks for a
-height), `close`, `token` (renew). The host never gives a view the person's session.
+Bridge calls: `hello`, `call` (an operation of the module's own `api.json`), `navigate`, `play`, `notify`, `theme`,
+`resize`, `close`. **The view holds no token.** It names the operation, and the app around it makes the call as the
+signed-in person, limited to that module's routes. There is nothing in the frame to steal or renew. The frame's files
+are served under an address with an unguessable key, because a frame with no origin sends no cookie.
+
+**Where web pages can't be shown.** Apple TV has no web view. A view names the SDUI page that stands in for it
+(`fallback`), or says `false`, and the apps there leave its entries out. `witty check` warns when it says neither.
 
 This deletes `moduleHost.ts`'s `token`, the `@wms/app/*` exports, `kit/web/app-exports.json`, the shared React, and
 `web.cards/players/readers/takeover` as code hooks. Players and readers become extension points whose UI is a view
@@ -388,7 +414,7 @@ drawn by every app from `GET /api/extensions` with general components:
 
 **Shared features** keep the registry from PR #1088 (one provider per name, required uses cascade, reasons shown),
 and gain a contract: a provider ships `features/<name>.json`, an **OpenAPI document** for that feature at a semantic
-version. Consumers generate a client from the provider's published document (`witty gen feature disc.analysis@^1`).
+version. Consumers generate a client from the provider's published document with `witty-gen`.
 The host checks calls against the provider's schema in dev and in conformance, and always checks the version range.
 The calls planned in MODULE-API7.md (`disc.analysis`, `disc.playback`, `music.discid`, `tv.guide.ingest`,
 `reader.kit`) are each written as such a document by the module that owns the data.
@@ -397,7 +423,7 @@ The calls planned in MODULE-API7.md (`disc.analysis`, `disc.playback`, `music.di
 
 - **Package**: `<id>-<version>-<os>-<arch>.wmod` (a zip; `any-any` for a package with no native code). Contents:
   `witty.json`, everything it names, `api.json`, `SBOM.spdx.json`, `THIRD-PARTY-NOTICES.txt`, and
-  `META-INF/DIGESTS` (SHA-256 of every file, sorted) plus `META-INF/SIGNATURE`.
+  `META-INF/DIGESTS` (SHA-256 of every file, sorted) plus `META-INF/SIGNATURE`. (The SBOM and notices aren't made yet.)
 - **Reproducible**: sorted entries, fixed timestamps (from `SOURCE_DATE_EPOCH` or the commit time), fixed modes, no
   extra fields. `witty pack` twice gives identical bytes; CI checks it.
 - **Signing**: Ed25519 over `DIGESTS`, by the publisher's key. Publishers register keys in the catalogue; a key
@@ -409,28 +435,30 @@ The calls planned in MODULE-API7.md (`disc.analysis`, `disc.playback`, `music.di
 - **Publishing**: `witty publish` uploads the packages to the module's GitHub release and opens the catalogue entry
   (a pull request to WittyModuleCatalog, as today), by channel (alpha, beta, stable) per RELEASE-CHANNELS.md.
 
-## 12. The dev host and the standalone host
+## 12. WittyHost: the dev and standalone host
 
-One implementation, in the SDK (`devhost`), of the whole Host API against local stores: a folder library with a
-light scanner, a small account store, settings and secrets in a file, the job runner, the event outbox, the
-supervisor (with the same restart and crash-loop rules), the token minting and capability checks, notifications as
-local notices, and an SDUI shell plus the view frame. It is:
+One implementation, in the SDK (crate `witty-host`), of the whole Host API for one module, on the same parts the
+server uses (crate `witty-hostkit`: the supervisor, tokens, the guard, routing), so both hosts behave the same:
 
-- **`witty dev`**: runs the module from source with hot reload (rebuild on change, restart the process, reload UI
-  documents and views in place), and an inspector of every host call, event and log line (what Studio shows);
-- **`witty dev --server http://localhost:PORT`**: the same, against a development WittyMediaServer instead (the
-  server's dev-module install, with consent prompted in the terminal);
-- **`witty test`**: the conformance suite's host;
-- **`witty app`**: the standalone app. `witty app --pack` wraps the dev host, the module and a web shell into a
-  desktop app per platform. Mobile standalone apps come after the WittyMediaClient shell work (A1).
+- **`witty dev`** runs the module from source, builds and starts it again after a change, loads views again in place,
+  and opens WittyStudio, which shows every host call, event and log line;
+- **`witty test`** runs the conformance suite on it;
+- **`witty dev --server URL`** (later) does the same against a development WittyMediaServer. It needs the server's
+  side first;
+- **`witty app`** (later) wraps WittyHost, the module and the native shell (`witty-shell`, from WittyMediaClient) into
+  an app. No Electron.
 
 The second host is what keeps the contract honest: a Host API call that only makes sense in WittyMediaServer is a
 sign it belongs in a module.
 
 ## 13. Conformance
 
-`witty test` runs the published suite (`conformance/`, versioned with the API) against a module on the dev host,
-and with `--server` against a WittyMediaServer. Stages:
+`witty test` builds the module as it is released and runs the suite (in crate `witty-engine`) against it on WittyHost,
+and later, with `--server`, against a WittyMediaServer. **Today** it checks: start and readiness, CPU to start, CPU when
+idle, that only the host is answered, every route against its schema, refusal of bad requests, every job, repeated
+events, off and on, backup and restore, deleted accounts, memory against the budget, recovery after a crash, and a
+clean stop. Each check was tried against a module broken for it: seven deliberate faults, all caught. The stages it
+grows to:
 
 1. **Static**: manifest schema, every `call` resolves, `api.json` valid, SDUI documents (the SDUI SDK's
    `sdui/conform`), views have CSP-clean HTML, package reproducible.
@@ -451,76 +479,57 @@ The suite's own results are a JSON report (`--json`) and JUnit XML (`--junit`) f
 runs the other way round: a reference module exercises every Host API operation, and WittyMediaServer's CI runs it to
 prove the server implements the schema.
 
-## 14. The SDK: CLI, Studio, generated SDKs
+## 14. The SDK: CLI, Studio, crates
 
-**Home.** The SDK lives in the WittyModule repository (decision 1 proposes renaming it). Layout:
+**Home.** The WittyModule repository (decision 1), a Cargo workspace. Edition 2024, no unsafe code.
 
 ```
-schemas/7/            manifest.json, host-api.json, module-api.json, view-bridge.json, capabilities.json
-diag/                 the one diagnostic shape (WM codes; SD codes from the SDUI SDK)
-jsonschema/           a dependency-free JSON Schema 2020-12 validator with line/column positions
-openapi/              the OpenAPI 3.1 loader and the Go and TypeScript generators
-sdk/go/witty/         the Go SDK: generated types and client, the module server, ergonomic wrapper
-sdk/ts/               @wittywilla/witty (Node module SDK) and @wittywilla/view-bridge
-engine/               everything the CLI and Studio do: new, check, build, pack, sign, test, dev, doctor
-devhost/              the dev and standalone host
-conformance/          the suite
-studio/               the local GUI (served by `witty studio`, embedded in the binary)
-templates/            go-service, ts-service, sdui, view, full
-cmd/witty/            the CLI
-sdui/                 the SDUI SDK's packages (owned by that session)
-action/               the GitHub Action
+schemas/7/             the contract: manifest, capabilities, host-api, module-api, view-bridge
+crates/witty           what a module is written with
+crates/witty-api       generated types, client, trait and router, for both directions
+crates/witty-gen       the generator
+crates/witty-schemas   the published documents, and checking JSON against them
+crates/witty-manifest  witty.json: its types and every static check
+crates/witty-hostkit   the supervisor, tokens, the guard, routing: what both hosts are made from
+crates/witty-host      WittyHost
+crates/witty-engine    new, check, build, pack, sign, verify, test, doctor, reference pages
+crates/witty-studio    WittyStudio: a thin page over the engine
+crates/witty-cli       the witty command
+crates/witty-diag      the one shape of a problem
+templates/             service, view (SDUI's comes from the WittyScreens session)
+sdk/ts/bridge.js       the view bridge
+docs/reference/        made from the schemas
+action.yml             the GitHub Action
 ```
 
-**The CLI** `witty` (replaces `wittymodule`):
+**Processes are Rust.** `build` has two kinds: `rust` (Cargo) and `command`, which leaves a program at `WITTY_OUT`, so
+a third party can still use any language that makes a program. The contract is what conformance proves, not the language.
 
 | Command | Does |
 |---|---|
-| `witty new <dir> --template go-service\|ts-service\|sdui\|view\|full` | a module that passes `witty test` as made |
-| `witty dev [--server URL]` | runs it on the dev host with hot reload |
-| `witty check [--strict]` | every static check (manifest, API, SDUI, views, permissions) |
-| `witty test [--server URL] [--junit FILE]` | conformance |
-| `witty build [--platform os/arch,…\|--all]` | builds every process for each platform |
-| `witty pack` | reproducible `.wmod` per platform |
-| `witty sign [--key FILE]`, `witty keygen` | Ed25519 signing of the digests |
-| `witty publish [--channel alpha\|beta\|stable]` | release upload and catalogue entry |
-| `witty doctor` | toolchains, sandbox layers on this machine, socket support, keys |
-| `witty logs [-f]` | the dev host's (or a server's) logs for the module |
-| `witty app [--pack]` | the standalone app |
-| `witty explain CODE` | the page for an error code |
-| `witty schema [name]` | prints a published schema |
-| `witty gen` | regenerates SDK code from the schemas (SDK developers), or a feature client |
-| `witty sdui …` | the SDUI SDK's tools (check, lint, preview, test, gen, docs) |
-| `witty studio` | the GUI |
+| `witty new <dir> -t service\|view` | a module that passes `witty test` as made |
+| `witty check [--strict]` | every static check, including heavy dependencies and views with nothing for TVs |
+| `witty dev`, `witty studio` | runs it, and starts it again after every change; the GUI |
+| `witty test [--junit FILE]` | conformance, with what the module used |
+| `witty build`, `witty pack [--platform …\|--all] [--key FILE]` | programs; reproducible packages |
+| `witty keygen`, `sign`, `verify` | Ed25519 over the digest of every file |
+| `witty doctor`, `explain`, `schema` | this computer; an error code; a published schema |
+| `witty screens …` | the WittyScreens tools (from that session) |
+| later: `dev --server`, `publish`, `logs`, `app` | not built |
 
-Every command: `--json` (a versioned JSON document on stdout, logs on stderr), `--ci` / `CI=true` (no prompts, no
-colour, no spinner; a prompt that would be needed fails with `WM9002`), stable exit codes:
+Every command takes `--json` (one document on standard output, the rest on standard error) and `--ci`. Exit codes:
+0 all is well, 1 something is wrong with the module, 2 a mistake in the command, 3 this computer lacks something, 130
+interrupted. A network code (4) comes with `publish`.
 
-| Exit | Meaning |
-|---|---|
-| 0 | success |
-| 1 | the check or test found problems |
-| 2 | usage error (bad flag or arguments) |
-| 3 | environment problem (missing toolchain, no socket support) |
-| 4 | network or remote problem (publish, catalogue) |
-| 5 | internal error (a bug in the SDK; please report) |
-| 130 | interrupted |
+The **GitHub Action** (`action.yml`) runs `check`, `test` and `pack`, and signs when given a key. It builds `witty`
+from its own commit until there are releases to download.
 
-The **GitHub Action** `wittywilla/WittyModule/action@v1` installs `witty` and runs `check`, `test`, `pack` and
-optionally `sign`/`publish`, with annotations from the diagnostics.
-
-**Studio** (`witty studio`, a local web UI on 127.0.0.1 with a random port and a one-time URL token):
-a new-module wizard; the manifest and permissions editor with live validation; dev host start and stop; live
-previews of SDUI pages in phone, tablet, TV and desktop frames (the SDUI SDK's `<witty-sdui-preview>`); logs; host
-call and event inspectors; conformance results; the pack, sign and publish flow. Studio is a thin client of a local
-JSON API over the **same `engine` package** the CLI uses: there is no second copy of any logic, and every Studio
-action has a CLI equivalent it shows.
-
-**Generated SDKs.** Go (`sdk/go/witty`, no dependencies) and TypeScript (`@wittywilla/witty`, Node 22+, no runtime
-dependencies) are generated from the OpenAPI documents, with an ergonomic layer on top: one `witty.Run(Module{…})`
-(Go) / `run({…})` (TS) that serves the Module API on the socket, attaches the delegated token, renews the process
-token, structures logs and handles SIGTERM. Any other language uses the documents with a standard OpenAPI generator;
-the conformance suite is what proves it works.
+**WittyStudio** is a page the `witty` program serves on 127.0.0.1: new-module wizard, manifest and permissions editor
+with live validation, start and stop, trying routes, jobs and events as different people, settings, views in phone,
+tablet, desktop and TV frames, an activity inspector with filters, conformance and packaging. The address has a key
+used once for a strict cookie, and requests with another Host or Origin are refused, so no other page or site can use
+it. It has no logic of its own. It may move into the native shell later without touching the engine. SDUI previews come
+from WittyScreens.
 
 ## 15. Versioning
 
@@ -546,7 +555,7 @@ the conformance suite is what proves it works.
 | Tokens | n/a | n/a | n/a | Long-lived tokens | **Session tokens, short-lived** | Service tokens | Process, **delegated per request**, view and feature tokens, short-lived |
 | UI | Contribution points native; webviews in iframes with postMessage | UI in iframe, postMessage | React in the host realm (shared runtime) | Frontend config flows; add-ons via ingress iframe | App Bridge iframe; UI extensions as remote UI rendered by host components | React in the host app | **Declarative SDUI drawn natively on every platform**; custom views in opaque-origin iframes with a **schema-typed** bridge |
 | Contract | TypeScript `.d.ts` | TypeScript typings | Go SDK + protobuf | Python APIs | GraphQL schema | TypeScript | **OpenAPI 3.1 + JSON Schema**, generated SDKs, any language |
-| Languages | JS/TS | JS/TS | Go (backend), TS | Python | Any (remote) | TS | **Any** (Go and TS first-class) |
+| Languages | JS/TS | JS/TS | Go (backend), TS | Python | Any (remote) | TS | **Any** that makes a program (Rust first-class) |
 | Lifecycle | Activation events (lazy) | Per run | Process per plugin, restarted | Restarted with HA | Remote | With the app | On-demand, health, backoff, **crash-loop disable**, blue-green upgrade |
 | Data and migrations | `globalState`/storage | `clientStorage` | n/a | Config entries + migrations | App's own | DB per plugin | Owned folder + store, **numbered migrations with snapshot and rollback**, backup classes, export, clean uninstall |
 | CLI | `yo code`, `vsce` | Figma CLI-less (desktop) | `create-plugin`, sign tool | `scaffold` | **Shopify CLI**: dev with tunnel, deploy | `backstage-cli` | `witty` with `--json`, stable exits, codes, Action |
@@ -579,43 +588,88 @@ packages; crash-loop and blue-green handling in the host.
 
 ## 17. The work, in order
 
-Branches: SDK work on WittyModule `sdk/witty-0.10` (this plan's PR), SDUI SDK on `sdk/sdui-0.10`, the server on
-`module-system-0.10` from `independent-modules`. Everything lands on `alpha` after 0.9.5-alpha ships.
+Branches: the SDK on WittyModule `sdk/witty-0.10`, the SDUI SDK on `sdk/sdui-0.10`, the server on `rust-server-0.10`,
+this design on `module-system-0.10`. Nothing merges before 0.9.5-alpha is out. After that: `testing`, then `nightly`,
+then `alpha`.
 
-| Step | Where | What | Done when |
+| Step | Where | What | State |
 |---|---|---|---|
-| **S1** | SDK | Schemas: manifest, host API, module API, view bridge, capabilities; the JSON Schema validator; `diag` | Golden-schema tests pass; the validator passes the JSON Schema test suite's subset we use |
-| **S2** | SDK | Generators and the generated Go and TS SDKs, with wrappers | Generated code is checked in, golden test passes, both SDKs build with no dependencies |
-| **S3** | SDK | CLI core: `new`, `check`, `dev`, `explain`, `schema`, `--json`, exit codes | `witty new` of every template, then `witty check` clean |
-| **S4** | SDK | Dev host: supervisor, tokens and capabilities, store, events, jobs, logs | `witty dev` serves the template's pages and calls |
-| **S5** | SDK | Conformance stages 1 to 3, then 4 to 6 | the template passes `witty test` |
-| **S6** | SDK | Studio | every flow works, each showing its CLI command |
-| **S7** | SDK | build, pack, sign, publish, doctor, logs, app; GitHub Action; CI on macOS, Windows, Linux × arm64, x64; signed SDK releases | the SDK releases itself with its own Action |
-| **H1** | server | The module runtime rebuilt on the SDK: the generated Host API server, the supervisor, sockets, tokens, consent UI, egress proxy, the sandbox policy compiler. Delete `internal/modules`' delivery kinds, `protocol.go` users, `mayHave`, `serviceReachesHost`, `moduleHost.ts` token, `@wms/app/*`, `moduleBundles.tsx` | the server passes the host half of conformance |
-| **H2** | server + apps | Views in frames on web, Apple, Android; extension points drawn from `/api/extensions`; consent screens in every app's admin | the template module works in every app |
-| **M*** | modules | Each module moves to `witty.json` and the generated SDK, then the INDEPENDENT-MODULES moves (WittyPlay first, then WittyTV) | `witty test` passes on both hosts for each |
+| **S1** | SDK | Schemas, checking, diagnostics, generator, the Rust SDK | done |
+| **S2** | SDK | Supervisor, tokens, WittyHost | done |
+| **S3** | SDK | CLI, templates, conformance, WittyStudio, CI, Action, reference pages | done, except the commands marked later |
+| **S4** | SDK | Event outbox that survives a restart, egress proxy, install-time package checks, WebSocket pass-through | next |
+| **S5** | server session | `witty-sandbox`; the server's module runtime on `witty-hostkit`; consent | their branch |
+| **S6** | SDK | `dev --server`, `publish`, `logs`, `app`; signed SDK releases | needs S5, and a release |
+| **H2** | server + apps | Views and extension points in every app | after S5 |
+| **M*** | modules | Each module rewritten in Rust on `witty.json`, WittyTV first | `witty test` passes on both hosts |
 
-The old WittyModule packages (`manifest.go`, `integration.go`, `protocol.go`, `service`, `host`, `cmd/wittymodule`)
-are deleted in the same change as H1 moves the server off them; no module keeps using them.
+The old Go packages in WittyModule are deleted in the same change that moves the last user off them.
 
 ## 18. Decisions for the owner
 
-1. **The SDK's home and name.** Proposed: keep it in the WittyModule repository for now, and rename the repository
-   to **WittySDK** (Go module `github.com/wittywilla/wittysdk`, CLI `witty`) when H1 lands, so every consumer changes
-   import path once. Alternative: keep the WittyModule name.
-2. **npm scope**: publish `@wittywilla/witty`, `@wittywilla/view-bridge`, `@wittywilla/ui`, `@wittywilla/sdui` to the
-   public npm registry (recommended, so third parties install them normally) or GitHub Packages (needs a token even
-   to read).
-3. **TypeScript services on a server without Node.** Proposed: `witty build` makes TS services into a Node
-   single-executable application per platform, so the server needs no Node. Cost: about 40-90 MB per platform per
-   module. Alternative: the server ships one Node runtime that every TS module shares.
-4. **Custom views' origin.** Proposed: opaque origin (sandboxed iframe without `allow-same-origin`), which needs no
-   DNS. Alternative for later: a real per-module origin (`<id>.views.<server>`), which allows a view its own storage
-   but needs wildcard DNS and certificates that most home servers lack.
-5. **Unlisted modules.** Proposed: an admin may install a module that the catalogue has not countersigned, after a
-   warning showing the publisher's key fingerprint and every capability. Alternative: refuse unlisted modules
-   outside developer mode.
-6. **High-risk capabilities.** Proposed: `network` with `any`, `programs`, `devices`, `files.read` and
-   `network.listen.lan` need a second confirmation and are shown in red. Say if any of these should be refused
-   outright for unlisted modules.
-7. **Sigstore provenance**: optional (recommended for alpha) or required for a catalogue listing.
+1. **Names.** WittySDK, `witty`, WittyStudio, WittyHost, WittyUI, WittyScreens, and renaming the WittyModule
+   repository to WittySDK when the server moves over. Recommended: yes to all.
+2. **The number 7.** 0.9.5-alpha already calls its Go module system "module API 7". This one is also 7, and not
+   compatible. The files differ (`module.json`, `witty.json`), so no server can mix them up, but people can.
+   Recommended: call this one **8**. It is a rename of one folder and one constant while nothing is published.
+3. **Unlisted modules.** May an admin install a module the catalogue hasn't countersigned, after a warning with the
+   publisher's key and every capability? Recommended: yes.
+4. **High-risk capabilities** (`network` to any host, `programs`, `devices`, `files.read`, `network.listen.lan`):
+   a second confirmation, or refused for unlisted modules? Recommended: a second confirmation.
+5. **Custom views have no storage of their own** (an origin of their own would need wildcard DNS and certificates that
+   home servers lack). Recommended: accept it; views keep state through their module.
+6. **Publishing the SDK's crates**: crates.io, so anyone installs them normally, or only from GitHub. Recommended:
+   crates.io, from the first 0.10 alpha.
+7. **Sigstore provenance**: optional or required for a listing. Recommended: optional during alpha.
+
+## 19. Small computers
+
+The owner's priority: a weak PC runs most of what we offer. For modules that means:
+
+- **Nothing runs until it is needed.** Processes start on demand and stop when idle. Off means no process at all.
+- **Budgets are declared and held.** Memory and CPU are required for every process, shown at consent, and enforced.
+- **The low-end profile** is part of `witty test`: at most 128 MB declared per module, 250 ms of CPU to start, 1% of a
+  core when idle, and a peak under 90% of the declared budget. `witty check` warns of crates that bring a browser or
+  another language's runtime, and of an async runtime with a thread per core.
+- **The templates show how**: one thread, pages instead of whole lists, small release builds. Both hold about **2 MB**
+  and start with **3 to 5 ms** of CPU (macOS, arm64, measured by `witty test`).
+- **Not measured yet**: a really weak computer, and many modules at once on the real server.
+
+## 20. Windows handoff and state
+
+As of 2026-12-15. Keep this current with every push.
+
+| Repository | Branch | What |
+|---|---|---|
+| wittywilla/WittyModule | `sdk/witty-0.10` | the SDK, all of `crates/` |
+| wittywilla/WittyMediaServer | `module-system-0.10` | this document |
+
+**Built and tried on macOS arm64**: every crate above, both templates from `witty new` through `check --strict`,
+`test`, `pack`, `sign` and `verify`, seven deliberately broken modules (all caught), and WittyStudio in headless Chrome.
+
+**On Windows and Linux**: it compiles without warnings for x64, checked from a Mac. `.github/workflows/sdk.yml` runs
+everything on six systems (macOS, Linux and Windows, arm64 and x64); its results are on the pull request. Until
+they are green, treat Windows as untried.
+
+**To build and test on Windows**: install Rust 1.95 or later with the MSVC build tools, then:
+
+```
+git clone -b sdk/witty-0.10 https://github.com/wittywilla/WittyModule
+cd WittyModule
+cargo test --workspace
+$env:WITTY_SDK = "$PWD"
+cargo run -p witty-cli -- new ..\hello
+cargo run -p witty-cli -- -C ..\hello test
+cargo run -p witty-cli -- -C ..\hello dev --open
+node crates/witty-studio/tests/page.mjs target/debug/witty.exe <a module made with -t view>
+```
+
+**What differs there**: named pipes in place of sockets (`witty-api/src/socket.rs`), job objects to end a module with
+all it started, and committed memory for the budget (`witty-hostkit/src/usage.rs`), whose peak is only what was seen
+when measured. **Only on a Mac**: building and signing macOS packages. Nothing else.
+
+**Not built**: the sandbox, the egress proxy (so `network` host lists are shown and not enforced), an event outbox
+that survives a restart, install-time package checks, WebSocket pass-through, `dev --server`, `publish`, `logs`,
+`app`, and an SDUI template.
+
+**Next step**: make the six-system CI green, then S4 above.

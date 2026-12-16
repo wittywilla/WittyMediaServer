@@ -3,6 +3,7 @@
 .tools/
 dist/
 web/node_modules/
+web/dist-app/
 !web/dist/
 web/dist/*
 !web/dist/.gitkeep

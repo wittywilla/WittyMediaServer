@@ -159,6 +159,20 @@ impl Server {
         (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
     }
 
+    /// One request with these headers and no body, as a browser might send it.
+    pub async fn send(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+    ) -> (StatusCode, http::HeaderMap, String) {
+        let request = Request::builder().method(method).uri(path);
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
+        let (parts, body) = self.wire().open(request.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
+        (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
+    }
+
     /// Listens to the live events.
     pub async fn listen(&self, token: &Secret, last: Option<&str>) -> Listening {
         let token = format!("Bearer {}", token.expose());

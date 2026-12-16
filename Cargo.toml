@@ -29,15 +29,17 @@ wms-core = { path = "crates/wms-core" }
 wms-db = { path = "crates/wms-db" }
 wms-http = { path = "crates/wms-http" }
 wms-log = { path = "crates/wms-log" }
+wms-web = { path = "crates/wms-web" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
-witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "c5931f8d25872dcd1910bd7c9a0059fd2f6dde84" }
+witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "19d37bbc5dafce909f55f3e7a880b6812020c078" }
 
 argon2 = "0.6"
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio"] }
 base64 = "0.22"
 bytes = "1"
 clap = { version = "4", features = ["derive", "env"] }
+flate2 = "1"
 futures-util = { version = "0.3", default-features = false }
 getrandom = "0.4"
 http = "1"

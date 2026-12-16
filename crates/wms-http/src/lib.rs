@@ -5,6 +5,7 @@
 
 mod api;
 mod events;
+mod pages;
 mod serve;
 
 use std::net::{IpAddr, SocketAddr};
@@ -15,9 +16,9 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Response},
 };
-use http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts};
+use http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts};
 use tower_http::compression::CompressionLayer;
-use witty_client_api::BASE_PATH;
+use witty_client_api::{BASE_PATH, Secret};
 use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 
@@ -36,6 +37,10 @@ pub struct App {
 pub struct Caller {
     viewer: Option<Viewer>,
     origin: Origin,
+    /// What the request was signed with, when that was a header.
+    token: Option<Secret>,
+    /// Where the request's page came from, when that's this server.
+    page: Option<String>,
     /// The last live event the device saw.
     last_event: Option<String>,
 }
@@ -66,7 +71,7 @@ impl App {
             });
         Router::new()
             .nest(BASE_PATH, api)
-            .fallback(async || Problem::not_found())
+            .fallback(pages::answer)
             .layer(middleware::from_fn(every_answer))
             .layer(CompressionLayer::new())
     }
@@ -82,7 +87,15 @@ impl Host for App {
         };
         let address = peer.ip().to_canonical();
         let origin = Origin { address, here: is_here(address, &request.headers) };
-        let viewer = match bearer(&request.headers) {
+        let page = own_page(&request.headers).map(str::to_owned);
+        let token = bearer(&request.headers).map(Secret::new);
+        let cookie = match token {
+            Some(_) => None,
+            // A browser adds the cookie whoever made the request, so a change also has to come from our own page.
+            None if page.is_none() && !matches!(request.method, Method::GET | Method::HEAD) => None,
+            None => cookie(&request.headers, &cookie_name(self.core.server_id())),
+        };
+        let viewer = match token.as_ref().map(Secret::expose).or(cookie) {
             Some(token) => self.core.viewer(token).await.map_err(api::problem)?,
             None => None,
         };
@@ -97,13 +110,32 @@ impl Host for App {
             return Err(Problem::forbidden());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, last_event })
+        Ok(Caller { viewer, origin, token, page, last_event })
     }
 }
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {
     let (scheme, token) = headers.get(header::AUTHORIZATION)?.to_str().ok()?.split_once(' ')?;
     scheme.eq_ignore_ascii_case("bearer").then_some(token.trim())
+}
+
+/// The cookie a browser keeps its sign-in in. Cookies are shared by every port of a computer, so each server has a name
+/// of its own.
+fn cookie_name(server: &str) -> String {
+    format!("witty_{}", server.get(..8).unwrap_or(server))
+}
+
+fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    let pairs = headers.get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';'));
+    pairs.filter_map(|pair| pair.trim().split_once('=')).find(|(n, _)| *n == name).map(|(_, value)| value)
+}
+
+/// The `Origin` of a request made by a page of this server's own, such as `http://media.example:8080`.
+fn own_page(headers: &HeaderMap) -> Option<&str> {
+    let host = headers.get(header::HOST)?.to_str().ok()?;
+    let origin = headers.get(header::ORIGIN)?.to_str().ok()?;
+    let (scheme, name) = origin.split_once("://")?;
+    (matches!(scheme, "http" | "https") && name == host).then_some(origin)
 }
 
 /// Whether a request was made at the server's own computer, by its own page or by a program there.
@@ -136,7 +168,7 @@ async fn every_answer(request: Request, next: Next) -> Response {
     let headers = response.headers_mut();
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
-    // The API's answers are never pages. The web app will bring a policy of its own.
+    // The API's answers are never pages. The web app's files bring a policy of their own.
     headers
         .entry(header::CONTENT_SECURITY_POLICY)
         .or_insert(HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'"));
@@ -150,6 +182,27 @@ mod tests {
     fn here(address: &str, headers: &[(&'static str, &'static str)]) -> bool {
         let headers = headers.iter().map(|(k, v)| (k.parse().expect("name"), HeaderValue::from_static(v))).collect();
         is_here(address.parse().expect("address"), &headers)
+    }
+
+    #[test]
+    fn our_own_page_has_our_name() {
+        let page = |host: &'static str, origin: &'static str| {
+            let pairs = [(header::HOST, host), (header::ORIGIN, origin)];
+            own_page(&pairs.map(|(k, v)| (k, HeaderValue::from_static(v))).into_iter().collect()).is_some()
+        };
+        assert!(page("media.example:8080", "http://media.example:8080"));
+        assert!(page("media.example", "https://media.example"), "behind a proxy that does HTTPS");
+        assert!(!page("media.example:8080", "http://media.example:9090"), "another program on the same computer");
+        assert!(!page("media.example", "http://media.example.evil.example"));
+        assert!(!page("media.example", "null"), "a page without a home");
+    }
+
+    #[test]
+    fn only_our_cookie_counts() {
+        let headers =
+            HeaderMap::from_iter([(header::COOKIE, HeaderValue::from_static("a=1; witty_12=no; witty_1=yes"))]);
+        assert_eq!(cookie(&headers, "witty_1"), Some("yes"));
+        assert_eq!(cookie(&headers, "witty_3"), None);
     }
 
     #[test]

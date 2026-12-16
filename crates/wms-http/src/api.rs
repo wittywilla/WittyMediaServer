@@ -206,6 +206,24 @@ impl AccountsApi for App {
         Ok(signed_in(made.await.map_err(problem)?).into())
     }
 
+    async fn keep_in_browser(&self, caller: Caller) -> Outcome<Response> {
+        let (Some(token), Some(page)) = (&caller.token, &caller.page) else {
+            let words = "Only this server's own web page can do this, right after signing in. A proxy in front of the server has to \
+                         pass the Host header on.";
+            return Err(Problem::new(StatusCode::FORBIDDEN, "not_our_page", "That can't be done here").detail(words));
+        };
+        // The session decides how long it lasts. 400 days is the longest a browser keeps a cookie.
+        let cookie = format!(
+            "{}={}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Strict{}",
+            crate::cookie_name(self.core.server_id()),
+            token.expose(),
+            if page.starts_with("https:") { "; Secure" } else { "" },
+        );
+        let mut cookie = HeaderValue::try_from(cookie).map_err(|e| Problem::internal(&e))?;
+        cookie.set_sensitive(true);
+        Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response().into())
+    }
+
     async fn delete_session(&self, caller: Caller, session_id: String) -> Outcome<()> {
         let viewer = caller.viewer()?;
         let session = if session_id == "current" { viewer.session } else { number(&session_id)? };

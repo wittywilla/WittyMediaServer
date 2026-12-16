@@ -7,6 +7,7 @@
 
 mod support;
 
+use http::StatusCode;
 use support::{IntoSecret, PASSWORD, Server, Wire};
 use witty_client_api::{Client, Error, types::*};
 
@@ -364,4 +365,45 @@ async fn a_stream_ends_with_its_session_or_the_server() {
     owner.get_me().await.unwrap();
     server.core.stop();
     assert_eq!(two.kind().await, None);
+}
+
+/// Signs the owner in as the server's own page does, and gives back the cookie.
+async fn browser(server: &Server, page: &str) -> (StatusCode, Option<String>) {
+    let token = server.token("owner").await;
+    let sign = format!("Bearer {}", token.expose());
+    let headers = [("authorization", sign.as_str()), ("origin", page)];
+    let (status, headers, body) = server.send("POST", "/api/v2/sessions/cookie", &headers).await;
+    assert!(!body.contains(token.expose()));
+    (status, headers.get("set-cookie").map(|v| v.to_str().unwrap().to_owned()))
+}
+
+#[tokio::test]
+async fn a_browser_keeps_its_sign_in_in_a_cookie() {
+    let server = Server::start().await;
+    server.owner().await;
+    let page = format!("http://{}", server.address);
+
+    let (status, cookie) = browser(&server, &page).await;
+    let cookie = cookie.unwrap();
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(cookie.contains("; HttpOnly") && cookie.contains("; SameSite=Strict"), "{cookie}");
+    assert!(!cookie.contains("Secure"), "a page that came over HTTP couldn't send it back");
+    assert!(browser(&server, &page.replace("http:", "https:")).await.1.unwrap().contains("; Secure"));
+    for other in ["http://evil.example", "null", "http://127.0.0.1:1"] {
+        assert_eq!(browser(&server, other).await, (StatusCode::FORBIDDEN, None), "{other}");
+    }
+
+    let cookie = cookie.split(';').next().unwrap();
+    let status = async |method, path, headers: &[(&str, &str)]| server.send(method, path, headers).await.0.as_u16();
+    assert_eq!(status("GET", "/api/v2/me", &[("cookie", cookie)]).await, 200);
+    // A browser adds the cookie to what any page asks for, so a change has to come from ours.
+    let path = "/api/v2/sessions/999";
+    assert_eq!(status("DELETE", path, &[("cookie", cookie)]).await, 401);
+    assert_eq!(status("DELETE", path, &[("cookie", cookie), ("origin", "http://127.0.0.1:1")]).await, 401);
+    assert_eq!(status("DELETE", path, &[("cookie", cookie), ("origin", &page)]).await, 404);
+    // A cookie can't be used to get another: that takes the token.
+    assert_eq!(status("POST", "/api/v2/sessions/cookie", &[("cookie", cookie), ("origin", &page)]).await, 403);
+
+    assert_eq!(status("DELETE", "/api/v2/sessions/current", &[("cookie", cookie), ("origin", &page)]).await, 204);
+    assert_eq!(status("GET", "/api/v2/me", &[("cookie", cookie)]).await, 401);
 }

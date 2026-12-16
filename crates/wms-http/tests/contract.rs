@@ -158,7 +158,9 @@ async fn an_address_that_leads_nowhere_answers_like_everything_else() {
     let server = Server::start().await;
     for (method, path, status) in [
         ("GET", "/api/v2/nothing", 404),
-        ("GET", "/nothing", 404),
+        ("GET", "/nothing.js", 404),
+        ("GET", "/assets/nothing.js", 404),
+        ("POST", "/", 404),
         ("GET", "/api/v1/status", 404),
         ("PUT", "/api/v2/health", 405),
     ] {

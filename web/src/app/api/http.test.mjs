@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { connect, Failed } from './http.ts'
+
+const answering = (status, body, headers) => {
+  const asked = []
+  const fetch = async (address, request) => { asked.push({ address, ...request }); return new Response(body === undefined ? null : JSON.stringify(body), { status, headers }) }
+  return { asked, fetch }
+}
+
+test('a call goes to the API, with its body as JSON and no token', async () => {
+  const { asked, fetch } = answering(200, { ok: 1 })
+  assert.deepEqual(await connect({ fetch }).json('POST', '/sessions', { name: 'a' }), { ok: 1 })
+  assert.equal(asked[0].address, '/api/v2/sessions')
+  assert.equal(asked[0].body, '{"name":"a"}')
+  assert.equal(asked[0].headers['Content-Type'], 'application/json')
+  assert.equal('Authorization' in asked[0].headers, false)
+})
+
+test('a problem is an error that keeps what the server said', async () => {
+  const { fetch } = answering(429, { title: 'Too many tries', status: 429, code: 'too_many_tries', detail: 'Wait a minute.', field: '/password' }, { 'Retry-After': '60' })
+  await assert.rejects(connect({ fetch }).none('POST', '/sessions', {}), (e) => {
+    assert.ok(e instanceof Failed)
+    assert.deepEqual([e.code, e.status, e.message, e.field, e.wait], ['too_many_tries', 429, 'Wait a minute.', '/password', 60])
+    return true
+  })
+})
+
+test('being signed out is told, and only that', async () => {
+  let told = 0
+  const signedOut = () => { told++ }
+  await assert.rejects(connect({ signedOut, ...answering(403, { code: 'forbidden', title: 'No', status: 403 }) }).none('GET', '/me'))
+  assert.equal(told, 0)
+  await assert.rejects(connect({ signedOut, ...answering(401, { code: 'signed_out', title: 'No', status: 401 }) }).none('GET', '/me'))
+  assert.equal(told, 1)
+})
+
+test('an unreachable server and an answer that is no JSON are errors too', async () => {
+  const fetch = async () => { throw new TypeError('failed') }
+  await assert.rejects(connect({ fetch }).none('GET', '/me'), (e) => e.code === 'unreachable' && e.status === 0)
+  await assert.rejects(connect({ fetch: async () => new Response('<p>', { status: 502 }) }).none('GET', '/me'), (e) => e.code === 'unknown' && e.status === 502)
+})

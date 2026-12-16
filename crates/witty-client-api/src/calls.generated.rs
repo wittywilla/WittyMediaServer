@@ -24,6 +24,13 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["sessions"]), Some(body)).await
     }
 
+    /// Move this sign-in into a cookie the page's scripts can't read.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn keep_in_browser_path(&self) -> String {
+        path(&["sessions", "cookie"])
+    }
+
     /// Sign a device out. "current" means this one.
     pub async fn delete_session(&self, session_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["sessions", session_id]), None::<&()>).await

@@ -1981,7 +1981,7 @@ dependencies = [
 [[package]]
 name = "witty-gen"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=c5931f8d25872dcd1910bd7c9a0059fd2f6dde84#c5931f8d25872dcd1910bd7c9a0059fd2f6dde84"
+source = "git+https://github.com/wittywilla/WittyModule?rev=19d37bbc5dafce909f55f3e7a880b6812020c078#19d37bbc5dafce909f55f3e7a880b6812020c078"
 dependencies = [
  "regex",
  "serde_json",
@@ -1991,7 +1991,7 @@ dependencies = [
 [[package]]
 name = "witty-schemas"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=c5931f8d25872dcd1910bd7c9a0059fd2f6dde84#c5931f8d25872dcd1910bd7c9a0059fd2f6dde84"
+source = "git+https://github.com/wittywilla/WittyModule?rev=19d37bbc5dafce909f55f3e7a880b6812020c078#19d37bbc5dafce909f55f3e7a880b6812020c078"
 dependencies = [
  "jsonschema",
  "serde_json",
@@ -2071,6 +2071,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "axum",
  "bytes",
+ "flate2",
  "futures-util",
  "http",
  "http-body-util",
@@ -2089,6 +2090,7 @@ dependencies = [
  "wms-api",
  "wms-core",
  "wms-db",
+ "wms-web",
 ]
 
 [[package]]
@@ -2117,6 +2119,10 @@ dependencies = [
  "wms-http",
  "wms-log",
 ]
+
+[[package]]
+name = "wms-web"
+version = "0.10.0-alpha"
 
 [[package]]
 name = "zerocopy"

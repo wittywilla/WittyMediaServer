@@ -44,6 +44,7 @@ fn run(check: bool) -> Result<Vec<String>, String> {
         ("crates/witty-client-api/src/types.generated.rs", client_api::types(&api)?),
         ("crates/witty-client-api/src/calls.generated.rs", client_api::calls(&api)?),
         ("crates/wms-api/src/server.generated.rs", client_api::server(&api)?),
+        ("web/src/app/api/client.generated.ts", client_api::typescript(&api)?),
         ("crates/wms-api/src/contract.generated.json", json),
     ];
     let mut changed = Vec::new();

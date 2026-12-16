@@ -53,6 +53,19 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SignedIn' }
         default: { $ref: '#/components/responses/Problem' }
+  /sessions/cookie:
+    post:
+      operationId: keepInBrowser
+      tags: [accounts]
+      summary: Move this sign-in into a cookie the page's scripts can't read.
+      description: >-
+        For the server's own web page, right after signing in. The page then forgets the token. The cookie works only
+        for that page: a request signed in by it that changes anything must say it comes from there (Origin).
+      x-witty-auth: user
+      x-witty-raw: true
+      responses:
+        '204': { description: Moved. The answer sets the cookie. }
+        default: { $ref: '#/components/responses/Problem' }
   /sessions/{sessionId}:
     delete:
       operationId: deleteSession

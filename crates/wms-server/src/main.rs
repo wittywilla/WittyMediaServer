@@ -16,6 +16,19 @@ use wms_http::App;
 struct Cli {
     #[command(flatten)]
     options: Options,
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Debug, clap::Subcommand)]
+enum Command {
+    /// Turns off an account's two-factor sign-in and signs it out everywhere, for a lost phone and lost recovery codes.
+    /// It works on the server's own computer only, where its data is.
+    #[command(name = "reset-2fa")]
+    ResetTwoFactor {
+        /// The name the account signs in with.
+        name: String,
+    },
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -30,6 +43,8 @@ enum Error {
     Core(#[from] wms_core::Error),
     #[error("The server can't answer on {address}: {source}. Choose another with --listen.")]
     Listen { address: SocketAddr, source: std::io::Error },
+    #[error("No account is called {0}.")]
+    NoAccount(String),
     #[error("The system refused something the server needs: {0}")]
     System(#[from] std::io::Error),
 }
@@ -56,6 +71,9 @@ fn run(cli: Cli) -> Result<(), Error> {
     wms_db::prepare_folder(&config.data_dir)?;
     let _log = wms_log::start(&config.log_dir, &config.log_level)?;
     let db = Db::open(&config.data_dir)?;
+    if let Some(command) = cli.command {
+        return tokio::runtime::Builder::new_current_thread().build()?.block_on(command.run(db));
+    }
     // A thread for each processor is more than this needs, and each costs memory. Threads for the database and for
     // hashing come and go.
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
@@ -67,6 +85,23 @@ fn run(cli: Cli) -> Result<(), Error> {
         .enable_all()
         .build()?
         .block_on(start(config, db))
+}
+
+impl Command {
+    async fn run(self, db: Db) -> Result<(), Error> {
+        match self {
+            Command::ResetTwoFactor { name } => {
+                let shown = name.clone();
+                match db.write(move |tx| wms_core::reset_two_factor_by_name(tx, &name)).await {
+                    Err(wms_core::Error::NotFound) => return Err(Error::NoAccount(shown)),
+                    other => other?,
+                }
+                tracing::warn!(account = %shown, "two-factor sign-in was reset on the server's computer");
+                println!("Two-factor sign-in is off for {shown}, and it's signed out everywhere.");
+                Ok(())
+            }
+        }
+    }
 }
 
 async fn start(config: Config, db: Db) -> Result<(), Error> {

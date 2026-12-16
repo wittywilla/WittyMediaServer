@@ -100,7 +100,7 @@ async fn call(server: &Server, contract: &Value, operation: &Operation, token: O
 /// A new session each time: some operations end the one they're called with.
 async fn token(server: &Server, name: &str) -> String {
     let away = wms_core::Origin { address: "192.0.2.7".parse().unwrap(), here: false, home: false };
-    server.core.sign_in(name, Some(PASSWORD.into()), "test".into(), away).await.unwrap().token
+    server.core.sign_in(name, Some(PASSWORD.into()), None, "test".into(), away).await.unwrap().token
 }
 
 #[tokio::test]

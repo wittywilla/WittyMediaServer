@@ -14,6 +14,7 @@ mod sessions;
 mod settings;
 mod setup;
 mod tasks;
+mod two_factor;
 
 use std::{sync::Arc, time::SystemTime};
 
@@ -22,9 +23,10 @@ pub use events::{Change, Events};
 pub use libraries::{Library, LibraryDraft, LibraryKind};
 pub use limits::{AgeLimit, Facts, Limits};
 pub use pairing::{Asking, Pairing};
-pub use sessions::{Origin, Session, SignedIn, Viewer};
+pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
 pub use settings::{Settings, SettingsChange, SignInScreen};
 pub use tasks::{Job, Progress, Task, TaskState, Unfinished};
+pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use wms_db::Db;
 
 use guessing::Guessing;
@@ -45,6 +47,15 @@ pub enum Error {
     /// The parents' PIN is wrong.
     #[error("That isn't the parents' PIN.")]
     WrongPin,
+    /// The account has two-factor sign-in, and no code was given.
+    #[error("Enter the 6-digit code from your authenticator app, or a recovery code.")]
+    CodeNeeded,
+    /// The two-factor code is wrong, or was used already.
+    #[error("That code isn't right, or it has been used already.")]
+    CodeWrong,
+    /// This takes the password again: confirm the session first.
+    #[error("Enter your password again to do this.")]
+    ConfirmNeeded,
     /// The setup code is missing or wrong.
     #[error("Enter the setup code the server shows on its own computer.")]
     SetupCode,

@@ -56,6 +56,36 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, path(&["me", "picture"])?, Some(body)).await
     }
 
+    /// Confirm it's really you, with your password (and code), before something that can't be undone.
+    pub async fn confirm_me(&self, body: &Confirmation) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["me", "confirm"])?, Some(body)).await
+    }
+
+    /// Whether this account signs in with a code as well as its password, and how many recovery codes are left.
+    pub async fn get_two_factor(&self) -> Result<TwoFactor, Error> {
+        self.send(Method::GET, path(&["me", "two-factor"])?, None::<&()>).await
+    }
+
+    /// Turn two-factor sign-in on, with a code from the authenticator app set up by startTwoFactor.
+    pub async fn turn_on_two_factor(&self, body: &TwoFactorCode) -> Result<RecoveryCodes, Error> {
+        self.send(Method::POST, path(&["me", "two-factor"])?, Some(body)).await
+    }
+
+    /// Turn two-factor sign-in off. Takes a confirmed session.
+    pub async fn turn_off_two_factor(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["me", "two-factor"])?, None::<&()>).await
+    }
+
+    /// A new secret for an authenticator app. Nothing changes until turnOnTwoFactor sees a code made from it.
+    pub async fn start_two_factor(&self) -> Result<TwoFactorSetup, Error> {
+        self.send(Method::POST, path(&["me", "two-factor", "setup"])?, None::<&()>).await
+    }
+
+    /// Turn off someone else's two-factor sign-in, for a lost phone and lost recovery codes. They're signed out everywhere.
+    pub async fn reset_two_factor(&self, account_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["accounts", account_id, "two-factor"])?, None::<&()>).await
+    }
+
     /// Change this account's password. Every other device is signed out.
     pub async fn change_my_password(&self, body: &PasswordChange) -> Result<(), Error> {
         self.send_empty(Method::PUT, path(&["me", "password"])?, Some(body)).await

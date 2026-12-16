@@ -160,7 +160,13 @@ impl Core {
                 }
                 other
             }
-            _ => viewer.account.id,
+            _ => {
+                // A device signed in as an administrator can do everything for as long as it stays signed in.
+                if approve && viewer.is_admin() {
+                    viewer.confirmed()?;
+                }
+                viewer.account.id
+            }
         };
         self.inner.guessing.begin(address, None)?;
         let code = tidy(code);

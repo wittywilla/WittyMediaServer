@@ -133,8 +133,12 @@ impl Server {
 
     /// Signs in, and gives the token itself.
     pub async fn token(&self, name: &str) -> Secret {
-        let credentials =
-            Credentials { name: name.into(), password: Some(PASSWORD.into_secret()), device: "test".into() };
+        let credentials = Credentials {
+            name: name.into(),
+            password: Some(PASSWORD.into_secret()),
+            code: None,
+            device: "test".into(),
+        };
         self.client().create_session(&credentials).await.unwrap().token
     }
 

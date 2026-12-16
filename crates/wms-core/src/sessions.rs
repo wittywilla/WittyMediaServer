@@ -8,6 +8,7 @@ use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     Account, Core, Error, Limits, Role, Settings, accounts, accounts::name_key, events::Change, now, settings, token,
+    two_factor,
 };
 
 /// How long a session lasts without being used.
@@ -37,12 +38,35 @@ pub struct Viewer {
     pub session: i64,
     /// What they may see. Every question about libraries and titles asks these.
     pub limits: Limits,
+    /// Until when this session may do things that can't be undone without the password again.
+    pub(crate) confirmed_until: i64,
 }
 
 impl Viewer {
     /// Whether they run the server.
     pub fn is_admin(&self) -> bool {
         self.account.role == Role::Admin
+    }
+}
+
+/// Which account to switch a device to, and what shows it's allowed.
+#[derive(Clone, Default)]
+pub struct Switch {
+    /// The account's name.
+    pub name: String,
+    /// Its password, unless it signs in with a tap.
+    pub password: Option<String>,
+    /// Its two-factor code, when it has that on.
+    pub code: Option<String>,
+    /// What to call the device.
+    pub device: String,
+    /// The parents' PIN, to leave a child's account that's kept on its device.
+    pub pin: Option<String>,
+}
+
+impl std::fmt::Debug for Switch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Switch").field("name", &self.name).field("device", &self.device).finish_non_exhaustive()
     }
 }
 
@@ -97,6 +121,7 @@ impl Core {
         &self,
         name: &str,
         password: Option<String>,
+        code: Option<String>,
         device: String,
         origin: Origin,
     ) -> Result<SignedIn, Error> {
@@ -127,16 +152,23 @@ impl Core {
             tracing::warn!(%address, "a sign-in was refused");
             return Err(Error::WrongPassword);
         };
-        self.inner.guessing.right(address, Some(&key));
         let write = self.inner.db.write(move |tx| {
             // The password may have been changed, or the account deleted, while this one was being checked.
             let sql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND password_hash = ?2)";
             if !tx.query_row(sql, params![account.id, stored], |r| r.get::<_, bool>(0))? {
                 return Err(Error::WrongPassword);
             }
+            if two_factor::is_on(tx, account.id)? {
+                let code = code.ok_or(Error::CodeNeeded)?;
+                if !two_factor::use_code(tx, account.id, &code)? {
+                    return Err(Error::CodeWrong);
+                }
+            }
             issue(tx, account, &device)
         });
         let signed_in = write.await?;
+        // Counted as right only once the code is too, so codes can't be guessed faster than passwords.
+        self.inner.guessing.right(address, Some(&key));
         tracing::info!(account = signed_in.account.id, %address, "signed in");
         Ok(signed_in)
     }
@@ -155,15 +187,9 @@ impl Core {
     }
 
     /// Signs this device in to another account, and out of this one. If it fails, the device stays as it was.
-    pub async fn switch_profile(
-        &self,
-        viewer: &Viewer,
-        name: &str,
-        password: Option<String>,
-        device: String,
-        pin: Option<String>,
-        origin: Origin,
-    ) -> Result<SignedIn, Error> {
+    pub async fn switch_profile(&self, viewer: &Viewer, to: Switch, origin: Origin) -> Result<SignedIn, Error> {
+        let Switch { name, password, code, device, pin } = to;
+        let name = name.as_str();
         if name_key(name) == name_key(&viewer.account.name) {
             return Err(Error::Conflict("This device is already signed in to that account."));
         }
@@ -176,7 +202,7 @@ impl Core {
                 (None, None) => return Err(Error::PinNeeded),
             }
         }
-        let signed_in = self.sign_in(name, password, device, origin).await?;
+        let signed_in = self.sign_in(name, password, code, device, origin).await?;
         let session = viewer.session;
         let write = self.inner.db.write(move |tx| {
             tx.execute("DELETE FROM sessions WHERE id = ?1", [session])?;
@@ -225,7 +251,7 @@ impl Core {
         let now = now();
         let read = self.inner.db.read(move |c| {
             let sql = format!(
-                "SELECT {}, a.limits, s.id, s.last_seen_at FROM sessions s JOIN accounts a ON a.id = s.account_id
+                "SELECT {}, a.limits, s.id, s.last_seen_at, s.confirmed_until FROM sessions s JOIN accounts a ON a.id = s.account_id
                  WHERE {which} AND s.expires_at > ?2",
                 Account::COLUMNS
             );
@@ -233,11 +259,11 @@ impl Core {
             let mut query = c.prepare_cached(&sql)?;
             let row = query.query_row(params![value, now], |r| {
                 let limits: Option<String> = r.get(NEXT)?;
-                Ok((Account::read(r)?, limits, r.get(NEXT + 1)?, r.get::<_, i64>(NEXT + 2)?))
+                Ok((Account::read(r)?, limits, r.get(NEXT + 1)?, r.get::<_, i64>(NEXT + 2)?, r.get(NEXT + 3)?))
             });
-            let Some((account, limits, session, seen)) = row.optional()? else { return Ok(None) };
+            let Some((account, limits, session, seen, confirmed_until)) = row.optional()? else { return Ok(None) };
             let limits = Limits::kept(account.role, limits.as_deref()).map_err(|e| Error::Kept(e.to_string()))?;
-            Ok::<_, Error>(Some((Viewer { account, session, limits }, seen)))
+            Ok::<_, Error>(Some((Viewer { account, session, limits, confirmed_until }, seen)))
         });
         let Some((viewer, seen)) = read.await? else { return Ok(None) };
         if now - seen >= SEEN_EVERY {
@@ -322,36 +348,16 @@ impl Core {
     }
 
     /// Gives an account this person looks after a new password, and signs it out everywhere. Changing another
-    /// administrator's takes the password of whoever is asking.
-    pub async fn reset_password(
-        &self,
-        viewer: &Viewer,
-        id: i64,
-        new: String,
-        own: Option<String>,
-        address: IpAddr,
-    ) -> Result<(), Error> {
+    /// administrator's takes a confirmed session.
+    pub async fn reset_password(&self, viewer: &Viewer, id: i64, new: String) -> Result<(), Error> {
         if id == viewer.account.id {
             return Err(Error::Conflict("Change your own password with the one you have now."));
         }
         let asking = viewer.clone();
-        let find = self.inner.db.read(move |c| {
-            let target = accounts::looked_after(c, &asking, id)?;
-            let sql = "SELECT password_hash FROM accounts WHERE id = ?1";
-            let stored: Option<String> = c.query_row(sql, [asking.account.id], |r| r.get(0)).optional()?;
-            Ok::<_, Error>((target, stored))
-        });
-        let (target, stored) = find.await?;
-        if target.role == Role::Admin {
-            let Some(own) = own else {
-                return Err(Error::invalid("/yourPassword", "Enter your own password to change an administrator's."));
-            };
-            let key = name_key(&viewer.account.name);
-            self.inner.guessing.begin(address, Some(&key))?;
-            if !self.inner.passwords.check(own, stored).await? {
-                return Err(Error::WrongPassword);
-            }
-            self.inner.guessing.right(address, Some(&key));
+        let find = self.inner.db.read(move |c| accounts::looked_after(c, &asking, id));
+        // Taking over another administrator is what a stolen session would want.
+        if find.await?.role == Role::Admin {
+            viewer.confirmed()?;
         }
         let hash = self.inner.passwords.hash(new).await?;
         let write = self.inner.db.write(move |tx| {

@@ -23,6 +23,36 @@ export interface Problem {
 /** What an account is. admin runs the server, adult has no limits of its own, and kids and guest are limited. */
 export type Role = 'admin' | 'adult' | 'kids' | 'guest' | (string & {})
 
+export interface Confirmation {
+  password: string
+  /** Needed when this account has two-factor sign-in. */
+  code?: string
+}
+
+export interface TwoFactor {
+  on: boolean
+  /** Recovery codes not used yet. */
+  recoveryLeft: number
+  /** Adults only. */
+  available: boolean
+}
+
+export interface TwoFactorSetup {
+  /** To type into the authenticator app. */
+  secret: string
+  /** An otpauth address, for a QR code. */
+  uri: string
+}
+
+export interface TwoFactorCode {
+  code: string
+}
+
+export interface RecoveryCodes {
+  /** Eight codes, each good once, shown only now. */
+  codes: string[]
+}
+
 export interface Account {
   id: string
   /** The name to sign in with. */
@@ -33,6 +63,8 @@ export interface Account {
   picture?: Picture
   /** False for a kids' or guest account that signs in with a tap at home. */
   hasPassword: boolean
+  /** Whether it signs in with a code from an authenticator app as well as its password. */
+  twoFactor: boolean
   createdAt: string
 }
 
@@ -72,6 +104,8 @@ export interface ProfileSwitch {
   password?: string
   device: string
   parentsPin?: string
+  /** A two-factor code, when the other account has two-factor sign-in. */
+  code?: string
 }
 
 export interface AccountList {
@@ -90,6 +124,8 @@ export interface Credentials {
   name: string
   /** Left out to sign in with a tap. */
   password?: string
+  /** A code from the authenticator app, or a recovery code, when the account has two-factor sign-in (code_needed). */
+  code?: string
   /** What to call this device in the list of sessions. */
   device: string
 }
@@ -181,8 +217,6 @@ export interface AccountInput {
 
 export interface PasswordReset {
   password: string
-  /** Your own, which is needed to change another administrator's. */
-  yourPassword?: string
 }
 
 /** What an account may see. A limit that is left out isn't there. musicAges is used for music in place of ages, as most songs have no rating. A title outside the limits doesn't exist for that account: not in lists, searches or counts, and not by its address. */
@@ -544,11 +578,19 @@ export interface TaskList {
 }
 
 export const LIMITS = {
+  Confirmation: {
+    password: { minLength: 1, maxLength: 256 },
+    code: { maxLength: 32 },
+  },
+  TwoFactorCode: {
+    code: { minLength: 6, maxLength: 32 },
+  },
   ProfileSwitch: {
     name: { minLength: 1, maxLength: 64 },
     password: { minLength: 1, maxLength: 256 },
     device: { minLength: 1, maxLength: 100 },
     parentsPin: { minLength: 4, maxLength: 12 },
+    code: { maxLength: 32 },
   },
   FirstAccount: {
     name: { minLength: 1, maxLength: 64 },
@@ -559,6 +601,7 @@ export const LIMITS = {
   Credentials: {
     name: { minLength: 1, maxLength: 64 },
     password: { minLength: 1, maxLength: 256 },
+    code: { maxLength: 32 },
     device: { minLength: 1, maxLength: 100 },
   },
   NewAccount: {
@@ -588,7 +631,6 @@ export const LIMITS = {
   },
   PasswordReset: {
     password: { minLength: 8, maxLength: 256 },
-    yourPassword: { maxLength: 256 },
   },
   Limits: {
     libraryIds: { maxItems: 1000 },
@@ -777,6 +819,24 @@ export const getMe = (http: Http, options?: Options): Promise<Account> => http.j
 
 /** Choose this account's picture. Without one it shows its first letter. */
 export const setMyPicture = (http: Http, body: PictureChoice, options?: Options): Promise<Account> => http.json('PUT', '/me/picture', body, options)
+
+/** Confirm it's really you, with your password (and code), before something that can't be undone. */
+export const confirmMe = (http: Http, body: Confirmation, options?: Options): Promise<void> => http.none('POST', '/me/confirm', body, options)
+
+/** Whether this account signs in with a code as well as its password, and how many recovery codes are left. */
+export const getTwoFactor = (http: Http, options?: Options): Promise<TwoFactor> => http.json('GET', '/me/two-factor', undefined, options)
+
+/** Turn two-factor sign-in on, with a code from the authenticator app set up by startTwoFactor. */
+export const turnOnTwoFactor = (http: Http, body: TwoFactorCode, options?: Options): Promise<RecoveryCodes> => http.json('POST', '/me/two-factor', body, options)
+
+/** Turn two-factor sign-in off. Takes a confirmed session. */
+export const turnOffTwoFactor = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/me/two-factor', undefined, options)
+
+/** A new secret for an authenticator app. Nothing changes until turnOnTwoFactor sees a code made from it. */
+export const startTwoFactor = (http: Http, options?: Options): Promise<TwoFactorSetup> => http.json('POST', '/me/two-factor/setup', undefined, options)
+
+/** Turn off someone else's two-factor sign-in, for a lost phone and lost recovery codes. They're signed out everywhere. */
+export const resetTwoFactor = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}/two-factor`, undefined, options)
 
 /** Change this account's password. Every other device is signed out. */
 export const changeMyPassword = (http: Http, body: PasswordChange, options?: Options): Promise<void> => http.none('PUT', '/me/password', body, options)

@@ -19,7 +19,15 @@ fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
     }
 }
 
+/// Confirms a session with the owner's password, as the web app does when it's asked to.
+async fn confirm(client: &Client<Wire>) {
+    client.confirm_me(&Confirmation { password: PASSWORD.into_secret(), code: None }).await.unwrap();
+}
+
 async fn add(owner: &Client<Wire>, name: &str, role: Role) -> Account {
+    if role == Role::Admin {
+        confirm(owner).await;
+    }
     owner
         .create_account(&NewAccount { name: name.into(), password: Some(PASSWORD.into_secret()), role, picture: None })
         .await
@@ -64,8 +72,12 @@ async fn signing_in_and_out() {
     second.delete_session("current").await.unwrap();
     assert_eq!(code(second.get_me().await), "signed_out");
 
-    let wrong =
-        |name: &str| Credentials { name: name.into(), password: Some("not it".into_secret()), device: "d".into() };
+    let wrong = |name: &str| Credentials {
+        name: name.into(),
+        password: Some("not it".into_secret()),
+        code: None,
+        device: "d".into(),
+    };
     let known = server.client().create_session(&wrong("owner")).await.unwrap_err().to_string();
     let unknown = server.client().create_session(&wrong("nobody")).await.unwrap_err().to_string();
     assert_eq!(known, unknown, "a wrong name and a wrong password look the same");
@@ -75,7 +87,8 @@ async fn signing_in_and_out() {
 async fn guessing_is_slowed_down() {
     let server = Server::start().await;
     server.owner().await;
-    let wrong = Credentials { name: "owner".into(), password: Some("not it".into_secret()), device: "d".into() };
+    let wrong =
+        Credentials { name: "owner".into(), password: Some("not it".into_secret()), code: None, device: "d".into() };
     for _ in 0..5 {
         assert_eq!(code(server.client().create_session(&wrong).await), "wrong_password");
     }
@@ -178,10 +191,7 @@ async fn who_looks_after_whom() {
         let new = NewAccount { name: "new".into(), password: Some(PASSWORD.into_secret()), role, picture: None };
         assert_eq!(code(parent.create_account(&new).await), "not_allowed");
     }
-    let reset = |own: Option<&str>| PasswordReset {
-        password: "a whole new one".into_secret(),
-        your_password: own.map(IntoSecret::into_secret),
-    };
+    let reset = |_: Option<&str>| PasswordReset { password: "a whole new one".into_secret() };
     let names = |name: &str, shown: Option<&str>| AccountInput {
         name: name.into(),
         display_name: shown.map(Into::into),
@@ -219,13 +229,16 @@ async fn who_looks_after_whom() {
     owner.change_settings(&SettingsChange { adults_manage_kids: Some(false), ..Default::default() }).await.unwrap();
     assert_eq!(code(parent.get_limits(&kid.id).await), "not_found");
 
-    // Administrators: no limits, and their passwords take the password of whoever asks.
+    // Administrators: no limits, and changing another's password takes a confirmed session.
     assert_eq!(code(owner.set_limits(&me.id, &Limits::default()).await), "conflict");
-    assert_eq!(code(owner.reset_password(&me.id, &reset(Some(PASSWORD))).await), "conflict");
+    assert_eq!(code(owner.reset_password(&me.id, &reset(None)).await), "conflict");
     let second = add(&owner, "second", Role::Admin).await;
-    assert_eq!(code(owner.reset_password(&second.id, &reset(None)).await), "invalid");
-    assert_eq!(code(owner.reset_password(&second.id, &reset(Some("not it"))).await), "wrong_password");
-    owner.reset_password(&second.id, &reset(Some(PASSWORD))).await.unwrap();
+    let fresh = server.sign_in("owner").await;
+    assert_eq!(code(fresh.reset_password(&second.id, &reset(None)).await), "confirm_needed");
+    let wrong = Confirmation { password: "not it".into_secret(), code: None };
+    assert_eq!(code(fresh.confirm_me(&wrong).await), "wrong_password");
+    confirm(&fresh).await;
+    fresh.reset_password(&second.id, &reset(None)).await.unwrap();
 }
 
 #[tokio::test]
@@ -299,6 +312,9 @@ async fn a_code_can_be_refused_or_taken_back() {
     assert_eq!(code(device.claim_pairing(&p.id, &claim(&p)).await), "not_found");
 
     let p = device.start_pairing(&pairing()).await.unwrap();
+    // Signing a device in as an administrator takes the password again.
+    assert_eq!(code(owner.answer_pairing(&p.id, &answer(&p, true)).await), "confirm_needed");
+    confirm(&owner).await;
     owner.answer_pairing(&p.id, &answer(&p, true)).await.unwrap();
     let change = PasswordChange { current: PASSWORD.into_secret(), new: "another good one".into_secret() };
     owner.change_my_password(&change).await.unwrap();
@@ -421,7 +437,7 @@ async fn a_browser_keeps_its_sign_in_in_a_cookie() {
 }
 
 fn tap(name: &str) -> Credentials {
-    Credentials { name: name.into(), password: None, device: "tv".into() }
+    Credentials { name: name.into(), password: None, code: None, device: "tv".into() }
 }
 
 /// A kids' account with no password.
@@ -523,6 +539,7 @@ async fn switching_profile() {
     let to = |name: &str, password: Option<&str>, pin: Option<&str>| ProfileSwitch {
         name: name.into(),
         password: password.map(IntoSecret::into_secret),
+        code: None,
         device: "tv".into(),
         parents_pin: pin.map(IntoSecret::into_secret),
     };
@@ -555,4 +572,85 @@ async fn switching_profile() {
     // A child that isn't kept on the device goes where a tap goes.
     let sis = tapped(&server, "sis").await;
     sis.switch_profile(&to("kid", None, None)).await.unwrap();
+}
+
+#[tokio::test]
+async fn things_that_cant_be_undone_ask_for_the_password_again() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let new_admin =
+        NewAccount { name: "second".into(), password: Some(PASSWORD.into_secret()), role: Role::Admin, picture: None };
+    assert_eq!(code(owner.create_account(&new_admin).await), "confirm_needed");
+    confirm(&owner).await;
+    let second = owner.create_account(&new_admin).await.unwrap();
+
+    // Only this device is confirmed.
+    let elsewhere = server.sign_in("owner").await;
+    assert_eq!(code(elsewhere.delete_account(&second.id).await), "confirm_needed");
+    owner.delete_account(&second.id).await.unwrap();
+
+    // Kids' accounts don't need it.
+    let kid = add(&owner, "kid", Role::Kids).await;
+    elsewhere.delete_account(&kid.id).await.unwrap();
+}
+
+#[tokio::test]
+async fn two_factor_sign_in() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let state = owner.get_two_factor().await.unwrap();
+    assert_eq!((state.on, state.recovery_left, state.available), (false, 0, true));
+
+    // Setting it up takes a confirmed session, and nothing changes until a code works.
+    assert_eq!(code(owner.start_two_factor().await), "confirm_needed");
+    confirm(&owner).await;
+    let setup = owner.start_two_factor().await.unwrap();
+    assert!(setup.uri.starts_with("otpauth://totp/"), "{}", setup.uri);
+    assert!(setup.uri.contains(&format!("secret={}", setup.secret)));
+    server.sign_in("owner").await;
+    let wrong = TwoFactorCode { code: "000000".into() };
+    let wrong =
+        if wms_core::current_code(&setup.secret) == "000000" { TwoFactorCode { code: "111111".into() } } else { wrong };
+    assert_eq!(code(owner.turn_on_two_factor(&wrong).await), "code_wrong");
+    let other = server.sign_in("owner").await;
+    let now = TwoFactorCode { code: wms_core::current_code(&setup.secret) };
+    let codes = owner.turn_on_two_factor(&now).await.unwrap().codes;
+    assert_eq!(codes.len(), 8);
+    assert_eq!(code(other.get_me().await), "signed_out", "other devices are signed out");
+    assert!(owner.get_me().await.unwrap().two_factor);
+
+    // Signing in now takes a code: each works once, and a recovery code is used up.
+    let mut with =
+        Credentials { name: "owner".into(), password: Some(PASSWORD.into_secret()), code: None, device: "d".into() };
+    let client = server.client();
+    assert_eq!(code(client.create_session(&with).await), "code_needed");
+    with.code = Some(wms_core::current_code(&setup.secret));
+    assert_eq!(code(client.create_session(&with).await), "code_wrong", "that step's code was used to turn it on");
+    with.code = Some(codes[0].to_uppercase());
+    client.create_session(&with).await.unwrap();
+    assert_eq!(code(client.create_session(&with).await), "code_wrong", "a recovery code works once");
+    assert_eq!(owner.get_two_factor().await.unwrap().recovery_left, 7);
+
+    // Five refusals from this address so far: the next try waits a second, like any guessing. Being asked for a
+    // code isn't a try.
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    // Confirming takes the code too.
+    with.code = Some(codes[1].clone());
+    let fresh = server.client().with_token(server.client().create_session(&with).await.unwrap().token);
+    assert_eq!(
+        code(fresh.confirm_me(&Confirmation { password: PASSWORD.into_secret(), code: None }).await),
+        "code_needed"
+    );
+    fresh.confirm_me(&Confirmation { password: PASSWORD.into_secret(), code: Some(codes[2].clone()) }).await.unwrap();
+    fresh.turn_off_two_factor().await.unwrap();
+    assert!(!fresh.get_me().await.unwrap().two_factor);
+
+    // Kids can't have it; administrators reset it for others, but not for another administrator.
+    let kid = add(&owner, "kid", Role::Kids).await;
+    let child = server.sign_in("kid").await;
+    assert!(!child.get_two_factor().await.unwrap().available);
+    assert_eq!(code(owner.reset_two_factor(&owner.get_me().await.unwrap().id).await), "conflict");
+    owner.reset_two_factor(&kid.id).await.unwrap();
+    let second = add(&owner, "second", Role::Admin).await;
+    assert_eq!(code(owner.reset_two_factor(&second.id).await), "not_allowed");
 }

@@ -59,6 +59,8 @@ pub struct Account {
     pub picture: Option<String>,
     /// Whether it has a password. A kids' or guest account without one signs in with a tap at home.
     pub has_password: bool,
+    /// Whether it signs in with a code from an authenticator app as well.
+    pub two_factor: bool,
     /// When it was made, in seconds since 1970.
     pub created_at: i64,
 }
@@ -84,10 +86,10 @@ pub(crate) fn check_picture(picture: Option<String>, field: &str) -> Result<Opti
 impl Account {
     /// The columns [`Account::read`] takes.
     pub(crate) const COLUMNS: &str =
-        "a.id, a.name, a.role, a.created_at, a.display_name, a.picture, a.password_hash <> ''";
+        "a.id, a.name, a.role, a.created_at, a.display_name, a.picture, a.password_hash <> '', a.totp_on <> 0";
 
     /// How many columns that is.
-    pub(crate) const WIDTH: usize = 7;
+    pub(crate) const WIDTH: usize = 8;
 
     pub(crate) fn read(row: &Row<'_>) -> wms_db::rusqlite::Result<Account> {
         let word: String = row.get(2)?;
@@ -101,6 +103,7 @@ impl Account {
             display_name: row.get(4)?,
             picture: row.get(5)?,
             has_password: row.get(6)?,
+            two_factor: row.get(7)?,
         })
     }
 }
@@ -150,6 +153,7 @@ impl New {
             role: self.role,
             picture: self.picture,
             has_password: !self.hash.is_empty(),
+            two_factor: false,
             created_at,
         })
     }
@@ -202,6 +206,9 @@ impl Core {
         let allowed = self.inner.db.read(move |c| looks_after(c, &asking, role));
         if !allowed.await? {
             return Err(Error::NotAllowed("You can't add an account of this kind."));
+        }
+        if role == Role::Admin {
+            viewer.confirmed()?;
         }
         let hash = match password {
             Some(password) => Some(self.inner.passwords.hash(password).await?),
@@ -285,7 +292,8 @@ impl Core {
         Ok(())
     }
 
-    /// Deletes an account this person looks after, and everything kept for it. The last administrator stays.
+    /// Deletes an account this person looks after, and everything kept for it. The last administrator stays. Deleting
+    /// an administrator takes a confirmed session.
     pub async fn delete_account(&self, viewer: &Viewer, id: i64) -> Result<(), Error> {
         let (asking, by) = (viewer.clone(), viewer.account.id);
         let write = self.inner.db.write(move |tx| {
@@ -293,6 +301,9 @@ impl Core {
             let admins: i64 = tx.query_row("SELECT count(*) FROM accounts WHERE role = 'admin'", [], |r| r.get(0))?;
             if account.role == Role::Admin && admins == 1 {
                 return Err(Error::Conflict("This is the only administrator, so it can't be deleted."));
+            }
+            if account.role == Role::Admin {
+                asking.confirmed()?;
             }
             tx.execute("DELETE FROM accounts WHERE id = ?1", [id])?;
             Ok(())

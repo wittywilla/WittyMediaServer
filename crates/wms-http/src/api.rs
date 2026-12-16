@@ -29,6 +29,15 @@ pub(crate) fn problem(error: core::Error) -> Problem {
         core::Error::WrongPin => Problem::new(StatusCode::FORBIDDEN, "wrong_pin", "That isn't the parents' PIN")
             .detail(words)
             .field("/parentsPin"),
+        core::Error::CodeNeeded => Problem::new(StatusCode::UNAUTHORIZED, "code_needed", "A two-factor code is needed")
+            .detail(words)
+            .field("/code"),
+        core::Error::CodeWrong => {
+            Problem::new(StatusCode::FORBIDDEN, "code_wrong", "That code isn't right").detail(words).field("/code")
+        }
+        core::Error::ConfirmNeeded => {
+            Problem::new(StatusCode::FORBIDDEN, "confirm_needed", "Your password is needed again").detail(words)
+        }
         core::Error::SetupCode => Problem::new(StatusCode::FORBIDDEN, "setup_code", "The setup code is needed")
             .detail(words)
             .field("/setupCode"),
@@ -97,6 +106,7 @@ fn account(a: core::Account) -> Account {
         display_name: a.display_name,
         role: role(a.role),
         has_password: a.has_password,
+        two_factor: a.two_factor,
         created_at: when(a.created_at),
     }
 }
@@ -251,14 +261,19 @@ impl AccountsApi for App {
     }
 
     async fn create_session(&self, caller: Caller, body: Credentials) -> Outcome<SignedIn> {
-        let made = self.core.sign_in(&body.name, body.password.map(text), body.device, caller.origin);
+        let made = self.core.sign_in(&body.name, body.password.map(text), body.code, body.device, caller.origin);
         Ok(signed_in(made.await.map_err(problem)?).into())
     }
 
     async fn switch_profile(&self, caller: Caller, body: ProfileSwitch) -> Outcome<SignedIn> {
-        let (password, pin) = (body.password.map(text), body.parents_pin.map(text));
-        let switched =
-            self.core.switch_profile(caller.viewer()?, &body.name, password, body.device, pin, caller.origin);
+        let to = core::Switch {
+            name: body.name,
+            password: body.password.map(text),
+            code: body.code,
+            device: body.device,
+            pin: body.parents_pin.map(text),
+        };
+        let switched = self.core.switch_profile(caller.viewer()?, to, caller.origin);
         Ok(signed_in(switched.await.map_err(problem)?).into())
     }
 
@@ -355,9 +370,40 @@ impl AccountsApi for App {
     }
 
     async fn reset_password(&self, caller: Caller, account_id: String, body: PasswordReset) -> Outcome<()> {
-        let (id, own) = (number(&account_id)?, body.your_password.map(text));
-        let reset = self.core.reset_password(caller.viewer()?, id, text(body.password), own, caller.origin.address);
+        let reset = self.core.reset_password(caller.viewer()?, number(&account_id)?, text(body.password));
         reset.await.map_err(problem)?;
+        Ok(().into())
+    }
+
+    async fn confirm_me(&self, caller: Caller, body: Confirmation) -> Outcome<()> {
+        let confirmed = self.core.confirm(caller.viewer()?, text(body.password), body.code, caller.origin.address);
+        confirmed.await.map_err(problem)?;
+        Ok(().into())
+    }
+
+    async fn get_two_factor(&self, caller: Caller) -> Outcome<TwoFactor> {
+        let t = self.core.two_factor(caller.viewer()?).await.map_err(problem)?;
+        let recovery_left = i32::try_from(t.recovery_left).unwrap_or(i32::MAX);
+        Ok(TwoFactor { on: t.on, recovery_left, available: t.available }.into())
+    }
+
+    async fn start_two_factor(&self, caller: Caller) -> Outcome<TwoFactorSetup> {
+        let setup = self.core.start_two_factor(caller.viewer()?).await.map_err(problem)?;
+        Ok(TwoFactorSetup { secret: setup.secret, uri: setup.uri }.into())
+    }
+
+    async fn turn_on_two_factor(&self, caller: Caller, body: TwoFactorCode) -> Outcome<RecoveryCodes> {
+        let codes = self.core.turn_on_two_factor(caller.viewer()?, &body.code, caller.origin.address).await;
+        Ok(RecoveryCodes { codes: codes.map_err(problem)? }.into())
+    }
+
+    async fn turn_off_two_factor(&self, caller: Caller) -> Outcome<()> {
+        self.core.turn_off_two_factor(caller.viewer()?).await.map_err(problem)?;
+        Ok(().into())
+    }
+
+    async fn reset_two_factor(&self, caller: Caller, account_id: String) -> Outcome<()> {
+        self.core.reset_two_factor(caller.viewer()?, number(&account_id)?).await.map_err(problem)?;
         Ok(().into())
     }
 

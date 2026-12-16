@@ -75,6 +75,92 @@ impl Validate for Role {
     }
 }
 
+/// `Confirmation`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Confirmation {
+    /// `password`
+    pub password: Secret,
+    /// Needed when this account has two-factor sign-in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
+impl Validate for Confirmation {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.password;
+        check::length(v.expose(), Some(1), Some(256), &format!("{at}/password"))?;
+
+        if let Some(v) = &self.code {
+            check::length(v, None, Some(32), &format!("{at}/code"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `TwoFactor`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TwoFactor {
+    /// `on`
+    pub on: bool,
+    /// Recovery codes not used yet.
+    #[serde(rename = "recoveryLeft")]
+    pub recovery_left: i32,
+    /// Adults only.
+    pub available: bool,
+}
+
+impl Validate for TwoFactor {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `TwoFactorSetup`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TwoFactorSetup {
+    /// To type into the authenticator app.
+    pub secret: String,
+    /// An otpauth address, for a QR code.
+    pub uri: String,
+}
+
+impl Validate for TwoFactorSetup {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `TwoFactorCode`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TwoFactorCode {
+    /// `code`
+    pub code: String,
+}
+
+impl Validate for TwoFactorCode {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.code;
+        check::length(v, Some(6), Some(32), &format!("{at}/code"))?;
+
+        Ok(())
+    }
+}
+
+/// `RecoveryCodes`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecoveryCodes {
+    /// Eight codes, each good once, shown only now.
+    pub codes: Vec<String>,
+}
+
+impl Validate for RecoveryCodes {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `Account`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Account {
@@ -94,6 +180,9 @@ pub struct Account {
     /// False for a kids' or guest account that signs in with a tap at home.
     #[serde(rename = "hasPassword")]
     pub has_password: bool,
+    /// Whether it signs in with a code from an authenticator app as well as its password.
+    #[serde(rename = "twoFactor")]
+    pub two_factor: bool,
     /// `createdAt`
     #[serde(rename = "createdAt")]
     pub created_at: String,
@@ -371,6 +460,9 @@ pub struct ProfileSwitch {
     #[serde(rename = "parentsPin")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parents_pin: Option<Secret>,
+    /// A two-factor code, when the other account has two-factor sign-in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 
 impl Validate for ProfileSwitch {
@@ -386,6 +478,9 @@ impl Validate for ProfileSwitch {
 
         if let Some(v) = &self.parents_pin {
             check::length(v.expose(), Some(4), Some(12), &format!("{at}/parentsPin"))?;
+        }
+        if let Some(v) = &self.code {
+            check::length(v, None, Some(32), &format!("{at}/code"))?;
         }
         Ok(())
     }
@@ -455,6 +550,9 @@ pub struct Credentials {
     /// Left out to sign in with a tap.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<Secret>,
+    /// A code from the authenticator app, or a recovery code, when the account has two-factor sign-in (code_needed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
     /// What to call this device in the list of sessions.
     pub device: String,
 }
@@ -466,6 +564,9 @@ impl Validate for Credentials {
 
         if let Some(v) = &self.password {
             check::length(v.expose(), Some(1), Some(256), &format!("{at}/password"))?;
+        }
+        if let Some(v) = &self.code {
+            check::length(v, None, Some(32), &format!("{at}/code"))?;
         }
         let v = &self.device;
         check::length(v, Some(1), Some(100), &format!("{at}/device"))?;
@@ -769,10 +870,6 @@ impl Validate for AccountInput {
 pub struct PasswordReset {
     /// `password`
     pub password: Secret,
-    /// Your own, which is needed to change another administrator's.
-    #[serde(rename = "yourPassword")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub your_password: Option<Secret>,
 }
 
 impl Validate for PasswordReset {
@@ -780,9 +877,6 @@ impl Validate for PasswordReset {
         let v = &self.password;
         check::length(v.expose(), Some(8), Some(256), &format!("{at}/password"))?;
 
-        if let Some(v) = &self.your_password {
-            check::length(v.expose(), None, Some(256), &format!("{at}/yourPassword"))?;
-        }
         Ok(())
     }
 }

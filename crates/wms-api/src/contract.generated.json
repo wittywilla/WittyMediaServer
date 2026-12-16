@@ -281,6 +281,165 @@
         }
       }
     },
+    "/me/confirm": {
+      "post": {
+        "operationId": "confirmMe",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Confirm it's really you, with your password (and code), before something that can't be undone.",
+        "description": "A call that answers confirm_needed works once this has been done, for ten minutes, on this device only. A wrong password counts like a wrong sign-in.",
+        "x-witty-auth": "adult",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Confirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Confirmed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/two-factor": {
+      "get": {
+        "operationId": "getTwoFactor",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Whether this account signs in with a code as well as its password, and how many recovery codes are left.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "How it is.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactor"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "turnOnTwoFactor",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Turn two-factor sign-in on, with a code from the authenticator app set up by startTwoFactor.",
+        "description": "Answers the recovery codes, which are shown this once. Every other device is signed out.",
+        "x-witty-auth": "adult",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorCode"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It's on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "turnOffTwoFactor",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Turn two-factor sign-in off. Takes a confirmed session.",
+        "x-witty-auth": "adult",
+        "responses": {
+          "204": {
+            "description": "It's off."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/two-factor/setup": {
+      "post": {
+        "operationId": "startTwoFactor",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "A new secret for an authenticator app. Nothing changes until turnOnTwoFactor sees a code made from it.",
+        "description": "Takes a confirmed session. Adults only.",
+        "x-witty-auth": "adult",
+        "responses": {
+          "200": {
+            "description": "What the app needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorSetup"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/accounts/{accountId}/two-factor": {
+      "delete": {
+        "operationId": "resetTwoFactor",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Turn off someone else's two-factor sign-in, for a lost phone and lost recovery codes. They're signed out everywhere.",
+        "description": "Not your own (turn it off yourself), and not another administrator's: that's done on the server's own computer with `wittymediaserver reset-2fa <name>`.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's off."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/me/password": {
       "put": {
         "operationId": "changeMyPassword",
@@ -341,6 +500,7 @@
           "accounts"
         ],
         "summary": "Add an account of a kind this person looks after.",
+        "description": "Adding an administrator takes a confirmed session (confirm_needed, then confirmMe).",
         "x-witty-auth": "adult",
         "requestBody": {
           "required": true,
@@ -376,6 +536,7 @@
           "accounts"
         ],
         "summary": "Delete an account and everything kept for it. The last administrator can't be deleted.",
+        "description": "Deleting an administrator takes a confirmed session (confirm_needed, then confirmMe).",
         "x-witty-auth": "adult",
         "parameters": [
           {
@@ -447,6 +608,7 @@
           "accounts"
         ],
         "summary": "Give an account a new password, for someone who forgot theirs. It's signed out everywhere.",
+        "description": "Another administrator's takes a confirmed session (confirm_needed, then confirmMe).",
         "x-witty-auth": "adult",
         "parameters": [
           {
@@ -706,6 +868,7 @@
           "accounts"
         ],
         "summary": "Approve the device, which signs it in, or refuse it.",
+        "description": "Signing a device in to an administrator's account takes a confirmed session (confirm_needed, then confirmMe).",
         "x-witty-auth": "adult",
         "parameters": [
           {
@@ -1925,6 +2088,94 @@
           "guest"
         ]
       },
+      "Confirmation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Needed when this account has two-factor sign-in."
+          }
+        }
+      },
+      "TwoFactor": {
+        "type": "object",
+        "required": [
+          "on",
+          "recoveryLeft",
+          "available"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "recoveryLeft": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Recovery codes not used yet."
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Adults only."
+          }
+        }
+      },
+      "TwoFactorSetup": {
+        "type": "object",
+        "required": [
+          "secret",
+          "uri"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "To type into the authenticator app."
+          },
+          "uri": {
+            "type": "string",
+            "description": "An otpauth address, for a QR code."
+          }
+        }
+      },
+      "TwoFactorCode": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 32
+          }
+        }
+      },
+      "RecoveryCodes": {
+        "type": "object",
+        "required": [
+          "codes"
+        ],
+        "properties": {
+          "codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Eight codes, each good once, shown only now."
+          }
+        }
+      },
       "Account": {
         "type": "object",
         "required": [
@@ -1932,6 +2183,7 @@
           "name",
           "role",
           "hasPassword",
+          "twoFactor",
           "createdAt"
         ],
         "properties": {
@@ -1955,6 +2207,10 @@
           "hasPassword": {
             "type": "boolean",
             "description": "False for a kids' or guest account that signs in with a tap at home."
+          },
+          "twoFactor": {
+            "type": "boolean",
+            "description": "Whether it signs in with a code from an authenticator app as well as its password."
           },
           "createdAt": {
             "type": "string",
@@ -2100,6 +2356,11 @@
             "format": "password",
             "minLength": 4,
             "maxLength": 12
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "A two-factor code, when the other account has two-factor sign-in."
           }
         }
       },
@@ -2168,6 +2429,11 @@
             "minLength": 1,
             "maxLength": 256,
             "description": "Left out to sign in with a tap."
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "A code from the authenticator app, or a recovery code, when the account has two-factor sign-in (code_needed)."
           },
           "device": {
             "type": "string",
@@ -2466,12 +2732,6 @@
             "format": "password",
             "minLength": 8,
             "maxLength": 256
-          },
-          "yourPassword": {
-            "type": "string",
-            "format": "password",
-            "maxLength": 256,
-            "description": "Your own, which is needed to change another administrator's."
           }
         }
       },

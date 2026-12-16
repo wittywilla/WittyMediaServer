@@ -2766,6 +2766,9 @@
           "logo": {
             "type": "string"
           },
+          "made": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -15651,6 +15654,9 @@
           "logo": {
             "type": "string"
           },
+          "made": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -19387,6 +19393,59 @@
           "Channels and live TV"
         ],
         "x-wms-auth": "admin"
+      }
+    },
+    "/channels/{id}/made-logo": {
+      "get": {
+        "operationId": "getChannelsIdMadeLogo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "variant",
+            "required": false,
+            "schema": {
+              "enum": [
+                "white",
+                "dark",
+                "colour"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The logo WittyTV draws for a channel with none of its own: an SVG stencil on a transparent background, in white, dark or the channel kind's colour. The guide's `made` field gives its address."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Channel's made logo.",
+        "tags": [
+          "Channels and live TV"
+        ],
+        "x-wms-auth": "user"
       }
     },
     "/channels/{id}/rebuild": {

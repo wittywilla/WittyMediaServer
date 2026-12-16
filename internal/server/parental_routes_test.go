@@ -160,6 +160,7 @@ var plainRoutes = []string{
 	"GET /api/cd/{id}/graphics",
 	"GET /api/channels",
 	"GET /api/channels/{id}/logo",
+	"GET /api/channels/{id}/made-logo",
 	"GET /api/collections",
 	"GET /api/collections/holding",
 	"GET /api/collections/{id}",

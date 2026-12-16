@@ -32,6 +32,8 @@ export type GuideChannel = {
   hd?: boolean; radio?: boolean; encrypted?: string; noRecord?: string; atsc3?: boolean
   security?: Security; alternative?: Alternative; notices?: string[]; programmes: Programme[]
   description?: string; categories?: string[]; accent?: string; favourite?: boolean; brand?: ChannelBrand
+  // The logo WittyTV draws for a library channel with none of its own (madeLogo.ts).
+  made?: string
   // A tuner channel whose source keeps an archive: how many days back a programme can be watched from its start.
   catchupDays?: number; health?: '' | 'ok' | 'failing'
 }
@@ -48,6 +50,8 @@ export type GuidePage = {
 export type TuneInfo = {
   key: string; kind: 'library' | 'tuner'; number: string; name: string; logo?: string; url: string
   now: Programme | null; next: Programme | null; playing?: Programme; description?: string; accent?: string; brand?: ChannelBrand; positionSec: number; serverTime: number
+  // The logo WittyTV draws for the channel, as in the guide.
+  made?: string
   // On a channel that counts watch progress: when what is on the screen now ends,
   // a stretch of `now` or a bumper or commercial in it.
   partEnd?: number

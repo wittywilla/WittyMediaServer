@@ -30,13 +30,15 @@ func (s *Server) tvProgrammeRoutes(m *http.ServeMux) {
 }
 
 type programmeChannel struct {
-	Key         string        `json:"key"`
-	Kind        string        `json:"kind"`
-	Number      string        `json:"number"`
-	Name        string        `json:"name"`
-	Logo        string        `json:"logo,omitempty"`
-	Brand       *channelBrand `json:"brand,omitempty"`
-	CatchupDays int           `json:"catchupDays,omitempty"`
+	Key    string        `json:"key"`
+	Kind   string        `json:"kind"`
+	Number string        `json:"number"`
+	Name   string        `json:"name"`
+	Logo   string        `json:"logo,omitempty"`
+	Brand  *channelBrand `json:"brand,omitempty"`
+	// Made: the logo WittyTV draws for a library channel, as in the guide.
+	Made        string `json:"made,omitempty"`
+	CatchupDays int    `json:"catchupDays,omitempty"`
 }
 
 type programmeScore struct {
@@ -264,6 +266,7 @@ func (s *Server) libraryProgrammeInfo(r *http.Request, id, at int64, now time.Ti
 	if c.Logo != "" {
 		info.Channel.Logo = "/api/channels/" + strconv.FormatInt(c.ID, 10) + "/logo?v=" + c.Logo
 	}
+	info.Channel.Made = madeLogoURL(c, s.madeLogoName(r.Context()))
 	if p.Genre != "" {
 		info.Programme.Genres = []string{p.Genre}
 	}

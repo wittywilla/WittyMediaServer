@@ -16,7 +16,7 @@ import { t, tc, tx, bidi } from '../../i18n'
 
 type Person = { name: string; role?: string; character?: string; personId?: number }
 type Answer = {
-  channel: { key: string; kind: 'library' | 'tuner'; number: string; name: string; logo?: string; brand?: { kind: string; name: string }; catchupDays?: number }
+  channel: { key: string; kind: 'library' | 'tuner'; number: string; name: string; logo?: string; brand?: { kind: string; name: string }; made?: string; catchupDays?: number }
   programme: {
     start: number; end: number; kind?: string; title: string; sub?: string; desc?: string; genres?: string[]; rating?: string; year?: number; season?: number; episode?: number
     lengthMin?: number; scores?: { value: number; system: string }[]; studio?: string; language?: string; origLanguage?: string; country?: string; subtitles?: string[]
@@ -65,7 +65,7 @@ export default function MoreInfo({ channelKey, at, onClose }: { channelKey: stri
         <Button variant="ghost" onClick={onClose}>{t('Close')}</Button>
       </>}>
       <header className="ctv-more-head">
-        <ChannelMark ch={{ logo: ch.logo, name: ch.name, brand: ch.brand as never }} look={look} on="dark" />
+        <ChannelMark ch={{ logo: ch.logo, name: ch.name, brand: ch.brand as never, made: ch.made }} look={look} on="dark" />
         <div><b>{ch.number} {ch.name}</b><br /><span className="muted">{fmtDay(p.start)}, {fmtSpan({ start: p.start, end: p.end } as never)}{live ? ` · ${t('on now')}` : ''}</span></div>
       </header>
       {p.sub && <h3 className="ctv-more-sub">{p.sub}</h3>}

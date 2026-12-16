@@ -239,19 +239,28 @@ export interface PlaybackRequest {
   subtitleTrack?: number
 }
 
-/** What the device can play. Only what is listed here is ever sent to it. Names are FFmpeg's, in lower case. */
+/** What the device can play. Only what is listed here is ever sent to it. Names are FFmpeg's, in lower case. What a decoder can do and what the screen can show are said apart: a stream is fitted to both. */
 export interface PlaybackDevice {
-  /** Files it can open over HTTP, such as mp4 or matroska. */
-  containers: string[]
+  /** Files it can open over HTTP. */
+  containers: ContainerSupport[]
   video: VideoSupport[]
   audio: AudioSupport[]
-  /** Subtitles it draws itself, such as webvtt or ass. Others are burned in. */
-  subtitles: string[]
+  /** Subtitles it draws itself. Others are burned in. */
+  subtitles: SubtitleSupport[]
   /** Whether it plays HLS with fragmented MP4. */
   hls: boolean
+  display?: DisplaySupport
 }
 
-/** A video codec. A limit that is left out means there is none. */
+/** A container, and which of the device's codecs it plays in it. A list left out means all of them. */
+export interface ContainerSupport {
+  /** Such as mp4, mov, matroska or mpegts. */
+  name: string
+  videoCodecs?: string[]
+  audioCodecs?: string[]
+}
+
+/** A video codec the device decodes. A limit that is left out means there is none. */
 export interface VideoSupport {
   codec: string
   /** Left out means every profile. */
@@ -259,21 +268,56 @@ export interface VideoSupport {
   /** As FFmpeg numbers levels for this codec. */
   maxLevel?: number
   maxBitDepth?: number
-  maxWidth?: number
-  maxHeight?: number
-  maxFramesPerSecond?: number
-  /** What it shows or tone maps well itself. Left out means SDR only. */
+  /** The largest pictures it decodes, each with its highest frame rate. A stream plays if one mode covers it. Left out means no limit. */
+  modes?: VideoMode[]
+  /** Whether it deinterlaces itself. Left out means no: interlaced video is deinterlaced by the server. */
+  interlaced?: boolean
+  /** What it decodes and tone maps itself. Left out means SDR only. */
   hdr?: HdrFormat[]
+  /** With dolbyVision in hdr, the profiles it plays. Left out means none, so the base layer is used. */
+  dolbyVisionProfiles?: DolbyVisionProfile[]
+}
+
+export type DolbyVisionProfile = 'p5' | 'p7' | 'p8.1' | 'p8.2' | 'p8.4' | 'p10' | (string & {})
+
+export interface VideoMode {
+  width: number
+  height: number
+  /** Left out means any. */
+  framesPerSecond?: number
 }
 
 export type HdrFormat = 'hdr10' | 'hdr10plus' | 'hlg' | 'dolbyVision' | (string & {})
 
+/** A sound codec. A limit that is left out means there is none. */
 export interface AudioSupport {
   codec: string
-  /** The most it can decode, mixing down itself if it has to. */
-  maxChannels?: number
-  /** It hands this codec on to a receiver, and doesn't decode it. */
+  /** Whether it decodes this codec itself. Left out means yes. */
+  decodes?: boolean
+  /** Whether it can hand this codec on to a receiver untouched. Both may be true. */
   passthrough?: boolean
+  /** The most it decodes, mixing down itself if it has to. */
+  maxChannels?: number
+  maxSampleRate?: number
+  maxBitDepth?: number
+  /** Whether object sound in this codec reaches the receiver or speakers whole, such as E-AC-3 or TrueHD with objects, or DTS:X. */
+  objects?: boolean
+}
+
+export interface SubtitleSupport {
+  /** Such as subrip, ass, webvtt, ttml, hdmv_pgs_subtitle, dvd_subtitle or dvb_subtitle. */
+  format: string
+  /** For ass: whether it keeps the styling. Left out means no, so styled subtitles are burned in when someone asks for them as they are. */
+  styled?: boolean
+}
+
+/** The screen it is showing on now, apart from what it decodes. Left out means the decoder's limits are the screen's. */
+export interface DisplaySupport {
+  width?: number
+  height?: number
+  framesPerSecond?: number
+  /** Left out means SDR. */
+  hdr?: HdrFormat[]
 }
 
 /** direct sends the file as it is, remux changes only the container, and transcode changes the video, the sound or both. */
@@ -481,19 +525,39 @@ export const LIMITS = {
     audio: { maxItems: 50 },
     subtitles: { maxItems: 50 },
   },
+  ContainerSupport: {
+    name: { minLength: 1, maxLength: 40 },
+    videoCodecs: { maxItems: 50 },
+    audioCodecs: { maxItems: 50 },
+  },
   VideoSupport: {
     codec: { minLength: 1, maxLength: 40 },
     profiles: { maxItems: 50 },
     maxLevel: { minimum: 0 },
     maxBitDepth: { minimum: 8, maximum: 16 },
-    maxWidth: { minimum: 1 },
-    maxHeight: { minimum: 1 },
-    maxFramesPerSecond: { minimum: 1 },
+    modes: { maxItems: 20 },
     hdr: { maxItems: 4 },
+    dolbyVisionProfiles: { maxItems: 10 },
+  },
+  VideoMode: {
+    width: { minimum: 1 },
+    height: { minimum: 1 },
+    framesPerSecond: { minimum: 1 },
   },
   AudioSupport: {
     codec: { minLength: 1, maxLength: 40 },
     maxChannels: { minimum: 1, maximum: 64 },
+    maxSampleRate: { minimum: 8000, maximum: 768000 },
+    maxBitDepth: { minimum: 8, maximum: 32 },
+  },
+  SubtitleSupport: {
+    format: { minLength: 1, maxLength: 40 },
+  },
+  DisplaySupport: {
+    width: { minimum: 1 },
+    height: { minimum: 1 },
+    framesPerSecond: { minimum: 1 },
+    hdr: { maxItems: 4 },
   },
   ScreenRequest: {
     platform: { minLength: 1, maxLength: 40 },

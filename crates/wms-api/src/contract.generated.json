@@ -2240,7 +2240,7 @@
       },
       "PlaybackDevice": {
         "type": "object",
-        "description": "What the device can play. Only what is listed here is ever sent to it. Names are FFmpeg's, in lower case.",
+        "description": "What the device can play. Only what is listed here is ever sent to it. Names are FFmpeg's, in lower case. What a decoder can do and what the screen can show are said apart: a stream is fitted to both.",
         "additionalProperties": false,
         "required": [
           "containers",
@@ -2254,10 +2254,9 @@
             "type": "array",
             "maxItems": 50,
             "items": {
-              "type": "string",
-              "maxLength": 40
+              "$ref": "#/components/schemas/ContainerSupport"
             },
-            "description": "Files it can open over HTTP, such as mp4 or matroska."
+            "description": "Files it can open over HTTP."
           },
           "video": {
             "type": "array",
@@ -2277,20 +2276,54 @@
             "type": "array",
             "maxItems": 50,
             "items": {
-              "type": "string",
-              "maxLength": 40
+              "$ref": "#/components/schemas/SubtitleSupport"
             },
-            "description": "Subtitles it draws itself, such as webvtt or ass. Others are burned in."
+            "description": "Subtitles it draws itself. Others are burned in."
           },
           "hls": {
             "type": "boolean",
             "description": "Whether it plays HLS with fragmented MP4."
+          },
+          "display": {
+            "$ref": "#/components/schemas/DisplaySupport"
+          }
+        }
+      },
+      "ContainerSupport": {
+        "type": "object",
+        "description": "A container, and which of the device's codecs it plays in it. A list left out means all of them.",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Such as mp4, mov, matroska or mpegts."
+          },
+          "videoCodecs": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          "audioCodecs": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            }
           }
         }
       },
       "VideoSupport": {
         "type": "object",
-        "description": "A video codec. A limit that is left out means there is none.",
+        "description": "A video codec the device decodes. A limit that is left out means there is none.",
         "additionalProperties": false,
         "required": [
           "codec"
@@ -2322,20 +2355,17 @@
             "minimum": 8,
             "maximum": 16
           },
-          "maxWidth": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 1
+          "modes": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/VideoMode"
+            },
+            "description": "The largest pictures it decodes, each with its highest frame rate. A stream plays if one mode covers it. Left out means no limit."
           },
-          "maxHeight": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 1
-          },
-          "maxFramesPerSecond": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 1
+          "interlaced": {
+            "type": "boolean",
+            "description": "Whether it deinterlaces itself. Left out means no: interlaced video is deinterlaced by the server."
           },
           "hdr": {
             "type": "array",
@@ -2343,7 +2373,52 @@
             "items": {
               "$ref": "#/components/schemas/HdrFormat"
             },
-            "description": "What it shows or tone maps well itself. Left out means SDR only."
+            "description": "What it decodes and tone maps itself. Left out means SDR only."
+          },
+          "dolbyVisionProfiles": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/DolbyVisionProfile"
+            },
+            "description": "With dolbyVision in hdr, the profiles it plays. Left out means none, so the base layer is used."
+          }
+        }
+      },
+      "DolbyVisionProfile": {
+        "type": "string",
+        "enum": [
+          "p5",
+          "p7",
+          "p8.1",
+          "p8.2",
+          "p8.4",
+          "p10"
+        ]
+      },
+      "VideoMode": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "width",
+          "height"
+        ],
+        "properties": {
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "framesPerSecond": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "description": "Left out means any."
           }
         }
       },
@@ -2358,6 +2433,7 @@
       },
       "AudioSupport": {
         "type": "object",
+        "description": "A sound codec. A limit that is left out means there is none.",
         "additionalProperties": false,
         "required": [
           "codec"
@@ -2368,16 +2444,85 @@
             "minLength": 1,
             "maxLength": 40
           },
+          "decodes": {
+            "type": "boolean",
+            "description": "Whether it decodes this codec itself. Left out means yes."
+          },
+          "passthrough": {
+            "type": "boolean",
+            "description": "Whether it can hand this codec on to a receiver untouched. Both may be true."
+          },
           "maxChannels": {
             "type": "integer",
             "format": "int32",
             "minimum": 1,
             "maximum": 64,
-            "description": "The most it can decode, mixing down itself if it has to."
+            "description": "The most it decodes, mixing down itself if it has to."
           },
-          "passthrough": {
+          "maxSampleRate": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 8000,
+            "maximum": 768000
+          },
+          "maxBitDepth": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 8,
+            "maximum": 32
+          },
+          "objects": {
             "type": "boolean",
-            "description": "It hands this codec on to a receiver, and doesn't decode it."
+            "description": "Whether object sound in this codec reaches the receiver or speakers whole, such as E-AC-3 or TrueHD with objects, or DTS:X."
+          }
+        }
+      },
+      "SubtitleSupport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "format"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Such as subrip, ass, webvtt, ttml, hdmv_pgs_subtitle, dvd_subtitle or dvb_subtitle."
+          },
+          "styled": {
+            "type": "boolean",
+            "description": "For ass: whether it keeps the styling. Left out means no, so styled subtitles are burned in when someone asks for them as they are."
+          }
+        }
+      },
+      "DisplaySupport": {
+        "type": "object",
+        "description": "The screen it is showing on now, apart from what it decodes. Left out means the decoder's limits are the screen's.",
+        "additionalProperties": false,
+        "properties": {
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "framesPerSecond": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "hdr": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/components/schemas/HdrFormat"
+            },
+            "description": "Left out means SDR."
           }
         }
       },

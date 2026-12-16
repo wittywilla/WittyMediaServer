@@ -982,20 +982,23 @@ impl Validate for PlaybackRequest {
     }
 }
 
-/// What the device can play. Only what is listed here is ever sent to it. Names are FFmpeg's, in lower case.
+/// What the device can play. Only what is listed here is ever sent to it. Names are FFmpeg's, in lower case. What a decoder can do and what the screen can show are said apart: a stream is fitted to both.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlaybackDevice {
-    /// Files it can open over HTTP, such as mp4 or matroska.
-    pub containers: Vec<String>,
+    /// Files it can open over HTTP.
+    pub containers: Vec<ContainerSupport>,
     /// `video`
     pub video: Vec<VideoSupport>,
     /// `audio`
     pub audio: Vec<AudioSupport>,
-    /// Subtitles it draws itself, such as webvtt or ass. Others are burned in.
-    pub subtitles: Vec<String>,
+    /// Subtitles it draws itself. Others are burned in.
+    pub subtitles: Vec<SubtitleSupport>,
     /// Whether it plays HLS with fragmented MP4.
     pub hls: bool,
+    /// `display`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<DisplaySupport>,
 }
 
 impl Validate for PlaybackDevice {
@@ -1005,7 +1008,7 @@ impl Validate for PlaybackDevice {
         {
             let at = &format!("{at}/containers");
             for (i, v) in v.iter().enumerate() {
-                check::length(v, None, Some(40), &format!("{at}/{i}"))?;
+                v.validate(&format!("{at}/{i}"))?;
             }
         }
 
@@ -1032,15 +1035,61 @@ impl Validate for PlaybackDevice {
         {
             let at = &format!("{at}/subtitles");
             for (i, v) in v.iter().enumerate() {
-                check::length(v, None, Some(40), &format!("{at}/{i}"))?;
+                v.validate(&format!("{at}/{i}"))?;
             }
         }
 
+        if let Some(v) = &self.display {
+            v.validate(&format!("{at}/display"))?;
+        }
         Ok(())
     }
 }
 
-/// A video codec. A limit that is left out means there is none.
+/// A container, and which of the device's codecs it plays in it. A list left out means all of them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContainerSupport {
+    /// Such as mp4, mov, matroska or mpegts.
+    pub name: String,
+    /// `videoCodecs`
+    #[serde(rename = "videoCodecs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_codecs: Option<Vec<String>>,
+    /// `audioCodecs`
+    #[serde(rename = "audioCodecs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_codecs: Option<Vec<String>>,
+}
+
+impl Validate for ContainerSupport {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.name;
+        check::length(v, Some(1), Some(40), &format!("{at}/name"))?;
+
+        if let Some(v) = &self.video_codecs {
+            check::count(v.len(), None, Some(50), &format!("{at}/videoCodecs"))?;
+            {
+                let at = &format!("{at}/videoCodecs");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, None, Some(40), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.audio_codecs {
+            check::count(v.len(), None, Some(50), &format!("{at}/audioCodecs"))?;
+            {
+                let at = &format!("{at}/audioCodecs");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, None, Some(40), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A video codec the device decodes. A limit that is left out means there is none.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VideoSupport {
@@ -1057,21 +1106,19 @@ pub struct VideoSupport {
     #[serde(rename = "maxBitDepth")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_bit_depth: Option<i32>,
-    /// `maxWidth`
-    #[serde(rename = "maxWidth")]
+    /// The largest pictures it decodes, each with its highest frame rate. A stream plays if one mode covers it. Left out means no limit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_width: Option<i32>,
-    /// `maxHeight`
-    #[serde(rename = "maxHeight")]
+    pub modes: Option<Vec<VideoMode>>,
+    /// Whether it deinterlaces itself. Left out means no: interlaced video is deinterlaced by the server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_height: Option<i32>,
-    /// `maxFramesPerSecond`
-    #[serde(rename = "maxFramesPerSecond")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_frames_per_second: Option<i32>,
-    /// What it shows or tone maps well itself. Left out means SDR only.
+    pub interlaced: Option<bool>,
+    /// What it decodes and tone maps itself. Left out means SDR only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hdr: Option<Vec<HdrFormat>>,
+    /// With dolbyVision in hdr, the profiles it plays. Left out means none, so the base layer is used.
+    #[serde(rename = "dolbyVisionProfiles")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dolby_vision_profiles: Option<Vec<DolbyVisionProfile>>,
 }
 
 impl Validate for VideoSupport {
@@ -1094,14 +1141,14 @@ impl Validate for VideoSupport {
         if let Some(v) = &self.max_bit_depth {
             check::range(i64::from(*v), Some(8), Some(16), &format!("{at}/maxBitDepth"))?;
         }
-        if let Some(v) = &self.max_width {
-            check::range(i64::from(*v), Some(1), None, &format!("{at}/maxWidth"))?;
-        }
-        if let Some(v) = &self.max_height {
-            check::range(i64::from(*v), Some(1), None, &format!("{at}/maxHeight"))?;
-        }
-        if let Some(v) = &self.max_frames_per_second {
-            check::range(i64::from(*v), Some(1), None, &format!("{at}/maxFramesPerSecond"))?;
+        if let Some(v) = &self.modes {
+            check::count(v.len(), None, Some(20), &format!("{at}/modes"))?;
+            {
+                let at = &format!("{at}/modes");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
         }
         if let Some(v) = &self.hdr {
             check::count(v.len(), None, Some(4), &format!("{at}/hdr"))?;
@@ -1111,6 +1158,94 @@ impl Validate for VideoSupport {
                     v.validate(&format!("{at}/{i}"))?;
                 }
             }
+        }
+        if let Some(v) = &self.dolby_vision_profiles {
+            check::count(v.len(), None, Some(10), &format!("{at}/dolbyVisionProfiles"))?;
+            {
+                let at = &format!("{at}/dolbyVisionProfiles");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `DolbyVisionProfile`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DolbyVisionProfile {
+    /// `p5`
+    #[serde(rename = "p5")]
+    P5,
+    /// `p7`
+    #[serde(rename = "p7")]
+    P7,
+    /// `p8.1`
+    #[serde(rename = "p8.1")]
+    P81,
+    /// `p8.2`
+    #[serde(rename = "p8.2")]
+    P82,
+    /// `p8.4`
+    #[serde(rename = "p8.4")]
+    P84,
+    /// `p10`
+    #[serde(rename = "p10")]
+    P10,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl DolbyVisionProfile {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::P5 => "p5",
+            Self::P7 => "p7",
+            Self::P81 => "p8.1",
+            Self::P82 => "p8.2",
+            Self::P84 => "p8.4",
+            Self::P10 => "p10",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for DolbyVisionProfile {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of p5, p7, p8.1, p8.2, p8.4, p10")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `VideoMode`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VideoMode {
+    /// `width`
+    pub width: i32,
+    /// `height`
+    pub height: i32,
+    /// Left out means any.
+    #[serde(rename = "framesPerSecond")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frames_per_second: Option<i32>,
+}
+
+impl Validate for VideoMode {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.width;
+        check::range(i64::from(*v), Some(1), None, &format!("{at}/width"))?;
+
+        let v = &self.height;
+        check::range(i64::from(*v), Some(1), None, &format!("{at}/height"))?;
+
+        if let Some(v) = &self.frames_per_second {
+            check::range(i64::from(*v), Some(1), None, &format!("{at}/framesPerSecond"))?;
         }
         Ok(())
     }
@@ -1158,19 +1293,33 @@ impl Validate for HdrFormat {
     }
 }
 
-/// `AudioSupport`
+/// A sound codec. A limit that is left out means there is none.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AudioSupport {
     /// `codec`
     pub codec: String,
-    /// The most it can decode, mixing down itself if it has to.
+    /// Whether it decodes this codec itself. Left out means yes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decodes: Option<bool>,
+    /// Whether it can hand this codec on to a receiver untouched. Both may be true.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passthrough: Option<bool>,
+    /// The most it decodes, mixing down itself if it has to.
     #[serde(rename = "maxChannels")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_channels: Option<i32>,
-    /// It hands this codec on to a receiver, and doesn't decode it.
+    /// `maxSampleRate`
+    #[serde(rename = "maxSampleRate")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub passthrough: Option<bool>,
+    pub max_sample_rate: Option<i32>,
+    /// `maxBitDepth`
+    #[serde(rename = "maxBitDepth")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_bit_depth: Option<i32>,
+    /// Whether object sound in this codec reaches the receiver or speakers whole, such as E-AC-3 or TrueHD with objects, or DTS:X.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub objects: Option<bool>,
 }
 
 impl Validate for AudioSupport {
@@ -1180,6 +1329,75 @@ impl Validate for AudioSupport {
 
         if let Some(v) = &self.max_channels {
             check::range(i64::from(*v), Some(1), Some(64), &format!("{at}/maxChannels"))?;
+        }
+        if let Some(v) = &self.max_sample_rate {
+            check::range(i64::from(*v), Some(8000), Some(768000), &format!("{at}/maxSampleRate"))?;
+        }
+        if let Some(v) = &self.max_bit_depth {
+            check::range(i64::from(*v), Some(8), Some(32), &format!("{at}/maxBitDepth"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `SubtitleSupport`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SubtitleSupport {
+    /// Such as subrip, ass, webvtt, ttml, hdmv_pgs_subtitle, dvd_subtitle or dvb_subtitle.
+    pub format: String,
+    /// For ass: whether it keeps the styling. Left out means no, so styled subtitles are burned in when someone asks for them as they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub styled: Option<bool>,
+}
+
+impl Validate for SubtitleSupport {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.format;
+        check::length(v, Some(1), Some(40), &format!("{at}/format"))?;
+
+        Ok(())
+    }
+}
+
+/// The screen it is showing on now, apart from what it decodes. Left out means the decoder's limits are the screen's.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct DisplaySupport {
+    /// `width`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i32>,
+    /// `height`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<i32>,
+    /// `framesPerSecond`
+    #[serde(rename = "framesPerSecond")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frames_per_second: Option<i32>,
+    /// Left out means SDR.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hdr: Option<Vec<HdrFormat>>,
+}
+
+impl Validate for DisplaySupport {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.width {
+            check::range(i64::from(*v), Some(1), None, &format!("{at}/width"))?;
+        }
+        if let Some(v) = &self.height {
+            check::range(i64::from(*v), Some(1), None, &format!("{at}/height"))?;
+        }
+        if let Some(v) = &self.frames_per_second {
+            check::range(i64::from(*v), Some(1), None, &format!("{at}/framesPerSecond"))?;
+        }
+        if let Some(v) = &self.hdr {
+            check::count(v.len(), None, Some(4), &format!("{at}/hdr"))?;
+            {
+                let at = &format!("{at}/hdr");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
         }
         Ok(())
     }

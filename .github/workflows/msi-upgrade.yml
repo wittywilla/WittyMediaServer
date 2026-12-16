@@ -10,7 +10,7 @@ on:
       - packaging/windows/**
       - .github/workflows/msi-upgrade.yml
   push:
-    branches: ['v0.*']
+    branches: [testing, nightly, alpha]
     paths:
       - packaging/windows/**
       - .github/workflows/msi-upgrade.yml

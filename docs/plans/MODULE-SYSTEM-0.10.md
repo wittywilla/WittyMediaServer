@@ -745,3 +745,12 @@ agrees, then S4b above, then `dev --server` with the server session.
   - `reader.settings.get|save`, for the shared reader settings, kept per person by the host.
   
   WittyInk stops being a module. It becomes the shared reader kit, an npm package each reader bundles, mapping those calls onto the same `ReaderHost`, so the readers barely change. Its settings become the host's shared reader settings. Its parity rows are proven by the kit's tests and the readers' tests. Reason: one book, one set of rules about who may read it, and they stay in the server; no module needs a capability to read books.
+
+- **Native code a module downloads stays signed, by hash.** WittyPlay downloads emulator cores and programs at run time, which "only from signed packages" seemed to forbid. Instead, the module ships `native.json` (name, SHA-256, size, os, arch, kind) inside its signed package, under a new capability `native.run`, shown at install. It downloads into its data folder and asks the host to verify (`POST /v1/native/verify`). Only a file whose hash is listed moves into `WITTY_NATIVE`, the module's one folder the sandbox lets it execute from. The signature still covers every byte that runs.
+- **Sockets, ports and held libraries (S4b and more), from the module ports' requests.**
+  - Views open WebSockets to their module: `x-witty-socket` routes, bridge `socket`, proxied by the host.
+  - `network.ports` gives fixed UDP or TCP ranges on the LAN (game streaming), shown at install, which an admin may move.
+  - Modules may make and fill libraries of their own: `createLibrary`, `putLibraryItems`, item images.
+  - `transcode` gains playout lists, network streams, live windows and disc byte ranges.
+  - Tickets for streaming routes, item details, watched state (`history.read`) and a parental check per item.
+  - Shared feature contracts live in the SDK under `schemas/7/features/`.

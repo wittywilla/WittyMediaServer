@@ -2093,6 +2093,7 @@ dependencies = [
 name = "wms-guard"
 version = "0.10.0-alpha"
 dependencies = [
+ "serde_json",
  "tempfile",
  "thiserror",
  "wms-media",

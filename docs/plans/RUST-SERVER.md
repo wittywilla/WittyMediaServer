@@ -553,6 +553,43 @@ RS3 and RS5 can run side by side after RS1. RS5 waits on the SDK's crates more t
 7. **The parity review's decisions,** D1 to D6 in [PARITY.md](PARITY.md): chiefly that music, radio, short videos and karaoke stay in the server rather than becoming new modules, and that WittyTV becomes a module.
 8. **Dropping the live metrics stream** (parity row RT4-077): WittyStats, its only user, will ask for the current readings every 2 seconds while its view is on screen, through the module capability `stats.read`. Nothing samples when no one is looking. Proposed: drop it.
 
+## Who edits what
+
+Since 2026-12-16 several sessions write the Rust server at once. Each owns crates and files, so no two edit the same
+file. Every branch comes off `rust-server-0.10` and goes back by a pull request into it, which the core session reviews
+and merges.
+
+| Session | Owns | Parity rows it marks |
+|---|---|---|
+| core (architect) | wms-db, wms-core, wms-http (lib.rs, the router, `api/mod.rs` and the handlers for accounts, settings, libraries as records, tasks, the server, screens), wms-web, wms-contract, wms-server's `main.rs`; the host API for modules (RS5); RUST-SERVER.md, PARITY.md and its counts; the routes files | its own, the routes files, and owner changes not agreed below |
+| rust-library | RS3 and RS4: wms-media, wms-guard, wms-scan, wms-metadata, wms-pictures, wms-play; `api/items.rs`, `api/playback.rs` and new handler files of its own; `items.yaml`, `playback.yaml` and new contract files of its own; docs/plans/RUST-LIBRARY.md | library.md and playing.md, except the rows below |
+| rust-system | wms-config, wms-log, and new wms-instance, wms-backup, wms-update, wms-remote, wms-diag, wms-tray; the commands in `crates/wms-server/src/commands/`; new contract files of its own (`system.yaml`, `backup.yaml` and so on) | system.md and settings.md, except the core's rows (RS2's, and the account rules) |
+| WittyTV, discs, WittyPlay, small modules | their modules, and host pieces they're asked for (WittyTV: wms-mpegts, wms-hlsgate) | their own rows, and the owner changes they've agreed with the core |
+
+Rules:
+- **A crate depends downwards:** wms-http and wms-server on everything; area crates on wms-core and wms-db; never an
+  area crate on wms-http. Each area gives wms-http one service, added to `App` in the pull request that brings it.
+- **Tables:** each area keeps its own database steps in its crate and runs them with `Db::steps("area", STEPS)` when it
+  starts (LIB2-146). Areas count their steps apart, so steps never take each other's numbers.
+- **The contract:** each session edits only its own YAML files. The generated files are never merged by hand: whoever
+  merges second runs `cargo run -p wms-contract` again.
+- **Parity:** a session edits only the status and test cells of its own rows. Owner changes are agreed with the core
+  first. The core updates the counts in PARITY.md.
+- **Errors:** an area crate has its own error type, and wms-http turns it into a problem, as `api/mod.rs` does for
+  wms-core's.
+- **Rows decided on 2026-12-16:**
+  - The core keeps screen time and limits (LIB-134 to 141).
+  - The database (LIB2-145 to 150) stays the core's.
+  - rust-library takes stats, feeds, smart playlists and watch later (LIB-142 to 146).
+  - rust-system takes:
+    - notifications and their channels (LIB2-126 to 134);
+    - the data folder and moving it (LIB2-135 to 144);
+    - repairs, snapshots and backups (LIB2-151 to 154);
+    - remote watching and watch parties (SYS-123 to 141, SET-148, 149, 159).
+  - The account rules in system.md (SYS-001 to 034) stay the core's.
+  - The disc code goes into the disc modules, not the server.
+  - WittyTV's guard and HLS gate become the server's (BIM-139 to 144, BIM-181 to 189).
+
 ## Windows handoff
 
 For carrying this workstream on from the owner's Windows machine. [HANDOFF-WINDOWS.md](HANDOFF-WINDOWS.md) has the rest: the standing rules, and setting up the machine.

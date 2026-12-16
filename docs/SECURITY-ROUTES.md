@@ -109,6 +109,10 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `GET /api/logos/{id}/candidates` | Admin | Logo exists. Downloads agreed to |
 | `PUT /api/logos/{id}` | Admin | Logo exists. Downloads agreed to, for a picture the source offers, fetched again by the server. Known status |
 | `PUT /api/logos/{id}/upload` | Admin | Logo exists. Picture of at most 8 MB, drawn again as new PNGs |
+| `GET /api/logos/{id}` | Admin | Numeric id. Logo exists |
+| `PUT /api/logos/{id}/drawing` | Admin | Logo exists. A known drawing, cut in range. Drawn again from the server's own original |
+| `PUT /api/logos/{id}/own/{variant}` | Admin | Logo exists, with a picture. Variant white or dark. Picture of at most 8 MB, drawn again as a new PNG under a name made from the id alone |
+| `DELETE /api/logos/{id}/own/{variant}` | Admin | Logo exists. Variant white or dark |
 | `GET /api/brands` | Signed-in | limits, in the query. Kind is studio or network |
 | `GET /api/browse` | Signed-in | limits, in the query. Library within the account's allowed libraries. Filter values passed as data |
 | `GET /api/browse/facets` | Signed-in | limits, in the query. Library within the account's allowed libraries |
@@ -496,6 +500,7 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `GET /api/tv/{key}/live/seg/{name}` | Signed-in | Channel key. Channel checked again on each request. Name is a segment the stream made |
 | `POST /api/tv/{key}/leave` | Signed-in | Channel key. Viewer name of up to 40 characters |
 | `GET /api/tv/settings` | Admin | Nothing further |
+| `GET /api/tv/display` | Signed-in | Nothing further. Two display choices, no secrets |
 | `PUT /api/tv/settings` | Admin | Known keys. Value checked for each |
 | `PUT /api/libraries/{id}/main` | Admin | A commercials library |
 | `GET /api/channels` | Signed-in | Channels visible to the account. Definitions for admins only |

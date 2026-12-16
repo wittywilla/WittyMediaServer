@@ -8,6 +8,7 @@ import { toast, useApp } from '../../state'
 import { ask, Field, Input, Select } from '../../ui'
 import { PageHead, Section } from '../settings/ui'
 import BrandLogo from '../../components/BrandLogo'
+import { useTvDisplay } from './tvDisplay'
 import { ChangeLogoButton, LogoConsentHint } from '../../components/edit/LogoChooser'
 import LegalNote from '../../components/LegalNote'
 import { BumperSection } from './BumperEditor'
@@ -269,6 +270,7 @@ export default function ChannelEditor() {
 function LogoChoice({ look, def, opts, ownLogo, set }: { look: ChannelLook; def: Definition; opts: EditorOptions; ownLogo: boolean; set: (l: ChannelLook) => void }) {
   const value = look.logoKind === 'none' ? 'none' : look.logoName ? `${look.logoKind}|${look.logoName}` : ''
   const brand = brandOf(def, look)
+  const display = useTvDisplay()
   // A name of someone's own, not one in this library's lists.
   const other = !!look.logoName && !opts.networks.some((n) => n.name === look.logoName) && !opts.studios.includes(look.logoName)
   const [typing, setTyping] = useState('')
@@ -294,7 +296,7 @@ function LogoChoice({ look, def, opts, ownLogo, set }: { look: ChannelLook; def:
       </form>
       {brand && (
         <div className="tve-logo-brand">
-          <span className="tve-logo-show"><BrandLogo kind={brand.kind} name={brand.name} /></span>
+          <span className="tve-logo-show"><BrandLogo kind={brand.kind} name={brand.name} colour={display.logoStyle === 'colour'} /></span>
           <ChangeLogoButton kind={brand.kind} name={brand.name} label={t('Search, upload or choose none')} />
         </div>
       )}

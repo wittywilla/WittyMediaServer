@@ -47,6 +47,7 @@ func (s *Server) channelRoutes(m *http.ServeMux) {
 	m.Handle("POST /api/tv/{key}/leave", a(s.handleLiveLeave))
 	s.timeshiftRoutes(m)
 	m.Handle("GET /api/tv/settings", ad(s.handleTVSettings))
+	m.Handle("GET /api/tv/display", a(s.handleTVDisplay))
 	m.Handle("PUT /api/tv/settings", ad(s.handlePutTVSettings))
 	m.Handle("PUT /api/libraries/{id}/main", ad(s.handleLibraryShowMain))
 	m.Handle("GET /api/channels", a(s.handleChannels))
@@ -643,8 +644,13 @@ var tvSettings = map[string]string{
 	"tvNewAdsMaxSeconds":    "0",
 	"tvNewAdsBreakEveryMin": strconv.Itoa(channels.DefaultNewChannelAds.BreakEveryMin),
 	"tvNewAdsBreakAds":      strconv.Itoa(channels.DefaultNewChannelAds.BreakAds),
-	"dvrFolder":             "", // "" = recordings in the data folder
-	"dvrLibrary":            "", // a library to rescan after recording
+	// tvLogoStyle: how WittyTV draws channel logos: "white" (one colour, white on dark and
+	// dark on light, the default) or "colour" (the logo's own colours, on a plate).
+	"tvLogoStyle": "white",
+	// tvLogoName: the channel's name under its logo too ("1"), or the logo alone ("0").
+	"tvLogoName": "0",
+	"dvrFolder":  "", // "" = recordings in the data folder
+	"dvrLibrary": "", // a library to rescan after recording
 }
 
 func (s *Server) tvSetting(ctx context.Context, k string) string {
@@ -670,6 +676,16 @@ func (s *Server) handleTVSettings(w http.ResponseWriter, r *http.Request) {
 		out[k] = s.tvSetting(r.Context(), k)
 	}
 	writeJSON(w, 200, out)
+}
+
+// GET /api/tv/display: how the owner set WittyTV to draw channels, for every viewer (the
+// settings themselves are for administrators): logoStyle "white" or "colour", and logoName,
+// whether the name goes under the logo.
+func (s *Server) handleTVDisplay(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, map[string]any{
+		"logoStyle": s.tvSetting(r.Context(), "tvLogoStyle"),
+		"logoName":  s.tvSetting(r.Context(), "tvLogoName") == "1",
+	})
 }
 
 // tvThemes are the WittyTV looks an owner can start new viewers on. Custom is each person's own.
@@ -738,7 +754,12 @@ func (s *Server) handlePutTVSettings(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, 400, "bad library")
 				return
 			}
-		case "tvCopyVideo", "tvBackgroundPlay", "tvStartOver", "tvFindCredits", "tvNewAds":
+		case "tvLogoStyle":
+			if v != "white" && v != "colour" {
+				writeErr(w, 400, "tvLogoStyle must be white or colour")
+				return
+			}
+		case "tvCopyVideo", "tvBackgroundPlay", "tvStartOver", "tvFindCredits", "tvNewAds", "tvLogoName":
 			if v != "0" && v != "1" {
 				writeErr(w, 400, "bad value")
 				return

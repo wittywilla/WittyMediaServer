@@ -72,12 +72,19 @@ type Logo struct {
 	Version int    `json:"version"`
 	// Opaque: the picture has a background of its own that couldn't be taken off,
 	// so all three variants are the same picture, to be shown on its own plate.
-	Opaque     bool   `json:"opaque"`
-	Source     string `json:"source,omitempty"`
-	SourceURL  string `json:"sourceUrl,omitempty"`
-	License    string `json:"license,omitempty"`
-	LicenseURL string `json:"licenseUrl,omitempty"`
-	Credit     string `json:"credit,omitempty"`
+	Opaque bool `json:"opaque"`
+	// Draw and Cut are how its white and dark versions are drawn, when an administrator
+	// chose (LogoDrawing). They stay through a new download and every redraw.
+	Draw string `json:"draw,omitempty"`
+	Cut  int    `json:"cut,omitempty"`
+	// Own lists the versions ("white", "dark") an administrator uploaded in place of the
+	// drawn ones (WithOwn fills it in).
+	Own        []string `json:"own,omitempty"`
+	Source     string   `json:"source,omitempty"`
+	SourceURL  string   `json:"sourceUrl,omitempty"`
+	License    string   `json:"license,omitempty"`
+	LicenseURL string   `json:"licenseUrl,omitempty"`
+	Credit     string   `json:"credit,omitempty"`
 	file       string
 }
 
@@ -272,12 +279,12 @@ func (l *Logos) ForgetDownloadedKind(ctx context.Context, kind string) (int, err
 // Rows
 // ---------------------------------------------------------------------------
 
-const logoCols = `id, kind, name, status, source, source_url, license, license_url, credit, file, opaque, version`
+const logoCols = `id, kind, name, status, source, source_url, license, license_url, credit, file, opaque, version, draw, cut`
 
 func scanLogo(sc interface{ Scan(...any) error }) (*Logo, error) {
 	var g Logo
 	var opaque int
-	if err := sc.Scan(&g.ID, &g.Kind, &g.Name, &g.Status, &g.Source, &g.SourceURL, &g.License, &g.LicenseURL, &g.Credit, &g.file, &opaque, &g.Version); err != nil {
+	if err := sc.Scan(&g.ID, &g.Kind, &g.Name, &g.Status, &g.Source, &g.SourceURL, &g.License, &g.LicenseURL, &g.Credit, &g.file, &opaque, &g.Version, &g.Draw, &g.Cut); err != nil {
 		return nil, err
 	}
 	g.Opaque = opaque != 0
@@ -636,7 +643,7 @@ func (l *Logos) SetLogoStatus(ctx context.Context, g *Logo, status string) (*Log
 }
 
 func (l *Logos) store(ctx context.Context, g *Logo, b []byte, c LogoCandidate) error {
-	set, err := makeLogoVariants(b)
+	set, err := makeLogoVariants(b, g.drawing())
 	if err != nil {
 		return err
 	}
@@ -742,23 +749,33 @@ func (l *Logos) RemakeVariants(ctx context.Context) error {
 		return err
 	}
 	for _, g := range all {
-		if err := l.remake(ctx, g); err != nil {
+		if err := l.remake(ctx, g, false); err != nil {
 			l.log().Warn("could not redraw a logo", "kind", g.Kind, "name", g.Name, "err", err)
 		}
 	}
 	return l.Store.DB.SetSetting(ctx, "logoMatteVersion", logoMatteVersion)
 }
 
-func (l *Logos) remake(ctx context.Context, g *Logo) error {
-	b, err := os.ReadFile(l.pathFor(g.file, "original"))
+// remake draws a kept logo's white and dark versions again from its original, the way its
+// drawing says. Only a logo cut out by its transparency changes when the drawing code does,
+// so the start-up redraw leaves the rest alone; always says to draw it anyway, after an
+// administrator chose another drawing.
+func (l *Logos) remake(ctx context.Context, g *Logo, always bool) error {
+	orig, err := os.ReadFile(l.pathFor(g.file, "original"))
 	if err != nil {
 		return err
 	}
-	b, ok, err := withClearMargin(b)
-	if err != nil || !ok {
+	b, ok, err := withClearMargin(orig)
+	if err != nil {
 		return err
 	}
-	set, err := makeLogoVariants(b)
+	if !ok {
+		if !always {
+			return nil
+		}
+		b = orig
+	}
+	set, err := makeLogoVariants(b, g.drawing())
 	if err != nil {
 		return err
 	}
@@ -803,11 +820,117 @@ func (l *Logos) ImagePath(g *Logo, variant string) string {
 		return ""
 	}
 	switch variant {
-	case "white", "dark", "original":
+	case "white", "dark":
+		if p := l.ownPath(g.ID, variant); fileExists(p) {
+			return p
+		}
+	case "original":
 	default:
 		variant = "original"
 	}
 	return l.pathFor(g.file, variant)
+}
+
+// ---------------------------------------------------------------------------
+// Fixing a logo by hand: how it's drawn, or white and dark versions of one's own
+// ---------------------------------------------------------------------------
+
+// An administrator's own white or dark version is kept apart from the drawn ones, under the
+// logo's id alone, so a new download or a redraw never touches it.
+func (l *Logos) ownPath(id int64, variant string) string {
+	return filepath.Join(l.Dir, fmt.Sprintf("own-%d-%s.png", id, variant))
+}
+
+func fileExists(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.Mode().IsRegular()
+}
+
+// WithOwn fills in which versions of the logo are an administrator's own.
+func (l *Logos) WithOwn(g *Logo) *Logo {
+	if g == nil {
+		return nil
+	}
+	g.Own = nil
+	for _, v := range []string{"white", "dark"} {
+		if fileExists(l.ownPath(g.ID, v)) {
+			g.Own = append(g.Own, v)
+		}
+	}
+	return g
+}
+
+// SetDrawing chooses how the logo's white and dark versions are drawn, and draws them again
+// from its original now. The choice stays through a new download and every redraw.
+func (l *Logos) SetDrawing(ctx context.Context, g *Logo, draw string, cut int) (*Logo, error) {
+	if err := ValidLogoDrawing(draw, cut); err != nil {
+		return nil, err
+	}
+	if _, err := l.Store.DB.ExecContext(ctx, `UPDATE logos SET draw = ?, cut = ? WHERE id = ?`, draw, cut, g.ID); err != nil {
+		return nil, err
+	}
+	g.Draw, g.Cut = draw, cut
+	if g.Has {
+		if err := l.remake(ctx, g, true); err != nil {
+			return nil, err
+		}
+	}
+	got, err := l.Store.LogoByID(ctx, g.ID)
+	return l.WithOwn(got), err
+}
+
+// SetOwnVariant keeps an administrator's own white or dark version of the logo, made safe the
+// way any picture is (only its pixels are kept), and trimmed and sized like a drawn one.
+func (l *Logos) SetOwnVariant(ctx context.Context, g *Logo, variant string, b []byte) (*Logo, error) {
+	if variant != "white" && variant != "dark" {
+		return nil, errors.New("the version must be white or dark")
+	}
+	if !g.Has {
+		return nil, errors.New("this has no logo yet: choose or upload one first")
+	}
+	set, err := makeLogoVariants(b, logoDrawing{draw: DrawColour})
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(l.Dir, 0o755); err != nil {
+		return nil, err
+	}
+	tmp, err := os.CreateTemp(l.Dir, "tmp-*")
+	if err != nil {
+		return nil, err
+	}
+	_, werr := tmp.Write(set.original)
+	if cerr := tmp.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr == nil {
+		werr = os.Rename(tmp.Name(), l.ownPath(g.ID, variant))
+	}
+	if werr != nil {
+		os.Remove(tmp.Name())
+		return nil, werr
+	}
+	return l.bumped(ctx, g)
+}
+
+// RemoveOwnVariant goes back to the drawn white or dark version.
+func (l *Logos) RemoveOwnVariant(ctx context.Context, g *Logo, variant string) (*Logo, error) {
+	if variant != "white" && variant != "dark" {
+		return nil, errors.New("the version must be white or dark")
+	}
+	if err := os.Remove(l.ownPath(g.ID, variant)); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	return l.bumped(ctx, g)
+}
+
+// bumped moves the logo's version on, so screens fetch its pictures again.
+func (l *Logos) bumped(ctx context.Context, g *Logo) (*Logo, error) {
+	if _, err := l.Store.DB.ExecContext(ctx, `UPDATE logos SET version = version + 1 WHERE id = ?`, g.ID); err != nil {
+		return nil, err
+	}
+	got, err := l.Store.LogoByID(ctx, g.ID)
+	return l.WithOwn(got), err
 }
 
 // ---------------------------------------------------------------------------
@@ -825,9 +948,50 @@ type logoVariants struct {
 	opaque                bool
 }
 
+// How a logo's white and dark versions are drawn. An administrator can choose one for a
+// logo whose automatic drawing came out wrong (PUT /api/logos/{id}/drawing).
+const (
+	DrawAuto   = ""       // the automatic cut: what's set inside the logo in another colour is cut out
+	DrawShape  = "shape"  // the whole shape in one colour, nothing cut out
+	DrawInvert = "invert" // the other way round: what's set inside stays, what's around it is cut
+	DrawColour = "colour" // not recoloured: the original, shown on a plate of its own
+)
+
+// Cut is how different a colour must be, in percent, to count as another layer: lower cuts
+// out fainter detail. 0 is the usual (layerGap).
+const minLogoCut, maxLogoCut = 5, 60
+
+// ValidLogoDrawing checks a drawing an administrator chose.
+func ValidLogoDrawing(draw string, cut int) error {
+	switch draw {
+	case DrawAuto, DrawShape, DrawInvert, DrawColour:
+	default:
+		return errors.New("draw must be \"\", shape, invert or colour")
+	}
+	if cut != 0 && (cut < minLogoCut || cut > maxLogoCut) {
+		return fmt.Errorf("cut must be 0, or from %d to %d", minLogoCut, maxLogoCut)
+	}
+	return nil
+}
+
+type logoDrawing struct {
+	draw string
+	cut  int
+}
+
+func (g *Logo) drawing() logoDrawing { return logoDrawing{g.Draw, g.Cut} }
+
+// gap is how different two colours must be to be different layers.
+func (d logoDrawing) gap() float64 {
+	if d.cut > 0 {
+		return float64(d.cut) / 100
+	}
+	return layerGap
+}
+
 // makeLogoVariants reads a picture from anywhere and writes it again from its pixels
 // as PNG, so nothing but pixels survives: no metadata, no trailing data, no script.
-func makeLogoVariants(b []byte) (set *logoVariants, err error) {
+func makeLogoVariants(b []byte, d logoDrawing) (set *logoVariants, err error) {
 	defer func() {
 		if p := recover(); p != nil { // image decoders see whatever was downloaded
 			set, err = nil, fmt.Errorf("could not read this picture (%v)", p)
@@ -848,7 +1012,7 @@ func makeLogoVariants(b []byte) (set *logoVariants, err error) {
 		return nil, errors.New("this picture couldn't be read")
 	}
 	full := toNRGBA(src)
-	matte, opaque := logoMatte(full)
+	matte, opaque := logoMatte(full, d)
 	if !opaque {
 		// Trim the empty margin, so logos line up on a card by what can be seen.
 		if box := alphaBounds(matte); !box.Empty() {
@@ -857,6 +1021,9 @@ func makeLogoVariants(b []byte) (set *logoVariants, err error) {
 		}
 	}
 	full, matte = fitLogo(full, matte)
+	if d.draw == DrawColour {
+		opaque = true
+	}
 	white, dark := full, full
 	if !opaque {
 		white = paintMatte(matte, color.NRGBA{255, 255, 255, 255})
@@ -902,14 +1069,14 @@ func lum(c color.NRGBA) float64 {
 // logoMatte works out which pixels are the logo, for painting it in one colour.
 //
 //   - A transparent background goes by its transparency. Inside it, a patch of colour
-//     closed in by a clearly different one is cut out (see holesByColour), so light
+//     closed in by a clearly different one is cut out (see layersByColour), so light
 //     letters on a dark disc, or red letters on a black backdrop, stay readable once
 //     everything is one colour. A patch that reaches the clear background is a piece of
 //     the logo of its own (an emblem beside a word, a frame, an outline) and stays.
 //   - A plain background (all four corners alike) goes by how far each pixel is from it.
 //   - Anything else, such as a photo, can't be cut out: opaque is true and the
 //     picture stays as it is, to sit on a plate of its own.
-func logoMatte(m *image.NRGBA) (matte *image.Alpha, opaque bool) {
+func logoMatte(m *image.NRGBA, d logoDrawing) (matte *image.Alpha, opaque bool) {
 	b := m.Bounds()
 	w, h := b.Dx(), b.Dy()
 	matte = image.NewAlpha(b)
@@ -922,11 +1089,14 @@ func logoMatte(m *image.NRGBA) (matte *image.Alpha, opaque bool) {
 		}
 	}
 	if see*50 >= w*h { // at least 2% can be seen through
-		holes := holesByColour(m)
+		var depth []int
+		if d.draw != DrawShape {
+			depth = layersByColour(m, d.gap())
+		}
 		for y := 0; y < h; y++ {
 			for x := 0; x < w; x++ {
 				a := m.NRGBAAt(x, y).A
-				if holes[y*w+x] {
+				if depth != nil && cutLayer(depth[y*w+x], d.draw) {
 					a = 0
 				}
 				matte.SetAlpha(x, y, color.Alpha{a})
@@ -955,8 +1125,20 @@ const (
 	layerGap  = 0.2  // patches further apart than this in colour are drawn as different layers
 )
 
-// holesByColour marks the solid pixels to cut out of a logo on a clear background, so
-// it keeps its shape in one colour.
+// cutLayer says whether a pixel this many layers in is cut out: the second, fourth and so
+// on, or with DrawInvert the first, third and so on. 0 is clear already.
+func cutLayer(depth int, draw string) bool {
+	if depth <= 0 {
+		return false
+	}
+	if draw == DrawInvert {
+		return depth%2 == 1
+	}
+	return depth%2 == 0
+}
+
+// layersByColour says how many layers in each solid pixel of a logo on a clear background
+// is (0 for a clear one), for cutting it out so it keeps its shape in one colour.
 //
 // The solid pixels fall into patches of one colour (a blend falls into bands), and the thin
 // slivers along each edge, where one colour fades into the next, go with the patch
@@ -965,7 +1147,7 @@ const (
 // the second layer is cut out (red letters on a black backdrop, light letters on a
 // dark disc), the third stays (the middle of an O), and so on. Neighbouring patches of
 // nearly the same colour are one layer.
-func holesByColour(m *image.NRGBA) []bool {
+func layersByColour(m *image.NRGBA, gap float64) []int {
 	b := m.Bounds()
 	w, h := b.Dx(), b.Dy()
 	at := func(i int) color.NRGBA { return m.NRGBAAt(b.Min.X+i%w, b.Min.Y+i/w) }
@@ -1034,9 +1216,9 @@ func holesByColour(m *image.NRGBA) []bool {
 	}
 	// Slivers go with the neighbouring patch nearest in colour.
 	root := make([]int32, n)
-	gap := make([]float64, n)
+	nearest := make([]float64, n)
 	for p := range n {
-		root[p], gap[p] = p, 2
+		root[p], nearest[p] = p, 2
 	}
 	for i, p := range label {
 		if p < 0 || thick[p] {
@@ -1047,8 +1229,8 @@ func holesByColour(m *image.NRGBA) []bool {
 				return
 			}
 			if q := label[j]; q >= 0 && q != p && thick[q] {
-				if d := colorDist(mean[p], mean[q]); d < gap[p] {
-					gap[p], root[p] = d, q
+				if d := colorDist(mean[p], mean[q]); d < nearest[p] {
+					nearest[p], root[p] = d, q
 				}
 			}
 		})
@@ -1089,7 +1271,7 @@ func holesByColour(m *image.NRGBA) []bool {
 		deque = deque[1:]
 		for q := range next[p] {
 			step := 0
-			if colorDist(mean[p], mean[q]) >= layerGap {
+			if colorDist(mean[p], mean[q]) >= gap {
 				step = 1
 			}
 			if d := depth[p] + step; depth[q] < 0 || d < depth[q] {
@@ -1102,14 +1284,13 @@ func holesByColour(m *image.NRGBA) []bool {
 			}
 		}
 	}
-	holes := make([]bool, w*h)
+	out := make([]int, w*h)
 	for i, p := range label {
 		if p >= 0 {
-			d := depth[root[p]]
-			holes[i] = d > 0 && d%2 == 0
+			out[i] = max(depth[root[p]], 1)
 		}
 	}
-	return holes
+	return out
 }
 
 func clamp01(f float64) float64 {

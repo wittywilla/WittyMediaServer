@@ -8,12 +8,13 @@ import { Field, Input, Select, Switch, Textarea } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
-  createAccount, deleteAccount, getLimits, LIMITS, listAccounts, listLibraries, resetPassword, setLimits, updateAccount,
-  type Account, type Limits, type Role,
+  createAccount, deleteAccount, getLimits, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, setLimits, updateAccount,
+  type Account, type Limits, type Picture, type Role,
 } from '../api/client.generated'
 import { Failed } from '../api/http'
 import { useChanges } from '../events'
 import { useFormState, useReload } from '../forms'
+import { PicturePicker, ProfilePicture } from '../profiles'
 import { roleName } from '../roles'
 import { useMe, useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../ui/parts'
@@ -39,6 +40,11 @@ export function People() {
     if (!await ask({ title: t('Remove {name}?', { name: a.displayName || a.name }), body: t('Their account and everything kept for it are deleted. This can’t be undone.'), confirm: t('Remove'), danger: true })) return
     try { await deleteAccount(http, a.id); reload(); toast(t('{name} removed', { name: a.displayName || a.name })) } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
+  const tapOnly = async (a: Account) => {
+    const name = a.displayName || a.name
+    if (!await ask({ title: t('Take {name}’s password away?', { name }), body: t('They sign in with a tap on the home network, and can’t sign in away from home until they have a password again.'), confirm: t('Take it away') })) return
+    try { await removePassword(http, a.id); reload(); toast(t('{name} signs in with a tap now', { name })) } catch (e) { toast(why(e), { tone: 'danger' }) }
+  }
 
   return (
     <>
@@ -53,10 +59,11 @@ export function People() {
               const manage = admin || (me.role === 'adult' && a.role === 'kids')
               const name = a.displayName || a.name
               return (
-                <Row key={a.id} label={<>{name} <span className="set-pill">{roleName(a.role)}</span>{mine && <> <span className="set-pill live">{t('You')}</span></>}</>}
+                <Row key={a.id} label={<span className="app-person"><ProfilePicture who={a} />{name} <span className="set-pill">{roleName(a.role)}</span>{!a.hasPassword && <> <span className="set-pill">{t('Tap to sign in')}</span></>}{mine && <> <span className="set-pill live">{t('You')}</span></>}</span>}
                   desc={a.displayName ? t('Signs in as {name}', { name: a.name }) : undefined}>
                   {(manage || mine) && <Button size="sm" onClick={() => setDoing({ is: 'edit', account: a })} aria-label={t('Edit {name}', { name })}>{t('Edit')}</Button>}
                   {manage && !mine && <Button size="sm" onClick={() => setDoing({ is: 'password', account: a })} aria-label={t('New password for {name}', { name })}>{t('New password')}</Button>}
+                  {manage && !mine && limited(a) && a.hasPassword && <Button size="sm" onClick={() => void tapOnly(a)} aria-label={t('Take {name}’s password away', { name })}>{t('No password')}</Button>}
                   {manage && !mine && limited(a) && <Button size="sm" onClick={() => setDoing({ is: 'limits', account: a })} aria-label={t('Limits for {name}', { name })}>{t('Limits')}</Button>}
                   {manage && !mine && <Button size="sm" onClick={() => void remove(a)} aria-label={t('Remove {name}', { name })}>{t('Remove')}</Button>}
                 </Row>
@@ -89,6 +96,10 @@ function AddDialog({ close, done }: Close & { done: () => void }) {
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<Role>(roles[0])
   const [show, setShow] = useState(false)
+  const [picture, setPicture] = useState<Picture>()
+  // Kids and guests may sign in with a tap at home, with no password.
+  const [tap, setTap] = useState(false)
+  const tapping = tap && (role === 'kids' || role === 'guest')
   const f = useFormState<'name' | 'password'>()
   const min = LIMITS.NewAccount.password.minLength
 
@@ -97,10 +108,10 @@ function AddDialog({ close, done }: Close & { done: () => void }) {
     if (f.busy) return
     const found: { name?: string; password?: string } = {}
     if (!name.trim()) found.name = t('Type a name to sign in with.')
-    if (password.length < min) found.password = t('Your password needs at least {n} characters.', { n: min })
+    if (!tapping && password.length < min) found.password = t('Your password needs at least {n} characters.', { n: min })
     if (!f.check(found)) return
     void f.send(['name', 'password'], async () => {
-      await createAccount(http, { name: name.trim(), password, role })
+      await createAccount(http, { name: name.trim(), ...(tapping ? {} : { password }), role, picture })
       setPassword('')
       done(); close(); toast(t('{name} added', { name: name.trim() }))
     })
@@ -111,13 +122,17 @@ function AddDialog({ close, done }: Close & { done: () => void }) {
         <Field label={t('Name to sign in with')} required error={f.problems.name}>
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.NewAccount.name.maxLength} autoComplete="off" autoCapitalize="off" spellCheck={false} />
         </Field>
-        <Field label={t('Password')} required hint={t('Whoever it is for can change it later.')} error={f.problems.password}>
-          <Input type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} maxLength={LIMITS.NewAccount.password.maxLength} autoComplete="new-password" />
-        </Field>
-        <Tick checked={show} onChange={setShow} title={t('Show what I’m typing')} />
         <Field label={t('What kind of account')} hint={role === 'kids' || role === 'guest' ? t('You can limit what it can watch once it is added.') : undefined}>
           <Select value={role} disabled={roles.length === 1} onChange={(e) => setRole(e.target.value)} options={roles.map((r) => ({ value: r, label: roleName(r) }))} />
         </Field>
+        {(role === 'kids' || role === 'guest') && <Tick checked={tap} onChange={setTap} title={t('No password')} text={t('Signs in with a tap on the home network, and not at all away from home.')} />}
+        {!tapping && <>
+          <Field label={t('Password')} required hint={t('Whoever it is for can change it later.')} error={f.problems.password}>
+            <Input type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} maxLength={LIMITS.NewAccount.password.maxLength} autoComplete="new-password" />
+          </Field>
+          <Tick checked={show} onChange={setShow} title={t('Show what I’m typing')} />
+        </>}
+        <PicturePicker value={picture} onChange={setPicture} />
         {f.failure && <div className="error" role="alert">{f.failure}</div>}
         <Actions close={close} busy={f.busy} submit={t('Add')} />
       </form>
@@ -130,6 +145,7 @@ function EditDialog({ account, close, done }: Close & { account: Account; done: 
   const me = useMe()
   const [name, setName] = useState(account.name)
   const [shown, setShown] = useState(account.displayName ?? '')
+  const [picture, setPicture] = useState(account.picture)
   const f = useFormState<'name' | 'displayName'>()
 
   const submit = (e: FormEvent) => {
@@ -138,7 +154,7 @@ function EditDialog({ account, close, done }: Close & { account: Account; done: 
     if (!f.check(name.trim() ? {} : { name: t('Type a name to sign in with.') })) return
     void f.send(['name', 'displayName'], async () => {
       // Left out means there is none.
-      await updateAccount(http, account.id, { name: name.trim(), ...(shown.trim() ? { displayName: shown.trim() } : {}) })
+      await updateAccount(http, account.id, { name: name.trim(), ...(shown.trim() ? { displayName: shown.trim() } : {}), picture })
       done()
       if (account.id === me.id) await refresh()
       close()
@@ -153,6 +169,7 @@ function EditDialog({ account, close, done }: Close & { account: Account; done: 
         <Field label={t('Name people see')} hint={t('Optional. Shown instead of the name to sign in with.')} error={f.problems.displayName}>
           <Input value={shown} onChange={(e) => setShown(e.target.value)} maxLength={LIMITS.AccountInput.displayName.maxLength} autoComplete="off" />
         </Field>
+        <PicturePicker value={picture} onChange={setPicture} />
         {f.failure && <div className="error" role="alert">{f.failure}</div>}
         <Actions close={close} busy={f.busy} submit={t('Save')} />
       </form>
@@ -263,6 +280,7 @@ function LimitsForm({ account, base, libraries, close }: Close & { account: Acco
   const [onlyText, setOnlyText] = useState((base.onlyGenres ?? []).join('\n'))
   const [blockedOn, setBlockedOn] = useState(!!base.blockedGenres?.length)
   const [blockedText, setBlockedText] = useState((base.blockedGenres ?? []).join('\n'))
+  const [kept, setKept] = useState(!!base.keptOnDevice)
   const f = useFormState<'onlyGenres' | 'blockedGenres' | 'libraryIds'>()
 
   const submit = (e: FormEvent) => {
@@ -283,6 +301,7 @@ function LimitsForm({ account, base, libraries, close }: Close & { account: Acco
     if (only) next.libraryIds = libraries.filter((l) => chosen.has(l.id)).map((l) => l.id); else delete next.libraryIds
     if (onlyGenres) next.onlyGenres = wanted; else delete next.onlyGenres
     if (blockedOn && never.length) next.blockedGenres = never; else delete next.blockedGenres
+    if (kept) next.keptOnDevice = true; else delete next.keptOnDevice
     void f.send(['onlyGenres', 'blockedGenres', 'libraryIds'], async () => {
       await setLimits(http, account.id, next)
       close(); toast(t('Limits saved'))
@@ -310,6 +329,11 @@ function LimitsForm({ account, base, libraries, close }: Close & { account: Acco
         {onlyGenres && <Field label={t('Genres to allow')} hint={t('One on each line.')} error={f.problems.onlyGenres}><Textarea rows={3} value={onlyText} onChange={(e) => setOnlyText(e.target.value)} spellCheck={false} /></Field>}
         <Row label={t('Never these genres')} desc={t('Titles with any of them are hidden.')}><Switch label={t('Never these genres')} checked={blockedOn} onChange={setBlockedOn} /></Row>
         {blockedOn && <Field label={t('Genres to hide')} hint={t('One on each line.')} error={f.problems.blockedGenres}><Textarea rows={3} value={blockedText} onChange={(e) => setBlockedText(e.target.value)} spellCheck={false} /></Field>}
+      </>)}
+      {group(t('Devices'), <>
+        <Row label={t('Kept on its devices')} desc={t('Signing out, or switching to another account, takes the parents’ PIN. Set the PIN in General.')}>
+          <Switch label={t('Kept on its devices')} checked={kept} onChange={setKept} />
+        </Row>
       </>)}
       {f.failure && <div className="error" role="alert">{f.failure}</div>}
       <Actions close={close} busy={f.busy} submit={t('Save')} />

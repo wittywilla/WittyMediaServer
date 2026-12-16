@@ -290,6 +290,10 @@ The people it's defended against, and most of the rules, carry over from [SECURI
 
 **Guessing passwords:** tries are limited per name and per address, with waits that grow. Signing in to an account of one's own doesn't clear the others. An unknown name takes as long to refuse as a wrong password.
 
+**Signing in with a tap:** a kid's or guest's account can have no password, kept as an empty hash. It signs in with a tap only from the home network, and only while the sign-in screen shows pictures. Home means a private address, no forwarding headers, a local host name, and our own page as the origin. Behind a reverse proxy everyone is away until RS7 adds a list of trusted proxies. A refused tap takes as long as a wrong password. Adults always have a password.
+
+**The parents' PIN:** four to twelve digits, stored only as an Argon2 hash. A kid's account that's kept on its device can't sign out, and can switch to someone else only with the PIN or the other account's password. Wrong PINs are counted per account, like passwords.
+
 **Things that can't be undone** ask for the password again.
 
 **Dependencies:** `cargo deny` checks licences, advisories and sources on every pull request. Releases carry a software bill of materials and build provenance.
@@ -505,7 +509,7 @@ Each step ends with something that runs. "Opens" says who can start because of i
 
 | | Step |
 |---|---|
-| The *Who's watching?* screen, switching profile, signing in with a tap at home, a picture for each profile | RS2 |
+| The *Who's watching?* screen, switching profile, signing in with a tap at home, a picture for each profile | RS2, done |
 | Two-factor sign-in, asking for the password again before something is deleted for good | RS2 |
 | The server's name in colours, and its port in the settings | RS2 |
 | Which country's ratings to read, and limits by tag, collection or single title | RS3 |
@@ -551,7 +555,7 @@ For carrying this workstream on from the owner's Windows machine. [HANDOFF-WINDO
 
 The draft pull request goes to `independent-modules`. It moves to `testing` once that branch is in use.
 
-**What works now (RS0, RS1 and the first part of RS2):** config, logging, the database with migrations, the generator, the HTTP server, the first account, sign-in with a password or a code, accounts and their limits, settings, tasks, live events, libraries as records, and the web app's setup, sign-in and settings. **What doesn't:** anything to do with media, HTTPS, and running as a Windows service.
+**What works now (RS0, RS1 and the first two parts of RS2):** config, logging, the database with migrations, the generator, the HTTP server, the first account, sign-in with a password or a code, accounts and their limits, settings, tasks, live events, libraries as records, and the web app's setup, sign-in and settings. Also *Who's watching?*, a tap to sign in at home, switching account, profile pictures and the parents' PIN. **What doesn't:** anything to do with media, HTTPS, and running as a Windows service.
 
 **Setting up**
 
@@ -601,7 +605,7 @@ To work on the pages with instant reloads, run the server as above and then `npm
 - Nothing is sandboxed yet, on any system. The Windows sandbox (AppContainer and a Job object) goes in the SDK's `witty-hostkit` and has to be tested on a real Windows machine, so that's a good piece to do there.
 - Files are checked out with LF line endings (`.gitattributes`). Generated code and migrations are compared byte for byte, so keep it that way.
 
-**Next step:** the rest of RS2: *Who's watching?*, switching profile, tap sign-in at home and profile pictures; then two-factor and the password again before deleting for good; then the coloured server name and the port in settings. `witty-sandbox`, in WittyModule, comes before RS3 needs FFmpeg.
+**Next step:** the rest of RS2: two-factor and the password again before deleting for good; then the coloured server name and the port in settings. `witty-sandbox`, in WittyModule, comes before RS3 needs FFmpeg.
 
 ---
 

@@ -546,6 +546,7 @@ async fn switching_profile() {
     assert!(owner.change_settings(&pin).await.unwrap().parents_pin_set);
     let device = tapped(&server, "kid").await;
     assert_eq!(code(device.switch_profile(&to("sis", None, None)).await), "parents_pin");
+    assert_eq!(code(device.delete_session("current").await), "parents_pin", "nor by signing out");
     assert_eq!(code(device.switch_profile(&to("sis", None, Some("1357"))).await), "wrong_pin");
     device.get_me().await.expect("still the child's");
     device.switch_profile(&to("sis", None, Some("2468"))).await.unwrap();

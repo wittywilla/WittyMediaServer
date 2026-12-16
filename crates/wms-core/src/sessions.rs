@@ -169,8 +169,7 @@ impl Core {
         }
         // A child can't leave an account that's kept on the device. A parent shows they're there with the PIN, or by
         // signing in with a password, which only the other account's owner knows.
-        let kept = !viewer.account.role.is_adult() && viewer.limits.kept_on_device;
-        if kept && self.inner.db.read(settings::parents_pin).await?.is_some() {
+        if self.kept(viewer).await? {
             match (&pin, &password) {
                 (Some(pin), _) => self.check_parents_pin(viewer, pin.clone(), origin.address).await?,
                 (None, Some(_)) => {}
@@ -187,6 +186,12 @@ impl Core {
         self.session_ended(session);
         tracing::info!(from = viewer.account.id, to = signed_in.account.id, "a device switched account");
         Ok(signed_in)
+    }
+
+    /// Whether this is a child's account that's kept on its device: leaving it takes the parents' PIN.
+    async fn kept(&self, viewer: &Viewer) -> Result<bool, Error> {
+        let kept = !viewer.account.role.is_adult() && viewer.limits.kept_on_device;
+        Ok(kept && self.inner.db.read(settings::parents_pin).await?.is_some())
     }
 
     /// Checks the parents' PIN. Wrong tries are counted for the account and the address, like wrong passwords.
@@ -263,8 +268,12 @@ impl Core {
         read.await
     }
 
-    /// Signs out one of this account's devices. Another account's answers "not found".
+    /// Signs out one of this account's devices. Another account's answers "not found". A child's account that's kept
+    /// on its device can't sign out: a parent switches it to another account with the PIN.
     pub async fn sign_out(&self, viewer: &Viewer, session: i64) -> Result<(), Error> {
+        if self.kept(viewer).await? {
+            return Err(Error::PinNeeded);
+        }
         let account = viewer.account.id;
         let write = self.inner.db.write(move |tx| {
             match tx.execute("DELETE FROM sessions WHERE id = ?1 AND account_id = ?2", [session, account])? {

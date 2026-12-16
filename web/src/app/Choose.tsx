@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { t } from '../i18n'
+import { Button } from '../ui/Button'
+import { Field, Input } from '../ui/Field'
+import { LIMITS, type Profile, type SignedIn } from './api/client.generated'
+import { Failed } from './api/http'
+import { focusInvalid } from './forms'
+import { ProfileGrid, ProfilePicture, shownName } from './profiles'
+import { useHeadingFocus } from './ui/a11y'
+import { why } from './words'
+
+/** Signs in to an account: its name, its password when it has one, and the parents' PIN when leaving needs it. */
+export type Send = (name: string, password?: string, pin?: string) => Promise<SignedIn>
+
+type Problems = { password?: string; pin?: string }
+
+/**
+ * "Who's watching?": a tile for each profile. A tap signs in to one with no password; one with a password asks for it.
+ * Leaving a child's account kept on its device asks for the parents' PIN too.
+ */
+export function Choose({ title, profiles, send, done, current, links, start, cancel }: {
+  title: string
+  profiles: Profile[]
+  send: Send
+  done: (s: SignedIn) => Promise<void>
+  current?: string
+  links?: ReactNode
+  /** Starts with this one chosen. */
+  start?: Profile
+  /** Where "Someone else" goes, in place of the tiles. */
+  cancel?: () => void
+}) {
+  const [chosen, setChosen] = useState<Profile | null>(start ?? null)
+  const [password, setPassword] = useState('')
+  const [pin, setPin] = useState('')
+  const [askPin, setAskPin] = useState(false)
+  const [problems, setProblems] = useState<Problems>({})
+  const [failure, setFailure] = useState('')
+  const [busy, setBusy] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
+  useHeadingFocus(chosen ? 'chosen' : 'grid')
+
+  const go = async (p: Profile, typed?: string, typedPin?: string) => {
+    if (busy) return
+    setBusy(true)
+    setFailure('')
+    try {
+      const signedIn = await send(p.name, typed || undefined, typedPin || undefined)
+      setPassword('')
+      setPin('')
+      await done(signedIn)
+    } catch (e) {
+      setBusy(false)
+      const code = e instanceof Failed ? e.code : ''
+      if (code === 'parents_pin' || code === 'wrong_pin') {
+        setChosen(p)
+        setAskPin(true)
+        setProblems({ pin: code === 'wrong_pin' ? why(e) : t('Ask a parent to type the PIN.') })
+      } else if (code === 'wrong_password' && p.needsPassword) {
+        setChosen(p)
+        setProblems({ password: t('That password isn’t right. Try again.') })
+      } else {
+        setFailure(why(e))
+        return
+      }
+      setTimeout(() => focusInvalid(form.current))
+    }
+  }
+
+  const pick = (p: Profile) => {
+    setProblems({})
+    setFailure('')
+    setAskPin(false)
+    if (p.needsPassword) setChosen(p)
+    else go(p)
+  }
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!chosen) return
+    const found: Problems = {}
+    if (chosen.needsPassword && !password) found.password = t('Type your password.')
+    if (askPin && (pin || !chosen.needsPassword) && !/^[0-9]{4,12}$/.test(pin)) found.pin = t('The PIN is four to twelve digits.')
+    setProblems(found)
+    if (found.password || found.pin) { focusInvalid(form.current); return }
+    go(chosen, password, askPin ? pin : undefined)
+  }
+
+  if (!chosen) {
+    return (
+      <>
+        <h1>{title}</h1>
+        <ProfileGrid profiles={profiles} pick={pick} current={current} />
+        {failure && <div className="error" role="alert">{failure}</div>}
+        {links && <div className="sa-links">{links}</div>}
+      </>
+    )
+  }
+  const back = () => { if (cancel) { cancel(); return } setChosen(null); setAskPin(false); setProblems({}); setPassword(''); setPin('') }
+  return (
+    <>
+      <div className="auth-profile">
+        <ProfilePicture who={chosen} big />
+        <h1>{shownName(chosen)}</h1>
+      </div>
+      <form ref={form} className="sa-form" noValidate onSubmit={submit}>
+        {/* For a password manager, which fills in the name it belongs to. */}
+        <input type="text" hidden readOnly autoComplete="username" value={chosen.name} />
+        {chosen.needsPassword && (
+          <Field label={t('Password')} required error={problems.password}>
+            <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} maxLength={LIMITS.ProfileSwitch.password.maxLength} autoComplete="current-password" autoFocus />
+          </Field>
+        )}
+        {askPin && (
+          <Field label={t('Parents’ PIN')} required={!chosen.needsPassword} error={problems.pin} hint={chosen.needsPassword ? t('Or this account’s password is enough.') : undefined}>
+            <Input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} maxLength={LIMITS.ProfileSwitch.parentsPin.maxLength} autoComplete="off" autoFocus={!chosen.needsPassword} />
+          </Field>
+        )}
+        {failure && <div className="error" role="alert">{failure}</div>}
+        <Button type="submit" variant="primary" size="big" busy={busy}>{busy ? t('Signing in…') : t('Sign in')}</Button>
+      </form>
+      <div className="sa-links">
+        <button type="button" className="sa-text-btn" onClick={back}>{t('Someone else')}</button>
+      </div>
+    </>
+  )
+}

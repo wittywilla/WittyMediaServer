@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { lazy, Suspense } from 'react'
-import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../i18n'
-import { IconFilm, IconLogout, IconSettings } from '../icons'
-import { Avatar } from '../ui/Avatar'
+import { IconFilm, IconLogout, IconSettings, IconUsers } from '../icons'
 import { Menu, type MenuEntry } from '../ui/Menu'
 import { toast } from '../ui/Toast'
 import { listLibraries } from './api/client.generated'
+import { Failed } from './api/http'
+import { ProfilePicture, shownName } from './profiles'
 import { useChanges } from './events'
 import { useReload } from './forms'
 import { kindName, roleName } from './roles'
@@ -17,6 +18,7 @@ import { Brand, BrandMark, EmptyState, LoadFailed, NotFound, Spinner } from './u
 import { why } from './words'
 
 const Settings = lazy(() => import('./settings/Settings'))
+const Switch = lazy(() => import('./Switch'))
 
 // Titles come with a later step of the Rust server, so Home says that, and lists what there is: the libraries.
 function Home() {
@@ -51,14 +53,21 @@ function Home() {
 export default function Frame({ arrived }: { arrived: boolean }) {
   const { server, me, signOut } = useSession()
   const here = useLocation().pathname
+  const go = useNavigate()
   // A page change moves focus to the new page's heading, as a full page load would start there.
   useHeadingFocus(here, arrived)
   if (!me) return null
-  const shown = me.displayName || me.name
+  const shown = shownName(me)
+  const out = () => signOut().catch((e) => {
+    // A child's account kept on this device: a parent switches it with the PIN.
+    if (e instanceof Failed && e.code === 'parents_pin') go('/switch')
+    else toast(why(e), { tone: 'danger' })
+  })
   const items: MenuEntry[] = [
     { key: 'settings', label: t('Settings'), icon: <IconSettings />, to: '/settings' },
+    { key: 'switch', label: t('Switch account'), icon: <IconUsers />, to: '/switch' },
     { kind: 'separator', key: 'sep' },
-    { key: 'out', label: t('Sign out'), icon: <IconLogout />, onSelect: () => { signOut().catch((e) => toast(why(e), { tone: 'danger' })) } },
+    { key: 'out', label: t('Sign out'), icon: <IconLogout />, onSelect: out },
   ]
   return (
     <div className="app-frame">
@@ -71,7 +80,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         <Menu label={t('Account')} items={items} head={<><b>{shown}</b><span className="muted">{roleName(me.role)}</span></>} trigger={(props) => (
           <button type="button" {...props} className="avatar-btn" aria-label={t('{name}: account menu', { name: shown })}>
             <span className="avatar-name">{shown}</span>
-            <Avatar name={shown} />
+            <ProfilePicture who={me} />
           </button>
         )} />
       </header>
@@ -80,6 +89,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
           <Routes>
             <Route index element={<Home />} />
             <Route path="settings/*" element={<Settings />} />
+            <Route path="switch" element={<Switch />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

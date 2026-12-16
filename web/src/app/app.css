@@ -80,3 +80,14 @@
 /* Setup, Settings and the dialogs start at the same edge, and a dialog never wider than the screen (320 px). */
 .set-modal { max-width: calc(100vw - var(--sp-4)); }
 @media (prefers-reduced-motion: reduce) { .app-skip { transition: none; } }
+
+/* A person's picture beside their name, in a list. */
+.app-person { display: inline-flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.app-person .avatar-tile { width: 28px; height: 28px; font-size: 13px; flex: none; }
+
+/* Switching account: "Who's watching?" inside the app. */
+.app-switch { max-width: 960px; margin: 0 auto; padding-block: var(--sp-6); text-align: center; }
+.app-switch h1 { margin-block-end: var(--sp-5); }
+.app-switch .sa-form { max-width: 360px; margin-inline: auto; text-align: start; }
+.app-switch .who-grid { margin-inline: auto; }
+.who-tile[aria-current] .who-name::after { content: ' ✓'; }

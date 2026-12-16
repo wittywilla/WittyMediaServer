@@ -111,6 +111,7 @@ paths:
       operationId: deleteSession
       tags: [accounts]
       summary: Sign a device out. "current" means this one.
+      description: A child's account that's kept on its device can't sign out (parents_pin). A parent switches it to another account with the PIN.
       x-witty-auth: user
       parameters:
         - { name: sessionId, in: path, required: true, schema: { type: string } }

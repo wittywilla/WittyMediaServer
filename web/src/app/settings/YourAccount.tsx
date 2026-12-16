@@ -6,11 +6,13 @@ import { Button } from '../../ui/Button'
 import { Field, Input, Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import {
-  answerPairing, changeMyPassword, deleteSession, findPairing, LIMITS, listAccounts, listSessions, type PairingRequest, type Session,
+  answerPairing, changeMyPassword, deleteSession, findPairing, LIMITS, listAccounts, listSessions, setMyPicture, type PairingRequest, type Picture,
+  type Session,
 } from '../api/client.generated'
 import { Failed } from '../api/http'
 import { useChanges } from '../events'
 import { focusInvalid, useReload, wrongField } from '../forms'
+import { PicturePicker } from '../profiles'
 import { roleName } from '../roles'
 import { useMe, useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../ui/parts'
@@ -188,6 +190,23 @@ function Approve() {
   )
 }
 
+// Anyone chooses their own picture, kids too. It's kept as soon as it's chosen.
+function YourPicture() {
+  const { http, refresh } = useSession()
+  const me = useMe()
+  const [busy, setBusy] = useState(false)
+  const choose = async (picture: Picture | undefined) => {
+    if (busy) return
+    setBusy(true)
+    try { await setMyPicture(http, { picture }); await refresh(); toast(t('Picture saved')) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
+  }
+  return (
+    <Section title={t('Your picture')} desc={t('Shown on “Who’s watching?” and at the top of every page.')}>
+      <PicturePicker own value={me.picture} onChange={(p) => void choose(p)} />
+    </Section>
+  )
+}
+
 export function YourAccount() {
   const { http } = useSession()
   const me = useMe()
@@ -198,6 +217,7 @@ export function YourAccount() {
   return (
     <>
       <PageHead title={t('Your account')} desc={t('{name}, {role}', { name: me.displayName || me.name, role: roleName(me.role) })} />
+      <YourPicture />
       {adult
         ? <Password onChanged={sessions.reload} />
         : <Section title={t('Your password')}><p className="set-prose">{t('Ask whoever looks after your account to change your password.')}</p></Section>}

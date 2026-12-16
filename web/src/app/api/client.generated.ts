@@ -30,7 +30,48 @@ export interface Account {
   /** What to call them, when that isn't their name. */
   displayName?: string
   role: Role
+  picture?: Picture
+  /** False for a kids' or guest account that signs in with a tap at home. */
+  hasPassword: boolean
   createdAt: string
+}
+
+/** A picture the apps draw, in a colour. No picture is ever uploaded. */
+export interface Picture {
+  shape: PictureShape
+  colour: PictureColour
+}
+
+export type PictureShape = 'star' | 'heart' | 'moon' | 'sun' | 'bolt' | 'diamond' | 'crown' | 'flower' | 'music' | 'planet' | 'paw' | 'tree' | 'rocket' | 'gamepad' | 'book' | (string & {})
+
+export type PictureColour = 'red' | 'orange' | 'yellow' | 'green' | 'teal' | 'blue' | 'purple' | 'pink' | (string & {})
+
+export interface PictureChoice {
+  picture?: Picture
+}
+
+export interface Profile {
+  id: string
+  /** The name to sign in with. */
+  name: string
+  displayName?: string
+  role: Role
+  picture?: Picture
+  /** False when a tap signs in. Always true away from home. */
+  needsPassword: boolean
+}
+
+export interface ProfileList {
+  /** Whether to show profiles here, or a form for a name and password. */
+  shown: boolean
+  profiles: Profile[]
+}
+
+export interface ProfileSwitch {
+  name: string
+  password?: string
+  device: string
+  parentsPin?: string
 }
 
 export interface AccountList {
@@ -47,7 +88,8 @@ export interface FirstAccount {
 
 export interface Credentials {
   name: string
-  password: string
+  /** Left out to sign in with a tap. */
+  password?: string
   /** What to call this device in the list of sessions. */
   device: string
 }
@@ -60,8 +102,10 @@ export interface SignedIn {
 
 export interface NewAccount {
   name: string
-  password: string
+  /** Left out only for kids and guests, who then sign in with a tap at home. */
+  password?: string
   role: Role
+  picture?: Picture
 }
 
 export interface PasswordChange {
@@ -131,6 +175,8 @@ export interface AccountInput {
   name: string
   /** Left out means there is none. */
   displayName?: string
+  /** Left out shows the first letter. */
+  picture?: Picture
 }
 
 export interface PasswordReset {
@@ -148,6 +194,8 @@ export interface Limits {
   /** Only titles with one of these. */
   onlyGenres?: string[]
   blockedGenres?: string[]
+  /** Leaving the account on a device it's signed in on takes the parents' PIN, once one is set. */
+  keptOnDevice?: boolean
 }
 
 export interface AgeLimit {
@@ -418,11 +466,23 @@ export interface Settings {
   serverName: string
   /** Whether adults without limits look after the kids' accounts, or only administrators do. */
   adultsManageKids: boolean
+  signInScreen: SignInScreen
+  /** Whether the sign-in screen shows profiles away from home too. There, every profile needs its password. */
+  profilesAway: boolean
+  /** Whether there's a parents' PIN. The PIN itself is never shown. */
+  parentsPinSet: boolean
 }
+
+/** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
+export type SignInScreen = 'profiles' | 'names' | (string & {})
 
 export interface SettingsChange {
   serverName?: string
   adultsManageKids?: boolean
+  signInScreen?: SignInScreen
+  profilesAway?: boolean
+  /** Four to twelve digits. Empty takes it away. */
+  parentsPin?: string
 }
 
 /** The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself. */
@@ -455,6 +515,12 @@ export interface TaskList {
 }
 
 export const LIMITS = {
+  ProfileSwitch: {
+    name: { minLength: 1, maxLength: 64 },
+    password: { minLength: 1, maxLength: 256 },
+    device: { minLength: 1, maxLength: 100 },
+    parentsPin: { minLength: 4, maxLength: 12 },
+  },
   FirstAccount: {
     name: { minLength: 1, maxLength: 64 },
     password: { minLength: 8, maxLength: 256 },
@@ -570,6 +636,7 @@ export const LIMITS = {
   },
   SettingsChange: {
     serverName: { minLength: 1, maxLength: 60 },
+    parentsPin: { maxLength: 12 },
   },
   Task: {
     percent: { minimum: 0, maximum: 100 },
@@ -617,8 +684,14 @@ export const createFirstAccount = (http: Http, body: FirstAccount, options?: Opt
 /** The devices this account is signed in on. */
 export const listSessions = (http: Http, options?: Options): Promise<SessionList> => http.json('GET', '/sessions', undefined, options)
 
-/** Sign in with a name and password. */
+/** Sign in with a name and password, or with a tap. */
 export const createSession = (http: Http, body: Credentials, options?: Options): Promise<SignedIn> => http.json('POST', '/sessions', body, options)
+
+/** Sign this device in to another account, and out of this one. */
+export const switchProfile = (http: Http, body: ProfileSwitch, options?: Options): Promise<SignedIn> => http.json('POST', '/sessions/switch', body, options)
+
+/** The accounts to pick from on the sign-in screen, for "Who's watching?". */
+export const listProfiles = (http: Http, options?: Options): Promise<ProfileList> => http.json('GET', '/profiles', undefined, options)
 
 /** Move this sign-in into a cookie the page's scripts can't read. */
 export const keepInBrowser = (http: Http, options?: Options): Promise<Response> => http.raw('POST', '/sessions/cookie', undefined, options)
@@ -628,6 +701,9 @@ export const deleteSession = (http: Http, sessionId: string, options?: Options):
 
 /** The signed-in account. */
 export const getMe = (http: Http, options?: Options): Promise<Account> => http.json('GET', '/me', undefined, options)
+
+/** Choose this account's picture. Without one it shows its first letter. */
+export const setMyPicture = (http: Http, body: PictureChoice, options?: Options): Promise<Account> => http.json('PUT', '/me/picture', body, options)
 
 /** Change this account's password. Every other device is signed out. */
 export const changeMyPassword = (http: Http, body: PasswordChange, options?: Options): Promise<void> => http.none('PUT', '/me/password', body, options)
@@ -641,11 +717,14 @@ export const createAccount = (http: Http, body: NewAccount, options?: Options): 
 /** Delete an account and everything kept for it. The last administrator can't be deleted. */
 export const deleteAccount = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}`, undefined, options)
 
-/** Change an account's names. Kids and guests keep the ones they were given. */
+/** Change an account's names and picture. Kids and guests keep the names they were given. */
 export const updateAccount = (http: Http, accountId: string, body: AccountInput, options?: Options): Promise<Account> => http.json('PUT', `/accounts/${segment(accountId)}`, body, options)
 
 /** Give an account a new password, for someone who forgot theirs. It's signed out everywhere. */
 export const resetPassword = (http: Http, accountId: string, body: PasswordReset, options?: Options): Promise<void> => http.none('PUT', `/accounts/${segment(accountId)}/password`, body, options)
+
+/** Let a kids' or guest account sign in with a tap at home, without a password. */
+export const removePassword = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}/password`, undefined, options)
 
 /** What an account is limited to. */
 export const getLimits = (http: Http, accountId: string, options?: Options): Promise<Limits> => http.json('GET', `/accounts/${segment(accountId)}/limits`, undefined, options)

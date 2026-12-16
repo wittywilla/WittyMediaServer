@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { lazy, Suspense, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
 import { t } from '../i18n'
 import { Button } from '../ui/Button'
 import { Field, Input } from '../ui/Field'
-import { createSession, LIMITS } from './api/client.generated'
+import { Choose } from './Choose'
+import { createSession, LIMITS, listProfiles, type Profile } from './api/client.generated'
 import { Failed } from './api/http'
 import { deviceName } from './device'
 import { focusInvalid } from './forms'
@@ -17,9 +18,18 @@ const Pairing = lazy(() => import('./Pairing'))
 
 type Problems = { name?: string; password?: string }
 
-/** Sign in with a name and a password, or with a phone that is already signed in. */
+/**
+ * Sign in. At home this is "Who's watching?", a tile for each profile, unless the server's settings ask for names. Or
+ * with a name and a password, or with a phone that is already signed in.
+ */
 export default function SignIn() {
   const { http, server, keep } = useSession()
+  // undefined while asking; null when the server shows no profiles here.
+  const [profiles, setProfiles] = useState<Profile[] | null>()
+  const [other, setOther] = useState(false)
+  useEffect(() => {
+    listProfiles(http).then((p) => setProfiles(p.shown && p.profiles.length ? p.profiles : null)).catch(() => setProfiles(null))
+  }, [http])
   const [phone, setPhone] = useState(false)
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
@@ -27,8 +37,10 @@ export default function SignIn() {
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const form = useRef<HTMLFormElement>(null)
-  useTitle(t('Sign in'))
-  useHeadingFocus(phone ? 'phone' : 'form')
+  const picking = !!profiles && !other
+  useTitle(picking ? t('Who’s watching?') : t('Sign in'))
+  useHeadingFocus(phone ? 'phone' : picking ? 'pick' : 'form')
+  const device = () => deviceName(navigator.userAgent, LIMITS.Credentials.device.maxLength)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -41,7 +53,7 @@ export default function SignIn() {
     if (found.name || found.password) { focusInvalid(form.current); return }
     setBusy(true)
     try {
-      const signedIn = await createSession(http, { name: name.trim(), password, device: deviceName(navigator.userAgent, LIMITS.Credentials.device.maxLength) })
+      const signedIn = await createSession(http, { name: name.trim(), password, device: device() })
       // It is not needed again, and nothing else may hold it.
       setPassword('')
       await keep(signedIn)
@@ -61,6 +73,21 @@ export default function SignIn() {
       </Suspense>
     )
   }
+  const withPhone = <button type="button" className="sa-text-btn" onClick={() => setPhone(true)}>{t('Sign in with your phone')}</button>
+  if (profiles === undefined) return <StandaloneCard name={server.name}><Spinner /></StandaloneCard>
+  if (picking) {
+    return (
+      <StandaloneCard name={server.name} wide className="who-card">
+        <Choose
+          title={t('Who’s watching?')}
+          profiles={profiles}
+          send={(n, p) => createSession(http, { name: n, password: p, device: device() })}
+          done={keep}
+          links={<><button type="button" className="sa-text-btn" onClick={() => setOther(true)}>{t('Sign in with another account')}</button>{withPhone}</>}
+        />
+      </StandaloneCard>
+    )
+  }
   return (
     <StandaloneCard name={server.name}>
       <h1>{t('Sign in')}</h1>
@@ -75,7 +102,8 @@ export default function SignIn() {
         <Button type="submit" variant="primary" size="big" busy={busy}>{busy ? t('Signing in…') : t('Sign in')}</Button>
       </form>
       <div className="sa-links">
-        <button type="button" className="sa-text-btn" onClick={() => setPhone(true)}>{t('Sign in with your phone')}</button>
+        {profiles && <button type="button" className="sa-text-btn" onClick={() => setOther(false)}>{t('Who’s watching?')}</button>}
+        {withPhone}
       </div>
     </StandaloneCard>
   )

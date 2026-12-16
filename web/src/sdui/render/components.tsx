@@ -1132,9 +1132,11 @@ function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
     return () => clearTimeout(t)
   }, [text, onSearch]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (p.autofocus === true && !page.tv && !page.touch && !page.inert) field.current?.focus({ preventScroll: true }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // Enter does what the box is for (its action), on the search page too.
   const submit = () => {
     const q = text.trim()
-    if (onSearch) { typed.current = q; page.setQuery({ q }) } else if (q) go(q)
+    if (onSearch) typed.current = q
+    if (q || onSearch) go(q)
   }
   const type = (k: string) => setText((t) => t + (t && k !== ' ' ? k.toLowerCase() : k))
   // Voice, where the browser has speech recognition of its own: what is heard fills the box

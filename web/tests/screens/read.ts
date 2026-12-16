@@ -106,7 +106,7 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
   const describe = (a: Action | undefined): string => {
     if (!a) return ''
     switch (a.type) {
-      case 'navigate': case 'native': return `${a.type} ${a.to}`
+      case 'navigate': case 'native': return `${a.type} ${a.to.replace(/[?&]q=word$/, '')}` // less the words the reader typed
       case 'play': return `play ${a.item}` + ((a.params as { resume?: boolean } | undefined)?.resume === false ? ' from the start' : '')
       case 'external': return `external ${a.url}`
       case 'command': return ['command', a.op, a.item, (a.params as { tab?: string } | undefined)?.tab].filter(Boolean).join(' ')
@@ -155,7 +155,9 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
     return opened || lists() !== had ? 'command control.open' : ''
   }
 
-  const read = async (el: Accessible, depth: number, parent: Accessible | null): Promise<void> => {
+  const read = async (was: Accessible, depth: number, parent: Accessible | null): Promise<void> => {
+    // React may have drawn it again since its parent was read: read the one on the page.
+    const el = was.isConnected ? was : document.querySelector<Accessible>(`[data-node="${CSS.escape(was.dataset.node!)}"]`) || was
     const type = el.dataset.type!
     const id = el.dataset.node!
     const e: Read = { id, type, depth }
@@ -182,7 +184,9 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
     if (type === 'Grid' && e.role === 'list' && (formFactor === 'web' || formFactor === 'desktop' || page.dataset.focusEngine !== undefined)) e.role = 'grid'
     // A control is read with the words it is described by.
     const about = control ? (control.getAttribute('aria-describedby') || '').split(' ').filter(Boolean).map((x) => words(document.getElementById(x)!)) : []
-    const named = [said(at.computedName), ...about].filter(Boolean).join(', ')
+    // Chrome gives no computed name for a search field with words in it; its label is still what a screen reader says.
+    const name = said(at.computedName) || (at.matches('input') ? said(at.getAttribute('aria-label')) : '')
+    const named = [name, ...about].filter(Boolean).join(', ')
     const read1 = own(el, '[data-part=title], [data-part=text]').map(words).join('. ')
     e.label = type === 'Page' ? words(page.querySelector('h1') || page)
       : LISTS.has(type) && !list ? words(own(el, 'h2')[0] || document.createElement('i')) || (type === 'Grid' ? words(page.querySelector('h1')!) : '')
@@ -254,12 +258,14 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
         // What the row keeps free at its end when it scrolls along to a card, in cards: that much of the next one shows.
         const rs = getComputedStyle(row), cw = Number(e.cardWidth) * pt || parseFloat(el.style.getPropertyValue('--card-w'))
         if (cw) e.peek = Math.round((parseFloat(rs.scrollPaddingInlineEnd) - parseFloat(rs.columnGap)) / cw * 100) / 100
+        // Chips have no one width to count it in: the row says how much it keeps.
+        else e.peek = Number(peek)
       }
     }
 
     // Pictures.
     const drawnPictures = own(el, '*').concat(el).map(imageIn).filter(Boolean)
-    const svg = own(el, '.sdui-noart:not([data-fallback]) svg')
+    const svg = own(el, 'svg').filter((s) => !s.closest('[data-fallback], [data-part], .play, [data-press]'))
     if (drawnPictures.length) e.image = [...new Set(drawnPictures)].join(', ')
     else if (type === 'Card') { const icon = svg.map((s) => iconOf(s, [...icons])).find(Boolean); if (icon) e.image = `icon ${icon}` }
 
@@ -270,6 +276,13 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
     // Buttons, the main one with a star; those under More as well.
     const said1 = (b: Accessible) => (b.dataset.button === 'main' ? '*' : '') + (type === 'FilterBar' ? said(b.computedName) : words(b.querySelector('[data-part=title]') || b))
     for (const b of own(el, '[data-button]')) buttons.push(said1(b))
+    // The rest are under More: open it, read them, close it.
+    const pop = own(el, '[aria-haspopup=true]').find((b) => b.closest('.mp-pop'))
+    if (pop) {
+      pop.click(); await settle()
+      for (const b of Array.from(document.querySelectorAll<Accessible>('[role=menu] [data-button]'))) buttons.push(said1(b))
+      pop.click(); await settle()
+    }
 
     switch (type) {
       case 'Page': delete e.cards; break

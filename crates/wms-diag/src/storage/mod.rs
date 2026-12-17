@@ -155,7 +155,7 @@ pub trait StorageProbe: Send + Sync {
 pub struct SystemProbe;
 
 fn disk_of(path: &Path) -> Option<(String, String, bool, bool, u64, u64)> {
-    let path = fs::canonicalize(path).ok()?;
+    let path = crate::machine::info::plain(fs::canonicalize(path).ok()?);
     let disks = sysinfo::Disks::new_with_refreshed_list();
     disks
         .list()

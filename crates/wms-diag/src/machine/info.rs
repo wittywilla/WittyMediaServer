@@ -188,7 +188,7 @@ pub enum DiskError {
 
 /// The room on the disk that holds `path`.
 pub fn disk_usage(path: &Path) -> Result<DiskSpace, DiskError> {
-    let real = std::fs::canonicalize(path).map_err(|e| DiskError::Folder(path.display().to_string(), e))?;
+    let real = plain(std::fs::canonicalize(path).map_err(|e| DiskError::Folder(path.display().to_string(), e))?);
     let disks = sysinfo::Disks::new_with_refreshed_list_specifics(sysinfo::DiskRefreshKind::nothing().with_storage());
     disks
         .list()
@@ -197,6 +197,19 @@ pub fn disk_usage(path: &Path) -> Result<DiskSpace, DiskError> {
         .max_by_key(|d| d.mount_point().as_os_str().len())
         .map(|d| DiskSpace { free: d.available_space(), total: d.total_space() })
         .ok_or_else(|| DiskError::Unknown(path.display().to_string()))
+}
+
+/// A path as the disk list names its mount points. On Windows, `canonicalize` gives `\\?\C:\...` (or
+/// `\\?\UNC\server\share\...`), which never starts with `C:\`.
+pub(crate) fn plain(path: std::path::PathBuf) -> std::path::PathBuf {
+    let Some(text) = path.to_str() else { return path };
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{rest}").into();
+    }
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => rest.into(),
+        _ => path,
+    }
 }
 
 /// Free bytes on the disk that holds `path`, or `None` when the system can't say.
@@ -238,6 +251,13 @@ mod tests {
     fn registry_adapters_are_read() {
         let text = "HKEY_LOCAL_MACHINE\\SYSTEM\\X\\0000\r\n    DriverDesc    REG_SZ    NVIDIA GeForce\r\n    DriverVersion    REG_SZ    31.0.1\r\n\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\X\\0001\r\n    DriverDesc    REG_SZ    Basic Display\r\n";
         assert_eq!(parse_registry_gpus(text), vec!["NVIDIA GeForce (driver 31.0.1)", "Basic Display"]);
+    }
+
+    #[test]
+    fn verbatim_windows_paths_are_made_plain() {
+        assert_eq!(plain(r"\\?\C:\Users\x".into()), Path::new(r"C:\Users\x"));
+        assert_eq!(plain(r"\\?\UNC\box\share\x".into()), Path::new(r"\\box\share\x"));
+        assert_eq!(plain("/home/x".into()), Path::new("/home/x"));
     }
 
     #[test]

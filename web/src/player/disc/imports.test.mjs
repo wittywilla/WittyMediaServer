@@ -28,6 +28,13 @@ test('nothing of the old API is reached from the disc player', () => {
   assert.deepEqual(bad, [])
 })
 
+test('nothing of the old API is reached from the disc player’s page either', () => {
+  const reached = walk(join(here, 'DiscRoute.tsx'))
+  assert.ok([...reached.keys()].some((f) => f.endsWith('DiscPlayer.tsx')), 'the page mounts the player')
+  const bad = [...reached].filter(([file]) => forbidden(file)).map(([file, via]) => `${relative(src, file)}, reached from ${relative(src, via ?? file)}`)
+  assert.deepEqual(bad, [])
+})
+
 test('the walk does reach what the player is made of', () => {
   const reached = [...walk(entry).keys()].map((f) => relative(src, f).split('\\').join('/'))
   for (const wanted of ['player/disc/DiscPlayer.tsx', 'player/disc/stall.ts', 'player/disc/urls.ts', 'player/InsertDisc.tsx', 'app/api/http.ts', 'i18n/index.ts']) assert.ok(reached.includes(wanted), wanted)
@@ -43,6 +50,7 @@ test('every file of the player has its licence header, and no player file is lef
   for (const f of own) {
     assert.match(readFileSync(join(here, f), 'utf8').slice(0, 120), /^\/\/ SPDX-License-Identifier: AGPL-3\.0-or-later\n\/\/ Copyright \(C\) 2026 WittyWilla and contributors/, f)
   }
-  const reached = new Set([...walk(entry).keys()].map((f) => relative(here, f)))
-  for (const f of own.filter((x) => !x.endsWith('.test.mjs'))) assert.ok(reached.has(f), `${f} is not reached from index.ts`)
+  // The player's two ways in: index.ts for whoever mounts the player, and DiscRoute.tsx, the app's page for it.
+  const reached = new Set([...walk(entry).keys(), ...walk(join(here, 'DiscRoute.tsx')).keys()].map((f) => relative(here, f)))
+  for (const f of own.filter((x) => !x.endsWith('.test.mjs'))) assert.ok(reached.has(f), `${f} is not reached from index.ts or DiscRoute.tsx`)
 })

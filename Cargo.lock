@@ -2576,6 +2576,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "wms-backup",
  "wms-config",
  "wms-core",
  "wms-db",

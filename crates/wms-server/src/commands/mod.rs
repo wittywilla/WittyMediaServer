@@ -22,6 +22,11 @@ pub enum Command {
     Serve,
     /// Print the version.
     Version,
+    /// Backups of the server's data: make one, list them, look inside one, restore one, or undo a restore.
+    #[command(subcommand)]
+    Backup(wms_backup::commands::Backup),
+    /// Start the server's data over, as a new install. A copy is kept unless you ask for it to be deleted.
+    Reset(wms_backup::commands::Reset),
     /// Exit 0 when the server on this computer answers, 1 when it doesn't: for a container's health check.
     Health,
     /// What the server starts with: its config file, its folders and its port.
@@ -146,6 +151,16 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
             code => Err(Error::Exit(code)),
         };
     }
+    // These read the database without opening it for writing, so they work beside a running server; what they change
+    // waits for its next start.
+    if let Some(Command::Backup(backup)) = command {
+        let folders = backup_folders(&config);
+        return exit(backup.run(&folders, env!("CARGO_PKG_VERSION")));
+    }
+    if let Some(Command::Reset(reset)) = &command {
+        let libraries = wms_backup::commands::library_folders(&config.data_dir);
+        return exit(reset.run(&reset_folders(&config), &libraries));
+    }
     // The server claims its data folder before anything else touches it, and applies a move waiting from last time.
     let started = match &command {
         None | Some(Command::Serve) => Some(claim(&mut config)?),
@@ -155,6 +170,19 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
     wms_db::prepare_folder(&config.data_dir)?;
     config.make_folders()?;
     let log = wms_log::start(&config.log_dir, &config.log_level)?;
+    // A reset, a restore or a repair asked for last time is carried out before the database opens.
+    if started.is_some() {
+        let report = wms_backup::start(&backup_folders(&config), &reset_folders(&config));
+        if let Some(reset) = &report.reset {
+            tracing::info!(?reset, "the data was started over");
+        }
+        if let Some(restore) = &report.restore {
+            tracing::info!(?restore, "a backup was restored");
+        }
+        if let Some(repair) = &report.repair {
+            tracing::info!(?repair, "the database was repaired");
+        }
+    }
     let db = Db::open(&config.data_dir)?;
     match command {
         Some(Command::ResetTwoFactor { name }) => {
@@ -211,4 +239,26 @@ fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error
         config.move_data_dir(&started.data_dir);
     }
     Ok(started)
+}
+
+/// The folders a backup reads and writes.
+fn backup_folders(config: &Config) -> wms_backup::Folders {
+    let mut folders = wms_backup::Folders::new(config.data_dir.clone());
+    folders.images = config.metadata_dir.clone();
+    folders
+}
+
+/// What a reset starts over, and what it leaves alone.
+fn reset_folders(config: &Config) -> wms_backup::reset::Folders {
+    wms_backup::reset::Folders {
+        data: config.data_dir.clone(),
+        others: vec![config.cache_dir.clone(), config.transcode_dir.clone(), config.metadata_dir.clone()],
+        program: std::env::current_exe().ok(),
+        config: config.file_exists.then(|| config.file.clone()),
+    }
+}
+
+/// Ends a command with its exit code: 0 is done, anything else has been explained already.
+fn exit(code: i32) -> Result<Outcome, Error> {
+    if code == 0 { Ok(Outcome::Done) } else { Err(Error::Exit(code)) }
 }

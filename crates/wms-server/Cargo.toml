@@ -16,6 +16,7 @@ clap.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+wms-backup.workspace = true
 wms-config.workspace = true
 wms-core.workspace = true
 wms-db.workspace = true

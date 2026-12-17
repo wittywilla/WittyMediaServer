@@ -62,7 +62,7 @@ function load(device: Device, key: string, again = false) {
 }
 
 // useServerNav: the server's menu for this device; null until it has arrived.
-function useServerNav(): { nav: Menu | null; personal: Personal | null; device: Device } {
+export function useServerNav(): { nav: Menu | null; personal: Personal | null; device: Device } {
   const device = useDevice()
   const { user } = useApp()
   const key = user ? [serverBase(), getToken(), device.formFactor, device.platform].join(' ') : ''

@@ -31,14 +31,18 @@ if (head !== pin.commit) { console.error(`${sdk} is at ${head.slice(0, 9)}, and 
 const work = mkdtempSync(join(tmpdir(), 'test-screens-'))
 const out = option('--keep') || join(work, 'layouts')
 mkdirSync(out, { recursive: true })
+// The frame's test build, made from the pinned WittyModule (scripts/frame-wasm.mjs --golden).
+const goldenPkg = join(work, 'frame-golden')
+const made = spawnSync(process.execPath, [join(web, 'scripts/frame-wasm.mjs'), '--golden', goldenPkg], { stdio: 'inherit' })
+if (made.status !== 0) { console.error('The frame\'s test build failed.'); process.exit(1) }
 await build({
   root: join(web, 'tests/screens'), configFile: false, logLevel: 'error', publicDir: join(web, 'public'), base: './',
-  plugins: [react()], build: { outDir: join(work, 'site'), emptyOutDir: true, minify: !args.includes('--debug') },
+  plugins: [react()], resolve: { alias: { 'frame-golden': goldenPkg } }, build: { outDir: join(work, 'site'), emptyOutDir: true, minify: !args.includes('--debug') },
 })
 
 // A picture for every picture a page asks for.
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
-const KINDS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
+const KINDS = { '.wasm': 'application/wasm', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
 const server = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
   const file = join(work, 'site', path === '/' ? 'index.html' : path)
@@ -71,22 +75,18 @@ for (const name of readdirSync(join(sdk, pin.cases)).filter((f) => f.endsWith('.
     drawn++
   } catch (e) { failed++; console.error(`${id}: ${e.message.split('\n').slice(0, 4).join('\n  ')}`) }
 }
-// The golden frames: the frame Frame lays out, drawn by the app's frame painter and read back (tests/screens/frame.ts).
-// Until the WebAssembly build of Frame is here, the scene comes from \`witty screens frame --json\`, and the page's
-// window and the regions from the frame's golden layout.
+// The golden frames: each laid out by Frame's test build in the page, drawn by the app's frame painter and read back
+// (tests/screens/frame.ts) as <id>.frame.json.
 const frames = join(sdk, dirname(pin.cases), 'frames')
 const known = existsSync(join(frames, '..', 'frames.json')) ? JSON.parse(readFileSync(join(frames, '..', 'frames.json'), 'utf8')) : {}
-const wittyCmd = process.env.WITTY ? [process.env.WITTY, []] : ['cargo', ['run', '--quiet', '--release', '--manifest-path', join(sdk, 'Cargo.toml'), '--bin', 'witty', '--']]
 let framed = 0
 for (const name of existsSync(frames) ? readdirSync(frames).filter((f) => f.endsWith('.json')).sort() : []) {
   const golden = JSON.parse(readFileSync(join(frames, name), 'utf8'))
   if (!known[golden.id] || (only && !golden.id.includes(only))) continue
-  const r = spawnSync(wittyCmd[0], [...wittyCmd[1], 'screens', 'frame', join(frames, name), '--json'], { encoding: 'utf8', cwd: sdk, maxBuffer: 1 << 26 })
-  if (r.status !== 0) { failed++; console.error(`frame ${golden.id}: witty screens frame failed`); continue }
+  const pageCase = golden.page ? JSON.parse(readFileSync(join(sdk, pin.cases, golden.page + '.json'), 'utf8')) : null
   await page.send('Emulation.setDeviceMetricsOverride', { width: golden.width, height: golden.height, deviceScaleFactor: 1, mobile: false })
   try {
-    const { insets, parts = [] } = known[golden.id].layout
-    const layout = await page.eval(`window.sduiFrame(${r.stdout.trim()}, ${JSON.stringify(insets)}, ${JSON.stringify(parts)}, ${!!golden.rightToLeft})`)
+    const layout = await page.eval(`window.sduiFrame(${JSON.stringify(golden)}, ${JSON.stringify(pageCase)})`)
     writeFileSync(join(out, golden.id + '.frame.json'), JSON.stringify(layout, null, 2) + '\n')
     if (args.includes('--shots')) writeFileSync(join(out, golden.id + '.frame.png'), await page.shot())
     framed++

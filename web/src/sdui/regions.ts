@@ -4,8 +4,18 @@
 // text, and a circular system dock's destinations. The page showing sets them and takes them away when it goes, so the shell can
 // draw them. Nothing here touches the page (regions.test.mjs).
 import { useSyncExternalStore } from 'react'
-import type { DockEntry, PageRegions } from './screens.ts'
+import type { DockEntry, Document, PageRegions } from './screens.ts'
 
+
+// The page showing, for the app's frame: its regions and whether it wants a frame at all (page.frame).
+let shown: Document | undefined
+const docListeners = new Set<() => void>()
+export function setPageDocument(d: Document | undefined) {
+  if (d === shown) return
+  shown = d
+  docListeners.forEach((l) => l())
+}
+export const usePageDocument = () => useSyncExternalStore((l) => { docListeners.add(l); return () => { docListeners.delete(l) } }, () => shown, () => undefined)
 
 let current: PageRegions | undefined
 const listeners = new Set<() => void>()

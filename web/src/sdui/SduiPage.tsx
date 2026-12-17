@@ -30,7 +30,7 @@ import { OnAComputer, OnAComputerDialog } from '../tvmode/OnAComputer'
 import type { Action, Document, Node } from './screens'
 import { useDevice } from './useSdui'
 import { ask } from '../ui/Overlay'
-import { setPageRegions } from './regions'
+import { setPageDocument, setPageRegions } from './regions'
 import { date, t, tn, tx, bidi } from '../i18n'
 import { setWords } from './words'
 import './sdui.css'
@@ -146,6 +146,7 @@ export function PageView({ doc, device, handlers, width, children }: { doc: Docu
   }, [doc, inert])
 
   // The shell's optional regions (status bar, system dock) show what this page gives them, while it shows.
+  useEffect(() => { if (inert) return; setPageDocument(doc); return () => setPageDocument(undefined) }, [doc, inert])
   useEffect(() => { if (inert) return; setPageRegions(doc.regions && { statusBar: doc.regions.statusBar?.map((s) => (s.text ? { ...s, text: tx(s.text) } : s)), systemDock: doc.regions.systemDock?.map((d) => ({ ...d, label: tx(d.label) })) }); return () => setPageRegions(undefined) }, [doc.regions, inert])
 
   // The arrows of a remote, a game pad or the keyboard follow the page's order.
@@ -162,15 +163,6 @@ export function PageView({ doc, device, handlers, width, children }: { doc: Docu
     const release = setPageMove(el, (cur, dir, focus) => movePage(el, cur, dir, focus, focusMap(doc.root, (id, sent) => cols.current[id] || sent, (id) => creditLinesIn(el, id)), left.current))
     return () => { el.removeEventListener('focusin', onFocus); release() }
   }, [doc.root, inert])
-
-  // A fullscreen page is drawn without the app's bars (page.frame); they come back when it goes.
-  const fullscreen = !inert && doc.page.frame === 'fullscreen'
-  useLayoutEffect(() => {
-    if (!fullscreen) return
-    const root = document.documentElement
-    root.dataset.pageFrame = 'fullscreen'
-    return () => { delete root.dataset.pageFrame }
-  }, [fullscreen])
 
   const first = model.root.children[0]
   // Home never shows the word "Home" over its own picture: with a featured picture anywhere on it (even below a

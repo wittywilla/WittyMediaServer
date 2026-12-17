@@ -41,6 +41,7 @@ base64 = "0.22"
 bytes = "1"
 data-encoding = "2"
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+rpassword = "7"
 clap = { version = "4", features = ["derive", "env"] }
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false }

@@ -5,66 +5,46 @@
 
 use std::{net::SocketAddr, process::ExitCode};
 
+mod commands;
+
 use clap::Parser;
+use commands::{Command, Outcome};
 use wms_config::{Config, Options};
 use wms_core::{Core, Db};
 use wms_http::{App, Network};
 
 /// WittyMediaServer: your films, series and music, on every screen at home.
 #[derive(Debug, Parser)]
-#[command(name = "wittymediaserver", version)]
+#[command(name = "wittymediaserver", version, disable_version_flag = true)]
 struct Cli {
+    /// Print the version.
+    #[arg(short = 'v', long = "version", action = clap::ArgAction::Version)]
+    _version: Option<bool>,
     #[command(flatten)]
     options: Options,
     #[command(subcommand)]
     command: Option<Command>,
 }
 
-#[derive(Debug, clap::Subcommand)]
-enum Command {
-    /// What the server starts with: its config file, its folders and its port.
-    #[command(subcommand)]
-    Config(ConfigCommand),
-    /// Turns off an account's two-factor sign-in and signs it out everywhere, for a lost phone and lost recovery codes.
-    /// It works on the server's own computer only, where its data is.
-    #[command(name = "reset-2fa")]
-    ResetTwoFactor {
-        /// The name the account signs in with.
-        name: String,
-    },
-}
-
-#[derive(Debug, clap::Subcommand)]
-enum ConfigCommand {
-    /// Show the config file, the folders and the port, and what set each.
-    Path,
-    /// Show the port, or choose one for the next start: it goes in the config file.
-    Port {
-        /// From 1 to 65535.
-        port: Option<u16>,
-    },
-}
-
 #[derive(Debug, thiserror::Error)]
 enum Error {
     #[error(transparent)]
-    Config(#[from] wms_config::Error),
-    #[error(transparent)]
-    Log(#[from] wms_log::Error),
-    #[error(transparent)]
-    Database(#[from] wms_db::Error),
+    Command(#[from] commands::Error),
     #[error(transparent)]
     Core(#[from] wms_core::Error),
     #[error("The server can't answer on {address}: {source}. Choose another with --listen.")]
     Listen { address: SocketAddr, source: std::io::Error },
-    #[error("No account is called {0}.")]
-    NoAccount(String),
-    #[error(transparent)]
-    Port(#[from] wms_config::PortProblem),
-    #[error("--listen or WITTY_LISTEN sets the port, and they outrank the config file. Change it there.")]
-    PortSetElsewhere,
     #[error("The system refused something the server needs: {0}")]
     System(#[from] std::io::Error),
+}
+
+impl Error {
+    fn code(&self) -> u8 {
+        match self {
+            Error::Command(e) => e.code(),
+            _ => 1,
+        }
+    }
 }
 
 /// The system's own allocator keeps the 19 MB of the last password it hashed for as long as the server runs.
@@ -85,7 +65,7 @@ fn main() -> ExitCode {
         Err(error) => {
             // On the screen too: logging may not have started, and a service manager shows this.
             eprintln!("{error}");
-            ExitCode::FAILURE
+            ExitCode::from(error.code())
         }
     }
 }
@@ -103,6 +83,8 @@ fn again() -> std::io::Result<()> {
     let program = std::env::current_exe()?;
     let mut command = std::process::Command::new(program);
     command.args(std::env::args_os().skip(1));
+    // So that the new run knows to wait for the old one to let go of the data.
+    command.env("WITTY_RESTARTED", "1");
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -115,20 +97,8 @@ fn again() -> std::io::Result<()> {
 }
 
 fn run(cli: Cli) -> Result<Ended, Error> {
-    let config = Config::load(cli.options)?;
-    // These only read or write the config file, so they work while the server runs.
-    if let Some(Command::Config(command)) = cli.command {
-        command.run(&config)?;
-        return Ok(Ended::Stopped);
-    }
-    // First: the log goes in this folder, so it has to be ours, and closed to other accounts.
-    wms_db::prepare_folder(&config.data_dir)?;
-    let _log = wms_log::start(&config.log_dir, &config.log_level)?;
-    let db = Db::open(&config.data_dir)?;
-    if let Some(command) = cli.command {
-        tokio::runtime::Builder::new_current_thread().build()?.block_on(command.run(db))?;
-        return Ok(Ended::Stopped);
-    }
+    let Outcome::Serve(prepared) = commands::run(cli.command, cli.options)? else { return Ok(Ended::Stopped) };
+    let commands::Prepared { config, db, _log } = *prepared;
     // A thread for each processor is more than this needs, and each costs memory. Threads for the database and for
     // hashing come and go.
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
@@ -142,64 +112,23 @@ fn run(cli: Cli) -> Result<Ended, Error> {
         .block_on(start(config, db))
 }
 
-impl ConfigCommand {
-    fn run(self, config: &Config) -> Result<(), Error> {
-        let set_by = match config.set_by {
-            wms_config::SetBy::Default => "nothing sets it, so it's the usual one".to_owned(),
-            wms_config::SetBy::File => format!("set in {}", config.file.display()),
-            wms_config::SetBy::Command => "set by --listen or WITTY_LISTEN".to_owned(),
-        };
-        match self {
-            ConfigCommand::Path => {
-                let file = if config.file.exists() { "" } else { " (not there: everything is as usual)" };
-                println!("Config file: {}{file}", config.file.display());
-                println!("Data folder: {}", config.data_dir.display());
-                println!("Logs:        {}", config.log_dir.display());
-                println!("Port:        {} ({set_by})", config.listen.port());
-            }
-            ConfigCommand::Port { port: None } => println!("{} ({set_by})", config.listen.port()),
-            ConfigCommand::Port { port: Some(port) } => {
-                if config.set_by == wms_config::SetBy::Command {
-                    return Err(Error::PortSetElsewhere);
-                }
-                // The port it's on now may be busy with this very server.
-                if port != config.listen.port() {
-                    wms_config::check_port(config.listen, port)?;
-                }
-                wms_config::save_port(&config.file, config.listen, port)?;
-                println!("Saved in {}. The server answers on port {port} from its next start.", config.file.display());
-            }
-        }
-        Ok(())
-    }
-}
-
-impl Command {
-    async fn run(self, db: Db) -> Result<(), Error> {
-        match self {
-            // Done before the database is opened.
-            Command::Config(_) => Ok(()),
-            Command::ResetTwoFactor { name } => {
-                let shown = name.clone();
-                match db.write(move |tx| wms_core::reset_two_factor_by_name(tx, &name)).await {
-                    Err(wms_core::Error::NotFound) => return Err(Error::NoAccount(shown)),
-                    other => other?,
-                }
-                tracing::warn!(account = %shown, "two-factor sign-in was reset on the server's computer");
-                println!("Two-factor sign-in is off for {shown}, and it's signed out everywhere.");
-                Ok(())
-            }
-        }
-    }
-}
-
 async fn start(config: Config, db: Db) -> Result<Ended, Error> {
     let core = Core::new(db).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
     let address = listener.local_addr()?;
     tracing::info!(%address, data = %config.data_dir.display(), version = env!("CARGO_PKG_VERSION"), "the server is up");
-    if core.setup_required().await? {
+    if let Some(by) = config.started.by() {
+        tracing::info!(by = by.describe(), "started");
+    }
+    if let Some(warning) = wms_config::Environment::current().user_warning(wms_config::ids()) {
+        tracing::warn!("{warning}");
+    }
+    let setup_required = core.setup_required().await?;
+    if setup_required && config.should_open_browser() {
+        open_browser(address.port());
+    }
+    if setup_required {
         // Only on the screen, never in the log: it lets whoever has it own the server.
         println!("This server isn't set up yet. From another computer, its setup code is {}", core.setup_code());
     }
@@ -212,11 +141,13 @@ async fn start(config: Config, db: Db) -> Result<Ended, Error> {
     });
     let network = Network::new(address, config.set_by, config.file.clone());
     let restart = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let watch = config.watch_stdin;
     let stop = {
         let (core, network, restart) = (core.clone(), network.clone(), restart.clone());
         async move {
             tokio::select! {
                 () = stopped() => {}
+                () = stdin_closed(watch) => tracing::info!("standard input closed, so the server stops"),
                 () = network.restart_asked() => restart.store(true, std::sync::atomic::Ordering::Relaxed),
             }
             // Live streams never finish by themselves, and the server waits for open requests.
@@ -250,5 +181,46 @@ async fn stopped() {
     #[cfg(not(unix))]
     {
         let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
+/// Done when standard input closes, if the server was asked to watch it (the tray app starts it that way). Never done
+/// otherwise. A thread waits on the read, so nothing polls.
+async fn stdin_closed(watch: bool) {
+    if !watch {
+        return std::future::pending().await;
+    }
+    let (closed, wait) = tokio::sync::oneshot::channel();
+    let spawned = std::thread::Builder::new().name("watch-stdin".into()).spawn(move || {
+        let mut sink = [0u8; 256];
+        let mut input = std::io::stdin().lock();
+        while matches!(std::io::Read::read(&mut input, &mut sink), Ok(n) if n > 0) {}
+        let _ = closed.send(());
+    });
+    // With no thread to watch, there is nothing to stop for.
+    if spawned.is_err() || wait.await.is_err() {
+        std::future::pending::<()>().await;
+    }
+}
+
+/// Opens the setup page in the person's browser. A failure is only a missing convenience.
+fn open_browser(port: u16) {
+    let url = format!("http://localhost:{port}/");
+    let mut command = if cfg!(windows) {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/c", "start", ""]).arg(&url);
+        c
+    } else if cfg!(target_os = "macos") {
+        let mut c = std::process::Command::new("open");
+        c.arg(&url);
+        c
+    } else {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(&url);
+        c
+    };
+    command.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    if let Err(error) = command.spawn() {
+        tracing::debug!(%error, "no browser could be opened");
     }
 }

@@ -35,6 +35,13 @@ Made without waiting, as the owner asked. Each with its reason.
    JSON per file, so adding a fact needs no migration. (2026-12-16)
 4. **Migrations:** mine are `0005_library.sql` onward. Steps are renumbered at merge if another session adds one first;
    nothing is released, so the checksums don't bind yet. (2026-12-16)
+6. **Extras folders are walked.** Go's walk never entered a folder named `extras`, and extras were attached only by
+   hand or by a rule. The new walk enters the usual extras folders (Trailers, Featurettes, Behind The Scenes, Deleted
+   Scenes, Interviews, Shorts, Extras, Bonus) and attaches what it finds, by folder name or file ending, to the film
+   alone in the folder above. Nothing is lost, and a common layout now works without rules. (2026-12-16)
+7. **Small crates over hand-written code where it matters:** `regex-lite` for file names (linear time, like Go's
+   RE2), `encoding_rs` for subtitle codepages, and `unicode-normalization` for accent folding. Each is small, widely
+   used and safe. Parity needs the full character sets the Go server read. (2026-12-16)
 5. **Parallel work:** each area is ported by its own worker in its own git worktree and crate, from the Go source and
    tests, then merged here. Workers never touch another crate. (2026-12-16)
 

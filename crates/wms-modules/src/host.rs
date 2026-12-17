@@ -48,6 +48,20 @@ impl HostApi for Api {
             programs: p.programs.clone(),
             devices: p.devices.clone(),
             features: p.features.clone(),
+            // The ports the manifest asked for; an administrator moving them comes with RS5d.
+            ports: p
+                .ports
+                .iter()
+                .map(|r| witty_api::host::PortRange {
+                    protocol: if r.protocol == "tcp" {
+                        witty_api::host::PortRangeProtocol::Tcp
+                    } else {
+                        witty_api::host::PortRangeProtocol::Udp
+                    },
+                    from: i64::from(r.from),
+                    to: i64::from(r.to),
+                })
+                .collect(),
         };
         Ok(Grants { grants: running.manifest.permissions.iter().map(one).collect() })
     }

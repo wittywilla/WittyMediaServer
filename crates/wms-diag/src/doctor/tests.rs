@@ -449,7 +449,16 @@ fn an_exclusive_fix_is_refused_while_a_server_runs() {
     let res = apply_fixes(&fx.env, &[&i], "");
     assert!(!res[0].ok && res[0].error.contains("while the server is running"), "{res:?}");
     drop(held);
-    assert!(!fx.env.server_up());
+    // The database lets go of its lock as its threads finish, which can take a moment on a busy machine.
+    let free = (0..100).any(|_| {
+        if fx.env.server_up() {
+            std::thread::sleep(Duration::from_millis(50));
+            false
+        } else {
+            true
+        }
+    });
+    assert!(free);
 }
 
 // ------------------------------------------------------------ modules
@@ -593,6 +602,11 @@ fn a_leftover_helper_is_ended() {
         Ok(c) => c,
         Err(_) => return, // can't run a copy here
     };
+    // A multi-call program (busybox) copied under another name ends at once: nothing to find then.
+    std::thread::sleep(Duration::from_millis(200));
+    if child.try_wait().ok().flatten().is_some() {
+        return;
+    }
     let mut r = fx.run(&["module-helpers"]);
     for _ in 0..100 {
         if r.find("module-helpers").is_some() {

@@ -180,6 +180,10 @@ pub fn kind_by_type(fs_type: &str) -> Option<FsKind> {
         Some(FsKind::Network)
     } else if fs_type == "tmpfs" || fs_type == "ramfs" {
         Some(FsKind::Ram)
+    } else if fs_type == "overlay" || fs_type == "fuse-overlayfs" || fs_type == "zfs" {
+        // A container's own layer, and a ZFS dataset, have no block device as their source, but live on this
+        // machine's disks.
+        Some(FsKind::Fixed)
     } else {
         None
     }
@@ -377,6 +381,14 @@ mod tests {
         assert_eq!(parse_windows_drive("3|NTFS|2\r\n"), Some((FsKind::Fixed, "ntfs".into(), false)));
         assert_eq!(parse_windows_drive("4|NTFS|3"), Some((FsKind::Network, "ntfs".into(), false)));
         assert!(parse_windows_drive("5|CDFS|1").unwrap().2);
+    }
+
+    #[test]
+    fn mounts_without_a_device_are_named_by_type() {
+        assert_eq!(kind_by_type("overlay"), Some(FsKind::Fixed));
+        assert_eq!(kind_by_type("zfs"), Some(FsKind::Fixed));
+        assert_eq!(kind_by_type("tmpfs"), Some(FsKind::Ram));
+        assert_eq!(kind_by_type("ext4"), None);
     }
 
     #[test]

@@ -6,6 +6,8 @@
 use std::{net::SocketAddr, process::ExitCode};
 
 mod commands;
+#[cfg(windows)]
+mod service;
 
 use clap::Parser;
 use commands::{Command, Outcome};
@@ -53,7 +55,17 @@ impl Error {
 static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
-    match run(Cli::parse()) {
+    // As a service, the service manager is told of a command line it can't use, so the service connects first.
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).is_some_and(|first| first == "--windows-service") {
+        return service::run();
+    }
+    let cli = Cli::parse();
+    if cli.options.windows_service {
+        eprintln!("--windows-service comes first, and only Windows' service manager gives it.");
+        return ExitCode::from(2);
+    }
+    match run(cli) {
         Ok(Ended::Stopped) => ExitCode::SUCCESS,
         Ok(Ended::Restart) => match again() {
             Ok(()) => ExitCode::SUCCESS,
@@ -178,7 +190,14 @@ async fn stopped() {
             _ = terminate.recv() => {}
         }
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            () = service::stop_asked() => {}
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = tokio::signal::ctrl_c().await;
     }

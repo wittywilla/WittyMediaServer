@@ -25,6 +25,9 @@ wms-log.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 mimalloc.workspace = true
 
+[target."cfg(windows)".dependencies]
+windows-service = "0.8.1"
+
 [[bin]]
 name = "wittymediaserver"
 path = "src/main.rs"

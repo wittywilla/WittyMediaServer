@@ -93,3 +93,25 @@ fn config_init_writes_a_starter_that_config_path_then_reads() {
     assert!(shown.status.success(), "{}", text(&shown.stderr));
     assert!(text(&shown.stdout).contains("Port:        9797"));
 }
+
+#[test]
+fn the_service_flag_is_only_for_the_service_manager() {
+    // Not first: refused everywhere, as the installer always puts it first.
+    let out = run(&["--listen", "127.0.0.1:0", "--windows-service"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stderr).contains("--windows-service comes first"), "{}", text(&out.stderr));
+    // First, outside the service manager: Windows says it wasn't started as a service, and nothing else runs.
+    let out = run(&["--windows-service"]);
+    if cfg!(windows) {
+        assert_eq!(out.status.code(), Some(1));
+        assert!(text(&out.stderr).contains("(os error 1063)"), "{}", text(&out.stderr));
+    } else {
+        assert_eq!(out.status.code(), Some(2));
+    }
+    assert!(!text(&out.stdout).contains("Listening"));
+}
+
+#[test]
+fn the_service_flag_is_not_in_help() {
+    assert!(!text(&run(&["--help"]).stdout).contains("windows-service"));
+}

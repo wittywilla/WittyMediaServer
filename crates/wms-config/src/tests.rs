@@ -292,6 +292,10 @@ fn the_browser_opens_only_where_a_person_is() {
     assert!(!Config::load_in(p.options(), &env).expect("config").open_browser);
     let on = Options { open_browser: Some(true), ..p.options() };
     assert!(Config::load_in(on, &env).expect("config").open_browser);
+    // A Windows service has no person at a screen, even with the flag.
+    let service = Options { open_browser: Some(true), windows_service: true, ..p.options() };
+    let c = Config::load_in(service, &p.env).expect("config");
+    assert!(c.started.windows_service && c.started.supervised && !c.should_open_browser());
 }
 
 #[test]

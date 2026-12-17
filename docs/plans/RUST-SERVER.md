@@ -45,6 +45,14 @@ axum features each crate uses. Then move the pin, measure against the 16 MB budg
 3. The limits dialog's missing parts (WEB-261: other kinds' ages, always and never titles, collections), the
    activity log (RT4-147), a child asking for extra time (RT2-098), and `GET`/`PUT /me/limits` (SET-227).
 
+**Status at the usage limit (2026-12-17):** #1129 is pinned at SDK a514288 (sockets); clippy and the module and
+HTTP tests pass. Mark it ready once Linux CI is green, then merge it. #1117 has both must-fixes (db4cc5db) and is
+approved; merge it when green, then #1126. Program size is 12.31 MB on macOS: bring the budget back toward 12 MB
+(owner: low-end hardware comes first). Measure lto "fat" and find the remaining 0.31 MB, then lower `binaryMB`.
+Sockets' server side (WebSockets to views, fixed ports, verifyNative, media addresses, binary bodies, setup steps,
+log topics, settingsPages, x-witty-group, extends.visualizer) goes into RS5d/RS5f; see WittyModule
+`docs/reference/host-api.md` and `errors.md`.
+
 **Also owed (SDK sdk/witty-0.10, from SDUI):** when RS5c and RS5f are built, support two SDK forms.
 - **Settings rows (2999231):** `colour` and `folder` rows, both validated by `check_setting`. Folder rows appear only on
   admin pages and use the server's folder browser. `scope: "device"` settings are never stored by the server: refuse them

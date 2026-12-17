@@ -28,6 +28,7 @@ wms-config = { path = "crates/wms-config" }
 wms-core = { path = "crates/wms-core" }
 wms-db = { path = "crates/wms-db" }
 wms-http = { path = "crates/wms-http" }
+wms-instance = { path = "crates/wms-instance" }
 wms-log = { path = "crates/wms-log" }
 wms-update = { path = "crates/wms-update" }
 wms-web = { path = "crates/wms-web" }
@@ -41,6 +42,7 @@ base64 = "0.22"
 bytes = "1"
 data-encoding = "2"
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+rpassword = "7"
 clap = { version = "4", features = ["derive", "env"] }
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false }
@@ -68,6 +70,7 @@ thiserror = "2"
 unicode-general-category = "1"
 url = "2"
 zip = { version = "8", default-features = false, features = ["deflate-flate2"] }
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 toml = "1"
@@ -80,7 +83,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 [profile.release]
 lto = "thin"
 codegen-units = 1
-strip = "debuginfo"
+# Without the symbol table: over a megabyte, and a panic still says its file and line. Keeps the binary in its budget
+# (scripts/rust/budgets.json).
+strip = "symbols"
 
 [profile.dev]
 debug = "line-tables-only"

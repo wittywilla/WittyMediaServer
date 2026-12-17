@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from 'react'
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AppProvider, ToastHost, useApp } from './state'
 import { musicLibraryFor } from './pages/music/musicRoute'
 import { ReminderWatcher } from './pages/tv/reminders'
 import { api } from './api'
 import { setThemeModule } from './theme'
 import { moduleForPath } from './themeOverrides'
-import { getNavCollapsed, setNavCollapsed } from './navPrefs'
 import { SduiRoute } from './sdui/useSdui'
 import { PageSkeleton, Spinner, VersionTag } from './components/common'
 import { shapeFor } from './ui/Surface'
@@ -16,8 +15,12 @@ import { PageNotFound } from './components/PageNotFound'
 import { AudioProvider } from './audio/player'
 import ConnectServer from './components/ConnectServer'
 import Unreachable from './components/Unreachable'
-import { usePageRegions } from './sdui/regions'
-import { StatusBar, SystemDock } from './shell/Regions'
+import { usePageDocument } from './sdui/regions'
+import FrameView from './sdui/frame/FrameView'
+import type { Stop } from './sdui/frame/scene'
+import { useFrame } from './sdui/frame/useFrame'
+import { plan } from './sdui/routes'
+import type { Action } from './sdui/screens'
 import { ModuleCards, ModuleFrame, ModuleRouteView, matchModuleRoute, takeoverFor, useModuleWeb } from './moduleRegistry'
 import { PlayerDock } from './player/PlayerPage'
 import { useDockTv } from './player/dock'
@@ -30,12 +33,10 @@ import ScreenTimeWatch from './shell/ScreenTime'
 import { ParentLimitsHost, ParentPinHost } from './shell/ParentPin'
 import { loadUserPrefs, useUserPref } from './ui/userPrefs'
 import { syncTilt } from './ui/tilt'
-import { Sidebar } from './shell/Sidebar'
-import { TabBar } from './shell/TabBar'
-import { TopBar } from './shell/TopBar'
 import { Scene } from './ui/Scene'
-import { frameFor } from './shell/navModel'
-import { useMedia, useMenu, useNavPrefs } from './shell/useNav'
+import { useNavPrefs, useServerNav } from './shell/useNav'
+import { groupOf } from './shell/navModel'
+import { arrangedMenu } from './sdui/frame/inputs'
 import { IconTv } from './icons'
 import { backToTvMode, cameFromTvMode, forgetTvReturn, useTvMode } from './tvmode/mode'
 import { openedPath } from './pages/settings/open'
@@ -182,57 +183,37 @@ function Shell() {
   )
 }
 
-// The shell's regions where the experience, the administrator and the profile have put them (layout.shell.placements):
-// each as data-r-<region>="hidden" or its position, for design2.css to answer.
-function regionAttrs(p: Record<string, { position?: string; visible?: boolean }> | undefined): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const [id, v] of Object.entries(p || {})) { const val = v.visible === false ? 'hidden' : v.position; if (val) out['data-r-' + id] = val }
-  return out
-}
-
-// The page's frame. On wide screens the side menu sits beside the page and can fold
-// to a rail or away, which this device remembers; narrower, it's a drawer over the page.
+// The page's frame: the menu and the regions around the page, laid out by witty-screens' Frame as every app lays
+// them out (sdui/frame), in the look the server says, and painted over the page, which sits in what it leaves.
 function AppFrame() {
-  // The server says how the frame is drawn: the experience's nav style (docs/SDUI.md, "Experiences").
-  const menu = useMenu()
-  const regions = usePageRegions()
-  const frame = frameFor(menu.shell)
-  const style = frame.style
-  const side = style !== 'top'
-  useEffect(() => {
-    const root = document.documentElement.style
-    if (frame.sidebar) root.setProperty('--sidebar', frame.sidebar + 'px'); else root.removeProperty('--sidebar')
-    if (frame.railWidth) root.setProperty('--rail', frame.railWidth + 'px'); else root.removeProperty('--rail')
-    if (frame.open) root.setProperty('--rail-open', frame.open + 'px'); else root.removeProperty('--rail-open')
-    if (frame.drawerWidth) root.setProperty('--rail-drawer', frame.drawerWidth + 'px'); else root.removeProperty('--rail-drawer')
-  }, [frame.sidebar, frame.railWidth, frame.open, frame.drawerWidth])
-  const { version, libraries } = useApp()
+  const { version, brandName, brandColouring, libraries } = useApp()
+  const { nav: served } = useServerNav()
   const { prefs } = useNavPrefs()
+  const nav = useMemo(() => served && arrangedMenu(served, prefs, (id) => {
+    const lib = /^lib-(\d+)$/.exec(id)?.[1]
+    return groupOf({ id, label: '', to: '', kind: lib ? libraries.find((l) => String(l.id) === lib)?.type : undefined }, prefs)
+  }, (g) => tx(g)), [served, prefs, libraries])
+  const doc = usePageDocument()
   const loc = useLocation()
-  // A music library has a column of its own (Home, Search, Your library and the playlists): beside a side menu, the
-  // music had a third of a computer's width. While one is open the side menu folds to its rail, which opens again
-  // on hover or focus, and stays open if pinned (Keep menu open). TV mode and phones don't show this menu (#906).
-  const inMusic = !!musicLibraryFor(loc.pathname, libraries)
-  const wide = useMedia('(min-width: 901px)')
-  const [folded, setFolded] = useState(getNavCollapsed)
-  const [drawer, setDrawer] = useState(false)
+  const go = useNavigate()
   const [tilt] = useUserPref('posterTilt', true)
   useEffect(() => { syncTilt(tilt) }, [tilt])
-  useEffect(() => { setDrawer(false) }, [loc.pathname, wide])
-  const open = wide ? side && !folded && !frame.rail && !inMusic : drawer
-  const rail = wide && side && (frame.rail || inMusic || (folded && prefs.collapse !== 'hide'))
-  const toggle = () => {
-    // A rail: the button keeps its full menu open, or lets it fold again.
-    if (wide && rail && (frame.rail || inMusic)) { window.dispatchEvent(new Event('wms:rail-pin')); return }
-    if (wide) { setNavCollapsed(!folded); setFolded(!folded) } else setDrawer((o) => !o)
+  const frame = useFrame(nav, doc, loc, { name: brandName, colouring: brandColouring })
+  const [top, right, bottom, left] = frame.insets
+  // What choosing an entry does: the frame's action, carried out as a page's would be.
+  const run = (a: Action | null) => {
+    const step = plan(a || undefined)
+    if (step.do === 'go' || step.do === 'layer') go(step.to)
+    else if (step.do === 'back') go(-1)
+    else if (step.do === 'open') window.open(step.url, '_blank', 'noopener')
   }
+  const hrefOf = (s: Stop) => { const step = plan(s.action as Action | undefined); return step.do === 'go' || step.do === 'layer' ? step.to : undefined }
   return (
-    <div className={'app nav-' + style + (open ? ' nav-open' : '') + (rail ? ' nav-rail' : '') + (frame.overlay ? ' nav-overlay' : '') + (frame.tabBar ? '' : ' no-tabbar')} data-nav-style={frame.nav} data-experience={menu.shell?.experience || undefined} {...regionAttrs(menu.shell?.placements)}>
+    <div className="app app-framed" data-experience={nav?.shell?.experience || undefined} data-nav-style={nav?.shell?.nav || undefined}
+      style={{ '--frame-top': top + 'px', '--frame-right': right + 'px', '--frame-bottom': bottom + 'px', '--frame-left': left + 'px' } as CSSProperties}>
       <a className="skip-link" data-nav-skip href="#main">{t('Skip to content')}</a>
-      <Sidebar open={open} rail={rail} drawer={!wide} onClose={() => setDrawer(false)} withDrawer={frame.drawer} />
+      {frame.scene && <FrameView scene={frame.scene} rightToLeft={frame.rightToLeft} onPick={(i) => run(frame.pick(i) as Action | null)} hrefOf={hrefOf} />}
       <div className="main">
-        <TopBar onMenu={toggle} showMenu={side || !wide} topNav={style !== 'side'} menuOpen={open} wide={wide} allTabs={!frame.tabBar} />
-        {regions?.statusBar && <StatusBar parts={regions.statusBar} />}
         <LegalAckBar />
         <PlainAwayBar />
         <TvReturnBar />
@@ -241,9 +222,7 @@ function AppFrame() {
           <LegalNote kind="general" className="legal-foot" />
           <footer className="page-foot"><VersionTag version={version} /></footer>
         </main>
-        {regions?.systemDock && <SystemDock entries={regions.systemDock} />}
       </div>
-      <TabBar onMenu={() => setDrawer(true)} />
     </div>
   )
 }

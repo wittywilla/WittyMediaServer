@@ -406,9 +406,6 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
    styles.css). Zero specificity: a component's own look wins where it has one. */
 :where(.sdui) :where([data-sdui-focus], [data-press], [data-button], [role=tab]):where(a, button, [role=button], [tabindex]):not(:disabled, [aria-disabled=true]):hover { box-shadow: inset 0 0 0 100vmax var(--hover); }
 :where(.sdui) :where([data-sdui-focus], [data-press], [data-button], [role=tab]):where(a, button, [role=button], [tabindex]):not(:disabled, [aria-disabled=true]):active { box-shadow: inset 0 0 0 100vmax var(--pressed); }
-/* A fullscreen page (page.frame): the app's bars, menus and foot are left out; the page has the whole window. */
-html[data-page-frame="fullscreen"] :is(.app > .sidebar, .topbar, .tabbar, .play-status, .play-dock, .legal-foot, .page-foot, .skip-link) { display: none; }
-html[data-page-frame="fullscreen"] .app { --sidebar: 0px; --rail: 0px; }
 /* More contrast (prefers-contrast, as the apps' Window.high_contrast): quieter text is as strong as the rest, and the
    focus ring half as thick again (at least a point more), as witty-screens draws them. */
 @media (prefers-contrast: more) {
@@ -423,3 +420,8 @@ html[data-page-frame="fullscreen"] .app { --sidebar: 0px; --rail: 0px; }
 .sdui-frame-stop { pointer-events: auto; display: block; padding: 0; margin: 0; border: 0; background: none; color: transparent; font-size: 0; cursor: pointer; }
 .sdui-frame-stop:focus-visible { outline: none; }
 .sdui-frame-say { margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; color: transparent; }
+/* The app in its frame (App.tsx AppFrame): the frame lies fixed over the window, as Frame laid it out, and the page sits
+   in what it leaves (Frame::page's insets). A menu that opens lies over the page and moves nothing in it. */
+.app-framed { min-height: 100vh; }
+.app-framed > .sdui-frame { position: fixed; z-index: var(--z-topbar); }
+.app-framed > .main { padding: var(--frame-top, 0) var(--frame-right, 0) var(--frame-bottom, 0) var(--frame-left, 0); min-width: 0; }

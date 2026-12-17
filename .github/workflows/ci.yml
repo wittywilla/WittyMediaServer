@@ -86,6 +86,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/frame-wasm
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npx tsc --noEmit -p . && npm run build
       - name: Theme contrast, design tokens and design rules
         run: python3 scripts/theme-contrast.py && python3 scripts/design-tokens.py --check && python3 scripts/design-check.py
@@ -134,20 +135,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: The WittyModule commit the web app is pinned to
-        id: pin
-        run: echo "commit=$(node -p "require('./web/sdui-sdk.json').commit")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: wittywilla/WittyModule
-          ref: ${{ steps.pin.outputs.commit }}
-          path: wittymodule
-          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/frame-wasm
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund
       - name: Build witty
         run: cargo build --quiet --release --bin witty --manifest-path wittymodule/Cargo.toml
@@ -253,6 +246,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/frame-wasm
       # The server embeds web/dist, and some tests read what it serves.
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
       # Before the tests: those that stream through a real FFmpeg skip without it,
@@ -358,6 +352,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/frame-wasm
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
       - name: Install FFmpeg
         run: |
@@ -513,6 +508,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/frame-wasm
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npx tsc --noEmit -p . && npm run build
       - run: go vet ./...
       - name: Install FFmpeg
@@ -616,6 +612,7 @@ jobs:
         run: |
           sudo rm -f /var/lib/man-db/auto-update
           sudo apt-get -o Acquire::Retries=3 update -qq && sudo apt-get -o Acquire::Retries=3 install -y -qq ffmpeg
+      - uses: ./.github/actions/frame-wasm
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
       - name: A catalogue from every module's own repository
         env:
@@ -675,6 +672,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/frame-wasm
       - name: Web app with the guides, and its download budget
         run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build && node scripts/bundle-budget.mjs
       - name: In-app Help reads the guides

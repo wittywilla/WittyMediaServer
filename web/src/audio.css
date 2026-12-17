@@ -118,7 +118,7 @@ a.album-artist:hover { text-decoration: underline; text-underline-offset: 3px; }
   .audio-bar .ab-side.wide { display: flex; }
   .audio-bar .phone-only { display: none; }
   /* Over the page, not the menu beside it. */
-  .app.nav-open:not(.nav-top) ~ .audio-bar { left: calc(50% + var(--sidebar) / 2); width: min(1320px, calc(100% - var(--sidebar) - 48px)); }
+  
   /* Room under the page for the bar, so the last row is never hidden. */
   .app:has(~ .audio-bar) .content, .app:has(~ .np) .content { padding-bottom: 128px; }
 }

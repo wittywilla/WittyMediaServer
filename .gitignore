@@ -28,6 +28,7 @@ Thumbs.db
 go.work
 go.work.sum
 .dev-modules
+web/src/sdui/frame/pkg/
 
 # Rust
 /target/

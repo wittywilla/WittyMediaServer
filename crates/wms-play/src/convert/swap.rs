@@ -294,7 +294,9 @@ pub fn delete_leftover(rec: &Record, in_use: impl Fn(&Path) -> bool) -> Result<(
     match std::fs::metadata(&rec.made) {
         Ok(m) if m.len() > 0 => {}
         _ => {
-            return Err(Error::failed("The new file isn't there, and the original is the only copy left, so it stays."));
+            return Err(Error::failed(
+                "The new file isn't there, and the original is the only copy left, so it stays.",
+            ));
         }
     }
     if rec.moved.exists() {

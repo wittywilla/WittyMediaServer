@@ -9,7 +9,7 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use wms_core::{Core, Role, Viewer};
 use wms_db::Db;
-use wms_library::{ItemKind, Library, ProgressInput, Query, Sort};
+use wms_library::{ItemKind, ItemModules, Library, ProgressInput, Query, Sort};
 
 const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
@@ -161,4 +161,28 @@ async fn progress_and_watched() {
         Err(wms_library::Error::Invalid { .. })
     ));
     let _ = ItemKind::ALL;
+}
+
+#[tokio::test]
+async fn the_module_that_identified_an_item_and_its_play_route() {
+    let w = world().await;
+    let ids = add(&w.db, &[("movie", "A Film", Some(0), None)]).await;
+    let l = &w.library;
+    assert_eq!(l.item_modules(ids[0]).await.unwrap(), ItemModules::default());
+
+    l.set_identified_by(ids[0], Some("discs".into())).await.unwrap();
+    l.set_play_route(ids[0], Some("disc".into())).await.unwrap();
+    let m = l.item_modules(ids[0]).await.unwrap();
+    assert_eq!((m.identified_by.as_deref(), m.play_route.as_deref()), (Some("discs"), Some("disc")));
+
+    // The same module identifying it again keeps its route.
+    l.set_identified_by(ids[0], Some("discs".into())).await.unwrap();
+    assert_eq!(l.item_modules(ids[0]).await.unwrap().play_route.as_deref(), Some("disc"));
+
+    // Identified again by something else: both are cleared.
+    l.set_identified_by(ids[0], None).await.unwrap();
+    assert_eq!(l.item_modules(ids[0]).await.unwrap(), ItemModules::default());
+
+    assert!(matches!(l.item_modules(999_999).await, Err(wms_library::Error::NotFound)));
+    assert!(matches!(l.set_play_route(999_999, None).await, Err(wms_library::Error::NotFound)));
 }

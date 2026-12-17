@@ -69,9 +69,9 @@ impl Error {
     }
 }
 
-impl From<reqwest::Error> for Error {
-    fn from(e: reqwest::Error) -> Error {
-        Error::Network(e.without_url().to_string())
+impl From<wms_net::Error> for Error {
+    fn from(e: wms_net::Error) -> Error {
+        Error::Network(e.to_string())
     }
 }
 

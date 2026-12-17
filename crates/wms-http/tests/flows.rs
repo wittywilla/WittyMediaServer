@@ -55,6 +55,15 @@ async fn the_first_account_needs_the_code_from_elsewhere() {
 }
 
 #[tokio::test]
+async fn the_home_network_can_skip_the_code_when_the_config_says_so() {
+    let server = Server::start().await;
+    assert_eq!(code(server.home().create_first_account(&first(None)).await), "setup_code");
+    let server = Server::start_with(true).await;
+    assert_eq!(code(server.away().create_first_account(&first(None)).await), "setup_code", "never from outside");
+    assert_eq!(server.home().create_first_account(&first(None)).await.unwrap().account.role, Role::Admin);
+}
+
+#[tokio::test]
 async fn two_first_accounts_at_once_make_one() {
     let server = Server::start().await;
     let (a, b) = (server.client(), server.client());

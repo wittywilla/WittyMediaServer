@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// The player's decisions that need no screen: what a key does, what a chapter step does, where a tap landed on the
+// disc's frame, which buttons a menu shows. Kept apart so they can be tested without a browser.
+import type { MenuButton, Presentation } from './types'
+
+/** What a keyboard or media key asks of the player, whatever the key is called. */
+export type Command =
+  | 'toggle' | 'menu' | 'title' | 'remote' | 'fullscreen' | 'audio' | 'subtitle' | 'next' | 'prev' | 'stop' | 'rew' | 'ff' | 'back'
+  | 'enter' | 'up' | 'down' | 'left' | 'right' | `digit${number}`
+
+const KEYS: Record<string, Command> = {
+  ' ': 'toggle', k: 'toggle', MediaPlayPause: 'toggle',
+  m: 'menu', ContextMenu: 'menu', t: 'title', r: 'remote', f: 'fullscreen', a: 'audio', s: 'subtitle',
+  PageDown: 'next', n: 'next', MediaTrackNext: 'next', PageUp: 'prev', p: 'prev', MediaTrackPrevious: 'prev',
+  MediaStop: 'stop', MediaRewind: 'rew', MediaFastForward: 'ff',
+  Escape: 'back', GoBack: 'back', BrowserBack: 'back', Back: 'back', XF86Back: 'back',
+  Enter: 'enter', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+}
+
+/** The command for a key (`KeyboardEvent.key`), or null when the player has nothing for it. */
+export function commandFor(key: string): Command | null {
+  if (/^[0-9]$/.test(key)) return `digit${key}` as Command
+  return KEYS[key] ?? null
+}
+
+/** The key a Blu-ray's Java applications are sent for a keyboard key: the arrows, Enter, Menu, and F1 to F4 as the colours. */
+const JAVA_KEYS: Record<string, string> = {
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'enter', m: 'menu', ContextMenu: 'menu',
+  F1: 'red', F2: 'green', F3: 'yellow', F4: 'blue',
+}
+export const javaKeyFor = (key: string): string | null => (/^[0-9]$/.test(key) ? 'digit' + key : JAVA_KEYS[key] ?? null)
+
+export type ChapterStep =
+  | { do: 'seek'; to: number }
+  | { do: 'key'; key: 'prev' }
+  | { do: 'ended' }
+  | null
+
+/**
+ * What the next or previous scene does at time `t` among the chapters' start times. Next on the last scene (or in a
+ * one-scene clip such as a warning or trailer) moves on to what the disc plays next instead of starting the scene
+ * again; previous on a slideshow's first picture and earlier is the disc's previous item; previous more than three
+ * seconds into a scene starts that scene over.
+ */
+export function stepChapter(chapters: number[], t: number, dir: 1 | -1): ChapterStep {
+  if (dir === -1 && chapters.length <= 1 && t < 3) return { do: 'key', key: 'prev' }
+  const cur = Math.max(0, chapters.filter((c) => c <= t + 1).length - 1)
+  if (dir === 1 && cur >= chapters.length - 1) return { do: 'ended' }
+  if (!chapters.length) return null
+  if (dir === -1 && t - chapters[cur] > 3) return { do: 'seek', to: chapters[cur] }
+  return { do: 'seek', to: chapters[Math.min(chapters.length - 1, Math.max(0, cur + dir))] }
+}
+
+export type Rect = { left: number; top: number; width: number; height: number }
+
+/** Where a tap landed on the disc's 1920x1080 frame, or null when it was outside the picture. */
+export function framePoint(clientX: number, clientY: number, stage: { left: number; top: number }, rect: Rect): { x: number; y: number } | null {
+  if (!rect.width || !rect.height) return null
+  const x = Math.round(((clientX - stage.left - rect.left) / rect.width) * 1920)
+  const y = Math.round(((clientY - stage.top - rect.top) / rect.height) * 1080)
+  return x < 0 || y < 0 || x >= 1920 || y >= 1080 ? null : { x, y }
+}
+
+/** The picture's place in a stage: the disc's own shape, as large as fits (or, filling, as small as covers). */
+export function pictureRect(W: number, H: number, aspect: string | undefined, fill: boolean, ratio = 1): Rect {
+  const ar = aspect === '4:3' ? 4 / 3 : 16 / 9
+  let w = W, h = W / ar
+  if (fill ? h < H : h > H) { h = H; w = H * ar }
+  // On whole screen pixels: at 125% or 150% scaling a fraction of a pixel is enough for some browsers to draw the video
+  // somewhere other than its box.
+  const px = (v: number) => Math.round(v * ratio) / ratio
+  return { left: px((W - w) / 2), top: px((H - h) / 2), width: px(w), height: px(h) }
+}
+
+/** Whether a menu's buttons are on at `t`: from buttonsFromSec until buttonsUntilSec (a looping clip brings them back). */
+export const buttonsOn = (m: Pick<NonNullable<Presentation['menu']>, 'buttonsFromSec' | 'buttonsUntilSec'> | undefined, t: number): boolean =>
+  (!m?.buttonsFromSec || t >= m.buttonsFromSec) && (!m?.buttonsUntilSec || t < m.buttonsUntilSec)
+
+/** The button a direction leads to from `cur`, along the disc's own links; null when the link goes nowhere (or back to itself). */
+export function neighbour(buttons: MenuButton[], cur: MenuButton | undefined, dir: 'up' | 'down' | 'left' | 'right'): MenuButton | null {
+  if (!cur) return null
+  const to = buttons.find((b) => b.n === cur[dir])
+  return !to || to.n === cur.n ? null : to
+}
+
+/** Subtitle windows are fetched in this many seconds at a time (the route allows ten minutes at most). */
+export const SUB_WINDOW = 120
+
+/** The subtitle window a time falls in, and whether the next one should be fetched already. */
+export function subWindow(t: number): { w: number; prefetch: boolean } {
+  const w = Math.floor(t / SUB_WINDOW)
+  return { w, prefetch: t - w * SUB_WINDOW > SUB_WINDOW * 0.7 }
+}
+
+/** The film a disc's Play movie plays: its main title, which on a Blu-ray may be playlist 0. */
+export const filmTitle = (main: number | undefined): number => (main != null && main >= 0 ? main : 1)

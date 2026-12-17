@@ -374,7 +374,7 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 
 | | Budget | Linux CI, 2026-12-15, RS1 |
 |---|---|---|
-| Program size | 12 MB | 9.4 MB |
+| Program size | 16 MB (12 until 2026-12-17) | 9.4 MB |
 | Start to first answer | 500 ms | 44 ms |
 | Memory, idle | 20 MB | 10.7 MB |
 | Processor, idle | 0.5% of one core | 0% |
@@ -387,6 +387,22 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 The budgets count on Linux only. On macOS the same measurement gave anything from 1 to 30 MB, because the system moves an idle program's memory away, or leaves freed memory with it, as it sees fit.
 
 These cover what RS0 and RS1 do. Each step that needs more has to raise a budget in the same pull request, where it can be seen.
+
+**The program size, raised to 16 MB on 2026-12-17.** At full parity, everything Go does is in one program, so the
+size grows with the areas. Memory and processor use matter more on a low-end computer than a few megabytes of disk,
+and those budgets are unchanged. Linux CI, rust-server-0.10 on 2026-12-17: 11.49 MB. Expected additions, measured on
+macOS, where the program is about a quarter smaller:
+
+| Area | Adds | Notes |
+|---|---|---|
+| Instance (lock, PID, autostart) | 0.27 MB | |
+| Backup | 1.1 MB | wms-backup, zip, chacha20poly1305 |
+| Diagnostics | 0.7 MB | doctor, hardware, log bundles |
+| Updates | about 1.5 MB after `wms-net` | the program's one HTTPS client: hyper and tokio-rustls, the system's certificates and proxy, no HTTP/2. Notifications (SMTP, webhooks), ACME and the module store use it too, never a stack of their own |
+| The module host (RS5) | to be measured after the SDK's size commit | its own JSON Schema subset in place of jsonschema, and only the tokio and axum features it uses |
+
+An area that adds more than its line says shows its numbers in its pull request. `panic = "abort"` is ruled out: a
+panic in one request must not stop the server.
 
 ### Set now, checked as each part is built
 

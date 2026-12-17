@@ -736,9 +736,8 @@ impl Updater {
         want: &str,
         got: impl Fn(u64),
     ) -> Result<(), Error> {
-        use futures_util::StreamExt;
         use sha2::{Digest, Sha256};
-        let res =
+        let mut res =
             self.0.fetcher.download(&asset.url).await.map_err(|e| Error::Message(format!("The download: {e}")))?;
         let limit = if asset.size > 0 && asset.size < MAX_ARCHIVE { asset.size } else { MAX_ARCHIVE };
         if res.content_length().is_some_and(|n| n > limit) {
@@ -747,9 +746,7 @@ impl Updater {
         let mut file = tokio::fs::File::create(dst).await?;
         let mut hash = Sha256::new();
         let mut total = 0u64;
-        let mut body = res.bytes_stream();
-        while let Some(chunk) = body.next().await {
-            let chunk = chunk?;
+        while let Some(chunk) = res.next_chunk().await? {
             total += chunk.len() as u64;
             if total > limit {
                 return Err(Error::say("The download: the file is larger than the release says."));

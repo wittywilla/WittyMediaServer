@@ -5,13 +5,10 @@
 //!
 //! Modules' releases use it too, so everything this server installs comes the same way.
 
-use std::{
-    sync::Once,
-    time::{Duration, SystemTime},
-};
+use std::time::{Duration, SystemTime};
 
-use futures_util::StreamExt;
-use reqwest::{Response, StatusCode, Url, redirect};
+use http::{StatusCode, Uri};
+use wms_net::{Body, Client, Options, Redirects, Request, Response};
 
 use crate::{
     Error,
@@ -36,19 +33,9 @@ pub struct Releases {
 /// Asks GitHub for files, and refuses every other address, redirects included.
 #[derive(Clone)]
 pub struct Fetcher {
-    client: reqwest::Client,
+    client: Client,
     api_base: String,
     loopback: bool,
-}
-
-/// Installs the crypto the TLS library needs, once for the program. Another crate having done it first is fine.
-fn init_tls() {
-    static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
-        // The ring provider has no post-quantum key exchange yet; GitHub does not need one.
-        #[allow(deprecated)]
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    });
 }
 
 impl Fetcher {
@@ -64,19 +51,7 @@ impl Fetcher {
     }
 
     fn build(user_agent: &str, api_base: String, loopback: bool) -> Result<Fetcher, Error> {
-        init_tls();
-        let client = reqwest::Client::builder()
-            .user_agent(user_agent)
-            .connect_timeout(Duration::from_secs(20))
-            .read_timeout(Duration::from_secs(60))
-            .redirect(redirect::Policy::custom(move |attempt| {
-                if attempt.previous().len() >= 5 || !allowed_url(attempt.url(), loopback) {
-                    attempt.error("refusing a redirect away from GitHub")
-                } else {
-                    attempt.follow()
-                }
-            }))
-            .build()?;
+        let client = Client::new(Options::new(user_agent))?;
         Ok(Fetcher { client, api_base, loopback })
     }
 
@@ -86,12 +61,12 @@ impl Fetcher {
     }
 
     /// Whether an address may be fetched.
-    pub fn allows(&self, url: &Url) -> bool {
+    pub fn allows(&self, url: &Uri) -> bool {
         allowed_url(url, self.loopback)
     }
 
-    fn checked(&self, raw: &str) -> Result<Url, Error> {
-        Url::parse(raw).ok().filter(|u| self.allows(u)).ok_or_else(|| Error::Refused(raw.to_owned()))
+    fn checked(&self, raw: &str) -> Result<Uri, Error> {
+        raw.parse::<Uri>().ok().filter(|u| self.allows(u)).ok_or_else(|| Error::Refused(raw.to_owned()))
     }
 
     /// Asks for an address. Only a 200 comes back; the rest are the right error.
@@ -101,14 +76,16 @@ impl Fetcher {
 
     async fn send(&self, raw: &str, accept: Option<&str>, etag: Option<&str>) -> Result<Option<Response>, Error> {
         let url = self.checked(raw)?;
-        let mut request = self.client.get(url);
+        let loopback = self.loopback;
+        // Redirects stay on GitHub's own hosts, five at most.
+        let mut request = Request::get(url).follow(Redirects::new(5, move |to| allowed_url(to, loopback)));
         if let Some(accept) = accept {
-            request = request.header(reqwest::header::ACCEPT, accept);
+            request = request.header("accept", accept);
         }
         if let Some(etag) = etag.filter(|e| !e.is_empty()) {
-            request = request.header(reqwest::header::IF_NONE_MATCH, etag);
+            request = request.header("if-none-match", etag);
         }
-        let res = request.send().await?;
+        let res = self.client.send(request).await?;
         match res.status() {
             StatusCode::OK => Ok(Some(res)),
             StatusCode::NOT_MODIFIED if etag.is_some() => Ok(None),
@@ -146,7 +123,7 @@ impl Fetcher {
         let Some(res) = self.send(&url, Some("application/vnd.github+json"), Some(etag)).await? else {
             return Ok(Releases { list: Vec::new(), etag: etag.to_owned(), unchanged: true });
         };
-        let new_etag = res.headers().get(reqwest::header::ETAG).and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
+        let new_etag = res.header("etag").unwrap_or("").to_owned();
         // Thirty releases, each with notes of up to 125 KB on GitHub's side.
         let mut list = parse_list(&read_limited(res, 4 * MAX_FEED_BYTES, &url).await?)?;
         list.truncate(100);
@@ -154,8 +131,9 @@ impl Fetcher {
     }
 
     /// Streams a download. The caller reads the body; a file is never held whole in memory.
-    pub async fn download(&self, raw: &str) -> Result<Response, Error> {
-        self.get(raw, Some("application/octet-stream")).await
+    pub async fn download(&self, raw: &str) -> Result<Download, Error> {
+        let res = self.get(raw, Some("application/octet-stream")).await?;
+        Ok(Download { length: res.content_length(), body: res.into_body() })
     }
 }
 
@@ -175,24 +153,36 @@ fn escape(tag: &str) -> String {
         .collect()
 }
 
+/// A download in progress, read a piece at a time.
+pub struct Download {
+    length: Option<u64>,
+    body: Body,
+}
+
+impl Download {
+    /// The size the other side announced, when it did.
+    pub fn content_length(&self) -> Option<u64> {
+        self.length
+    }
+
+    /// The next piece, or `None` at the end.
+    pub async fn next_chunk(&mut self) -> Result<Option<bytes::Bytes>, Error> {
+        Ok(self.body.chunk().await?)
+    }
+}
+
 /// Reads a body, stopping with an error past `limit`.
 async fn read_limited(res: Response, limit: u64, what: &str) -> Result<Vec<u8>, Error> {
-    let mut out = Vec::new();
-    let mut body = res.bytes_stream();
-    while let Some(chunk) = body.next().await {
-        let chunk = chunk?;
-        if out.len() as u64 + chunk.len() as u64 > limit {
-            return Err(Error::TooLarge(what.to_owned()));
-        }
-        out.extend_from_slice(&chunk);
+    match res.read_all(limit).await {
+        Err(wms_net::Error::TooLarge) => Err(Error::TooLarge(what.to_owned())),
+        other => Ok(other?),
     }
-    Ok(out)
 }
 
 /// Turns a 403 or 429 into the right error. GitHub also answers 403 for one repository it won't serve, which says
 /// nothing about the others, so only an answer that says it is about the limit makes everything wait.
 fn refused(res: &Response, now: SystemTime) -> Error {
-    let header = |name: &str| res.headers().get(name).and_then(|v| v.to_str().ok()).map(str::trim);
+    let header = |name: &str| res.header(name).map(str::trim);
     if res.status() == StatusCode::TOO_MANY_REQUESTS
         || header("retry-after").is_some()
         || header("x-ratelimit-remaining") == Some("0")

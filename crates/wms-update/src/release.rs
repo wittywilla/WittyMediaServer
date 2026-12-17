@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use reqwest::Url;
+use http::Uri;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -188,23 +188,25 @@ pub fn installer_name(version: &str, platform: Platform, kind: Kind) -> Option<S
 
 /// Downloads come from the project's GitHub releases over HTTPS only. With `loopback` (tests and development builds
 /// only) this machine's own addresses are allowed too.
-pub fn allowed_url(url: &Url, loopback: bool) -> bool {
-    if loopback && matches!(url.scheme(), "http" | "https") {
-        let local = match url.host() {
-            Some(url::Host::Domain(name)) => name.eq_ignore_ascii_case("localhost"),
-            Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
-            Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+pub fn allowed_url(url: &Uri, loopback: bool) -> bool {
+    let host = url.host().map(|h| h.trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase());
+    if loopback && matches!(url.scheme_str(), Some("http" | "https")) {
+        let local = match host.as_deref() {
+            Some("localhost") => true,
+            Some(name) => name.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()),
             None => false,
         };
         if local {
             return true;
         }
     }
-    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() || url.port().is_some() {
+    // No account in the address, and no port of its own.
+    let plain = url.authority().is_some_and(|a| !a.as_str().contains('@') && a.port().is_none());
+    if url.scheme_str() != Some("https") || !plain {
         return false;
     }
     matches!(
-        url.host_str().map(str::to_ascii_lowercase).as_deref(),
+        host.as_deref(),
         Some(
             "github.com" | "api.github.com" | "objects.githubusercontent.com" | "release-assets.githubusercontent.com"
         )
@@ -279,7 +281,7 @@ pub fn latest(
         if r.title.is_empty() {
             r.title = format!("WittyMediaServer {version}");
         }
-        if !Url::parse(&r.page).is_ok_and(|u| allowed_url(&u, loopback)) {
+        if !r.page.parse::<Uri>().is_ok_and(|u| allowed_url(&u, loopback)) {
             r.page = RELEASES_PAGE.to_owned();
         }
         best = Some(r);

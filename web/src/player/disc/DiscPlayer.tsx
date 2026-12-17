@@ -706,7 +706,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     : pres?.kind === 'menu' ? (menu?.inTitle && buttons.length ? t('Interactive feature') : menu?.inTitle ? '' : t('{name} menu', { name: discName })) : ''
 
   return (
-    <div className={'dp' + (mini ? ' mini' : '') + (pres?.kind !== 'title' ? ' menu-mode' : '')} ref={root} tabIndex={-1}
+    <div /* design-ok: a tap on the picture is a shortcut; play, pause and everything else are real buttons and keys */ className={'dp' + (mini ? ' mini' : '') + (pres?.kind !== 'title' ? ' menu-mode' : '')} ref={root} tabIndex={-1}
       onDoubleClick={() => (mini ? props.onExpand?.() : toggleFullscreen(root.current))}
       onClick={(e) => { if (bdjOn && bdj?.pointer && !mini && bdjTap(e)) return; if (pres?.kind === 'title' && !needClick) togglePlay() }}>
       <div className={'dp-stage' + (prefs.stereo !== 'off' ? ` stereo-${prefs.stereo}` : '')} ref={stage}>

@@ -949,12 +949,9 @@ dependencies = [
  "http-body",
  "http-body-util",
  "httpdate",
- "hyper",
  "hyper-rustls",
- "hyper-util",
  "rcgen",
  "ring",
- "rustls",
  "rustls-pki-types",
  "serde",
  "serde_json",
@@ -2760,6 +2757,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "wms-net"
+version = "0.10.0-alpha"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "rcgen",
+ "rustls",
+ "rustls-platform-verifier",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+]
+
+[[package]]
 name = "wms-remote"
 version = "0.10.0-alpha"
 dependencies = [
@@ -2768,6 +2783,9 @@ dependencies = [
  "getrandom 0.4.4",
  "http",
  "http-body",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "if-addrs",
  "instant-acme",
  "pin-project-lite",
@@ -2782,6 +2800,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tracing",
+ "wms-net",
 ]
 
 [[package]]

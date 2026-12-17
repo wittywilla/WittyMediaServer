@@ -16,7 +16,7 @@ Rows: SYS-098 to SYS-121 (SYS-117 and the rest of peer to peer stay with the nex
 | `settings` | `RemoteSettings` (the `remoteAccess` JSON setting, `validate`), `RemoteConfig` (flag/variable `remote-access`, `trusted-proxies`), `NetState::build` (what a request reads), `lan_discovery_on`, `parse_rate` |
 | `https` | `Https`: the encrypted port. Accepts, does the TLS handshake (rustls, ring), hands each connection to a `Handler`. Own certificate (re-read when its files change), Let's Encrypt behind the `Issuer` trait, status, `obtain` |
 | `certs` | Loading and checking a certificate and key (they must match), `CertInfo` from a small DER reader |
-| `acme` (feature `acme`) | `LetsEncrypt`: an `Issuer` using `instant-acme`, TLS-ALPN-01 on the HTTPS port itself |
+| `acme` (feature `acme`) | `LetsEncrypt`: an `Issuer` using `instant-acme` over `NetHttp` (the program's one client, `wms-net`), TLS-ALPN-01 on the HTTPS port itself |
 | `portmap` | `NatPmp`, `Pcp`, `Upnp` (our own code over UDP and a small HTTP client), `Router`, `look` ("check my router"), `Holder`/`Core` (keeps TCP/UDP mappings and IPv6 firewall openings; renews at half the lease; backs off 30 s to 10 min; removes at stop) |
 | `discovery` | mDNS responder of our own (`dns`), the UDP question on 9797, `ask_local`, the `Service` (setting, refresh, announce, goodbye, deaf-socket reopen) |
 | `p2p` | `P2pConn` (marks a request as peer to peer; always the internet) and the `P2pTransport` trait (dial a key, accept a stream). No implementation |
@@ -33,6 +33,7 @@ Rows: SYS-098 to SYS-121 (SYS-117 and the rest of peer to peer stay with the nex
 | Own certificate files re-read on a handshake if the last look was over a minute ago and the files' times changed | Idle cost zero. A half-written pair keeps the old certificate (as in 0.9) |
 | Let's Encrypt wakes only when needed: a visitor finds no certificate, the owner asks, or the renewal date (30 days before the end) arrives | No polling. After a failure visitors can't start another try for 5 minutes; asking outright always does |
 | ACME behind a feature and an `Issuer` trait | The ACME client brings an HTTPS client and a certificate maker. The state machine, cache, renewal and the validation answer are tested with a fake issuer without the feature |
+| `instant-acme` without `hyper-rustls`; its `HttpClient` implemented over `wms_net::Client` (`acme::NetHttp`) | One outgoing HTTP/TLS client in the program (decision 7): no second hyper/rustls stack, no `webpki-roots`; certificates come from the system store. Answers over 4 MiB are refused, no redirects are followed, timeouts are wms-net's (20 s connect, 30 s silence). |
 | Account and certificates under `<data>/certs/acme`, private (0600/0700) where the system has it | Same place as 0.9 |
 | Holder only, no separate "Keeper" | 0.9's Keeper (one TCP mapping, retry after 5 minutes) was superseded by the Holder (several mappings, IPv6, 30 s to 10 min). Everything the Keeper's rows asked for is in the Holder |
 | UPnP XML read by a small tag finder, no XML crate | The router's answers are small and fixed; the control address is still held to the router's own host |

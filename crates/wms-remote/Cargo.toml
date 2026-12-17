@@ -13,8 +13,8 @@ workspace = true
 
 [features]
 default = []
-# Getting a certificate from Let's Encrypt (pulls in an HTTPS client and a certificate maker).
-acme = ["dep:instant-acme", "dep:rcgen"]
+# Getting a certificate from Let's Encrypt (uses the program's one HTTPS client and a certificate maker).
+acme = ["dep:instant-acme", "dep:rcgen", "dep:wms-net", "dep:http-body-util"]
 
 [dependencies]
 bytes.workspace = true
@@ -22,6 +22,7 @@ clap.workspace = true
 getrandom.workspace = true
 http.workspace = true
 http-body.workspace = true
+http-body-util = { workspace = true, optional = true }
 if-addrs.workspace = true
 instant-acme = { workspace = true, optional = true }
 pin-project-lite.workspace = true
@@ -34,8 +35,12 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "fs"] }
 tokio-rustls.workspace = true
 tracing.workspace = true
+wms-net = { workspace = true, optional = true }
 
 [dev-dependencies]
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["server"] }
+hyper-util.workspace = true
 rcgen.workspace = true
 tempfile.workspace = true
 time.workspace = true

@@ -29,6 +29,7 @@ wms-core = { path = "crates/wms-core" }
 wms-db = { path = "crates/wms-db" }
 wms-http = { path = "crates/wms-http" }
 wms-log = { path = "crates/wms-log" }
+wms-net = { path = "crates/wms-net" }
 wms-remote = { path = "crates/wms-remote" }
 wms-web = { path = "crates/wms-web" }
 
@@ -50,13 +51,14 @@ http = "1"
 http-body = "1"
 http-body-util = "0.1"
 if-addrs = "0.16"
-instant-acme = { version = "0.8", default-features = false, features = ["ring", "hyper-rustls", "rcgen"] }
+instant-acme = { version = "0.8", default-features = false, features = ["ring", "rcgen"] }
 hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
 jsonschema = { version = "0.66", default-features = false }
 pin-project-lite = "0.2"
 mimalloc = { version = "0.1", default-features = false }
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+rustls-platform-verifier = "0.7"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }

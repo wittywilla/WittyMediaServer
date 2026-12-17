@@ -29,6 +29,7 @@ wms-config = { path = "crates/wms-config" }
 wms-core = { path = "crates/wms-core" }
 wms-db = { path = "crates/wms-db" }
 wms-http = { path = "crates/wms-http" }
+wms-instance = { path = "crates/wms-instance" }
 wms-log = { path = "crates/wms-log" }
 wms-web = { path = "crates/wms-web" }
 
@@ -41,6 +42,8 @@ base64 = "0.22"
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
 bytes = "1"
 data-encoding = "2"
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+rpassword = "7"
 clap = { version = "4", features = ["derive", "env"] }
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false }
@@ -52,7 +55,6 @@ hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
 jsonschema = { version = "0.66", default-features = false }
 mimalloc = { version = "0.1", default-features = false }
-rpassword = "7"
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -66,6 +68,7 @@ thiserror = "2"
 unicode-general-category = "1"
 zeroize = "1"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 toml = "1"

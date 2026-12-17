@@ -12,7 +12,7 @@ use http_body_util::BodyExt;
 use std::io::Write;
 use witty_client_api::types::*;
 use wms_api::{Auth, Operation, Outcome, Problem, server::ModulesApi};
-use wms_core::Viewer;
+use wms_core::{KindAges, Viewer};
 use wms_modules as modules;
 
 use crate::{App, Caller};
@@ -119,7 +119,10 @@ fn person(v: &Viewer) -> modules::Person {
         name: v.account.display_name.clone().unwrap_or_else(|| v.account.name.clone()),
         admin: v.is_admin(),
         profile: limited.then(|| v.account.role.word().to_owned()),
-        limits: v.limits.off.iter().map(|f| f.word().to_owned()).collect(),
+        // A module's own parental switches (`<module id>.<id>`) come with module settings (RS5c); the server's own
+        // features aren't the module's to see.
+        limits: Vec::new(),
+        limited: v.limits.ages.is_some() || v.limits.kinds != KindAges::default() || !v.limits.off.is_empty(),
     }
 }
 

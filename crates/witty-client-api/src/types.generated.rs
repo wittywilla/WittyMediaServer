@@ -2907,6 +2907,9 @@ pub struct Settings {
     /// Whether there's a parents' PIN. The PIN itself is never shown.
     #[serde(rename = "parentsPinSet")]
     pub parents_pin_set: bool,
+    /// Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB.
+    #[serde(rename = "ratingCountry")]
+    pub rating_country: String,
 }
 
 impl Validate for Settings {
@@ -2924,6 +2927,9 @@ impl Validate for Settings {
 
         let v = &self.sign_in_screen;
         v.validate(&format!("{at}/signInScreen"))?;
+
+        let v = &self.rating_country;
+        check::length(v, Some(2), Some(2), &format!("{at}/ratingCountry"))?;
 
         Ok(())
     }
@@ -2999,6 +3005,10 @@ pub struct SettingsChange {
     #[serde(rename = "parentsPin")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parents_pin: Option<Secret>,
+    /// One of the countries the server knows the certificates of, such as US or GB.
+    #[serde(rename = "ratingCountry")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating_country: Option<String>,
 }
 
 impl Validate for SettingsChange {
@@ -3026,6 +3036,9 @@ impl Validate for SettingsChange {
         }
         if let Some(v) = &self.parents_pin {
             check::length(v.expose(), None, Some(12), &format!("{at}/parentsPin"))?;
+        }
+        if let Some(v) = &self.rating_country {
+            check::length(v, Some(2), Some(2), &format!("{at}/ratingCountry"))?;
         }
         Ok(())
     }

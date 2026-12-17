@@ -790,6 +790,13 @@ async fn screen_time_is_counted_and_runs_out() {
     server.core.start_playing(&viewer).await.unwrap();
     assert_eq!(code(owner.give_extra_time(&kid.id, &ExtraTime { minutes: 0 }).await), "invalid");
 
+    // Whose certificates titles use.
+    assert_eq!(owner.get_settings().await.unwrap().rating_country, "US");
+    let gb = SettingsChange { rating_country: Some("GB".into()), ..Default::default() };
+    assert_eq!(owner.change_settings(&gb).await.unwrap().rating_country, "GB");
+    let nowhere = SettingsChange { rating_country: Some("XX".into()), ..Default::default() };
+    assert_eq!(code(owner.change_settings(&nowhere).await), "invalid");
+
     // Nothing limits an adult, but what they play is still counted.
     let me = owner.get_me().await.unwrap();
     assert!(owner.get_screen_time(&me.id).await.unwrap().allowed);

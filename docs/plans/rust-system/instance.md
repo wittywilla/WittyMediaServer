@@ -15,7 +15,7 @@ One server per data folder, identity, starting and stopping, moving the data fol
 | `restart` | `Restarter`, `Supervision`, `relaunch` |
 | `watchdog` | `Watchdog::start(checks, Timings, Hook)`; the `Hook` is where the diag area writes crash reports (SYS-193) |
 | `movedata` | request file, copy, verify, free-space check, answer on the port while copying |
-| `datahome` | allowed places, movable sources, default folders, folders beside the data, README |
+| `datahome` | allowed places, movable sources, README. The default folders and the folders beside the data are `wms-config`'s, which the start uses |
 | `start` | `begin(&Options) -> Begin::{Go(Started), Exit(code)}` |
 
 ## Decisions

@@ -8,28 +8,8 @@ use std::path::{Path, PathBuf};
 
 use crate::movedata::check_target;
 
-/// Where the data folder's place came from, strongest first in the order a start decides it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DataFrom {
-    /// The pointer that setup or a move writes.
-    Pointer,
-    /// The install folder's own `data` folder.
-    Install,
-    /// The system's default place.
-    Default,
-    /// `--data` where the server is started.
-    Flag,
-    /// `WITTY_DATA_DIR`.
-    Env,
-    /// The config file.
-    Config,
-    /// A portable copy's config file.
-    Portable,
-    /// The `/config` volume of a container.
-    Container,
-    /// The system service's folder, which the package set up.
-    Service,
-}
+/// Where the data folder's place came from: the configuration decides it.
+pub use wms_config::DataFrom;
 
 /// Whether the data folder can be moved from Settings, and if not, why: a folder set on the command line, in an
 /// environment variable or in a config file is changed there.
@@ -189,86 +169,6 @@ pub fn size_words(bytes: u64) -> String {
     if unit == 0 { format!("{bytes} bytes") } else { format!("{value:.1} {}", UNITS[unit]) }
 }
 
-// ---------------------------------------------------------------- the default place
-
-/// The data folder when nothing says otherwise: `%LOCALAPPDATA%\WittyMediaServer` on Windows,
-/// `~/Library/Application Support/WittyMediaServer` on a Mac, `~/.local/share/wittymediaserver` elsewhere
-/// (`XDG_DATA_HOME` honoured), and `/config` in a container. `var` reads an environment variable.
-pub fn default_data_dir(os: &str, in_container: bool, var: &dyn Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
-    let var = |name: &str| var(name).filter(|v| !v.as_os_str().is_empty());
-    if in_container {
-        return Some(PathBuf::from("/config"));
-    }
-    match os {
-        "windows" => Some(var("LOCALAPPDATA")?.join("WittyMediaServer")),
-        "macos" => Some(var("HOME")?.join("Library/Application Support/WittyMediaServer")),
-        _ => {
-            let base = var("XDG_DATA_HOME").or_else(|| Some(var("HOME")?.join(".local/share")))?;
-            Some(base.join("wittymediaserver"))
-        }
-    }
-}
-
-/// The Documents folder from the desktop's `user-dirs.dirs` text, as its own file manager reads it. A desktop that points
-/// it at the home folder has no Documents folder to put ours in.
-pub fn xdg_documents(user_dirs: &str, home: &Path) -> Option<PathBuf> {
-    let value = user_dirs.lines().find_map(|l| l.trim().strip_prefix("XDG_DOCUMENTS_DIR="))?;
-    let value = value.trim_matches('"').replacen("$HOME", &home.to_string_lossy(), 1);
-    let path = PathBuf::from(value);
-    (path.is_absolute() && path != home).then_some(path)
-}
-
-// ---------------------------------------------------------------- the folders beside it
-
-/// The folders the server keeps, each under the data folder unless set elsewhere.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Folders {
-    /// Temporary video for players that need it converted.
-    pub transcode: PathBuf,
-    /// Artwork, subtitles, lyrics and lists, downloaded again when needed.
-    pub cache: PathBuf,
-    /// Artwork images: under the cache, or where set.
-    pub images: PathBuf,
-    /// Log files.
-    pub logs: PathBuf,
-}
-
-/// What a person may set for the folders; each is optional.
-#[derive(Debug, Clone, Default)]
-pub struct FolderSettings {
-    /// `WITTY_TRANSCODE_DIR`.
-    pub transcode: Option<PathBuf>,
-    /// `WITTY_CACHE_DIR`.
-    pub cache: Option<PathBuf>,
-    /// `WITTY_METADATA_DIR`.
-    pub images: Option<PathBuf>,
-    /// `WITTY_LOG_DIR`.
-    pub logs: Option<PathBuf>,
-}
-
-impl Folders {
-    /// Works the folders out. A relative one is from `from`, the folder the server started in.
-    pub fn resolve(data: &Path, set: &FolderSettings, from: &Path) -> Folders {
-        let full = |p: &Path| if p.is_absolute() { p.to_owned() } else { from.join(p) };
-        let pick = |set: &Option<PathBuf>, default: PathBuf| {
-            set.as_deref().filter(|p| !p.as_os_str().is_empty()).map(full).unwrap_or(default)
-        };
-        let transcode = pick(&set.transcode, data.join("transcode"));
-        let cache = pick(&set.cache, data.join("cache"));
-        let images = pick(&set.images, cache.join("images"));
-        let logs = pick(&set.logs, data.join("logs"));
-        Folders { transcode, cache, images, logs }
-    }
-
-    /// Makes each folder.
-    pub fn make(&self) -> std::io::Result<()> {
-        for dir in [&self.transcode, &self.cache, &self.images, &self.logs] {
-            std::fs::create_dir_all(dir)?;
-        }
-        Ok(())
-    }
-}
-
 // ---------------------------------------------------------------- the README
 
 /// Starts the README the server writes: one that starts otherwise is someone's own, and stays.
@@ -399,61 +299,6 @@ mod tests {
         std::fs::write(docs.join("WittyMediaServer/x"), "").unwrap();
         assert!(places[0].available);
         assert!(!options(&current, &a)[0].available);
-    }
-
-    #[test]
-    fn default_folders_per_system() {
-        let vars = |pairs: &'static [(&'static str, &'static str)]| {
-            move |n: &str| pairs.iter().find(|(k, _)| *k == n).map(|(_, v)| PathBuf::from(v))
-        };
-        assert_eq!(
-            default_data_dir("windows", false, &vars(&[("LOCALAPPDATA", "C:/Users/a/AppData/Local")])),
-            Some(PathBuf::from("C:/Users/a/AppData/Local/WittyMediaServer"))
-        );
-        assert_eq!(
-            default_data_dir("macos", false, &vars(&[("HOME", "/Users/a")])),
-            Some(PathBuf::from("/Users/a/Library/Application Support/WittyMediaServer"))
-        );
-        assert_eq!(
-            default_data_dir("linux", false, &vars(&[("HOME", "/home/a")])),
-            Some(PathBuf::from("/home/a/.local/share/wittymediaserver"))
-        );
-        assert_eq!(
-            default_data_dir("linux", false, &vars(&[("HOME", "/home/a"), ("XDG_DATA_HOME", "/data")])),
-            Some(PathBuf::from("/data/wittymediaserver"))
-        );
-        assert_eq!(default_data_dir("linux", true, &vars(&[])), Some(PathBuf::from("/config")));
-        assert_eq!(default_data_dir("linux", false, &vars(&[])), None);
-        let home = Path::new("/home/a");
-        assert_eq!(xdg_documents("XDG_DOCUMENTS_DIR=\"$HOME/Docs\"\n", home), Some(PathBuf::from("/home/a/Docs")));
-        assert_eq!(xdg_documents("XDG_DOCUMENTS_DIR=\"$HOME\"\n", home), None, "no folder of its own");
-        assert_eq!(xdg_documents("", home), None);
-    }
-
-    #[test]
-    fn the_folders_beside_the_data() {
-        let data = Path::new("/d");
-        let f = Folders::resolve(data, &FolderSettings::default(), Path::new("/w"));
-        assert_eq!(
-            (f.transcode, f.cache, f.images, f.logs),
-            ("/d/transcode".into(), "/d/cache".into(), "/d/cache/images".into(), "/d/logs".into())
-        );
-        let set = FolderSettings {
-            transcode: Some("/fast".into()),
-            cache: Some("c".into()),
-            images: None,
-            logs: Some("/l".into()),
-        };
-        let f = Folders::resolve(data, &set, Path::new("/w"));
-        assert_eq!(
-            (f.transcode, f.cache, f.images, f.logs),
-            ("/fast".into(), "/w/c".into(), "/w/c/images".into(), "/l".into())
-        );
-        let set = FolderSettings { images: Some("/img".into()), ..Default::default() };
-        assert_eq!(Folders::resolve(data, &set, Path::new("/w")).images, PathBuf::from("/img"));
-        let dir = tempfile::tempdir().unwrap();
-        Folders::resolve(dir.path(), &FolderSettings::default(), dir.path()).make().unwrap();
-        assert!(dir.path().join("cache/images").is_dir() && dir.path().join("logs").is_dir());
     }
 
     #[test]

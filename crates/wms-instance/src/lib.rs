@@ -10,7 +10,7 @@
 //! * [`signals`]: signals and console events that stop the server, and what the tray app says on standard input.
 //! * [`restart`]: restart requests, and starting again.
 //! * [`watchdog`]: the crash and hang watch.
-//! * [`datahome`]: where a data folder may be, which can be moved, its README and its default places.
+//! * [`datahome`]: where a data folder may be, which can be moved, and its README. Its default places are the configuration's.
 //! * [`movedata`]: moving the data folder at start.
 //! * [`start`]: the work done before the server listens.
 

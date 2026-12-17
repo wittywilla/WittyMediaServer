@@ -3072,8 +3072,11 @@ dependencies = [
 name = "wms-play"
 version = "0.10.0-alpha"
 dependencies = [
+ "regex-lite",
+ "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror",
  "tokio",

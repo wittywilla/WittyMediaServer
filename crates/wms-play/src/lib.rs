@@ -3,6 +3,7 @@
 
 //! Playing: the plan (direct, remux, transcode), HLS sessions, transcoding and library conversion.
 
+pub mod convert;
 pub mod hls;
 pub mod hw;
 pub mod plan;

@@ -223,6 +223,9 @@ fn video_facts(s: &RawStream, tags: &BTreeMap<String, String>, name_stereo: Opti
         still: ["attached_pic", "still_image", "timed_thumbnails"].iter().any(|k| s.disposition.get(*k).copied().unwrap_or(0) == 1),
         closed_captions: s.closed_captions.unwrap_or(0) > 0,
         rotation: 0,
+        variable_frame_rate: variable_rate(&s.avg_frame_rate, &s.r_frame_rate),
+        mastering_display: None,
+        content_light: None,
     };
     // HDR: the transfer function names the base layer; side data adds Dolby Vision and HDR10+.
     let mut dv = None;
@@ -231,7 +234,11 @@ fn video_facts(s: &RawStream, tags: &BTreeMap<String, String>, name_stereo: Opti
     for sd in &s.side_data_list {
         let kind = side_data_type(sd);
         let lower = kind.to_ascii_lowercase();
-        if lower.contains("dovi configuration") {
+        if lower == "mastering display metadata" {
+            v.mastering_display = mastering_display(sd);
+        } else if lower == "content light level metadata" {
+            v.content_light = content_light(sd);
+        } else if lower.contains("dovi configuration") {
             let n = |k: &str| sd.get(k).and_then(Value::as_i64).unwrap_or(0) as u8;
             dv = Some((n("dv_profile"), n("dv_bl_signal_compatibility_id")));
         } else if lower.contains("hdr10+") || lower.contains("smpte2094-40") {
@@ -283,6 +290,54 @@ impl RawStream {
     }
 }
 
+/// A frame rate that varies: the average and the nominal rate differ by more than 1 percent.
+fn variable_rate(avg: &Option<String>, nominal: &Option<String>) -> bool {
+    let value = |f: (u32, u32)| f64::from(f.0) / f64::from(f.1);
+    match (fraction(avg), fraction(nominal)) {
+        (Some(a), Some(n)) => (value(a) - value(n)).abs() / value(n) > 0.01,
+        _ => false,
+    }
+}
+
+/// "a/b" read as a number.
+fn ratio_of(v: &Value) -> Option<f64> {
+    match v {
+        Value::String(s) => match s.split_once('/') {
+            Some((a, b)) => {
+                let (a, b): (f64, f64) = (a.trim().parse().ok()?, b.trim().parse().ok()?);
+                (b != 0.0).then(|| a / b)
+            }
+            None => s.trim().parse().ok(),
+        },
+        Value::Number(n) => n.as_f64(),
+        _ => None,
+    }
+}
+
+/// Two side data values as whole numbers over `scale`: "x,y".
+fn scaled_pair(sd: &Value, x: &str, y: &str, scale: f64) -> Option<String> {
+    let (x, y) = (ratio_of(sd.get(x)?)?, ratio_of(sd.get(y)?)?);
+    Some(format!("{},{}", (x * scale + 0.5) as i64, (y * scale + 0.5) as i64))
+}
+
+/// The mastering display in the form x265's `master-display` takes. The numbers are read as numbers, so nothing from
+/// the file reaches a command line as text.
+pub fn mastering_display(sd: &Value) -> Option<String> {
+    let g = scaled_pair(sd, "green_x", "green_y", 50000.0)?;
+    let b = scaled_pair(sd, "blue_x", "blue_y", 50000.0)?;
+    let r = scaled_pair(sd, "red_x", "red_y", 50000.0)?;
+    let w = scaled_pair(sd, "white_point_x", "white_point_y", 50000.0)?;
+    let l = scaled_pair(sd, "max_luminance", "min_luminance", 10000.0)?;
+    Some(format!("G({g})B({b})R({r})WP({w})L({l})"))
+}
+
+/// The content light level as x265's `max-cll` takes it.
+pub fn content_light(sd: &Value) -> Option<String> {
+    let mx = sd.get("max_content")?.as_i64()?;
+    let av = sd.get("max_average")?.as_i64()?;
+    Some(format!("{mx},{av}"))
+}
+
 fn audio_facts(s: &RawStream) -> AudioFacts {
     let depth = number::<u8>(&s.bits_per_raw_sample).filter(|d| *d > 0).or_else(|| s.bits_per_sample.filter(|d| *d > 0).map(|d| d as u8));
     let profile = s.profile.as_deref().unwrap_or("").to_ascii_lowercase();
@@ -295,6 +350,8 @@ fn audio_facts(s: &RawStream) -> AudioFacts {
         sample_rate: number(&s.sample_rate),
         bit_depth: depth,
         objects,
+        commentary: s.disposition.get("comment").copied().unwrap_or(0) == 1,
+        original: s.disposition.get("original").copied().unwrap_or(0) == 1,
     }
 }
 
@@ -479,6 +536,24 @@ mod tests {
         assert_eq!(v(&hlg).hdr, vec![Hdr::Hlg]);
         let sdr = parse(&video_json(r#","color_transfer":"bt709""#));
         assert!(v(&sdr).hdr.is_empty());
+    }
+
+    /// The facts a conversion needs beyond the plain ones: variable rate, mastering display, content light, dispositions.
+    #[test]
+    fn conversion_facts() {
+        let v = |info: &MediaInfo| info.streams[0].video.clone().unwrap();
+        let steady = parse(&video_json(""));
+        assert!(!v(&steady).variable_frame_rate && v(&steady).mastering_display.is_none() && v(&steady).content_light.is_none());
+        let json = video_json(r#","r_frame_rate":"25/1","avg_frame_rate":"20/1","color_transfer":"smpte2084","side_data_list":[{"side_data_type":"Mastering display metadata","red_x":"34000/50000","red_y":"16000/50000","green_x":"13250/50000","green_y":"34500/50000","blue_x":"7500/50000","blue_y":"3000/50000","white_point_x":"15635/50000","white_point_y":"16450/50000","min_luminance":"1/10000","max_luminance":"10000000/10000"},{"side_data_type":"Content light level metadata","max_content":1000,"max_average":400}]"#);
+        let json = json.replace(r#""avg_frame_rate":"24000/1001","r_frame_rate":"24000/1001","#, "");
+        let info = parse(&json);
+        assert!(v(&info).variable_frame_rate);
+        assert_eq!(v(&info).mastering_display.as_deref(), Some("G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)"));
+        assert_eq!(v(&info).content_light.as_deref(), Some("1000,400"));
+        let audio = r#"{"streams":[{"index":0,"codec_type":"audio","codec_name":"aac","channels":2,"disposition":{"comment":1,"original":1}},{"index":1,"codec_type":"audio","codec_name":"aac","channels":2,"disposition":{}}],"format":{"format_name":"matroska,webm"}}"#;
+        let info = parse(audio);
+        let a: Vec<_> = info.audio().map(|s| s.audio.clone().unwrap()).collect();
+        assert!(a[0].commentary && a[0].original && !a[1].commentary && !a[1].original);
     }
 
     #[test]

@@ -178,6 +178,15 @@ pub struct VideoFacts {
     /// Rotation in degrees from the display matrix.
     #[serde(default)]
     pub rotation: i32,
+    /// The average frame rate differs from the nominal one by more than 1 percent (a variable frame rate).
+    #[serde(default)]
+    pub variable_frame_rate: bool,
+    /// Mastering display colours and luminance in the form an x265 encoder asks for (`G(..)B(..)R(..)WP(..)L(..)`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mastering_display: Option<String>,
+    /// Content light level as `max_content,max_average`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_light: Option<String>,
 }
 
 /// Facts about a sound stream.
@@ -198,6 +207,12 @@ pub struct AudioFacts {
     /// Object sound (Atmos in E-AC-3 or TrueHD, DTS:X).
     #[serde(default)]
     pub objects: bool,
+    /// The file marks this track as a commentary.
+    #[serde(default)]
+    pub commentary: bool,
+    /// The file marks this track as the original language.
+    #[serde(default)]
+    pub original: bool,
 }
 
 /// A chapter.

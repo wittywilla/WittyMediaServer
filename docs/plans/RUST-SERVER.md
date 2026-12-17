@@ -31,6 +31,35 @@ The design of WittyMediaServer for 0.10.0-alpha: a new server in Rust that repla
 
 ---
 
+## Resume here (core session, 2026-12-17)
+
+**In flight:** RS5a, the module host, is draft #1129 on branch `rs5a-modules` (worktree
+`/Volumes/WittyDev/Github/rust-rs5a`, pushed at a9836675, tests pass). It is pinned to WittyModule `sdk/witty-0.10` at
+cd83313, and waits on the SDK's size commit from branch `sdk/size`: jsonschema out of hosts, and only the tokio and
+axum features each crate uses. Then move the pin, measure against the 16 MB budget, and mark it ready.
+
+**Next three:**
+1. Merge #1129 once it fits; tell rust-discs that module routes are mounted, so they can test the disc player end to end.
+2. RS5b, the Host API for items through a `Viewer`, including `items.setPlayRoute` with the rules in the RS5 table.
+   It needs #1117 (library) merged, and the library to record which module identified each item.
+3. The limits dialog's missing parts (WEB-261: other kinds' ages, always and never titles, collections), the
+   activity log (RT4-147), a child asking for extra time (RT2-098), and `GET`/`PUT /me/limits` (SET-227).
+
+**Open PRs into rust-server-0.10 (2026-12-17):**
+
+| PR | What | State |
+|---|---|---|
+| #1117 | Library and playing core (library session) | draft, conflicts with the base; #1126, the child_shim line, follows it |
+| #1129 | RS5a, the module host (core) | draft, waits on the SDK's size commit |
+| #1111, #1116, #1121, #1122, #1127 | Tray, instance, remote access, backup, updates (system session) | CI running; merge when green |
+| #1118 | Notifications (system) | fails cargo-deny on webpki-roots until it moves to `wms-net` |
+| #1128 | Logging, doctor, hardware (system) | one failure, CI running |
+| #1113 | Windows service mode | five failures; ask the system session |
+
+**Decided today:** the program size budget is 16 MB, with a table of what each area adds (Budgets), and one
+outgoing HTTPS client, `wms-net` (hyper and tokio-rustls, ring, the system's certificates and proxy, no HTTP/2).
+No `panic = "abort"`. Read Go code from `origin/alpha` (PARITY.md).
+
 ## In short
 
 | Area | Choice |

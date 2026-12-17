@@ -34,3 +34,6 @@ export const DEFAULT_PREFS: DiscPrefs = {
 }
 
 export const withDefaults = (p?: Partial<DiscPrefs>): DiscPrefs => ({ ...DEFAULT_PREFS, ...p })
+
+/** Whether the disc forbids this action here (its locks) and the viewer has not turned its restrictions off. */
+export const isLocked = (discLocks: boolean, locks: readonly string[] | undefined, what: string): boolean => discLocks && !!locks?.includes(what)

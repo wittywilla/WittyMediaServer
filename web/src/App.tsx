@@ -19,8 +19,8 @@ import { usePageDocument } from './sdui/regions'
 import FrameView from './sdui/frame/FrameView'
 import type { Stop } from './sdui/frame/scene'
 import { useFrame } from './sdui/frame/useFrame'
-import { plan } from './sdui/routes'
-import type { Action } from './sdui/screens'
+import { act, hrefFor } from './sdui/frame/act'
+import type { Action, Menu } from './sdui/screens'
 import { ModuleCards, ModuleFrame, ModuleRouteView, matchModuleRoute, takeoverFor, useModuleWeb } from './moduleRegistry'
 import { PlayerDock } from './player/PlayerPage'
 import { useDockTv } from './player/dock'
@@ -183,6 +183,19 @@ function Shell() {
   )
 }
 
+// The frame's code didn't load (the network dropped, or a browser too old for WebAssembly): said where it is seen
+// and read out, with a way to try again, and the menu's entries as plain links so every page can still be reached.
+function FrameFailed({ menu, retry }: { menu: Menu | null; retry: () => void }) {
+  return (
+    <div className="frame-failed" role="alert">
+      <p>{t("The app's menu didn't load.")} <button type="button" className="btn sm" onClick={retry}>{t('Try again')}</button></p>
+      {!!menu?.items.length && (
+        <nav aria-label={t('Menu')}><ul>{menu.items.filter((e) => e.route).map((e) => <li key={e.id}><Link to={e.route}>{e.label}</Link></li>)}</ul></nav>
+      )}
+    </div>
+  )
+}
+
 // The page's frame: the menu and the regions around the page, laid out by witty-screens' Frame as every app lays
 // them out (sdui/frame), in the look the server says, and painted over the page, which sits in what it leaves.
 function AppFrame() {
@@ -200,19 +213,15 @@ function AppFrame() {
   useEffect(() => { syncTilt(tilt) }, [tilt])
   const frame = useFrame(nav, doc, loc, { name: brandName, colouring: brandColouring })
   const [top, right, bottom, left] = frame.insets
-  // What choosing an entry does: the frame's action, carried out as a page's would be.
-  const run = (a: Action | null) => {
-    const step = plan(a || undefined)
-    if (step.do === 'go' || step.do === 'layer') go(step.to)
-    else if (step.do === 'back') go(-1)
-    else if (step.do === 'open') window.open(step.url, '_blank', 'noopener')
-  }
-  const hrefOf = (s: Stop) => { const step = plan(s.action as Action | undefined); return step.do === 'go' || step.do === 'layer' ? step.to : undefined }
+  // What choosing an entry does: the frame's action, carried out as a page's would be (sdui/frame/act.ts).
+  const run = (a: Action | null) => act(a, { go: (to) => go(to), back: () => go(-1), open: (url) => { window.open(url, '_blank', 'noopener,noreferrer') } })
+  const hrefOf = (s: Stop) => hrefFor(s.action as Action | undefined)
   return (
     <div className="app app-framed" data-experience={nav?.shell?.experience || undefined} data-nav-style={nav?.shell?.nav || undefined}
       style={{ '--frame-top': top + 'px', '--frame-right': right + 'px', '--frame-bottom': bottom + 'px', '--frame-left': left + 'px' } as CSSProperties}>
       <a className="skip-link" data-nav-skip href="#main">{t('Skip to content')}</a>
       {frame.scene && <FrameView scene={frame.scene} rightToLeft={frame.rightToLeft} onPick={(i) => run(frame.pick(i) as Action | null)} hrefOf={hrefOf} />}
+      {frame.failed && <FrameFailed menu={nav} retry={frame.retry} />}
       <div className="main">
         <LegalAckBar />
         <PlainAwayBar />

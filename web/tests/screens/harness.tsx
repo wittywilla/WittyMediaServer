@@ -30,6 +30,7 @@ import { AudioProvider } from '../../src/audio/player'
 import { setCommandSpecs } from '../../src/sdui/routes'
 import { readPage } from './read'
 import FrameView from '../../src/sdui/frame/FrameView'
+import { hrefFor } from '../../src/sdui/frame/act'
 import type { Scene } from '../../src/sdui/frame/scene'
 import { readFrame } from './frame'
 import { lettersReady, measure } from '../../src/sdui/frame/inputs'
@@ -114,7 +115,7 @@ async function sduiFrame(frameCase: { state: unknown; rightToLeft?: boolean }, p
   flushSync(() => root.render(
     <div key={++n} id="frame-test" style={{ position: 'fixed', inset: 0 }}>
       <main id="main" style={{ position: 'absolute', top, right, bottom, left }} />
-      <FrameView scene={scene} rightToLeft={!!frameCase.rightToLeft} parts={parts} onPick={() => {}} />
+      <FrameView scene={scene} rightToLeft={!!frameCase.rightToLeft} parts={parts} onPick={() => {}} hrefOf={(s) => hrefFor(s.action as Action | undefined)} />
     </div>,
   ))
   await document.fonts.ready
@@ -127,7 +128,7 @@ async function sduiFrame(frameCase: { state: unknown; rightToLeft?: boolean }, p
 function AppFrameProbe({ menu, picks }: { menu: Menu; picks: string[] }) {
   const f = useFrame(menu, undefined, { pathname: '/library/3', search: '' }, { name: 'Riverside Home', colouring: 'auto' })
   return <div id="frame-test" style={{ position: 'fixed', inset: 0 }}><main id="main" style={{ position: 'absolute', top: f.insets[0], right: f.insets[1], bottom: f.insets[2], left: f.insets[3] }} />
-    {f.scene && <FrameView scene={f.scene} onPick={(i) => { const a = f.pick(i); picks.push(JSON.stringify(a)) }} />}</div>
+    {f.scene && <FrameView scene={f.scene} hrefOf={(s) => hrefFor(s.action as Action | undefined)} onPick={(i) => { const a = f.pick(i); picks.push(JSON.stringify(a)) }} />}</div>
 }
 async function sduiAppFrame(menu: Menu) {
   const picks: string[] = []

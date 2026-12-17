@@ -9,26 +9,19 @@ import { brandParts, DEFAULT_NAME } from '../../brandName'
 import type { StyledPart } from '../../brandStyle'
 import { brandMark, servedBrandParts, subscribeMark } from '../../theme'
 import type { Document, Menu } from '../screens'
+import { clockAt, followAddress, untilNextMinute, type FrameState } from './act'
 import { currentEntry, lettersReady, measure, themeJson, windowJson } from './inputs'
+import { makeLoader } from './load'
 import type { Scene } from './scene'
 
 type Pkg = typeof import('./pkg/witty_screens.js')
 type Frame = InstanceType<Pkg['Frame']>
 
-// What the frame shows now (FrameState): the app keeps it, and Frame.pick changes it.
-export type FrameState = { current: string; route: string; open: boolean; drawer: number | null; more: boolean; group: string; clock: string; scrolled: boolean }
-
-let loading: Promise<Pkg | null> | null = null
 // The frame's code, once: after the page has painted, so the page never waits for it.
-function load(): Promise<Pkg | null> {
-  loading ||= Promise.all([import('./pkg/witty_screens.js'), lettersReady()])
-    .then(async ([pkg]) => { await pkg.default(); return pkg })
-    .catch((e) => { console.warn('The app\'s frame did not load:', e); return null })
-  return loading
-}
+const frameCode = makeLoader<Pkg>(() => Promise.all([import('./pkg/witty_screens.js'), lettersReady()]).then(async ([pkg]) => { await pkg.default(); return pkg }))
 
-// Where the page sat last time, for this look and width: the first paint keeps the page there while the frame loads,
-// so nothing jumps when it arrives.
+// Where the page sat last time, for this look and width. Frame::page answers it only once the frame's code is here,
+// so until then the first paint keeps the page where it was, and nothing jumps when the frame arrives.
 const INSETS = 'wms.frameInsets'
 const keptInsets = (key: string): number[] => { try { return JSON.parse(localStorage.getItem(INSETS) || '{}')[key] || [0, 0, 0, 0] } catch { return [0, 0, 0, 0] } }
 const keepInsets = (key: string, v: number[]) => { try { const all = JSON.parse(localStorage.getItem(INSETS) || '{}'); all[key] = v; localStorage.setItem(INSETS, JSON.stringify(all)) } catch { /* only for the next first paint */ } }
@@ -44,15 +37,18 @@ function serverName(name: string, colouring: string, served: StyledPart[] | unde
   })
 }
 
-const clockNow = () => new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 
 export function useFrame(menu: Menu | null, doc: Document | undefined, at: { pathname: string; search: string }, brand: { name: string; colouring: string }) {
   const [pkg, setPkg] = useState<Pkg | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [tries, setTries] = useState(0)
   useEffect(() => {
     let live = true
-    const id = requestAnimationFrame(() => setTimeout(() => { void load().then((p) => { if (live) setPkg(p) }) }, 0))
+    const got = (p: Pkg) => { if (live) { setPkg(p); setFailed(false) } }
+    const lost = (e: unknown) => { console.error('The app\'s frame did not load:', e); if (live) setFailed(true) }
+    const id = requestAnimationFrame(() => setTimeout(() => { (tries ? frameCode.again() : frameCode.load()).then(got, lost) }, 0))
     return () => { live = false; cancelAnimationFrame(id) }
-  }, [])
+  }, [tries])
 
   // What the frame is laid out for. The window and the person's settings are read again when they change.
   const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl'
@@ -67,16 +63,22 @@ export function useFrame(menu: Menu | null, doc: Document | undefined, at: { pat
     dir.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'] })
     return () => { clearTimeout(t); window.removeEventListener('resize', again); queries.forEach((q) => q.removeEventListener('change', again)); dir.disconnect() }
   }, [])
-  // The theme: read again when a theme's sheet arrives or the page's colours change (a module's tint, light or dark).
+  // The theme: read again only when it can have changed: a theme's sheet is added, removed or has loaded (theme.ts
+  // applyTheme), the root's own colours or theme change (a custom theme, a module's tint), or light and dark swap.
   const [theme, setTheme] = useState('')
   useEffect(() => {
     let t = 0
     const again = () => { clearTimeout(t); t = window.setTimeout(() => setTheme(themeJson()), 50) }
     again()
-    const seen = new MutationObserver(again)
-    seen.observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['href', 'data-state'] })
-    seen.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme', 'data-module'] })
-    return () => { clearTimeout(t); seen.disconnect() }
+    const sheets = new MutationObserver(again)
+    sheets.observe(document.head, { childList: true })
+    const root = new MutationObserver(again)
+    root.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme', 'data-module'] })
+    const loaded = (e: Event) => { if ((e.target as Element | null)?.matches?.('link[data-wms-theme]')) again() }
+    document.head.addEventListener('load', loaded, true)
+    const dark = matchMedia('(prefers-color-scheme: dark)')
+    dark.addEventListener('change', again)
+    return () => { clearTimeout(t); sheets.disconnect(); root.disconnect(); document.head.removeEventListener('load', loaded, true); dark.removeEventListener('change', again) }
   }, [])
   const served = useSyncExternalStore(subscribeMark, servedBrandParts)
   const mark = brandMark()
@@ -90,9 +92,22 @@ export function useFrame(menu: Menu | null, doc: Document | undefined, at: { pat
   useEffect(() => () => frame?.free(), [frame])
 
   // The state: the current entry follows the address; More, a group or a drawer opened by hand close when it changes.
-  const [state, setState] = useState<FrameState>(() => ({ current: currentEntry(menu, at.pathname), route: at.pathname + at.search, open: false, drawer: null, more: false, group: '', clock: clockNow(), scrolled: false }))
-  useEffect(() => { setState((s) => ({ ...s, current: currentEntry(menu, at.pathname), route: at.pathname + at.search, more: false, group: '' })) }, [menu, at.pathname, at.search])
-  useEffect(() => { const t = setInterval(() => setState((s) => (s.clock === clockNow() ? s : { ...s, clock: clockNow() })), 15000); return () => clearInterval(t) }, [])
+  const [state, setState] = useState<FrameState>(() => ({ current: currentEntry(menu, at.pathname), route: at.pathname + at.search, open: false, drawer: null, more: false, group: '', clock: clockAt(new Date()), scrolled: false }))
+  useEffect(() => { setState((s) => followAddress(s, menu, at.pathname, at.search)) }, [menu, at.pathname, at.search])
+  // The clock: changed at the start of each minute, and not at all while the window is hidden.
+  useEffect(() => {
+    let t = 0
+    const tick = () => {
+      clearTimeout(t)
+      if (document.hidden) return
+      const now = new Date()
+      setState((s) => (s.clock === clockAt(now) ? s : { ...s, clock: clockAt(now) }))
+      t = window.setTimeout(tick, untilNextMinute(now))
+    }
+    tick()
+    document.addEventListener('visibilitychange', tick)
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', tick) }
+  }, [])
 
   const docJson = useMemo(() => (doc ? JSON.stringify(doc) : 'null'), [doc])
   const stateJson = JSON.stringify(state)
@@ -112,5 +127,5 @@ export function useFrame(menu: Menu | null, doc: Document | undefined, at: { pat
       return r.action || null
     } catch (e) { console.warn('The app\'s frame:', e); return null }
   }
-  return { scene, insets, pick, rightToLeft: rtl, ready: !!scene }
+  return { scene, insets, pick, rightToLeft: rtl, ready: !!scene, failed, retry: () => setTries((n) => n + 1) }
 }

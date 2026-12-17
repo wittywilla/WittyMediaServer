@@ -39,3 +39,52 @@ test('frame: the device groups the menu and chooses its overflow', async () => {
   assert.equal(grouped.items[0].group, undefined)
   assert.equal(grouped.items[1].group, 'G:Watch')
 })
+
+test('frame: an entry that opens an address opens only web addresses, with no way back to the app', async () => {
+  const { act, hrefFor } = await import('./act.ts')
+  const done = []
+  const d = { go: (to) => done.push(['go', to]), back: () => done.push(['back']), open: (url) => done.push(['open', url]) }
+  act({ type: 'navigate', to: '/library/1' }, d)
+  act({ type: 'external', url: 'https://example.org/help' }, d)
+  act({ type: 'external', url: 'javascript:alert(1)' }, d)
+  act({ type: 'external', url: 'search-ms:query=x' }, d)
+  act(null, d)
+  assert.deepEqual(done, [['go', '/library/1'], ['open', 'https://example.org/help']])
+  assert.equal(hrefFor({ type: 'navigate', to: '/settings' }), '/settings')
+  assert.equal(hrefFor({ type: 'external', url: 'https://example.org/' }), undefined)
+  assert.equal(hrefFor(null), undefined)
+})
+
+test('frame: the current entry follows the address, and what was opened by hand closes', async () => {
+  const { followAddress } = await import('./act.ts')
+  const menu = { version: 9, formFactor: 'web', overflow: 'more', items: [
+    { id: 'home', label: 'Home', icon: '', kind: '', route: '/', placement: '' },
+    { id: 'lib-1', label: 'Films', icon: '', kind: '', route: '/library/1', placement: '' },
+  ] }
+  const s = { current: 'home', route: '/', open: false, drawer: null, more: true, group: 'Watch', clock: '10:00', scrolled: false }
+  const next = followAddress(s, menu, '/library/1/item/4', '?tab=cast')
+  assert.equal(next.current, 'lib-1')
+  assert.equal(next.route, '/library/1/item/4?tab=cast')
+  assert.equal(next.more, false)
+  assert.equal(next.group, '')
+  assert.equal(next.clock, '10:00')
+  assert.equal(followAddress(next, menu, '/library/1/item/4', '?tab=cast'), next, 'the same address keeps the same state')
+})
+
+test('frame: the clock changes at the start of each minute', async () => {
+  const { untilNextMinute } = await import('./act.ts')
+  assert.equal(untilNextMinute(new Date(2026, 0, 1, 10, 0, 59, 990)), 30)
+  assert.equal(untilNextMinute(new Date(2026, 0, 1, 10, 0, 0, 0)), 60020)
+})
+
+test('frame: a frame that fails to load says so, and loads again when asked', async () => {
+  const { makeLoader } = await import('./load.ts')
+  let tries = 0
+  const l = makeLoader(async () => { tries++; if (tries === 1) throw new Error('offline'); return 'pkg' })
+  await assert.rejects(l.load(), /offline/)
+  assert.match(String(l.failed()), /offline/)
+  assert.equal(await l.again(), 'pkg')
+  assert.equal(l.failed(), null)
+  assert.equal(await l.load(), 'pkg')
+  assert.equal(tries, 2, 'loaded once it worked')
+})

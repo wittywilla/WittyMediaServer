@@ -39,10 +39,12 @@ pub fn parse_decoders(out: &str) -> NameList {
     let mut names = BTreeSet::new();
     for line in out.lines() {
         let mut f = line.split_whitespace();
-        if let (Some(flags), Some(name)) = (f.next(), f.next()) {
-            if flags.len() == 6 && flags.starts_with(['V', 'A', 'S']) && name != "=" {
-                names.insert(name.to_string());
-            }
+        if let (Some(flags), Some(name)) = (f.next(), f.next())
+            && flags.len() == 6
+            && flags.starts_with(['V', 'A', 'S'])
+            && name != "="
+        {
+            names.insert(name.to_string());
         }
     }
     NameList { names }
@@ -53,10 +55,11 @@ pub fn parse_demuxers(out: &str) -> NameList {
     let mut names = BTreeSet::new();
     for line in out.lines() {
         let mut f = line.split_whitespace();
-        if let (Some(flags), Some(list)) = (f.next(), f.next()) {
-            if flags.contains('D') && flags.len() <= 3 {
-                names.extend(list.split(',').map(str::to_string));
-            }
+        if let (Some(flags), Some(list)) = (f.next(), f.next())
+            && flags.contains('D')
+            && flags.len() <= 3
+        {
+            names.extend(list.split(',').map(str::to_string));
         }
     }
     NameList { names }
@@ -91,7 +94,9 @@ mod tests {
     /// Port of TestParseDecoders.
     #[test]
     fn decoders_are_listed() {
-        let got = parse_decoders("Decoders:\n V..... = Video\n ------\n VFS..D hevc                 HEVC\n A....D ac3                  AC-3\n");
+        let got = parse_decoders(
+            "Decoders:\n V..... = Video\n ------\n VFS..D hevc                 HEVC\n A....D ac3                  AC-3\n",
+        );
         assert!(got.has("hevc") && got.has("ac3") && !got.has("ac4") && !got.has("="));
         assert!(got.has_or_unknown("hevc") && !got.has_or_unknown("ac4"));
         assert!(NameList::default().has_or_unknown("anything"), "unknown means yes");
@@ -100,10 +105,14 @@ mod tests {
 
     #[test]
     fn demuxers_and_filters_are_listed() {
-        let d = parse_demuxers("File formats:\n D. = Demuxing supported\n --\n D  matroska,webm     Matroska / WebM\n  E mp4               MP4\n DE mov,mp4,m4a      QuickTime\n");
+        let d = parse_demuxers(
+            "File formats:\n D. = Demuxing supported\n --\n D  matroska,webm     Matroska / WebM\n  E mp4               MP4\n DE mov,mp4,m4a      QuickTime\n",
+        );
         assert!(d.has("matroska") && d.has("webm") && d.has("mov") && d.has("mp4"));
         assert!(d.has("m4a") && d.known());
-        let f = parse_filters("Filters:\n  T.. = Timeline support\n ... scale_cuda        V->V       GPU accelerated video resizer\n T.C zscale            V->V       Apply resizing\n ... anull            A->A       Pass audio\n");
+        let f = parse_filters(
+            "Filters:\n  T.. = Timeline support\n ... scale_cuda        V->V       GPU accelerated video resizer\n T.C zscale            V->V       Apply resizing\n ... anull            A->A       Pass audio\n",
+        );
         assert!(f.has("scale_cuda") && f.has("zscale") && f.has("anull") && !f.has("libplacebo") && !f.has("T.."));
     }
 }

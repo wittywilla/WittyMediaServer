@@ -352,6 +352,12 @@ impl Spec {
         }
     }
 
+    /// The picture's hard bitrate limit when one is in force (`quality.capped`): the encoder is told it in the way it really
+    /// obeys (see [`super::EncoderSelector`]), and the command line adds no `-maxrate` of its own.
+    pub fn cap_rate(&self) -> Option<String> {
+        self.video_bitrate.clone().filter(|r| self.quality.capped && !r.is_empty())
+    }
+
     /// The first input's path, for subtitles read from the file itself.
     pub fn source(&self) -> &Path {
         self.inputs.first().map_or(Path::new(""), Input::path)

@@ -100,7 +100,13 @@ pub async fn read_va_info(vainfo: Option<&Path>, device: &str) -> VaInfo {
     let Some(path) = vainfo.filter(|_| !device.is_empty()) else {
         return VaInfo { device: device.to_string(), ..VaInfo::default() };
     };
-    let opts = RunOptions { low_priority: true, timeout: Some(Duration::from_secs(15)), stderr_head: 8 << 10, stderr_end: 0, ..RunOptions::default() };
+    let opts = RunOptions {
+        low_priority: true,
+        timeout: Some(Duration::from_secs(15)),
+        stderr_head: 8 << 10,
+        stderr_end: 0,
+        ..RunOptions::default()
+    };
     let out = proc::run(path, &proc::args(["--display", "drm", "--device", device]), &opts).await;
     let (text, ok) = match out {
         // vainfo writes its profile list to standard output and its libva chatter to standard error.
@@ -198,7 +204,11 @@ vainfo: Supported profile and entrypoints
         use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         let fake = dir.path().join("vainfo");
-        std::fs::write(&fake, "#!/bin/sh\necho 'libva error: vaGetDriverNames() failed with unknown libva error' >&2\nexit 1\n").unwrap_or_default();
+        std::fs::write(
+            &fake,
+            "#!/bin/sh\necho 'libva error: vaGetDriverNames() failed with unknown libva error' >&2\nexit 1\n",
+        )
+        .unwrap_or_default();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap_or_default();
         let v = read_va_info(Some(&fake), "/dev/dri/renderD128").await;
         assert!(v.decode.is_empty() && v.error.contains("vaGetDriverNames"), "{v:?}");

@@ -96,10 +96,27 @@ fn strs(a: &[&str]) -> Vec<String> {
 pub fn plan_for(name: &str, p: &Profile<'_>, devices: &Devices) -> EncoderPlan {
     let crf = if p.crf == 0 { 21 } else { p.crf };
     let c = crf.to_string();
-    let mut plan = EncoderPlan { name: name.to_string(), args: Vec::new(), pix_fmt: "yuv420p".into(), input_args: Vec::new(), upload: None };
+    let mut plan = EncoderPlan {
+        name: name.to_string(),
+        args: Vec::new(),
+        pix_fmt: "yuv420p".into(),
+        input_args: Vec::new(),
+        upload: None,
+    };
     match name {
         "h264_nvenc" => {
-            plan.args = strs(&["-preset", nvenc_preset(p.preset), "-tune", "ll", "-rc", "vbr", "-cq", &(crf + 2).to_string(), "-b:v", "0"]);
+            plan.args = strs(&[
+                "-preset",
+                nvenc_preset(p.preset),
+                "-tune",
+                "ll",
+                "-rc",
+                "vbr",
+                "-cq",
+                &(crf + 2).to_string(),
+                "-b:v",
+                "0",
+            ]);
         }
         "h264_qsv" => {
             plan.pix_fmt = "nv12".into();
@@ -116,7 +133,16 @@ pub fn plan_for(name: &str, p: &Profile<'_>, devices: &Devices) -> EncoderPlan {
             }
         }
         "h264_amf" => {
-            plan.args = strs(&["-quality", amf_quality(p.preset), "-rc", "cqp", "-qp_i", &(crf + 1).to_string(), "-qp_p", &(crf + 3).to_string()]);
+            plan.args = strs(&[
+                "-quality",
+                amf_quality(p.preset),
+                "-rc",
+                "cqp",
+                "-qp_i",
+                &(crf + 1).to_string(),
+                "-qp_p",
+                &(crf + 3).to_string(),
+            ]);
         }
         "h264_vaapi" => {
             plan.pix_fmt = "nv12".into();
@@ -126,7 +152,20 @@ pub fn plan_for(name: &str, p: &Profile<'_>, devices: &Devices) -> EncoderPlan {
         }
         "libx264" => {
             let preset = if p.preset.is_empty() { "veryfast" } else { p.preset };
-            plan.args = strs(&["-preset", preset, "-crf", &c, "-profile:v", "high", "-level", "4.1", "-pix_fmt", "yuv420p", "-x264-params", "scenecut=0:open_gop=0"]);
+            plan.args = strs(&[
+                "-preset",
+                preset,
+                "-crf",
+                &c,
+                "-profile:v",
+                "high",
+                "-level",
+                "4.1",
+                "-pix_fmt",
+                "yuv420p",
+                "-x264-params",
+                "scenecut=0:open_gop=0",
+            ]);
         }
         "libopenh264" => {
             plan.args = strs(&["-b:v", "6M", "-pix_fmt", "yuv420p", "-profile:v", "high"]);
@@ -283,10 +322,57 @@ pub fn amf_quality(x264: &str) -> &'static str {
 /// (`-vf`, `-filter_complex`) or reach the network, so anything not listed is refused: settings are not a way out onto the
 /// machine.
 const EXPERT_OPTIONS: &[&str] = &[
-    "preset", "tune", "profile", "profile:v", "level", "level:v", "crf", "cq", "qp", "qmin", "qmax", "qp_i", "qp_p", "qp_b", "b:v", "minrate", "maxrate",
-    "bufsize", "rc", "multipass", "g", "bf", "refs", "keyint_min", "sc_threshold", "threads", "pix_fmt", "rc-lookahead", "look_ahead", "look_ahead_depth",
-    "spatial-aq", "spatial_aq", "temporal-aq", "temporal_aq", "aq-strength", "forced_idr", "forced-idr", "b_ref_mode", "nonref_p", "global_quality",
-    "async_depth", "quality", "realtime", "coder", "x264-params", "x265-params", "b:a", "ac", "ar", "max_muxing_queue_size", "movflags",
+    "preset",
+    "tune",
+    "profile",
+    "profile:v",
+    "level",
+    "level:v",
+    "crf",
+    "cq",
+    "qp",
+    "qmin",
+    "qmax",
+    "qp_i",
+    "qp_p",
+    "qp_b",
+    "b:v",
+    "minrate",
+    "maxrate",
+    "bufsize",
+    "rc",
+    "multipass",
+    "g",
+    "bf",
+    "refs",
+    "keyint_min",
+    "sc_threshold",
+    "threads",
+    "pix_fmt",
+    "rc-lookahead",
+    "look_ahead",
+    "look_ahead_depth",
+    "spatial-aq",
+    "spatial_aq",
+    "temporal-aq",
+    "temporal_aq",
+    "aq-strength",
+    "forced_idr",
+    "forced-idr",
+    "b_ref_mode",
+    "nonref_p",
+    "global_quality",
+    "async_depth",
+    "quality",
+    "realtime",
+    "coder",
+    "x264-params",
+    "x265-params",
+    "b:a",
+    "ac",
+    "ar",
+    "max_muxing_queue_size",
+    "movflags",
 ];
 
 /// Why the expert options are refused.
@@ -339,7 +425,7 @@ fn names_a_file(v: &str) -> bool {
 
 /// Whether the expert fields' options are allowed: pairs of an option from the list and a plain value (LIB2-072).
 pub fn check_expert_args(args: &[String]) -> Result<(), ExpertError> {
-    if args.len() % 2 != 0 {
+    if !args.len().is_multiple_of(2) {
         return Err(ExpertError::NotPairs);
     }
     for pair in args.chunks(2) {
@@ -358,7 +444,19 @@ pub fn check_expert_args(args: &[String]) -> Result<(), ExpertError> {
 
 /// Whether `v` is a libx264 preset.
 pub fn valid_preset(v: &str) -> bool {
-    matches!(v, "ultrafast" | "superfast" | "veryfast" | "faster" | "fast" | "medium" | "slow" | "slower" | "veryslow" | "placebo")
+    matches!(
+        v,
+        "ultrafast"
+            | "superfast"
+            | "veryfast"
+            | "faster"
+            | "fast"
+            | "medium"
+            | "slow"
+            | "slower"
+            | "veryslow"
+            | "placebo"
+    )
 }
 
 /// Whether `v` is empty or a bitrate like `8M` or `192k`.
@@ -368,7 +466,9 @@ pub fn valid_rate(v: &str) -> bool {
     }
     let body = v.strip_suffix(['k', 'K', 'm', 'M', 'g', 'G']).unwrap_or(v);
     let (whole, frac) = body.split_once('.').map_or((body, None), |(a, b)| (a, Some(b)));
-    !whole.is_empty() && whole.bytes().all(|c| c.is_ascii_digit()) && frac.is_none_or(|f| !f.is_empty() && f.bytes().all(|c| c.is_ascii_digit()))
+    !whole.is_empty()
+        && whole.bytes().all(|c| c.is_ascii_digit())
+        && frac.is_none_or(|f| !f.is_empty() && f.bytes().all(|c| c.is_ascii_digit()))
 }
 
 /// Splits an option string like a shell would: spaces separate, single or double quotes group. Used for the expert FFmpeg
@@ -422,7 +522,15 @@ pub struct LibraryEncoder {
 }
 
 /// See [`LibraryEncoder`].
-pub fn library_encoder(codec: &str, family: &str, q: i64, speed: &str, height: u32, video_toolbox_quality: bool, devices: &Devices) -> LibraryEncoder {
+pub fn library_encoder(
+    codec: &str,
+    family: &str,
+    q: i64,
+    speed: &str,
+    height: u32,
+    video_toolbox_quality: bool,
+    devices: &Devices,
+) -> LibraryEncoder {
     let pick = |faster: &'static str, balanced: &'static str, slower: &'static str| match speed {
         "faster" => faster,
         "slower" => slower,
@@ -431,11 +539,31 @@ pub fn library_encoder(codec: &str, family: &str, q: i64, speed: &str, height: u
     let mut e = LibraryEncoder::default();
     match family {
         "nvenc" => {
-            e.args = strs(&["-preset", pick("p3", "p5", "p6"), "-tune", "hq", "-rc", "vbr", "-cq", &(q + 2).to_string(), "-b:v", "0", "-pix_fmt", "yuv420p"]);
+            e.args = strs(&[
+                "-preset",
+                pick("p3", "p5", "p6"),
+                "-tune",
+                "hq",
+                "-rc",
+                "vbr",
+                "-cq",
+                &(q + 2).to_string(),
+                "-b:v",
+                "0",
+                "-pix_fmt",
+                "yuv420p",
+            ]);
         }
         "qsv" => {
             e.input_args = devices.device_args("qsv");
-            e.args = strs(&["-preset", pick("faster", "medium", "slow"), "-global_quality", &(q + 2).to_string(), "-pix_fmt", "nv12"]);
+            e.args = strs(&[
+                "-preset",
+                pick("faster", "medium", "slow"),
+                "-global_quality",
+                &(q + 2).to_string(),
+                "-pix_fmt",
+                "nv12",
+            ]);
         }
         "videotoolbox" => {
             if video_toolbox_quality {
@@ -445,7 +573,18 @@ pub fn library_encoder(codec: &str, family: &str, q: i64, speed: &str, height: u
             }
         }
         "amf" => {
-            e.args = strs(&["-quality", pick("speed", "balanced", "quality"), "-rc", "cqp", "-qp_i", &(q + 1).to_string(), "-qp_p", &(q + 3).to_string(), "-pix_fmt", "yuv420p"]);
+            e.args = strs(&[
+                "-quality",
+                pick("speed", "balanced", "quality"),
+                "-rc",
+                "cqp",
+                "-qp_i",
+                &(q + 1).to_string(),
+                "-qp_p",
+                &(q + 3).to_string(),
+                "-pix_fmt",
+                "yuv420p",
+            ]);
         }
         "vaapi" => {
             e.input_args = devices.device_args("vaapi");
@@ -544,15 +683,26 @@ mod tests {
     #[test]
     fn every_encoder_obeys_a_cap() {
         let p = Profile { cap_rate: Some("4000k"), preset: "veryfast", crf: 21, ..Profile::default() };
-        let constant: [(&str, &[&str]); 4] =
-            [("h264_qsv", &["-global_quality"]), ("h264_amf", &["-qp_i", "cqp"]), ("h264_vaapi", &["-qp"]), ("h264_videotoolbox", &["-q:v"])];
-        for name in ["libx264", "h264_nvenc", "h264_qsv", "h264_amf", "h264_vaapi", "h264_videotoolbox", "libopenh264"] {
+        let constant: [(&str, &[&str]); 4] = [
+            ("h264_qsv", &["-global_quality"]),
+            ("h264_amf", &["-qp_i", "cqp"]),
+            ("h264_vaapi", &["-qp"]),
+            ("h264_videotoolbox", &["-q:v"]),
+        ];
+        for name in ["libx264", "h264_nvenc", "h264_qsv", "h264_amf", "h264_vaapi", "h264_videotoolbox", "libopenh264"]
+        {
             let args = plan_for(name, &p, &d()).args;
-            assert!(has(&args, &["-maxrate", "4000k"]) && has(&args, &["-bufsize", "8000k"]), "{name} has no limit: {args:?}");
+            assert!(
+                has(&args, &["-maxrate", "4000k"]) && has(&args, &["-bufsize", "8000k"]),
+                "{name} has no limit: {args:?}"
+            );
             for (n, bad) in constant {
                 if n == name {
                     for b in bad {
-                        assert!(!args.iter().any(|a| a == b), "{name} stays in a constant quality mode that ignores the limit: {args:?}");
+                        assert!(
+                            !args.iter().any(|a| a == b),
+                            "{name} stays in a constant quality mode that ignores the limit: {args:?}"
+                        );
                     }
                 }
             }
@@ -563,19 +713,42 @@ mod tests {
         assert_eq!(&args[args.len() - 4..args.len() - 2], ["-maxrate", "4000k"]);
         // The last-resort encoder.
         assert!(has(&plan_for("mpeg4", &p, &d()).args, &["-maxrate", "4000k"]));
-        assert!(!plan_for("libx264", &Profile::default(), &d()).args.iter().any(|a| a == "-maxrate"), "no limit, no limit options");
+        assert!(
+            !plan_for("libx264", &Profile::default(), &d()).args.iter().any(|a| a == "-maxrate"),
+            "no limit, no limit options"
+        );
     }
 
     #[test]
     fn rates_are_read() {
-        for (s, want) in [("8M", 8_000_000), ("1500k", 1_500_000), ("2000000", 2_000_000), ("1.5m", 1_500_000), ("", 0), ("x", 0), ("-4M", 0), ("M", 0), ("inf", 0)] {
+        for (s, want) in [
+            ("8M", 8_000_000),
+            ("1500k", 1_500_000),
+            ("2000000", 2_000_000),
+            ("1.5m", 1_500_000),
+            ("", 0),
+            ("x", 0),
+            ("-4M", 0),
+            ("M", 0),
+            ("inf", 0),
+        ] {
             assert_eq!(parse_rate(s), want, "{s:?}");
         }
     }
 
     #[test]
     fn rates_and_presets_are_validated() {
-        for (v, want) in [("", true), ("8M", true), ("192k", true), ("1.5M", true), ("-y", false), ("8M /tmp/x", false), ("../x", false), ("M", false), ("1.", false)] {
+        for (v, want) in [
+            ("", true),
+            ("8M", true),
+            ("192k", true),
+            ("1.5M", true),
+            ("-y", false),
+            ("8M /tmp/x", false),
+            ("../x", false),
+            ("M", false),
+            ("1.", false),
+        ] {
             assert_eq!(valid_rate(v), want, "{v:?}");
         }
         assert!(!valid_preset("-y") && valid_preset("veryfast"));
@@ -584,8 +757,16 @@ mod tests {
     /// Port of TestWithCap (LIB2-071).
     #[test]
     fn a_total_limit_is_shared_between_sound_and_picture() {
-        assert_eq!(with_cap("4M", "256k", ""), Some(Capped { cap_rate: "3808k".into(), audio_rate: "192k".into() }), "sound and picture must fit in the total");
-        assert_eq!(with_cap("1M", "", ""), Some(Capped { cap_rate: "872k".into(), audio_rate: "128k".into() }), "small limits give sound less");
+        assert_eq!(
+            with_cap("4M", "256k", ""),
+            Some(Capped { cap_rate: "3808k".into(), audio_rate: "192k".into() }),
+            "sound and picture must fit in the total"
+        );
+        assert_eq!(
+            with_cap("1M", "", ""),
+            Some(Capped { cap_rate: "872k".into(), audio_rate: "128k".into() }),
+            "small limits give sound less"
+        );
         assert_eq!(with_cap("8M", "", "2M").unwrap().cap_rate, "2000k", "a lower limit in Settings still counts");
         assert_eq!(with_cap("", "", ""), None);
         assert_eq!(with_cap("300k", "", "").unwrap().cap_rate, "200k", "the picture gets at least 200k");
@@ -595,7 +776,12 @@ mod tests {
     /// Port of TestForcedKeyframesAreIDR.
     #[test]
     fn forced_keyframes_are_real_ones() {
-        for (name, opt, cap) in [("h264_qsv", "-forced_idr", None), ("h264_qsv", "-forced_idr", Some("4M")), ("h264_nvenc", "-forced-idr", None), ("h264_nvenc", "-forced-idr", Some("4M"))] {
+        for (name, opt, cap) in [
+            ("h264_qsv", "-forced_idr", None),
+            ("h264_qsv", "-forced_idr", Some("4M")),
+            ("h264_nvenc", "-forced-idr", None),
+            ("h264_nvenc", "-forced-idr", Some("4M")),
+        ] {
             let args = plan_for(name, &Profile { cap_rate: cap, ..Profile::default() }, &d()).args;
             let i = args.iter().position(|a| a == opt).unwrap_or_else(|| panic!("{name}: no {opt} in {args:?}"));
             assert_eq!(args[i + 1], "1");
@@ -614,22 +800,41 @@ mod tests {
         assert_eq!(plan_for("h264_videotoolbox", &silicon, &d()).args, ["-q:v", "60", "-realtime", "1"]);
         let intel = Profile { crf: 21, video_toolbox_quality: false, ..Profile::default() };
         let args = plan_for("h264_videotoolbox", &intel, &d()).args;
-        assert!(!args.iter().any(|a| a == "-q:v") && args.iter().any(|a| a == "-b:v"), "Intel: FFmpeg refuses -q:v there: {args:?}");
+        assert!(
+            !args.iter().any(|a| a == "-q:v") && args.iter().any(|a| a == "-b:v"),
+            "Intel: FFmpeg refuses -q:v there: {args:?}"
+        );
         let capped = Profile { cap_rate: Some("4000k"), ..Profile::default() };
-        assert_eq!(plan_for("h264_videotoolbox", &capped, &d()).args, ["-b:v", "3200k", "-realtime", "1", "-maxrate", "4000k", "-bufsize", "8000k"]);
-        assert_eq!(plan_for("h264_videotoolbox", &Profile { crf: 60, ..silicon }, &d()).args[1], "1", "quality never goes below 1");
+        assert_eq!(
+            plan_for("h264_videotoolbox", &capped, &d()).args,
+            ["-b:v", "3200k", "-realtime", "1", "-maxrate", "4000k", "-bufsize", "8000k"]
+        );
+        assert_eq!(
+            plan_for("h264_videotoolbox", &Profile { crf: 60, ..silicon }, &d()).args[1],
+            "1",
+            "quality never goes below 1"
+        );
     }
 
     /// Port of the settings rows 064, 065, 067 and 068 (TestCapEveryEncoder's constant-quality side).
     #[test]
     fn each_encoder_maps_the_quality_onto_its_scale() {
         let p = Profile { preset: "medium", crf: 19, ..Profile::default() };
-        assert_eq!(plan_for("h264_nvenc", &p, &d()).args.join(" "), "-preset p5 -tune ll -rc vbr -cq 21 -b:v 0 -forced-idr 1");
+        assert_eq!(
+            plan_for("h264_nvenc", &p, &d()).args.join(" "),
+            "-preset p5 -tune ll -rc vbr -cq 21 -b:v 0 -forced-idr 1"
+        );
         let q = plan_for("h264_qsv", &p, &d());
-        assert_eq!((q.pix_fmt.as_str(), q.args.join(" ").as_str()), ("nv12", "-preset medium -global_quality 21 -forced_idr 1"));
+        assert_eq!(
+            (q.pix_fmt.as_str(), q.args.join(" ").as_str()),
+            ("nv12", "-preset medium -global_quality 21 -forced_idr 1")
+        );
         assert_eq!(plan_for("h264_amf", &p, &d()).args.join(" "), "-quality quality -rc cqp -qp_i 20 -qp_p 22");
         let v = plan_for("h264_vaapi", &p, &d());
-        assert_eq!((v.pix_fmt.as_str(), v.upload.as_deref(), v.args.join(" ").as_str()), ("nv12", Some("hwupload"), "-qp 21"));
+        assert_eq!(
+            (v.pix_fmt.as_str(), v.upload.as_deref(), v.args.join(" ").as_str()),
+            ("nv12", Some("hwupload"), "-qp 21")
+        );
         assert_eq!(v.input_args, ["-vaapi_device", "/dev/dri/renderD128"], "the default VA-API device");
         assert_eq!(plan_for("h264_nvenc", &Profile::default(), &d()).args[1], "p4", "no preset: p4");
         for (x264, nv, qsv, amf) in [
@@ -645,7 +850,10 @@ mod tests {
         assert_eq!(&soft.args[..4], ["-preset", "medium", "-crf", "19"]);
         let expert = ["-crf".to_string(), "30".to_string()];
         assert_eq!(plan_for("libx264", &Profile { video_args: &expert, ..Profile::default() }, &d()).args, expert);
-        assert_eq!(plan_for("libopenh264", &Profile::default(), &d()).args.join(" "), "-b:v 6M -pix_fmt yuv420p -profile:v high");
+        assert_eq!(
+            plan_for("libopenh264", &Profile::default(), &d()).args.join(" "),
+            "-b:v 6M -pix_fmt yuv420p -profile:v high"
+        );
         assert_eq!(plan_for("mpeg4", &Profile::default(), &d()).args.join(" "), "-q:v 4");
     }
 
@@ -662,14 +870,37 @@ mod tests {
     #[test]
     fn stored_files_get_hardware_options_for_both_codecs() {
         let dev = d();
-        assert_eq!(library_encoder("hevc", "nvenc", 22, "balanced", 1080, true, &dev).args.join(" "), "-preset p5 -tune hq -rc vbr -cq 24 -b:v 0 -pix_fmt yuv420p");
-        assert_eq!(library_encoder("h264", "qsv", 20, "slower", 1080, true, &dev).args.join(" "), "-preset slow -global_quality 22 -pix_fmt nv12");
-        assert_eq!(library_encoder("h264", "amf", 20, "faster", 0, true, &dev).args.join(" "), "-quality speed -rc cqp -qp_i 21 -qp_p 23 -pix_fmt yuv420p");
+        assert_eq!(
+            library_encoder("hevc", "nvenc", 22, "balanced", 1080, true, &dev).args.join(" "),
+            "-preset p5 -tune hq -rc vbr -cq 24 -b:v 0 -pix_fmt yuv420p"
+        );
+        assert_eq!(
+            library_encoder("h264", "qsv", 20, "slower", 1080, true, &dev).args.join(" "),
+            "-preset slow -global_quality 22 -pix_fmt nv12"
+        );
+        assert_eq!(
+            library_encoder("h264", "amf", 20, "faster", 0, true, &dev).args.join(" "),
+            "-quality speed -rc cqp -qp_i 21 -qp_p 23 -pix_fmt yuv420p"
+        );
         let va = library_encoder("hevc", "vaapi", 20, "", 0, true, &dev);
-        assert_eq!((va.filters.join(","), va.args.join(" ")), ("format=nv12,hwupload".to_string(), "-qp 22".to_string()));
+        assert_eq!(
+            (va.filters.join(","), va.args.join(" ")),
+            ("format=nv12,hwupload".to_string(), "-qp 22".to_string())
+        );
         assert_eq!(library_encoder("h264", "videotoolbox", 20, "", 0, true, &dev).args[..2], ["-q:v", "62"]);
-        assert_eq!(library_encoder("h264", "videotoolbox", 20, "", 1080, false, &dev).args.join(" "), "-b:v 6000k -pix_fmt yuv420p");
-        assert_eq!(library_encoder("hevc", "videotoolbox", 20, "", 540, false, &dev).args[1], "1000k", "a quarter of the pixels, a quarter of the rate");
-        assert_eq!(library_encoder("hevc", "videotoolbox", 20, "", 100, false, &dev).args[1], "500k", "never below 500k");
+        assert_eq!(
+            library_encoder("h264", "videotoolbox", 20, "", 1080, false, &dev).args.join(" "),
+            "-b:v 6000k -pix_fmt yuv420p"
+        );
+        assert_eq!(
+            library_encoder("hevc", "videotoolbox", 20, "", 540, false, &dev).args[1],
+            "1000k",
+            "a quarter of the pixels, a quarter of the rate"
+        );
+        assert_eq!(
+            library_encoder("hevc", "videotoolbox", 20, "", 100, false, &dev).args[1],
+            "500k",
+            "never below 500k"
+        );
     }
 }

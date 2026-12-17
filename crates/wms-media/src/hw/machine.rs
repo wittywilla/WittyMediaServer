@@ -54,7 +54,10 @@ pub const SMALL_CORES: usize = 4;
 /// processors or fewer. Roomy: anything else.
 pub fn classify(cores: usize, memory_mb: i64) -> Class {
     let known = memory_mb > 0;
-    if (known && memory_mb <= TINY_MEMORY_MB) || (known && memory_mb <= TINY_MEMORY_WITH_FEW_CORES_MB && cores <= TINY_CORES_WITH_2GB) || cores <= 1 {
+    if (known && memory_mb <= TINY_MEMORY_MB)
+        || (known && memory_mb <= TINY_MEMORY_WITH_FEW_CORES_MB && cores <= TINY_CORES_WITH_2GB)
+        || cores <= 1
+    {
         Class::Tiny
     } else if (known && memory_mb <= SMALL_MEMORY_MB) || cores <= SMALL_CORES {
         Class::Small
@@ -155,7 +158,11 @@ impl Machine {
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         let host_cores = host_cores().max(cores);
         let memory_mb = machine_memory_mb(total_memory_mb(), container_limit());
-        let class = std::env::var("WMS_MACHINE").ok().as_deref().and_then(parse_override).unwrap_or_else(|| classify(cores, memory_mb));
+        let class = std::env::var("WMS_MACHINE")
+            .ok()
+            .as_deref()
+            .and_then(parse_override)
+            .unwrap_or_else(|| classify(cores, memory_mb));
         Machine { class, cores, host_cores, memory_mb }
     }
 
@@ -191,7 +198,11 @@ fn container_limit() -> i64 {
 
 #[cfg(any(target_os = "macos", target_os = "freebsd"))]
 fn command_output(program: &str, args: &[&str]) -> String {
-    std::process::Command::new(program).args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
+    std::process::Command::new(program)
+        .args(args)
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default()
 }
 
 fn total_memory_mb() -> i64 {
@@ -212,7 +223,12 @@ fn total_memory_mb() -> i64 {
         use std::os::windows::process::CommandExt as _;
         // CREATE_NO_WINDOW: the server often runs from the tray with no console.
         std::process::Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory"])
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory",
+            ])
             .creation_flags(0x0800_0000)
             .output()
             .map(|o| parse_bytes_mb(&String::from_utf8_lossy(&o.stdout)))
@@ -248,8 +264,14 @@ mod tests {
             assert_eq!(classify(cores, mb), want, "{name}");
         }
         // The exact thresholds.
-        assert_eq!((classify(8, 1536), classify(8, 1537), classify(2, 2048), classify(3, 2048)), (Class::Tiny, Class::Small, Class::Tiny, Class::Small));
-        assert_eq!((classify(8, 4096), classify(8, 4097), classify(4, 8192), classify(5, 8192)), (Class::Small, Class::Roomy, Class::Small, Class::Roomy));
+        assert_eq!(
+            (classify(8, 1536), classify(8, 1537), classify(2, 2048), classify(3, 2048)),
+            (Class::Tiny, Class::Small, Class::Tiny, Class::Small)
+        );
+        assert_eq!(
+            (classify(8, 4096), classify(8, 4097), classify(4, 8192), classify(5, 8192)),
+            (Class::Small, Class::Roomy, Class::Small, Class::Roomy)
+        );
     }
 
     /// Port of TestAContainersLimitCounts.
@@ -259,7 +281,15 @@ mod tests {
         assert_eq!(machine_memory_mb(2048, 0), 2048, "no limit");
         assert_eq!(machine_memory_mb(2048, 64 << 30), 2048, "a limit above the machine");
         assert_eq!(machine_memory_mb(0, 512 << 20), 512, "memory unknown, with a limit");
-        assert_eq!((parse_cgroup_limit("max\n"), parse_cgroup_limit("1073741824\n"), parse_cgroup_limit("9223372036854771712"), parse_cgroup_limit("")), (0, 1 << 30, 0, 0));
+        assert_eq!(
+            (
+                parse_cgroup_limit("max\n"),
+                parse_cgroup_limit("1073741824\n"),
+                parse_cgroup_limit("9223372036854771712"),
+                parse_cgroup_limit("")
+            ),
+            (0, 1 << 30, 0, 0)
+        );
     }
 
     /// Port of TestSlotsFitTheMachine.
@@ -274,7 +304,11 @@ mod tests {
             (Class::Roomy, 16, 16, 3),
             (Class::Roomy, 2, 4, 1),
         ] {
-            assert_eq!((slots(Kind::Probes, class, cores), slots(Kind::Thumbs, class, cores)), (probes, thumbs), "{class:?} with {cores} cores");
+            assert_eq!(
+                (slots(Kind::Probes, class, cores), slots(Kind::Thumbs, class, cores)),
+                (probes, thumbs),
+                "{class:?} with {cores} cores"
+            );
         }
     }
 
@@ -284,7 +318,10 @@ mod tests {
         assert_eq!(parse_meminfo_total_mb("nothing"), 0);
         assert_eq!(parse_bytes_mb("17179869184\n"), 16384);
         assert_eq!(parse_cpuinfo_count("processor\t: 0\nmodel name\t: x\n\nprocessor\t: 1\nmodel name\t: x\n"), 2);
-        assert_eq!((parse_override("Tiny"), parse_override(" large "), parse_override("small"), parse_override("x")), (Some(Class::Tiny), Some(Class::Roomy), Some(Class::Small), None));
+        assert_eq!(
+            (parse_override("Tiny"), parse_override(" large "), parse_override("small"), parse_override("x")),
+            (Some(Class::Tiny), Some(Class::Roomy), Some(Class::Small), None)
+        );
         assert!(Class::Tiny.is_small() && Class::Small.is_small() && !Class::Roomy.is_small());
         assert_eq!(Class::Small.name(), "small");
     }

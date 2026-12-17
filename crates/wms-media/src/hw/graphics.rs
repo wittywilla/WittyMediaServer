@@ -67,7 +67,8 @@ pub fn lib_dirs(ld_library_path: &str) -> Vec<PathBuf> {
 }
 
 /// Where Vulkan's driver files are.
-pub const VULKAN_ICD_DIRS: [&str; 3] = ["/usr/share/vulkan/icd.d", "/etc/vulkan/icd.d", "/usr/local/share/vulkan/icd.d"];
+pub const VULKAN_ICD_DIRS: [&str; 3] =
+    ["/usr/share/vulkan/icd.d", "/etc/vulkan/icd.d", "/usr/local/share/vulkan/icd.d"];
 
 /// The first folder that has one of these files.
 pub fn find_lib(dirs: &[PathBuf], names: &[&str]) -> Option<PathBuf> {
@@ -100,7 +101,8 @@ fn software_only(driver: &str, why: &str) -> String {
 }
 
 fn file_names(dir: &Path) -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir(dir).into_iter().flatten().filter_map(|e| e.ok()?.file_name().into_string().ok()).collect();
+    let mut v: Vec<String> =
+        std::fs::read_dir(dir).into_iter().flatten().filter_map(|e| e.ok()?.file_name().into_string().ok()).collect();
     v.sort();
     v
 }
@@ -108,11 +110,15 @@ fn file_names(dir: &Path) -> Vec<String> {
 /// Whether OpenGL through EGL works for this vendor's chip.
 pub fn egl_check(dirs: &[PathBuf], vendor: &str, no_device: &str) -> GraphicsCheck {
     if find_lib(dirs, &["libEGL.so.1"]).is_none() {
-        return GraphicsCheck::no("No OpenGL library (libEGL) is installed. In Docker, pull a newer image: 0.8.5-alpha and later have it.");
+        return GraphicsCheck::no(
+            "No OpenGL library (libEGL) is installed. In Docker, pull a newer image: 0.8.5-alpha and later have it.",
+        );
     }
     if vendor == "nvidia" {
         if find_lib(dirs, &["libEGL_nvidia.so.0"]).is_none() {
-            return GraphicsCheck::no("NVIDIA's OpenGL library isn't here. In Docker, the NVIDIA Container Toolkit adds it when NVIDIA_DRIVER_CAPABILITIES includes graphics.");
+            return GraphicsCheck::no(
+                "NVIDIA's OpenGL library isn't here. In Docker, the NVIDIA Container Toolkit adds it when NVIDIA_DRIVER_CAPABILITIES includes graphics.",
+            );
         }
         return GraphicsCheck::yes("NVIDIA");
     }
@@ -130,7 +136,10 @@ pub fn egl_check(dirs: &[PathBuf], vendor: &str, no_device: &str) -> GraphicsChe
     if !names.is_empty() {
         return match find_lib(&dri, names) {
             None => GraphicsCheck::no(format!("Mesa has no OpenGL driver for this chip ({}).", names.join(", "))),
-            Some(p) => GraphicsCheck::yes(format!("Mesa {}", p.file_name().and_then(|n| n.to_str()).unwrap_or_default().trim_end_matches("_dri.so"))),
+            Some(p) => GraphicsCheck::yes(format!(
+                "Mesa {}",
+                p.file_name().and_then(|n| n.to_str()).unwrap_or_default().trim_end_matches("_dri.so")
+            )),
         };
     }
     // A chip of another make: Mesa draws on it only with a driver for a chip. llvmpipe and softpipe (swrast) are the
@@ -151,7 +160,11 @@ pub fn vulkan_check(dirs: &[PathBuf], icd_dirs: &[PathBuf], vendor: &str, no_dev
         return GraphicsCheck::no("The Vulkan loader (libvulkan) isn't installed.");
     }
     let icd = |prefixes: &[&str]| -> Option<String> {
-        icd_dirs.iter().flat_map(|d| file_names(d)).find(|n| n.ends_with(".json") && prefixes.iter().any(|p| n.starts_with(p))).map(|n| n.trim_end_matches(".json").to_string())
+        icd_dirs
+            .iter()
+            .flat_map(|d| file_names(d))
+            .find(|n| n.ends_with(".json") && prefixes.iter().any(|p| n.starts_with(p)))
+            .map(|n| n.trim_end_matches(".json").to_string())
     };
     if !no_device.is_empty() {
         if icd(&["lvp_icd"]).is_some() {
@@ -161,7 +174,9 @@ pub fn vulkan_check(dirs: &[PathBuf], icd_dirs: &[PathBuf], vendor: &str, no_dev
     }
     if vendor == "nvidia" {
         if icd(&["nvidia_icd", "nvidia_layers"]).is_none() {
-            return GraphicsCheck::no("NVIDIA's Vulkan driver isn't here. In Docker, the NVIDIA Container Toolkit adds it when NVIDIA_DRIVER_CAPABILITIES includes graphics.");
+            return GraphicsCheck::no(
+                "NVIDIA's Vulkan driver isn't here. In Docker, the NVIDIA Container Toolkit adds it when NVIDIA_DRIVER_CAPABILITIES includes graphics.",
+            );
         }
         return GraphicsCheck::yes("NVIDIA");
     }
@@ -248,7 +263,12 @@ impl Graphics {
         } else if let Some(d) = self.devices.first() {
             dev = format!("{}, which can't be opened", d.path);
         }
-        format!("device {dev}; video encoding {}; OpenGL (EGL) {}; Vulkan {}", word(&self.vaapi), word(&self.egl), word(&self.vulkan))
+        format!(
+            "device {dev}; video encoding {}; OpenGL (EGL) {}; Vulkan {}",
+            word(&self.vaapi),
+            word(&self.egl),
+            word(&self.vulkan)
+        )
     }
 }
 
@@ -320,13 +340,26 @@ mod tests {
 
     #[test]
     fn the_one_line_says_what_is_ready() {
-        let dev = GpuDevice { path: "/dev/dri/renderD128".into(), vendor: "intel".into(), driver: "i915".into(), usable: true, group: 105, ..GpuDevice::default() };
+        let dev = GpuDevice {
+            path: "/dev/dri/renderD128".into(),
+            vendor: "intel".into(),
+            driver: "i915".into(),
+            usable: true,
+            group: 105,
+            ..GpuDevice::default()
+        };
         let mut working = HwStatus::new(*hw_encoder("h264_qsv").unwrap(), true);
         working.working = true;
         let probe = Probe { gpus: vec![dev], status: vec![working], ..Probe::default() };
         let g = graphics_status(&probe, true, true);
         assert_eq!(g.vaapi, GraphicsCheck::yes("Intel Quick Sync"));
-        assert!(g.line().starts_with("device /dev/dri/renderD128 (intel i915); video encoding yes (Intel Quick Sync); OpenGL (EGL) "), "{}", g.line());
+        assert!(
+            g.line().starts_with(
+                "device /dev/dri/renderD128 (intel i915); video encoding yes (Intel Quick Sync); OpenGL (EGL) "
+            ),
+            "{}",
+            g.line()
+        );
 
         let none = graphics_status(&Probe::default(), false, true);
         assert_eq!(none.vaapi.detail, "Still being tested.");
@@ -335,7 +368,15 @@ mod tests {
         assert!(none.line().starts_with("device none; video encoding no: "));
         let mut failing = HwStatus::new(*hw_encoder("h264_nvenc").unwrap(), true);
         failing.reason = "No NVIDIA device is in the container.".into();
-        let g = graphics_status(&Probe { status: vec![failing], gpus: vec![GpuDevice { usable: true, ..GpuDevice::at("/dev/dri/renderD128") }], ..Probe::default() }, true, true);
+        let g = graphics_status(
+            &Probe {
+                status: vec![failing],
+                gpus: vec![GpuDevice { usable: true, ..GpuDevice::at("/dev/dri/renderD128") }],
+                ..Probe::default()
+            },
+            true,
+            true,
+        );
         assert_eq!(g.vaapi.detail, "NVIDIA NVENC: No NVIDIA device is in the container.");
     }
 

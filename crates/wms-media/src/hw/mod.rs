@@ -16,13 +16,14 @@ pub mod machine;
 pub mod probe;
 pub mod vainfo;
 
-pub use decoders::{parse_decoders, parse_demuxers, parse_filters, NameList};
-pub use devices::{find_gpus, in_container, pick_render, Devices, GpuDevice, DEFAULT_VAAPI_DEVICE};
+pub use decoders::{NameList, parse_decoders, parse_demuxers, parse_filters};
+pub use devices::{DEFAULT_VAAPI_DEVICE, Devices, GpuDevice, find_gpus, in_container, pick_render};
 pub use encoders::{
-    check_expert_args, encoder_cap, hardware_family, hw_encoder, library_encoder, parse_rate, plan_for, split_args, valid_preset, valid_rate, with_cap,
-    video_toolbox_quality, Capped, EncoderPlan, ExpertError, HwEncoder, LibraryEncoder, Profile, HEVC_HW_ENCODERS, HW_ENCODERS,
+    Capped, EncoderPlan, ExpertError, HEVC_HW_ENCODERS, HW_ENCODERS, HwEncoder, LibraryEncoder, Profile,
+    check_expert_args, encoder_cap, hardware_family, hw_encoder, library_encoder, parse_rate, plan_for, split_args,
+    valid_preset, valid_rate, video_toolbox_quality, with_cap,
 };
-pub use graphics::{graphics_status, Graphics, GraphicsCheck};
-pub use machine::{classify, Class, Kind, Machine};
-pub use probe::{probe_hardware, HwStatus, Probe, ProbeOptions};
-pub use vainfo::{parse_va_info, VaInfo};
+pub use graphics::{Graphics, GraphicsCheck, graphics_status};
+pub use machine::{Class, Kind, Machine, classify};
+pub use probe::{HwStatus, Probe, ProbeOptions, probe_hardware};
+pub use vainfo::{VaInfo, parse_va_info};

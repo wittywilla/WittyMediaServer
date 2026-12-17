@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::devices::{self, Devices, GpuDevice};
-use super::encoders::{plan_for, EncoderPlan, HwEncoder, Profile, HW_ENCODERS};
+use super::encoders::{EncoderPlan, HW_ENCODERS, HwEncoder, Profile, plan_for};
 use super::vainfo::{self, VaInfo};
 use crate::error::MediaError;
 use crate::proc::{self, RunOptions};
@@ -151,7 +151,13 @@ pub struct TestRun {
 pub async fn run_test(ffmpeg: &Path, args: &[OsString], limits: &[Duration]) -> TestRun {
     let mut run = TestRun { ok: false, timed_out: false, said: String::new() };
     for (i, limit) in limits.iter().enumerate() {
-        let opts = RunOptions { low_priority: true, timeout: Some(*limit), stderr_head: 4 << 10, stderr_end: 4 << 10, stdout_limit: 1 << 20 };
+        let opts = RunOptions {
+            low_priority: true,
+            timeout: Some(*limit),
+            stderr_head: 4 << 10,
+            stderr_end: 4 << 10,
+            stdout_limit: 1 << 20,
+        };
         match proc::run(ffmpeg, args, &opts).await {
             Ok(out) => return TestRun { ok: out.success(), timed_out: false, said: out.stderr },
             Err(MediaError::TimedOut { .. }) => {
@@ -195,7 +201,14 @@ fn first_chars(s: &str, n: usize) -> String {
 }
 
 /// Encodes a few black frames with one encoder and records what happened in its status.
-pub async fn test_encoder(ffmpeg: &Path, st: &mut HwStatus, devices: &Devices, gpus: &[GpuDevice], container: bool, limits: &[Duration]) {
+pub async fn test_encoder(
+    ffmpeg: &Path,
+    st: &mut HwStatus,
+    devices: &Devices,
+    gpus: &[GpuDevice],
+    container: bool,
+    limits: &[Duration],
+) {
     let plan = plan_for(st.encoder.name, &Profile::default(), devices);
     st.device = devices::device_of(&plan.input_args).unwrap_or_default();
     let run = run_test(ffmpeg, &test_args(&plan), limits).await;
@@ -215,15 +228,18 @@ pub async fn test_encoder(ffmpeg: &Path, st: &mut HwStatus, devices: &Devices, g
         for d in gpus {
             if d.path == st.device && !d.vendor.is_empty() && d.vendor != "intel" && d.vendor != "amd" {
                 let driver = if d.driver.is_empty() { "unknown" } else { &d.driver };
-                st.reason = format!("The graphics device {} isn't Intel's or AMD's (its driver is {driver}): VA-API here has drivers for those only.", d.path);
+                st.reason = format!(
+                    "The graphics device {} isn't Intel's or AMD's (its driver is {driver}): VA-API here has drivers for those only.",
+                    d.path
+                );
             }
         }
     }
     let mut short = msg.clone();
-    if short.len() > 300 {
-        if let Some(i) = short.rfind('\n').filter(|i| *i > 0) {
-            short = short[i + 1..].to_string();
-        }
+    if short.len() > 300
+        && let Some(i) = short.rfind('\n').filter(|i| *i > 0)
+    {
+        short = short[i + 1..].to_string();
     }
     st.error = first_chars(&short, 300);
     // FFmpeg lists encoders this machine has no hardware for, so most of these failing says nothing is wrong.
@@ -272,7 +288,9 @@ pub async fn probe_hardware(ffmpeg: &Path, compiled: &BTreeSet<String>, o: &Prob
     let mut devs = Devices::from_found(&gpus);
     devs.unix_gpu = o.unix_gpu;
     let mut probe = Probe { gpus: gpus.clone(), devices: devs.clone(), container, ..Probe::default() };
-    if let Some(d) = devices::pick_render(&gpus, "").filter(|d| o.unix_gpu && (d.vendor == "intel" || d.vendor == "amd")) {
+    if let Some(d) =
+        devices::pick_render(&gpus, "").filter(|d| o.unix_gpu && (d.vendor == "intel" || d.vendor == "amd"))
+    {
         let found = o.vainfo.clone().or_else(vainfo::find_vainfo);
         let v = vainfo::read_va_info(found.as_deref(), &d.path).await;
         if !v.decode.is_empty() {
@@ -355,13 +373,20 @@ mod tests {
         let line = a.join(" ");
         assert!(line.starts_with("-hide_banner -loglevel error -nostdin -vaapi_device /dev/dri/renderD128 -f lavfi -i color=c=black:s=320x240:r=25:d=0.4 -vf format=nv12,hwupload -c:v h264_vaapi -qp 23"), "{line}");
         assert!(line.ends_with("-f null -"));
-        let line = test_args(&plan("h264_nvenc")).iter().map(|s| s.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ");
+        let line = test_args(&plan("h264_nvenc"))
+            .iter()
+            .map(|s| s.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(" ");
         assert!(line.contains("-vf format=yuv420p -c:v h264_nvenc -preset p4"), "{line}");
     }
 
     #[test]
     fn the_last_words_are_short() {
-        assert_eq!(last_lines("a\n[h264_vaapi] Error x\nnoise\nIt failed here", 300), "[h264_vaapi] Error x / It failed here");
+        assert_eq!(
+            last_lines("a\n[h264_vaapi] Error x\nnoise\nIt failed here", 300),
+            "[h264_vaapi] Error x / It failed here"
+        );
         assert_eq!(last_lines("first\nlast line", 300), "last line");
         assert_eq!(last_lines(&format!("error {}", "z".repeat(400)), 20).len(), 20);
     }
@@ -370,8 +395,14 @@ mod tests {
     #[test]
     fn software_vulkan_is_no_graphics_chip() {
         for (log, want) in [
-            ("[AVHWDeviceContext @ 0x1] GPU listing:\n[AVHWDeviceContext @ 0x1]     0: llvmpipe (LLVM 19.1.7, 256 bits) (software) (0x0)\n[AVHWDeviceContext @ 0x1] Device 0 selected: llvmpipe (LLVM 19.1.7, 256 bits) (software) (0x0)\n", "llvmpipe"),
-            ("[AVHWDeviceContext @ 0x1] Device 0 selected: SwiftShader Device (Subzero) (cpu) (0x0)\n", "SwiftShader Device"),
+            (
+                "[AVHWDeviceContext @ 0x1] GPU listing:\n[AVHWDeviceContext @ 0x1]     0: llvmpipe (LLVM 19.1.7, 256 bits) (software) (0x0)\n[AVHWDeviceContext @ 0x1] Device 0 selected: llvmpipe (LLVM 19.1.7, 256 bits) (software) (0x0)\n",
+                "llvmpipe",
+            ),
+            (
+                "[AVHWDeviceContext @ 0x1] Device 0 selected: SwiftShader Device (Subzero) (cpu) (0x0)\n",
+                "SwiftShader Device",
+            ),
             ("[AVHWDeviceContext @ 0x1] Device 0 selected: Intel(R) Graphics (ADL-N) (integrated) (0x46d1)\n", ""),
             ("[AVHWDeviceContext @ 0x1] Device 0 selected: NVIDIA GeForce RTX 3070 (discrete) (0x2484)\n", ""),
             ("Failed to set value 'vulkan=vk' for option 'init_hw_device'", ""),
@@ -383,7 +414,10 @@ mod tests {
     /// Port of TestVulkanSelectedKnowsSoftware: FFmpeg 7.1 calls llvmpipe "(software)", not "(cpu)".
     #[test]
     fn the_selected_vulkan_device_is_read() {
-        let m = vulkan_selected("[AVHWDeviceContext @ 0x1] Device 0 selected: llvmpipe (LLVM 19.1.7, 256 bits) (software) (0x0)").unwrap();
+        let m = vulkan_selected(
+            "[AVHWDeviceContext @ 0x1] Device 0 selected: llvmpipe (LLVM 19.1.7, 256 bits) (software) (0x0)",
+        )
+        .unwrap();
         assert_eq!(m, ("llvmpipe (LLVM 19.1.7, 256 bits)".to_string(), "software".to_string()));
         let m = vulkan_selected("x\nDevice 12 selected: Intel(R) Graphics (ADL-N) (integrated) (0x46d1)\n").unwrap();
         assert_eq!(m, ("Intel(R) Graphics (ADL-N)".to_string(), "integrated".to_string()));
@@ -407,13 +441,19 @@ mod tests {
     #[tokio::test]
     async fn the_cap_test_finds_an_encoder_that_cant_cap() {
         let dir = tempfile::tempdir().unwrap();
-        let fake = fake_ffmpeg(dir.path(), "for a in \"$@\"; do [ \"$a\" = -maxrate ] && { echo 'Driver does not support VBR RC mode (supported modes: CQP).' >&2; exit 1; }; done\nexit 0");
+        let fake = fake_ffmpeg(
+            dir.path(),
+            "for a in \"$@\"; do [ \"$a\" = -maxrate ] && { echo 'Driver does not support VBR RC mode (supported modes: CQP).' >&2; exit 1; }; done\nexit 0",
+        );
         let devs = Devices::default();
         let mut st = HwStatus::new(*super::super::encoders::hw_encoder("h264_vaapi").unwrap(), true);
         test_encoder(&fake, &mut st, &devs, &[], false, &TEST_LIMITS).await;
         assert!(st.working && st.tested, "constant quality should pass: {st:?}");
         test_cap(&fake, &mut st, &devs, &[]).await;
-        assert!(st.no_cap && !st.cap_reason.is_empty() && st.error.contains("VBR"), "the limit's failure should be noted: {st:?}");
+        assert!(
+            st.no_cap && !st.cap_reason.is_empty() && st.error.contains("VBR"),
+            "the limit's failure should be noted: {st:?}"
+        );
         // Only Intel's and VA-API's encoders are tried again.
         let mut amf = HwStatus::new(*super::super::encoders::hw_encoder("h264_amf").unwrap(), true);
         amf.working = true;
@@ -428,7 +468,10 @@ mod tests {
     async fn a_test_that_runs_out_of_time_is_tried_again() {
         let dir = tempfile::tempdir().unwrap();
         let marker = dir.path().join("first");
-        let fake = fake_ffmpeg(dir.path(), &format!("if [ ! -e '{0}' ]; then : > '{0}'; sleep 5; fi\nexit 0", marker.display()));
+        let fake = fake_ffmpeg(
+            dir.path(),
+            &format!("if [ ! -e '{0}' ]; then : > '{0}'; sleep 5; fi\nexit 0", marker.display()),
+        );
         let limits = [Duration::from_millis(400), Duration::from_secs(20)];
         let mut st = HwStatus::new(*super::super::encoders::hw_encoder("h264_nvenc").unwrap(), true);
         test_encoder(&fake, &mut st, &Devices::default(), &[], false, &limits).await;
@@ -436,7 +479,15 @@ mod tests {
 
         let slow = fake_ffmpeg(dir.path(), "sleep 5");
         let mut st = HwStatus::new(*super::super::encoders::hw_encoder("h264_nvenc").unwrap(), true);
-        test_encoder(&slow, &mut st, &Devices::default(), &[], false, &[Duration::from_millis(200), Duration::from_millis(300)]).await;
+        test_encoder(
+            &slow,
+            &mut st,
+            &Devices::default(),
+            &[],
+            false,
+            &[Duration::from_millis(200), Duration::from_millis(300)],
+        )
+        .await;
         assert!(!st.working && st.reason.contains("took too long"), "{st:?}");
     }
 
@@ -454,12 +505,31 @@ mod tests {
                 log.display()
             ),
         );
-        let compiled: BTreeSet<String> = ["h264_nvenc", "h264_qsv", "h264_vaapi", "h264_amf", "h264_videotoolbox"].map(String::from).into();
-        let intel = GpuDevice { path: "/dev/dri/renderD128".into(), vendor: "intel".into(), driver: "i915".into(), group: 105, usable: true, ..GpuDevice::default() };
-        let o = ProbeOptions { gpus: Some(vec![intel]), container: Some(true), vainfo: None, apple: false, unix_gpu: true, limits: vec![Duration::from_secs(20)] };
+        let compiled: BTreeSet<String> =
+            ["h264_nvenc", "h264_qsv", "h264_vaapi", "h264_amf", "h264_videotoolbox"].map(String::from).into();
+        let intel = GpuDevice {
+            path: "/dev/dri/renderD128".into(),
+            vendor: "intel".into(),
+            driver: "i915".into(),
+            group: 105,
+            usable: true,
+            ..GpuDevice::default()
+        };
+        let o = ProbeOptions {
+            gpus: Some(vec![intel]),
+            container: Some(true),
+            vainfo: None,
+            apple: false,
+            unix_gpu: true,
+            limits: vec![Duration::from_secs(20)],
+        };
         let p = probe_hardware(&fake, &compiled, &o).await;
         let st = |n: &str| p.status_of(n).unwrap().clone();
-        assert!(!st("h264_nvenc").working && st("h264_nvenc").reason.contains("NVIDIA Container Toolkit"), "no NVIDIA device: not started: {:?}", st("h264_nvenc"));
+        assert!(
+            !st("h264_nvenc").working && st("h264_nvenc").reason.contains("NVIDIA Container Toolkit"),
+            "no NVIDIA device: not started: {:?}",
+            st("h264_nvenc")
+        );
         assert!(st("h264_qsv").working && !st("h264_qsv").no_cap && st("h264_vaapi").working);
         assert!(!st("h264_amf").tested && st("h264_amf").reason.contains("No AMD"), "{:?}", st("h264_amf"));
         assert!(!st("h264_videotoolbox").tested, "VideoToolbox is for a Mac");
@@ -478,7 +548,13 @@ mod tests {
         if !cfg!(target_os = "macos") || !ffmpeg.is_file() {
             return;
         }
-        let Ok(out) = proc::run(ffmpeg, &proc::args(["-hide_banner", "-encoders"]), &RunOptions { timeout: Some(Duration::from_secs(20)), ..RunOptions::default() }).await else {
+        let Ok(out) = proc::run(
+            ffmpeg,
+            &proc::args(["-hide_banner", "-encoders"]),
+            &RunOptions { timeout: Some(Duration::from_secs(20)), ..RunOptions::default() },
+        )
+        .await
+        else {
             return;
         };
         if !String::from_utf8_lossy(&out.stdout).contains("h264_videotoolbox") {
@@ -494,22 +570,63 @@ mod tests {
         for quality in modes {
             for cap in [None, Some("2000k")] {
                 let dir = tempfile::tempdir().unwrap();
-                let plan = plan_for("h264_videotoolbox", &Profile { crf: 21, cap_rate: cap, video_toolbox_quality: quality, ..Profile::default() }, &Devices::default());
-                let mut args: Vec<String> = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "lavfi", "-i", "testsrc=s=1280x720:r=30:d=2", "-vf"].map(String::from).to_vec();
+                let plan = plan_for(
+                    "h264_videotoolbox",
+                    &Profile { crf: 21, cap_rate: cap, video_toolbox_quality: quality, ..Profile::default() },
+                    &Devices::default(),
+                );
+                let mut args: Vec<String> = [
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-nostdin",
+                    "-y",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc=s=1280x720:r=30:d=2",
+                    "-vf",
+                ]
+                .map(String::from)
+                .to_vec();
                 args.push(format!("setsar=1,format={}", plan.pix_fmt));
                 args.extend(["-c:v".to_string(), plan.name.clone()]);
                 args.extend(plan.args.iter().cloned());
                 args.extend(
-                    ["-force_key_frames", "expr:gte(t,n_forced*1)", "-g", "30", "-f", "hls", "-hls_time", "1", "-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4", "-hls_list_size", "0", "-hls_segment_filename"]
-                        .map(String::from),
+                    [
+                        "-force_key_frames",
+                        "expr:gte(t,n_forced*1)",
+                        "-g",
+                        "30",
+                        "-f",
+                        "hls",
+                        "-hls_time",
+                        "1",
+                        "-hls_segment_type",
+                        "fmp4",
+                        "-hls_fmp4_init_filename",
+                        "init.mp4",
+                        "-hls_list_size",
+                        "0",
+                        "-hls_segment_filename",
+                    ]
+                    .map(String::from),
                 );
                 args.push(dir.path().join("seg%05d.m4s").to_string_lossy().into_owned());
                 args.push(dir.path().join("out.m3u8").to_string_lossy().into_owned());
-                let opts = RunOptions { timeout: Some(Duration::from_secs(60)), low_priority: true, ..RunOptions::default() };
+                let opts =
+                    RunOptions { timeout: Some(Duration::from_secs(60)), low_priority: true, ..RunOptions::default() };
                 let out = proc::run(ffmpeg, &proc::args(&args), &opts).await.unwrap();
                 assert!(out.success(), "quality {quality}, cap {cap:?}: {}\n{:?}", out.stderr, plan.args);
-                let segs = std::fs::read_dir(dir.path()).unwrap().filter_map(Result::ok).filter(|e| e.file_name().to_string_lossy().starts_with("seg")).count();
-                assert!(segs >= 2 && dir.path().join("init.mp4").is_file() && dir.path().join("out.m3u8").is_file(), "quality {quality}, cap {cap:?}: {segs} segments");
+                let segs = std::fs::read_dir(dir.path())
+                    .unwrap()
+                    .filter_map(Result::ok)
+                    .filter(|e| e.file_name().to_string_lossy().starts_with("seg"))
+                    .count();
+                assert!(
+                    segs >= 2 && dir.path().join("init.mp4").is_file() && dir.path().join("out.m3u8").is_file(),
+                    "quality {quality}, cap {cap:?}: {segs} segments"
+                );
             }
         }
     }

@@ -500,6 +500,7 @@ impl Session {
             subs: s.burn.is_some(),
             cpu_only: s.copy_video || s.no_video || s.hold_last_frame || !s.holes.is_empty() || !s.quality.video_args.is_empty(),
             target_codec: s.target_codec.clone(),
+            cap_rate: s.cap_rate(),
         }
     }
 
@@ -1235,6 +1236,7 @@ impl Sessions {
             subs: spec.burn.is_some(),
             cpu_only: spec.copy_video || spec.no_video || spec.hold_last_frame || !spec.holes.is_empty() || !spec.quality.video_args.is_empty(),
             target_codec: spec.target_codec.clone(),
+            cap_rate: spec.cap_rate(),
         };
         let hc = self.inner.cfg.selector.choose(&ChoiceRequest { level, preset: spec.preset.as_deref(), quality: &spec.quality, source: src });
         hc.work(spec.copy_video || spec.no_video)

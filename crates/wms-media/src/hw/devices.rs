@@ -55,7 +55,11 @@ pub const DEFAULT_VAAPI_DEVICE: &str = "/dev/dri/renderD128";
 
 impl Default for Devices {
     fn default() -> Self {
-        Devices { vaapi: DEFAULT_VAAPI_DEVICE.into(), qsv: String::new(), unix_gpu: cfg!(any(target_os = "linux", target_os = "freebsd")) }
+        Devices {
+            vaapi: DEFAULT_VAAPI_DEVICE.into(),
+            qsv: String::new(),
+            unix_gpu: cfg!(any(target_os = "linux", target_os = "freebsd")),
+        }
     }
 }
 
@@ -126,7 +130,8 @@ pub fn vendor_of_driver(driver: &str) -> &'static str {
 
 /// Whether the server runs in a container (the image sets `WMS_DOCKER=1`; Docker and Podman leave a file at the root too).
 pub fn in_container() -> bool {
-    std::env::var("WMS_DOCKER").is_ok_and(|v| v == "1") || ["/.dockerenv", "/run/.containerenv"].iter().any(|f| std::path::Path::new(f).exists())
+    std::env::var("WMS_DOCKER").is_ok_and(|v| v == "1")
+        || ["/.dockerenv", "/run/.containerenv"].iter().any(|f| std::path::Path::new(f).exists())
 }
 
 /// The process's group IDs, its main one first.
@@ -152,10 +157,11 @@ pub fn own_uid() -> u32 {
 pub fn group_name_in(etc_group: &str, gid: i64) -> String {
     for line in etc_group.lines() {
         let mut f = line.split(':');
-        if let (Some(name), Some(_), Some(id)) = (f.next(), f.next(), f.next()) {
-            if id.trim().parse::<i64>().is_ok_and(|n| n == gid) && !name.is_empty() {
-                return name.to_string();
-            }
+        if let (Some(name), Some(_), Some(id)) = (f.next(), f.next(), f.next())
+            && id.trim().parse::<i64>().is_ok_and(|n| n == gid)
+            && !name.is_empty()
+        {
+            return name.to_string();
         }
     }
     gid.to_string()
@@ -193,7 +199,8 @@ pub fn explain_access(d: &mut GpuDevice, why: Refusal, err: &str, container: boo
     match () {
         () if why == Refusal::NotAllowed && container => {
             d.problem = format!("The container can see {} but isn't allowed to use it.", d.path);
-            d.fix = "Pass the device with devices: - /dev/dri:/dev/dri (not as a volume), then recreate the container.".into();
+            d.fix = "Pass the device with devices: - /dev/dri:/dev/dri (not as a volume), then recreate the container."
+                .into();
         }
         () if denied && d.group >= 0 && !group_rw => {
             d.problem = if owner_rw {
@@ -211,7 +218,10 @@ pub fn explain_access(d: &mut GpuDevice, why: Refusal, err: &str, container: boo
         }
         () if denied && d.group >= 0 && container => {
             d.problem = format!("{who} isn't in group {}, which owns {}.", d.group, d.path);
-            d.fix = format!("Add the group's ID to the container: group_add: [\"{0}\"] in the compose file (or --group-add {0}), then recreate it.", d.group);
+            d.fix = format!(
+                "Add the group's ID to the container: group_add: [\"{0}\"] in the compose file (or --group-add {0}), then recreate it.",
+                d.group
+            );
         }
         () if denied && d.group >= 0 => {
             d.problem = format!("{who} isn't in group {}, which owns {}.", d.group, d.path);
@@ -351,7 +361,10 @@ fn problem_and_fix(d: &GpuDevice) -> String {
 /// Says why there is no usable render node (for VA-API, or `vendor`'s for Quick Sync), for the encoder's line in Settings.
 pub fn why_no_render(devs: &[GpuDevice], vendor: &str, what: &str, container: bool) -> String {
     for d in devs {
-        if d.path.starts_with("/dev/dri/renderD") && !d.usable && (vendor.is_empty() || d.vendor == vendor || d.vendor.is_empty()) {
+        if d.path.starts_with("/dev/dri/renderD")
+            && !d.usable
+            && (vendor.is_empty() || d.vendor == vendor || d.vendor.is_empty())
+        {
             return problem_and_fix(d);
         }
     }
@@ -362,7 +375,8 @@ pub fn why_no_render(devs: &[GpuDevice], vendor: &str, what: &str, container: bo
         return "Only WSL's graphics device (/dev/dxg) is here, not a /dev/dri render node.".into();
     }
     if container {
-        return "No graphics device was passed to the container: add devices: - /dev/dri:/dev/dri to the compose file.".into();
+        return "No graphics device was passed to the container: add devices: - /dev/dri:/dev/dri to the compose file."
+            .into();
     }
     "No graphics device (/dev/dri/renderD*) was found: the graphics driver may not be loaded.".into()
 }
@@ -403,7 +417,12 @@ pub fn explain_encoder_error(vendor: &str, msg: &str, container: bool) -> String
     let has = |words: &[&str]| words.iter().any(|w| m.contains(w));
     let said = match vendor {
         "vaapi" => {
-            if has(&["va_opendriver() returns -1", "vainitialize failed", "failed to initialise vaapi connection", "unknown libva error"]) {
+            if has(&[
+                "va_opendriver() returns -1",
+                "vainitialize failed",
+                "failed to initialise vaapi connection",
+                "unknown libva error",
+            ]) {
                 "The VA-API driver for this graphics chip isn't installed (intel-media-va-driver for Intel, mesa-va-drivers for AMD)."
             } else if has(&["no usable encoding profile", "no usable encoding entrypoint", "unsupported"]) {
                 "The graphics chip or its driver can't encode H.264 with VA-API."
@@ -431,7 +450,8 @@ pub fn explain_encoder_error(vendor: &str, msg: &str, container: bool) -> String
                 }
             } else if has(&["no capable devices found", "no nvenc capable devices"]) {
                 "No NVIDIA graphics card with a video encoder was found."
-            } else if has(&["driver does not support the required nvenc api version", "minimum required nvidia driver"]) {
+            } else if has(&["driver does not support the required nvenc api version", "minimum required nvidia driver"])
+            {
                 "NVIDIA's driver is too old for this FFmpeg: update the driver on the host."
             } else if has(&["openencodesessionex failed: out of memory", "incompatible client key"]) {
                 "The card has no encoding session free: consumer cards allow only a few at once."
@@ -439,7 +459,9 @@ pub fn explain_encoder_error(vendor: &str, msg: &str, container: bool) -> String
                 ""
             }
         }
-        "amd" if has(&["dll amfrt", "libamfrt", "cannot load"]) => "AMD's AMF runtime isn't installed (it comes with AMD's own driver).",
+        "amd" if has(&["dll amfrt", "libamfrt", "cannot load"]) => {
+            "AMD's AMF runtime isn't installed (it comes with AMD's own driver)."
+        }
         _ => "",
     };
     said.to_string()
@@ -457,26 +479,31 @@ mod tests {
     /// Port of TestExplainAccess.
     #[test]
     fn a_refused_device_says_what_to_do() {
-        let mut d = GpuDevice { path: "/dev/dri/renderD128".into(), group: 105, mode: "0660".into(), ..GpuDevice::default() };
+        let mut d =
+            GpuDevice { path: "/dev/dri/renderD128".into(), group: 105, mode: "0660".into(), ..GpuDevice::default() };
         explain_access(&mut d, Refusal::Denied, "permission denied", true, 999, &[10]);
         assert!(d.problem.contains("user 999, groups 10") && d.problem.contains("group 105"), "{}", d.problem);
         assert!(d.fix.contains("group_add: [\"105\"]"), "{}", d.fix);
 
         // Outside a container the user is added to the group instead.
-        let mut d = GpuDevice { path: "/dev/dri/renderD128".into(), group: 105, mode: "0660".into(), ..GpuDevice::default() };
+        let mut d =
+            GpuDevice { path: "/dev/dri/renderD128".into(), group: 105, mode: "0660".into(), ..GpuDevice::default() };
         explain_access(&mut d, Refusal::Denied, "permission denied", false, 999, &[10]);
         assert!(!d.fix.contains("group_add") && d.fix.contains("usermod -aG"), "{}", d.fix);
 
         // Only its owner may open it: a group won't help until the host allows the group.
-        let mut d = GpuDevice { path: "/dev/dri/renderD128".into(), group: 0, mode: "0600".into(), ..GpuDevice::default() };
+        let mut d =
+            GpuDevice { path: "/dev/dri/renderD128".into(), group: 0, mode: "0600".into(), ..GpuDevice::default() };
         explain_access(&mut d, Refusal::Denied, "permission denied", true, 999, &[10]);
         assert!(d.problem.contains("only its owner") && d.fix.contains("chmod g+rw"), "{} / {}", d.problem, d.fix);
-        let mut d = GpuDevice { path: "/dev/dri/renderD128".into(), group: 0, mode: "0000".into(), ..GpuDevice::default() };
+        let mut d =
+            GpuDevice { path: "/dev/dri/renderD128".into(), group: 0, mode: "0000".into(), ..GpuDevice::default() };
         explain_access(&mut d, Refusal::Denied, "permission denied", true, 999, &[10]);
         assert!(d.problem.contains("nobody but root"), "{}", d.problem);
 
         // Mounted as a volume, not passed as a device.
-        let mut d = GpuDevice { path: "/dev/dri/renderD128".into(), group: 105, mode: "0660".into(), ..GpuDevice::default() };
+        let mut d =
+            GpuDevice { path: "/dev/dri/renderD128".into(), group: 105, mode: "0660".into(), ..GpuDevice::default() };
         explain_access(&mut d, Refusal::NotAllowed, "operation not permitted", true, 999, &[10]);
         assert!(d.fix.contains("devices:"), "{}", d.fix);
 
@@ -489,17 +516,33 @@ mod tests {
     /// Port of TestPickRender.
     #[test]
     fn va_api_takes_intel_and_amd_nodes_first() {
-        let mut devs = vec![dev("/dev/dri/renderD128", "nvidia", true), dev("/dev/dri/renderD129", "intel", true), dev("/dev/nvidia0", "nvidia", true)];
-        assert_eq!(pick_render(&devs, "").unwrap().path, "/dev/dri/renderD129", "VA-API should take Intel's node before NVIDIA's");
+        let mut devs = vec![
+            dev("/dev/dri/renderD128", "nvidia", true),
+            dev("/dev/dri/renderD129", "intel", true),
+            dev("/dev/nvidia0", "nvidia", true),
+        ];
+        assert_eq!(
+            pick_render(&devs, "").unwrap().path,
+            "/dev/dri/renderD129",
+            "VA-API should take Intel's node before NVIDIA's"
+        );
         assert_eq!(pick_render(&devs, "intel").unwrap().path, "/dev/dri/renderD129");
         assert!(pick_render(&devs, "amd").is_none(), "no AMD node here");
         devs[1].usable = false;
         assert_eq!(pick_render(&devs, "").unwrap().path, "/dev/dri/renderD128", "only the NVIDIA node is left");
         // FreeBSD has no /sys to say whose a node is: it's still tried, after a known match.
         let mut unknown = vec![dev("/dev/dri/renderD128", "", true)];
-        assert_eq!(pick_render(&unknown, "intel").unwrap().path, "/dev/dri/renderD128", "an unknown node should be tried for Quick Sync");
+        assert_eq!(
+            pick_render(&unknown, "intel").unwrap().path,
+            "/dev/dri/renderD128",
+            "an unknown node should be tried for Quick Sync"
+        );
         unknown.push(dev("/dev/dri/renderD129", "intel", true));
-        assert_eq!(pick_render(&unknown, "intel").unwrap().path, "/dev/dri/renderD129", "a known Intel node comes first");
+        assert_eq!(
+            pick_render(&unknown, "intel").unwrap().path,
+            "/dev/dri/renderD129",
+            "a known Intel node comes first"
+        );
     }
 
     /// Port of TestMissingDevice.
@@ -514,16 +557,25 @@ mod tests {
             ..GpuDevice::default()
         };
         for vendor in ["vaapi", "intel"] {
-            assert!(missing_device(vendor, std::slice::from_ref(&denied), true, true).contains("group_add"), "{vendor}");
+            assert!(
+                missing_device(vendor, std::slice::from_ref(&denied), true, true).contains("group_add"),
+                "{vendor}"
+            );
         }
-        assert!(missing_device("nvidia", std::slice::from_ref(&denied), true, true).contains("NVIDIA Container Toolkit"));
+        assert!(
+            missing_device("nvidia", std::slice::from_ref(&denied), true, true).contains("NVIDIA Container Toolkit")
+        );
         assert!(missing_device("vaapi", &[], true, true).contains("devices: - /dev/dri:/dev/dri"));
         assert!(missing_device("vaapi", &[dev("/dev/dxg", "other", true)], true, true).contains("/dev/dxg"));
         let ok = dev("/dev/dri/renderD128", "amd", true);
         assert_eq!(missing_device("vaapi", std::slice::from_ref(&ok), true, true), "", "an AMD node does VA-API");
         assert!(missing_device("intel", std::slice::from_ref(&ok), true, true).contains("No Intel"));
         assert_eq!(missing_device("nvidia", &[dev("/dev/nvidia0", "nvidia", true)], true, true), "");
-        assert_eq!(missing_device("nvidia", &[dev("/dev/dxg", "other", true)], true, true), "", "WSL reaches NVIDIA through /dev/dxg");
+        assert_eq!(
+            missing_device("nvidia", &[dev("/dev/dxg", "other", true)], true, true),
+            "",
+            "WSL reaches NVIDIA through /dev/dxg"
+        );
         assert_eq!(missing_device("vaapi", &[], true, false), "", "Windows and macOS can't tell before trying");
         assert!(missing_device("amd", &[dev("/dev/dri/renderD128", "intel", true)], false, true).contains("No AMD"));
         assert!(missing_device("nvidia", &[], false, true).contains("/dev/nvidia0"));
@@ -533,7 +585,11 @@ mod tests {
     #[test]
     fn encoder_errors_are_put_in_plain_words() {
         for (vendor, msg, want) in [
-            ("vaapi", "[AVHWDeviceContext @ 0x1] libva: va_openDriver() returns -1\nFailed to initialise VAAPI connection: -1 (unknown libva error).", "mesa-va-drivers"),
+            (
+                "vaapi",
+                "[AVHWDeviceContext @ 0x1] libva: va_openDriver() returns -1\nFailed to initialise VAAPI connection: -1 (unknown libva error).",
+                "mesa-va-drivers",
+            ),
             ("intel", "[AVHWDeviceContext @ 0x1] Error creating a MFX session: -9.", "libmfx-gen1.2"),
             ("nvidia", "[h264_nvenc @ 0x1] Cannot load libcuda.so.1", "Container Toolkit"),
             ("nvidia", "[h264_nvenc @ 0x1] No capable devices found", "No NVIDIA"),
@@ -545,7 +601,10 @@ mod tests {
             let got = explain_encoder_error(vendor, msg, true);
             assert!(if want.is_empty() { got.is_empty() } else { got.contains(want) }, "{vendor} {msg:?}: {got:?}");
         }
-        assert!(explain_encoder_error("nvidia", "Cannot load libcuda.so.1", false).contains("too old"), "outside a container the driver is the host's");
+        assert!(
+            explain_encoder_error("nvidia", "Cannot load libcuda.so.1", false).contains("too old"),
+            "outside a container the driver is the host's"
+        );
     }
 
     /// Port of TestDeviceArgsFollowTheDeviceFound.
@@ -563,7 +622,10 @@ mod tests {
         // Intel's node first: FFmpeg's own choice is the same, and is left alone.
         assert!(Devices { qsv: DEFAULT_VAAPI_DEVICE.into(), ..d.clone() }.device_args("qsv").is_empty());
         assert!(d.device_args("nvenc").is_empty());
-        let found = Devices::from_found(&[dev("/dev/dri/renderD128", "nvidia", true), dev("/dev/dri/renderD129", "intel", true)]);
+        let found = Devices::from_found(&[
+            dev("/dev/dri/renderD128", "nvidia", true),
+            dev("/dev/dri/renderD129", "intel", true),
+        ]);
         assert_eq!((found.vaapi.as_str(), found.qsv.as_str()), ("/dev/dri/renderD129", "/dev/dri/renderD129"));
         assert_eq!(Devices::from_found(&[]).vaapi, DEFAULT_VAAPI_DEVICE);
     }
@@ -572,15 +634,30 @@ mod tests {
     fn groups_and_vendors_have_names() {
         let etc = "root:x:0:\nrender:x:105:willow\nvideo:x:44:\n";
         assert_eq!((group_name_in(etc, 105).as_str(), group_name_in(etc, 999).as_str()), ("render", "999"));
-        assert_eq!((vendor_of("0x8086\n"), vendor_of("0x1002"), vendor_of("0x10DE"), vendor_of("0x1af4"), vendor_of("")), ("intel", "amd", "nvidia", "other", ""));
-        assert_eq!((vendor_of_driver("xe"), vendor_of_driver("radeon"), vendor_of_driver("nouveau"), vendor_of_driver("virtio_gpu"), vendor_of_driver("")), ("intel", "amd", "nvidia", "other", ""));
+        assert_eq!(
+            (vendor_of("0x8086\n"), vendor_of("0x1002"), vendor_of("0x10DE"), vendor_of("0x1af4"), vendor_of("")),
+            ("intel", "amd", "nvidia", "other", "")
+        );
+        assert_eq!(
+            (
+                vendor_of_driver("xe"),
+                vendor_of_driver("radeon"),
+                vendor_of_driver("nouveau"),
+                vendor_of_driver("virtio_gpu"),
+                vendor_of_driver("")
+            ),
+            ("intel", "amd", "nvidia", "other", "")
+        );
     }
 
     #[test]
     fn why_there_is_no_render_node() {
         assert!(why_no_render(&[], "", "", true).contains("devices: - /dev/dri:/dev/dri"));
         assert!(why_no_render(&[], "", "", false).contains("driver may not be loaded"));
-        assert!(why_no_render(&[dev("/dev/dri/renderD128", "amd", true)], "intel", "Intel", false).contains("No Intel graphics device"));
+        assert!(
+            why_no_render(&[dev("/dev/dri/renderD128", "amd", true)], "intel", "Intel", false)
+                .contains("No Intel graphics device")
+        );
     }
 
     /// Port of TestFindGPUsIn: plain files stand in for device nodes, and opening one is refused the same way.
@@ -609,7 +686,13 @@ mod tests {
         let paths: Vec<_> = got.iter().map(|d| d.path.as_str()).collect();
         assert_eq!(paths, ["/dev/dri/renderD128", "/dev/dri/renderD129", "/dev/nvidia0"], "nvidiactl isn't a card");
         let (locked, open) = (&got[0], &got[1]);
-        assert!(!locked.usable && !locked.problem.is_empty() && locked.mode == "0000" && locked.group == i64::from(own_groups()[0]), "{locked:?}");
+        assert!(
+            !locked.usable
+                && !locked.problem.is_empty()
+                && locked.mode == "0000"
+                && locked.group == i64::from(own_groups()[0]),
+            "{locked:?}"
+        );
         assert!(locked.problem.contains("nobody but root"), "mode 0000 says who may open it: {}", locked.problem);
         assert!(open.usable && open.vendor == "intel" && open.driver == "i915", "{open:?}");
         assert_eq!((got[2].vendor.as_str(), got[2].driver.as_str()), ("nvidia", "nvidia"));

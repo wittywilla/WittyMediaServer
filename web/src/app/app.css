@@ -103,3 +103,6 @@
 .app-name-shown { display: inline-flex; align-items: center; gap: var(--sp-2, 8px); min-inline-size: 0; font-weight: 600; }
 .app-name-shown .brand-mark { inline-size: 1.75rem; block-size: 1.75rem; }
 .app-brand .brand-badge { inline-size: 1.75rem; block-size: 1.75rem; font-size: var(--text-sm); }
+
+/* The player host's layer holds the one player: the player draws itself (full screen, or its own small bar in the corner), so the layer takes no room. */
+.player-host { display: contents; }

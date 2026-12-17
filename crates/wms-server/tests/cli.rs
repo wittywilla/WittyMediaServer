@@ -5,17 +5,26 @@
 
 use std::process::{Command, Output};
 
-fn run(args: &[&str]) -> Output {
-    // A folder of its own, so that nothing of the real computer's is read or touched.
-    let dir = tempfile::tempdir().expect("folder");
-    let out = Command::new(env!("CARGO_BIN_EXE_wittymediaserver"))
-        .args(args)
+/// The program, with nothing of the real computer's to read or touch: every folder it looks for is in `dir`.
+fn program(dir: &std::path::Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_wittymediaserver"));
+    command
         .env_clear()
-        .env("HOME", dir.path())
-        .env("XDG_CONFIG_HOME", dir.path().join("config"))
-        .env("WITTY_POINTER_FILE", dir.path().join("pointer.toml"))
-        .output()
-        .expect("the program runs");
+        .env("HOME", dir)
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        // Windows keeps the user's folders in these, and needs its own folder to start a program.
+        .env("APPDATA", dir.join("AppData/Roaming"))
+        .env("LOCALAPPDATA", dir.join("AppData/Local"))
+        .env("WITTY_POINTER_FILE", dir.join("pointer.toml"));
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        command.env("SystemRoot", root);
+    }
+    command
+}
+
+fn run(args: &[&str]) -> Output {
+    let dir = tempfile::tempdir().expect("folder");
+    let out = program(dir.path()).args(args).output().expect("the program runs");
     drop(dir);
     out
 }
@@ -68,18 +77,15 @@ fn the_disc_commands_point_at_the_modules() {
 fn a_bad_setting_stops_the_start_in_words() {
     let out = run(&["serve", "--max-connections", "3"]);
     assert!(!out.status.success());
-    assert!(text(&out.stderr).contains("max-connections must be at least 16"));
+    assert!(text(&out.stderr).contains("max-connections must be at least 16"), "{}", text(&out.stderr));
 }
 
 #[test]
 fn config_init_writes_a_starter_that_config_path_then_reads() {
     let dir = tempfile::tempdir().expect("folder");
     let program = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_wittymediaserver"))
+        program(dir.path())
             .args(args)
-            .env_clear()
-            .env("HOME", dir.path())
-            .env("XDG_CONFIG_HOME", dir.path().join("config"))
             .env("WITTY_DATA_DIR", dir.path().join("data"))
             .output()
             .expect("the program runs")

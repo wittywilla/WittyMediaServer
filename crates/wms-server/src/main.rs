@@ -154,8 +154,11 @@ async fn start(config: Config, db: Db) -> Result<Ended, Error> {
             core.stop();
         }
     };
+    let counted = core.clone();
     wms_http::serve(listener, App::new(core, instance, network).router(), stop).await;
     jobs.abort();
+    // Screen time held in memory is written down, so a restart doesn't give it back.
+    counted.flush_screen_time().await;
     if restart.load(std::sync::atomic::Ordering::Relaxed) {
         tracing::info!("the server has stopped, to start again");
         return Ok(Ended::Restart);

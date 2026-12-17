@@ -219,17 +219,92 @@ export interface PasswordReset {
   password: string
 }
 
-/** What an account may see. A limit that is left out isn't there. musicAges is used for music in place of ages, as most songs have no rating. A title outside the limits doesn't exist for that account: not in lists, searches or counts, and not by its address. */
+/** What an account may see and do. A limit that is left out isn't there. A title outside the limits doesn't exist for that account: not in lists, searches or counts, and not by its address. Titles named in blocked are never allowed; titles named in allowed are, whatever the other limits say. */
 export interface Limits {
   ages?: AgeLimit
-  musicAges?: AgeLimit
+  kinds?: KindAges
   /** Only these libraries. Empty means none. */
   libraryIds?: string[]
   /** Only titles with one of these. */
   onlyGenres?: string[]
   blockedGenres?: string[]
+  /** No videos with any of these tags. */
+  blockedTags?: string[]
+  allowed?: LimitTitles
+  blocked?: LimitTitles
+  channels?: ChannelLimit
+  /** What it may not do. */
+  off?: LimitFeature[]
+  time?: TimeRules
   /** Leaving the account on a device it's signed in on takes the parents' PIN, once one is set. */
   keptOnDevice?: boolean
+}
+
+/** Age limits for one kind of title each, in place of ages. Most songs have no rating, so music often has its own. */
+export interface KindAges {
+  film?: AgeLimit
+  tv?: AgeLimit
+  game?: AgeLimit
+  music?: AgeLimit
+  book?: AgeLimit
+}
+
+/** Titles named one by one, by show, or by a collection that lists them. One made from a rule names nothing. */
+export interface LimitTitles {
+  itemIds?: string[]
+  showIds?: string[]
+  collectionIds?: string[]
+}
+
+/** Which channels it may watch. Left out, every channel. */
+export interface ChannelLimit {
+  /** The server's own channels, made from its libraries. */
+  library: boolean
+  /** Channels from tuners and internet TV. */
+  tuner: boolean
+}
+
+/** Something an account can be kept from doing. games also keeps games out of lists. watchParties is starting and joining them, remoteControl playing on other devices, away using the server away from home, editProfile changing its own name and picture, and editLayout rearranging pages for itself. */
+export type LimitFeature = 'games' | 'recordings' | 'downloads' | 'sharing' | 'comments' | 'watchParties' | 'remoteControl' | 'away' | 'editProfile' | 'editLayout' | (string & {})
+
+/** When it may play things, and for how long each day. Times are HH:MM on the server's clock. A bedtime with no earliest time starts the day at 06:00. */
+export interface TimeRules {
+  /** Minutes a day Monday to Friday. 0 is no allowance. */
+  schoolDayMinutes?: number
+  /** Minutes a day at the weekend. 0 is no allowance. */
+  weekendMinutes?: number
+  /** The earliest time of day. */
+  from?: string
+  /** Bedtime before a school day, Sunday to Thursday. */
+  schoolNightUntil?: string
+  /** Bedtime on Friday and Saturday. */
+  weekendUntil?: string
+}
+
+/** Whether an account may play now, and its screen time today. */
+export interface ScreenTime {
+  allowed: boolean
+  reason?: ScreenTimeReason
+  /** Why not, fit to show. */
+  message?: string
+  /** Today's allowance with extra time added. Left out for none. */
+  allowanceSeconds?: number
+  usedSeconds: number
+  /** Extra time a parent gave today. */
+  extraSeconds: number
+  /** How long playing may go on from now. Left out when nothing stops it today. */
+  remainingSeconds?: number
+  /** When playing must stop. */
+  until?: string
+  /** When playing may start again. */
+  nextAt?: string
+}
+
+/** allowance is today's time used up, bedtime past the last hour, and early before the first. */
+export type ScreenTimeReason = 'allowance' | 'bedtime' | 'early' | (string & {})
+
+export interface ExtraTime {
+  minutes: number
 }
 
 export interface AgeLimit {
@@ -286,8 +361,8 @@ export interface ItemPage {
   nextCursor?: string
 }
 
-/** What a library holds. These are the kinds the server handles itself. RS5 adds the kinds that modules declare. */
-export type LibraryKind = 'movies' | 'shows' | 'music' | 'videos' | (string & {})
+/** What a library holds. Books, photos and games are looked after by modules; radio and games aren't walked on disk, and podcasts, anime and radio may have no folder of their own. */
+export type LibraryKind = 'movies' | 'discs' | 'shows' | 'anime' | 'videos' | 'commercials' | 'music' | 'audiobooks' | 'podcasts' | 'books' | 'photos' | 'shorts' | 'channels' | 'musicvideos' | 'radio' | 'games' | (string & {})
 
 export interface Library {
   id: string
@@ -518,8 +593,8 @@ export interface ServerInfo {
   setupRequired: boolean
 }
 
-/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. */
-export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | (string & {})
+/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. */
+export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | (string & {})
 
 export interface ServerEvent {
   kind: EventKind
@@ -708,6 +783,23 @@ export const LIMITS = {
     libraryIds: { maxItems: 1000 },
     onlyGenres: { minItems: 1, maxItems: 200 },
     blockedGenres: { maxItems: 200 },
+    blockedTags: { maxItems: 200 },
+    off: { maxItems: 20 },
+  },
+  LimitTitles: {
+    itemIds: { maxItems: 5000 },
+    showIds: { maxItems: 5000 },
+    collectionIds: { maxItems: 500 },
+  },
+  TimeRules: {
+    schoolDayMinutes: { minimum: 0, maximum: 1440 },
+    weekendMinutes: { minimum: 0, maximum: 1440 },
+    from: { minLength: 5, maxLength: 5 },
+    schoolNightUntil: { minLength: 5, maxLength: 5 },
+    weekendUntil: { minLength: 5, maxLength: 5 },
+  },
+  ExtraTime: {
+    minutes: { minimum: 1, maximum: 1440 },
   },
   AgeLimit: {
     age: { minimum: 0, maximum: 21 },
@@ -954,6 +1046,12 @@ export const getLimits = (http: Http, accountId: string, options?: Options): Pro
 
 /** Set an account's limits, in place of the ones it had. An administrator can't have any. */
 export const setLimits = (http: Http, accountId: string, body: Limits, options?: Options): Promise<Limits> => http.json('PUT', `/accounts/${segment(accountId)}/limits`, body, options)
+
+/** An account's screen time today, as its time rules count it. Anyone may see their own. */
+export const getScreenTime = (http: Http, accountId: string, options?: Options): Promise<ScreenTime> => http.json('GET', `/accounts/${segment(accountId)}/screen-time`, undefined, options)
+
+/** Give an account more time today, and as long past its hours from now. */
+export const giveExtraTime = (http: Http, accountId: string, body: ExtraTime, options?: Options): Promise<ScreenTime> => http.json('POST', `/accounts/${segment(accountId)}/screen-time/extra`, body, options)
 
 /** Ask for a code that an adult can approve, to sign this device in. */
 export const startPairing = (http: Http, body: NewPairing, options?: Options): Promise<Pairing> => http.json('POST', '/pairings', body, options)

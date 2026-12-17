@@ -19,6 +19,7 @@ serde_json.workspace = true
 sysinfo.workspace = true
 thiserror.workspace = true
 time.workspace = true
+tokio.workspace = true
 tracing.workspace = true
 wms-config.workspace = true
 wms-db.workspace = true
@@ -26,3 +27,4 @@ wms-log.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+zip.workspace = true

@@ -25,13 +25,17 @@ import { AppContext } from '../../src/state'
 import { setTvMode } from '../../src/tvmode/mode'
 import type { Device } from '../../src/sdui/device'
 import { buildPage, sideMargin } from '../../src/sdui/model'
-import type { Action, Document } from '../../src/sdui/screens'
+import type { Action, Document, Menu } from '../../src/sdui/screens'
 import { AudioProvider } from '../../src/audio/player'
 import { setCommandSpecs } from '../../src/sdui/routes'
 import { readPage } from './read'
 import FrameView from '../../src/sdui/frame/FrameView'
 import type { Scene } from '../../src/sdui/frame/scene'
 import { readFrame } from './frame'
+import { lettersReady, measure } from '../../src/sdui/frame/inputs'
+import { useFrame } from '../../src/sdui/frame/useFrame'
+// The test build of the frame (scripts/frame-wasm.mjs --golden): Frame.golden and goldenDocument.
+import * as golden from 'frame-golden/witty_screens.js'
 
 // What a press did, for the reader: an action the page was asked to run.
 const done: Action[] = []
@@ -90,16 +94,27 @@ async function sduiCase(doc: Document) {
   return readPage(doc, acted)
 }
 
-// A golden frame: the scene Frame painted, the page's window inside it and the frame's regions (Frame::page and
-// Frame::parts), drawn with the app's own frame. scripts/test-screens.mjs calls it; it answers with the frame as read.
-async function sduiFrame(scene: Scene, insets: number[], parts: { id: string; rect: number[] }[], rightToLeft: boolean) {
+// A golden frame, laid out by witty-screens' Frame in its test build (WebAssembly, measuring with the page's own
+// letters, as the app does) and drawn with the app's frame painter. scripts/test-screens.mjs calls it with the
+// golden frame and the golden case it names; it answers with the frame as the browser drew it.
+let ready: Promise<unknown> | null = null
+async function sduiFrame(frameCase: { state: unknown; rightToLeft?: boolean }, pageCase: unknown) {
+  ready ||= Promise.all([golden.default(), lettersReady()])
+  await ready
   localStorage.clear()
   setTvMode(false)
-  const [top, right, bottom, left] = insets
+  const json = JSON.stringify(frameCase)
+  const frame = golden.Frame.golden(json, measure)
+  const doc = golden.goldenDocument(json, pageCase ? JSON.stringify(pageCase) : '')
+  const state = JSON.stringify(frameCase.state)
+  const scene = JSON.parse(frame.scene(state, doc)) as Scene
+  const [top, right, bottom, left] = JSON.parse(frame.page(doc)).insets as number[]
+  const parts = JSON.parse(frame.normalise(state, doc)).parts || []
+  frame.free()
   flushSync(() => root.render(
     <div key={++n} id="frame-test" style={{ position: 'fixed', inset: 0 }}>
       <main id="main" style={{ position: 'absolute', top, right, bottom, left }} />
-      <FrameView scene={scene} rightToLeft={rightToLeft} parts={parts} onPick={() => {}} />
+      <FrameView scene={scene} rightToLeft={!!frameCase.rightToLeft} parts={parts} onPick={() => {}} />
     </div>,
   ))
   await document.fonts.ready
@@ -107,4 +122,24 @@ async function sduiFrame(scene: Scene, insets: number[], parts: { id: string; re
   return readFrame(document.getElementById('frame-test')!, document.getElementById('main')!)
 }
 
-Object.assign(window, { sduiCase, sduiFrame })
+// The app's own frame hook (sdui/frame/useFrame.ts) with a menu: the production build of the frame, the theme the
+// page is drawn in, the letters it measures with, and choosing an entry. For --probe checks; no golden layout.
+function AppFrameProbe({ menu, picks }: { menu: Menu; picks: string[] }) {
+  const f = useFrame(menu, undefined, { pathname: '/library/3', search: '' }, { name: 'Riverside Home', colouring: 'auto' })
+  return <div id="frame-test" style={{ position: 'fixed', inset: 0 }}><main id="main" style={{ position: 'absolute', top: f.insets[0], right: f.insets[1], bottom: f.insets[2], left: f.insets[3] }} />
+    {f.scene && <FrameView scene={f.scene} onPick={(i) => { const a = f.pick(i); picks.push(JSON.stringify(a)) }} />}</div>
+}
+async function sduiAppFrame(menu: Menu) {
+  const picks: string[] = []
+  flushSync(() => root.render(<AppFrameProbe key={++n} menu={menu} picks={picks} />))
+  for (let i = 0; i < 100 && !document.querySelector('.sdui-frame-stop'); i++) await new Promise((r) => setTimeout(r, 50))
+  const frame = readFrame(document.getElementById('frame-test')!, document.getElementById('main')!)
+  const more = document.querySelector<HTMLElement>('[data-frame-part="more"]')
+  more?.click()
+  await new Promise((r) => setTimeout(r, 100))
+  const after = readFrame(document.getElementById('frame-test')!, document.getElementById('main')!)
+  ;(document.querySelector<HTMLElement>('[data-frame-node="lib-1"]'))?.click()
+  return { frame, afterMore: after.entries?.filter((e) => e.group === 'nav.more').map((e) => e.label), picks }
+}
+
+Object.assign(window, { sduiCase, sduiFrame, sduiAppFrame })

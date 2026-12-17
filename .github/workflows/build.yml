@@ -57,6 +57,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
+      - uses: ./.github/actions/frame-wasm
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -432,7 +433,8 @@ jobs:
           retention-days: 7
 
   # The container image for the three architectures the release publishes, never pushed. The
-  # Dockerfile builds the web client itself (web/dist is in .dockerignore), so this job doesn't
+  # Dockerfile builds the web client itself (web/dist is in .dockerignore; the frame, web/src/sdui/frame/pkg, is built
+  # first and goes in with web/), so this job doesn't
   # need the web job's files; it waits for it so a broken web build fails once, not twice.
   docker:
     needs: [changes, web]
@@ -444,6 +446,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/frame-wasm
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - name: Build for amd64, arm64 and armv7
@@ -514,6 +517,7 @@ jobs:
           scripts/test/clone-modules.sh "$RUNNER_TEMP/repos" WittyModule WittyPlay
           (cd "$RUNNER_TEMP/repos/WittyPlay" && npm ci --ignore-scripts --no-audit --no-fund)
           scripts/make-test-catalog.sh "$RUNNER_TEMP/catalog" "$RUNNER_TEMP/repos" WittyPlay
+      - uses: ./.github/actions/frame-wasm
       - name: The image, as a test build
         run: |
           version="$(sed -n 's/^var version = "\(.*\)"/\1/p' cmd/wittymediaserver/main.go)"

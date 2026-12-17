@@ -1569,21 +1569,57 @@ impl Validate for ItemPage {
     }
 }
 
-/// What a library holds. These are the kinds the server handles itself. RS5 adds the kinds that modules declare.
+/// What a library holds. Books, photos and games are looked after by modules; radio and games aren't walked on disk, and podcasts, anime and radio may have no folder of their own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LibraryKind {
     /// `movies`
     #[serde(rename = "movies")]
     Movies,
+    /// `discs`
+    #[serde(rename = "discs")]
+    Discs,
     /// `shows`
     #[serde(rename = "shows")]
     Shows,
-    /// `music`
-    #[serde(rename = "music")]
-    Music,
+    /// `anime`
+    #[serde(rename = "anime")]
+    Anime,
     /// `videos`
     #[serde(rename = "videos")]
     Videos,
+    /// `commercials`
+    #[serde(rename = "commercials")]
+    Commercials,
+    /// `music`
+    #[serde(rename = "music")]
+    Music,
+    /// `audiobooks`
+    #[serde(rename = "audiobooks")]
+    Audiobooks,
+    /// `podcasts`
+    #[serde(rename = "podcasts")]
+    Podcasts,
+    /// `books`
+    #[serde(rename = "books")]
+    Books,
+    /// `photos`
+    #[serde(rename = "photos")]
+    Photos,
+    /// `shorts`
+    #[serde(rename = "shorts")]
+    Shorts,
+    /// `channels`
+    #[serde(rename = "channels")]
+    Channels,
+    /// `musicvideos`
+    #[serde(rename = "musicvideos")]
+    Musicvideos,
+    /// `radio`
+    #[serde(rename = "radio")]
+    Radio,
+    /// `games`
+    #[serde(rename = "games")]
+    Games,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -1594,9 +1630,21 @@ impl LibraryKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Movies => "movies",
+            Self::Discs => "discs",
             Self::Shows => "shows",
-            Self::Music => "music",
+            Self::Anime => "anime",
             Self::Videos => "videos",
+            Self::Commercials => "commercials",
+            Self::Music => "music",
+            Self::Audiobooks => "audiobooks",
+            Self::Podcasts => "podcasts",
+            Self::Books => "books",
+            Self::Photos => "photos",
+            Self::Shorts => "shorts",
+            Self::Channels => "channels",
+            Self::Musicvideos => "musicvideos",
+            Self::Radio => "radio",
+            Self::Games => "games",
             Self::Unknown => "unknown",
         }
     }
@@ -1605,7 +1653,10 @@ impl LibraryKind {
 impl Validate for LibraryKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of movies, shows, music, videos")),
+            Self::Unknown => Err(Invalid::new(
+                at,
+                "must be one of movies, discs, shows, anime, videos, commercials, music, audiobooks, podcasts, books, photos, shorts, channels, musicvideos, radio, games",
+            )),
             _ => Ok(()),
         }
     }

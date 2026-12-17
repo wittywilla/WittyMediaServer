@@ -7,29 +7,90 @@ use wms_db::rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{Core, Error, Viewer, clean_name, events::Change, now};
 
-/// What a library holds.
+/// What a library holds. The words are 0.9's. What each kind scans is the library's own (wms-scan); a kind that a
+/// module looks after still needs its word, so the module's library can be made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LibraryKind {
     /// Films.
     Movies,
+    /// DVDs and Blu-rays, as discs or disc images.
+    Discs,
     /// Series, in seasons and episodes.
     Shows,
+    /// Animated series and films. It may share folders with shows and films.
+    Anime,
+    /// Videos of one's own. Small files are kept.
+    Videos,
+    /// Adverts and trailers. Small files are kept.
+    Commercials,
     /// Artists, albums and tracks.
     Music,
-    /// Videos of one's own.
-    Videos,
+    /// Books read aloud.
+    Audiobooks,
+    /// Podcasts. They may come from feeds, with no folder.
+    Podcasts,
+    /// Books and comics. A module reads them.
+    Books,
+    /// Photos. A module shows them.
+    Photos,
+    /// Short vertical videos.
+    Shorts,
+    /// Videos by their makers, by channel.
+    Channels,
+    /// Music videos.
+    MusicVideos,
+    /// Radio stations. Nothing is walked on disk.
+    Radio,
+    /// Games. A module plays them; nothing is walked on disk.
+    Games,
 }
 
 impl LibraryKind {
-    const ALL: [LibraryKind; 4] = [LibraryKind::Movies, LibraryKind::Shows, LibraryKind::Music, LibraryKind::Videos];
+    /// Every kind.
+    pub const ALL: [LibraryKind; 16] = [
+        LibraryKind::Movies,
+        LibraryKind::Discs,
+        LibraryKind::Shows,
+        LibraryKind::Anime,
+        LibraryKind::Videos,
+        LibraryKind::Commercials,
+        LibraryKind::Music,
+        LibraryKind::Audiobooks,
+        LibraryKind::Podcasts,
+        LibraryKind::Books,
+        LibraryKind::Photos,
+        LibraryKind::Shorts,
+        LibraryKind::Channels,
+        LibraryKind::MusicVideos,
+        LibraryKind::Radio,
+        LibraryKind::Games,
+    ];
 
-    fn word(self) -> &'static str {
+    /// The word the database and the contract use.
+    pub fn word(self) -> &'static str {
         match self {
             LibraryKind::Movies => "movies",
+            LibraryKind::Discs => "discs",
             LibraryKind::Shows => "shows",
-            LibraryKind::Music => "music",
+            LibraryKind::Anime => "anime",
             LibraryKind::Videos => "videos",
+            LibraryKind::Commercials => "commercials",
+            LibraryKind::Music => "music",
+            LibraryKind::Audiobooks => "audiobooks",
+            LibraryKind::Podcasts => "podcasts",
+            LibraryKind::Books => "books",
+            LibraryKind::Photos => "photos",
+            LibraryKind::Shorts => "shorts",
+            LibraryKind::Channels => "channels",
+            LibraryKind::MusicVideos => "musicvideos",
+            LibraryKind::Radio => "radio",
+            LibraryKind::Games => "games",
         }
+    }
+
+    /// The kind a word names.
+    pub fn from_word(word: &str) -> Option<LibraryKind> {
+        LibraryKind::ALL.into_iter().find(|k| k.word() == word)
     }
 }
 

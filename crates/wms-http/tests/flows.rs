@@ -169,11 +169,18 @@ async fn libraries() {
 
     let renamed = LibraryInput { name: "Movies".into(), ..input.clone() };
     assert_eq!(owner.update_library(&made.id, &renamed).await.unwrap().name, "Movies");
-    let other_kind = LibraryInput { kind: LibraryKind::Music, ..input };
+    let other_kind = LibraryInput { kind: LibraryKind::Music, ..input.clone() };
     assert_eq!(code(owner.update_library(&made.id, &other_kind).await), "invalid");
     owner.delete_library(&made.id).await.unwrap();
     assert_eq!(code(owner.delete_library(&made.id).await), "not_found");
     assert!(folder.path().is_dir(), "the files stay");
+    // Every kind 0.9 had, modules' included, can be made and reads back the same.
+    for kind in [LibraryKind::Musicvideos, LibraryKind::Games, LibraryKind::Podcasts] {
+        let made =
+            owner.create_library(&LibraryInput { name: "Of a kind".into(), kind, ..input.clone() }).await.unwrap();
+        assert_eq!(made.kind, kind);
+        owner.delete_library(&made.id).await.unwrap();
+    }
     assert_eq!(owner.get_limits(&kid_id).await.unwrap().library_ids, Some(vec![]), "a deleted library is in no list");
 }
 

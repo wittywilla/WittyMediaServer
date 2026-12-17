@@ -12,7 +12,7 @@ publish.workspace = true
 workspace = true
 
 [features]
-default = []
+default = ["acme"]
 # Getting a certificate from Let's Encrypt (uses the program's one HTTPS client and a certificate maker).
 acme = ["dep:instant-acme", "dep:rcgen", "dep:wms-net", "dep:http-body-util"]
 

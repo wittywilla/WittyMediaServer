@@ -419,9 +419,17 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 .sdui-frame, .sdui-frame-paint, .sdui-frame-access { position: absolute; inset: 0; pointer-events: none; }
 .sdui-frame-stop { pointer-events: auto; display: block; padding: 0; margin: 0; border: 0; background: none; color: transparent; font-size: 0; cursor: pointer; }
 .sdui-frame-stop:focus-visible { outline: none; }
+/* What shows only on focus, hover or press (FrameView turns it on). The frame has no transitions of its own: Frame
+   lays out what reduce-motion asks for (window.reduceMotion), and nothing here moves. */
+.sdui-frame-paint [data-when]:not(.on) { visibility: hidden; }
 .sdui-frame-say { margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; color: transparent; }
 /* The app in its frame (App.tsx AppFrame): the frame lies fixed over the window, as Frame laid it out, and the page sits
    in what it leaves (Frame::page's insets). A menu that opens lies over the page and moves nothing in it. */
 .app-framed { min-height: 100vh; }
 .app-framed > .sdui-frame { position: fixed; z-index: var(--z-topbar); }
 .app-framed > .main { padding: var(--frame-top, 0) var(--frame-right, 0) var(--frame-bottom, 0) var(--frame-left, 0); min-width: 0; }
+/* The frame's code didn't load (App.tsx FrameFailed): a bar across the top with the menu as plain links. */
+.frame-failed { position: sticky; top: 0; z-index: var(--z-topbar); padding: var(--sp-2) var(--sp-4); background: var(--bg-2); color: var(--fg); border-block-end: 1px solid var(--border); }
+.frame-failed p { margin: 0; display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.frame-failed ul { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); list-style: none; margin: var(--sp-2) 0 0; padding: 0; }
+.frame-failed a { color: var(--accent); }

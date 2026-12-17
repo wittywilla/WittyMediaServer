@@ -5,7 +5,7 @@
 // The scene's pieces are painted in order, hidden from readers; over them, what can be selected is real links and
 // buttons, inside the landmarks and lists the scene's access names, in the frame's focus order.
 
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
 import { ICON_PATHS } from '../iconPaths'
 import { keyOf, type Access, type Piece, type Rect, type Scene, type Stop } from './scene'
 
@@ -25,28 +25,45 @@ const at = (r: Rect, from?: Rect): CSSProperties => ({ position: 'absolute', lef
 
 function PieceView({ p }: { p: Piece }) {
   const q = p.paint
+  // A piece that shows only on focus, hover or press says so; FrameView turns it on without drawing the frame again.
   const box = at(p.rect)
+  const only = p.when && p.when !== 'always' ? { 'data-when': p.when, 'data-part': p.part || undefined } : {}
   switch (q.kind) {
-    case 'box': return <div data-node={p.node} data-kind="box" style={{ ...box, background: q.fill, borderRadius: q.corner, boxShadow: q.thick ? `inset 0 0 0 ${q.thick}px ${q.line}` : undefined }} />
-    case 'fade': return <div data-node={p.node} data-kind="fade" style={{ ...box, borderRadius: q.corner, background: `linear-gradient(${q.down ? 'to bottom' : 'to inline-end'}, ${q.from}, ${q.to})` }} />
+    case 'box': return <div data-node={p.node} {...only} data-kind="box" style={{ ...box, background: q.fill, borderRadius: q.corner, boxShadow: q.thick ? `inset 0 0 0 ${q.thick}px ${q.line}` : undefined }} />
+    case 'fade': return <div data-node={p.node} {...only} data-kind="fade" style={{ ...box, borderRadius: q.corner, background: `linear-gradient(${q.down ? 'to bottom' : 'to inline-end'}, ${q.from}, ${q.to})` }} />
     case 'text': return (
-      <div data-node={p.node} data-kind="text" style={{ ...box, color: q.colour, fontFamily: 'var(--font)', fontSize: q.style.size, fontWeight: q.style.weight, lineHeight: q.style.line + 'px',
+      <div data-node={p.node} {...only} data-kind="text" style={{ ...box, color: q.colour, fontFamily: 'var(--font)', fontSize: q.style.size, fontWeight: q.style.weight, lineHeight: q.style.line + 'px',
         whiteSpace: 'pre', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: q.align === 'centre' ? 'center' : q.align }}>{q.text}</div>
     )
     case 'icon': {
       const d = (ICON_PATHS as Record<string, string>)[q.name]
-      return d ? <svg data-node={p.node} style={box} viewBox="0 0 24 24" fill={q.colour}><path d={d} /></svg> : null
+      return d ? <svg data-node={p.node} {...only} style={box} viewBox="0 0 24 24" fill={q.colour}><path d={d} /></svg> : null
     }
-    case 'picture': return <img data-node={p.node} alt="" src={q.url} style={{ ...box, objectFit: q.fill ? 'cover' : 'contain', borderRadius: q.corner, background: q.before }} />
+    case 'picture': return <img data-node={p.node} {...only} alt="" src={q.url} style={{ ...box, objectFit: q.fill ? 'cover' : 'contain', borderRadius: q.corner, background: q.before }} />
     case 'code': return null
   }
 }
 
 export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = [] }: Props) {
-  // What the pointer and the keys are on now: the pieces that show only then follow them.
-  const [focused, setFocused] = useState('')
-  const [hovered, setHovered] = useState('')
-  const [pressed, setPressed] = useState('')
+  // What the pointer and the keys are on now. The pieces that show only then are turned on and off in place (a class),
+  // not by drawing the frame again: a pointer moving over the menu costs a weak computer nothing.
+  const paint = useRef<HTMLDivElement>(null)
+  const on = useRef<Record<string, string>>({ focused: '', hovered: '', pressed: '' })
+  const show = (when: string, k: string) => {
+    const root = paint.current
+    if (!root || on.current[when] === k) return
+    on.current[when] = k
+    const [node, part = ''] = k.split('\u0000')
+    root.querySelectorAll<HTMLElement>(`[data-when="${when}"]`).forEach((el) => {
+      // A piece for a whole node shows for any of its parts.
+      el.classList.toggle('on', !!k && el.dataset.node === node && (!el.dataset.part || el.dataset.part === part))
+    })
+  }
+  const off = (when: string, k: string) => { if (on.current[when] === k) show(when, '') }
+  // A new scene keeps what the pointer and the keys are on.
+  useLayoutEffect(() => {
+    for (const w of Object.keys(on.current)) { const k = on.current[w]; on.current[w] = '\u0001'; show(w, k) }
+  })
   // Which stop each of the reader's entries is. One node can be in two places (Home in the menu and in the system
   // dock, Search on the bar and in a group): the first stop of a node goes with its first entry, and so on.
   const stops = useMemo(() => {
@@ -70,14 +87,6 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
     return kids
   }, [scene.access, stops])
 
-  const shows = (p: Piece) => {
-    const k = keyOf(p)
-    if (!p.when || p.when === 'always') return true
-    // A piece for a whole node shows for any of its parts.
-    const on = (v: string) => v === k || (!p.part && v.startsWith(p.node + '\u0000'))
-    return p.when === 'focused' ? on(focused) : p.when === 'hovered' ? on(hovered) : on(pressed)
-  }
-
   const node = (i: number, from?: Rect): ReactNode => {
     const a: Access = scene.access[i]
     const k = keyOf(a)
@@ -91,15 +100,16 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
         'aria-label': a.label || undefined,
         'aria-current': a.selected ? (a.role === 'link' ? ('page' as const) : true) : undefined,
         'aria-expanded': a.expanded ?? undefined,
-        onFocus: () => setFocused(k), onBlur: () => setFocused((v) => (v === k ? '' : v)),
-        onPointerEnter: () => setHovered(k), onPointerLeave: () => { setHovered((v) => (v === k ? '' : v)); setPressed((v) => (v === k ? '' : v)) },
-        onPointerDown: () => setPressed(k), onPointerUp: () => setPressed((v) => (v === k ? '' : v)),
+        onFocus: () => show('focused', k), onBlur: () => off('focused', k),
+        onPointerEnter: () => show('hovered', k), onPointerLeave: () => { off('hovered', k); off('pressed', k) },
+        onPointerDown: () => show('pressed', k), onPointerUp: () => off('pressed', k),
         onClick: (e: React.MouseEvent) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); onPick(s) },
       }
       const href = a.role === 'link' ? hrefOf?.(stop) : undefined
-      return a.role === 'link'
-        ? <a {...common} {...events} href={href || '#'} className="sdui-frame-stop">{under}</a>
-        : <button {...common} {...events} type="button" className="sdui-frame-stop" role={a.role === 'button' ? undefined : a.role}>{under}</button>
+      // A link that goes somewhere is a link; one with nowhere to go (an action the app carries out) is a button.
+      return a.role === 'link' && href
+        ? <a {...common} {...events} href={href} className="sdui-frame-stop">{under}</a>
+        : <button {...common} {...events} type="button" className="sdui-frame-stop" role={a.role === 'button' || a.role === 'link' ? undefined : a.role}>{under}</button>
     }
     switch (a.role) {
       case 'navigation': return <nav {...common} aria-label={a.label || undefined}>{under}</nav>
@@ -115,7 +125,7 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
   return (
     <div className="sdui-frame" dir={rightToLeft ? 'rtl' : 'ltr'}>
       {parts.map((p) => <div key={p.id} className="sdui-frame-region" data-frame-region={p.id} style={at({ x: p.rect[0], y: p.rect[1], w: p.rect[2], h: p.rect[3] })} />)}
-      <div className="sdui-frame-paint" aria-hidden="true">{scene.pieces.map((p, i) => (shows(p) ? <PieceView key={i} p={p} /> : null))}</div>
+      <div className="sdui-frame-paint" aria-hidden="true" ref={paint}>{scene.pieces.map((p, i) => <PieceView key={i} p={p} />)}</div>
       <div className="sdui-frame-access">{(tree.get(-1) || []).map((i) => node(i))}</div>
     </div>
   )

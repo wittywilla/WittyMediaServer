@@ -207,7 +207,10 @@ async fn growing_streams_cannot_pile_up() {
     }
     let growing = rig.sessions.inner.map.lock().unwrap().values().filter(|s| s.spec.growing).count();
     assert_eq!(growing, MAX_GROWING, "{growing} growing streams");
-    assert!(rig.sessions.get("v-plain").is_some_and(|p| Arc::ptr_eq(&p, &plain)), "ordinary transcodes aren't affected");
+    assert!(
+        rig.sessions.get("v-plain").is_some_and(|p| Arc::ptr_eq(&p, &plain)),
+        "ordinary transcodes aren't affected"
+    );
     for c in ["a", "b", "c"] {
         assert!(rig.sessions.get(&format!("v-grow{c}")).is_none(), "{c}, among the longest unused, should have gone");
     }
@@ -281,7 +284,10 @@ async fn leave_soon_spares_the_next_page() {
     tokio::time::advance(grace / 5).await;
     rig.ensure("v-anew", 600.0).await.see("you");
     wait().await;
-    assert!(rig.sessions.get("v-anew").is_some(), "a stream opened again under the same id was stopped by the old page's leave");
+    assert!(
+        rig.sessions.get("v-anew").is_some(),
+        "a stream opened again under the same id was stopped by the old page's leave"
+    );
 }
 
 fn rung(rig: &Rig, id: &str, group: &str) -> Spec {
@@ -318,7 +324,10 @@ async fn rungs_of_a_ladder_rest_and_leave_together() {
     hi.see("tv");
     lo.see("tv");
     rig.sessions.leave("v-a-r1-q480", "tv").await;
-    assert!(rig.sessions.get("v-a-r1-q720").is_none() && rig.sessions.get("v-a-r1-q480").is_none(), "leaving a ladder should end all its rungs");
+    assert!(
+        rig.sessions.get("v-a-r1-q720").is_none() && rig.sessions.get("v-a-r1-q480").is_none(),
+        "leaving a ladder should end all its rungs"
+    );
     assert!(rig.sessions.get("v-b-r1-q480").is_some(), "leaving one ladder ended another");
 }
 
@@ -398,7 +407,10 @@ async fn falling_behind_goes_faster() {
     lock(&j2.meter).note(t0 + pace::PACE_SETTLE, 39, 4.0);
     s2.check_pace(&j2, now);
     s2.check_pace(&j2, now + pace::PACE_WINDOW);
-    assert!(lock(&j2.slow_since).is_none() && s2.pace_step.load(Ordering::Relaxed) == 0, "a stream far ahead of its player is not behind");
+    assert!(
+        lock(&j2.slow_since).is_none() && s2.pace_step.load(Ordering::Relaxed) == 0,
+        "a stream far ahead of its player is not behind"
+    );
 }
 
 /// Port of TestSmallMachineStartsFaster.
@@ -427,7 +439,10 @@ fn too_slow_says_how_far_it_got() {
     let j = Job::new(4, hw.clone(), "libx264".into());
     j.stderr.lock().unwrap().write(b"Error opening input file\n");
     let e = j.too_slow(4).to_string();
-    assert!(e.contains("none of them yet") && !e.contains("Error opening"), "what FFmpeg said is for the log, not for viewers: {e}");
+    assert!(
+        e.contains("none of them yet") && !e.contains("Error opening"),
+        "what FFmpeg said is for the log, not for viewers: {e}"
+    );
     assert_eq!(j.said(500), "Error opening input file");
     j.last_seg.store(6, Ordering::Relaxed);
     let e = j.too_slow(9).to_string();
@@ -628,7 +643,12 @@ async fn a_real_remux_grows_a_playlist() {
     sp.audio = Some(AudioSpec { copy: true, ..AudioSpec::new(0) });
     let s = r.sessions.ensure(sp).await.unwrap();
     let pl = s.growing_playlist(|n| n.map_or("init".to_string(), |n| format!("seg/{n}"))).await.unwrap();
-    assert!(pl.contains("#EXT-X-PLAYLIST-TYPE:EVENT") && pl.contains("#EXT-X-START:TIME-OFFSET=0,PRECISE=YES") && pl.contains("#EXT-X-MAP:URI=\"init\""), "{pl}");
+    assert!(
+        pl.contains("#EXT-X-PLAYLIST-TYPE:EVENT")
+            && pl.contains("#EXT-X-START:TIME-OFFSET=0,PRECISE=YES")
+            && pl.contains("#EXT-X-MAP:URI=\"init\""),
+        "{pl}"
+    );
     assert!(pl.contains("seg/0\n"), "{pl}");
     let seg = s.segment(0).await.unwrap();
     assert!(is_fmp4_segment(&std::fs::read(seg).unwrap()));
@@ -714,7 +734,8 @@ async fn chip_bookkeeping_does_not_need_the_managers_lock() {
         drop(st);
         tx.send(()).unwrap();
     });
-    rx.recv_timeout(Duration::from_secs(10)).expect("a session waited for the manager's lock while the manager waited for the session");
+    rx.recv_timeout(Duration::from_secs(10))
+        .expect("a session waited for the manager's lock while the manager waited for the session");
     assert_eq!((rec.started.lock().unwrap().len(), rec.ended.lock().unwrap().len()), (1, 1));
 }
 
@@ -722,20 +743,36 @@ async fn chip_bookkeeping_does_not_need_the_managers_lock() {
 /// act on, with the encoder tests' reasons.
 #[tokio::test]
 async fn why_not_the_graphics_chip() {
-    use crate::hls::encoder::{why_processor, EncoderStatus, HardwareReport};
+    use crate::hls::encoder::{EncoderStatus, HardwareReport, why_processor};
     let rig = Rig::new(4);
     let mut sp = rig.spec("v-why", 60.0);
     sp.quality.hw = vec!["h264_qsv".into(), "h264_vaapi".into()];
-    let sw = HwChoice { level: Level::Gpu, ..HwChoice::software(EncoderChoice::software("h264", &sp.quality, None, false)) };
+    let sw =
+        HwChoice { level: Level::Gpu, ..HwChoice::software(EncoderChoice::software("h264", &sp.quality, None, false)) };
     let report = HardwareReport {
         done: true,
         encoders: vec![
-            EncoderStatus { name: "h264_qsv".into(), label: "Intel Quick Sync".into(), compiled: true, reason: "No graphics device was passed to the container".into(), ..Default::default() },
-            EncoderStatus { name: "h264_vaapi".into(), label: "VAAPI".into(), compiled: true, reason: "isn't in group 105, which owns /dev/dri/renderD128".into(), ..Default::default() },
+            EncoderStatus {
+                name: "h264_qsv".into(),
+                label: "Intel Quick Sync".into(),
+                compiled: true,
+                reason: "No graphics device was passed to the container".into(),
+                ..Default::default()
+            },
+            EncoderStatus {
+                name: "h264_vaapi".into(),
+                label: "VAAPI".into(),
+                compiled: true,
+                reason: "isn't in group 105, which owns /dev/dri/renderD128".into(),
+                ..Default::default()
+            },
         ],
     };
     let why = why_processor(&sp, &sw, Some(&report)).unwrap();
-    assert!(why.contains("Intel Quick Sync: No graphics device") && why.contains("group 105"), "each encoder's reason: {why}");
+    assert!(
+        why.contains("Intel Quick Sync: No graphics device") && why.contains("group 105"),
+        "each encoder's reason: {why}"
+    );
     let mut none = rig.spec("v-why2", 60.0);
     none.quality.hw.clear();
     assert!(why_processor(&none, &sw, None).unwrap().contains("Settings"), "none turned on");
@@ -750,7 +787,14 @@ async fn why_not_the_graphics_chip() {
     assert_eq!(why_processor(&sp, &hw, Some(&report)), None, "Quick Sync works: nothing to say");
     let full = HardwareReport {
         done: true,
-        encoders: vec![EncoderStatus { name: "h264_qsv".into(), label: "Intel Quick Sync".into(), compiled: true, working: true, at_cap: true, ..Default::default() }],
+        encoders: vec![EncoderStatus {
+            name: "h264_qsv".into(),
+            label: "Intel Quick Sync".into(),
+            compiled: true,
+            working: true,
+            at_cap: true,
+            ..Default::default()
+        }],
     };
     assert!(why_processor(&sp, &sw, Some(&full)).unwrap().contains("running as many streams as it can"));
     let none_here = HardwareReport { done: true, encoders: vec![] };

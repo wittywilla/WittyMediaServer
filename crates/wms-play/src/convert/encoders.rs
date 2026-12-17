@@ -37,7 +37,11 @@ pub struct Env {
 
 impl fmt::Debug for Env {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Env").field("encoders", &self.encoders.len()).field("hardware", &self.hardware).field("threads", &self.threads).finish()
+        f.debug_struct("Env")
+            .field("encoders", &self.encoders.len())
+            .field("hardware", &self.hardware)
+            .field("threads", &self.threads)
+            .finish()
     }
 }
 
@@ -99,7 +103,14 @@ fn software_for(codec: &str) -> &'static [&'static str] {
 /// Picks what to use. Hardware goes first only for an ordinary 8-bit picture: what hardware encoders do with HDR's
 /// information and with 10 bits differs too much from one driver to another to trust with a file that replaces the
 /// original. AV1 falls back to HEVC, then HEVC to H.264 (not for HDR, which H.264 can't carry), each with a note.
-pub(crate) fn choose_encoder(target: &str, depth: u32, hdr: bool, p: &Policy, env: &Env, v: &VideoStream) -> (EncoderChoice, Option<&'static str>) {
+pub(crate) fn choose_encoder(
+    target: &str,
+    depth: u32,
+    hdr: bool,
+    p: &Policy,
+    env: &Env,
+    v: &VideoStream,
+) -> (EncoderChoice, Option<&'static str>) {
     let mut codec = target;
     let mut note = None;
     if codec == "av1" && !has_encoder_for(codec, env, depth, hdr) {
@@ -108,7 +119,9 @@ pub(crate) fn choose_encoder(target: &str, depth: u32, hdr: bool, p: &Policy, en
     }
     if codec == "hevc" && !has_encoder_for(codec, env, depth, hdr) && !hdr {
         codec = "h264";
-        note = Some("This server's FFmpeg can't encode H.265, so H.264 at a stronger setting is used instead. It saves less.");
+        note = Some(
+            "This server's FFmpeg can't encode H.265, so H.264 at a stronger setting is used instead. It saves less.",
+        );
     }
     let mut q = i64::from(p.video.quality);
     if codec == "h264" && target != "h264" {
@@ -119,12 +132,29 @@ pub(crate) fn choose_encoder(target: &str, depth: u32, hdr: bool, p: &Policy, en
             let name = format!("{codec}_{family}");
             if env.has_encoder(&name) && env.hardware.contains(&name) {
                 let height = output_height(v.height, p.video.max_height);
-                let e = library_encoder(codec, family, q, p.video.speed.word(), height, env.video_toolbox_quality, &env.devices);
+                let e = library_encoder(
+                    codec,
+                    family,
+                    q,
+                    p.video.speed.word(),
+                    height,
+                    env.video_toolbox_quality,
+                    &env.devices,
+                );
                 let mut args = e.args;
                 if env.threads > 0 {
                     args.extend(["-threads".to_string(), env.threads.to_string()]);
                 }
-                return (EncoderChoice { name, codec: codec.to_string(), args, filters: e.filters, input_args: e.input_args }, note);
+                return (
+                    EncoderChoice {
+                        name,
+                        codec: codec.to_string(),
+                        args,
+                        filters: e.filters,
+                        input_args: e.input_args,
+                    },
+                    note,
+                );
             }
         }
     }
@@ -156,7 +186,16 @@ fn hardware_order(list: &[String]) -> Vec<&str> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn software_encoder(name: &str, codec: &str, q: i64, depth: u32, hdr: bool, speed: Speed, v: &VideoStream, threads: u32) -> EncoderChoice {
+fn software_encoder(
+    name: &str,
+    codec: &str,
+    q: i64,
+    depth: u32,
+    hdr: bool,
+    speed: Speed,
+    v: &VideoStream,
+    threads: u32,
+) -> EncoderChoice {
     let pix = if depth > 8 { "yuv420p10le" } else { "yuv420p" };
     let s = |x: &str| x.to_string();
     let mut args: Vec<String> = Vec::new();
@@ -214,7 +253,12 @@ fn software_encoder(name: &str, codec: &str, q: i64, depth: u32, hdr: bool, spee
 fn x265_hdr(v: &VideoStream) -> Vec<String> {
     let hlg = v.range == wms_media::PictureRange::Hlg;
     let trc = if hlg { "arib-std-b67" } else { "smpte2084" };
-    let mut out = vec!["colorprim=bt2020".to_string(), format!("transfer={trc}"), "colormatrix=bt2020nc".into(), "repeat-headers=1".into()];
+    let mut out = vec![
+        "colorprim=bt2020".to_string(),
+        format!("transfer={trc}"),
+        "colormatrix=bt2020nc".into(),
+        "repeat-headers=1".into(),
+    ];
     if !hlg {
         out.push("hdr10=1".into());
         out.push("hdr10-opt=1".into());

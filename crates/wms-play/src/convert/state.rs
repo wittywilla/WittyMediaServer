@@ -76,7 +76,10 @@ impl FileState {
 
     /// States a retry takes up again.
     pub fn is_retryable(self) -> bool {
-        matches!(self, FileState::Pending | FileState::Running | FileState::Failed | FileState::Postponed | FileState::Changed)
+        matches!(
+            self,
+            FileState::Pending | FileState::Running | FileState::Failed | FileState::Postponed | FileState::Changed
+        )
     }
 }
 
@@ -253,7 +256,12 @@ pub struct RunRecord {
 pub fn runs_to_forget(runs: &[RunRecord], holds_files: impl Fn(i64) -> bool) -> Vec<i64> {
     let mut by_newest: Vec<&RunRecord> = runs.iter().collect();
     by_newest.sort_by_key(|r| std::cmp::Reverse(r.id));
-    by_newest.into_iter().skip(HISTORY_RUNS).filter(|r| r.finished_at.is_some() && !holds_files(r.id)).map(|r| r.id).collect()
+    by_newest
+        .into_iter()
+        .skip(HISTORY_RUNS)
+        .filter(|r| r.finished_at.is_some() && !holds_files(r.id))
+        .map(|r| r.id)
+        .collect()
 }
 
 /// What a run came to for one file, kept so a later run knows (LIB2-109): keyed by path, recipe, size and time.
@@ -300,7 +308,10 @@ impl Memory for MemoryMemo {
         let hash = policy.hash();
         let path = path.to_string_lossy();
         let memos = self.memos.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        memos.iter().find(|m| m.path == path && m.policy == hash && m.size == size && m.mtime == mtime).map(|m| m.outcome.clone())
+        memos
+            .iter()
+            .find(|m| m.path == path && m.policy == hash && m.size == size && m.mtime == mtime)
+            .map(|m| m.outcome.clone())
     }
 
     fn remember(&self, path: &std::path::Path, policy: &Policy, size: i64, mtime: i64, outcome: &str) {
@@ -341,11 +352,28 @@ mod tests {
     #[test]
     fn states_and_history() {
         let words: Vec<_> = FileState::ALL.iter().map(|s| s.as_str()).collect();
-        assert_eq!(words, ["planned", "pending", "running", "done", "skipped", "refused", "failed", "changed", "notworth", "postponed", "undone"]);
+        assert_eq!(
+            words,
+            [
+                "planned",
+                "pending",
+                "running",
+                "done",
+                "skipped",
+                "refused",
+                "failed",
+                "changed",
+                "notworth",
+                "postponed",
+                "undone"
+            ]
+        );
         for s in FileState::ALL {
             assert_eq!(serde_json::to_string(&s).unwrap(), format!("\"{}\"", s.as_str()));
         }
-        assert!(FileState::Failed.is_retryable() && !FileState::Done.is_retryable() && !FileState::NotWorth.is_retryable());
+        assert!(
+            FileState::Failed.is_retryable() && !FileState::Done.is_retryable() && !FileState::NotWorth.is_retryable()
+        );
         assert!(RunState::Cancelled.is_finished() && !RunState::Running.is_finished());
         // Twenty runs are kept; older finished ones go, unless their files still hold something to undo.
         let mut runs: Vec<_> = (1..=25).map(|i| run(i, true)).collect();
@@ -361,11 +389,17 @@ mod tests {
     #[test]
     fn summary_words() {
         let mut s = Summary { files: 3, convert: 2, remux: 1, skip: 0, refuse: 0, ..Summary::default() };
-        assert_eq!(s.words(true), "Looked at 3 files: 2 to convert, 1 to tidy, 0 already fine, 0 left alone. Nothing was changed.");
+        assert_eq!(
+            s.words(true),
+            "Looked at 3 files: 2 to convert, 1 to tidy, 0 already fine, 0 left alone. Nothing was changed."
+        );
         s.done = 2;
         s.bytes_after = 3 << 30;
         s.failed = 1;
-        assert_eq!(s.words(false), "Converted 2 of 3 files, now taking 3.0 GB, 1 failed with their old files untouched.");
+        assert_eq!(
+            s.words(false),
+            "Converted 2 of 3 files, now taking 3.0 GB, 1 failed with their old files untouched."
+        );
         assert_eq!(size_words(5 << 20), "5 MB");
         assert_eq!(size_words(2048), "2 KB");
         assert_eq!(count_files(1), "1 file");

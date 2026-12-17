@@ -3,7 +3,7 @@
 
 //! MP4 and QuickTime: the boxes that say a track's samples are encrypted.
 
-use crate::source::{read_up_to, Source};
+use crate::source::{Source, read_up_to};
 
 /// The biggest movie or fragment header that is read.
 pub(crate) const MOOV_MAX: u64 = 32 << 20;

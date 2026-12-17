@@ -25,7 +25,7 @@ use std::path::Path;
 
 use wms_media::MediaInfo;
 
-use crate::source::{read_up_to, FileSource, Source};
+use crate::source::{FileSource, Source, read_up_to};
 
 /// What a person is told about a protected file or stream.
 pub const REFUSAL: &str = "This file is copy-protected, so it can't be converted. Encrypted media isn't supported, and nothing here bypasses copy protection.";
@@ -162,12 +162,7 @@ pub fn check_stream(locator: &str, head: &[u8], info: Option<&MediaInfo>) -> Res
 /// # Errors
 /// [`Refused`] when the disc's video is scrambled, or it has AACS and nothing shows it clear.
 pub fn check_disc(path: &Path) -> Result<Checked, Refused> {
-    if path.is_dir() {
-        disc::check_folder(path)
-    } else {
-        disc::check_image(path)
-    }
-    .map(|()| Checked::new(path))
+    if path.is_dir() { disc::check_folder(path) } else { disc::check_image(path) }.map(|()| Checked::new(path))
 }
 
 /// What the probe already says.

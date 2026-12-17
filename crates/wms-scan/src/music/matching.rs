@@ -110,8 +110,24 @@ fn words_of(s: &str) -> Vec<String> {
 }
 
 const DROP_WORDS: [&str; 18] = [
-    "official", "video", "videoclip", "clip", "lyric", "lyrics", "audio", "visualizer", "visualiser", "hd", "hq", "4k", "1080p", "720p",
-    "remaster", "remastered", "explicit", "clean",
+    "official",
+    "video",
+    "videoclip",
+    "clip",
+    "lyric",
+    "lyrics",
+    "audio",
+    "visualizer",
+    "visualiser",
+    "hd",
+    "hq",
+    "4k",
+    "1080p",
+    "720p",
+    "remaster",
+    "remastered",
+    "explicit",
+    "clean",
 ];
 
 fn bracket_has_drop_word(inner: &str) -> bool {
@@ -188,7 +204,8 @@ fn remove_featuring(s: &str) -> String {
                             start -= 1;
                         } else {
                             start = i.min(start);
-                            start = if start < i && b[start..i].iter().all(u8::is_ascii_whitespace) { start } else { i };
+                            start =
+                                if start < i && b[start..i].iter().all(u8::is_ascii_whitespace) { start } else { i };
                         }
                         let tail = &s[j..];
                         let end = tail.find([')', ']']).map_or(s.len(), |p| j + p + 1);
@@ -223,7 +240,20 @@ pub fn artist_key(artist: &str) -> String {
     k.strip_prefix("the ").map_or(k.clone(), str::to_owned)
 }
 
-const TAKE_WORDS: [&str; 12] = ["live", "acoustic", "unplugged", "demo", "remix", "mix", "edit", "version", "instrumental", "karaoke", "cover", "session"];
+const TAKE_WORDS: [&str; 12] = [
+    "live",
+    "acoustic",
+    "unplugged",
+    "demo",
+    "remix",
+    "mix",
+    "edit",
+    "version",
+    "instrumental",
+    "karaoke",
+    "cover",
+    "session",
+];
 
 /// Whether a title names another take of a song: live, acoustic, a remix.
 pub fn is_take(title: &str) -> bool {
@@ -272,7 +302,11 @@ fn best<'a>(list: &[&'a Recording], v: &Recording, n: usize) -> Vec<&'a Recordin
     uniq
 }
 
-fn keep_unskipped<'a>(list: Option<&Vec<&'a Recording>>, v: &Recording, skip: &dyn Fn(i64, i64) -> bool) -> Vec<&'a Recording> {
+fn keep_unskipped<'a>(
+    list: Option<&Vec<&'a Recording>>,
+    v: &Recording,
+    skip: &dyn Fn(i64, i64) -> bool,
+) -> Vec<&'a Recording> {
     let mut seen = HashSet::new();
     list.map(|l| l.iter().copied().filter(|s| !skip(s.id, v.id) && seen.insert(s.id)).collect()).unwrap_or_default()
 }
@@ -380,16 +414,29 @@ mod tests {
     #[test]
     fn keys() {
         for (i, want) in [
-            ("Lights (Official Music Video)", "lights"), ("Zburătorul [HD]", "zburatorul"), ("Eat The Sun - Official Video", "eat the sun"),
-            ("Rock & Roll (feat. Someone Else)", "rock and roll"), ("The Beatles", "the beatles"), ("Song ft. A, B", "song"),
-            ("Les voyages de l'âme", "les voyages de l ame"), ("Autumn (Live)", "autumn live"), ("Tune (M/V)", "tune"),
+            ("Lights (Official Music Video)", "lights"),
+            ("Zburătorul [HD]", "zburatorul"),
+            ("Eat The Sun - Official Video", "eat the sun"),
+            ("Rock & Roll (feat. Someone Else)", "rock and roll"),
+            ("The Beatles", "the beatles"),
+            ("Song ft. A, B", "song"),
+            ("Les voyages de l'âme", "les voyages de l ame"),
+            ("Autumn (Live)", "autumn live"),
+            ("Tune (M/V)", "tune"),
         ] {
             assert_eq!(title_key(i), want, "{i}");
         }
-        for (i, want) in [("The Beatles", "beatles"), ("Tora feat. Someone", "tora"), ("Doc & Lena", "doc and lena"), ("MYA Symphony Orchestra", "mya symphony orchestra")] {
+        for (i, want) in [
+            ("The Beatles", "beatles"),
+            ("Tora feat. Someone", "tora"),
+            ("Doc & Lena", "doc and lena"),
+            ("MYA Symphony Orchestra", "mya symphony orchestra"),
+        ] {
             assert_eq!(artist_key(i), want, "{i}");
         }
-        assert!(is_take("Autumn (Live at the Hall)") && is_take("Lights - Acoustic") && !is_take("Lights (Official Video)"));
+        assert!(
+            is_take("Autumn (Live at the Hall)") && is_take("Lights - Acoustic") && !is_take("Lights (Official Video)")
+        );
         assert_eq!(base_key("Autumn (Live)"), base_key("Autumn - Acoustic"));
     }
 
@@ -400,16 +447,26 @@ mod tests {
     #[test]
     fn matching() {
         let mut songs = vec![
-            rec(1, "Lights", "Cinnamon Chasers", 300.0), rec(2, "Autumn", "Tes Elations", 200.0), rec(3, "Autumn", "Tes Elations", 260.0),
-            rec(4, "Eat the Sun", "Tora", 240.0), rec(5, "Revolution (Live)", "Fontano", 250.0), rec(6, "Mocassin", "Razrfish", 180.0),
-            rec(7, "About Life", "Someofw", 0.0), rec(8, "Tu", "All In", 0.0),
+            rec(1, "Lights", "Cinnamon Chasers", 300.0),
+            rec(2, "Autumn", "Tes Elations", 200.0),
+            rec(3, "Autumn", "Tes Elations", 260.0),
+            rec(4, "Eat the Sun", "Tora", 240.0),
+            rec(5, "Revolution (Live)", "Fontano", 250.0),
+            rec(6, "Mocassin", "Razrfish", 180.0),
+            rec(7, "About Life", "Someofw", 0.0),
+            rec(8, "Tu", "All In", 0.0),
         ];
         songs[3].isrc = "AUABC1600001".into();
         songs[6].mbid = "1a2b3c4d-1111-2222-3333-444455556666".into();
         let mut videos = vec![
-            rec(101, "Lights (Official Video)", "Cinnamon Chasers", 301.0), rec(102, "Autumn", "Tes Elations", 259.0), rec(103, "A different title", "Someone", 250.0),
-            rec(104, "Revolution", "FONTANO", 250.0), rec(105, "Mocassins", "Razrfish", 0.0), rec(106, "About life", "Somebody", 0.0),
-            rec(107, "Tu", "All In", 3600.0), rec(108, "Lights", "Cinnamon Chaser", 0.0),
+            rec(101, "Lights (Official Video)", "Cinnamon Chasers", 301.0),
+            rec(102, "Autumn", "Tes Elations", 259.0),
+            rec(103, "A different title", "Someone", 250.0),
+            rec(104, "Revolution", "FONTANO", 250.0),
+            rec(105, "Mocassins", "Razrfish", 0.0),
+            rec(106, "About life", "Somebody", 0.0),
+            rec(107, "Tu", "All In", 3600.0),
+            rec(108, "Lights", "Cinnamon Chaser", 0.0),
         ];
         videos[2].isrc = "AUABC1600001".into();
         videos[5].mbid = "1a2b3c4d-1111-2222-3333-444455556666".into();
@@ -449,6 +506,8 @@ mod tests {
 
     #[test]
     fn similar_is_edit_distance() {
-        assert!(similar("mocassin", "mocassins") >= CLOSE_ENOUGH && similar("abc", "xyz") < 0.1 && similar("", "a") == 0.0);
+        assert!(
+            similar("mocassin", "mocassins") >= CLOSE_ENOUGH && similar("abc", "xyz") < 0.1 && similar("", "a") == 0.0
+        );
     }
 }

@@ -10,7 +10,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::source::{read_up_to, FileSource, Source};
+use crate::source::{FileSource, Source, read_up_to};
 use crate::stream::{self, ALIGNED_UNIT, SECTOR};
 use crate::{Mark, Refused};
 
@@ -35,10 +35,7 @@ pub(crate) fn is_image(path: &Path) -> bool {
 /// Entries of a folder, as (path, name), capped.
 fn entries(dir: &Path) -> Vec<(PathBuf, String)> {
     let Ok(rd) = fs::read_dir(dir) else { return Vec::new() };
-    rd.flatten()
-        .take(MAX_ENTRIES)
-        .map(|e| (e.path(), e.file_name().to_string_lossy().into_owned()))
-        .collect()
+    rd.flatten().take(MAX_ENTRIES).map(|e| (e.path(), e.file_name().to_string_lossy().into_owned())).collect()
 }
 
 /// A child folder of `dir` called `name`, in whatever case the disc wrote it.
@@ -83,9 +80,9 @@ fn largest(dir: &Path, exts: &[&str]) -> Vec<(PathBuf, u64)> {
 fn vobs_scrambled(dir: &Path) -> bool {
     largest(dir, &["vob"]).into_iter().any(|(p, _)| {
         let Some(src) = FileSource::open(&p) else { return false };
-        sample_points(src.size()).into_iter().any(|at| {
-            read_up_to(&src, at, SCRAMBLE_SECTORS * SECTOR).is_some_and(|b| stream::any_pack_scrambled(&b))
-        })
+        sample_points(src.size())
+            .into_iter()
+            .any(|at| read_up_to(&src, at, SCRAMBLE_SECTORS * SECTOR).is_some_and(|b| stream::any_pack_scrambled(&b)))
     })
 }
 

@@ -584,7 +584,9 @@ fn codec_list(what: &str, input: &[String]) -> Result<(), Error> {
         return Err(Error::invalid(format!("{what}: too long a list")));
     }
     for c in input {
-        let ok = !c.is_empty() && c.len() <= 32 && c.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-');
+        let ok = !c.is_empty()
+            && c.len() <= 32
+            && c.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-');
         if !ok {
             return Err(Error::invalid(format!("{what}: {c:?} isn't a codec")));
         }
@@ -627,10 +629,12 @@ impl Policy {
             return Err(Error::invalid("choose at least one subtitle language, or keep none"));
         }
         if !self.audio.default.is_empty() {
-            self.audio.default = language_list("default audio language", std::slice::from_ref(&self.audio.default))?.remove(0);
+            self.audio.default =
+                language_list("default audio language", std::slice::from_ref(&self.audio.default))?.remove(0);
         }
         if !self.audio.untagged_as.is_empty() {
-            self.audio.untagged_as = language_list("language for untagged audio", std::slice::from_ref(&self.audio.untagged_as))?.remove(0);
+            self.audio.untagged_as =
+                language_list("language for untagged audio", std::slice::from_ref(&self.audio.untagged_as))?.remove(0);
         }
         Ok(())
     }
@@ -813,7 +817,11 @@ mod tests {
         for p in presets() {
             let mut pol = p.policy.clone();
             pol.validate().unwrap_or_else(|e| panic!("{:?}: {e}", p.id));
-            assert!(!p.name.is_empty() && !p.summary.is_empty() && !p.cost.is_empty() && !p.details.is_empty(), "{:?} says too little", p.id);
+            assert!(
+                !p.name.is_empty() && !p.summary.is_empty() && !p.cost.is_empty() && !p.details.is_empty(),
+                "{:?} says too little",
+                p.id
+            );
         }
         assert!(preset_policy(PresetId::Custom).is_none());
     }
@@ -822,17 +830,29 @@ mod tests {
     #[test]
     fn presets_say_what_the_row_says() {
         let c = good();
-        assert_eq!((c.container, c.video.codec, c.audio.codec, c.video.max_height), (ContainerChoice::Mp4, VideoCodec::H264, AudioCodecChoice::Aac, 1080));
-        assert_eq!((c.video.hdr, c.video.eight_bit, c.video.deinterlace, c.video.constant_rate), (HdrChoice::Tonemap, true, true, true));
+        assert_eq!(
+            (c.container, c.video.codec, c.audio.codec, c.video.max_height),
+            (ContainerChoice::Mp4, VideoCodec::H264, AudioCodecChoice::Aac, 1080)
+        );
+        assert_eq!(
+            (c.video.hdr, c.video.eight_bit, c.video.deinterlace, c.video.constant_rate),
+            (HdrChoice::Tonemap, true, true, true)
+        );
         assert!(c.audio.stereo_first && c.audio.add_stereo);
         assert_eq!((c.subtitles.forced, c.subtitles.images), (ForcedChoice::BurnImages, ImageChoice::Export));
         let s = preset_policy(PresetId::SaveSpace).unwrap();
         assert_eq!((s.container, s.video.codec, s.video.quality), (ContainerChoice::Keep, VideoCodec::Hevc, 23));
-        assert_eq!((s.video.hdr, s.video.dolby_vision, s.video.min_saving_percent, s.video.skip_below_kbps), (HdrChoice::Keep, DolbyChoice::Keep, 10, 2000));
+        assert_eq!(
+            (s.video.hdr, s.video.dolby_vision, s.video.min_saving_percent, s.video.skip_below_kbps),
+            (HdrChoice::Keep, DolbyChoice::Keep, 10, 2000)
+        );
         assert!(s.video.accept.contains(&"hevc".to_string()));
         assert_eq!((s.audio.codec, s.audio.lossless), (AudioCodecChoice::Eac3, KeepConvert::Convert));
         let b = preset_policy(PresetId::BestQuality).unwrap();
-        assert_eq!((b.container, b.video.codec, b.audio.codec, b.audio.add_stereo), (ContainerChoice::Mkv, VideoCodec::Keep, AudioCodecChoice::Keep, true));
+        assert_eq!(
+            (b.container, b.video.codec, b.audio.codec, b.audio.add_stereo),
+            (ContainerChoice::Mkv, VideoCodec::Keep, AudioCodecChoice::Keep, true)
+        );
     }
 
     /// Port of TestValidateRefusesBadValues: the words are enums, so an unknown one fails to parse.
@@ -844,7 +864,12 @@ mod tests {
             j[path] = bad.into();
             assert!(serde_json::from_value::<Policy>(j).is_err(), "{path}");
         }
-        for (group, key, bad) in [("video", "codec", "-vf"), ("audio", "codec", "copy;rm"), ("video", "hdr", "x"), ("subtitles", "forced", "burn all")] {
+        for (group, key, bad) in [
+            ("video", "codec", "-vf"),
+            ("audio", "codec", "copy;rm"),
+            ("video", "hdr", "x"),
+            ("subtitles", "forced", "burn all"),
+        ] {
             let mut j = json.clone();
             j[group][key] = bad.into();
             assert!(serde_json::from_value::<Policy>(j).is_err(), "{group}.{key}");
@@ -939,8 +964,14 @@ mod tests {
         assert!(!good.enabled, "this must start off");
         Settings { enabled: true, acknowledged: true, ..Settings::default() }.validate().unwrap();
         // The row's defaults.
-        assert_eq!((good.max_jobs, good.threads, good.use_hardware, good.pause_while_streaming, good.low_priority), (1, 0, true, true, true));
-        assert_eq!((good.hours_on, good.hours_from, good.hours_to, good.min_free_gb, good.settle_seconds), (false, 1, 7, 10, 120));
+        assert_eq!(
+            (good.max_jobs, good.threads, good.use_hardware, good.pause_while_streaming, good.low_priority),
+            (1, 0, true, true, true)
+        );
+        assert_eq!(
+            (good.hours_on, good.hours_from, good.hours_to, good.min_free_gb, good.settle_seconds),
+            (false, 1, 7, 10, 120)
+        );
         assert_eq!(good.thread_count(8), 4);
         assert_eq!(good.thread_count(1), 1);
         assert_eq!(Settings { threads: 3, ..Settings::default() }.thread_count(8), 3);

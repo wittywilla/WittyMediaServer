@@ -91,9 +91,10 @@ pub fn show_paths(show_path: &Path, season: Option<u32>, season_dir: Option<&Pat
     let Some(n) = season else { return vec![show_path.join(format!("show{EXT}"))] };
     let mut out = vec![show_path.join(format!("season{n:02}{EXT}"))];
     if let Some(d) = season_dir
-        && d != show_path {
-            out.push(d.join(format!("season{EXT}")));
-        }
+        && d != show_path
+    {
+        out.push(d.join(format!("season{EXT}")));
+    }
     out
 }
 
@@ -155,8 +156,12 @@ impl<'de> Deserialize<'de> for Seconds {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Seconds, D::Error> {
         use serde::de::Error;
         match serde_json::Value::deserialize(d)? {
-            serde_json::Value::Number(n) => n.as_f64().map(Seconds).ok_or_else(|| D::Error::custom("a time has to be a number of seconds")),
-            serde_json::Value::String(s) => parse_clock(&s).map(Seconds).ok_or_else(|| D::Error::custom(format!("{s:?} is not a time: use seconds or h:mm:ss"))),
+            serde_json::Value::Number(n) => {
+                n.as_f64().map(Seconds).ok_or_else(|| D::Error::custom("a time has to be a number of seconds"))
+            }
+            serde_json::Value::String(s) => parse_clock(&s)
+                .map(Seconds)
+                .ok_or_else(|| D::Error::custom(format!("{s:?} is not a time: use seconds or h:mm:ss"))),
             _ => Err(D::Error::custom("a time has to be a number of seconds")),
         }
     }
@@ -276,22 +281,32 @@ fn le32(b: &[u8], at: usize) -> Option<u64> {
 /// The manifest's bytes out of a ZIP archive, within the limits.
 fn zip_manifest(data: &[u8]) -> Result<(Vec<u8>, u64), InfoError> {
     let tail_from = data.len().saturating_sub(22 + 65_535);
-    let eocd = (tail_from..data.len().saturating_sub(21)).rev().find(|&i| data[i..].starts_with(b"PK\x05\x06")).ok_or_else(|| bad("the archive has no directory"))?;
+    let eocd = (tail_from..data.len().saturating_sub(21))
+        .rev()
+        .find(|&i| data[i..].starts_with(b"PK\x05\x06"))
+        .ok_or_else(|| bad("the archive has no directory"))?;
     let count = le16(data, eocd + 10).ok_or_else(|| bad("the archive is cut short"))?;
-    let mut at = usize::try_from(le32(data, eocd + 16).ok_or_else(|| bad("the archive is cut short"))?).map_err(|_| bad("the archive is too large"))?;
+    let mut at = usize::try_from(le32(data, eocd + 16).ok_or_else(|| bad("the archive is cut short"))?)
+        .map_err(|_| bad("the archive is too large"))?;
     if count > MAX_MEMBERS {
         return Err(bad(format!("more than {MAX_MEMBERS} members")));
     }
     let mut manifest = None;
     let mut unpacked_total = 0u64;
     for _ in 0..count {
-        let h = data.get(at..at + 46).filter(|h| h.starts_with(b"PK\x01\x02")).ok_or_else(|| bad("the archive's directory is damaged"))?;
+        let h = data
+            .get(at..at + 46)
+            .filter(|h| h.starts_with(b"PK\x01\x02"))
+            .ok_or_else(|| bad("the archive's directory is damaged"))?;
         let method = le16(h, 10).unwrap_or(99);
         let packed = le32(h, 20).unwrap_or(0);
         let unpacked = le32(h, 24).unwrap_or(0);
         let (nlen, xlen, clen) = (le16(h, 28).unwrap_or(0), le16(h, 30).unwrap_or(0), le16(h, 32).unwrap_or(0));
         let local = usize::try_from(le32(h, 42).unwrap_or(0)).unwrap_or(usize::MAX);
-        let name = String::from_utf8_lossy(data.get(at + 46..at + 46 + nlen).ok_or_else(|| bad("the archive's directory is damaged"))?).into_owned();
+        let name = String::from_utf8_lossy(
+            data.get(at + 46..at + 46 + nlen).ok_or_else(|| bad("the archive's directory is damaged"))?,
+        )
+        .into_owned();
         at += 46 + nlen + xlen + clen;
         if name.starts_with('/') || name.contains("..") || name.contains('\\') {
             return Err(bad(format!("a member's name leaves the archive: {name}")));
@@ -309,14 +324,22 @@ fn zip_manifest(data: &[u8]) -> Result<(Vec<u8>, u64), InfoError> {
         if unpacked > MAX_MANIFEST {
             return Err(bad(format!("the manifest is larger than {} KB", MAX_MANIFEST >> 10)));
         }
-        let lh = data.get(local..local + 30).filter(|h| h.starts_with(b"PK\x03\x04")).ok_or_else(|| bad("the manifest's place is damaged"))?;
+        let lh = data
+            .get(local..local + 30)
+            .filter(|h| h.starts_with(b"PK\x03\x04"))
+            .ok_or_else(|| bad("the manifest's place is damaged"))?;
         let start = local + 30 + le16(lh, 26).unwrap_or(0) + le16(lh, 28).unwrap_or(0);
-        let raw = data.get(start..start + usize::try_from(packed).unwrap_or(usize::MAX)).ok_or_else(|| bad("the manifest is cut short"))?;
+        let raw = data
+            .get(start..start + usize::try_from(packed).unwrap_or(usize::MAX))
+            .ok_or_else(|| bad("the manifest is cut short"))?;
         let mut out = Vec::new();
         match method {
             0 => out.extend_from_slice(raw),
             8 => {
-                DeflateDecoder::new(raw).take(MAX_MANIFEST + 1).read_to_end(&mut out).map_err(|e| bad(format!("the manifest can't be unpacked: {e}")))?;
+                DeflateDecoder::new(raw)
+                    .take(MAX_MANIFEST + 1)
+                    .read_to_end(&mut out)
+                    .map_err(|e| bad(format!("the manifest can't be unpacked: {e}")))?;
             }
             m => return Err(bad(format!("the manifest is packed in a way this doesn't read ({m})"))),
         }
@@ -411,10 +434,11 @@ pub fn load(paths: &[PathBuf], mut look: impl FnMut(&Path) -> Found, stored: Opt
         break;
     }
     if let Some(body) = stored.filter(|b| !b.is_empty())
-        && let Ok(info) = parse(body) {
-            out.info = Some(info);
-            out.origin = Some(Origin::Stored);
-        }
+        && let Ok(info) = parse(body)
+    {
+        out.info = Some(info);
+        out.origin = Some(Origin::Stored);
+    }
     out
 }
 
@@ -511,7 +535,10 @@ mod tests {
 
     #[test]
     fn places() {
-        assert_eq!(item_paths("/m/Film (2001).mkv", false, false), vec![PathBuf::from("/m/Film (2001).wittyinfo"), PathBuf::from("/m/Film (2001).mkv.wittyinfo")]);
+        assert_eq!(
+            item_paths("/m/Film (2001).mkv", false, false),
+            vec![PathBuf::from("/m/Film (2001).wittyinfo"), PathBuf::from("/m/Film (2001).mkv.wittyinfo")]
+        );
         assert_eq!(item_paths("/m/song.flac", true, false)[0], PathBuf::from("/m/song.wittyaudio"));
         assert_eq!(item_paths("/m/VIDEO_TS", false, true), vec![PathBuf::from("/m/VIDEO_TS.wittyinfo")]);
         assert!(item_paths("http://x/stream", false, false).is_empty());

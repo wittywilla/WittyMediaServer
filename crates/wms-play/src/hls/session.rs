@@ -22,17 +22,21 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
-use tokio::sync::{watch, Notify};
+use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 use wms_media::proc::Child;
-use wms_media::{redact_args, Tail};
+use wms_media::{Tail, redact_args};
 
-use super::command::{command_line, segment_path, CommandParams, GROWING_NAME, INIT_NAME};
-use super::encoder::{step_down, why_processor, ChoiceRequest, EncoderSelector, HwChoice, HwSource, Level, SoftwareSelector, Work};
+use super::command::{CommandParams, GROWING_NAME, INIT_NAME, command_line, segment_path};
+use super::encoder::{
+    ChoiceRequest, EncoderSelector, HwChoice, HwSource, Level, SoftwareSelector, Work, step_down, why_processor,
+};
 use super::error::HlsError;
 use super::names::{clean_root, session_dir_name, valid_id};
-use super::pace::{self, Meter, Pace, KEEP_BEHIND_SEGS, MAX_PACE_STEP, PACE_WINDOW, PRUNE_EVERY};
-use super::playlist::{master_playlist, ladder_playlist, rewrite_growing, segment_count, subtitle_playlist, vod_playlist, LadderEntry};
+use super::pace::{self, KEEP_BEHIND_SEGS, MAX_PACE_STEP, Meter, PACE_WINDOW, PRUNE_EVERY, Pace};
+use super::playlist::{
+    LadderEntry, ladder_playlist, master_playlist, rewrite_growing, segment_count, subtitle_playlist, vod_playlist,
+};
 use super::spec::Spec;
 
 /// Every duration the engine waits for; tests shorten them.
@@ -246,8 +250,13 @@ impl Job {
     /// [`HlsError::StillMaking`]. What FFmpeg said is for the log, not for viewers.
     fn too_slow(&self, n: u32) -> HlsError {
         let last = self.last();
-        let got = if last >= i64::from(self.start_seg) { format!("{} to {last}", self.start_seg) } else { "none of them yet".to_string() };
-        let text = format!("timed out waiting for segment {n}: FFmpeg started at {} and had finished {got}", self.start_seg);
+        let got = if last >= i64::from(self.start_seg) {
+            format!("{} to {last}", self.start_seg)
+        } else {
+            "none of them yet".to_string()
+        };
+        let text =
+            format!("timed out waiting for segment {n}: FFmpeg started at {} and had finished {got}", self.start_seg);
         if !self.finished() && last >= i64::from(self.start_seg) && i64::from(n) > last {
             HlsError::StillMaking(text)
         } else {
@@ -498,7 +507,11 @@ impl Session {
             video_filter: s.video_filter.clone(),
             tone_map: s.tone_map,
             subs: s.burn.is_some(),
-            cpu_only: s.copy_video || s.no_video || s.hold_last_frame || !s.holes.is_empty() || !s.quality.video_args.is_empty(),
+            cpu_only: s.copy_video
+                || s.no_video
+                || s.hold_last_frame
+                || !s.holes.is_empty()
+                || !s.quality.video_args.is_empty(),
             target_codec: s.target_codec.clone(),
             cap_rate: s.cap_rate(),
         }
@@ -506,7 +519,12 @@ impl Session {
 
     fn choose(&self, m: &Manager, preset: Option<String>) -> HwChoice {
         let level = level_from(self.fallback.load(Ordering::Relaxed));
-        m.cfg.selector.choose(&ChoiceRequest { level, preset: preset.as_deref(), quality: &self.spec.quality, source: self.hw_source() })
+        m.cfg.selector.choose(&ChoiceRequest {
+            level,
+            preset: preset.as_deref(),
+            quality: &self.spec.quality,
+            source: self.hw_source(),
+        })
     }
 
     /// How the stream's conversion is keeping up with its player (LIB2-049).
@@ -605,7 +623,8 @@ impl Session {
     async fn wait_file(&self, p: PathBuf) -> Result<PathBuf, HlsError> {
         self.touch();
         let m = self.mgr()?;
-        let deadline = Instant::now() + Duration::from_secs(60).min(m.cfg.timings.segment_wait + Duration::from_secs(10));
+        let deadline =
+            Instant::now() + Duration::from_secs(60).min(m.cfg.timings.segment_wait + Duration::from_secs(10));
         while Instant::now() < deadline {
             if file_ready(&p) {
                 return Ok(p);
@@ -990,7 +1009,9 @@ impl Session {
         let early = !file_ready(&self.seg_path(j.start_seg));
         let (next, forget) = step_down(&j.hw, early, &said);
         let cur = level_to(j.hw.level);
-        if level_to(next) <= cur || self.fallback.compare_exchange(cur, level_to(next), Ordering::SeqCst, Ordering::SeqCst).is_err() {
+        if level_to(next) <= cur
+            || self.fallback.compare_exchange(cur, level_to(next), Ordering::SeqCst, Ordering::SeqCst).is_err()
+        {
             return;
         }
         if let (true, Some(k)) = (forget, &j.hw.key) {
@@ -1067,7 +1088,11 @@ impl Session {
 /// How often a request waiting for a growing stream's file looks for it: often at first (a stream's first segment is usually
 /// there within a second or two), then less.
 fn poll_every(deadline: Instant) -> Duration {
-    if deadline.saturating_duration_since(Instant::now()) > Duration::from_secs(47) { Duration::from_millis(20) } else { Duration::from_millis(100) }
+    if deadline.saturating_duration_since(Instant::now()) > Duration::from_secs(47) {
+        Duration::from_millis(20)
+    } else {
+        Duration::from_millis(100)
+    }
 }
 
 /// Owns one run of FFmpeg: reads what it says, looks at the segments it makes, rests it when it is far enough ahead, and
@@ -1089,7 +1114,8 @@ async fn run_job(s: Arc<Session>, mgr: Arc<Manager>, job: Arc<Job>, mut child: C
     });
     let count = s.segment_count();
     let status = loop {
-        let wait = if s.asking.load(Ordering::Relaxed) > 0 { Duration::from_millis(25) } else { Duration::from_millis(250) };
+        let wait =
+            if s.asking.load(Ordering::Relaxed) > 0 { Duration::from_millis(25) } else { Duration::from_millis(250) };
         tokio::select! {
             st = child.wait() => break st.ok(),
             () = job.kill.notified() => {
@@ -1143,7 +1169,8 @@ async fn run_job(s: Arc<Session>, mgr: Arc<Manager>, job: Arc<Job>, mut child: C
     job.done.send_replace(true);
     let stopped = job.stopped.load(Ordering::Relaxed);
     let said = job.said(1500);
-    let reason = status.as_ref().map_or_else(|| "could not be waited for".to_string(), wms_media::proc::describe_status);
+    let reason =
+        status.as_ref().map_or_else(|| "could not be waited for".to_string(), wms_media::proc::describe_status);
     let id = s.log_session();
     let ran = started.elapsed();
     if stopped {
@@ -1190,7 +1217,12 @@ impl Sessions {
         if let Err(e) = std::fs::create_dir_all(&cfg.root) {
             tracing::error!(target: "transcode", dir = %cfg.root.display(), err = %e, "could not make the transcode folder");
         }
-        let inner = Arc::new(Manager { cfg, map: Mutex::new(HashMap::new()), dir_seq: AtomicU64::new(0), sweep_wake: Arc::new(Notify::new()) });
+        let inner = Arc::new(Manager {
+            cfg,
+            map: Mutex::new(HashMap::new()),
+            dir_seq: AtomicU64::new(0),
+            sweep_wake: Arc::new(Notify::new()),
+        });
         tokio::spawn(sweeper(Arc::downgrade(&inner)));
         Sessions { inner }
     }
@@ -1234,11 +1266,20 @@ impl Sessions {
             video_filter: spec.video_filter.clone(),
             tone_map: spec.tone_map,
             subs: spec.burn.is_some(),
-            cpu_only: spec.copy_video || spec.no_video || spec.hold_last_frame || !spec.holes.is_empty() || !spec.quality.video_args.is_empty(),
+            cpu_only: spec.copy_video
+                || spec.no_video
+                || spec.hold_last_frame
+                || !spec.holes.is_empty()
+                || !spec.quality.video_args.is_empty(),
             target_codec: spec.target_codec.clone(),
             cap_rate: spec.cap_rate(),
         };
-        let hc = self.inner.cfg.selector.choose(&ChoiceRequest { level, preset: spec.preset.as_deref(), quality: &spec.quality, source: src });
+        let hc = self.inner.cfg.selector.choose(&ChoiceRequest {
+            level,
+            preset: spec.preset.as_deref(),
+            quality: &spec.quality,
+            source: src,
+        });
         hc.work(spec.copy_video || spec.no_video)
     }
 
@@ -1323,7 +1364,11 @@ impl Sessions {
             let map = lock(&self.inner.map);
             map.iter()
                 .filter(|(id, s)| {
-                    id.as_str() != keep && id.starts_with(prefix) && !(group.is_some() && s.spec.group == group) && !s.spec.growing && s.st().viewers.contains_key(viewer)
+                    id.as_str() != keep
+                        && id.starts_with(prefix)
+                        && !(group.is_some() && s.spec.group == group)
+                        && !s.spec.growing
+                        && s.st().viewers.contains_key(viewer)
                 })
                 .map(|(_, s)| s.clone())
                 .collect()
@@ -1438,7 +1483,8 @@ impl Manager {
     /// Ends the longest-unused growing streams, leaving at most `keep`. A viewer still on one gets a 404 and opens it again.
     fn evict_growing(&self, map: &mut HashMap<String, Arc<Session>>, keep: usize) {
         loop {
-            let growing: Vec<(&String, Instant)> = map.iter().filter(|(_, s)| s.spec.growing).map(|(k, s)| (k, s.st().last_used)).collect();
+            let growing: Vec<(&String, Instant)> =
+                map.iter().filter(|(_, s)| s.spec.growing).map(|(k, s)| (k, s.st().last_used)).collect();
             if growing.len() <= keep {
                 return;
             }

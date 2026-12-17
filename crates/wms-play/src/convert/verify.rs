@@ -64,13 +64,22 @@ pub async fn verify(tools: &Tools, src: &Source, pl: &Plan, path: &Path) -> Resu
     let out = Source::inspect(path, &info);
     let (want_v, want_a, want_s) = expected(pl);
     if out.video.len() != want_v {
-        return Err(problem(format!("The new file has {} picture streams and should have {want_v}, so the old one stays.", out.video.len())));
+        return Err(problem(format!(
+            "The new file has {} picture streams and should have {want_v}, so the old one stays.",
+            out.video.len()
+        )));
     }
     if out.audio.len() != want_a {
-        return Err(problem(format!("The new file has {} sound tracks and should have {want_a}, so the old one stays.", out.audio.len())));
+        return Err(problem(format!(
+            "The new file has {} sound tracks and should have {want_a}, so the old one stays.",
+            out.audio.len()
+        )));
     }
     if out.subs.len() != want_s {
-        return Err(problem(format!("The new file has {} subtitle tracks and should have {want_s}, so the old one stays.", out.subs.len())));
+        return Err(problem(format!(
+            "The new file has {} subtitle tracks and should have {want_s}, so the old one stays.",
+            out.subs.len()
+        )));
     }
     if !src.audio.is_empty() && out.audio.is_empty() {
         return Err(problem("The new file has no sound and the old one has, so the old one stays."));
@@ -84,7 +93,8 @@ pub async fn verify(tools: &Tools, src: &Source, pl: &Plan, path: &Path) -> Resu
     }
     if !length_ok(src.duration, out.duration) {
         // A file with broken times can say the wrong length. What's really in it decides.
-        let real = match tokio::time::timeout(Duration::from_secs(600), tools.measure_duration_seconds(&src.path)).await {
+        let real = match tokio::time::timeout(Duration::from_secs(600), tools.measure_duration_seconds(&src.path)).await
+        {
             Ok(Some(s)) => s,
             _ => 0.0,
         };
@@ -108,7 +118,17 @@ async fn decodes(tools: &Tools, path: &Path, length: f64, has_audio: bool) -> Re
         points.push((length - 6.0).max(0.0));
     }
     for at in points {
-        let mut args = proc::args(["-hide_banner", "-nostdin", "-loglevel", "error", "-xerror", "-threads", "2", "-ss", &format!("{at:.3}")]);
+        let mut args = proc::args([
+            "-hide_banner",
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-xerror",
+            "-threads",
+            "2",
+            "-ss",
+            &format!("{at:.3}"),
+        ]);
         args.extend(file_input(checked.as_path()));
         args.extend(proc::args(["-t", "3", "-map", "0:v:0"]));
         if has_audio {
@@ -135,7 +155,15 @@ mod tests {
     /// Port of TestLengthOK.
     #[test]
     fn length_ok_allows_what_muxing_moves() {
-        for (a, b, ok) in [(100.0, 100.0, true), (100.0, 101.5, true), (100.0, 103.0, false), (7200.0, 7260.0, true), (7200.0, 7400.0, false), (0.0, 5.0, true), (0.0, 0.0, false)] {
+        for (a, b, ok) in [
+            (100.0, 100.0, true),
+            (100.0, 101.5, true),
+            (100.0, 103.0, false),
+            (7200.0, 7260.0, true),
+            (7200.0, 7400.0, false),
+            (0.0, 5.0, true),
+            (0.0, 0.0, false),
+        ] {
             assert_eq!(length_ok(a, b), ok, "{a} {b}");
         }
         assert_eq!(clock(3725.0), "1:02:05");

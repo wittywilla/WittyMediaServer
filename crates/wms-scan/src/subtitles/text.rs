@@ -39,11 +39,8 @@ pub fn decode_text(data: &[u8]) -> String {
 fn declared_charset(head: &str) -> Option<String> {
     let label_after = |at: usize| -> Option<String> {
         let rest = head[at..].trim_start_matches(['"', '\'', ' ']);
-        let label: String = rest
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
-            .take(40)
-            .collect();
+        let label: String =
+            rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').take(40).collect();
         (!label.is_empty()).then_some(label)
     };
     if let Some(x) = head.find("<?xml")
@@ -80,9 +77,9 @@ pub fn decode_with_charset(data: &[u8], label: &str) -> Option<String> {
 
 /// UTF-16 with the byte order given; a stray odd byte or a lone surrogate becomes U+FFFD.
 pub fn decode_utf16(bytes: &[u8], little_endian: bool) -> String {
-    let units = bytes.chunks_exact(2).map(|p| {
-        if little_endian { u16::from_le_bytes([p[0], p[1]]) } else { u16::from_be_bytes([p[0], p[1]]) }
-    });
+    let units = bytes
+        .chunks_exact(2)
+        .map(|p| if little_endian { u16::from_le_bytes([p[0], p[1]]) } else { u16::from_be_bytes([p[0], p[1]]) });
     char::decode_utf16(units).map(|r| r.unwrap_or('\u{FFFD}')).collect()
 }
 
@@ -140,7 +137,10 @@ mod tests {
         assert_eq!(decode_text(b"\xFF\xFEC\x00a\x00f\x00\xE9\x00"), "Café");
         assert_eq!(decode_text(b"\xFE\xFF\x00C\x00a\x00f\x00\xE9"), "Café");
         assert_eq!(decode_text(b"C\x00a\x00f\x00\xE9\x00"), "Café");
-        assert_eq!(decode_text(b"<?xml version=\"1.0\" encoding=\"windows-1251\"?>\xCF\xF0\xE8"), "<?xml version=\"1.0\" encoding=\"windows-1251\"?>При");
+        assert_eq!(
+            decode_text(b"<?xml version=\"1.0\" encoding=\"windows-1251\"?>\xCF\xF0\xE8"),
+            "<?xml version=\"1.0\" encoding=\"windows-1251\"?>При"
+        );
         assert_eq!(decode_text(b"<?xml encoding='iso-8859-15'?>\xA4"), "<?xml encoding='iso-8859-15'?>€");
         assert_eq!(decode_text(b"\x93hi\x94"), "\u{201C}hi\u{201D}");
         assert_eq!(normalize(b"\xEF\xBB\xBFa\r\nb\rc"), "a\nb\nc");

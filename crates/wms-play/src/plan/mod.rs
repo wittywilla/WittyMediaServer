@@ -25,20 +25,25 @@ mod tracks;
 #[cfg(test)]
 mod tests;
 
-pub use decide::{plan, AudioAction, AudioPlan, Method, Plan, PlanRequest, SubtitleDelivery, SubtitlePlan, SubtitleWish, TrackRef, VideoAction, VideoPlan, VideoTarget};
-pub use device::{
-    AudioSupport, ContainerSupport, DeviceOverrides, DisplaySupport, DolbyVisionProfile, HdrFormat, PlaybackDevice, SubtitleSupport, VideoMode, VideoSupport,
+pub use decide::{
+    AudioAction, AudioPlan, Method, Plan, PlanRequest, SubtitleDelivery, SubtitlePlan, SubtitleWish, TrackRef,
+    VideoAction, VideoPlan, VideoTarget, plan,
 };
-pub use explain::{explain_audio_file, reason_text, Explanation, Load};
+pub use device::{
+    AudioSupport, ContainerSupport, DeviceOverrides, DisplaySupport, DolbyVisionProfile, HdrFormat, PlaybackDevice,
+    SubtitleSupport, VideoMode, VideoSupport,
+};
+pub use explain::{Explanation, Load, explain_audio_file, reason_text};
 pub use language::{language_from_word, language_name, normalize_language, same_language};
-pub use presets::{android_tv, apple_tv_4k, apple_tv_hd, preset, presets, web_browser, Preset};
+pub use presets::{Preset, android_tv, apple_tv_4k, apple_tv_hd, preset, presets, web_browser};
 pub use quality::{
-    fit_height, presets_for, presets_for_source, size_class, smallest, split_total_kbps, Choice, Limits, QualityPreset, AUDIO_RATES, QUALITY_PRESETS, VIDEO_CODECS,
+    AUDIO_RATES, Choice, Limits, QUALITY_PRESETS, QualityPreset, VIDEO_CODECS, fit_height, presets_for,
+    presets_for_source, size_class, smallest, split_total_kbps,
 };
 pub use reason::{PlanReason, ReasonCode};
-pub use resume::{is_watched, resume_point, ResumeKind, SavedProgress, RESUME_MIN_MS, WATCHED_RATIO};
+pub use resume::{RESUME_MIN_MS, ResumeKind, SavedProgress, WATCHED_RATIO, is_watched, resume_point};
 pub use streaming::{
-    choose_stream_mode, explain_streaming, fits_robust, hints, robust_ladder, valid_stream_mode, Ladder, PlayerHints, Rung, StreamFrom, StreamMode, StreamPlan,
-    ROBUST_SEGMENT_SEC, STANDARD_SEGMENT_SEC,
+    Ladder, PlayerHints, ROBUST_SEGMENT_SEC, Rung, STANDARD_SEGMENT_SEC, StreamFrom, StreamMode, StreamPlan,
+    choose_stream_mode, explain_streaming, fits_robust, hints, robust_ladder, valid_stream_mode,
 };
-pub use tracks::{choose_tracks, AudioCandidate, ChosenTracks, SubtitleCandidate};
+pub use tracks::{AudioCandidate, ChosenTracks, SubtitleCandidate, choose_tracks};

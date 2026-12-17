@@ -50,7 +50,11 @@ pub fn rel_path(t: &ExportTitle) -> String {
     let target = st.target.unwrap_or(Target::Item);
     match (&t.show, target) {
         (Some((name, id)), Target::Show) => format!("{lib}/{}/show.json", folder::folder_name_for(name, *id)),
-        (Some((name, id)), Target::Item) => format!("{lib}/{}/{}", folder::folder_name_for(name, *id), folder::file_name_for(&format!("{}{}", t.prefix, st.name), Target::Item, st.id)),
+        (Some((name, id)), Target::Item) => format!(
+            "{lib}/{}/{}",
+            folder::folder_name_for(name, *id),
+            folder::file_name_for(&format!("{}{}", t.prefix, st.name), Target::Item, st.id)
+        ),
         (None, _) => format!("{lib}/{}", folder::file_name_for(&format!("{}{}", t.prefix, st.name), target, st.id)),
     }
 }

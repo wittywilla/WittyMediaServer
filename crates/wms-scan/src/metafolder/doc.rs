@@ -180,7 +180,9 @@ pub fn value_for(field: &str, stored: &str) -> Option<Value> {
     let s = spec(field)?;
     match s.kind {
         Kind::Line | Kind::Text => Some(Value::String(clean_field(field, stored))),
-        Kind::List => Some(Value::Array(clean::list(&stored.split('|').collect::<Vec<_>>(), s.max, s.each).into_iter().map(Value::String).collect())),
+        Kind::List => Some(Value::Array(
+            clean::list(&stored.split('|').collect::<Vec<_>>(), s.max, s.each).into_iter().map(Value::String).collect(),
+        )),
         Kind::Int | Kind::Float => {
             if stored.trim().is_empty() {
                 return if field == "introStart" || field == "introEnd" { None } else { Some(Value::Null) };
@@ -215,11 +217,13 @@ pub fn id_from_name(name: &str) -> Option<(Target, i64)> {
         if let Some(end) = tail.find(']') {
             let inner = &tail[..end];
             if let Some((t, n)) = inner.split_once('-')
-                && let (Some(t), true) = (Target::parse(t), !n.is_empty() && n.len() <= 18 && n.bytes().all(|b| b.is_ascii_digit()))
-                    && let Ok(n) = n.parse::<i64>()
-                        && n > 0 {
-                            best = Some((t, n));
-                        }
+                && let (Some(t), true) =
+                    (Target::parse(t), !n.is_empty() && n.len() <= 18 && n.bytes().all(|b| b.is_ascii_digit()))
+                && let Ok(n) = n.parse::<i64>()
+                && n > 0
+            {
+                best = Some((t, n));
+            }
         }
         rest = &rest[i + 1..];
     }
@@ -374,10 +378,22 @@ struct Sink<'a> {
 
 impl Sink<'_> {
     fn fail(&mut self, line: usize, field: &str, msg: impl Into<String>) {
-        self.ps.push(Problem { file: self.name.into(), line, field: field.into(), msg: msg.into(), severity: Severity::Error });
+        self.ps.push(Problem {
+            file: self.name.into(),
+            line,
+            field: field.into(),
+            msg: msg.into(),
+            severity: Severity::Error,
+        });
     }
     fn warn(&mut self, line: usize, field: &str, msg: impl Into<String>) {
-        self.ps.push(Problem { file: self.name.into(), line, field: field.into(), msg: msg.into(), severity: Severity::Warning });
+        self.ps.push(Problem {
+            file: self.name.into(),
+            line,
+            field: field.into(),
+            msg: msg.into(),
+            severity: Severity::Warning,
+        });
     }
 }
 
@@ -391,7 +407,11 @@ pub fn parse_json(name: &str, data: &[u8]) -> (Doc, Vec<Problem>) {
     let mut s = Sink { name, ps: Vec::new() };
     let mut d = new_doc(name, "json");
     if data.len() as u64 > MAX_JSON {
-        s.fail(0, "", format!("This file is too big to be one title's information: the limit is {}", size_words(MAX_JSON)));
+        s.fail(
+            0,
+            "",
+            format!("This file is too big to be one title's information: the limit is {}", size_words(MAX_JSON)),
+        );
         return (d, s.ps);
     }
     if data.starts_with(&[0xFF, 0xFE]) || data.starts_with(&[0xFE, 0xFF]) {
@@ -400,7 +420,11 @@ pub fn parse_json(name: &str, data: &[u8]) -> (Doc, Vec<Problem>) {
     }
     let data = data.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(data);
     if let Err(e) = std::str::from_utf8(data) {
-        s.fail(line_at(data, e.valid_up_to()), "", "This line has characters that aren't UTF-8. Save the file as UTF-8 in your text editor");
+        s.fail(
+            line_at(data, e.valid_up_to()),
+            "",
+            "This line has characters that aren't UTF-8. Save the file as UTF-8 in your text editor",
+        );
         return (d, s.ps);
     }
     if data.trim_ascii().is_empty() {
@@ -554,13 +578,21 @@ fn read_field(d: &mut Doc, sp: &Spec, v: &Value, line: usize, s: &mut Sink<'_>) 
                 Value::Array(a) => match a.iter().map(|x| x.as_str().map(str::to_owned)).collect::<Option<Vec<_>>>() {
                     Some(l) => l,
                     None => {
-                        s.fail(line, key, format!("\"{key}\" has to be a list in [square brackets], such as [\"Drama\", \"Comedy\"]"));
+                        s.fail(
+                            line,
+                            key,
+                            format!("\"{key}\" has to be a list in [square brackets], such as [\"Drama\", \"Comedy\"]"),
+                        );
                         return;
                     }
                 },
                 Value::Null => Vec::new(),
                 _ => {
-                    s.fail(line, key, format!("\"{key}\" has to be a list in [square brackets], such as [\"Drama\", \"Comedy\"]"));
+                    s.fail(
+                        line,
+                        key,
+                        format!("\"{key}\" has to be a list in [square brackets], such as [\"Drama\", \"Comedy\"]"),
+                    );
                     return;
                 }
             };
@@ -611,7 +643,9 @@ pub fn parse_art(s: &str) -> Result<Art, String> {
     }
     let low = s.to_lowercase();
     if low.contains("://") || low.starts_with("javascript:") || low.starts_with("data:") || low.starts_with("file:") {
-        return clean::url(s).map(|url| Art { url, file: String::new() }).ok_or_else(|| "only http and https addresses are accepted, with no login in them".into());
+        return clean::url(s)
+            .map(|url| Art { url, file: String::new() })
+            .ok_or_else(|| "only http and https addresses are accepted, with no login in them".into());
     }
     clean::file_name(s)
         .map(|file| Art { url: String::new(), file })
@@ -631,7 +665,11 @@ fn finish_doc(d: &mut Doc, name: &str, has_id: bool, s: &mut Sink<'_>) {
         d.id = id;
     } else if has_id && d.id != id {
         let line = d.lines.get("id").copied().unwrap_or(0);
-        s.fail(line, "id", format!("This file's name says it's for {id}, but \"id\" says {}. Leave both as they were exported", d.id));
+        s.fail(
+            line,
+            "id",
+            format!("This file's name says it's for {id}, but \"id\" says {}. Leave both as they were exported", d.id),
+        );
     }
     match d.target {
         None => d.target = Some(target),
@@ -743,7 +781,14 @@ pub fn parse_nfo(name: &str, data: &[u8]) -> (Doc, Vec<Problem>) {
                 d.art.insert(f.into(), Art { url: u, file: String::new() });
                 return;
             }
-            s.warn(0, f, format!("A picture in an NFO has to be an http or https address, so \"{}\" was left out", clean::line(x, 80)));
+            s.warn(
+                0,
+                f,
+                format!(
+                    "A picture in an NFO has to be an http or https address, so \"{}\" was left out",
+                    clean::line(x, 80)
+                ),
+            );
         }
     };
     pic(&mut s, &mut d, "poster", &root.texts("thumb"));
@@ -804,7 +849,10 @@ mod tests {
         assert_eq!(d.id, 123);
         assert_eq!(d.target, Some(Target::Item));
         assert_eq!(d.fields["title"], "My Film");
-        assert_eq!((d.fields["year"].as_str(), d.fields["genres"].as_str(), d.fields["rating"].as_str()), ("2001", "Drama|Comedy", "7.5"));
+        assert_eq!(
+            (d.fields["year"].as_str(), d.fields["genres"].as_str(), d.fields["rating"].as_str()),
+            ("2001", "Drama|Comedy", "7.5")
+        );
         assert_eq!(d.art["poster"].file, "poster.jpg");
         assert_eq!(d.lines["title"], 5);
         assert_eq!((d.provider.as_str(), d.provider_id.as_str()), ("tmdb", "808"));
@@ -820,7 +868,10 @@ mod tests {
         assert!(ps[0].msg.contains("comma"), "{}", ps[0].msg);
         let (_, ps) = json("a [item-1].json", "{\n  \"title\": \"x\",\n}");
         assert!(has_errors(&ps));
-        let (_, ps) = json("a [item-1].json", "{\n \"year\": \"2001\",\n \"titel\": \"x\",\n \"rating\": 11,\n \"title\": \"\"\n}");
+        let (_, ps) = json(
+            "a [item-1].json",
+            "{\n \"year\": \"2001\",\n \"titel\": \"x\",\n \"rating\": 11,\n \"title\": \"\"\n}",
+        );
         let msgs: Vec<_> = ps.iter().map(|p| (p.line, p.msg.as_str())).collect();
         assert!(msgs.iter().any(|(l, m)| *l == 2 && m.contains("year") && m.contains("no \"quotes\"")), "{msgs:?}");
         assert!(msgs.iter().any(|(l, m)| *l == 3 && m.contains("Did you mean \"title\"")), "{msgs:?}");
@@ -867,7 +918,15 @@ mod tests {
         assert_eq!(parse_art("https://example.org/p.jpg").unwrap().url, "https://example.org/p.jpg");
         assert_eq!(parse_art("p.jpg").unwrap().file, "p.jpg");
         assert_eq!(parse_art("").unwrap(), Art::default());
-        for bad in ["../p.jpg", "javascript:alert(1)", "data:image/png;base64,AA", "file:///etc/passwd", "ftp://x/y.jpg", "sub/p.jpg", "C:\\p.jpg"] {
+        for bad in [
+            "../p.jpg",
+            "javascript:alert(1)",
+            "data:image/png;base64,AA",
+            "file:///etc/passwd",
+            "ftp://x/y.jpg",
+            "sub/p.jpg",
+            "C:\\p.jpg",
+        ] {
             assert!(parse_art(bad).is_err(), "{bad}");
         }
     }
@@ -879,7 +938,10 @@ mod tests {
             b"<tvshow><title>A</title><premiered>2002-02-02</premiered><studio>Net</studio><thumb>https://e.org/p.jpg</thumb><thumb>javascript:x</thumb><uniqueid type=\"tvdb\">99</uniqueid><rating>x</rating></tvshow>\nhttps://trailing",
         );
         assert_eq!((d.target, d.id), (Some(Target::Show), 3));
-        assert_eq!((d.fields["year"].as_str(), d.fields["network"].as_str(), d.fields["aired"].as_str()), ("2002", "Net", "2002-02-02"));
+        assert_eq!(
+            (d.fields["year"].as_str(), d.fields["network"].as_str(), d.fields["aired"].as_str()),
+            ("2002", "Net", "2002-02-02")
+        );
         assert_eq!(d.art["poster"].url, "https://e.org/p.jpg");
         assert_eq!((d.provider.as_str(), d.provider_id.as_str()), ("tvdb", "99"));
         assert!(ps.iter().any(|p| p.field == "rating" && p.severity == Severity::Error));

@@ -306,7 +306,9 @@ fn range_kind(s: &str) -> Option<Kind> {
         "intro" | "opening" | "op" => Some(Kind::Intro),
         "recap" | "previously" => Some(Kind::Recap),
         "credits" | "outro" | "ending" | "ed" | "end" => Some(Kind::Credits),
-        "commercial" | "commercials" | "ad" | "ads" | "advert" | "adverts" | "advertisement" | "break" | "cut" => Some(Kind::Commercial),
+        "commercial" | "commercials" | "ad" | "ads" | "advert" | "adverts" | "advertisement" | "break" | "cut" => {
+            Some(Kind::Commercial)
+        }
         _ => chapter_kind(&s),
     }
 }
@@ -323,7 +325,12 @@ pub fn parse_edl(data: &[u8]) -> Vec<Marker> {
     let mut commercials = Vec::new();
     for raw in text.lines() {
         let line = raw.trim_start_matches('\u{feff}').trim();
-        if line.is_empty() || line.starts_with("//") || line.starts_with(';') || line.starts_with('#') || line.len() > 4096 {
+        if line.is_empty()
+            || line.starts_with("//")
+            || line.starts_with(';')
+            || line.starts_with('#')
+            || line.len() > 4096
+        {
             continue;
         }
         let f: Vec<&str> = line.split_whitespace().collect();
@@ -470,7 +477,8 @@ impl SkipFile {
     /// The other way: markers as they are stored and edited. Only the kinds a skip file has are kept.
     pub fn from_markers(ms: &[Marker]) -> SkipFile {
         let conv = |m: &Marker| {
-            let mut r = SkipRange { start: Some(m.start_ms as f64 / 1000.0), label: m.label.clone(), ..SkipRange::default() };
+            let mut r =
+                SkipRange { start: Some(m.start_ms as f64 / 1000.0), label: m.label.clone(), ..SkipRange::default() };
             if m.end_ms > 0 {
                 r.end = Some(m.end_ms as f64 / 1000.0);
             }
@@ -605,7 +613,10 @@ pub fn merge(layers: &[Layer]) -> Merged {
         }
     }
     out.segments.sort_by_key(|m| m.start_ms);
-    out.source = layers.iter().map(|l| l.source).find(|s| out.segments.iter().any(|m| m.source == *s) || (out.absent.iter().any(|k| layers.iter().any(|l| l.source == *s && l.absent.contains(k)))));
+    out.source = layers.iter().map(|l| l.source).find(|s| {
+        out.segments.iter().any(|m| m.source == *s)
+            || (out.absent.iter().any(|k| layers.iter().any(|l| l.source == *s && l.absent.contains(k))))
+    });
     out
 }
 
@@ -615,7 +626,10 @@ pub fn fill_ends(m: &mut Merged, duration_ms: i64) {
         return;
     }
     for s in &mut m.segments {
-        if s.end_ms <= 0 && duration_ms > s.start_ms && matches!(s.kind, Kind::Credits | Kind::Preview | Kind::PostCredits | Kind::Custom) {
+        if s.end_ms <= 0
+            && duration_ms > s.start_ms
+            && matches!(s.kind, Kind::Credits | Kind::Preview | Kind::PostCredits | Kind::Custom)
+        {
             s.end_ms = duration_ms;
         }
     }
@@ -649,10 +663,13 @@ impl Stored {
     }
     /// Sets an administrator's markers; empty forgets them, and the file's own come back.
     pub fn set_manual(&mut self, manual: Vec<Marker>) {
-        self.manual = manual.into_iter().map(|mut m| {
-            m.source = Source::Manual;
-            m
-        }).collect();
+        self.manual = manual
+            .into_iter()
+            .map(|mut m| {
+                m.source = Source::Manual;
+                m
+            })
+            .collect();
     }
     /// The layers to merge, most trusted first, with what the file and the folders gave.
     pub fn layers(&self, file: Vec<Layer>) -> Vec<Layer> {
@@ -660,7 +677,9 @@ impl Stored {
         let (own, rest): (Vec<_>, Vec<_>) = file.into_iter().partition(|l| l.source == Source::Wittyinfo);
         out.extend(own);
         out.push(Layer::new(Source::Manual, self.manual.clone()));
-        let (early, late): (Vec<_>, Vec<_>) = rest.into_iter().partition(|l| matches!(l.source, Source::SkipJson | Source::Edl | Source::SeasonInfo | Source::ShowInfo));
+        let (early, late): (Vec<_>, Vec<_>) = rest
+            .into_iter()
+            .partition(|l| matches!(l.source, Source::SkipJson | Source::Edl | Source::SeasonInfo | Source::ShowInfo));
         let mut early = early;
         early.sort_by_key(|l| l.source);
         out.extend(early);
@@ -697,16 +716,44 @@ mod tests {
 
     #[test]
     fn chapter_names_give_markers() {
-        let m = from_chapters(&[ch(0, 40_000, "Previously on"), ch(40_000, 100_000, "Opening"), ch(100_000, 1_300_000, "Act One"), ch(1_300_000, 1_380_000, "Ending")]);
+        let m = from_chapters(&[
+            ch(0, 40_000, "Previously on"),
+            ch(40_000, 100_000, "Opening"),
+            ch(100_000, 1_300_000, "Act One"),
+            ch(1_300_000, 1_380_000, "Ending"),
+        ]);
         assert_eq!(m.len(), 3);
         assert_eq!((m[0].kind, m[0].end_ms), (Kind::Recap, 40_000));
         assert_eq!((m[1].kind, m[1].start_ms), (Kind::Intro, 40_000));
         assert_eq!((m[2].kind, m[2].start_ms), (Kind::Credits, 1_300_000));
         assert!(m.iter().all(|x| x.source == Source::Chapters));
-        for (title, want) in [("Intro", true), ("Opening Credits", true), ("OP", true), ("Outro", false), ("Ending Theme", false), ("Previously on", false), ("Vorspann", true), ("Générique", true), ("Introducción", true), ("オープニング", true)] {
+        for (title, want) in [
+            ("Intro", true),
+            ("Opening Credits", true),
+            ("OP", true),
+            ("Outro", false),
+            ("Ending Theme", false),
+            ("Previously on", false),
+            ("Vorspann", true),
+            ("Générique", true),
+            ("Introducción", true),
+            ("オープニング", true),
+        ] {
             assert_eq!(is_intro_chapter(title), want, "{title}");
         }
-        for (title, want) in [("Rückblick", Some(Kind::Recap)), ("ED", Some(Kind::Credits)), ("Générique de fin", Some(Kind::Credits)), ("Créditos finales", Some(Kind::Credits)), ("Staff Roll", Some(Kind::Credits)), ("Chapter 3", None), ("  ", None), ("Resumen", Some(Kind::Recap)), ("前回", Some(Kind::Recap)), ("Ending", Some(Kind::Credits)), ("Red", None)] {
+        for (title, want) in [
+            ("Rückblick", Some(Kind::Recap)),
+            ("ED", Some(Kind::Credits)),
+            ("Générique de fin", Some(Kind::Credits)),
+            ("Créditos finales", Some(Kind::Credits)),
+            ("Staff Roll", Some(Kind::Credits)),
+            ("Chapter 3", None),
+            ("  ", None),
+            ("Resumen", Some(Kind::Recap)),
+            ("前回", Some(Kind::Recap)),
+            ("Ending", Some(Kind::Credits)),
+            ("Red", None),
+        ] {
             assert_eq!(chapter_kind(title), want, "{title}");
         }
     }
@@ -714,7 +761,15 @@ mod tests {
     #[test]
     fn chapter_markers_have_limits() {
         // A twenty-minute "Intro" is something else; credits may be longer; the last credits chapter counts.
-        let m = from_chapters(&[ch(0, 1_200_000, "Intro"), ch(10, 20, "Credits"), ch(2_000_000, 2_500_000, "Credits"), ch(5, 5, "Opening"), ch(-5, 100, "Opening"), ch(1_000, 2_000, "Opening"), ch(3_000, 4_000, "Opening")]);
+        let m = from_chapters(&[
+            ch(0, 1_200_000, "Intro"),
+            ch(10, 20, "Credits"),
+            ch(2_000_000, 2_500_000, "Credits"),
+            ch(5, 5, "Opening"),
+            ch(-5, 100, "Opening"),
+            ch(1_000, 2_000, "Opening"),
+            ch(3_000, 4_000, "Opening"),
+        ]);
         assert_eq!(m.iter().filter(|x| x.kind == Kind::Intro).count(), 1);
         assert_eq!(m.iter().find(|x| x.kind == Kind::Intro).map(|x| x.start_ms), Some(1_000));
         assert_eq!(m.iter().find(|x| x.kind == Kind::Credits).map(|x| x.start_ms), Some(2_000_000));
@@ -754,10 +809,19 @@ mod tests {
         assert_eq!((c.start_ms, c.end_ms), (1_290_000, 0), "credits with no end run to the end");
         let m = parse_skip_json(br#"{"credits": {"start": 1290}}"#, 1_400_000).unwrap();
         assert_eq!(m[0].end_ms, 1_400_000);
-        for bad in [&br#"{"intro": {"start": 10, "end": 5}}"#[..], br#"{"intro": {"start": -1, "end": 5}}"#, br#"{"intro": {"start": 5}}"#, b"not json", br#"{"intro": {"start": 1, "end": 1e12}}"#] {
+        for bad in [
+            &br#"{"intro": {"start": 10, "end": 5}}"#[..],
+            br#"{"intro": {"start": -1, "end": 5}}"#,
+            br#"{"intro": {"start": 5}}"#,
+            b"not json",
+            br#"{"intro": {"start": 1, "end": 1e12}}"#,
+        ] {
             assert!(parse_skip_json(bad, 0).is_err(), "{}", String::from_utf8_lossy(bad));
         }
-        let many = format!("{{\"commercials\": [{}]}}", (0..201).map(|i| format!("{{\"start\": {i}, \"end\": {}}}", i + 1)).collect::<Vec<_>>().join(","));
+        let many = format!(
+            "{{\"commercials\": [{}]}}",
+            (0..201).map(|i| format!("{{\"start\": {i}, \"end\": {}}}", i + 1)).collect::<Vec<_>>().join(",")
+        );
         assert!(matches!(parse_skip_json(many.as_bytes(), 0), Err(SkipError::TooMany)));
         assert!(matches!(parse_skip_json(&vec![b' '; MAX_SIDECAR + 1], 0), Err(SkipError::TooBig)));
     }
@@ -769,7 +833,26 @@ mod tests {
         assert_eq!(m.len(), 3, "{m:?}");
         assert_eq!(m[0], Marker::new(Kind::Intro, 10_000, 40_000, Source::Wittyinfo));
         // A kind this doesn't know, and a range backwards, are left out rather than believed.
-        let odd = wittyinfo::Info { segments: vec![wittyinfo::Segment { kind: "mystery".into(), start: wittyinfo::Seconds(1.0), end: Some(wittyinfo::Seconds(2.0)), label: String::new(), action: String::new() }, wittyinfo::Segment { kind: "recap".into(), start: wittyinfo::Seconds(9.0), end: Some(wittyinfo::Seconds(3.0)), label: String::new(), action: String::new() }], absent: vec!["weird".into()], ..info.clone() };
+        let odd = wittyinfo::Info {
+            segments: vec![
+                wittyinfo::Segment {
+                    kind: "mystery".into(),
+                    start: wittyinfo::Seconds(1.0),
+                    end: Some(wittyinfo::Seconds(2.0)),
+                    label: String::new(),
+                    action: String::new(),
+                },
+                wittyinfo::Segment {
+                    kind: "recap".into(),
+                    start: wittyinfo::Seconds(9.0),
+                    end: Some(wittyinfo::Seconds(3.0)),
+                    label: String::new(),
+                    action: String::new(),
+                },
+            ],
+            absent: vec!["weird".into()],
+            ..info.clone()
+        };
         assert_eq!(from_wittyinfo(&odd, Source::Wittyinfo), (Vec::new(), Vec::new()));
         let post = m.iter().find(|x| x.kind == Kind::PostCredits).unwrap();
         assert_eq!((post.end_ms, post.effective_action()), (0, Action::Mark));
@@ -786,8 +869,15 @@ mod tests {
     fn the_most_trusted_layer_wins_each_kind() {
         let layers = vec![
             Layer::new(Source::Wittyinfo, vec![mk(Kind::Intro, 1000, 2000)]),
-            Layer { source: Source::Manual, markers: vec![mk(Kind::Commercial, 5000, 6000), mk(Kind::Intro, 9, 99)], absent: vec![Kind::Recap] },
-            Layer::new(Source::SkipJson, vec![mk(Kind::Commercial, 7000, 8000), mk(Kind::Credits, 100_000, 0), mk(Kind::Recap, 0, 500)]),
+            Layer {
+                source: Source::Manual,
+                markers: vec![mk(Kind::Commercial, 5000, 6000), mk(Kind::Intro, 9, 99)],
+                absent: vec![Kind::Recap],
+            },
+            Layer::new(
+                Source::SkipJson,
+                vec![mk(Kind::Commercial, 7000, 8000), mk(Kind::Credits, 100_000, 0), mk(Kind::Recap, 0, 500)],
+            ),
             Layer::new(Source::Detected, vec![mk(Kind::Credits, 1, 2), mk(Kind::Preview, 50, 60)]),
         ];
         let m = merge(&layers);
@@ -809,7 +899,10 @@ mod tests {
         assert_eq!(m.one(Kind::Credits).unwrap().end_ms, 3_000_000);
         assert_eq!(m.one(Kind::Intro).unwrap().end_ms, 2000);
         assert!(merge(&[]).is_empty() && merge(&[]).source.is_none());
-        assert_eq!(merge(&[Layer::new(Source::Manual, vec![]), Layer::new(Source::Edl, vec![mk(Kind::Intro, 1, 2)])]).source, Some(Source::Edl));
+        assert_eq!(
+            merge(&[Layer::new(Source::Manual, vec![]), Layer::new(Source::Edl, vec![mk(Kind::Intro, 1, 2)])]).source,
+            Some(Source::Edl)
+        );
     }
 
     #[test]
@@ -823,9 +916,16 @@ mod tests {
         assert!(s.scanned.is_empty());
         assert_eq!((s.manual.len(), s.manual[0].source, s.manual[0].end_ms), (1, Source::Manual, 9000));
         assert_eq!((s.detected.len(), s.detected_at), (1, 123));
-        let layers = s.layers(vec![Layer::new(Source::Edl, vec![mk(Kind::Intro, 1, 2)]), Layer::new(Source::Wittyinfo, vec![]), Layer::new(Source::Show, vec![mk(Kind::Preview, 1, 2)])]);
+        let layers = s.layers(vec![
+            Layer::new(Source::Edl, vec![mk(Kind::Intro, 1, 2)]),
+            Layer::new(Source::Wittyinfo, vec![]),
+            Layer::new(Source::Show, vec![mk(Kind::Preview, 1, 2)]),
+        ]);
         let order: Vec<_> = layers.iter().map(|l| l.source).collect();
-        assert_eq!(order, [Source::Wittyinfo, Source::Manual, Source::Edl, Source::Chapters, Source::Detected, Source::Show]);
+        assert_eq!(
+            order,
+            [Source::Wittyinfo, Source::Manual, Source::Edl, Source::Chapters, Source::Detected, Source::Show]
+        );
         assert_eq!(merge(&layers).one(Kind::Intro).unwrap().source, Source::Manual);
         s.set_manual(Vec::new());
         assert!(s.manual.is_empty());
@@ -834,14 +934,20 @@ mod tests {
     #[test]
     fn kept_markers_round_trip() {
         assert_eq!(encode_stored(&[]).unwrap(), "");
-        let ms = vec![mk(Kind::Intro, 62_000, 151_500), mk(Kind::Credits, 1_290_000, 0), mk(Kind::Commercial, 600_000, 780_000)];
+        let ms = vec![
+            mk(Kind::Intro, 62_000, 151_500),
+            mk(Kind::Credits, 1_290_000, 0),
+            mk(Kind::Commercial, 600_000, 780_000),
+        ];
         let text = encode_stored(&ms).unwrap();
         let back = decode_stored(&text, Source::Manual);
         assert_eq!(back.len(), 3);
         assert_eq!(back.iter().find(|m| m.kind == Kind::Credits).unwrap().end_ms, 0);
         assert!(back.iter().all(|m| m.source == Source::Manual));
         assert!(decode_stored("garbage", Source::Manual).is_empty() && decode_stored("", Source::Manual).is_empty());
-        for k in [Kind::Intro, Kind::Recap, Kind::Credits, Kind::Commercial, Kind::Preview, Kind::PostCredits, Kind::Custom] {
+        for k in
+            [Kind::Intro, Kind::Recap, Kind::Credits, Kind::Commercial, Kind::Preview, Kind::PostCredits, Kind::Custom]
+        {
             assert_eq!(Kind::parse(k.as_str()), Some(k));
         }
         assert_eq!(serde_json::to_string(&Source::SkipJson).unwrap(), "\"skip.json\"");

@@ -199,11 +199,26 @@ mod tests {
         for (format, input) in [
             ("m3u", "#EXTM3U\n#EXTINF:100,Song\n01 One.mp3\n\nsub/Two.flac\nhttp://evil.test/x.mp3\n"),
             ("m3u8", "\u{FEFF}#EXTM3U\r\n01 One.mp3\r\nsub/Two.flac\r\nhttp://evil.test/x.mp3\r\n"),
-            ("pls", "[playlist]\nNumberOfEntries=3\nFile2=sub/Two.flac\nFile1=01 One.mp3\nFile3=http://evil.test/x.mp3\nTitle1=a\n"),
-            ("xspf", r#"<?xml version="1.0"?><playlist xmlns="http://xspf.org/ns/0/"><trackList><track><location>01 One.mp3</location></track><track><title>x</title><location>sub/Two.flac</location></track><track><location>http://evil.test/x.mp3</location></track></trackList></playlist>"#),
-            ("asx", r#"<asx version="3.0"><entry><ref href="01 One.mp3"/></entry><entry><ref href="sub/Two.flac"/></entry><entry><ref href="http://evil.test/x.mp3"/></entry></asx>"#),
-            ("wax", r#"<ASX VERSION="3.0"><ENTRY><REF HREF="01 One.mp3"></ENTRY><ENTRY><REF HREF="sub/Two.flac"></ENTRY><ENTRY><REF HREF="http://evil.test/x.mp3"></ENTRY></ASX>"#),
-            ("wpl", r#"<?wpl version="1.0"?><smil><body><seq><media src="01 One.mp3"/><media src="sub/Two.flac"/><media src="http://evil.test/x.mp3"/></seq></body></smil>"#),
+            (
+                "pls",
+                "[playlist]\nNumberOfEntries=3\nFile2=sub/Two.flac\nFile1=01 One.mp3\nFile3=http://evil.test/x.mp3\nTitle1=a\n",
+            ),
+            (
+                "xspf",
+                r#"<?xml version="1.0"?><playlist xmlns="http://xspf.org/ns/0/"><trackList><track><location>01 One.mp3</location></track><track><title>x</title><location>sub/Two.flac</location></track><track><location>http://evil.test/x.mp3</location></track></trackList></playlist>"#,
+            ),
+            (
+                "asx",
+                r#"<asx version="3.0"><entry><ref href="01 One.mp3"/></entry><entry><ref href="sub/Two.flac"/></entry><entry><ref href="http://evil.test/x.mp3"/></entry></asx>"#,
+            ),
+            (
+                "wax",
+                r#"<ASX VERSION="3.0"><ENTRY><REF HREF="01 One.mp3"></ENTRY><ENTRY><REF HREF="sub/Two.flac"></ENTRY><ENTRY><REF HREF="http://evil.test/x.mp3"></ENTRY></ASX>"#,
+            ),
+            (
+                "wpl",
+                r#"<?wpl version="1.0"?><smil><body><seq><media src="01 One.mp3"/><media src="sub/Two.flac"/><media src="http://evil.test/x.mp3"/></seq></body></smil>"#,
+            ),
         ] {
             let got = parse_entries(format, input.as_bytes());
             assert!(got.len() == 3 && got[0] == "01 One.mp3" && got[1] == "sub/Two.flac", "{format}: {got:?}");
@@ -227,7 +242,11 @@ mod tests {
     #[test]
     fn only_songs_in_the_library_count() {
         let lib = |p: &Path| p.starts_with("/music");
-        let r = resolve_playlist(Path::new("/music/lists/mix.m3u"), b"../a/1.mp3\n../a/1.mp3\n/etc/passwd\nhttp://x/y.mp3\n/music/b/2.mp3\n", lib);
+        let r = resolve_playlist(
+            Path::new("/music/lists/mix.m3u"),
+            b"../a/1.mp3\n../a/1.mp3\n/etc/passwd\nhttp://x/y.mp3\n/music/b/2.mp3\n",
+            lib,
+        );
         assert_eq!(r.songs, vec![PathBuf::from("/music/a/1.mp3"), PathBuf::from("/music/b/2.mp3")]);
         assert!(!r.is_album_tracklist);
         let r = resolve_playlist(Path::new("/music/a/00-album.m3u"), b"1.mp3\n2.mp3\n", lib);

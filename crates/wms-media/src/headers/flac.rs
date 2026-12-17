@@ -91,7 +91,13 @@ pub(super) fn read(src: &mut Src) -> Option<MediaInfo> {
         forced: false,
         accessibility: false,
         video: None,
-        audio: Some(AudioFacts { channels: f.channels, layout: simple_layout(f.channels), sample_rate: Some(f.rate), bit_depth: Some(f.bits), ..AudioFacts::default() }),
+        audio: Some(AudioFacts {
+            channels: f.channels,
+            layout: simple_layout(f.channels),
+            sample_rate: Some(f.rate),
+            bit_depth: Some(f.bits),
+            ..AudioFacts::default()
+        }),
         filename: None,
     }];
     if let Some((codec, w, h)) = cover {

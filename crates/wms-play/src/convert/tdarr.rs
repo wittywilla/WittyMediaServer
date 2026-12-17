@@ -29,10 +29,14 @@ pub const MISSES_BEFORE_GIVING_UP: u32 = 3;
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum TdarrError {
     /// Not an address this can use.
-    #[error("that isn't an address this can use: it needs to start with http:// or https://, with no user name or password in it")]
+    #[error(
+        "that isn't an address this can use: it needs to start with http:// or https://, with no user name or password in it"
+    )]
     BadAddress,
     /// Nothing answered.
-    #[error("nothing answered at that address. Check that Tdarr is running, and that the address and its server port (8266 by default) are right")]
+    #[error(
+        "nothing answered at that address. Check that Tdarr is running, and that the address and its server port (8266 by default) are right"
+    )]
     Unreachable,
     /// Something else answered.
     #[error("something answered at that address, but it doesn't look like a Tdarr server")]
@@ -139,7 +143,12 @@ pub fn clean_address(address: &str) -> Result<String, TdarrError> {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, ""),
     };
-    if host.is_empty() || host.contains('@') || host.contains(char::is_whitespace) || rest.contains('?') || rest.contains('#') {
+    if host.is_empty()
+        || host.contains('@')
+        || host.contains(char::is_whitespace)
+        || rest.contains('?')
+        || rest.contains('#')
+    {
         return Err(TdarrError::BadAddress);
     }
     if let Some((_, port)) = host.rsplit_once(':')
@@ -148,7 +157,9 @@ pub fn clean_address(address: &str) -> Result<String, TdarrError> {
     {
         return Err(TdarrError::BadAddress);
     }
-    Ok(format!("{}://{}{}", scheme.to_ascii_lowercase(), host.to_ascii_lowercase(), path).trim_end_matches('/').to_string())
+    Ok(format!("{}://{}{}", scheme.to_ascii_lowercase(), host.to_ascii_lowercase(), path)
+        .trim_end_matches('/')
+        .to_string())
 }
 
 /// The host part of a cleaned address, as an IP if it is one.
@@ -189,8 +200,16 @@ impl Client {
         if !self.key.is_empty() {
             headers.push(("x-api-key".into(), self.key.clone()));
         }
-        let req = HttpRequest { method, url: format!("{}{path}", self.base), headers, body: body.map(|b| b.to_string().into_bytes()) };
-        let resp = tokio::time::timeout(REQUEST_TIMEOUT, self.transport.send(req)).await.map_err(|_| TdarrError::Unreachable)?.map_err(|()| TdarrError::Unreachable)?;
+        let req = HttpRequest {
+            method,
+            url: format!("{}{path}", self.base),
+            headers,
+            body: body.map(|b| b.to_string().into_bytes()),
+        };
+        let resp = tokio::time::timeout(REQUEST_TIMEOUT, self.transport.send(req))
+            .await
+            .map_err(|_| TdarrError::Unreachable)?
+            .map_err(|()| TdarrError::Unreachable)?;
         match resp.status {
             401 | 403 => return Err(TdarrError::Key),
             404 => return Err(TdarrError::NotTdarr),
@@ -216,7 +235,12 @@ impl Client {
         if !o.contains_key("status") && !o.contains_key("version") {
             return Err(TdarrError::NotTdarr);
         }
-        Ok(Status { status: text(o.get("status")), version: text(o.get("version")), os: text(o.get("os")), uptime: o.get("uptime").and_then(Value::as_f64).unwrap_or(0.0) as i64 })
+        Ok(Status {
+            status: text(o.get("status")),
+            version: text(o.get("version")),
+            os: text(o.get("os")),
+            uptime: o.get("uptime").and_then(Value::as_f64).unwrap_or(0.0) as i64,
+        })
     }
 
     /// Lists its nodes and what their workers are doing.
@@ -244,7 +268,12 @@ impl Client {
                 }
             }
             workers.sort_by(|a, b| a.id.cmp(&b.id));
-            out.push(Node { id: or_text(text(m.get("_id")), id.clone()), name: or_text(text(m.get("nodeName")), id.clone()), paused: m.get("nodePaused") == Some(&Value::Bool(true)), workers });
+            out.push(Node {
+                id: or_text(text(m.get("_id")), id.clone()),
+                name: or_text(text(m.get("nodeName")), id.clone()),
+                paused: m.get("nodePaused") == Some(&Value::Bool(true)),
+                workers,
+            });
         }
         out.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(out)
@@ -261,7 +290,11 @@ impl Client {
         let mut out: Vec<Library> = list
             .iter()
             .filter_map(Value::as_object)
-            .map(|m| Library { id: text(m.get("_id")), name: or_text(text(m.get("name")), text(m.get("_id"))), folder: text(m.get("folder")) })
+            .map(|m| Library {
+                id: text(m.get("_id")),
+                name: or_text(text(m.get("name")), text(m.get("_id"))),
+                folder: text(m.get("folder")),
+            })
             .collect();
         out.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(out)
@@ -455,7 +488,11 @@ pub fn validate_link(mut s: Link, key: &str, clear: bool, current_url: &str) -> 
 /// used only for the saved address.
 pub fn credentials(saved: &Link, saved_key: &str, address: &str, key: &str) -> (String, String) {
     let addr = if address.is_empty() { saved.url.clone() } else { address.to_string() };
-    let key = if key.is_empty() && clean_address(&addr).is_ok_and(|b| b == saved.url) { saved_key.to_string() } else { key.to_string() };
+    let key = if key.is_empty() && clean_address(&addr).is_ok_and(|b| b == saved.url) {
+        saved_key.to_string()
+    } else {
+        key.to_string()
+    };
     (addr, key)
 }
 
@@ -524,7 +561,14 @@ pub struct SendItem {
 ///
 /// # Errors
 /// A sentence for a person.
-pub async fn send_to_tdarr(link: &Link, client: &Client, library_id: i64, first_folder: &str, all: &[SendItem], items: &[i64]) -> Result<String, TdarrError> {
+pub async fn send_to_tdarr(
+    link: &Link,
+    client: &Client,
+    library_id: i64,
+    first_folder: &str,
+    all: &[SendItem],
+    items: &[i64],
+) -> Result<String, TdarrError> {
     if !link.enabled {
         return Err(TdarrError::Invalid("connect Tdarr first"));
     }
@@ -547,7 +591,9 @@ pub async fn send_to_tdarr(link: &Link, client: &Client, library_id: i64, first_
         }
     }
     if paths.is_empty() {
-        return Err(TdarrError::Invalid("none of those files could be named in Tdarr's terms. Check the folder names for this library"));
+        return Err(TdarrError::Invalid(
+            "none of those files could be named in Tdarr's terms. Check the folder names for this library",
+        ));
     }
     client.send_files(&m.tdarr_id, &paths).await?;
     Ok(if skipped > 0 {
@@ -573,7 +619,11 @@ pub fn activity(nodes: &[Node]) -> (usize, f64, String, String) {
 
 /// "2 files on 1 node".
 pub fn phase_words(active: usize, nodes: usize) -> String {
-    format!("{active} {} on {nodes} {}", if active == 1 { "file" } else { "files" }, if nodes == 1 { "node" } else { "nodes" })
+    format!(
+        "{active} {} on {nodes} {}",
+        if active == 1 { "file" } else { "files" },
+        if nodes == 1 { "node" } else { "nodes" }
+    )
 }
 
 /// What the follower wants the activity panel to show next.
@@ -659,14 +709,26 @@ mod tests {
         fn new(answers: Vec<(&str, u16, &str)>) -> Arc<Fake> {
             Arc::new(Fake {
                 seen: Mutex::new(vec![]),
-                answers: Mutex::new(answers.into_iter().map(|(p, s, b)| (p.to_string(), Ok(HttpResponse { status: s, body: b.as_bytes().to_vec() }))).collect()),
+                answers: Mutex::new(
+                    answers
+                        .into_iter()
+                        .map(|(p, s, b)| (p.to_string(), Ok(HttpResponse { status: s, body: b.as_bytes().to_vec() })))
+                        .collect(),
+                ),
             })
         }
     }
 
     impl Transport for Fake {
         fn send(&self, req: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, ()>> {
-            let r = self.answers.lock().unwrap().iter().find(|(p, _)| req.url.ends_with(p.as_str())).map(|(_, a)| a.clone()).unwrap_or(Err(()));
+            let r = self
+                .answers
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|(p, _)| req.url.ends_with(p.as_str()))
+                .map(|(_, a)| a.clone())
+                .unwrap_or(Err(()));
             self.seen.lock().unwrap().push(req);
             Box::pin(async move { r })
         }
@@ -678,7 +740,11 @@ mod tests {
         Fake::new(vec![
             ("/api/v2/status", 200, r#"{"status":"good","version":"2.30","os":"linux","uptime":99.5}"#),
             ("/api/v2/get-nodes", 200, NODES),
-            ("/api/v2/cruddb", 200, r#"[{"_id":"L2","name":"Shows","folder":"/media/shows"},{"_id":"L1","folder":"/media/films"}]"#),
+            (
+                "/api/v2/cruddb",
+                200,
+                r#"[{"_id":"L2","name":"Shows","folder":"/media/shows"},{"_id":"L1","folder":"/media/films"}]"#,
+            ),
             ("/api/v2/scan-files", 200, "{}"),
         ])
     }
@@ -692,17 +758,26 @@ mod tests {
         let nodes = c.nodes().await.unwrap();
         assert_eq!(nodes.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), ["Attic", "Basement"]);
         let b = &nodes[1];
-        assert_eq!((b.workers[0].id.as_str(), b.workers[1].file.as_str(), b.workers[1].percent, b.workers[1].mode.as_str()), ("w1", "/media/b.mkv", 50.5, "transcode"));
+        assert_eq!(
+            (b.workers[0].id.as_str(), b.workers[1].file.as_str(), b.workers[1].percent, b.workers[1].mode.as_str()),
+            ("w1", "/media/b.mkv", 50.5, "transcode")
+        );
         assert_eq!(b.workers[0].mode, "idle");
         let libs = c.libraries().await.unwrap();
-        assert_eq!(libs.iter().map(|l| (l.id.as_str(), l.name.as_str())).collect::<Vec<_>>(), [("L1", "L1"), ("L2", "Shows")]);
+        assert_eq!(
+            libs.iter().map(|l| (l.id.as_str(), l.name.as_str())).collect::<Vec<_>>(),
+            [("L1", "L1"), ("L2", "Shows")]
+        );
         // The key travels in the header, and the address was cleaned.
         let seen = f.seen.lock().unwrap();
         assert!(seen.iter().all(|r| r.url.starts_with("http://tdarr.lan:8266/api/v2/")));
         assert!(seen.iter().all(|r| r.headers.contains(&("x-api-key".into(), "secret".into()))));
         let q = seen.iter().find(|r| r.url.ends_with("cruddb")).unwrap();
         assert_eq!(q.method, Method::Post);
-        assert_eq!(serde_json::from_slice::<Value>(q.body.as_ref().unwrap()).unwrap()["data"]["collection"], "LibrarySettingsJSONDB");
+        assert_eq!(
+            serde_json::from_slice::<Value>(q.body.as_ref().unwrap()).unwrap()["data"]["collection"],
+            "LibrarySettingsJSONDB"
+        );
     }
 
     #[tokio::test]
@@ -712,22 +787,41 @@ mod tests {
         c.scan_library("L1", "/media/films").await.unwrap();
         c.send_files("L1", &["/media/a.mkv".into()]).await.unwrap();
         let seen = f.seen.lock().unwrap();
-        let body = |i: usize| serde_json::from_slice::<Value>(seen[i].body.as_ref().unwrap()).unwrap()["data"]["scanConfig"].clone();
-        assert_eq!((body(0)["mode"].as_str(), body(0)["arrayOrPath"].as_str()), (Some("scanFindNew"), Some("/media/films")));
-        assert_eq!((body(1)["mode"].as_str(), body(1)["arrayOrPath"][0].as_str()), (Some("scanFolderWatcher"), Some("/media/a.mkv")));
+        let body = |i: usize| {
+            serde_json::from_slice::<Value>(seen[i].body.as_ref().unwrap()).unwrap()["data"]["scanConfig"].clone()
+        };
+        assert_eq!(
+            (body(0)["mode"].as_str(), body(0)["arrayOrPath"].as_str()),
+            (Some("scanFindNew"), Some("/media/films"))
+        );
+        assert_eq!(
+            (body(1)["mode"].as_str(), body(1)["arrayOrPath"][0].as_str()),
+            (Some("scanFolderWatcher"), Some("/media/a.mkv"))
+        );
         assert!(seen[0].headers.iter().all(|(k, _)| k != "x-api-key"), "no key set, none sent");
     }
 
     /// Port of TestProblems and TestRedirectsAreNotFollowedWithTheKey.
     #[tokio::test]
     async fn problems_are_named() {
-        for (status, body, want) in [(401, "", TdarrError::Key), (403, "", TdarrError::Key), (404, "", TdarrError::NotTdarr), (500, "", TdarrError::Refused(500)), (302, "", TdarrError::Refused(302)), (200, "<html>", TdarrError::NotTdarr), (200, "{\"hello\":1}", TdarrError::NotTdarr)] {
+        for (status, body, want) in [
+            (401, "", TdarrError::Key),
+            (403, "", TdarrError::Key),
+            (404, "", TdarrError::NotTdarr),
+            (500, "", TdarrError::Refused(500)),
+            (302, "", TdarrError::Refused(302)),
+            (200, "<html>", TdarrError::NotTdarr),
+            (200, "{\"hello\":1}", TdarrError::NotTdarr),
+        ] {
             let f = Fake::new(vec![("/api/v2/status", status, body)]);
             let c = Client::new("http://t:8266", "k", f).unwrap();
             assert_eq!(c.status().await.unwrap_err(), want, "{status} {body}");
         }
         let nothing = Fake::new(vec![]);
-        assert_eq!(Client::new("http://t:8266", "k", nothing).unwrap().status().await.unwrap_err(), TdarrError::Unreachable);
+        assert_eq!(
+            Client::new("http://t:8266", "k", nothing).unwrap().status().await.unwrap_err(),
+            TdarrError::Unreachable
+        );
         assert!(TdarrError::Unreachable.to_string().contains("8266"));
         // A 3xx is never followed: the client only ever makes the one request.
         let f = Fake::new(vec![("/api/v2/status", 307, "")]);
@@ -739,10 +833,25 @@ mod tests {
     /// Port of TestCleanAddress.
     #[test]
     fn addresses() {
-        for (i, w) in [("tdarr:8266", "http://tdarr:8266"), (" HTTPS://T.lan/ ", "https://t.lan"), ("http://10.0.0.5:8265/tdarr/", "http://10.0.0.5:8265/tdarr"), ("http://[fd00::5]:8266", "http://[fd00::5]:8266")] {
+        for (i, w) in [
+            ("tdarr:8266", "http://tdarr:8266"),
+            (" HTTPS://T.lan/ ", "https://t.lan"),
+            ("http://10.0.0.5:8265/tdarr/", "http://10.0.0.5:8265/tdarr"),
+            ("http://[fd00::5]:8266", "http://[fd00::5]:8266"),
+        ] {
             assert_eq!(clean_address(i).unwrap(), w, "{i}");
         }
-        for bad in ["", "ftp://x", "http://user:pw@host", "http://h?x=1", "http://h#f", "http://", "http://h:port", "file:///etc/passwd", &"a".repeat(600)] {
+        for bad in [
+            "",
+            "ftp://x",
+            "http://user:pw@host",
+            "http://h?x=1",
+            "http://h#f",
+            "http://",
+            "http://h:port",
+            "file:///etc/passwd",
+            &"a".repeat(600),
+        ] {
             assert_eq!(clean_address(bad), Err(TdarrError::BadAddress), "{bad}");
         }
     }
@@ -753,7 +862,18 @@ mod tests {
         for ok in ["192.168.1.5", "10.0.0.2", "172.16.0.9", "127.0.0.1", "fd00::5", "2001:db8::1", "::1"] {
             assert!(dialable(ok.parse().unwrap()), "{ok}");
         }
-        for bad in ["169.254.169.254", "169.254.0.1", "224.0.0.1", "0.0.0.0", "fe80::1", "ff02::1", "::", "64:ff9b::a9fe:a9fe", "2002:a9fe:a9fe::1", "::ffff:169.254.169.254"] {
+        for bad in [
+            "169.254.169.254",
+            "169.254.0.1",
+            "224.0.0.1",
+            "0.0.0.0",
+            "fe80::1",
+            "ff02::1",
+            "::",
+            "64:ff9b::a9fe:a9fe",
+            "2002:a9fe:a9fe::1",
+            "::ffff:169.254.169.254",
+        ] {
             assert!(!dialable(bad.parse().unwrap()), "{bad}");
         }
         let f = fixtures();
@@ -795,10 +915,13 @@ mod tests {
         assert!(validate_link(s("ftp://x", false), "", false, "").is_err());
         assert!(validate_link(s("tdarr", true), &"k".repeat(513), false, "").is_err());
         let mut many = s("tdarr", true);
-        many.mappings = (0..257).map(|i| Mapping { library_id: i, tdarr_id: "x".into(), from: String::new(), to: String::new() }).collect();
+        many.mappings = (0..257)
+            .map(|i| Mapping { library_id: i, tdarr_id: "x".into(), from: String::new(), to: String::new() })
+            .collect();
         assert!(validate_link(many, "", false, "").is_err());
         let mut long = s("tdarr", true);
-        long.mappings = vec![Mapping { library_id: 1, tdarr_id: "x".repeat(257), from: String::new(), to: String::new() }];
+        long.mappings =
+            vec![Mapping { library_id: 1, tdarr_id: "x".repeat(257), from: String::new(), to: String::new() }];
         assert!(validate_link(long, "", false, "").is_err());
         // The saved key goes only to the saved address.
         let saved = Link { url: "http://tdarr:8266".into(), ..Link::default() };
@@ -820,26 +943,79 @@ mod tests {
         assert!(!down.ok && down.error.contains("nothing answered"));
         // Sending.
         let c = Client::new("tdarr:8266", "k", f.clone()).unwrap();
-        let link = Link { enabled: true, url: "http://tdarr:8266".into(), key_set: true, mappings: vec![Mapping { library_id: 7, tdarr_id: "L1".into(), from: "/srv/films".into(), to: "/media".into() }] };
+        let link = Link {
+            enabled: true,
+            url: "http://tdarr:8266".into(),
+            key_set: true,
+            mappings: vec![Mapping {
+                library_id: 7,
+                tdarr_id: "L1".into(),
+                from: "/srv/films".into(),
+                to: "/media".into(),
+            }],
+        };
         let all = vec![
             SendItem { id: 1, path: "/srv/films/a.mkv".into(), video: true },
             SendItem { id: 2, path: "/elsewhere/b.mkv".into(), video: true },
             SendItem { id: 3, path: "/srv/films/disc".into(), video: false },
         ];
         assert_eq!(send_to_tdarr(&link, &c, 7, "/srv/films", &all, &[1]).await.unwrap(), "Sent 1 files to Tdarr.");
-        assert!(send_to_tdarr(&link, &c, 7, "/srv/films", &all, &[1, 2, 3]).await.unwrap().ends_with("2 couldn't be named in Tdarr's terms and were left out."));
-        assert!(send_to_tdarr(&link, &c, 7, "/srv/films", &all, &[2]).await.unwrap_err().to_string().contains("none of those files"));
-        assert!(send_to_tdarr(&link, &c, 7, "/srv/films", &all, &[]).await.unwrap().contains("look through this library"));
-        assert!(send_to_tdarr(&link, &c, 8, "/x", &all, &[1]).await.unwrap_err().to_string().contains("choose which of Tdarr's libraries"));
+        assert!(
+            send_to_tdarr(&link, &c, 7, "/srv/films", &all, &[1, 2, 3])
+                .await
+                .unwrap()
+                .ends_with("2 couldn't be named in Tdarr's terms and were left out.")
+        );
+        assert!(
+            send_to_tdarr(&link, &c, 7, "/srv/films", &all, &[2])
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("none of those files")
+        );
+        assert!(
+            send_to_tdarr(&link, &c, 7, "/srv/films", &all, &[]).await.unwrap().contains("look through this library")
+        );
+        assert!(
+            send_to_tdarr(&link, &c, 8, "/x", &all, &[1])
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("choose which of Tdarr's libraries")
+        );
         let off = Link { enabled: false, ..link };
-        assert!(send_to_tdarr(&off, &c, 7, "/x", &all, &[1]).await.unwrap_err().to_string().contains("connect Tdarr first"));
+        assert!(
+            send_to_tdarr(&off, &c, 7, "/x", &all, &[1]).await.unwrap_err().to_string().contains("connect Tdarr first")
+        );
         let seen = f.seen.lock().unwrap();
-        let scan = seen.iter().rev().find(|r| r.url.ends_with("scan-files") && String::from_utf8_lossy(r.body.as_ref().unwrap()).contains("scanFindNew")).unwrap();
+        let scan = seen
+            .iter()
+            .rev()
+            .find(|r| {
+                r.url.ends_with("scan-files")
+                    && String::from_utf8_lossy(r.body.as_ref().unwrap()).contains("scanFindNew")
+            })
+            .unwrap();
         assert!(String::from_utf8_lossy(scan.body.as_ref().unwrap()).contains("/media"));
     }
 
     fn node(files: &[(&str, f64)]) -> Node {
-        Node { id: "n".into(), name: "n".into(), paused: false, workers: files.iter().map(|(f, p)| Worker { id: "w".into(), file: (*f).into(), percent: *p, mode: String::new(), fps: 0.0, eta: String::new() }).collect() }
+        Node {
+            id: "n".into(),
+            name: "n".into(),
+            paused: false,
+            workers: files
+                .iter()
+                .map(|(f, p)| Worker {
+                    id: "w".into(),
+                    file: (*f).into(),
+                    percent: *p,
+                    mode: String::new(),
+                    fps: 0.0,
+                    eta: String::new(),
+                })
+                .collect(),
+        }
     }
 
     /// LIB2-122: following Tdarr: activity, polling rhythm, and giving up after three failed polls.
@@ -860,7 +1036,10 @@ mod tests {
         // Two missed polls say nothing; a third says it stopped answering.
         assert_eq!(f.step(Err(())), Event::None);
         assert_eq!(f.step(Err(())), Event::None);
-        assert_eq!(f.step(Err(())), Event::Finished("Tdarr stopped answering, so there's no telling what it's doing now."));
+        assert_eq!(
+            f.step(Err(())),
+            Event::Finished("Tdarr stopped answering, so there's no telling what it's doing now.")
+        );
         assert_eq!(f.step(Err(())), Event::None);
         // A good poll resets the count; when the work ends it says so.
         f.step(Ok(&busy));

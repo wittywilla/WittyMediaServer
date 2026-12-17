@@ -48,11 +48,7 @@ pub const DISC_FORMATS: &str = "concat,mpeg,mpegvideo,mpegts,mpegtsraw";
 /// The list for one file: image2 is how FFmpeg reads most pictures, and is only safe for a name that can't be taken
 /// for a pattern.
 pub fn library_formats_for(path: &Path) -> String {
-    if has_pattern_chars(path) {
-        LIBRARY_FORMATS.to_string()
-    } else {
-        format!("{LIBRARY_FORMATS},image2")
-    }
+    if has_pattern_chars(path) { LIBRARY_FORMATS.to_string() } else { format!("{LIBRARY_FORMATS},image2") }
 }
 
 fn has_pattern_chars(path: &Path) -> bool {
@@ -62,8 +58,10 @@ fn has_pattern_chars(path: &Path) -> bool {
 /// Whether a file with such a name is a picture of a kind image2 reads, so it is told to read that one file.
 fn literal_picture(path: &Path) -> bool {
     let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    matches!(ext.as_str(), "jpg" | "jpeg" | "jpe" | "png" | "bmp" | "tif" | "tiff" | "webp" | "gif" | "jxl" | "tga" | "jp2")
-        && has_pattern_chars(path)
+    matches!(
+        ext.as_str(),
+        "jpg" | "jpeg" | "jpe" | "png" | "bmp" | "tif" | "tiff" | "webp" | "gif" | "jxl" | "tga" | "jp2"
+    ) && has_pattern_chars(path)
 }
 
 fn os(items: &[&str]) -> Vec<OsString> {
@@ -74,7 +72,17 @@ fn os(items: &[&str]) -> Vec<OsString> {
 /// downloaded "video" that is really a playlist must not make the server fetch addresses, or read other files.
 pub fn file_input(path: &Path) -> Vec<OsString> {
     let mut args = if literal_picture(path) {
-        os(&["-format_whitelist", "image2", "-f", "image2", "-pattern_type", "none", "-protocol_whitelist", "file,pipe", "-i"])
+        os(&[
+            "-format_whitelist",
+            "image2",
+            "-f",
+            "image2",
+            "-pattern_type",
+            "none",
+            "-protocol_whitelist",
+            "file,pipe",
+            "-i",
+        ])
     } else {
         let mut a = os(&["-format_whitelist"]);
         a.push(library_formats_for(path).into());
@@ -88,8 +96,19 @@ pub fn file_input(path: &Path) -> Vec<OsString> {
 /// The input arguments for an ffconcat list of a disc's subfiles.
 pub fn concat_input(list: &Path) -> Vec<OsString> {
     let mut a = os(&[
-        "-f", "concat", "-safe", "0", "-format_whitelist", DISC_FORMATS, "-protocol_whitelist", "file,subfile,concat,concatf",
-        "-probesize", "50M", "-analyzeduration", "20M", "-i",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-format_whitelist",
+        DISC_FORMATS,
+        "-protocol_whitelist",
+        "file,subfile,concat,concatf",
+        "-probesize",
+        "50M",
+        "-analyzeduration",
+        "20M",
+        "-i",
     ]);
     a.push(list.to_string_lossy().replace('\\', "/").into());
     a
@@ -111,14 +130,51 @@ mod tests {
     fn library_formats_leave_out() {
         let list: Vec<&str> = LIBRARY_FORMATS.split(',').chain(["image2"]).collect();
         for bad in [
-            "concat", "hls", "dash", "imf", "sdp", "rtp", "rtsp", "sap", "lavfi", "tty", "bin", "xbin", "adf", "idf", "data",
-            "ffmetadata", "webm_dash_manifest", "avisynth", "vapoursynth", "dvdvideo", "svg_pipe", "image2pipe",
+            "concat",
+            "hls",
+            "dash",
+            "imf",
+            "sdp",
+            "rtp",
+            "rtsp",
+            "sap",
+            "lavfi",
+            "tty",
+            "bin",
+            "xbin",
+            "adf",
+            "idf",
+            "data",
+            "ffmetadata",
+            "webm_dash_manifest",
+            "avisynth",
+            "vapoursynth",
+            "dvdvideo",
+            "svg_pipe",
+            "image2pipe",
         ] {
             assert!(!list.contains(&bad), "{bad} is on the list");
         }
         for need in [
-            "matroska", "webm", "mov", "mp4", "mpegts", "mpeg", "avi", "asf", "flv", "ogg", "mp3", "flac", "wav", "aac", "jpeg_pipe",
-            "png_pipe", "webp_pipe", "gif", "image2",
+            "matroska",
+            "webm",
+            "mov",
+            "mp4",
+            "mpegts",
+            "mpeg",
+            "avi",
+            "asf",
+            "flv",
+            "ogg",
+            "mp3",
+            "flac",
+            "wav",
+            "aac",
+            "jpeg_pipe",
+            "png_pipe",
+            "webp_pipe",
+            "gif",
+            "image2",
         ] {
             assert!(list.contains(&need), "{need} isn't on the list");
         }

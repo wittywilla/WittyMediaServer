@@ -74,7 +74,12 @@ impl Sources {
     }
 
     /// The show's episodes from whichever source a show was matched with, or found by name.
-    pub async fn series_episodes(&self, lib: LibType, source: Option<&Source>, id: &str) -> Result<crate::model::Episodes> {
+    pub async fn series_episodes(
+        &self,
+        lib: LibType,
+        source: Option<&Source>,
+        id: &str,
+    ) -> Result<crate::model::Episodes> {
         match source {
             Some(s) => self.episodes(s, id).await,
             None if lib == LibType::Anime => self.episodes(&Source::Anilist, id).await,
@@ -86,7 +91,13 @@ impl Sources {
     /// The network and air slot of a show (LIB-127): its match's source when it has one; else, for a
     /// show with no match, a search by name. `None` when nothing says (that show is then not asked
     /// again by the caller).
-    pub async fn lookup_facts(&self, lib: LibType, provider: Option<&(Source, String)>, title: &str, year: Option<i32>) -> Option<Details> {
+    pub async fn lookup_facts(
+        &self,
+        lib: LibType,
+        provider: Option<&(Source, String)>,
+        title: &str,
+        year: Option<i32>,
+    ) -> Option<Details> {
         if let Some((s, id)) = provider
             && !id.is_empty()
             && self.is_available(s)
@@ -101,7 +112,12 @@ impl Sources {
 
     /// Fills only what a title is missing with these facts: an owner's edits and NFO files win.
     /// Returns whether anything was learned.
-    pub fn merge_network_facts(network: &mut String, air_days: &mut Vec<String>, air_time: &mut String, d: &Details) -> bool {
+    pub fn merge_network_facts(
+        network: &mut String,
+        air_days: &mut Vec<String>,
+        air_time: &mut String,
+        d: &Details,
+    ) -> bool {
         let had = network.clone();
         if network.is_empty() {
             *network = d.network.clone();
@@ -124,7 +140,12 @@ impl Sources {
             }
             out
         };
-        Ok(ArtworkChoices { posters: mk(&d.posters, &d.poster), backdrops: mk(&d.backdrops, &d.backdrop), banners: mk(&d.banners, &d.banner), logos: mk(&d.logos, &d.logo) })
+        Ok(ArtworkChoices {
+            posters: mk(&d.posters, &d.poster),
+            backdrops: mk(&d.backdrops, &d.backdrop),
+            banners: mk(&d.banners, &d.banner),
+            logos: mk(&d.logos, &d.logo),
+        })
     }
 
     /// The people of a title matched with a service, for one matched before credits existed
@@ -140,10 +161,16 @@ impl Sources {
     }
 
     /// Searches TMDB for films, narrowing by year when one is given.
-    pub(crate) async fn tmdb_search_movies_year(&self, name: &str, year: Option<i32>) -> Result<Vec<crate::model::Candidate>> {
+    pub(crate) async fn tmdb_search_movies_year(
+        &self,
+        name: &str,
+        year: Option<i32>,
+    ) -> Result<Vec<crate::model::Candidate>> {
         match year {
             Some(y) => {
-                let v = self.tmdb_get("/search/movie", &[("query", name), ("include_adult", "false"), ("year", &y.to_string())]).await?;
+                let v = self
+                    .tmdb_get("/search/movie", &[("query", name), ("include_adult", "false"), ("year", &y.to_string())])
+                    .await?;
                 Ok(crate::jv::arr(crate::jv::at(&v, "results")).iter().map(|r| self.tmdb_movie_candidate(r)).collect())
             }
             None => self.tmdb_search_movies(name).await,

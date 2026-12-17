@@ -49,7 +49,8 @@ pub const COMMONS_POSTER_WIDTH: u32 = 500;
 /// What Commons said is kept this long: credits are read far more often than files change.
 const COMMONS_CACHE_FOR: Duration = Duration::from_secs(6 * 3600);
 
-static HIDDEN_SPAN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<span[^>]*display:\s*none[^>]*>.*?</span>").expect("a fixed pattern"));
+static HIDDEN_SPAN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?is)<span[^>]*display:\s*none[^>]*>.*?</span>").expect("a fixed pattern"));
 static ANY_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]*>").expect("a fixed pattern"));
 
 /// A picture on Wikimedia Commons, with what its licence asks to be said about it.
@@ -140,7 +141,10 @@ pub fn commons_file_of(raw: &str) -> String {
         let mut out = Vec::with_capacity(b.len());
         let mut k = 0;
         while k < b.len() {
-            if b[k] == b'%' && k + 2 < b.len() && let Ok(h) = u8::from_str_radix(&raw_name[k + 1..k + 3], 16) {
+            if b[k] == b'%'
+                && k + 2 < b.len()
+                && let Ok(h) = u8::from_str_radix(&raw_name[k + 1..k + 3], 16)
+            {
                 out.push(h);
                 k += 3;
             } else {
@@ -209,7 +213,8 @@ fn wd_what(desc: &str) -> Option<Kind> {
 /// and some of those are only lists of a studio's films, so the one that shares a word with the
 /// film's title comes first, and a list is never a series.
 pub fn pick_series(names: &[String], title: &str) -> String {
-    let in_title: Vec<String> = title.to_lowercase().split_whitespace().filter(|w| w.len() > 3).map(str::to_string).collect();
+    let in_title: Vec<String> =
+        title.to_lowercase().split_whitespace().filter(|w| w.len() > 3).map(str::to_string).collect();
     let mut first = "";
     for name in names {
         let l = name.to_lowercase();
@@ -228,11 +233,19 @@ pub fn pick_series(names: &[String], title: &str) -> String {
 
 fn collection_name(series: &str) -> String {
     let l = series.to_lowercase();
-    if contains_any(&l, &["collection", "series", "trilogy", "saga", "franchise"]) { series.to_string() } else { format!("{series} Collection") }
+    if contains_any(&l, &["collection", "series", "trilogy", "saga", "franchise"]) {
+        series.to_string()
+    } else {
+        format!("{series} Collection")
+    }
 }
 
 fn film_description_ok(d: &str) -> bool {
-    (d.contains("film") || d.contains("movie")) && !contains_any(d, &["series", "franchise", "trilogy", "soundtrack", "character", "festival", "studio", "company", "book"])
+    (d.contains("film") || d.contains("movie"))
+        && !contains_any(
+            d,
+            &["series", "franchise", "trilogy", "soundtrack", "character", "festival", "studio", "company", "book"],
+        )
 }
 
 fn wd_url(base: &str, q: &[(&str, &str)]) -> String {
@@ -257,15 +270,32 @@ impl Sources {
 
     async fn wd_entities(&self, ids: &[String], props: &str) -> Result<BTreeMap<String, Value>> {
         let joined = ids.join("|");
-        let u = wd_url(&self.cfg.urls.wikidata, &[("action", "wbgetentities"), ("ids", &joined), ("props", props), ("languages", "en"), ("sitefilter", "enwiki"), ("format", "json")]);
+        let u = wd_url(
+            &self.cfg.urls.wikidata,
+            &[
+                ("action", "wbgetentities"),
+                ("ids", &joined),
+                ("props", props),
+                ("languages", "en"),
+                ("sitefilter", "enwiki"),
+                ("format", "json"),
+            ],
+        );
         let v = self.wiki_get(u).await?;
-        Ok(at(&v, "entities").as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default())
+        Ok(at(&v, "entities")
+            .as_object()
+            .map(|o| o.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+            .unwrap_or_default())
     }
 
     /// The films and series whose names, any of them, have these words, best first.
     async fn wd_search_text_ids(&self, q: &str) -> Result<Vec<String>> {
-        let srsearch = format!("{} haswbstatement:{WD_INSTANCE_OF}={WD_FILM}|{WD_INSTANCE_OF}={WD_SERIES}", q.replace('"', " "));
-        let u = wd_url(&self.cfg.urls.wikidata, &[("action", "query"), ("list", "search"), ("srlimit", "10"), ("format", "json"), ("srsearch", &srsearch)]);
+        let srsearch =
+            format!("{} haswbstatement:{WD_INSTANCE_OF}={WD_FILM}|{WD_INSTANCE_OF}={WD_SERIES}", q.replace('"', " "));
+        let u = wd_url(
+            &self.cfg.urls.wikidata,
+            &[("action", "query"), ("list", "search"), ("srlimit", "10"), ("format", "json"), ("srsearch", &srsearch)],
+        );
         let v = self.wiki_get(u).await?;
         Ok(arr(at(at(&v, "query"), "search")).iter().map(|r| s(at(r, "title"))).filter(|t| is_wikidata_id(t)).collect())
     }
@@ -273,12 +303,23 @@ impl Sources {
     /// The entity with this IMDb id.
     pub(crate) async fn wikidata_by_imdb(&self, id: &str) -> Result<Option<String>> {
         let srsearch = format!("haswbstatement:{WD_IMDB}={id}");
-        let u = wd_url(&self.cfg.urls.wikidata, &[("action", "query"), ("list", "search"), ("srsearch", &srsearch), ("format", "json")]);
+        let u = wd_url(
+            &self.cfg.urls.wikidata,
+            &[("action", "query"), ("list", "search"), ("srsearch", &srsearch), ("format", "json")],
+        );
         let v = self.wiki_get(u).await?;
         Ok(arr(at(at(&v, "query"), "search")).first().map(|r| s(at(r, "title"))))
     }
 
-    fn wd_candidate(&self, id: &str, kind: Kind, label: &str, desc: &str, e: Option<&Value>, poster: &str) -> Candidate {
+    fn wd_candidate(
+        &self,
+        id: &str,
+        kind: Kind,
+        label: &str,
+        desc: &str,
+        e: Option<&Value>,
+        poster: &str,
+    ) -> Candidate {
         let mut c = Candidate::new(Source::Wikidata, id, kind, label);
         c.overview = desc.to_string();
         c.poster = poster.to_string();
@@ -288,7 +329,17 @@ impl Sources {
 
     /// The search as a source: films and series by name, then by any name when that finds nothing.
     pub(crate) async fn wikidata_search(&self, q: &str) -> Result<Vec<Candidate>> {
-        let u = wd_url(&self.cfg.urls.wikidata, &[("action", "wbsearchentities"), ("search", q), ("language", "en"), ("type", "item"), ("limit", "20"), ("format", "json")]);
+        let u = wd_url(
+            &self.cfg.urls.wikidata,
+            &[
+                ("action", "wbsearchentities"),
+                ("search", q),
+                ("language", "en"),
+                ("type", "item"),
+                ("limit", "20"),
+                ("format", "json"),
+            ],
+        );
         let v = self.wiki_get(u).await?;
         let mut ids = Vec::new();
         let mut info: BTreeMap<String, (Kind, String, String)> = BTreeMap::new();
@@ -296,7 +347,23 @@ impl Sources {
             let desc = s(at(r, "description"));
             let d = desc.to_lowercase();
             let Some(kind) = wd_what(&desc) else { continue };
-            if contains_any(&d, &["franchise", "film series", "trilogy", "soundtrack", "character", "festival", "studio", "company", "book", "episode", "season of", "album"]) {
+            if contains_any(
+                &d,
+                &[
+                    "franchise",
+                    "film series",
+                    "trilogy",
+                    "soundtrack",
+                    "character",
+                    "festival",
+                    "studio",
+                    "company",
+                    "book",
+                    "episode",
+                    "season of",
+                    "album",
+                ],
+            ) {
                 continue;
             }
             let id = s(at(r, "id"));
@@ -312,7 +379,14 @@ impl Sources {
             .iter()
             .map(|id| {
                 let (kind, label, desc) = &info[id];
-                self.wd_candidate(id, *kind, label, desc, ents.get(id), posters.get(id).map(String::as_str).unwrap_or(""))
+                self.wd_candidate(
+                    id,
+                    *kind,
+                    label,
+                    desc,
+                    ents.get(id),
+                    posters.get(id).map(String::as_str).unwrap_or(""),
+                )
             })
             .collect())
     }
@@ -331,7 +405,14 @@ impl Sources {
             let Some(e) = ents.get(id) else { continue };
             let desc = s(at(at(at(e, "descriptions"), "en"), "value"));
             let kind = wd_what(&desc).unwrap_or(Kind::Movie);
-            out.push(self.wd_candidate(id, kind, &s(at(at(at(e, "labels"), "en"), "value")), &desc, Some(e), posters.get(id).map(String::as_str).unwrap_or("")));
+            out.push(self.wd_candidate(
+                id,
+                kind,
+                &s(at(at(at(e, "labels"), "en"), "value")),
+                &desc,
+                Some(e),
+                posters.get(id).map(String::as_str).unwrap_or(""),
+            ));
         }
         Ok(out)
     }
@@ -349,7 +430,13 @@ impl Sources {
 
     async fn wd_build(&self, id: &str, e: &Value) -> Details {
         let desc = s(at(at(at(e, "descriptions"), "en"), "value"));
-        let mut d = Details { source: Some(Source::Wikidata), id: id.to_string(), kind: wd_what(&desc), title: s(at(at(at(e, "labels"), "en"), "value")), ..Default::default() };
+        let mut d = Details {
+            source: Some(Source::Wikidata),
+            id: id.to_string(),
+            kind: wd_what(&desc),
+            title: s(at(at(at(e, "labels"), "en"), "value")),
+            ..Default::default()
+        };
         d.url = crate::matching::source_url(&Source::Wikidata, id);
         d.year = year_claim(e);
         if let Some(c) = arr(at(at(e, "claims"), WD_DURATION)).first() {
@@ -376,11 +463,16 @@ impl Sources {
             for r in of(WD_GENRE) {
                 let l = label(&r);
                 if !l.is_empty() {
-                    let l = l.trim_end_matches(" film").trim_end_matches(" movie").trim_end_matches(" television series").to_string();
+                    let l = l
+                        .trim_end_matches(" film")
+                        .trim_end_matches(" movie")
+                        .trim_end_matches(" television series")
+                        .to_string();
                     d.genres.push(title_case(&l));
                 }
             }
-            d.director = of(WD_DIRECTOR).iter().map(|r| label(r)).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(", ");
+            d.director =
+                of(WD_DIRECTOR).iter().map(|r| label(r)).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(", ");
             d.studios = of(WD_STUDIO).iter().map(|r| label(r)).filter(|l| !l.is_empty()).collect();
             if let Some(r) = of(WD_NETWORK).first() {
                 d.network = label(r);
@@ -413,7 +505,11 @@ impl Sources {
 
     /// Commons' facts about files, by name ("Poster.jpg"), with a thumbnail `width` wide. A file
     /// whose licence isn't plainly free, or that isn't on Wikimedia's own servers, is left out.
-    pub(crate) async fn commons_pictures(&self, files: &[String], width: u32) -> Result<HashMap<String, CommonsPicture>> {
+    pub(crate) async fn commons_pictures(
+        &self,
+        files: &[String],
+        width: u32,
+    ) -> Result<HashMap<String, CommonsPicture>> {
         let mut out = HashMap::new();
         for batch in files.chunks(50) {
             let titles: Vec<String> = batch.iter().map(|f| format!("File:{}", commons_key(f))).collect();
@@ -421,7 +517,15 @@ impl Sources {
             let w = width.to_string();
             let u = wd_url(
                 &self.cfg.urls.commons,
-                &[("action", "query"), ("titles", &joined), ("prop", "imageinfo"), ("iiprop", "url|extmetadata"), ("iiurlwidth", &w), ("iiextmetadatafilter", "LicenseShortName|LicenseUrl|Artist|NonFree"), ("format", "json")],
+                &[
+                    ("action", "query"),
+                    ("titles", &joined),
+                    ("prop", "imageinfo"),
+                    ("iiprop", "url|extmetadata"),
+                    ("iiurlwidth", &w),
+                    ("iiextmetadatafilter", "LicenseShortName|LicenseUrl|Artist|NonFree"),
+                    ("format", "json"),
+                ],
             );
             let res = self.wiki_get(u).await?;
             let q = at(&res, "query");
@@ -437,13 +541,22 @@ impl Sources {
                     let meta = |k: &str| s(at(at(at(ii, "extmetadata"), k), "value")).trim().to_string();
                     let license = meta("LicenseShortName");
                     let thumb = s(at(ii, "thumburl"));
-                    if meta("NonFree").eq_ignore_ascii_case("true") || !free_license(&license) || !wikimedia_host(&thumb) {
+                    if meta("NonFree").eq_ignore_ascii_case("true")
+                        || !free_license(&license)
+                        || !wikimedia_host(&thumb)
+                    {
                         continue;
                     }
                     let Some(name) = asked.get(&commons_key(&s(at(p, "title")))) else { continue };
                     out.insert(
                         name.clone(),
-                        CommonsPicture { url: plain_address(&thumb), page: web_url(&s(at(ii, "descriptionurl"))), license, license_url: web_url(&meta("LicenseUrl")), credit: commons_credit(&meta("Artist")) },
+                        CommonsPicture {
+                            url: plain_address(&thumb),
+                            page: web_url(&s(at(ii, "descriptionurl"))),
+                            license,
+                            license_url: web_url(&meta("LicenseUrl")),
+                            credit: commons_credit(&meta("Artist")),
+                        },
                     );
                 }
             }
@@ -548,7 +661,12 @@ impl Sources {
     /// The first film in search order whose year matches (or the first film when there is no
     /// year), none when none does. Candidates from the full-text search, which finds series too,
     /// must be films.
-    async fn wd_pick_film(&self, year: Option<i32>, cands: &[String], by_text: bool) -> Result<Option<(String, Value)>> {
+    async fn wd_pick_film(
+        &self,
+        year: Option<i32>,
+        cands: &[String],
+        by_text: bool,
+    ) -> Result<Option<(String, Value)>> {
         if cands.is_empty() {
             return Ok(None);
         }
@@ -568,9 +686,23 @@ impl Sources {
     /// Basic facts, the rating and a free poster for a film with no TMDB key (LIB-034). `NotFound`
     /// when no film of that name (and year) is found.
     pub(crate) async fn wikidata_film(&self, name: &str, year: Option<i32>) -> Result<Details> {
-        let u = wd_url(&self.cfg.urls.wikidata, &[("action", "wbsearchentities"), ("search", name), ("language", "en"), ("type", "item"), ("limit", "10"), ("format", "json")]);
+        let u = wd_url(
+            &self.cfg.urls.wikidata,
+            &[
+                ("action", "wbsearchentities"),
+                ("search", name),
+                ("language", "en"),
+                ("type", "item"),
+                ("limit", "10"),
+                ("format", "json"),
+            ],
+        );
         let v = self.wiki_get(u).await?;
-        let mut cands: Vec<String> = arr(at(&v, "search")).iter().filter(|r| film_description_ok(&s(at(r, "description")).to_lowercase())).map(|r| s(at(r, "id"))).collect();
+        let mut cands: Vec<String> = arr(at(&v, "search"))
+            .iter()
+            .filter(|r| film_description_ok(&s(at(r, "description")).to_lowercase()))
+            .map(|r| s(at(r, "id")))
+            .collect();
         let mut by_text = false;
         if cands.is_empty() {
             // A name that doesn't start the way the film's entry does: everything films are called is searched instead.
@@ -595,5 +727,7 @@ impl Sources {
 /// Whether any of a film's release dates is within a year of this one. A film can have several: a
 /// premiere in one year and a release in the next.
 pub fn released_near(e: &Value, year: i32) -> bool {
-    arr(at(at(e, "claims"), WD_PUBLICATION)).iter().any(|c| first_n(&snak_time(c), 4).parse::<i32>().is_ok_and(|y| y != 0 && (y - year).abs() <= 1))
+    arr(at(at(e, "claims"), WD_PUBLICATION))
+        .iter()
+        .any(|c| first_n(&snak_time(c), 4).parse::<i32>().is_ok_and(|y| y != 0 && (y - year).abs() <= 1))
 }

@@ -4261,7 +4261,8 @@
           "adultsManageKids",
           "signInScreen",
           "profilesAway",
-          "parentsPinSet"
+          "parentsPinSet",
+          "ratingCountry"
         ],
         "properties": {
           "serverName": {
@@ -4296,6 +4297,12 @@
           "parentsPinSet": {
             "type": "boolean",
             "description": "Whether there's a parents' PIN. The PIN itself is never shown."
+          },
+          "ratingCountry": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2,
+            "description": "Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB."
           }
         }
       },
@@ -4345,6 +4352,12 @@
             "format": "password",
             "maxLength": 12,
             "description": "Four to twelve digits. Empty takes it away."
+          },
+          "ratingCountry": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2,
+            "description": "One of the countries the server knows the certificates of, such as US or GB."
           }
         }
       },

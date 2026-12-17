@@ -33,13 +33,16 @@ impl Sources {
         if !bearer {
             q.append_pair("api_key", key.expose());
         }
-        let mut req = Request::get(format!("{}{path}?{}", self.cfg.urls.tmdb, q.finish())).timeout(std::time::Duration::from_secs(15));
+        let mut req = Request::get(format!("{}{path}?{}", self.cfg.urls.tmdb, q.finish()))
+            .timeout(std::time::Duration::from_secs(15));
         if bearer {
             req = req.header("Authorization", &format!("Bearer {}", key.expose()));
         }
         req = req.header("Accept", "application/json");
         match self.json("TMDB", req).await {
-            Err(Error::Status { source_name, status, detail }) => Err(Error::Status { source_name, status, detail: key.scrub(&detail) }),
+            Err(Error::Status { source_name, status, detail }) => {
+                Err(Error::Status { source_name, status, detail: key.scrub(&detail) })
+            }
             r => r,
         }
     }
@@ -64,19 +67,32 @@ impl Sources {
 
     pub(crate) async fn tmdb_search_movies(&self, q: &str) -> Result<Vec<Candidate>> {
         let v = self.tmdb_get("/search/movie", &[("query", q), ("include_adult", "false")]).await?;
-        Ok(arr(at(&v, "results")).iter().map(|r| self.tmdb_candidate(r, Source::Tmdb, Kind::Movie, "title", "release_date")).collect())
+        Ok(arr(at(&v, "results"))
+            .iter()
+            .map(|r| self.tmdb_candidate(r, Source::Tmdb, Kind::Movie, "title", "release_date"))
+            .collect())
     }
 
     pub(crate) async fn tmdb_search_shows(&self, q: &str) -> Result<Vec<Candidate>> {
         let v = self.tmdb_get("/search/tv", &[("query", q), ("include_adult", "false")]).await?;
-        Ok(arr(at(&v, "results")).iter().map(|r| self.tmdb_candidate(r, Source::TmdbTv, Kind::Show, "name", "first_air_date")).collect())
+        Ok(arr(at(&v, "results"))
+            .iter()
+            .map(|r| self.tmdb_candidate(r, Source::TmdbTv, Kind::Show, "name", "first_air_date"))
+            .collect())
     }
 
     /// Finds a title by its IMDb id.
     pub(crate) async fn tmdb_find_external(&self, id: &str) -> Result<Vec<Candidate>> {
         let v = self.tmdb_get(&format!("/find/{}", enc(id)), &[("external_source", "imdb_id")]).await?;
-        let mut out: Vec<Candidate> = arr(at(&v, "movie_results")).iter().map(|r| self.tmdb_candidate(r, Source::Tmdb, Kind::Movie, "title", "release_date")).collect();
-        out.extend(arr(at(&v, "tv_results")).iter().map(|r| self.tmdb_candidate(r, Source::TmdbTv, Kind::Show, "name", "first_air_date")));
+        let mut out: Vec<Candidate> = arr(at(&v, "movie_results"))
+            .iter()
+            .map(|r| self.tmdb_candidate(r, Source::Tmdb, Kind::Movie, "title", "release_date"))
+            .collect();
+        out.extend(
+            arr(at(&v, "tv_results"))
+                .iter()
+                .map(|r| self.tmdb_candidate(r, Source::TmdbTv, Kind::Show, "name", "first_air_date")),
+        );
         Ok(out)
     }
 
@@ -96,7 +112,12 @@ impl Sources {
 
     /// A film in full (LIB-035): plot, genres, rating, runtime, studios, cast and crew, images.
     pub(crate) async fn tmdb_movie(&self, id: &str) -> Result<Details> {
-        let m = self.tmdb_get(&format!("/movie/{}", enc(id)), &[("append_to_response", "release_dates,credits,images"), ("include_image_language", "en,null")]).await?;
+        let m = self
+            .tmdb_get(
+                &format!("/movie/{}", enc(id)),
+                &[("append_to_response", "release_dates,credits,images"), ("include_image_language", "en,null")],
+            )
+            .await?;
         let mid = i(at(&m, "id"));
         let mut d = Details {
             source: Some(Source::Tmdb),
@@ -140,7 +161,13 @@ impl Sources {
     /// A show in full.
     pub(crate) async fn tmdb_show(&self, id: &str) -> Result<Details> {
         let m = self
-            .tmdb_get(&format!("/tv/{}", enc(id)), &[("append_to_response", "content_ratings,images,aggregate_credits,credits"), ("include_image_language", "en,null")])
+            .tmdb_get(
+                &format!("/tv/{}", enc(id)),
+                &[
+                    ("append_to_response", "content_ratings,images,aggregate_credits,credits"),
+                    ("include_image_language", "en,null"),
+                ],
+            )
             .await?;
         let mid = i(at(&m, "id"));
         let mut d = Details {
@@ -168,7 +195,13 @@ impl Sources {
         d.director = creators.iter().map(|c| s(at(c, "name"))).collect::<Vec<_>>().join(", ");
         d.credits = self.tmdb_show_credits(at(&m, "aggregate_credits"), at(&m, "credits"), creators);
         d.credits_read = true;
-        d.content_rating = pick_certificate(&self.cfg.rating_country, |iso| arr(at(at(&m, "content_ratings"), "results")).iter().find(|r| s(at(r, "iso_3166_1")) == iso).map(|r| s(at(r, "rating"))).unwrap_or_default());
+        d.content_rating = pick_certificate(&self.cfg.rating_country, |iso| {
+            arr(at(at(&m, "content_ratings"), "results"))
+                .iter()
+                .find(|r| s(at(r, "iso_3166_1")) == iso)
+                .map(|r| s(at(r, "rating")))
+                .unwrap_or_default()
+        });
         for sn in arr(at(&m, "seasons")) {
             let p = s(at(sn, "poster_path"));
             if !p.is_empty() {
@@ -254,7 +287,12 @@ pub(crate) fn number_id(n: i64) -> String {
 
 /// The film's directors, for the Director field.
 fn director_names(credits: &Value) -> String {
-    arr(at(credits, "crew")).iter().filter(|p| s(at(p, "job")) == "Director").map(|p| s(at(p, "name"))).collect::<Vec<_>>().join(", ")
+    arr(at(credits, "crew"))
+        .iter()
+        .filter(|p| s(at(p, "job")) == "Director")
+        .map(|p| s(at(p, "name")))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// One TMDB person as credits: one for each part played or job done.
@@ -269,12 +307,20 @@ fn person_in(p: &Value, role: Role, src: &Sources) -> Vec<CreditIn> {
     };
     let mut out = Vec::new();
     if role == Role::Crew {
-        let jobs: Vec<String> = if arr(at(p, "jobs")).is_empty() { vec![s(at(p, "job"))] } else { arr(at(p, "jobs")).iter().map(|j| s(at(j, "job"))).collect() };
+        let jobs: Vec<String> = if arr(at(p, "jobs")).is_empty() {
+            vec![s(at(p, "job"))]
+        } else {
+            arr(at(p, "jobs")).iter().map(|j| s(at(j, "job"))).collect()
+        };
         for j in jobs {
             out.push(CreditIn { department: s(at(p, "department")), job: j, ..base.clone() });
         }
     } else {
-        let chars: Vec<String> = if arr(at(p, "roles")).is_empty() { vec![s(at(p, "character"))] } else { arr(at(p, "roles")).iter().map(|r| s(at(r, "character"))).collect() };
+        let chars: Vec<String> = if arr(at(p, "roles")).is_empty() {
+            vec![s(at(p, "character"))]
+        } else {
+            arr(at(p, "roles")).iter().map(|r| s(at(r, "character"))).collect()
+        };
         for ch in chars {
             out.push(CreditIn { character: ch, ..base.clone() });
         }

@@ -122,7 +122,9 @@ pub fn clean_isrc(s: &str) -> String {
 pub fn clean_mbid(s: &str) -> String {
     let s = s.trim().to_lowercase();
     let ok = s.len() == 36
-        && s.bytes().enumerate().all(|(i, c)| if matches!(i, 8 | 13 | 18 | 23) { c == b'-' } else { c.is_ascii_digit() || (b'a'..=b'f').contains(&c) });
+        && s.bytes().enumerate().all(|(i, c)| {
+            if matches!(i, 8 | 13 | 18 | 23) { c == b'-' } else { c.is_ascii_digit() || (b'a'..=b'f').contains(&c) }
+        });
     if ok { s } else { String::new() }
 }
 
@@ -165,7 +167,13 @@ pub fn disc_from_name(base: &str, dir_name: &str, track: Option<u32>) -> (Option
     let b = base.as_bytes();
     if b.len() >= 3 && (b'1'..=b'9').contains(&b[0]) {
         let disc = u32::from(b[0] - b'0');
-        let (digits_at, dashed) = if b[1].is_ascii_digit() { (1, false) } else if matches!(b[1], b'-' | b'.') { (2, true) } else { (0, false) };
+        let (digits_at, dashed) = if b[1].is_ascii_digit() {
+            (1, false)
+        } else if matches!(b[1], b'-' | b'.') {
+            (2, true)
+        } else {
+            (0, false)
+        };
         if digits_at > 0
             && b.len() >= digits_at + 2
             && b[digits_at].is_ascii_digit()
@@ -240,7 +248,10 @@ pub fn tags_from_map(raw: &BTreeMap<String, String>, path: &Path) -> TrackTags {
         genre: Some(first(raw, &["genre"]).to_owned()).filter(|g| !g.is_empty()),
         comment: first(raw, &["comment", "description", "synopsis"]).to_owned(),
         isrc: clean_isrc(first(raw, &["isrc", "tsrc"])),
-        mbid: clean_mbid(first(raw, &["musicbrainz_trackid", "musicbrainz track id", "musicbrainz_recordingid", "musicbrainz recording id"])),
+        mbid: clean_mbid(first(
+            raw,
+            &["musicbrainz_trackid", "musicbrainz track id", "musicbrainz_recordingid", "musicbrainz recording id"],
+        )),
         advisory: advisory_tag(raw, path),
     }
 }
@@ -339,9 +350,22 @@ mod tests {
 
     #[test]
     fn tags_are_read_from_the_probe() {
-        let raw = map(&[("title", "Dawn"), ("artist", "Mira Vale"), ("album_artist", "Mira Vale"), ("album", "Low Tide"), ("track", "3/12"), ("disc", "1/2"), ("date", "2011-05-01"), ("genre", "Folk"), ("isrc", "US-RC1-76-07839")]);
+        let raw = map(&[
+            ("title", "Dawn"),
+            ("artist", "Mira Vale"),
+            ("album_artist", "Mira Vale"),
+            ("album", "Low Tide"),
+            ("track", "3/12"),
+            ("disc", "1/2"),
+            ("date", "2011-05-01"),
+            ("genre", "Folk"),
+            ("isrc", "US-RC1-76-07839"),
+        ]);
         let t = tags_from_map(&raw, Path::new("/m/x.flac"));
-        assert_eq!((t.title.as_str(), t.track, t.disc, t.year, t.genre.as_deref()), ("Dawn", Some(3), Some(1), Some(2011), Some("Folk")));
+        assert_eq!(
+            (t.title.as_str(), t.track, t.disc, t.year, t.genre.as_deref()),
+            ("Dawn", Some(3), Some(1), Some(2011), Some("Folk"))
+        );
         assert_eq!(t.isrc, "USRC17607839");
     }
 
@@ -349,7 +373,10 @@ mod tests {
     fn names_fill_the_gaps() {
         let roots = [PathBuf::from("/music")];
         let t = resolve_tags(None, Path::new("/music/Mira Vale/Low Tide/03 - Dawn Chorus.flac"), &roots);
-        assert_eq!((t.title.as_str(), t.track, t.album.as_str(), t.album_artist.as_str(), t.artist.as_str()), ("Dawn Chorus", Some(3), "Low Tide", "Mira Vale", "Mira Vale"));
+        assert_eq!(
+            (t.title.as_str(), t.track, t.album.as_str(), t.album_artist.as_str(), t.artist.as_str()),
+            ("Dawn Chorus", Some(3), "Low Tide", "Mira Vale", "Mira Vale")
+        );
         let t = resolve_tags(None, Path::new("/music/loose.mp3"), &roots);
         assert_eq!((t.title.as_str(), t.album.as_str(), t.album_artist.as_str()), ("loose", "", ""));
         // The artist tag stands in for a missing album artist.
@@ -357,7 +384,11 @@ mod tests {
         let t = resolve_tags(Some(&info), Path::new("/music/Other/Album/1. Song.mp3"), &roots);
         assert_eq!((t.album_artist.as_str(), t.title.as_str()), ("Solo", "Song"));
         // Books: Author/Book/01 Chapter.
-        let t = resolve_tags(None, Path::new("/books/An Author/The Long Road/01 Chapter One.mp3"), &[PathBuf::from("/books")]);
+        let t = resolve_tags(
+            None,
+            Path::new("/books/An Author/The Long Road/01 Chapter One.mp3"),
+            &[PathBuf::from("/books")],
+        );
         assert_eq!((t.album.as_str(), t.album_artist.as_str(), t.track), ("The Long Road", "An Author", Some(1)));
     }
 
@@ -367,7 +398,9 @@ mod tests {
         assert_eq!(disc_from_name("101 Dalmatians", "Album", None), (None, None));
         assert_eq!(disc_from_name("2-01 Title", "Album", None), (Some(2), Some(1)));
         assert_eq!(disc_from_name("05 Song", "CD2", Some(5)), (Some(2), Some(5)));
-        for (n, want) in [("CD1", Some(1)), ("Disc 2", Some(2)), ("Album (disk_3)", Some(3)), ("Discography", None), ("CD123", None)] {
+        for (n, want) in
+            [("CD1", Some(1)), ("Disc 2", Some(2)), ("Album (disk_3)", Some(3)), ("Discography", None), ("CD123", None)]
+        {
             assert_eq!(disc_in_folder_name(n), want, "{n}");
         }
         assert_eq!(split_track_prefix("1917 Song"), None);

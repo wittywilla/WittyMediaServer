@@ -4,7 +4,7 @@
 //! Matroska and WebM: a ContentEncryption element, or a content encoding of type 1.
 
 use crate::mp4::MOOV_MAX;
-use crate::source::{read_up_to, Source};
+use crate::source::{Source, read_up_to};
 
 const SEGMENT: u32 = 0x1853_8067;
 const TRACKS: u32 = 0x1654_AE6B;

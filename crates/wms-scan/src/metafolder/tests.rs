@@ -20,7 +20,14 @@ struct Lib {
 }
 
 fn state(id: i64, target: Target, name: &str, path: &str, fields: &[(&str, &str)]) -> TitleState {
-    TitleState { target: Some(target), id, name: name.into(), path: path.into(), fields: fields.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect(), ..TitleState::default() }
+    TitleState {
+        target: Some(target),
+        id,
+        name: name.into(),
+        path: path.into(),
+        fields: fields.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect(),
+        ..TitleState::default()
+    }
 }
 
 fn lib() -> Lib {
@@ -29,12 +36,43 @@ fn lib() -> Lib {
         Target::Item,
         "Harbour Lights",
         "/m/Harbour Lights (2001).mkv",
-        &[("title", "Harbour Lights"), ("sortTitle", "Harbour Lights"), ("year", "2001"), ("overview", "A plot,\nover two lines."), ("genres", "Drama|Comedy"), ("rating", "7.5"), ("poster", "https://example.test/one.jpg"), ("backdrop", "")],
+        &[
+            ("title", "Harbour Lights"),
+            ("sortTitle", "Harbour Lights"),
+            ("year", "2001"),
+            ("overview", "A plot,\nover two lines."),
+            ("genres", "Drama|Comedy"),
+            ("rating", "7.5"),
+            ("poster", "https://example.test/one.jpg"),
+            ("backdrop", ""),
+        ],
     );
-    let second = state(2, Target::Item, "Quiet Pier: Part 2?", "/m/Quiet Pier.mkv", &[("title", "Quiet Pier: Part 2?"), ("poster", "cache:up-abc.jpg"), ("backdrop", "")]);
-    let show = state(3, Target::Show, "Lantern Bay", "/tv/Lantern Bay", &[("title", "Lantern Bay"), ("network", "Channel Nine"), ("poster", "")]);
-    let ep = state(4, Target::Item, "The Second One", "/tv/Lantern Bay/S01E02.mkv", &[("title", "The Second One"), ("season", "1"), ("episode", "2")]);
-    Lib { titles: RefCell::new([film, second, show, ep].into_iter().map(|t| (t.id, t)).collect()), history: RefCell::default(), cache: RefCell::default() }
+    let second = state(
+        2,
+        Target::Item,
+        "Quiet Pier: Part 2?",
+        "/m/Quiet Pier.mkv",
+        &[("title", "Quiet Pier: Part 2?"), ("poster", "cache:up-abc.jpg"), ("backdrop", "")],
+    );
+    let show = state(
+        3,
+        Target::Show,
+        "Lantern Bay",
+        "/tv/Lantern Bay",
+        &[("title", "Lantern Bay"), ("network", "Channel Nine"), ("poster", "")],
+    );
+    let ep = state(
+        4,
+        Target::Item,
+        "The Second One",
+        "/tv/Lantern Bay/S01E02.mkv",
+        &[("title", "The Second One"), ("season", "1"), ("episode", "2")],
+    );
+    Lib {
+        titles: RefCell::new([film, second, show, ep].into_iter().map(|t| (t.id, t)).collect()),
+        history: RefCell::default(),
+        cache: RefCell::default(),
+    }
 }
 
 impl Lib {
@@ -43,8 +81,18 @@ impl Lib {
             .borrow()
             .values()
             .map(|t| match (t.target, t.id) {
-                (Some(Target::Show), _) => ExportTitle { state: t.clone(), library_name: "TV".into(), show: Some((t.name.clone(), t.id)), prefix: String::new() },
-                (_, 4) => ExportTitle { state: t.clone(), library_name: "TV".into(), show: Some(("Lantern Bay".into(), 3)), prefix: "S01E02 ".into() },
+                (Some(Target::Show), _) => ExportTitle {
+                    state: t.clone(),
+                    library_name: "TV".into(),
+                    show: Some((t.name.clone(), t.id)),
+                    prefix: String::new(),
+                },
+                (_, 4) => ExportTitle {
+                    state: t.clone(),
+                    library_name: "TV".into(),
+                    show: Some(("Lantern Bay".into(), 3)),
+                    prefix: "S01E02 ".into(),
+                },
                 _ => ExportTitle { state: t.clone(), library_name: "Films".into(), show: None, prefix: String::new() },
             })
             .collect()
@@ -104,7 +152,13 @@ fn export_layout() {
     let l = lib();
     let r = l.export(d.path());
     assert_eq!((r.total, r.written), (4, 4));
-    for rel in ["README.txt", film_file(), "Films/Quiet Pier Part 2 [item-2].json", "TV/Lantern Bay [show-3]/show.json", "TV/Lantern Bay [show-3]/S01E02 The Second One [item-4].json"] {
+    for rel in [
+        "README.txt",
+        film_file(),
+        "Films/Quiet Pier Part 2 [item-2].json",
+        "TV/Lantern Bay [show-3]/show.json",
+        "TV/Lantern Bay [show-3]/S01E02 The Second One [item-4].json",
+    ] {
         assert!(d.path().join(rel).exists(), "no {rel}");
     }
     let body = fs::read_to_string(d.path().join(film_file())).unwrap();
@@ -137,7 +191,12 @@ fn apply_is_previewed_locked_and_undone() {
     let d = tempfile::tempdir().unwrap();
     let l = lib();
     l.export(d.path());
-    edit(d.path(), film_file(), "\"title\": \"Harbour Lights\"", "\"title\": \"<script>alert(1)</script>Harbour Lights Revisited\"");
+    edit(
+        d.path(),
+        film_file(),
+        "\"title\": \"Harbour Lights\"",
+        "\"title\": \"<script>alert(1)</script>Harbour Lights Revisited\"",
+    );
     edit(d.path(), film_file(), "\"year\": 2001", "\"year\": 2003");
     edit(d.path(), film_file(), "https://example.test/one.jpg", "https://example.test/two.jpg");
     let p = l.preview(d.path());
@@ -146,14 +205,21 @@ fn apply_is_previewed_locked_and_undone() {
     assert_eq!((by["title"].new.as_str(), by["title"].old.as_str()), ("Harbour Lights Revisited", "Harbour Lights"));
     assert_eq!((by["year"].new.as_str(), by["poster"].new.as_str()), ("2003", "https://example.test/two.jpg"));
     assert!(by["year"].line > 0, "a change doesn't say its line");
-    assert!(p.problems.iter().any(|x| x.severity == Severity::Warning && x.msg.contains("taken out") && x.line > 0), "{:?}", p.problems);
+    assert!(
+        p.problems.iter().any(|x| x.severity == Severity::Warning && x.msg.contains("taken out") && x.line > 0),
+        "{:?}",
+        p.problems
+    );
     // A preview changes nothing.
     assert_eq!(l.lookup(Target::Item, 1).unwrap().fields["title"], "Harbour Lights");
 
     let r = l.apply(d.path());
     assert_eq!((r.applied, r.skipped), (1, 0));
     let t = l.lookup(Target::Item, 1).unwrap();
-    assert_eq!((t.fields["title"].as_str(), t.fields["year"].as_str(), t.fields["poster"].as_str()), ("Harbour Lights Revisited", "2003", "https://example.test/two.jpg"));
+    assert_eq!(
+        (t.fields["title"].as_str(), t.fields["year"].as_str(), t.fields["poster"].as_str()),
+        ("Harbour Lights Revisited", "2003", "https://example.test/two.jpg")
+    );
     assert!(t.locks.contains("title") && t.locks.contains("year"));
     assert_eq!(l.history.borrow().len(), 1);
     // Applied is done with: nothing more to do, and a second apply does nothing.
@@ -189,7 +255,13 @@ fn a_bad_file_skips_only_itself() {
     edit(d.path(), second, "\"title\": \"Quiet Pier: Part 2?\"", "\"title\": \"Quiet Pier, Again\"");
     let r = l.apply(d.path());
     assert_eq!((r.applied, r.skipped), (1, 1));
-    assert!(r.problems.iter().any(|p| p.file == film_file() && p.severity == Severity::Error && p.line == 7 && p.msg.contains("comma")), "{:?}", r.problems);
+    assert!(
+        r.problems
+            .iter()
+            .any(|p| p.file == film_file() && p.severity == Severity::Error && p.line == 7 && p.msg.contains("comma")),
+        "{:?}",
+        r.problems
+    );
     assert_eq!(l.lookup(Target::Item, 2).unwrap().fields["title"], "Quiet Pier, Again");
     assert_eq!(l.lookup(Target::Item, 1).unwrap().fields["title"], "Harbour Lights");
     // The bad one is still to be dealt with.
@@ -319,7 +391,11 @@ fn a_field_the_title_lacks_is_a_note_and_a_half_match_is_refused() {
     edit(d.path(), ep, "\"title\": \"The Second One\"", "\"title\": \"Fixed\", \"network\": \"Elsewhere\"");
     let r = l.apply(d.path());
     assert_eq!(r.applied, 1);
-    assert!(r.problems.len() == 1 && r.problems[0].severity == Severity::Warning && r.problems[0].field == "network", "{:?}", r.problems);
+    assert!(
+        r.problems.len() == 1 && r.problems[0].severity == Severity::Warning && r.problems[0].field == "network",
+        "{:?}",
+        r.problems
+    );
     edit(d.path(), film_file(), "\"provider\": \"\"", "\"provider\": \"tmdb\"");
     let r = l.apply(d.path());
     assert!(r.skipped == 1 && r.problems.iter().any(|p| p.msg.contains("go together")));

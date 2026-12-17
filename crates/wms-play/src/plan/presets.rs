@@ -42,7 +42,13 @@ fn passthrough(codec: &str, max_channels: u32) -> AudioSupport {
 }
 
 fn subtitle(format: &str, embedded: bool, sidecar: bool, hls: bool) -> SubtitleSupport {
-    SubtitleSupport { format: format.to_string(), styled: None, embedded: Some(embedded), sidecar: Some(sidecar), hls: Some(hls) }
+    SubtitleSupport {
+        format: format.to_string(),
+        styled: None,
+        embedded: Some(embedded),
+        sidecar: Some(sidecar),
+        hls: Some(hls),
+    }
 }
 
 fn up_to(width: u32, height: u32) -> Vec<VideoMode> {
@@ -60,7 +66,10 @@ pub fn web_browser() -> PlaybackDevice {
             container("webm", Some(&["vp8", "vp9", "av1"]), Some(&["opus", "vorbis"])),
         ],
         video: vec![video("h264", 8), video("vp8", 8), video("vp9", 10), video("av1", 10)],
-        audio: ["aac", "mp3", "opus", "vorbis", "flac", "pcm_s16le", "pcm_s24le", "pcm_u8", "pcm_f32le"].iter().map(|c| audio(c, 8)).collect(),
+        audio: ["aac", "mp3", "opus", "vorbis", "flac", "pcm_s16le", "pcm_s24le", "pcm_u8", "pcm_f32le"]
+            .iter()
+            .map(|c| audio(c, 8))
+            .collect(),
         subtitles: vec![subtitle("webvtt", false, true, false)],
         hls: true,
         display: None,
@@ -81,7 +90,10 @@ pub fn apple_tv_4k() -> PlaybackDevice {
     let mut h264 = video("h264", 8);
     h264.modes = up_to(4096, 2160);
     PlaybackDevice {
-        containers: vec![container("mp4", Some(&["h264", "hevc"]), Some(&sound)), container("mov", Some(&["h264", "hevc"]), Some(&sound))],
+        containers: vec![
+            container("mp4", Some(&["h264", "hevc"]), Some(&sound)),
+            container("mov", Some(&["h264", "hevc"]), Some(&sound)),
+        ],
         video: vec![h264, hevc],
         audio: vec![audio("aac", 8), passthrough("ac3", 6), passthrough("eac3", 8), audio("alac", 8), audio("mp3", 2)],
         subtitles: vec![subtitle("mov_text", true, false, false), subtitle("webvtt", false, false, true)],
@@ -98,7 +110,10 @@ pub fn apple_tv_hd() -> PlaybackDevice {
     let mut h264 = video("h264", 8);
     h264.modes = up_to(1920, 1080);
     PlaybackDevice {
-        containers: vec![container("mp4", Some(&["h264"]), Some(&sound)), container("mov", Some(&["h264"]), Some(&sound))],
+        containers: vec![
+            container("mp4", Some(&["h264"]), Some(&sound)),
+            container("mov", Some(&["h264"]), Some(&sound)),
+        ],
         video: vec![h264],
         audio: vec![audio("aac", 8), passthrough("ac3", 6), passthrough("eac3", 8), audio("alac", 8), audio("mp3", 2)],
         subtitles: vec![subtitle("mov_text", true, false, false), subtitle("webvtt", false, false, true)],
@@ -118,7 +133,10 @@ pub fn android_tv() -> PlaybackDevice {
         v
     };
     let mut subs: Vec<SubtitleSupport> =
-        ["subrip", "ass", "ssa", "mov_text", "hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle"].iter().map(|f| subtitle(f, true, false, false)).collect();
+        ["subrip", "ass", "ssa", "mov_text", "hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle"]
+            .iter()
+            .map(|f| subtitle(f, true, false, false))
+            .collect();
     subs.push(subtitle("webvtt", true, true, true));
     PlaybackDevice {
         containers: ["mp4", "mov", "matroska", "webm", "mpegts"].iter().map(|n| container(n, None, None)).collect(),

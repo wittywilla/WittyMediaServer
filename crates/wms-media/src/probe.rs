@@ -12,7 +12,9 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::describe::{bit_depth_from_pixel_format, is_interlaced, normalize_language, stereo_from_file_name, stereo_from_mode};
+use crate::describe::{
+    bit_depth_from_pixel_format, is_interlaced, normalize_language, stereo_from_file_name, stereo_from_mode,
+};
 use crate::error::{MediaError, Result};
 use crate::formats::file_input;
 use crate::info::{AudioFacts, Chapter, Hdr, MediaInfo, Stereo3d, StreamInfo, StreamKind, VideoFacts};
@@ -20,7 +22,8 @@ use crate::proc::{self, RunOptions, args, run_checked};
 use crate::tools::Tools;
 
 /// What ffprobe is asked for. Side data (HDR, Dolby Vision, display matrix) comes with the streams.
-const PROBE_ARGS: &[&str] = &["-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters"];
+const PROBE_ARGS: &[&str] =
+    &["-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters"];
 
 #[derive(Debug, Default, Deserialize)]
 struct RawProbe {
@@ -203,7 +206,10 @@ fn convert_stream(s: &RawStream, name_stereo: Option<Stereo3d>) -> (StreamInfo, 
 
 fn video_facts(s: &RawStream, tags: &BTreeMap<String, String>, name_stereo: Option<Stereo3d>) -> VideoFacts {
     let pix = s.pixel_format_text();
-    let depth = number::<u8>(&s.bits_per_raw_sample).filter(|d| *d > 0).or_else(|| pix.as_deref().map(bit_depth_from_pixel_format)).unwrap_or(8);
+    let depth = number::<u8>(&s.bits_per_raw_sample)
+        .filter(|d| *d > 0)
+        .or_else(|| pix.as_deref().map(bit_depth_from_pixel_format))
+        .unwrap_or(8);
     let transfer = s.color_transfer.clone().filter(|t| !t.is_empty() && t != "unknown");
     let sar = s.sample_aspect_ratio.clone().filter(|r| !matches!(r.as_str(), "" | "0:1" | "1:1" | "N/A"));
     let mut v = VideoFacts {
@@ -220,7 +226,9 @@ fn video_facts(s: &RawStream, tags: &BTreeMap<String, String>, name_stereo: Opti
         hdr: Vec::new(),
         dolby_vision: None,
         stereo: None,
-        still: ["attached_pic", "still_image", "timed_thumbnails"].iter().any(|k| s.disposition.get(*k).copied().unwrap_or(0) == 1),
+        still: ["attached_pic", "still_image", "timed_thumbnails"]
+            .iter()
+            .any(|k| s.disposition.get(*k).copied().unwrap_or(0) == 1),
         closed_captions: s.closed_captions.unwrap_or(0) > 0,
         rotation: 0,
         variable_frame_rate: variable_rate(&s.avg_frame_rate, &s.r_frame_rate),
@@ -246,7 +254,10 @@ fn video_facts(s: &RawStream, tags: &BTreeMap<String, String>, name_stereo: Opti
         } else if lower == "stereo 3d" {
             let t = sd.get("type").and_then(Value::as_str).unwrap_or("");
             stereo_side = stereo_from_mode(t);
-            if stereo_side.is_none() && sd.get("view").and_then(Value::as_str).is_some_and(|v| v != "2D") && t.contains("unspecified") {
+            if stereo_side.is_none()
+                && sd.get("view").and_then(Value::as_str).is_some_and(|v| v != "2D")
+                && t.contains("unspecified")
+            {
                 stereo_side = Some(Stereo3d::MultiView);
             }
         } else if lower == "display matrix"
@@ -339,11 +350,14 @@ pub fn content_light(sd: &Value) -> Option<String> {
 }
 
 fn audio_facts(s: &RawStream) -> AudioFacts {
-    let depth = number::<u8>(&s.bits_per_raw_sample).filter(|d| *d > 0).or_else(|| s.bits_per_sample.filter(|d| *d > 0).map(|d| d as u8));
+    let depth = number::<u8>(&s.bits_per_raw_sample)
+        .filter(|d| *d > 0)
+        .or_else(|| s.bits_per_sample.filter(|d| *d > 0).map(|d| d as u8));
     let profile = s.profile.as_deref().unwrap_or("").to_ascii_lowercase();
     let codec = s.codec_name.as_str();
     // Object sound (Atmos in E-AC-3 or TrueHD, DTS:X) is in the profile ffprobe gives.
-    let objects = (matches!(codec, "eac3" | "truehd") && profile.contains("atmos")) || (codec == "dts" && profile.contains("dts:x"));
+    let objects = (matches!(codec, "eac3" | "truehd") && profile.contains("atmos"))
+        || (codec == "dts" && profile.contains("dts:x"));
     AudioFacts {
         channels: s.channels.unwrap_or(0),
         layout: s.channel_layout.clone().filter(|l| !l.is_empty()),
@@ -441,15 +455,28 @@ impl Tools {
         let _slot = self.probe_slots.acquire().await.map_err(|_| MediaError::BadOutput("probe slots closed".into()))?;
         let mut a = args(PROBE_ARGS);
         a.extend_from_slice(input);
-        let out = run_checked(&self.ffprobe, &a, &RunOptions { timeout: Some(Duration::from_secs(120)), ..RunOptions::default() }).await?;
+        let out = run_checked(
+            &self.ffprobe,
+            &a,
+            &RunOptions { timeout: Some(Duration::from_secs(120)), ..RunOptions::default() },
+        )
+        .await?;
         Ok(out.stdout)
     }
 
     /// Finds where a copy that starts at `sec` really starts: the first keyframe FFmpeg reaches after seeking there.
     pub async fn keyframe_near(&self, path: &Path, video_index: u32, sec: f64) -> Option<f64> {
         let mut a = args([
-            "-v", "error", "-select_streams", &format!("v:{video_index}"), "-read_intervals", &format!("{sec:.3}%+#600"),
-            "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0",
+            "-v",
+            "error",
+            "-select_streams",
+            &format!("v:{video_index}"),
+            "-read_intervals",
+            &format!("{sec:.3}%+#600"),
+            "-show_entries",
+            "packet=pts_time,flags",
+            "-of",
+            "csv=p=0",
         ]);
         a.extend(file_input(path));
         let out = self.quick(&self.ffprobe, &a).await?;
@@ -467,8 +494,16 @@ impl Tools {
     /// whole length in its header. `None` when it can't tell.
     pub async fn last_packet_seconds(&self, path: &Path, video_index: u32) -> Option<f64> {
         let mut a = args([
-            "-v", "error", "-select_streams", &format!("v:{video_index}"), "-read_intervals", "99999999",
-            "-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0",
+            "-v",
+            "error",
+            "-select_streams",
+            &format!("v:{video_index}"),
+            "-read_intervals",
+            "99999999",
+            "-show_entries",
+            "packet=pts_time,duration_time",
+            "-of",
+            "csv=p=0",
         ]);
         a.extend(file_input(path));
         let out = self.quick(&self.ffprobe, &a).await?;
@@ -486,8 +521,25 @@ impl Tools {
     pub async fn open_gop(&self, path: &Path, video_index: u32, at: f64) -> Option<bool> {
         let mut a = args(["-hide_banner", "-nostdin", "-ss", &format!("{at:.3}"), "-noaccurate_seek"]);
         a.extend(file_input(path));
-        a.extend(args(["-map", &format!("0:v:{video_index}"), "-frames:v", "1", "-c", "copy", "-bsf:v", "trace_headers", "-f", "null", "-"]));
-        let opts = RunOptions { stderr_head: 256 << 10, stderr_end: 0, timeout: Some(Duration::from_secs(60)), ..RunOptions::default() };
+        a.extend(args([
+            "-map",
+            &format!("0:v:{video_index}"),
+            "-frames:v",
+            "1",
+            "-c",
+            "copy",
+            "-bsf:v",
+            "trace_headers",
+            "-f",
+            "null",
+            "-",
+        ]));
+        let opts = RunOptions {
+            stderr_head: 256 << 10,
+            stderr_end: 0,
+            timeout: Some(Duration::from_secs(60)),
+            ..RunOptions::default()
+        };
         let out = proc::run(&self.ffmpeg, &a, &opts).await.ok().filter(|o| o.success())?;
         open_gop_from(&out.stderr)
     }
@@ -498,7 +550,12 @@ impl Tools {
         let mut a = args(["-hide_banner", "-nostdin", "-stats"]);
         a.extend(file_input(path));
         a.extend(args(["-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy", "-f", "null", "-"]));
-        let opts = RunOptions { stderr_head: 0, stderr_end: 1 << 20, timeout: Some(Duration::from_secs(600)), ..RunOptions::default() };
+        let opts = RunOptions {
+            stderr_head: 0,
+            stderr_end: 1 << 20,
+            timeout: Some(Duration::from_secs(600)),
+            ..RunOptions::default()
+        };
         let out = proc::run(&self.ffmpeg, &a, &opts).await.ok().filter(|o| o.success())?;
         measured_seconds_from(&out.stderr).filter(|s| *s > 0.0)
     }
@@ -516,7 +573,9 @@ mod tests {
     use crate::tools::testing::{sample, tools};
 
     fn video_json(extra: &str) -> String {
-        format!(r#"{{"streams":[{{"index":0,"codec_type":"video","codec_name":"hevc","codec_tag_string":"HVC1","width":3840,"height":2160,"pix_fmt":"yuv420p10le","field_order":"progressive","avg_frame_rate":"24000/1001","r_frame_rate":"24000/1001","disposition":{{"default":1}} {extra}}}],"format":{{"format_name":"matroska,webm","duration":"7200.5","size":"100","bit_rate":"8"}}}}"#)
+        format!(
+            r#"{{"streams":[{{"index":0,"codec_type":"video","codec_name":"hevc","codec_tag_string":"HVC1","width":3840,"height":2160,"pix_fmt":"yuv420p10le","field_order":"progressive","avg_frame_rate":"24000/1001","r_frame_rate":"24000/1001","disposition":{{"default":1}} {extra}}}],"format":{{"format_name":"matroska,webm","duration":"7200.5","size":"100","bit_rate":"8"}}}}"#
+        )
     }
 
     fn parse(json: &str) -> MediaInfo {
@@ -526,7 +585,8 @@ mod tests {
     #[test]
     fn hdr10_hlg_and_plain() {
         let v = |info: &MediaInfo| info.streams[0].video.clone().unwrap();
-        let hdr10 = parse(&video_json(r#","color_transfer":"smpte2084","color_primaries":"bt2020","color_range":"tv""#));
+        let hdr10 =
+            parse(&video_json(r#","color_transfer":"smpte2084","color_primaries":"bt2020","color_range":"tv""#));
         assert_eq!(v(&hdr10).hdr, vec![Hdr::Hdr10]);
         assert_eq!(v(&hdr10).bit_depth, Some(10));
         assert_eq!(v(&hdr10).frame_rate, Some((24000, 1001)));
@@ -543,12 +603,21 @@ mod tests {
     fn conversion_facts() {
         let v = |info: &MediaInfo| info.streams[0].video.clone().unwrap();
         let steady = parse(&video_json(""));
-        assert!(!v(&steady).variable_frame_rate && v(&steady).mastering_display.is_none() && v(&steady).content_light.is_none());
-        let json = video_json(r#","r_frame_rate":"25/1","avg_frame_rate":"20/1","color_transfer":"smpte2084","side_data_list":[{"side_data_type":"Mastering display metadata","red_x":"34000/50000","red_y":"16000/50000","green_x":"13250/50000","green_y":"34500/50000","blue_x":"7500/50000","blue_y":"3000/50000","white_point_x":"15635/50000","white_point_y":"16450/50000","min_luminance":"1/10000","max_luminance":"10000000/10000"},{"side_data_type":"Content light level metadata","max_content":1000,"max_average":400}]"#);
+        assert!(
+            !v(&steady).variable_frame_rate
+                && v(&steady).mastering_display.is_none()
+                && v(&steady).content_light.is_none()
+        );
+        let json = video_json(
+            r#","r_frame_rate":"25/1","avg_frame_rate":"20/1","color_transfer":"smpte2084","side_data_list":[{"side_data_type":"Mastering display metadata","red_x":"34000/50000","red_y":"16000/50000","green_x":"13250/50000","green_y":"34500/50000","blue_x":"7500/50000","blue_y":"3000/50000","white_point_x":"15635/50000","white_point_y":"16450/50000","min_luminance":"1/10000","max_luminance":"10000000/10000"},{"side_data_type":"Content light level metadata","max_content":1000,"max_average":400}]"#,
+        );
         let json = json.replace(r#""avg_frame_rate":"24000/1001","r_frame_rate":"24000/1001","#, "");
         let info = parse(&json);
         assert!(v(&info).variable_frame_rate);
-        assert_eq!(v(&info).mastering_display.as_deref(), Some("G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)"));
+        assert_eq!(
+            v(&info).mastering_display.as_deref(),
+            Some("G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)")
+        );
         assert_eq!(v(&info).content_light.as_deref(), Some("1000,400"));
         let audio = r#"{"streams":[{"index":0,"codec_type":"audio","codec_name":"aac","channels":2,"disposition":{"comment":1,"original":1}},{"index":1,"codec_type":"audio","codec_name":"aac","channels":2,"disposition":{}}],"format":{"format_name":"matroska,webm"}}"#;
         let info = parse(audio);
@@ -569,17 +638,24 @@ mod tests {
         assert_eq!(f.hdr, vec![Hdr::Hdr10, Hdr::DolbyVision]);
         assert_eq!(f.dolby_vision, Some((8, 1)));
         // Profile 5 has no base layer others can show, and its tags say nothing.
-        let p5 = parse(&video_json(r#","side_data_list":[{"side_data_type":"DOVI configuration record","dv_profile":5,"dv_bl_signal_compatibility_id":0}]"#));
+        let p5 = parse(&video_json(
+            r#","side_data_list":[{"side_data_type":"DOVI configuration record","dv_profile":5,"dv_bl_signal_compatibility_id":0}]"#,
+        ));
         let f = p5.streams[0].video.clone().unwrap();
         assert_eq!((f.hdr, f.dolby_vision), (vec![Hdr::DolbyVision], Some((5, 0))));
         // A base layer named by the record alone.
-        let hlg = parse(&video_json(r#","side_data_list":[{"side_data_type":"DOVI configuration record","dv_profile":8,"dv_bl_signal_compatibility_id":4}]"#));
+        let hlg = parse(&video_json(
+            r#","side_data_list":[{"side_data_type":"DOVI configuration record","dv_profile":8,"dv_bl_signal_compatibility_id":4}]"#,
+        ));
         assert_eq!(hlg.streams[0].video.as_ref().unwrap().hdr, vec![Hdr::Hlg, Hdr::DolbyVision]);
     }
 
     #[test]
     fn interlace_depth_rotation_captions_and_covers() {
-        let tt = parse(&video_json(r#","field_order":"tt","closed_captions":1,"bits_per_raw_sample":"10""#).replace(r#""field_order":"progressive","#, ""));
+        let tt = parse(
+            &video_json(r#","field_order":"tt","closed_captions":1,"bits_per_raw_sample":"10""#)
+                .replace(r#""field_order":"progressive","#, ""),
+        );
         let f = tt.streams[0].video.clone().unwrap();
         assert!(f.interlaced && f.closed_captions);
         assert_eq!(f.bit_depth, Some(10));
@@ -587,20 +663,26 @@ mod tests {
         assert_eq!(turned.streams[0].video.as_ref().unwrap().rotation, -90);
         let old_tag = parse(&video_json(r#","tags":{"rotate":"90"}"#));
         assert_eq!(old_tag.streams[0].video.as_ref().unwrap().rotation, 90);
-        let cover = parse(&video_json("").replace(r#""disposition":{"default":1}"#, r#""disposition":{"attached_pic":1}"#));
+        let cover =
+            parse(&video_json("").replace(r#""disposition":{"default":1}"#, r#""disposition":{"attached_pic":1}"#));
         assert!(cover.streams[0].video.as_ref().unwrap().still);
         assert!(cover.video().is_none() && cover.cover().is_some());
     }
 
     #[test]
     fn stereo_3d_from_side_data_tags_and_name() {
-        let side = parse(&video_json(r#","side_data_list":[{"side_data_type":"Stereo 3D","type":"side by side","view":"packed"}]"#));
+        let side = parse(&video_json(
+            r#","side_data_list":[{"side_data_type":"Stereo 3D","type":"side by side","view":"packed"}]"#,
+        ));
         assert_eq!(side.streams[0].video.as_ref().unwrap().stereo, Some(Stereo3d::SideBySide));
         let tag = parse(&video_json(r#","tags":{"stereo_mode":"top_bottom"}"#));
         assert_eq!(tag.streams[0].video.as_ref().unwrap().stereo, Some(Stereo3d::TopBottom));
-        let named = parse_ffprobe(video_json("").as_bytes(), Some(Path::new("/m/The Paper Lantern (2011) 3D HSBS.mkv"))).unwrap();
+        let named =
+            parse_ffprobe(video_json("").as_bytes(), Some(Path::new("/m/The Paper Lantern (2011) 3D HSBS.mkv")))
+                .unwrap();
         assert_eq!(named.streams[0].video.as_ref().unwrap().stereo, Some(Stereo3d::SideBySide));
-        let plain = parse_ffprobe(video_json("").as_bytes(), Some(Path::new("/m/The Paper Lantern (2011).mkv"))).unwrap();
+        let plain =
+            parse_ffprobe(video_json("").as_bytes(), Some(Path::new("/m/The Paper Lantern (2011).mkv"))).unwrap();
         assert_eq!(plain.streams[0].video.as_ref().unwrap().stereo, None);
     }
 
@@ -611,7 +693,9 @@ mod tests {
             let info = parse(&video_json(&format!(r#","side_data_list":[{{"side_data_type":"{sd}"}}]"#)));
             assert!(info.encrypted, "{sd}");
         }
-        assert!(parse(&video_json(r#","codec_tag_string":"encv""#).replace(r#""codec_tag_string":"HVC1","#, "")).encrypted);
+        assert!(
+            parse(&video_json(r#","codec_tag_string":"encv""#).replace(r#""codec_tag_string":"HVC1","#, "")).encrypted
+        );
         let clear = parse(&video_json(r#","side_data_list":[{"side_data_type":"Display Matrix","rotation":0}]"#));
         assert!(!clear.encrypted);
         assert_eq!(clear.streams[0].codec_tag, "hvc1", "lower-cased, otherwise as ffprobe gives it");
@@ -629,7 +713,10 @@ mod tests {
           "format":{"format_name":"x","tags":{"TITLE":"Hi","encryption_scheme":"cenc"}}}"#;
         let info = parse_ffprobe(json, None).unwrap();
         let a = &info.streams[0];
-        assert_eq!((a.language.as_deref(), a.default, a.accessibility, a.title.as_deref()), (Some("fre"), true, true, Some("Commentary")));
+        assert_eq!(
+            (a.language.as_deref(), a.default, a.accessibility, a.title.as_deref()),
+            (Some("fre"), true, true, Some("Commentary"))
+        );
         assert!(a.audio.as_ref().unwrap().objects);
         assert_eq!(crate::audio_format_name(a), "E-AC-3 Atmos 5.1");
         let s = &info.streams[1];
@@ -663,7 +750,10 @@ mod tests {
 
     #[test]
     fn measured_time_and_frames() {
-        assert_eq!(measured_seconds_from("frame=1 time=00:00:01.50 x\nframe=9 time=01:02:03.25 speed=9x"), Some(3723.25));
+        assert_eq!(
+            measured_seconds_from("frame=1 time=00:00:01.50 x\nframe=9 time=01:02:03.25 speed=9x"),
+            Some(3723.25)
+        );
         let raw = "frame=  250 fps=25 q=-1.0 size=N/A\n  Stream #0:0: Video: h264, yuv420p, 25 fps, 25 tbr";
         assert_eq!(measured_seconds_from(raw), Some(10.0));
         assert_eq!(measured_seconds_from("nothing"), None);
@@ -673,7 +763,22 @@ mod tests {
     async fn real_probe_and_questions_about_a_file() {
         let Some(t) = tools().await else { return };
         let dir = tempfile::tempdir().unwrap();
-        let src = ["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25", "-t", "8", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-bf", "2"];
+        let src = [
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x180:rate=25",
+            "-t",
+            "8",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+            "-bf",
+            "2",
+        ];
         let with = |params: &str| -> Vec<String> {
             src.iter().map(|s| s.to_string()).chain(["-x264-params".into(), params.to_string()]).collect()
         };
@@ -704,7 +809,8 @@ mod tests {
         let early = t.last_packet_ms(&cut, 0).await.unwrap();
         assert!(early > 1000 && early < 6000, "half the bytes end at {early}");
         // A bare stream says no length; reading it through finds it.
-        let raw = sample(&t, dir.path(), "bare.h264", &["-i", closed.to_str().unwrap(), "-c:v", "copy", "-f", "h264"]).unwrap();
+        let raw = sample(&t, dir.path(), "bare.h264", &["-i", closed.to_str().unwrap(), "-c:v", "copy", "-f", "h264"])
+            .unwrap();
         let measured = t.measure_duration_seconds(&raw).await.unwrap();
         assert!((measured - 8.0).abs() < 0.5, "{measured}");
         assert!(t.probe(&dir.path().join("missing.mkv")).await.is_err());
@@ -718,7 +824,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let secret = dir.path().join("private.txt");
         std::fs::write(&secret, "TOPSECRET-MARKER a line of a private file\n".repeat(200)).unwrap();
-        let real = sample(&t, dir.path(), "outside.ts", &["-f", "lavfi", "-i", "testsrc=s=64x64:r=5:d=1", "-c:v", "mpeg2video"]).unwrap();
+        let real = sample(
+            &t,
+            dir.path(),
+            "outside.ts",
+            &["-f", "lavfi", "-i", "testsrc=s=64x64:r=5:d=1", "-c:v", "mpeg2video"],
+        )
+        .unwrap();
         let lib = tempfile::tempdir().unwrap();
         std::os::unix::fs::symlink(&secret, lib.path().join("s.txt")).unwrap();
         std::os::unix::fs::symlink(&real, lib.path().join("v.ts")).unwrap();
@@ -751,9 +863,25 @@ mod tests {
         let still = ["-f", "lavfi", "-i", "testsrc=s=64x64:r=5:d=1", "-frames:v", "1"];
         let sound = ["-f", "lavfi", "-i", "sine=d=1"];
         let cases: Vec<(&str, &[&str])> = vec![
-            ("a.mkv", &video), ("a.mp4", &video), ("a.mov", &video), ("a.avi", &video), ("a.ts", &video), ("a.flv", &video), ("a.webm", &video),
-            ("a.mp3", &sound), ("a.flac", &sound), ("a.wav", &sound), ("a.ogg", &sound), ("a.m4a", &sound), ("a.aac", &sound), ("a.mka", &sound),
-            ("a.jpg", &still), ("a.png", &still), ("a.gif", &still), ("a.webp", &still), ("a.bmp", &still),
+            ("a.mkv", &video),
+            ("a.mp4", &video),
+            ("a.mov", &video),
+            ("a.avi", &video),
+            ("a.ts", &video),
+            ("a.flv", &video),
+            ("a.webm", &video),
+            ("a.mp3", &sound),
+            ("a.flac", &sound),
+            ("a.wav", &sound),
+            ("a.ogg", &sound),
+            ("a.m4a", &sound),
+            ("a.aac", &sound),
+            ("a.mka", &sound),
+            ("a.jpg", &still),
+            ("a.png", &still),
+            ("a.gif", &still),
+            ("a.webp", &still),
+            ("a.bmp", &still),
         ];
         for (name, a) in cases {
             if let Some(p) = sample(&t, dir.path(), name, a) {
@@ -762,7 +890,18 @@ mod tests {
         }
         let Some(pic) = sample(&t, dir.path(), "plain.jpg", &still) else { return };
         let bytes = std::fs::read(&pic).unwrap();
-        for name in ["100% holiday.jpg", "a (1).jpg", "a, b.jpg", "x=y.jpg", "with'quote.jpg", "a%d.jpg", "b*.jpg", "c{1}.jpg", "d[1].jpg", "e?.jpg"] {
+        for name in [
+            "100% holiday.jpg",
+            "a (1).jpg",
+            "a, b.jpg",
+            "x=y.jpg",
+            "with'quote.jpg",
+            "a%d.jpg",
+            "b*.jpg",
+            "c{1}.jpg",
+            "d[1].jpg",
+            "e?.jpg",
+        ] {
             let p = dir.path().join(name);
             std::fs::write(&p, &bytes).unwrap();
             let info = t.probe(&p).await.unwrap_or_else(|e| panic!("{name}: {e}"));

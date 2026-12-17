@@ -30,7 +30,10 @@ impl Sources {
     pub(crate) async fn tvmaze_get(&self, path: &str) -> Result<Value> {
         for _ in 0..3 {
             self.gates.tvmaze.pass(self.cfg.pacing.tvmaze).await;
-            let res = self.http.fetch(Request::get(format!("{}{path}", self.cfg.urls.tvmaze)).header("User-Agent", UA)).await?;
+            let res = self
+                .http
+                .fetch(Request::get(format!("{}{path}", self.cfg.urls.tvmaze)).header("User-Agent", UA))
+                .await?;
             match res.status {
                 429 => {
                     let secs = res.header("retry-after").and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
@@ -42,8 +45,16 @@ impl Sources {
                 200 => return serde_json::from_slice(&res.body).map_err(|_| Error::Parse { source_name: "TVmaze" }),
                 404 => return Err(Error::NotFound),
                 status => {
-                    let detail = crate::text::clean_text(&String::from_utf8_lossy(&res.body[..res.body.len().min(300)]), 200, false);
-                    return Err(Error::Status { source_name: "TVmaze", status, detail: if detail.is_empty() { String::new() } else { format!(": {detail}") } });
+                    let detail = crate::text::clean_text(
+                        &String::from_utf8_lossy(&res.body[..res.body.len().min(300)]),
+                        200,
+                        false,
+                    );
+                    return Err(Error::Status {
+                        source_name: "TVmaze",
+                        status,
+                        detail: if detail.is_empty() { String::new() } else { format!(": {detail}") },
+                    });
                 }
             }
         }
@@ -200,7 +211,12 @@ fn maze_credit(p: &Value) -> CreditIn {
     if photo.is_empty() {
         photo = web_url(&s(at(img, "original")));
     }
-    CreditIn { name: s(at(p, "name")), ids: PersonIds { tvmaze: number_id(i(at(p, "id"))), ..Default::default() }, photo, ..Default::default() }
+    CreditIn {
+        name: s(at(p, "name")),
+        ids: PersonIds { tvmaze: number_id(i(at(p, "id"))), ..Default::default() },
+        photo,
+        ..Default::default()
+    }
 }
 
 /// A show's cast, in TVmaze's order, and its crew by what TVmaze calls each job ("Creator",
@@ -208,7 +224,12 @@ fn maze_credit(p: &Value) -> CreditIn {
 fn maze_people(embedded: &Value) -> Vec<CreditIn> {
     let mut out = Vec::new();
     for (idx, c) in arr(at(embedded, "cast")).iter().enumerate() {
-        out.push(CreditIn { role: Role::Cast, character: s(at(at(c, "character"), "name")), order: idx as i32, ..maze_credit(at(c, "person")) });
+        out.push(CreditIn {
+            role: Role::Cast,
+            character: s(at(at(c, "character"), "name")),
+            order: idx as i32,
+            ..maze_credit(at(c, "person"))
+        });
     }
     for c in arr(at(embedded, "crew")) {
         out.push(CreditIn { role: Role::Crew, job: s(at(c, "type")), ..maze_credit(at(c, "person")) });

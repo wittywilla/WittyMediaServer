@@ -21,7 +21,13 @@ pub const GIVE_UP: Duration = Duration::from_secs(24 * 3600);
 /// Why a library can't be converted right now, in a sentence for the page; None when it can (LIB2-108, LIB2-118).
 /// `save_metadata` is the server's keep-metadata-beside-media setting; with it off, conversions need the rule's
 /// `allow_writes`.
-pub fn blocked(kind: &str, read_only: bool, settings: &Settings, rule: &Rule, save_metadata: bool) -> Option<&'static str> {
+pub fn blocked(
+    kind: &str,
+    read_only: bool,
+    settings: &Settings,
+    rule: &Rule,
+    save_metadata: bool,
+) -> Option<&'static str> {
     if !convertible_kind(kind) {
         Some("This kind of library doesn't hold video files to convert.")
     } else if !settings.enabled {
@@ -29,7 +35,9 @@ pub fn blocked(kind: &str, read_only: bool, settings: &Settings, rule: &Rule, sa
     } else if read_only {
         Some("This library is set to read-only, so its files can't be changed.")
     } else if !save_metadata && !rule.allow_writes {
-        Some("This server is set to keep metadata out of media folders (Save next to media, in Metadata settings). To convert here anyway, allow it for this library on this page. Trying a file and checking the library still work.")
+        Some(
+            "This server is set to keep metadata out of media folders (Save next to media, in Metadata settings). To convert here anyway, allow it for this library on this page. Trying a file and checking the library still work.",
+        )
     } else {
         None
     }
@@ -89,7 +97,11 @@ pub fn candidates(items: Vec<Candidate>, rule: &Rule, memory: &dyn Memory) -> Ve
         .filter(|c| {
             let Some(first) = c.paths.first() else { return false };
             let Ok(m) = std::fs::metadata(first) else { return false };
-            let mtime = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+            let mtime = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
             memory.recall(first, &rule.policy, i64::try_from(m.len()).unwrap_or(i64::MAX), mtime).is_none()
         })
         .collect()
@@ -217,7 +229,15 @@ pub fn outcome_to_remember(states: &[(FileState, bool)], cancelled: bool) -> Opt
 }
 
 /// Writes down what came of a file in the memory, when there is something to remember.
-pub fn memo_auto(memory: &dyn Memory, path: &Path, rule: &Rule, size: i64, mtime: i64, states: &[(FileState, bool)], cancelled: bool) {
+pub fn memo_auto(
+    memory: &dyn Memory,
+    path: &Path,
+    rule: &Rule,
+    size: i64,
+    mtime: i64,
+    states: &[(FileState, bool)],
+    cancelled: bool,
+) {
     if let Some(o) = outcome_to_remember(states, cancelled) {
         memory.remember(path, &rule.policy, size, mtime, o);
     }
@@ -327,7 +347,11 @@ mod tests {
         let l = w.look(&[(4, sig(1))], s(24 * 3600), Duration::from_secs(200_000));
         assert!(l.is_idle(), "given up: {l:?}");
         w.again();
-        assert_eq!(w.look(&[(4, sig(2))], s(24 * 3600 + 1), Duration::from_secs(200_000)).changing.len(), 1, "a nudge looks again");
+        assert_eq!(
+            w.look(&[(4, sig(2))], s(24 * 3600 + 1), Duration::from_secs(200_000)).changing.len(),
+            1,
+            "a nudge looks again"
+        );
         w.gave_up(&[4]);
         assert!(w.look(&[(4, sig(2))], s(24 * 3600 + 5), settle).is_idle());
     }
@@ -358,14 +382,41 @@ mod tests {
         std::fs::write(&b, b"bbbb").unwrap();
         let r = rule();
         let memory = MemoryMemo::default();
-        let items = vec![Candidate { id: 1, paths: vec![a.clone()] }, Candidate { id: 2, paths: vec![b.clone()] }, Candidate { id: 3, paths: vec![dir.path().join("gone.avi")] }];
-        assert_eq!(candidates(items.clone(), &r, &memory).iter().map(|c| c.id).collect::<Vec<_>>(), [1, 2], "a vanished file waits for the next scan");
+        let items = vec![
+            Candidate { id: 1, paths: vec![a.clone()] },
+            Candidate { id: 2, paths: vec![b.clone()] },
+            Candidate { id: 3, paths: vec![dir.path().join("gone.avi")] },
+        ];
+        assert_eq!(
+            candidates(items.clone(), &r, &memory).iter().map(|c| c.id).collect::<Vec<_>>(),
+            [1, 2],
+            "a vanished file waits for the next scan"
+        );
         let m = std::fs::metadata(&a).unwrap();
         let mtime = m.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
         memo_auto(&memory, &a, &r, 3, mtime, &[(FileState::Failed, false)], false);
-        assert_eq!(candidates(items.clone(), &r, &memory).iter().map(|c| c.id).collect::<Vec<_>>(), [2], "failed files aren't retried");
+        assert_eq!(
+            candidates(items.clone(), &r, &memory).iter().map(|c| c.id).collect::<Vec<_>>(),
+            [2],
+            "failed files aren't retried"
+        );
         // Undone is remembered too; a changed file is a new file.
-        remember_undone(&memory, &b, &r, 4, i64::try_from(std::fs::metadata(&b).unwrap().modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()).unwrap());
+        remember_undone(
+            &memory,
+            &b,
+            &r,
+            4,
+            i64::try_from(
+                std::fs::metadata(&b)
+                    .unwrap()
+                    .modified()
+                    .unwrap()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_secs(),
+            )
+            .unwrap(),
+        );
         assert!(candidates(items.clone(), &r, &memory).is_empty());
         std::fs::write(&a, b"aaaa more").unwrap();
         assert_eq!(candidates(items, &r, &memory).iter().map(|c| c.id).collect::<Vec<_>>(), [1]);

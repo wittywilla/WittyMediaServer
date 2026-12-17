@@ -34,7 +34,20 @@ mod tests {
 
     #[test]
     fn words_become_languages() {
-        for (w, want) in [("en", "en"), ("eng", "en"), ("Dutch", "nl"), ("pt-BR", "pt"), ("GER", "de"), ("german", "de"), ("zh_TW", "zh"), ("geo", "ka"), ("kat", "ka"), ("Georgian", "ka"), ("fil", "fil"), ("tlh", "tlh")] {
+        for (w, want) in [
+            ("en", "en"),
+            ("eng", "en"),
+            ("Dutch", "nl"),
+            ("pt-BR", "pt"),
+            ("GER", "de"),
+            ("german", "de"),
+            ("zh_TW", "zh"),
+            ("geo", "ka"),
+            ("kat", "ka"),
+            ("Georgian", "ka"),
+            ("fil", "fil"),
+            ("tlh", "tlh"),
+        ] {
             assert_eq!(language_from_word(w).as_deref(), Some(want), "{w}");
         }
         for w in ["sub", "dub", "x", "commentary", "", "und"] {

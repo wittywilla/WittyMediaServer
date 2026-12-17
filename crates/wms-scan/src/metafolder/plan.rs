@@ -208,7 +208,14 @@ pub struct Plan {
 
 /// Works out what a file would change. Nothing is saved. `dir_abs` is the folder the file is in, for the pictures beside
 /// it. `art_only`: only the file's pictures count (a picture beside it changed and the file itself didn't).
-pub fn plan_file(rel: &str, dir_abs: &Path, d: &Doc, title: Option<&TitleState>, art_only: bool, set_field: SetField<'_>) -> Plan {
+pub fn plan_file(
+    rel: &str,
+    dir_abs: &Path,
+    d: &Doc,
+    title: Option<&TitleState>,
+    art_only: bool,
+    set_field: SetField<'_>,
+) -> Plan {
     let mut p = Plan::default();
     let line = |f: &str| d.lines.get(f).copied().unwrap_or(0);
     let Some(t) = title else {
@@ -230,7 +237,12 @@ pub fn plan_file(rel: &str, dir_abs: &Path, d: &Doc, title: Option<&TitleState>,
             let v = &d.fields[f];
             if !t.has_field(f) {
                 if !v.is_empty() {
-                    p.problems.push(Problem::warning(rel, line(f), f, format!("This kind of title has no {}, so that was left out", label(f).to_lowercase())));
+                    p.problems.push(Problem::warning(
+                        rel,
+                        line(f),
+                        f,
+                        format!("This kind of title has no {}, so that was left out", label(f).to_lowercase()),
+                    ));
                 }
                 continue;
             }
@@ -247,7 +259,13 @@ pub fn plan_file(rel: &str, dir_abs: &Path, d: &Doc, title: Option<&TitleState>,
                 continue;
             }
             p.changes.insert(f.clone(), v.clone());
-            p.change.fields.push(FieldChange { field: f.clone(), label: label(f), old: short_value(&old), new: short_value(&now), line: line(f) });
+            p.change.fields.push(FieldChange {
+                field: f.clone(),
+                label: label(f),
+                old: short_value(&old),
+                new: short_value(&now),
+                line: line(f),
+            });
         }
     }
     let base = rel.rsplit('/').next().unwrap_or(rel);
@@ -266,26 +284,48 @@ pub fn plan_file(rel: &str, dir_abs: &Path, d: &Doc, title: Option<&TitleState>,
             continue;
         }
         if !t.has_field(f) {
-            p.problems.push(Problem::warning(rel, line(f), f, format!("This kind of title has no {}, so that was left out", label(f).to_lowercase())));
+            p.problems.push(Problem::warning(
+                rel,
+                line(f),
+                f,
+                format!("This kind of title has no {}, so that was left out", label(f).to_lowercase()),
+            ));
             continue;
         }
         let old = t.field(f).to_owned();
         if !art.file.is_empty() {
             match pictures::read_picture(&dir_abs.join(&art.file)) {
                 Err(e) => {
-                    p.problems.push(Problem::error(rel, line(f), f, format!("\"{f}\" names {}, which can't be used: {e}", art.file)));
+                    p.problems.push(Problem::error(
+                        rel,
+                        line(f),
+                        f,
+                        format!("\"{f}\" names {}, which can't be used: {e}", art.file),
+                    ));
                     return p;
                 }
                 Ok((b, ext)) => {
                     if picture_ref(&b, ext) != old {
                         p.pictures.insert(f.into(), art.file.clone());
-                        p.change.fields.push(FieldChange { field: f.into(), label: label(f), old: short_value(&picture_words(&old)), new: short_value(&format!("The picture {}", art.file)), line: line(f) });
+                        p.change.fields.push(FieldChange {
+                            field: f.into(),
+                            label: label(f),
+                            old: short_value(&picture_words(&old)),
+                            new: short_value(&format!("The picture {}", art.file)),
+                            line: line(f),
+                        });
                     }
                 }
             }
         } else if art.url != old {
             p.changes.insert(f.into(), art.url.clone());
-            p.change.fields.push(FieldChange { field: f.into(), label: label(f), old: short_value(&picture_words(&old)), new: short_value(&art.url), line: line(f) });
+            p.change.fields.push(FieldChange {
+                field: f.into(),
+                label: label(f),
+                old: short_value(&picture_words(&old)),
+                new: short_value(&art.url),
+                line: line(f),
+            });
         }
     }
     if art_only {
@@ -298,10 +338,18 @@ pub fn plan_file(rel: &str, dir_abs: &Path, d: &Doc, title: Option<&TitleState>,
         let now = t.locked_fields();
         if want != now {
             // Fields the file changes lock themselves, so those aren't worth a line.
-            let without = |s: &BTreeSet<String>| -> BTreeSet<String> { s.iter().filter(|k| !p.changes.contains_key(*k) && !p.pictures.contains_key(*k)).cloned().collect() };
+            let without = |s: &BTreeSet<String>| -> BTreeSet<String> {
+                s.iter().filter(|k| !p.changes.contains_key(*k) && !p.pictures.contains_key(*k)).cloned().collect()
+            };
             if without(&want) != without(&now) {
                 let (w, n) = (set_words(&want), set_words(&now));
-                p.change.fields.push(FieldChange { field: "locked".into(), label: label("locked"), old: short_value(&n), new: short_value(&w), line: line("locked") });
+                p.change.fields.push(FieldChange {
+                    field: "locked".into(),
+                    label: label("locked"),
+                    old: short_value(&n),
+                    new: short_value(&w),
+                    line: line("locked"),
+                });
             }
             p.locks = Some(want);
         }
@@ -313,11 +361,22 @@ pub fn plan_file(rel: &str, dir_abs: &Path, d: &Doc, title: Option<&TitleState>,
         let next_id = if has_i { d.provider_id.clone() } else { cur_id.clone() };
         if next != cur || next_id != cur_id {
             if next.is_empty() != next_id.is_empty() {
-                p.problems.push(Problem::error(rel, line("provider"), "provider", "\"provider\" and \"providerId\" go together: give both, or empty both to remove the match"));
+                p.problems.push(Problem::error(
+                    rel,
+                    line("provider"),
+                    "provider",
+                    "\"provider\" and \"providerId\" go together: give both, or empty both to remove the match",
+                ));
                 return p;
             }
             let (c, n) = (format!("{cur} {cur_id}").trim().to_owned(), format!("{next} {next_id}").trim().to_owned());
-            p.change.fields.push(FieldChange { field: "match".into(), label: label("match"), old: short_value(&c), new: short_value(&n), line: line("provider") });
+            p.change.fields.push(FieldChange {
+                field: "match".into(),
+                label: label("match"),
+                old: short_value(&c),
+                new: short_value(&n),
+                line: line("provider"),
+            });
             p.provider = Some((next, next_id));
         }
     }
@@ -391,7 +450,9 @@ pub fn scan_folder(dir: &Path) -> FolderScan {
 /// The title a file's name says it is for.
 pub fn title_key_of_name(rel: &str) -> Option<(Target, i64)> {
     let base = rel.rsplit('/').next().unwrap_or(rel);
-    doc::id_from_name(base).or_else(|| if base == "show.json" { doc::id_from_name(parent(rel).rsplit('/').next().unwrap_or("")) } else { None })
+    doc::id_from_name(base).or_else(|| {
+        if base == "show.json" { doc::id_from_name(parent(rel).rsplit('/').next().unwrap_or("")) } else { None }
+    })
 }
 
 /// Reads the files someone changed, and works out which can't be used because two of them claim one title.
@@ -423,7 +484,12 @@ pub fn read_targets(fs: &FolderScan) -> (BTreeMap<String, Doc>, Vec<Problem>) {
             other = by_name.get(&key).and_then(|l| l.iter().find(|r| **r != e.rel)).map(|r| (*r).to_owned());
         }
         if let Some(other) = other {
-            ps.push(Problem::error(&e.rel, d.lines.get("id").copied().unwrap_or(0), "id", format!("This file and {other} describe the same title. Delete one of them. Neither was used")));
+            ps.push(Problem::error(
+                &e.rel,
+                d.lines.get("id").copied().unwrap_or(0),
+                "id",
+                format!("This file and {other} describe the same title. Delete one of them. Neither was used"),
+            ));
             docs.remove(&other);
             continue;
         }
@@ -563,13 +629,20 @@ pub fn apply(
             let mut fields = p.changes.clone();
             let mut failed = false;
             for (f, name) in &p.pictures {
-                let saved = pictures::read_picture(&dir_abs.join(name)).map_err(|e| e.to_string()).and_then(|(b, ext)| save_picture(&b, ext));
+                let saved = pictures::read_picture(&dir_abs.join(name))
+                    .map_err(|e| e.to_string())
+                    .and_then(|(b, ext)| save_picture(&b, ext));
                 match saved {
                     Ok(r) => {
                         fields.insert(f.clone(), r);
                     }
                     Err(msg) => {
-                        problems.push(Problem::error(&e.rel, d.lines.get(f).copied().unwrap_or(0), f, format!("\"{f}\" names {name}, which can't be used: {msg}")));
+                        problems.push(Problem::error(
+                            &e.rel,
+                            d.lines.get(f).copied().unwrap_or(0),
+                            f,
+                            format!("\"{f}\" names {name}, which can't be used: {msg}"),
+                        ));
                         failed = true;
                     }
                 }
@@ -578,7 +651,15 @@ pub fn apply(
                 res.skipped += 1;
                 continue;
             }
-            let c = Commit { target, id: d.id, before, fields, locks: p.locks.clone(), provider: p.provider.clone(), change: p.change.clone() };
+            let c = Commit {
+                target,
+                id: d.id,
+                before,
+                fields,
+                locks: p.locks.clone(),
+                provider: p.provider.clone(),
+                change: p.change.clone(),
+            };
             if let Err(msg) = commit(&c) {
                 problems.push(Problem::error(&e.rel, 0, "", msg));
                 res.skipped += 1;

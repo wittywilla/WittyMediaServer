@@ -20,6 +20,7 @@ use tokio::sync::OnceCell;
 use wms_media::hw::{NameList, hardware_family, library_encoder, parse_filters};
 use wms_media::{Child, MediaInfo, RunOptions, Tail, Tools, file_input, proc};
 
+use super::Error;
 use super::args::{Inputs, OutFiles, cover_args, cover_ext, with_range};
 use super::control::RunControl;
 use super::encoders::Env;
@@ -30,7 +31,6 @@ use super::source::{Sidecar, Source};
 use super::state::{FileState, RunState, Summary};
 use super::swap::{self, Journal, Record, SwapMode};
 use super::verify::verify;
-use super::Error;
 use crate::hls::filters::tone_map_chain;
 use crate::hw::HardwareSelector;
 
@@ -107,7 +107,12 @@ pub struct Timing {
 
 impl Default for Timing {
     fn default() -> Self {
-        Timing { poll: Duration::from_secs(5), tick: Duration::from_millis(500), space_check: Duration::from_secs(30), swap_wait: Duration::from_secs(6 * 3600) }
+        Timing {
+            poll: Duration::from_secs(5),
+            tick: Duration::from_millis(500),
+            space_check: Duration::from_secs(30),
+            swap_wait: Duration::from_secs(6 * 3600),
+        }
     }
 }
 
@@ -252,7 +257,13 @@ impl Engine {
     }
 
     /// As [`Engine::new`], with the times between looks set (for tests).
-    pub fn with_timing(tools: Tools, selector: Option<HardwareSelector>, hooks: Arc<dyn Hooks>, settings: Settings, timing: Timing) -> Engine {
+    pub fn with_timing(
+        tools: Tools,
+        selector: Option<HardwareSelector>,
+        hooks: Arc<dyn Hooks>,
+        settings: Settings,
+        timing: Timing,
+    ) -> Engine {
         Engine {
             tools,
             selector,
@@ -285,7 +296,11 @@ impl Engine {
     /// What this machine offers right now (LIB2-103): the encoders FFmpeg has, its filters, the hardware encoders that
     /// work (when the owner allows them) and the threads one conversion may use.
     pub async fn env(&self, sidecars: bool) -> Env {
-        let filters = self.filters.get_or_init(|| async { wms_media::hw::decoders::ask(&self.tools.ffmpeg, "-filters", parse_filters).await }).await.clone();
+        let filters = self
+            .filters
+            .get_or_init(|| async { wms_media::hw::decoders::ask(&self.tools.ffmpeg, "-filters", parse_filters).await })
+            .await
+            .clone();
         let s = self.settings();
         let mut env = Env::new(self.tools.encoders.clone(), Default::default());
         env.has_filter = Arc::new(move |n| filters.has_or_unknown(n));
@@ -321,7 +336,15 @@ impl Engine {
         if let Some(r) = lock(&self.hw_tests).get(name) {
             return *r;
         }
-        let e = library_encoder(codec, family, 26, "balanced", 240, wms_media::hw::video_toolbox_quality(), &wms_media::hw::Devices::default());
+        let e = library_encoder(
+            codec,
+            family,
+            26,
+            "balanced",
+            240,
+            wms_media::hw::video_toolbox_quality(),
+            &wms_media::hw::Devices::default(),
+        );
         let mut args = proc::args(["-hide_banner", "-nostdin", "-loglevel", "error"]);
         args.extend(e.input_args.iter().map(OsString::from));
         args.extend(proc::args(["-f", "lavfi", "-i", "color=c=black:s=320x240:d=0.4:r=25"]));
@@ -343,7 +366,13 @@ impl Engine {
     ///
     /// # Errors
     /// [`Error::Refused`] when the guard finds copy protection; [`Error::Media`] when it can't be read.
-    pub async fn plan_file(&self, path: &Path, policy: &Policy, env: &Env, opt: PlanOptions) -> Result<(Source, Plan, MediaInfo), Error> {
+    pub async fn plan_file(
+        &self,
+        path: &Path,
+        policy: &Policy,
+        env: &Env,
+        opt: PlanOptions,
+    ) -> Result<(Source, Plan, MediaInfo), Error> {
         let info = self.tools.probe(path).await?;
         wms_guard::check(path, Some(&info)).map_err(|r| Error::Refused(r.message().into()))?;
         let mut src = Source::inspect(path, &info);
@@ -388,7 +417,9 @@ impl Engine {
                 return Err(Error::Cancelled);
             }
             let s = self.settings();
-            let held = ctl.is_paused() || (s.pause_while_streaming && self.hooks.anyone_streaming()) || !s.in_hours(self.hooks.hour_now());
+            let held = ctl.is_paused()
+                || (s.pause_while_streaming && self.hooks.anyone_streaming())
+                || !s.in_hours(self.hooks.hour_now());
             if !held {
                 return Ok(());
             }
@@ -416,7 +447,8 @@ impl Engine {
             loop {
                 while running < jobs && !ctl.is_cancelled() {
                     let Some(i) = next.next() else { break };
-                    let (me, env, req, ctl, path) = (self.clone(), env.clone(), req.clone(), ctl.clone(), req.files[i].clone());
+                    let (me, env, req, ctl, path) =
+                        (self.clone(), env.clone(), req.clone(), ctl.clone(), req.files[i].clone());
                     set.spawn(async move { (i, me.convert_file(&path, &req, &env, &ctl).await) });
                     running += 1;
                 }
@@ -427,7 +459,9 @@ impl Engine {
                     Err(e) => tracing::warn!("a conversion task ended badly: {e}"),
                 }
             }
-            pending = (0..req.files.len()).filter(|i| outcomes[*i].as_ref().is_some_and(|o| o.state == FileState::Postponed)).collect();
+            pending = (0..req.files.len())
+                .filter(|i| outcomes[*i].as_ref().is_some_and(|o| o.state == FileState::Postponed))
+                .collect();
             if pass == 0 && !pending.is_empty() && !ctl.is_cancelled() && !req.dry {
                 continue;
             }
@@ -452,9 +486,13 @@ impl Engine {
         };
         let mut out = match self.convert_inner(path, req, env, ctl).await {
             Ok(o) => o,
-            Err(Error::Cancelled) => FileOutcome::new(path, FileState::Failed, "The conversion was cancelled, and the file is as it was."),
+            Err(Error::Cancelled) => {
+                FileOutcome::new(path, FileState::Failed, "The conversion was cancelled, and the file is as it was.")
+            }
             Err(Error::Refused(m)) => FileOutcome::new(path, FileState::Refused, m),
-            Err(Error::InUse) => FileOutcome::new(path, FileState::Postponed, "This file is being played, so it was left for next time."),
+            Err(Error::InUse) => {
+                FileOutcome::new(path, FileState::Postponed, "This file is being played, so it was left for next time.")
+            }
             Err(e) => FileOutcome::new(path, FileState::Failed, e.to_string()),
         };
         if out.state == FileState::Failed && ctl.is_cancelled() {
@@ -469,7 +507,13 @@ impl Engine {
     }
 
     #[allow(clippy::too_many_lines)]
-    async fn convert_inner(&self, path: &Path, req: &RunRequest, env: &Env, ctl: &RunControl) -> Result<FileOutcome, Error> {
+    async fn convert_inner(
+        &self,
+        path: &Path,
+        req: &RunRequest,
+        env: &Env,
+        ctl: &RunControl,
+    ) -> Result<FileOutcome, Error> {
         let meta = tokio::fs::metadata(path).await.map_err(|_| Error::failed("The file isn't there any more."))?;
         let seen = (i64::try_from(meta.len()).unwrap_or(i64::MAX), mtime_secs(&meta));
         let (src, plan, info) = self.plan_file(path, &req.policy, env, PlanOptions::default()).await?;
@@ -507,7 +551,20 @@ impl Engine {
         {
             out.state = FileState::Failed;
             out.no_room = true;
-            out.message = format!("There isn't enough room on this drive: it would be left with less than {} GB free.", s.min_free_gb);
+            out.message = format!(
+                "There isn't enough room on this drive: it would be left with less than {} GB free.",
+                s.min_free_gb
+            );
+            return Ok(out);
+        }
+        // Checked again at the swap; here it saves an encode that could never be put in place.
+        let will_be = swap::final_name(path, &plan.ext);
+        if req.output != Output::Beside && will_be != path && will_be.exists() {
+            out.state = FileState::Refused;
+            out.message = format!(
+                "There's already a different file called {}, so this one was left alone.",
+                will_be.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+            );
             return Ok(out);
         }
         let work = swap::work_dir(path);
@@ -524,7 +581,8 @@ impl Engine {
             Err(Error::Failed(m)) if m == NO_ROOM => {
                 out.state = FileState::Failed;
                 out.no_room = true;
-                out.message = "The drive ran short of room while converting, so it was stopped and the file is as it was.".into();
+                out.message =
+                    "The drive ran short of room while converting, so it was stopped and the file is as it was.".into();
                 Ok(out)
             }
             Err(e) => Err(e),
@@ -552,13 +610,19 @@ impl Engine {
         for (n, st) in plan.cover_steps().into_iter().enumerate() {
             let file = work.join(format!("{id}.cover{n}.{}", cover_ext(&st.tag)));
             let a = cover_args(&inputs.source, st.index, &file);
-            let opts = RunOptions { timeout: Some(Duration::from_secs(120)), low_priority: true, ..RunOptions::default() };
+            let opts =
+                RunOptions { timeout: Some(Duration::from_secs(120)), low_priority: true, ..RunOptions::default() };
             match proc::run(&self.tools.ffmpeg, &a, &opts).await {
                 Ok(o) if o.success() => covers.push(file),
-                _ => return Err(Error::failed("A cover picture couldn't be read from the file, so it was left as it is.")),
+                _ => {
+                    return Err(Error::failed(
+                        "A cover picture couldn't be read from the file, so it was left as it is.",
+                    ));
+                }
             }
         }
-        let exports: Vec<PathBuf> = plan.exports.iter().enumerate().map(|(n, _)| work.join(format!("{id}.export{n}.sup"))).collect();
+        let exports: Vec<PathBuf> =
+            plan.exports.iter().enumerate().map(|(n, _)| work.join(format!("{id}.export{n}.sup"))).collect();
         let files = OutFiles { path: temp.to_path_buf(), exports: exports.clone(), covers };
         let args = plan.args(&inputs, &files);
         out.state = FileState::Running;
@@ -573,7 +637,10 @@ impl Engine {
             let limit = out.size_before * (100 - i64::from(plan.min_saving())) / 100;
             if new_size > limit {
                 out.state = FileState::NotWorth;
-                out.message = format!("The new file came out at {} of the old one's size, which isn't enough of a saving, so the old one stays.", percent_words(new_size, out.size_before));
+                out.message = format!(
+                    "The new file came out at {} of the old one's size, which isn't enough of a saving, so the old one stays.",
+                    percent_words(new_size, out.size_before)
+                );
                 return Ok(());
             }
         }
@@ -592,7 +659,8 @@ impl Engine {
             self.hooks.progress(path, Phase::Waiting, 100.0);
             if waited.elapsed() >= self.timing.swap_wait {
                 out.state = FileState::Postponed;
-                out.message = "This file is being played, so the new one was thrown away and it was left for next time.".into();
+                out.message =
+                    "This file is being played, so the new one was thrown away and it was left for next time.".into();
                 return Ok(());
             }
             tokio::select! {
@@ -613,11 +681,27 @@ impl Engine {
             final_path: final_path.clone(),
             kept_path: if beside { PathBuf::new() } else { swap::originals_dir(path).join(name) },
         };
+        if swap::name_taken(&j) {
+            out.state = FileState::Refused;
+            out.message = format!(
+                "There's already a different file called {}, so the new one was thrown away and both are left alone.",
+                final_path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+            );
+            return Ok(());
+        }
         let size_before = out.size_before;
-        let record = tokio::task::spawn_blocking(move || swap::swap(&j, size_before, now)).await.map_err(|e| Error::failed(e.to_string()))??;
+        let record = tokio::task::spawn_blocking(move || swap::swap(&j, size_before, now))
+            .await
+            .map_err(|e| Error::failed(e.to_string()))??;
         // Subtitle files written beside the video.
         for (ex, file) in plan.exports.iter().zip(&exports) {
-            let target = path.with_file_name(format!("{}.{}.sup", path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(), ex.path));
+            let target = path.with_file_name(format!(
+                "{}.{}.sup",
+                path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+                ex.path
+            ));
+            // Never over a subtitle file that is already there: a free name of its own instead.
+            let target = swap::free_name(&target);
             let _ = tokio::fs::rename(file, &target).await;
         }
         out.made = Some(final_path.clone());
@@ -642,7 +726,8 @@ impl Engine {
     /// Runs FFmpeg for a conversion, watching it (LIB2-111): a cancel ends it, a pause, a stream or the end of the allowed
     /// hours holds it still, and free space is checked every half minute.
     async fn run_ffmpeg(&self, args: &[OsString], length: f64, ctl: &RunControl, path: &Path) -> Result<(), Error> {
-        let mut child = Child::spawn(&self.tools.ffmpeg, args, self.settings().low_priority, Stdio::piped(), Stdio::piped())?;
+        let mut child =
+            Child::spawn(&self.tools.ffmpeg, args, self.settings().low_priority, Stdio::piped(), Stdio::piped())?;
         let stdout = child.inner_mut().stdout.take();
         let stderr = child.inner_mut().stderr.take();
         let micros = Arc::new(AtomicU64::new(0));
@@ -684,14 +769,20 @@ impl Engine {
                 return Err(Error::Cancelled);
             }
             let s = self.settings();
-            let hold = ctl.is_paused() || (s.pause_while_streaming && self.hooks.anyone_streaming()) || !s.in_hours(self.hooks.hour_now());
+            let hold = ctl.is_paused()
+                || (s.pause_while_streaming && self.hooks.anyone_streaming())
+                || !s.in_hours(self.hooks.hour_now());
             if hold && !suspended {
                 suspended = child.suspend();
             } else if !hold && suspended {
                 child.resume();
                 suspended = false;
             }
-            let pct = if length > 0.0 { (micros.load(Ordering::Relaxed) as f64 / 1_000_000.0 / length * 100.0).clamp(0.0, 100.0) } else { 0.0 };
+            let pct = if length > 0.0 {
+                (micros.load(Ordering::Relaxed) as f64 / 1_000_000.0 / length * 100.0).clamp(0.0, 100.0)
+            } else {
+                0.0
+            };
             self.hooks.progress(path, if suspended { Phase::Held } else { Phase::Converting }, pct);
             if last_space.elapsed() >= self.timing.space_check {
                 last_space = Instant::now();
@@ -725,7 +816,13 @@ impl Engine {
     ///
     /// # Errors
     /// What stopped it.
-    pub async fn sample(&self, path: &Path, policy: &Policy, sidecars: bool, ctl: &RunControl) -> Result<Sample, Error> {
+    pub async fn sample(
+        &self,
+        path: &Path,
+        policy: &Policy,
+        sidecars: bool,
+        ctl: &RunControl,
+    ) -> Result<Sample, Error> {
         let env = self.env(sidecars).await;
         let (src, plan, info) = self.plan_file(path, policy, &env, PlanOptions::default()).await?;
         if !plan.does_work() {
@@ -740,7 +837,11 @@ impl Engine {
         let mut sample_plan = plan.clone();
         sample_plan.exports.clear();
         let files = OutFiles { path: temp.clone(), exports: vec![], covers: vec![] };
-        let args = with_range(&sample_plan.args(&inputs, &files), (src.duration / 2.0 - SAMPLE_SECONDS / 2.0).max(0.0), SAMPLE_SECONDS);
+        let args = with_range(
+            &sample_plan.args(&inputs, &files),
+            (src.duration / 2.0 - SAMPLE_SECONDS / 2.0).max(0.0),
+            SAMPLE_SECONDS,
+        );
         let started = Instant::now();
         let result = self.run_ffmpeg(&args, SAMPLE_SECONDS.min(src.duration), ctl, path).await;
         let took = started.elapsed().as_secs_f64().max(0.001);
@@ -809,7 +910,10 @@ fn percent_words(new: i64, old: i64) -> String {
 }
 
 fn mtime_secs(m: &std::fs::Metadata) -> i64 {
-    m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
+    m.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
 }
 
 /// Removes the work files of one job (and the folder if nothing else is in it).
@@ -859,7 +963,9 @@ fn add_outcome(s: &mut Summary, o: &FileOutcome) {
 
 /// Subtitle files beside a video: `Film.en.srt`, `Film.fr.forced.srt`, `Film.sdh.srt`, `Film.en.sup`.
 pub fn find_sidecars(video: &Path) -> Vec<Sidecar> {
-    let (Some(dir), Some(stem)) = (video.parent(), video.file_stem().map(|s| s.to_string_lossy().into_owned())) else { return Vec::new() };
+    let (Some(dir), Some(stem)) = (video.parent(), video.file_stem().map(|s| s.to_string_lossy().into_owned())) else {
+        return Vec::new();
+    };
     let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut out = Vec::new();
     for e in entries.flatten() {
@@ -880,7 +986,12 @@ pub fn find_sidecars(video: &Path) -> Vec<Sidecar> {
             match p.to_ascii_lowercase().as_str() {
                 "forced" => forced = true,
                 "sdh" | "hi" | "cc" => sdh = true,
-                l if (2..=3).contains(&l.len()) && l.chars().all(|c| c.is_ascii_alphabetic()) && language.is_empty() => language = l.to_string(),
+                l if (2..=3).contains(&l.len())
+                    && l.chars().all(|c| c.is_ascii_alphabetic())
+                    && language.is_empty() =>
+                {
+                    language = l.to_string()
+                }
                 _ => {}
             }
         }
@@ -892,7 +1003,17 @@ pub fn find_sidecars(video: &Path) -> Vec<Sidecar> {
 
 /// Reads the first frame's side data: what ffprobe says of HDR10+ and the mastering display.
 pub async fn frame_look(tools: &Tools, input: &wms_guard::Checked, video_index: u32) -> FrameLook {
-    let mut args = proc::args(["-v", "error", "-select_streams", &video_index.to_string(), "-show_frames", "-read_intervals", "%+#1", "-print_format", "json"]);
+    let mut args = proc::args([
+        "-v",
+        "error",
+        "-select_streams",
+        &video_index.to_string(),
+        "-show_frames",
+        "-read_intervals",
+        "%+#1",
+        "-print_format",
+        "json",
+    ]);
     args.extend(file_input(input.as_path()));
     // ffprobe takes the input as the last argument, with no `-i` of its own.
     let last = args.pop();
@@ -980,7 +1101,12 @@ mod tests {
     }
 
     fn quick() -> Timing {
-        Timing { poll: Duration::from_millis(20), tick: Duration::from_millis(20), space_check: Duration::from_millis(20), swap_wait: Duration::from_millis(300) }
+        Timing {
+            poll: Duration::from_millis(20),
+            tick: Duration::from_millis(20),
+            space_check: Duration::from_millis(20),
+            swap_wait: Duration::from_millis(300),
+        }
     }
 
     fn settings() -> Settings {
@@ -990,11 +1116,19 @@ mod tests {
     /// The FFmpeg on this machine, or None to skip the test.
     pub(crate) async fn test_tools() -> Option<Tools> {
         let find = |n: &str| -> Option<PathBuf> {
-            let on_path = std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(n)).find(|f| f.is_file()));
-            on_path.or_else(|| ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].iter().map(|d| PathBuf::from(d).join(n)).find(|f| f.is_file()))
+            let on_path = std::env::var_os("PATH")
+                .and_then(|p| std::env::split_paths(&p).map(|d| d.join(n)).find(|f| f.is_file()));
+            on_path.or_else(|| {
+                ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]
+                    .iter()
+                    .map(|d| PathBuf::from(d).join(n))
+                    .find(|f| f.is_file())
+            })
         };
         let (ffmpeg, ffprobe) = (find("ffmpeg")?, find("ffprobe")?);
-        Tools::locate(wms_media::Locate { ffmpeg: Some(ffmpeg), ffprobe: Some(ffprobe), ..Default::default() }).await.ok()
+        Tools::locate(wms_media::Locate { ffmpeg: Some(ffmpeg), ffprobe: Some(ffprobe), ..Default::default() })
+            .await
+            .ok()
     }
 
     /// A 3 second muted clip: MPEG-4 video in an AVI, so any recipe has something to do.
@@ -1002,12 +1136,38 @@ mod tests {
         let tools = test_tools().await?;
         let path = dir.join(name);
         let args = proc::args([
-            "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=3", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "3",
-            "-c:v", "mpeg4", "-q:v", "3", "-c:a", "mp3", "-metadata", "title=The Paper Lantern",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x240:rate=25:duration=3",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=44100:cl=stereo",
+            "-t",
+            "3",
+            "-c:v",
+            "mpeg4",
+            "-q:v",
+            "3",
+            "-c:a",
+            "mp3",
+            "-metadata",
+            "title=The Paper Lantern",
         ]);
         let mut args = args;
         args.push(path.as_os_str().to_owned());
-        let o = proc::run(&tools.ffmpeg, &args, &RunOptions { timeout: Some(Duration::from_secs(60)), ..RunOptions::default() }).await.ok()?;
+        let o = proc::run(
+            &tools.ffmpeg,
+            &args,
+            &RunOptions { timeout: Some(Duration::from_secs(60)), ..RunOptions::default() },
+        )
+        .await
+        .ok()?;
         o.success().then_some((tools, path))
     }
 
@@ -1028,7 +1188,14 @@ mod tests {
         }
         let dir = tempfile::tempdir().unwrap();
         let v = dir.path().join("The Paper Lantern (2011).mkv");
-        for n in ["The Paper Lantern (2011).en.srt", "The Paper Lantern (2011).fr.forced.srt", "The Paper Lantern (2011).sdh.srt", "The Paper Lantern (2011).en.sup", "Other.en.srt", "The Paper Lantern (2011).nfo"] {
+        for n in [
+            "The Paper Lantern (2011).en.srt",
+            "The Paper Lantern (2011).fr.forced.srt",
+            "The Paper Lantern (2011).sdh.srt",
+            "The Paper Lantern (2011).en.sup",
+            "Other.en.srt",
+            "The Paper Lantern (2011).nfo",
+        ] {
             std::fs::write(dir.path().join(n), b"x").unwrap();
         }
         let found = find_sidecars(&v);
@@ -1047,7 +1214,10 @@ mod tests {
             {"side_data_type":"HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"}]}]}"#;
         let look = frame_look_from(json);
         assert!(look.hdr10_plus);
-        assert_eq!(look.mastering.as_deref(), Some("G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)"));
+        assert_eq!(
+            look.mastering.as_deref(),
+            Some("G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)")
+        );
         assert_eq!(look.content_light.as_deref(), Some("1000,400"));
         assert_eq!(frame_look_from(b"{}"), FrameLook::default());
         assert_eq!(frame_look_from(b"nonsense"), FrameLook::default());
@@ -1150,7 +1320,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let Some((tools, path)) = clip(dir.path(), "The Paper Lantern (2011).avi").await else { return };
         let w = world();
-        let eng = Arc::new(Engine::with_timing(tools, None, w.clone(), settings(), Timing { swap_wait: Duration::from_millis(100), ..quick() }));
+        let eng = Arc::new(Engine::with_timing(
+            tools,
+            None,
+            w.clone(),
+            settings(),
+            Timing { swap_wait: Duration::from_millis(100), ..quick() },
+        ));
         // Starts playing as soon as the encode is under way.
         let ww = w.clone();
         let flip = tokio::spawn(async move {
@@ -1215,7 +1391,10 @@ mod tests {
         w.hour.store(3, Ordering::SeqCst);
         eng.gate(&ctl, &path).await.unwrap();
         w.streaming.store(true, Ordering::SeqCst);
-        assert!(tokio::time::timeout(Duration::from_millis(100), eng.gate(&ctl, &path)).await.is_err(), "streaming holds it");
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), eng.gate(&ctl, &path)).await.is_err(),
+            "streaming holds it"
+        );
         let mut s2 = eng.settings();
         s2.pause_while_streaming = false;
         eng.set_settings(s2);
@@ -1248,7 +1427,12 @@ mod tests {
         let eng = Arc::new(Engine::with_timing(tools, None, world(), settings(), quick()));
         let enc = dir.path().join("protected.m4v");
         // A file that says it is encrypted in its first bytes.
-        std::fs::write(&enc, [b"\0\0\0\x18ftypM4V \0\0\0\0M4V mp42isom".as_slice(), &[0u8; 64], b"\0\0\0\x10sinf\0\0\0\x08frma"].concat()).unwrap();
+        std::fs::write(
+            &enc,
+            [b"\0\0\0\x18ftypM4V \0\0\0\0M4V mp42isom".as_slice(), &[0u8; 64], b"\0\0\0\x10sinf\0\0\0\x08frma"]
+                .concat(),
+        )
+        .unwrap();
         let _ = path;
         let r = eng.run(request(&enc, Output::Keep), RunControl::new()).await;
         let f = &r.files[0];

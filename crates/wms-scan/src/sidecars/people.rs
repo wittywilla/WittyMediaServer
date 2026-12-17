@@ -127,7 +127,19 @@ fn department_label(key: &str) -> &'static str {
 
 /// Words in a job that place it in a department when the source names none.
 const JOB_DEPARTMENTS: &[(&str, &[&str])] = &[
-    ("art", &["production design", "art direct", "set decor", "set design", "art department", "props", "property master", "construction"]),
+    (
+        "art",
+        &[
+            "production design",
+            "art direct",
+            "set decor",
+            "set design",
+            "art department",
+            "props",
+            "property master",
+            "construction",
+        ],
+    ),
     ("costume", &["costume", "make-up", "makeup", "hair", "wardrobe"]),
     ("effects", &["visual effect", "vfx", "special effect", "animation"]),
     ("camera", &["photography", "cinematograph", "camera", "steadicam"]),
@@ -171,10 +183,22 @@ pub fn department_of(department: &str, job: &str) -> &'static str {
 /// Orders the jobs of a department: the ones a page names first come first.
 pub fn rank_job(job: &str) -> u32 {
     match job.to_lowercase().as_str() {
-        "director" | "screenplay" | "producer" | "director of photography" | "cinematography" | "editor" | "original music composer"
-        | "production design" | "production designer" | "costume design" | "costume designer" | "visual effects supervisor" => 0,
-        "co-director" | "writer" | "executive producer" | "music" | "composer" | "art direction" | "art director" | "makeup artist" => 1,
-        "series director" | "teleplay" | "co-producer" | "sound designer" | "set decoration" | "set decorator" | "hairstylist" => 2,
+        "director"
+        | "screenplay"
+        | "producer"
+        | "director of photography"
+        | "cinematography"
+        | "editor"
+        | "original music composer"
+        | "production design"
+        | "production designer"
+        | "costume design"
+        | "costume designer"
+        | "visual effects supervisor" => 0,
+        "co-director" | "writer" | "executive producer" | "music" | "composer" | "art direction" | "art director"
+        | "makeup artist" => 1,
+        "series director" | "teleplay" | "co-producer" | "sound designer" | "set decoration" | "set decorator"
+        | "hairstylist" => 2,
         "story" | "casting" => 3,
         "novel" => 4,
         "characters" => 5,
@@ -360,7 +384,10 @@ impl NfoPeople {
                 tmdb_id: a.child_text("tmdbid").to_owned(),
                 imdb_id: a.child_text("imdbid").to_owned(),
                 tvdb_id: a.child_text("tvdbid").to_owned(),
-                unique_ids: a.all("uniqueid").map(|u| (u.attr("type").unwrap_or("").to_owned(), u.text.clone())).collect(),
+                unique_ids: a
+                    .all("uniqueid")
+                    .map(|u| (u.attr("type").unwrap_or("").to_owned(), u.text.clone()))
+                    .collect(),
             });
         }
         for (tag, _) in CREW_TAGS {
@@ -427,7 +454,8 @@ impl NfoPeople {
                 out.push(c);
                 continue;
             }
-            let roles: Vec<&str> = if a.roles.is_empty() { vec![""] } else { a.roles.iter().map(String::as_str).collect() };
+            let roles: Vec<&str> =
+                if a.roles.is_empty() { vec![""] } else { a.roles.iter().map(String::as_str).collect() };
             for r in roles {
                 let mut c = CreditIn::new(name, role);
                 c.ids = ids.clone();
@@ -450,7 +478,11 @@ impl NfoPeople {
                         None => (name, (*job).to_owned()),
                     };
                     let mut c = CreditIn::new(&name, Role::Crew);
-                    c.ids = PersonIds { tmdb: t.tmdb_id.trim().into(), imdb: t.imdb_id.trim().into(), ..PersonIds::default() };
+                    c.ids = PersonIds {
+                        tmdb: t.tmdb_id.trim().into(),
+                        imdb: t.imdb_id.trim().into(),
+                        ..PersonIds::default()
+                    };
                     c.photo = find(&name);
                     c.job = job;
                     out.push(c);
@@ -468,7 +500,11 @@ fn job_in_parens(name: &str) -> Option<(String, String)> {
     let open = inner_end.rfind('(')?;
     let job = inner_end[open + 1..].trim();
     let who = inner_end[..open].trim();
-    if who.is_empty() || job.is_empty() || job.contains(['(', ')']) || who.contains(['(', ')']) && who.matches('(').count() != who.matches(')').count() {
+    if who.is_empty()
+        || job.is_empty()
+        || job.contains(['(', ')'])
+        || who.contains(['(', ')']) && who.matches('(').count() != who.matches(')').count()
+    {
         return None;
     }
     Some((who.to_owned(), job.to_owned()))
@@ -510,7 +546,8 @@ impl ActorPhotos {
                 }
                 let name = e.file_name().to_string_lossy().into_owned();
                 let ext = name.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
-                if !e.file_type().is_ok_and(|t| t.is_file()) || !matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp") {
+                if !e.file_type().is_ok_and(|t| t.is_file()) || !matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp")
+                {
                     continue;
                 }
                 let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s).to_lowercase();
@@ -620,7 +657,9 @@ mod tests {
         std::fs::create_dir(d.path().join(".actors")).unwrap();
         std::fs::write(d.path().join(".actors/Ana_Lima.jpg"), b"x").unwrap();
         let photos = ActorPhotos::read(&[d.path()]);
-        let p = people("<actor><name>Ana Lima</name><thumb>https://example.org/a.jpg</thumb></actor><actor><name>Bo Reed</name><thumb>https://example.org/b.jpg</thumb></actor><actor><name>Cy</name><thumb>javascript:x</thumb></actor>");
+        let p = people(
+            "<actor><name>Ana Lima</name><thumb>https://example.org/a.jpg</thumb></actor><actor><name>Bo Reed</name><thumb>https://example.org/b.jpg</thumb></actor><actor><name>Cy</name><thumb>javascript:x</thumb></actor>",
+        );
         let list = p.credits(false, Some(&photos));
         assert!(list[0].photo.ends_with("Ana_Lima.jpg"));
         assert_eq!(list[1].photo, "https://example.org/b.jpg");

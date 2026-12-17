@@ -55,14 +55,26 @@ pub fn is_internal_ip(ip: IpAddr) -> bool {
                 return internal_v4(v4);
             }
             let s = a.segments();
-            a.is_loopback() || a.is_unspecified() || a.is_multicast() || (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xffc0) == 0xfe80 || a == Ipv6Addr::LOCALHOST
+            a.is_loopback()
+                || a.is_unspecified()
+                || a.is_multicast()
+                || (s[0] & 0xfe00) == 0xfc00
+                || (s[0] & 0xffc0) == 0xfe80
+                || a == Ipv6Addr::LOCALHOST
         }
     }
 }
 
 fn internal_v4(a: Ipv4Addr) -> bool {
     let o = a.octets();
-    a.is_loopback() || a.is_private() || a.is_link_local() || a.is_unspecified() || a.is_multicast() || a.is_broadcast() || (o[0] == 100 && (o[1] & 0xc0) == 64) || o[0] == 0
+    a.is_loopback()
+        || a.is_private()
+        || a.is_link_local()
+        || a.is_unspecified()
+        || a.is_multicast()
+        || a.is_broadcast()
+        || (o[0] == 100 && (o[1] & 0xc0) == 64)
+        || o[0] == 0
 }
 
 /// Whether a web address's host is internal by name: `localhost`, `*.local`, `*.internal`,
@@ -75,7 +87,12 @@ pub fn is_internal_host(host: &str) -> bool {
     if let Ok(ip) = h.parse::<IpAddr>() {
         return is_internal_ip(ip);
     }
-    h == "localhost" || h.ends_with(".localhost") || h.ends_with(".local") || h.ends_with(".internal") || h.ends_with(".lan") || !h.contains('.')
+    h == "localhost"
+        || h.ends_with(".localhost")
+        || h.ends_with(".local")
+        || h.ends_with(".internal")
+        || h.ends_with(".lan")
+        || !h.contains('.')
 }
 
 #[cfg(test)]
@@ -89,7 +106,15 @@ mod tests {
         let own = [PathBuf::from("/var/wms/cache")];
         assert!(path_allowed(Path::new("/media/films/a/poster.jpg"), &libs, &own));
         assert!(path_allowed(Path::new("/var/wms/cache/x.png"), &libs, &own));
-        for bad in ["/etc/passwd", "relative.jpg", "/media/films/../../etc/passwd", "/media/filmsX/a.jpg", "/media", "cache:../../wms.db", "/var/wms/cache/../wms.db"] {
+        for bad in [
+            "/etc/passwd",
+            "relative.jpg",
+            "/media/films/../../etc/passwd",
+            "/media/filmsX/a.jpg",
+            "/media",
+            "cache:../../wms.db",
+            "/var/wms/cache/../wms.db",
+        ] {
             assert!(!path_allowed(Path::new(bad), &libs, &own), "{bad}");
         }
         assert!(path_allowed(Path::new("/media/films/./a/../b.jpg"), &libs, &own));
@@ -105,7 +130,25 @@ mod tests {
 
     #[test]
     fn internal_addresses_are_refused() {
-        for h in ["127.0.0.1", "10.1.2.3", "192.168.1.5", "172.16.0.1", "169.254.1.1", "0.0.0.0", "100.64.0.1", "::1", "fe80::1", "fd00::5", "::ffff:127.0.0.1", "localhost", "printer.local", "nas", "[::1]", "x.internal", ""] {
+        for h in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "192.168.1.5",
+            "172.16.0.1",
+            "169.254.1.1",
+            "0.0.0.0",
+            "100.64.0.1",
+            "::1",
+            "fe80::1",
+            "fd00::5",
+            "::ffff:127.0.0.1",
+            "localhost",
+            "printer.local",
+            "nas",
+            "[::1]",
+            "x.internal",
+            "",
+        ] {
             assert!(is_internal_host(h), "{h}");
         }
         for h in ["93.184.216.34", "example.org", "2606:4700::1111"] {

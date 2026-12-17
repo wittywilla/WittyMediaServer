@@ -45,7 +45,11 @@ pub const VULKAN_DEVICE: [&str; 4] = ["-init_hw_device", "vulkan=vk", "-filter_h
 /// brought to size). The picture comes off the chip as RGBA in one plane and is made YUV by the processor: brought off
 /// as NV12, Intel's Vulkan driver copied the brightness plane alone and every picture came out green.
 pub fn placebo_chain(range: HdrRange, max_height: u32) -> String {
-    let size = if max_height > 0 { format!("w='trunc(iw*sar*oh/ih/2)*2':h='trunc(min(ih,{max_height})/2)*2':") } else { String::new() };
+    let size = if max_height > 0 {
+        format!("w='trunc(iw*sar*oh/ih/2)*2':h='trunc(min(ih,{max_height})/2)*2':")
+    } else {
+        String::new()
+    };
     format!(
         "setparams=color_primaries=bt2020:color_trc={}:colorspace=bt2020nc,\
          libplacebo={size}tonemapping=hable:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format=rgba,\
@@ -169,7 +173,10 @@ mod tests {
     fn hole_exprs_close_the_gaps() {
         let holes = [Hole { at: 0.0, length: 0.5 }, Hole { at: 10.0, length: 4.0 }, Hole { at: 20.0, length: 4.0 }];
         let (keep, shift) = hole_exprs(&holes, 0.0).unwrap();
-        assert_eq!(keep, "not(between(t,0.000000,0.500000)+between(t,10.500000,14.500000)+between(t,24.500000,28.500000))");
+        assert_eq!(
+            keep,
+            "not(between(t,0.000000,0.500000)+between(t,10.500000,14.500000)+between(t,24.500000,28.500000))"
+        );
         assert_eq!(shift, "PTS-(gte(T,0.500000)*0.500000+gte(T,14.500000)*4.000000+gte(T,28.500000)*4.000000)/TB");
         assert_eq!(holes_passed(&holes, 0.0), 0.0);
         let (keep, shift) = hole_exprs(&holes, 12.0).unwrap();
@@ -183,8 +190,12 @@ mod tests {
     #[test]
     fn software_chain_is_the_documented_one() {
         let c = tone_map_chain(HdrRange::Pq);
-        assert!(c.starts_with("setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,zscale=t=linear:npl=100,"));
-        assert!(c.contains("format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,"));
+        assert!(c.starts_with(
+            "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,zscale=t=linear:npl=100,"
+        ));
+        assert!(c.contains(
+            "format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,"
+        ));
         assert!(c.ends_with("setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709"));
         assert!(tone_map_chain(HdrRange::Hlg).contains("arib-std-b67"));
         assert!(tone_map_to(HdrRange::Pq, 1080).contains("zscale=w=-2:h='min(ih,1080)':t=linear:npl=100"));
@@ -193,16 +204,28 @@ mod tests {
     #[test]
     fn placebo_chain_comes_off_the_chip_in_one_plane() {
         let c = placebo_chain(HdrRange::Pq, 0);
-        assert!(c.contains("libplacebo=tonemapping=hable:") && c.contains("format=rgba,hwdownload,format=rgba,"), "{c}");
-        assert!(placebo_chain(HdrRange::Hlg, 1080).contains("libplacebo=w='trunc(iw*sar*oh/ih/2)*2':h='trunc(min(ih,1080)/2)*2':tonemapping=hable"));
+        assert!(
+            c.contains("libplacebo=tonemapping=hable:") && c.contains("format=rgba,hwdownload,format=rgba,"),
+            "{c}"
+        );
+        assert!(
+            placebo_chain(HdrRange::Hlg, 1080)
+                .contains("libplacebo=w='trunc(iw*sar*oh/ih/2)*2':h='trunc(min(ih,1080)/2)*2':tonemapping=hable")
+        );
     }
 
     /// Port of TestSoftwareVulkanIsNoGraphicsChip.
     #[test]
     fn software_vulkan_is_no_graphics_chip() {
         let cases = [
-            ("[AVHWDeviceContext @ 0x1] GPU listing:\n[AVHWDeviceContext @ 0x1]     0: llvmpipe (LLVM 19.1.7, 256 bits) (software) (0x0)\n[AVHWDeviceContext @ 0x1] Device 0 selected: llvmpipe (LLVM 19.1.7, 256 bits) (software) (0x0)\n", "llvmpipe"),
-            ("[AVHWDeviceContext @ 0x1] Device 0 selected: SwiftShader Device (Subzero) (cpu) (0x0)\n", "SwiftShader Device"),
+            (
+                "[AVHWDeviceContext @ 0x1] GPU listing:\n[AVHWDeviceContext @ 0x1]     0: llvmpipe (LLVM 19.1.7, 256 bits) (software) (0x0)\n[AVHWDeviceContext @ 0x1] Device 0 selected: llvmpipe (LLVM 19.1.7, 256 bits) (software) (0x0)\n",
+                "llvmpipe",
+            ),
+            (
+                "[AVHWDeviceContext @ 0x1] Device 0 selected: SwiftShader Device (Subzero) (cpu) (0x0)\n",
+                "SwiftShader Device",
+            ),
             ("[AVHWDeviceContext @ 0x1] Device 0 selected: Intel(R) Graphics (ADL-N) (integrated) (0x46d1)\n", ""),
             ("[AVHWDeviceContext @ 0x1] Device 0 selected: NVIDIA GeForce RTX 3070 (discrete) (0x2484)\n", ""),
             ("Failed to set value 'vulkan=vk' for option 'init_hw_device'", ""),

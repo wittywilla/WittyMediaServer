@@ -331,7 +331,9 @@ fn video(entry: &Boxed, stts: Option<&[u8]>, timescale: u32, matrix: &[i32], s: 
                 return None;
             }
             let (st, sp) = (sps.transfer.and_then(transfer_name), sps.primaries.and_then(primaries_name));
-            if matches!(sps.transfer, Some(16 | 18)) || (transfer.is_some() && st.is_some() && transfer.as_deref() != st) {
+            if matches!(sps.transfer, Some(16 | 18))
+                || (transfer.is_some() && st.is_some() && transfer.as_deref() != st)
+            {
                 return None;
             }
             transfer = transfer.or(st.map(str::to_string));
@@ -362,14 +364,16 @@ fn video(entry: &Boxed, stts: Option<&[u8]>, timescale: u32, matrix: &[i32], s: 
                 return None;
             }
             s.codec = "hevc".into();
-            s.profile = Some(match idc {
-                1 => "Main",
-                2 => "Main 10",
-                3 => "Main Still Picture",
-                4 => "Rext",
-                _ => return None,
-            }
-            .to_string());
+            s.profile = Some(
+                match idc {
+                    1 => "Main",
+                    2 => "Main 10",
+                    3 => "Main Still Picture",
+                    4 => "Rext",
+                    _ => return None,
+                }
+                .to_string(),
+            );
             s.level = Some(c[12] as i32);
             facts.bit_depth = Some(depth);
             facts.pixel_format = Some(pixel_format(chroma, depth)?);
@@ -497,7 +501,12 @@ fn audio(entry: &Boxed, s: &mut StreamInfo) -> Option<()> {
         }
         _ => return None,
     }
-    s.audio = Some(AudioFacts { channels, layout: simple_layout(channels), sample_rate: Some(rate), ..AudioFacts::default() });
+    s.audio = Some(AudioFacts {
+        channels,
+        layout: simple_layout(channels),
+        sample_rate: Some(rate),
+        ..AudioFacts::default()
+    });
     Some(())
 }
 

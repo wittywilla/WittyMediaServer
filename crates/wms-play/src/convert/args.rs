@@ -31,7 +31,8 @@ impl Inputs {
     /// [`Refused`] when the guard finds a mark of encryption.
     pub fn check(plan: &Plan, source: &Path, info: Option<&MediaInfo>) -> Result<Inputs, Refused> {
         let source = wms_guard::check(source, info)?;
-        let embeds = plan.embeds.iter().map(|e| wms_guard::check(Path::new(&e.path), None)).collect::<Result<Vec<_>, _>>()?;
+        let embeds =
+            plan.embeds.iter().map(|e| wms_guard::check(Path::new(&e.path), None)).collect::<Result<Vec<_>, _>>()?;
         Ok(Inputs { source, embeds })
     }
 }
@@ -66,7 +67,8 @@ impl Body {
 impl Plan {
     /// Builds FFmpeg's command line (LIB2-096 to LIB2-102).
     pub fn args(&self, inputs: &Inputs, out: &OutFiles) -> Vec<OsString> {
-        let mut args = os(&["-hide_banner", "-nostdin", "-y", "-loglevel", "warning", "-nostats", "-progress", "pipe:1"]);
+        let mut args =
+            os(&["-hide_banner", "-nostdin", "-y", "-loglevel", "warning", "-nostats", "-progress", "pipe:1"]);
         for st in &self.steps {
             if st.kind == StepKind::Video && !st.encoder.is_empty() {
                 args.extend(st.input_args.iter().map(OsString::from));
@@ -91,7 +93,10 @@ impl Plan {
             match st.kind {
                 StepKind::Video => {
                     let n = v_idx.to_string();
-                    let mapped = maps.as_ref().filter(|(i, _)| *i == st.index && !st.encoder.is_empty()).map(|(_, label)| label.clone());
+                    let mapped = maps
+                        .as_ref()
+                        .filter(|(i, _)| *i == st.index && !st.encoder.is_empty())
+                        .map(|(_, label)| label.clone());
                     body.add(["-map".to_string(), mapped.clone().unwrap_or_else(|| format!("0:{}", st.index))]);
                     if st.encoder.is_empty() {
                         body.add([format!("-c:v:{n}"), "copy".into()]);
@@ -102,7 +107,12 @@ impl Plan {
                             body.add([format!("-filter:v:{n}"), st.filters.join(",")]);
                         }
                         if st.cfr > 0.0 {
-                            body.add([format!("-fps_mode:v:{n}"), "cfr".into(), format!("-r:v:{n}"), format!("{:.3}", st.cfr)]);
+                            body.add([
+                                format!("-fps_mode:v:{n}"),
+                                "cfr".into(),
+                                format!("-r:v:{n}"),
+                                format!("{:.3}", st.cfr),
+                            ]);
                         } else {
                             body.add([format!("-fps_mode:v:{n}"), "passthrough".into()]);
                         }
@@ -117,7 +127,14 @@ impl Plan {
                         continue; // an MKV holds a cover as an attached file: see below
                     }
                     let n = v_idx.to_string();
-                    body.add(["-map".to_string(), format!("0:{}", st.index), format!("-c:v:{n}"), "copy".into(), format!("-disposition:v:{n}"), "attached_pic".into()]);
+                    body.add([
+                        "-map".to_string(),
+                        format!("0:{}", st.index),
+                        format!("-c:v:{n}"),
+                        "copy".into(),
+                        format!("-disposition:v:{n}"),
+                        "attached_pic".into(),
+                    ]);
                     v_idx += 1;
                 }
                 StepKind::Audio => {
@@ -136,7 +153,10 @@ impl Plan {
                         ]);
                         if st.encoder == "aac" || st.encoder == "libopus" {
                             // Odd layouts such as 5.1(side) stop these encoders otherwise.
-                            body.add([format!("-filter:a:{n}"), format!("aformat=channel_layouts={}", layout_for(st.channels))]);
+                            body.add([
+                                format!("-filter:a:{n}"),
+                                format!("aformat=channel_layouts={}", layout_for(st.channels)),
+                            ]);
                         }
                     }
                     if !st.disposition.is_empty() {
@@ -192,7 +212,18 @@ impl Plan {
             t_idx += 1;
         }
         args.extend(body.0);
-        args.extend(os(&["-map_metadata", "0", "-map_chapters", "0", "-max_muxing_queue_size", "4096", "-max_interleave_delta", "0", "-avoid_negative_ts", "make_zero"]));
+        args.extend(os(&[
+            "-map_metadata",
+            "0",
+            "-map_chapters",
+            "0",
+            "-max_muxing_queue_size",
+            "4096",
+            "-max_interleave_delta",
+            "0",
+            "-avoid_negative_ts",
+            "make_zero",
+        ]));
         if self.container == Container::Mp4 {
             args.extend(os(&["-movflags", "+faststart", "-f", "mp4"]));
         } else {
@@ -200,7 +231,15 @@ impl Plan {
         }
         args.push(out.path.as_os_str().to_owned());
         for (ex, path) in self.exports.iter().zip(&out.exports) {
-            args.extend(["-map".into(), format!("0:{}", ex.index).into(), "-c".into(), "copy".into(), "-f".into(), "sup".into(), path.as_os_str().to_owned()]);
+            args.extend([
+                "-map".into(),
+                format!("0:{}", ex.index).into(),
+                "-c".into(),
+                "copy".into(),
+                "-f".into(),
+                "sup".into(),
+                path.as_os_str().to_owned(),
+            ]);
         }
         args
     }
@@ -275,14 +314,27 @@ fn cover_name(st: &Step) -> String {
     if st.title.is_empty() {
         return format!("cover.{}", cover_ext(&st.tag));
     }
-    Path::new(&st.title).file_name().map_or_else(|| format!("cover.{}", cover_ext(&st.tag)), |n| n.to_string_lossy().into_owned())
+    Path::new(&st.title)
+        .file_name()
+        .map_or_else(|| format!("cover.{}", cover_ext(&st.tag)), |n| n.to_string_lossy().into_owned())
 }
 
 /// Pulls one cover out of a file, as it's stored there.
 pub fn cover_args(input: &Checked, cover_index: u32, out: &Path) -> Vec<OsString> {
     let mut args = os(&["-hide_banner", "-nostdin", "-y", "-loglevel", "error"]);
     args.extend(file_input(input.as_path()));
-    args.extend(os(&["-map", &format!("0:{cover_index}"), "-frames:v", "1", "-c", "copy", "-f", "image2", "-update", "1"]));
+    args.extend(os(&[
+        "-map",
+        &format!("0:{cover_index}"),
+        "-frames:v",
+        "1",
+        "-c",
+        "copy",
+        "-f",
+        "image2",
+        "-update",
+        "1",
+    ]));
     args.push(out.as_os_str().to_owned());
     args
 }
@@ -351,8 +403,16 @@ mod tests {
     /// Port of TestStreamArgs.
     #[test]
     fn stream_args_apply_to_one_stream() {
-        let got = stream_args(&["-preset", "fast", "-profile:v", "high", "-q:v", "60", "-b:v", "0", "-x265-params", "a=1"].map(String::from), "v:1");
-        assert_eq!(got, ["-preset:v:1", "fast", "-profile:v:1", "high", "-q:v:1", "60", "-b:v:1", "0", "-x265-params:v:1", "a=1"].map(String::from));
+        let got = stream_args(
+            &["-preset", "fast", "-profile:v", "high", "-q:v", "60", "-b:v", "0", "-x265-params", "a=1"]
+                .map(String::from),
+            "v:1",
+        );
+        assert_eq!(
+            got,
+            ["-preset:v:1", "fast", "-profile:v:1", "high", "-q:v:1", "60", "-b:v:1", "0", "-x265-params:v:1", "a=1"]
+                .map(String::from)
+        );
     }
 
     /// Port of TestTitlesFromFilesStaySeparateArguments.
@@ -367,7 +427,10 @@ mod tests {
         s.path = path.clone();
         let pl = decide(&s, &preset_policy(PresetId::Compatible).unwrap(), &test_env(), PlanOptions::default());
         let args = text(&pl.args(&checked(&path), &OutFiles { path: "/m/out.tmp".into(), ..OutFiles::default() }));
-        assert!(!args.iter().any(|a| a == "/etc/passwd" || a.contains("passwd")), "a track title reached the command line: {args:?}");
+        assert!(
+            !args.iter().any(|a| a == "/etc/passwd" || a.contains("passwd")),
+            "a track title reached the command line: {args:?}"
+        );
         let i = args.iter().position(|a| a == "-i").unwrap();
         assert_eq!(args[i + 1], path.to_string_lossy());
         assert_eq!(args[i - 1], "file,pipe");
@@ -387,7 +450,11 @@ mod tests {
             for (i, x) in a.iter().enumerate() {
                 if x == "-i" {
                     seen += 1;
-                    assert!(a[..i].contains(&"-format_whitelist".to_string()), "{what}: {:?} has no list of formats", a[i + 1]);
+                    assert!(
+                        a[..i].contains(&"-format_whitelist".to_string()),
+                        "{what}: {:?} has no list of formats",
+                        a[i + 1]
+                    );
                 }
             }
             assert!(seen > 0, "{what}: no input: {a:?}");
@@ -397,7 +464,13 @@ mod tests {
         check("a cover", &cover);
         let mut pl = Plan::refuse("x");
         pl.container = Container::Mkv;
-        assert_eq!(check("a conversion", &pl.args(&checked(&film), &OutFiles { path: "/tmp/out.mkv".into(), ..OutFiles::default() })), 1);
+        assert_eq!(
+            check(
+                "a conversion",
+                &pl.args(&checked(&film), &OutFiles { path: "/tmp/out.mkv".into(), ..OutFiles::default() })
+            ),
+            1
+        );
         pl.embeds.push(Step { path: srt.to_string_lossy().into_owned(), encoder: "copy".into(), ..Step::default() });
         let inputs = Inputs::check(&pl, &film, None).unwrap();
         let args = pl.args(&inputs, &OutFiles { path: "/tmp/out.mkv".into(), ..OutFiles::default() });
@@ -421,8 +494,16 @@ mod tests {
         let args = text(&pl.args(&checked(&path), &OutFiles { path: "/m/out.mp4".into(), ..OutFiles::default() }));
         let has = |w: &[&str]| args.windows(w.len()).any(|x| x.iter().zip(w).all(|(a, b)| a == b));
         assert!(has(&["-c:v:0", "libx264"]) && has(&["-fps_mode:v:0", "passthrough"]), "{args:?}");
-        assert!(has(&["-c:a:0", "aac", "-b:a:0", "192k", "-ac:a:0", "2"]), "the added stereo track comes first: {args:?}");
-        assert!(has(&["-disposition:a:0", "default"]) && has(&["-metadata:s:a:0", "title=Stereo"]) && has(&["-metadata:s:a:0", "language=eng"]), "{args:?}");
+        assert!(
+            has(&["-c:a:0", "aac", "-b:a:0", "192k", "-ac:a:0", "2"]),
+            "the added stereo track comes first: {args:?}"
+        );
+        assert!(
+            has(&["-disposition:a:0", "default"])
+                && has(&["-metadata:s:a:0", "title=Stereo"])
+                && has(&["-metadata:s:a:0", "language=eng"]),
+            "{args:?}"
+        );
         assert!(has(&["-c:a:1", "copy"]) && has(&["-disposition:a:1", "0"]), "{args:?}");
         assert!(has(&["-filter:a:0", "aformat=channel_layouts=stereo"]));
         assert!(has(&["-movflags", "+faststart", "-f", "mp4", "/m/out.mp4"]));
@@ -460,7 +541,10 @@ mod tests {
         assert!(pl.burn.is_some());
         let args = text(&pl.args(&checked(&path), &OutFiles { path: "/m/o.mp4".into(), ..OutFiles::default() }));
         let graph = &args[args.iter().position(|a| a == "-filter_complex").unwrap() + 1];
-        assert!(graph.starts_with("[0:0]") && graph.contains("overlay=eof_action=pass") && graph.ends_with("[vout]"), "{graph}");
+        assert!(
+            graph.starts_with("[0:0]") && graph.contains("overlay=eof_action=pass") && graph.ends_with("[vout]"),
+            "{graph}"
+        );
         assert!(args.windows(2).any(|w| w == ["-map", "[vout]"]));
         assert!(!args.iter().any(|a| a.starts_with("-filter:v")), "the filters are in the graph");
         // A text subtitle is drawn by the subtitles filter, with the file name escaped for the graph.
@@ -487,12 +571,21 @@ mod tests {
         std::fs::write(&path, b"x").unwrap();
         let mut s = make_src("a.mkv", 60.0, vec![h264(1080)], vec![]);
         s.path = path.clone();
-        s.covers = vec![super::super::source::Picture { index: 1, codec: "png".into(), title: "../x/front.png".into(), name: "../x/front.png".into(), number: 1 }];
+        s.covers = vec![super::super::source::Picture {
+            index: 1,
+            codec: "png".into(),
+            title: "../x/front.png".into(),
+            name: "../x/front.png".into(),
+            number: 1,
+        }];
         let pl = decide(&s, &preset_policy(PresetId::BestQuality).unwrap(), &test_env(), PlanOptions::default());
         let out = OutFiles { path: "/m/o.mkv".into(), covers: vec!["/w/cover0.png".into()], exports: vec![] };
         let args = text(&pl.args(&checked(&path), &out));
         assert!(args.windows(2).any(|w| w == ["-attach", "/w/cover0.png"]));
-        assert!(args.contains(&"mimetype=image/png".to_string()) && args.contains(&"filename=front.png".to_string()), "{args:?}");
+        assert!(
+            args.contains(&"mimetype=image/png".to_string()) && args.contains(&"filename=front.png".to_string()),
+            "{args:?}"
+        );
         assert!(args.windows(2).any(|w| w == ["-f", "matroska"]));
         // An MP4 carries the cover as a stream instead.
         let mut p = preset_policy(PresetId::BestQuality).unwrap();
@@ -501,7 +594,11 @@ mod tests {
         let args = text(&pl.args(&checked(&path), &OutFiles { path: "/m/o.mp4".into(), ..OutFiles::default() }));
         assert!(args.windows(2).any(|w| w == ["-disposition:v:1", "attached_pic"]), "{args:?}");
         // Sample encodes limit the range, before the input.
-        let ranged = text(&with_range(&pl.args(&checked(&path), &OutFiles { path: "/m/o.mp4".into(), ..OutFiles::default() }), 100.0, 20.0));
+        let ranged = text(&with_range(
+            &pl.args(&checked(&path), &OutFiles { path: "/m/o.mp4".into(), ..OutFiles::default() }),
+            100.0,
+            20.0,
+        ));
         let ss = ranged.iter().position(|a| a == "-ss").unwrap();
         assert_eq!(ranged[ss + 1], "100.000");
         assert!(ss < ranged.iter().position(|a| a == "-i").unwrap());

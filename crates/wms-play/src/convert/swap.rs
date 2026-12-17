@@ -87,6 +87,25 @@ pub fn journal_path(temp: &Path) -> PathBuf {
     temp.with_extension(JOURNAL_EXT)
 }
 
+/// `path` if nothing is there, otherwise the first free `name (2).ext`, `name (3).ext`, …: never another file's name.
+pub fn free_name(path: &Path) -> PathBuf {
+    if !path.exists() {
+        return path.to_path_buf();
+    }
+    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    (2u32..)
+        .map(|n| path.with_file_name(format!("{stem} ({n}){ext}")))
+        .find(|p| !p.exists() && !record_path(p).exists())
+        .unwrap_or_else(|| path.to_path_buf())
+}
+
+/// Whether the new file's name belongs to a different file the owner has: converting `Film.avi` to mkv beside an
+/// unrelated `Film.mkv`. Such a swap is refused, never made over it.
+pub fn name_taken(j: &Journal) -> bool {
+    j.swap == SwapMode::Keep && j.final_path != j.path && j.final_path.exists()
+}
+
 fn record_path(kept: &Path) -> PathBuf {
     let mut name = kept.file_name().map(|n| n.to_os_string()).unwrap_or_default();
     name.push(RECORD_SUFFIX);
@@ -105,24 +124,52 @@ fn sync_file(path: &Path) -> std::io::Result<()> {
     std::fs::OpenOptions::new().read(true).open(path)?.sync_all()
 }
 
+/// Makes a folder's renames durable, so after a power cut the journal and the renames reach the disk in order.
+/// Windows has no folder sync; NTFS keeps its metadata in order by itself.
+fn sync_dir(dir: &Path) {
+    #[cfg(unix)]
+    if let Ok(d) = std::fs::File::open(dir) {
+        let _ = d.sync_all();
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
+}
+
+fn sync_parent(path: &Path) {
+    if let Some(dir) = path.parent() {
+        sync_dir(dir);
+    }
+}
+
 /// Makes the new file, which is fully written and checked, take the old one's place. The order is the safety:
 /// the journal first, the old file out of the way, the new one in, then the journal goes.
 ///
 /// # Errors
 /// An error leaves the old file where it was (it's put back if it had moved).
 pub fn swap(j: &Journal, size_before: i64, now: i64) -> Result<Option<Record>, Error> {
+    if name_taken(j) {
+        return Err(Error::Refused(format!(
+            "{} is another file, so the converted one wasn't put over it.",
+            j.final_path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+        )));
+    }
+    // An earlier kept original is never replaced: this one gets a free name beside it, and the journal says which.
+    let mut j = j.clone();
+    if j.swap == SwapMode::Keep {
+        j.kept_path = free_name(&j.kept_path);
+    }
+    let j = &j;
     sync_file(&j.temp_path)?;
     let jp = journal_path(&j.temp_path);
     write_json(&jp, j)?;
+    sync_parent(&jp);
     let done = match j.swap {
-        SwapMode::Beside => {
-            if j.final_path.exists() {
-                std::fs::remove_file(&j.final_path)?;
-            }
-            std::fs::rename(&j.temp_path, &j.final_path).map(|()| None).map_err(Error::from)
-        }
+        // The copy beside the original has a name of our own; a rename replaces an older copy in one step.
+        SwapMode::Beside => std::fs::rename(&j.temp_path, &j.final_path).map(|()| None).map_err(Error::from),
         SwapMode::Keep => keep_swap(j, size_before, now).map(Some),
     };
+    sync_parent(&j.final_path);
+    sync_parent(&j.temp_path);
     match done {
         Ok(r) => {
             let _ = std::fs::remove_file(&jp);
@@ -139,17 +186,21 @@ fn keep_swap(j: &Journal, size_before: i64, now: i64) -> Result<Record, Error> {
     if let Some(dir) = j.kept_path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    // A leftover of an earlier conversion of the same name gives way: the newest original is the one that matters.
+    // `swap` chose a free name: nothing in the originals folder is ever deleted or written over here.
     if j.kept_path.exists() {
-        std::fs::remove_file(&j.kept_path)?;
+        return Err(Error::failed("The originals folder already has a file of that name."));
     }
     std::fs::rename(&j.path, &j.kept_path)?;
+    if let Some(dir) = j.kept_path.parent() {
+        sync_dir(dir);
+    }
     if let Err(e) = std::fs::rename(&j.temp_path, &j.final_path) {
         // The old one goes back, so the library never loses its file.
         let _ = std::fs::rename(&j.kept_path, &j.path);
         return Err(e.into());
     }
-    let record = Record { made: j.final_path.clone(), moved: j.kept_path.clone(), was: j.path.clone(), size_before, at: now };
+    let record =
+        Record { made: j.final_path.clone(), moved: j.kept_path.clone(), was: j.path.clone(), size_before, at: now };
     // A record that can't be written only costs the page its Undo button: the files themselves are in place.
     let _ = write_json(&record_path(&j.kept_path), &record);
     Ok(record)
@@ -261,7 +312,10 @@ pub fn undo(rec: &Record, in_use: impl Fn(&Path) -> bool) -> Result<(), Error> {
     if rec.made == rec.was || rec.was.exists() {
         let work = work_dir(&rec.was);
         std::fs::create_dir_all(&work)?;
-        let aside = work.join(format!("undo-{}", rec.made.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+        let aside = work.join(format!(
+            "undo-{}",
+            rec.made.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+        ));
         if rec.made.exists() {
             std::fs::rename(&rec.made, &aside)?;
         }
@@ -289,7 +343,11 @@ pub fn delete_leftover(rec: &Record, in_use: impl Fn(&Path) -> bool) -> Result<(
     }
     match std::fs::metadata(&rec.made) {
         Ok(m) if m.len() > 0 => {}
-        _ => return Err(Error::failed("The new file isn't there, and the original is the only copy left, so it stays.")),
+        _ => {
+            return Err(Error::failed(
+                "The new file isn't there, and the original is the only copy left, so it stays.",
+            ));
+        }
     }
     if rec.moved.exists() {
         std::fs::remove_file(&rec.moved)?;
@@ -304,7 +362,14 @@ pub fn delete_leftover(rec: &Record, in_use: impl Fn(&Path) -> bool) -> Result<(
 ///
 /// # Errors
 /// [`Error::InUse`] while either is played.
-pub fn use_copy(original: &Path, copy: &Path, ext: &str, size_before: i64, now: i64, in_use: impl Fn(&Path) -> bool) -> Result<Record, Error> {
+pub fn use_copy(
+    original: &Path,
+    copy: &Path,
+    ext: &str,
+    size_before: i64,
+    now: i64,
+    in_use: impl Fn(&Path) -> bool,
+) -> Result<Record, Error> {
     if in_use(original) || in_use(copy) {
         return Err(Error::InUse);
     }
@@ -362,7 +427,13 @@ mod tests {
 
     fn keep_journal(f: &Film) -> Journal {
         let name = f.path.file_name().unwrap();
-        Journal { swap: SwapMode::Keep, path: f.path.clone(), temp_path: f.temp.clone(), final_path: final_name(&f.path, "mkv"), kept_path: originals_dir(&f.path).join(name) }
+        Journal {
+            swap: SwapMode::Keep,
+            path: f.path.clone(),
+            temp_path: f.temp.clone(),
+            final_path: final_name(&f.path, "mkv"),
+            kept_path: originals_dir(&f.path).join(name),
+        }
     }
 
     #[test]
@@ -388,11 +459,67 @@ mod tests {
         assert_eq!(read_record(&j.kept_path).unwrap(), rec);
     }
 
+    /// A converted file never takes the name of a different file the owner has: Film.avi to mkv beside a separate
+    /// Film.mkv is refused, and both files stay exactly as they were.
+    #[test]
+    fn a_new_file_never_lands_on_another_file() {
+        let f = film();
+        let j = keep_journal(&f);
+        std::fs::write(&j.final_path, b"the owner's other file").unwrap();
+        assert!(name_taken(&j));
+        assert!(matches!(swap(&j, 9, 100), Err(Error::Refused(_))));
+        assert_eq!(std::fs::read(&j.final_path).unwrap(), b"the owner's other file");
+        assert_eq!(std::fs::read(&f.path).unwrap(), b"old bytes");
+        assert!(!j.kept_path.exists() && !journal_path(&f.temp).exists());
+        // The same name (an mkv made into a new mkv) is the file itself, so that swap goes ahead.
+        let same = Journal { final_path: f.path.clone(), ..j.clone() };
+        assert!(!name_taken(&same));
+    }
+
+    /// Converting the same file twice keeps both originals: nothing in the originals folder is deleted, the second gets
+    /// a free name, and each record points at its own file.
+    #[test]
+    fn an_earlier_original_is_never_replaced() {
+        let f = film();
+        let mut j = keep_journal(&f);
+        j.final_path = f.path.clone(); // same name and extension, as a second conversion would be
+        let first = swap(&j, 9, 100).unwrap().unwrap();
+        assert_eq!(first.moved, j.kept_path);
+        assert_eq!(std::fs::read(&first.moved).unwrap(), b"old bytes");
+
+        std::fs::write(&f.temp, b"second conversion").unwrap();
+        let second = swap(&j, 18, 200).unwrap().unwrap();
+        assert_ne!(second.moved, first.moved);
+        assert_eq!(second.moved.file_name().unwrap(), "The Paper Lantern (2011) (2).avi");
+        assert_eq!(std::fs::read(&first.moved).unwrap(), b"old bytes", "the true original is still there");
+        assert_eq!(std::fs::read(&second.moved).unwrap(), b"new bytes, smaller");
+        assert_eq!(std::fs::read(&f.path).unwrap(), b"second conversion");
+        assert_eq!(read_record(&first.moved).unwrap(), first);
+        assert_eq!(read_record(&second.moved).unwrap(), second);
+    }
+
+    #[test]
+    fn free_names_count_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("Film.sup");
+        assert_eq!(free_name(&p), p);
+        std::fs::write(&p, b"x").unwrap();
+        assert_eq!(free_name(&p), dir.path().join("Film (2).sup"));
+        std::fs::write(dir.path().join("Film (2).sup"), b"x").unwrap();
+        assert_eq!(free_name(&p), dir.path().join("Film (3).sup"));
+    }
+
     /// LIB2-110: beside leaves the original alone.
     #[test]
     fn beside_leaves_the_original() {
         let f = film();
-        let j = Journal { swap: SwapMode::Beside, path: f.path.clone(), temp_path: f.temp.clone(), final_path: beside_name(&f.path, "mkv"), kept_path: PathBuf::new() };
+        let j = Journal {
+            swap: SwapMode::Beside,
+            path: f.path.clone(),
+            temp_path: f.temp.clone(),
+            final_path: beside_name(&f.path, "mkv"),
+            kept_path: PathBuf::new(),
+        };
         assert!(swap(&j, 9, 1).unwrap().is_none());
         assert_eq!(std::fs::read(&f.path).unwrap(), b"old bytes");
         assert_eq!(std::fs::read(&j.final_path).unwrap(), b"new bytes, smaller");
@@ -434,13 +561,25 @@ mod tests {
 
         // 4. A beside copy that was in place.
         let f = film();
-        let j = Journal { swap: SwapMode::Beside, path: f.path.clone(), temp_path: f.temp.clone(), final_path: beside_name(&f.path, "mkv"), kept_path: PathBuf::new() };
+        let j = Journal {
+            swap: SwapMode::Beside,
+            path: f.path.clone(),
+            temp_path: f.temp.clone(),
+            final_path: beside_name(&f.path, "mkv"),
+            kept_path: PathBuf::new(),
+        };
         write_json(&journal_path(&f.temp), &j).unwrap();
         std::fs::rename(&f.temp, &j.final_path).unwrap();
         assert_eq!(recover_folder(&work_dir(&f.path)), [Recovered::Finished(j.clone())]);
         // ... and one that wasn't.
         let f = film();
-        let j = Journal { swap: SwapMode::Beside, path: f.path.clone(), temp_path: f.temp.clone(), final_path: beside_name(&f.path, "mkv"), kept_path: PathBuf::new() };
+        let j = Journal {
+            swap: SwapMode::Beside,
+            path: f.path.clone(),
+            temp_path: f.temp.clone(),
+            final_path: beside_name(&f.path, "mkv"),
+            kept_path: PathBuf::new(),
+        };
         write_json(&journal_path(&f.temp), &j).unwrap();
         assert!(matches!(recover_folder(&work_dir(&f.path))[0], Recovered::RolledBack(_)));
         assert!(!j.final_path.exists() && f.path.exists());
@@ -513,7 +652,13 @@ mod tests {
         std::fs::create_dir_all(&work).unwrap();
         let temp = work.join("job.mkv");
         std::fs::write(&temp, b"new").unwrap();
-        let j = Journal { swap: SwapMode::Keep, path: path.clone(), temp_path: temp, final_path: path.clone(), kept_path: originals_dir(&path).join("a.mkv") };
+        let j = Journal {
+            swap: SwapMode::Keep,
+            path: path.clone(),
+            temp_path: temp,
+            final_path: path.clone(),
+            kept_path: originals_dir(&path).join("a.mkv"),
+        };
         let rec = swap(&j, 3, 1).unwrap().unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"new");
         undo(&rec, |_| false).unwrap();

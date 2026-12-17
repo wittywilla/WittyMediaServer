@@ -67,10 +67,14 @@ impl ExtraType {
 
 // The folder names media centres use, with spaces, dashes or underscores between words.
 static FOLDER: LazyLock<Regex> = LazyLock::new(|| {
-    fixed(r"(?i)^(trailers?|featurettes?|behind[ ._-]*the[ ._-]*scenes?|deleted[ ._-]*scenes?|interviews?|shorts?|extras?|bonus|other|scenes?|samples?)$")
+    fixed(
+        r"(?i)^(trailers?|featurettes?|behind[ ._-]*the[ ._-]*scenes?|deleted[ ._-]*scenes?|interviews?|shorts?|extras?|bonus|other|scenes?|samples?)$",
+    )
 });
 static SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
-    fixed(r"(?i)^(.*?)[ ._-]+(trailer|featurette|behind[ ._-]*the[ ._-]*scenes?|deleted[ ._-]*scenes?|interview|short|other|scene|sample)$")
+    fixed(
+        r"(?i)^(.*?)[ ._-]+(trailer|featurette|behind[ ._-]*the[ ._-]*scenes?|deleted[ ._-]*scenes?|interview|short|other|scene|sample)$",
+    )
 });
 
 fn from_word(w: &str) -> Option<ExtraType> {
@@ -164,7 +168,10 @@ mod tests {
 
     #[test]
     fn file_name_endings() {
-        assert_eq!(extra_from_file_name("The Paper Lantern (2011)-trailer.mkv"), Some((ExtraType::Trailer, "The Paper Lantern (2011)".into())));
+        assert_eq!(
+            extra_from_file_name("The Paper Lantern (2011)-trailer.mkv"),
+            Some((ExtraType::Trailer, "The Paper Lantern (2011)".into()))
+        );
         assert_eq!(extra_from_file_name("Film.featurette.mp4").map(|x| x.0), Some(ExtraType::Featurette));
         assert_eq!(extra_from_file_name("Film - Behind The Scenes.mkv").map(|x| x.0), Some(ExtraType::BehindTheScenes));
         assert_eq!(extra_from_file_name("Film_deleted_scene.mkv").map(|x| x.0), Some(ExtraType::DeletedScene));

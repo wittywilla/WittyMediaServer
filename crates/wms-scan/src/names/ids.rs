@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
 static ID_TAG: LazyLock<Regex> = LazyLock::new(|| {
-    fixed(r"(?i)[\[{(]\s*(tmdbid|tmdb|imdbid|imdb|tvdbid|tvdb|tvmazeid|tvmaze|anilistid|anilist)[-= :]\s*([a-z0-9]{1,16})\s*[\]})]")
+    fixed(
+        r"(?i)[\[{(]\s*(tmdbid|tmdb|imdbid|imdb|tvdbid|tvdb|tvmazeid|tvmaze|anilistid|anilist)[-= :]\s*([a-z0-9]{1,16})\s*[\]})]",
+    )
 });
 static IMDB: LazyLock<Regex> = LazyLock::new(|| fixed(r"^tt\d{5,10}$"));
 

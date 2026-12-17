@@ -25,7 +25,8 @@ pub fn is_usual_cover_name(name: &str) -> bool {
     let Some(dot) = lower.rfind('.') else { return false };
     let (stem, ext) = (&lower[..dot], &lower[dot + 1..]);
     matches!(ext, "jpg" | "jpeg" | "jfif" | "png" | "webp" | "gif" | "avif" | "bmp" | "tbn")
-        && (matches!(stem, "cover" | "folder" | "front" | "album" | "poster" | "artwork") || stem.starts_with("albumart"))
+        && (matches!(stem, "cover" | "folder" | "front" | "album" | "poster" | "artwork")
+            || stem.starts_with("albumart"))
 }
 
 fn words(stem: &str) -> Vec<String> {
@@ -39,15 +40,18 @@ pub fn is_loose_cover_name(name: &str) -> bool {
         return false;
     }
     let stem = &name[..name.rfind('.').unwrap_or(name.len())];
-    let spaced: String = stem.chars().map(|c| if matches!(c, '_' | '.' | '-' | '(' | ')' | '[' | ']') { ' ' } else { c }).collect();
+    let spaced: String =
+        stem.chars().map(|c| if matches!(c, '_' | '.' | '-' | '(' | ')' | '[' | ']') { ' ' } else { c }).collect();
     let ws = words(&spaced);
     let zeros = spaced.trim_start_matches('0');
     let leading_zeros = spaced.len() > zeros.len() && zeros.starts_with(' ');
     let wanted = leading_zeros || ws.iter().any(|w| w == "cover" || w == "front");
     let unwanted = ws.iter().any(|w| {
         let digits_after = |p: &str| w.strip_prefix(p).is_some_and(|r| r.bytes().all(|c| c.is_ascii_digit()));
-        matches!(w.as_str(), "back" | "rear" | "inlay" | "inside" | "inner" | "tray" | "booklet" | "label" | "matrix" | "obi" | "spine")
-            || digits_after("cd")
+        matches!(
+            w.as_str(),
+            "back" | "rear" | "inlay" | "inside" | "inner" | "tray" | "booklet" | "label" | "matrix" | "obi" | "spine"
+        ) || digits_after("cd")
             || digits_after("disc")
             || digits_after("disk")
     });
@@ -138,7 +142,10 @@ mod tests {
         w("000-artist_one-the_record.nfo", &[0u8; 5000]);
         w("00-artist_one-the_record-scan.jpg", &jpeg(400, true)); // larger, but cut short
         let name = |p: Option<PathBuf>| p.map(|p| p.file_name().expect("name").to_string_lossy().into_owned());
-        assert_eq!(name(album_cover(dir.path())).as_deref(), Some("000-artist_one-the_record-(2725296)-2cd-flac-2009-.jpg"));
+        assert_eq!(
+            name(album_cover(dir.path())).as_deref(),
+            Some("000-artist_one-the_record-(2725296)-2cd-flac-2009-.jpg")
+        );
         // A usual name wins over a release's name, however small.
         w("folder.jpg", &[0u8; 10]);
         assert_eq!(name(album_cover(dir.path())).as_deref(), Some("folder.jpg"));
@@ -157,7 +164,11 @@ mod tests {
     #[test]
     fn the_largest_usual_picture_wins() {
         let f = |n: &str, s| CoverCandidate { name: n.into(), size: s };
-        assert_eq!(pick_cover(&[f("Folder.jpg", 200), f("AlbumArt_{X}_Large.jpg", 9000), f("cover.txt", 99999)], |_| true).as_deref(), Some("AlbumArt_{X}_Large.jpg"));
+        assert_eq!(
+            pick_cover(&[f("Folder.jpg", 200), f("AlbumArt_{X}_Large.jpg", 9000), f("cover.txt", 99999)], |_| true)
+                .as_deref(),
+            Some("AlbumArt_{X}_Large.jpg")
+        );
     }
 
     #[test]

@@ -250,7 +250,12 @@ fn clean_name(s: &str, max: usize, spaces: bool) -> Option<String> {
     if s.is_empty() || s.len() > max {
         return None;
     }
-    let ok = s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-' | '.' | '+') || (spaces && matches!(c, ' ' | ':')));
+    let ok = s.chars().all(|c| {
+        c.is_ascii_lowercase()
+            || c.is_ascii_digit()
+            || matches!(c, '_' | '-' | '.' | '+')
+            || (spaces && matches!(c, ' ' | ':'))
+    });
     if !ok || s.contains("..") {
         return None;
     }
@@ -264,9 +269,10 @@ fn clean_list(list: &[String], max: usize, spaces: bool) -> Vec<String> {
             break;
         }
         if let Some(n) = clean_name(s, max, spaces)
-            && !out.contains(&n) {
-                out.push(n);
-            }
+            && !out.contains(&n)
+        {
+            out.push(n);
+        }
     }
     out
 }
@@ -308,7 +314,11 @@ impl PlaybackDevice {
                     .modes
                     .iter()
                     .take(20)
-                    .map(|m| VideoMode { width: side(m.width), height: side(m.height), frames_per_second: m.frames_per_second.map(|f| f.clamp(1, 1000)) })
+                    .map(|m| VideoMode {
+                        width: side(m.width),
+                        height: side(m.height),
+                        frames_per_second: m.frames_per_second.map(|f| f.clamp(1, 1000)),
+                    })
                     .collect();
                 v.hdr.truncate(4);
                 v.dolby_vision_profiles.truncate(10);

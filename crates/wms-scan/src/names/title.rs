@@ -14,13 +14,17 @@ fn re(p: &str) -> Regex {
 
 static YEAR: LazyLock<Regex> = LazyLock::new(|| re(r"^(.*?)[\s._(\[-]+((?:19|20)\d{2})[\s._)\]-]*(.*)$"));
 static JUNK: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"(?i)[\s._-]*(1080p|2160p|720p|480p|4k|uhd|bluray|blu-ray|bdrip|brrip|dvdrip|dvd|web-?dl|webrip|hdtv|x264|x265|h\.?264|h\.?265|hevc|aac|ac3|dts|remux|proper|repack|extended|unrated|directors?\.?cut|multi|dual|hdr|dv)\b.*$")
+    re(
+        r"(?i)[\s._-]*(1080p|2160p|720p|480p|4k|uhd|bluray|blu-ray|bdrip|brrip|dvdrip|dvd|web-?dl|webrip|hdtv|x264|x265|h\.?264|h\.?265|hevc|aac|ac3|dts|remux|proper|repack|extended|unrated|directors?\.?cut|multi|dual|hdr|dv)\b.*$",
+    )
 });
 static SPACERS: LazyLock<Regex> = LazyLock::new(|| re(r"[._]+"));
 static WS: LazyLock<Regex> = LazyLock::new(|| re(r"\s+"));
 static CATALOG: LazyLock<Regex> = LazyLock::new(|| re(r"^\d{3,}([A-Z][a-z])"));
 static RELEASE_TAG: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"(?i)(?:^|[\s._-])(?:\d{3,4}p|4k|uhd|blu-?ray|b[dr]rip|dvdrip|web-?dl|webrip|hdtv|[xh][._]?26[45]|hevc|aac|ac3|ddp?[\s._]?\d|dts|remux|hdr)(?:$|[\s._-])")
+    re(
+        r"(?i)(?:^|[\s._-])(?:\d{3,4}p|4k|uhd|blu-?ray|b[dr]rip|dvdrip|web-?dl|webrip|hdtv|[xh][._]?26[45]|hevc|aac|ac3|ddp?[\s._]?\d|dts|remux|hdr)(?:$|[\s._-])",
+    )
 });
 static CLIP_YEAR: LazyLock<Regex> = LazyLock::new(|| re(r"(?:^|[^\d])((?:19|20)\d{2})(?:$|[^\d])"));
 
@@ -54,9 +58,52 @@ pub fn base_name(path: &str) -> &str {
 pub fn is_file_ext(ext: &str) -> bool {
     matches!(
         ext.to_ascii_lowercase().as_str(),
-        ".mkv" | ".mp4" | ".m4v" | ".mov" | ".avi" | ".wmv" | ".ts" | ".m2ts" | ".mts" | ".webm" | ".flv" | ".mpg" | ".mpeg" | ".vob" | ".ogv" | ".3gp" | ".divx"
-            | ".rmvb" | ".asf" | ".iso" | ".img" | ".mp3" | ".flac" | ".m4a" | ".m4b" | ".aac" | ".ogg" | ".oga" | ".opus" | ".wav" | ".wma" | ".aiff" | ".aif"
-            | ".alac" | ".ape" | ".wv" | ".mka" | ".dsf" | ".cbz" | ".epub" | ".pdf" | ".cbr" | ".cb7" | ".cbt" | ".mobi" | ".azw3"
+        ".mkv"
+            | ".mp4"
+            | ".m4v"
+            | ".mov"
+            | ".avi"
+            | ".wmv"
+            | ".ts"
+            | ".m2ts"
+            | ".mts"
+            | ".webm"
+            | ".flv"
+            | ".mpg"
+            | ".mpeg"
+            | ".vob"
+            | ".ogv"
+            | ".3gp"
+            | ".divx"
+            | ".rmvb"
+            | ".asf"
+            | ".iso"
+            | ".img"
+            | ".mp3"
+            | ".flac"
+            | ".m4a"
+            | ".m4b"
+            | ".aac"
+            | ".ogg"
+            | ".oga"
+            | ".opus"
+            | ".wav"
+            | ".wma"
+            | ".aiff"
+            | ".aif"
+            | ".alac"
+            | ".ape"
+            | ".wv"
+            | ".mka"
+            | ".dsf"
+            | ".cbz"
+            | ".epub"
+            | ".pdf"
+            | ".cbr"
+            | ".cb7"
+            | ".cbt"
+            | ".mobi"
+            | ".azw3"
     )
 }
 
@@ -70,9 +117,10 @@ pub fn parse_name(name: &str) -> (String, Option<i32>) {
     // A name some tools shortened, with " ... " where the middle was: what follows is the release's tags.
     for cut in [" ... ", "\u{2026}"] {
         if let Some(i) = n.find(cut)
-            && i > 0 {
-                n.truncate(i);
-            }
+            && i > 0
+        {
+            n.truncate(i);
+        }
     }
     let mut year = None;
     if let Some(m) = YEAR.captures(&n) {
@@ -112,11 +160,7 @@ pub fn clip_name(name: &str) -> (String, Option<i32>) {
 
 /// What a library calls a file before anything else is known: a commercial keeps its whole name.
 pub fn item_name(commercials: bool, base: &str) -> (String, Option<i32>) {
-    if commercials {
-        clip_name(base)
-    } else {
-        parse_name(base)
-    }
+    if commercials { clip_name(base) } else { parse_name(base) }
 }
 
 /// Whether a title is really a release's file name: release tags (WEB-DL, H.265, 1080p) after

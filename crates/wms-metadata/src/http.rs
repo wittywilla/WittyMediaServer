@@ -168,7 +168,11 @@ impl HttpFetch {
                 }
                 continue;
             }
-            let hs: Vec<(String, String)> = res.headers().iter().filter_map(|(k, v)| v.to_str().ok().map(|v| (k.as_str().to_ascii_lowercase(), v.to_string()))).collect();
+            let hs: Vec<(String, String)> = res
+                .headers()
+                .iter()
+                .filter_map(|(k, v)| v.to_str().ok().map(|v| (k.as_str().to_ascii_lowercase(), v.to_string())))
+                .collect();
             let mut out = Vec::new();
             while let Some(chunk) = res.chunk().await.map_err(map_err)? {
                 if out.len() + chunk.len() > req.max_bytes {
@@ -215,7 +219,21 @@ mod tests {
 
     #[test]
     fn only_internet_addresses_pass() {
-        for bad in ["127.0.0.1", "10.1.2.3", "192.168.0.9", "172.16.5.5", "169.254.1.1", "0.0.0.0", "100.64.0.1", "::1", "fe80::1", "fd12::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "ff02::1"] {
+        for bad in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "192.168.0.9",
+            "172.16.5.5",
+            "169.254.1.1",
+            "0.0.0.0",
+            "100.64.0.1",
+            "::1",
+            "fe80::1",
+            "fd12::1",
+            "::ffff:127.0.0.1",
+            "::ffff:10.0.0.1",
+            "ff02::1",
+        ] {
             assert!(!is_public_ip(bad.parse().unwrap()), "{bad} must be refused");
         }
         for good in ["8.8.8.8", "93.184.216.34", "2606:4700::1111"] {
@@ -226,7 +244,9 @@ mod tests {
     #[tokio::test]
     async fn numeric_private_addresses_are_refused_before_connecting() {
         let f = HttpFetch::new("test").unwrap();
-        for u in ["http://127.0.0.1:1/x", "http://[::1]/x", "http://10.0.0.5/x", "ftp://example.com/x", "file:///etc/passwd"] {
+        for u in
+            ["http://127.0.0.1:1/x", "http://[::1]/x", "http://10.0.0.5/x", "ftp://example.com/x", "file:///etc/passwd"]
+        {
             assert!(matches!(f.fetch(Request::get(u)).await, Err(FetchError::Refused)), "{u}");
         }
     }

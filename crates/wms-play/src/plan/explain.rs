@@ -61,7 +61,9 @@ pub fn reason_text(code: ReasonCode) -> &'static str {
         ReasonCode::AudioCodec => "This player can't decode the sound.",
         ReasonCode::AudioChannels => "The sound has more channels than this player takes.",
         ReasonCode::AudioTrack => "This player can only change sound tracks if the server rewraps the file.",
-        ReasonCode::Subtitle => "These subtitles can't be shown by this player as they are, so they are sent another way or drawn into the picture.",
+        ReasonCode::Subtitle => {
+            "These subtitles can't be shown by this player as they are, so they are sent another way or drawn into the picture."
+        }
         ReasonCode::NoVideo => "This file only has sound.",
         ReasonCode::BurnSubtitle => "Subtitles drawn into the picture were asked for, to keep their styling.",
         ReasonCode::HlsVideoCodec => "This player can't take the picture as a stream without converting it.",
@@ -204,7 +206,9 @@ pub(super) fn explain(i: &ExplainInput) -> Explanation {
                 summary = "Rewrapping the file: nothing is converted, only the wrapper changes. This costs the server very little.".to_string();
                 sound = "Passed on untouched.".to_string();
             } else {
-                summary = "Converting only the sound, which costs the server little. The picture is passed on untouched.".to_string();
+                summary =
+                    "Converting only the sound, which costs the server little. The picture is passed on untouched."
+                        .to_string();
                 sound = converted_sound.clone();
             }
             load = Load::Light;
@@ -277,5 +281,10 @@ pub fn explain_audio_file(direct: bool, container: &str, codec: &str) -> Explana
             Load::Light,
         );
     }
-    base("Converting the sound on the way to your player.", "Converted to AAC.", vec![reason_text(ReasonCode::AudioCodec).to_string()], Load::Light)
+    base(
+        "Converting the sound on the way to your player.",
+        "Converted to AAC.",
+        vec![reason_text(ReasonCode::AudioCodec).to_string()],
+        Load::Light,
+    )
 }

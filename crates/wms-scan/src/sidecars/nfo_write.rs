@@ -94,7 +94,9 @@ fn file_stem(name: &str) -> &str {
 pub fn sole_media(dir: &Path, path: &Path) -> bool {
     let Ok(entries) = std::fs::read_dir(dir) else { return false };
     for e in entries.flatten() {
-        if e.file_type().is_ok_and(|t| t.is_dir()) || e.path().to_string_lossy().eq_ignore_ascii_case(&path.to_string_lossy()) {
+        if e.file_type().is_ok_and(|t| t.is_dir())
+            || e.path().to_string_lossy().eq_ignore_ascii_case(&path.to_string_lossy())
+        {
             continue;
         }
         if matches!(classify(&e.file_name().to_string_lossy()), FileClass::Video | FileClass::DiscImage) {
@@ -108,7 +110,11 @@ pub fn sole_media(dir: &Path, path: &Path) -> bool {
 /// [`sole_media`]).
 pub fn art_paths(kind: TitleKind, path: &Path, sole: bool) -> ArtPaths {
     if kind == TitleKind::DiscFolder {
-        return ArtPaths { poster: path.join("poster.jpg"), backdrop: Some(path.join("fanart.jpg")), nfo: path.join("movie.nfo") };
+        return ArtPaths {
+            poster: path.join("poster.jpg"),
+            backdrop: Some(path.join("fanart.jpg")),
+            nfo: path.join("movie.nfo"),
+        };
     }
     let dir = path.parent().unwrap_or(Path::new("")).to_path_buf();
     let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -132,12 +138,20 @@ pub fn art_paths(kind: TitleKind, path: &Path, sole: bool) -> ArtPaths {
     if sole {
         return ArtPaths { poster: dir.join("poster.jpg"), backdrop: Some(dir.join("fanart.jpg")), nfo };
     }
-    ArtPaths { poster: dir.join(format!("{base}-poster.jpg")), backdrop: Some(dir.join(format!("{base}-fanart.jpg"))), nfo }
+    ArtPaths {
+        poster: dir.join(format!("{base}-poster.jpg")),
+        backdrop: Some(dir.join(format!("{base}-fanart.jpg"))),
+        nfo,
+    }
 }
 
 /// A show's files: `tvshow.nfo`, `poster.jpg`, `fanart.jpg` in its folder.
 pub fn show_art_paths(show_dir: &Path) -> ArtPaths {
-    ArtPaths { poster: show_dir.join("poster.jpg"), backdrop: Some(show_dir.join("fanart.jpg")), nfo: show_dir.join("tvshow.nfo") }
+    ArtPaths {
+        poster: show_dir.join("poster.jpg"),
+        backdrop: Some(show_dir.join("fanart.jpg")),
+        nfo: show_dir.join("tvshow.nfo"),
+    }
 }
 
 /// The name of a season's poster: `season01-poster.jpg`, and `season-specials-poster.jpg` for season 0.
@@ -482,7 +496,14 @@ pub fn nfo_actors(list: &[CreditIn], kind: &str, skip: &HashSet<String>, mut out
         }
         let thumb = if c.photo.to_ascii_lowercase().starts_with("http") { c.photo.clone() } else { String::new() };
         at.insert(k, out.len());
-        out.push(ActorOut { name: c.name.clone(), role: c.character.clone(), kind: kind.into(), order: out.len(), thumb, tmdb_id: c.ids.tmdb.clone() });
+        out.push(ActorOut {
+            name: c.name.clone(),
+            role: c.character.clone(),
+            kind: kind.into(),
+            order: out.len(),
+            thumb,
+            tmdb_id: c.ids.tmdb.clone(),
+        });
     }
     out
 }
@@ -637,7 +658,10 @@ mod tests {
         assert_eq!(own.poster, Path::new("/m/Swamptale (2001)/poster.jpg"));
         assert_eq!(own.nfo, Path::new("/m/Swamptale (2001)/Swamptale (2001).nfo"));
         let shared = art_paths(TitleKind::Film, Path::new("/m/Swamptale (2001)/Swamptale (2001).mkv"), false);
-        assert!(shared.poster.ends_with("Swamptale (2001)-poster.jpg") && shared.backdrop.unwrap().ends_with("Swamptale (2001)-fanart.jpg"));
+        assert!(
+            shared.poster.ends_with("Swamptale (2001)-poster.jpg")
+                && shared.backdrop.unwrap().ends_with("Swamptale (2001)-fanart.jpg")
+        );
         let ep = art_paths(TitleKind::Episode, Path::new("/s/Show/S01E02.mkv"), false);
         assert!(ep.poster.ends_with("S01E02-thumb.jpg") && ep.backdrop.is_none());
         let disc = art_paths(TitleKind::DiscFolder, Path::new("/m/Film"), false);
@@ -696,7 +720,10 @@ mod tests {
         assert!(is_ours(&bytes));
         let back = Nfo::parse(&bytes, Some(NfoKind::Movie)).unwrap();
         let f = back.movie_facts(None);
-        assert_eq!((f.title.as_deref(), f.year, f.overview.as_deref()), (Some("Swamptale & Co"), Some(2001), Some("An ogre & its pond.")));
+        assert_eq!(
+            (f.title.as_deref(), f.year, f.overview.as_deref()),
+            (Some("Swamptale & Co"), Some(2001), Some("An ogre & its pond."))
+        );
         assert_eq!(f.genres.len(), 2);
         assert_eq!(f.provider, Some(("tmdb".into(), "808".into())));
         assert_eq!(f.rating, Some(7.9));
@@ -725,11 +752,25 @@ mod tests {
         };
         let back = Nfo::parse(show_nfo(&s).as_bytes(), Some(NfoKind::Show)).unwrap();
         let f = back.show_facts();
-        assert_eq!((f.title.as_deref(), f.year, f.studio.as_deref()), (Some("Codename: Lanterns"), Some(2002), Some("Cable One")));
+        assert_eq!(
+            (f.title.as_deref(), f.year, f.studio.as_deref()),
+            (Some("Codename: Lanterns"), Some(2002), Some("Cable One"))
+        );
         assert_eq!(f.provider, Some(("tvdb".into(), "76163".into())));
-        let e = EpisodeOut { title: "Pilot".into(), show_title: "S".into(), season: 1, episode: 2, plot: "p".into(), aired: "2002-01-01".into(), ..EpisodeOut::default() };
+        let e = EpisodeOut {
+            title: "Pilot".into(),
+            show_title: "S".into(),
+            season: 1,
+            episode: 2,
+            plot: "p".into(),
+            aired: "2002-01-01".into(),
+            ..EpisodeOut::default()
+        };
         let back = Nfo::parse(episode_nfo(&e).as_bytes(), Some(NfoKind::Episode)).unwrap().episode_facts();
-        assert_eq!((back.title.as_deref(), back.season, back.episode, back.aired.as_deref()), (Some("Pilot"), Some(1), Some(2), Some("2002-01-01")));
+        assert_eq!(
+            (back.title.as_deref(), back.season, back.episode, back.aired.as_deref()),
+            (Some("Pilot"), Some(1), Some(2), Some("2002-01-01"))
+        );
     }
 
     #[test]
@@ -744,7 +785,16 @@ mod tests {
 
     #[test]
     fn people_are_written_in_the_tags_media_centres_read() {
-        let mut a = CreditIn { name: "Ana Lima".into(), ids: Default::default(), photo: "https://x.org/a.jpg".into(), role: Role::Cast, department: String::new(), job: String::new(), character: "Mara".into(), order: 0 };
+        let mut a = CreditIn {
+            name: "Ana Lima".into(),
+            ids: Default::default(),
+            photo: "https://x.org/a.jpg".into(),
+            role: Role::Cast,
+            department: String::new(),
+            job: String::new(),
+            character: "Mara".into(),
+            order: 0,
+        };
         let mut b = a.clone();
         b.character = "Mara's twin".into();
         let mut c = a.clone();
@@ -755,13 +805,31 @@ mod tests {
         assert_eq!(actors.len(), 2);
         assert_eq!(actors[0].role, "Mara / Mara's twin");
         assert_eq!(actors[0].thumb, "https://x.org/a.jpg");
-        let mk = |dept: &str, job: &str, name: &str| CreditIn { name: name.into(), ids: Default::default(), photo: String::new(), role: Role::Crew, department: dept.into(), job: job.into(), character: String::new(), order: 0 };
+        let mk = |dept: &str, job: &str, name: &str| CreditIn {
+            name: name.into(),
+            ids: Default::default(),
+            photo: String::new(),
+            role: Role::Crew,
+            department: dept.into(),
+            job: job.into(),
+            character: String::new(),
+            order: 0,
+        };
         let mut parts = std::collections::HashMap::new();
-        parts.insert("directing".to_string(), vec![mk("directing", "Director", "Cy Ford"), mk("directing", "Casting Director", "No Tag")]);
+        parts.insert(
+            "directing".to_string(),
+            vec![mk("directing", "Director", "Cy Ford"), mk("directing", "Casting Director", "No Tag")],
+        );
         parts.insert("writing".to_string(), vec![mk("writing", "Screenplay", "Di Gray")]);
         let crew = nfo_crew(&parts);
-        assert_eq!((crew.directors.as_slice(), crew.credits.as_slice()), (&["Cy Ford".to_string()][..], &["Di Gray".to_string()][..]));
-        let best = best_parts(&[(1, vec![mk("directing", "Director", "Tmdb Name")]), (0, vec![mk("directing", "Director", "Nfo Name")])]);
+        assert_eq!(
+            (crew.directors.as_slice(), crew.credits.as_slice()),
+            (&["Cy Ford".to_string()][..], &["Di Gray".to_string()][..])
+        );
+        let best = best_parts(&[
+            (1, vec![mk("directing", "Director", "Tmdb Name")]),
+            (0, vec![mk("directing", "Director", "Nfo Name")]),
+        ]);
         assert_eq!(best["directing"].len(), 1);
         assert_eq!(best["directing"][0].name, "Nfo Name");
     }

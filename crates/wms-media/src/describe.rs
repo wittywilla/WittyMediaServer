@@ -52,9 +52,26 @@ pub fn audio_format_from(codec: &str, channels: u32, objects: bool) -> String {
 
 /// ISO 639-2 terminology codes that differ from the bibliographic ones the library keeps (ISO 639-2/B).
 const T_TO_B: &[(&str, &str)] = &[
-    ("sqi", "alb"), ("hye", "arm"), ("eus", "baq"), ("mya", "bur"), ("zho", "chi"), ("ces", "cze"), ("nld", "dut"),
-    ("fra", "fre"), ("kat", "geo"), ("deu", "ger"), ("ell", "gre"), ("isl", "ice"), ("mkd", "mac"), ("mri", "mao"),
-    ("msa", "may"), ("fas", "per"), ("ron", "rum"), ("slk", "slo"), ("bod", "tib"), ("cym", "wel"),
+    ("sqi", "alb"),
+    ("hye", "arm"),
+    ("eus", "baq"),
+    ("mya", "bur"),
+    ("zho", "chi"),
+    ("ces", "cze"),
+    ("nld", "dut"),
+    ("fra", "fre"),
+    ("kat", "geo"),
+    ("deu", "ger"),
+    ("ell", "gre"),
+    ("isl", "ice"),
+    ("mkd", "mac"),
+    ("mri", "mao"),
+    ("msa", "may"),
+    ("fas", "per"),
+    ("ron", "rum"),
+    ("slk", "slo"),
+    ("bod", "tib"),
+    ("cym", "wel"),
 ];
 
 /// Every ISO 639-1 language with its other codes (ISO 639-2 in both forms, a few retired two-letter ones) and its
@@ -318,7 +335,8 @@ pub fn bit_depth_from_pixel_format(pix_fmt: &str) -> u8 {
         }
     }
     let f = f.trim_end_matches("le").trim_end_matches("be");
-    let digits: String = f.chars().rev().take_while(char::is_ascii_digit).collect::<Vec<_>>().into_iter().rev().collect();
+    let digits: String =
+        f.chars().rev().take_while(char::is_ascii_digit).collect::<Vec<_>>().into_iter().rev().collect();
     match digits.parse::<u32>() {
         Ok(9) => 9,
         Ok(10) => 10,
@@ -512,10 +530,22 @@ mod tests {
 
     #[test]
     fn bit_depths() {
-        for (f, d) in [("yuv420p", 8), ("yuv420p10le", 10), ("yuv444p12be", 12), ("p010le", 10), ("nv12", 8), ("rgb24", 8), ("gray16le", 16), ("yuva420p10le", 10), ("pal8", 8)] {
+        for (f, d) in [
+            ("yuv420p", 8),
+            ("yuv420p10le", 10),
+            ("yuv444p12be", 12),
+            ("p010le", 10),
+            ("nv12", 8),
+            ("rgb24", 8),
+            ("gray16le", 16),
+            ("yuva420p10le", 10),
+            ("pal8", 8),
+        ] {
             assert_eq!(bit_depth_from_pixel_format(f), d, "{f}");
         }
-        assert!(is_interlaced("tt") && is_interlaced("bt") && !is_interlaced("progressive") && !is_interlaced("unknown"));
+        assert!(
+            is_interlaced("tt") && is_interlaced("bt") && !is_interlaced("progressive") && !is_interlaced("unknown")
+        );
     }
 
     #[test]
@@ -555,10 +585,12 @@ mod tests {
         assert_eq!(picture_range(&video(|v| v.color_transfer = Some("smpte2084".into()))), PictureRange::Hdr10);
         assert_eq!(picture_range(&video(|v| v.color_transfer = Some("arib-std-b67".into()))), PictureRange::Hlg);
         // Dolby Vision: profile 5 has no base layer; the base layer's kind comes from the record.
-        let dv = |p, c, t: Option<&str>| video(move |v| {
-            v.dolby_vision = Some((p, c));
-            v.color_transfer = t.map(str::to_string);
-        });
+        let dv = |p, c, t: Option<&str>| {
+            video(move |v| {
+                v.dolby_vision = Some((p, c));
+                v.color_transfer = t.map(str::to_string);
+            })
+        };
         assert_eq!(picture_range(&dv(5, 0, Some("smpte2084"))), PictureRange::Dv5);
         assert_eq!(picture_range(&dv(8, 1, None)), PictureRange::Hdr10);
         assert_eq!(picture_range(&dv(7, 6, None)), PictureRange::Hdr10);

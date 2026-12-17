@@ -243,6 +243,21 @@ The design belongs to [MODULE-SYSTEM-0.10.md](https://github.com/wittywilla/Witt
 
 The server adds the registry, the consent screens, the store, and mounting each module's routes at `/api/v2/modules/<id>/…`.
 
+**How RS5 is built, in slices.** A new crate, `wms-modules`, takes `witty-hostkit`, `witty-api`, `witty-manifest` and
+`witty-gen` from WittyModule's `sdk/witty-0.10` as a git dependency pinned to a commit. It does for every installed module
+what `witty-host` does for one: a `Process` per process, one `Signer`, an `Outbox` per subscriber, an `Egress` per
+module, and the Host API served on a local socket by an implementation of `witty_api::host::HostApi` backed by the core.
+The trait's methods have default answers, so each slice fills in more of it.
+
+| Slice | What | Who waits on it |
+|---|---|---|
+| RS5a | Installed modules in `<data>/modules/<id>/<version>` and the `modules` table (version, on, grants). `GET /modules`, `POST /modules` (a package, by an administrator; installed off), `PUT /modules/{id}` (on or off, with the capabilities agreed to). Processes started for modules that are on. `/api/v2/modules/{id}/…` checked by `Routes::allow` and passed on with `routes::forward`, acting for the signed-in person. Host API: `hello`, `renewToken`, `grants` | The disc player (`play/disc/:module/:item`), every module's own pages |
+| RS5b | Host API for libraries and items, every call through a `Viewer`: `listLibraries`, `listItems` (with `ids`), `getItem`, `updateItem`, files and images, tickets | Every module that reads the library |
+| RS5c | Events from the core to subscribers through the outbox, jobs and checks, settings for the server and per person | WittyTV, WittyStats, WittyPhotos |
+| RS5d | Tickets for `ticket` routes, the WebSocket proxy, `native.run` with `POST /v1/native/verify`, `network.ports`, the egress proxy inside the sandbox | WittyTV, the disc modules, WittyPlay |
+| RS5e | Transcode sessions, held libraries, play sessions under screen time and limits, audit rows | The disc modules, WittyTV, WittyPlay |
+| RS5f | The store (catalogue 7, withdrawals), views and their bridge, readers, dialogs, `stats.read`, `files.browse` | WittyStats, the readers, WittyIntegratedFileBrowser |
+
 Asked for by the module rewrites, for RS5:
 
 - **The store** uses witty-hostkit's `read_catalog` (catalogue format 7), `read_withdrawals` and `withdrawn()`, and passes the withdrawals to `install`, which refuses a version withdrawn for security and says when one was withdrawn as broken.
@@ -359,7 +374,7 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 
 | | Budget | Linux CI, 2026-12-15, RS1 |
 |---|---|---|
-| Program size | 12 MB | 9.4 MB |
+| Program size | 16 MB (12 until 2026-12-17) | 9.4 MB |
 | Start to first answer | 500 ms | 44 ms |
 | Memory, idle | 20 MB | 10.7 MB |
 | Processor, idle | 0.5% of one core | 0% |
@@ -372,6 +387,22 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 The budgets count on Linux only. On macOS the same measurement gave anything from 1 to 30 MB, because the system moves an idle program's memory away, or leaves freed memory with it, as it sees fit.
 
 These cover what RS0 and RS1 do. Each step that needs more has to raise a budget in the same pull request, where it can be seen.
+
+**The program size, raised to 16 MB on 2026-12-17.** At full parity, everything Go does is in one program, so the
+size grows with the areas. Memory and processor use matter more on a low-end computer than a few megabytes of disk,
+and those budgets are unchanged. Linux CI, rust-server-0.10 on 2026-12-17: 11.49 MB. Expected additions, measured on
+macOS, where the program is about a quarter smaller:
+
+| Area | Adds | Notes |
+|---|---|---|
+| Instance (lock, PID, autostart) | 0.27 MB | |
+| Backup | 1.1 MB | wms-backup, zip, chacha20poly1305 |
+| Diagnostics | 0.7 MB | doctor, hardware, log bundles |
+| Updates | about 1.5 MB after `wms-net` | the program's one HTTPS client: hyper and tokio-rustls, the system's certificates and proxy, no HTTP/2. Notifications (SMTP, webhooks), ACME and the module store use it too, never a stack of their own |
+| The module host (RS5) | to be measured after the SDK's size commit | its own JSON Schema subset in place of jsonschema, and only the tokio and axum features it uses |
+
+An area that adds more than its line says shows its numbers in its pull request. `panic = "abort"` is ruled out: a
+panic in one request must not stop the server.
 
 ### Set now, checked as each part is built
 

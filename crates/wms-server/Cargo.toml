@@ -29,3 +29,6 @@ mimalloc.workspace = true
 [[bin]]
 name = "wittymediaserver"
 path = "src/main.rs"
+
+[dev-dependencies]
+tempfile.workspace = true

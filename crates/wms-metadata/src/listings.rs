@@ -37,7 +37,8 @@ pub const LISTING_MAX_AGE: Duration = Duration::from_secs(14 * 24 * 3600);
 pub const LISTING_MIN_SCORE: u8 = 90;
 
 /// The credit TMDB requires, in the words shown everywhere.
-pub const ATTRIBUTION: &str = "Listings from JustWatch, through TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.";
+pub const ATTRIBUTION: &str =
+    "Listings from JustWatch, through TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.";
 
 /// What can be wrong with a request to turn listings on or change them.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -56,7 +57,13 @@ pub enum ListingsError {
 /// Checks a request to turn listings on: the region (two letters, upper-cased) and that every
 /// acknowledgement was sent (unless already on: what was accepted stands, and changing the region
 /// does not ask again). Returns the region to keep.
-pub fn validate_request(on: bool, region: &str, accepted: &[String], already_on: bool, has_key: bool) -> std::result::Result<String, ListingsError> {
+pub fn validate_request(
+    on: bool,
+    region: &str,
+    accepted: &[String],
+    already_on: bool,
+    has_key: bool,
+) -> std::result::Result<String, ListingsError> {
     let region = region.trim().to_ascii_uppercase();
     let two_letters = region.len() == 2 && region.chars().all(|c| c.is_ascii_uppercase());
     if !region.is_empty() && !two_letters {
@@ -181,7 +188,8 @@ impl Sources {
         if let Some(o) = self.watch.get(&key) {
             return Ok(o);
         }
-        let v = self.tmdb_get(&format!("/{}/{}/watch/providers", if tv { "tv" } else { "movie" }, enc(id)), &[]).await?;
+        let v =
+            self.tmdb_get(&format!("/{}/{}/watch/providers", if tv { "tv" } else { "movie" }, enc(id)), &[]).await?;
         let mut out = WatchOffers::default();
         let res = at(at(&v, "results"), &region);
         if !res.is_null() {
@@ -193,7 +201,13 @@ impl Sources {
                 out.link = link;
             }
             let mut seen = HashSet::new();
-            for (field, kind) in [("flatrate", OfferKind::Stream), ("free", OfferKind::Free), ("ads", OfferKind::Ads), ("rent", OfferKind::Rent), ("buy", OfferKind::Buy)] {
+            for (field, kind) in [
+                ("flatrate", OfferKind::Stream),
+                ("free", OfferKind::Free),
+                ("ads", OfferKind::Ads),
+                ("rent", OfferKind::Rent),
+                ("buy", OfferKind::Buy),
+            ] {
                 for p in arr(at(res, field)) {
                     let name = clean_brand_name(&s(at(p, "provider_name")));
                     let k = brand_key(&name);
@@ -201,8 +215,19 @@ impl Sources {
                         continue;
                     }
                     let logo = s(at(p, "logo_path"));
-                    let logo = if logo.starts_with('/') && !logo.contains("..") && logo.len() < 200 { self.tmdb_img("w92", &logo) } else { String::new() };
-                    out.offers.push(WatchOffer { provider_id: i(at(p, "provider_id")), key: k, name, kind, logo, priority: i(at(p, "display_priority")) });
+                    let logo = if logo.starts_with('/') && !logo.contains("..") && logo.len() < 200 {
+                        self.tmdb_img("w92", &logo)
+                    } else {
+                        String::new()
+                    };
+                    out.offers.push(WatchOffer {
+                        provider_id: i(at(p, "provider_id")),
+                        key: k,
+                        name,
+                        kind,
+                        logo,
+                        priority: i(at(p, "display_priority")),
+                    });
                 }
             }
         }
@@ -235,7 +260,15 @@ impl Sources {
     /// Reads the listings of one title: through its TMDB match when it has one; else, unless the
     /// owner said it has no match, by name, and only when a result is nearly certain (score 90 or
     /// more). Returns the TMDB kind and id it used ("" when none) and the offers.
-    pub async fn check_listing(&self, title_kind: TitleKind, name: &str, year: Option<i32>, provider: Option<(Source, String)>, no_match: bool, region: &str) -> Result<(String, String, Vec<ListingOffer>)> {
+    pub async fn check_listing(
+        &self,
+        title_kind: TitleKind,
+        name: &str,
+        year: Option<i32>,
+        provider: Option<(Source, String)>,
+        no_match: bool,
+        region: &str,
+    ) -> Result<(String, String, Vec<ListingOffer>)> {
         self.cfg.tmdb().ok_or_else(|| Error::NotAvailable("TMDB".into()))?;
         let (mut tv, mut id) = (false, String::new());
         match provider {

@@ -325,8 +325,10 @@ pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Pag
     }
     sql.push_str(&format!(" ORDER BY {key} {order}, i.id {order} LIMIT ?"));
     args.push(Value::Integer(limit as i64 + 1));
-    let mut items: Vec<Item> =
-        c.prepare(&sql)?.query_map(params_from_iter(args.iter().map(|v| v as &dyn ToSql)), item)?.collect::<Result<_, _>>()?;
+    let mut items: Vec<Item> = c
+        .prepare(&sql)?
+        .query_map(params_from_iter(args.iter().map(|v| v as &dyn ToSql)), item)?
+        .collect::<Result<_, _>>()?;
     let more = items.len() > limit;
     items.truncate(limit);
     let next_cursor = if more { items.last().map(|last| cursor_of(query.sort, last)) } else { None };

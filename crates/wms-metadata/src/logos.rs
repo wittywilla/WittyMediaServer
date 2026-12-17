@@ -59,9 +59,27 @@ impl LogoKind {
 
     fn words(self) -> &'static [&'static str] {
         match self {
-            LogoKind::Studio => &["studio", "company", "production", "producer", "animation", "entertainment", "distributor", "pictures", "film", "television", "conglomerate", "subsidiary", "label"],
-            LogoKind::Network => &["network", "television", "channel", "broadcast", "streaming", "cable", "tv", "service", "station"],
-            LogoKind::Platform => &["streaming", "video on demand", "service", "platform", "subscription", "television", "website"],
+            LogoKind::Studio => &[
+                "studio",
+                "company",
+                "production",
+                "producer",
+                "animation",
+                "entertainment",
+                "distributor",
+                "pictures",
+                "film",
+                "television",
+                "conglomerate",
+                "subsidiary",
+                "label",
+            ],
+            LogoKind::Network => {
+                &["network", "television", "channel", "broadcast", "streaming", "cable", "tv", "service", "station"]
+            }
+            LogoKind::Platform => {
+                &["streaming", "video on demand", "service", "platform", "subscription", "television", "website"]
+            }
         }
     }
 }
@@ -149,13 +167,24 @@ pub struct LogoCandidate {
     pub exact: bool,
 }
 
-static SUFFIX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+(inc|llc|ltd|limited|corp|corporation|co|gmbh|sa|plc)$").expect("a fixed pattern"));
-static SHORTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s+(pictures|films?|studios?|entertainment|productions?|animation|television|tv|media|group|company)$").expect("a fixed pattern"));
-static CH_PREFIX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^\s*(?:\[[a-z]{2,3}\]|\([a-z]{2,3}\)|[a-z]{2,3}\s*[:|]|[a-z]{2,3}\s+-)\s*").expect("a fixed pattern"));
+static SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\s+(inc|llc|ltd|limited|corp|corporation|co|gmbh|sa|plc)$").expect("a fixed pattern")
+});
+static SHORTER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)\s+(pictures|films?|studios?|entertainment|productions?|animation|television|tv|media|group|company)$",
+    )
+    .expect("a fixed pattern")
+});
+static CH_PREFIX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^\s*(?:\[[a-z]{2,3}\]|\([a-z]{2,3}\)|[a-z]{2,3}\s*[:|]|[a-z]{2,3}\s+-)\s*")
+        .expect("a fixed pattern")
+});
 static CH_SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?:\s+|\s*[-.@|]\s*)(?:hd|fhd|uhd|sd|hevc|h\.?26[45]|4k|8k|\d{3,4}[pi]|\+\s*\d{1,2}|\.?[a-z]{2}@\w+)\s*$|\s*(?:\([^()]*\)|\[[^\[\]]*\])\s*$|\.[a-z]{2}\s*$").expect("a fixed pattern")
 });
-static CH_CALL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^[kw][a-z]{2,3}(?:-(?:tv|dt|hd|cd|ld))?$").expect("a fixed pattern"));
+static CH_CALL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^[kw][a-z]{2,3}(?:-(?:tv|dt|hd|cd|ld))?$").expect("a fixed pattern"));
 static CH_GENERIC: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^(?:(?:channel|ch|tv|television|station|stream|live|local|public|access|community|test|news|sports?|movies?|films?|music|kids|weather|shopping|radio|info|events?|adult|ppv|hd|sd|the|and|of|all|free|\d+)[\s/&+.-]*)+$").expect("a fixed pattern")
 });
@@ -187,10 +216,12 @@ pub fn channel_brand_name(name: &str) -> String {
         n = next.trim().to_string();
     }
     let f: Vec<&str> = n.split_whitespace().collect();
-    if f.len() == 2 && CH_CALL.is_match(f[0]) && f[1].trim_matches(|c: char| c.is_ascii_digit() || c == '.').is_empty() {
+    if f.len() == 2 && CH_CALL.is_match(f[0]) && f[1].trim_matches(|c: char| c.is_ascii_digit() || c == '.').is_empty()
+    {
         n = f[0].to_string();
     }
-    if n.contains(['/', '\\', '@', ':']) || n.len() > 60 || CH_GENERIC.is_match(&n) || brand_key(&n).chars().count() < 2 {
+    if n.contains(['/', '\\', '@', ':']) || n.len() > 60 || CH_GENERIC.is_match(&n) || brand_key(&n).chars().count() < 2
+    {
         return String::new();
     }
     n
@@ -242,7 +273,24 @@ pub fn best_logo_file(claims: &[Value]) -> String {
     best
 }
 
-const NOT_WORDS: &[&str] = &["album", "song", "single", "given name", "family name", "surname", "disambiguation", "human", "actor", "actress", "singer", "episode", "novel", "book", "character", "painting"];
+const NOT_WORDS: &[&str] = &[
+    "album",
+    "song",
+    "single",
+    "given name",
+    "family name",
+    "surname",
+    "disambiguation",
+    "human",
+    "actor",
+    "actress",
+    "singer",
+    "episode",
+    "novel",
+    "book",
+    "character",
+    "painting",
+];
 
 impl Sources {
     /// Logo candidates for a name, best first: exact names first, in the order Wikidata ranked
@@ -267,13 +315,30 @@ impl Sources {
             }
             format!("{base}?{}", ser.finish())
         };
-        let found = self.wiki_get(q(&[("action", "wbsearchentities"), ("search", name), ("language", "en"), ("type", "item"), ("limit", "12"), ("format", "json")])).await?;
+        let found = self
+            .wiki_get(q(&[
+                ("action", "wbsearchentities"),
+                ("search", name),
+                ("language", "en"),
+                ("type", "item"),
+                ("limit", "12"),
+                ("format", "json"),
+            ]))
+            .await?;
         let ids: Vec<String> = arr(at(&found, "search")).iter().map(|r| s(at(r, "id"))).collect();
         if ids.is_empty() {
             return Ok(vec![]);
         }
         let joined = ids.join("|");
-        let ents = self.wiki_get(q(&[("action", "wbgetentities"), ("ids", &joined), ("props", "labels|aliases|descriptions|claims"), ("languages", "en"), ("format", "json")])).await?;
+        let ents = self
+            .wiki_get(q(&[
+                ("action", "wbgetentities"),
+                ("ids", &joined),
+                ("props", "labels|aliases|descriptions|claims"),
+                ("languages", "en"),
+                ("format", "json"),
+            ]))
+            .await?;
         let key = brand_key(name);
         struct Pick {
             label: String,
@@ -300,7 +365,8 @@ impl Sources {
                 continue;
             }
             let label = s(at(at(at(e, "labels"), "en"), "value"));
-            let exact = brand_key(&label) == key || arr(at(at(e, "aliases"), "en")).iter().any(|a| brand_key(&s(at(a, "value"))) == key);
+            let exact = brand_key(&label) == key
+                || arr(at(at(e, "aliases"), "en")).iter().any(|a| brand_key(&s(at(a, "value"))) == key);
             picks.push(Pick { label, desc: desc_raw, file, exact });
         }
         if picks.is_empty() {
@@ -344,7 +410,10 @@ impl Sources {
                 let meta = |k: &str| s(at(at(at(ii, "extmetadata"), k), "value")).trim().to_string();
                 let license = meta("LicenseShortName");
                 let thumb = s(at(ii, "thumburl"));
-                if meta("NonFree").eq_ignore_ascii_case("true") || !free_logo_license(&license) || !wikimedia_host(&thumb) {
+                if meta("NonFree").eq_ignore_ascii_case("true")
+                    || !free_logo_license(&license)
+                    || !wikimedia_host(&thumb)
+                {
                     continue;
                 }
                 let title = s(at(p, "title"));
@@ -374,7 +443,10 @@ impl Sources {
         if !wikimedia_host(&c.image_url) {
             return Err(Error::Refused("not a Wikimedia address".into()));
         }
-        let req = Request::get(c.image_url.clone()).header("User-Agent", "WittyMediaServer/0.10 (https://github.com/wittywilla/WittyMediaServer)").timeout(Duration::from_secs(20)).max_bytes(MAX_LOGO_BYTES);
+        let req = Request::get(c.image_url.clone())
+            .header("User-Agent", "WittyMediaServer/0.10 (https://github.com/wittywilla/WittyMediaServer)")
+            .timeout(Duration::from_secs(20))
+            .max_bytes(MAX_LOGO_BYTES);
         let res = self.send("Wikimedia", req).await?;
         if res.body.len() > MAX_LOGO_BYTES {
             return Err(Error::Refused("that picture is too big".into()));
@@ -384,7 +456,12 @@ impl Sources {
 
     /// The logo a studio, network or service has, when one candidate's name is exactly the name
     /// asked about: a guess is never used without someone choosing. `None` otherwise.
-    pub async fn logo(&self, consent: LogoConsent, kind: LogoKind, name: &str) -> Result<Option<(LogoCandidate, Vec<u8>)>> {
+    pub async fn logo(
+        &self,
+        consent: LogoConsent,
+        kind: LogoKind,
+        name: &str,
+    ) -> Result<Option<(LogoCandidate, Vec<u8>)>> {
         if !consent.allows_download() {
             return Ok(None);
         }

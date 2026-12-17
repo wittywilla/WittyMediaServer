@@ -29,8 +29,16 @@ pub const PICTURE_EXTS: &[&str] = &["jpg", "jpeg", "png", "webp", "gif"];
 pub fn names_for(role: Role, base: &str) -> Vec<String> {
     let b = base.to_lowercase();
     match role {
-        Role::Poster => vec![format!("{b}-poster"), b, "poster".into(), "folder".into(), "cover".into(), "movie".into()],
-        Role::Backdrop => vec![format!("{b}-fanart"), format!("{b}-backdrop"), "fanart".into(), "backdrop".into(), "background".into()],
+        Role::Poster => {
+            vec![format!("{b}-poster"), b, "poster".into(), "folder".into(), "cover".into(), "movie".into()]
+        }
+        Role::Backdrop => vec![
+            format!("{b}-fanart"),
+            format!("{b}-backdrop"),
+            "fanart".into(),
+            "backdrop".into(),
+            "background".into(),
+        ],
         Role::Thumb => vec![format!("{b}-thumb"), format!("{b}-thumbnail"), "thumb".into(), "thumbnail".into()],
     }
 }
@@ -174,7 +182,12 @@ mod tests {
         assert_eq!(read_picture(&d.path().join("a.jpg")).unwrap().1, ".png");
         assert!(matches!(read_picture(&d.path().join("b.jpg")), Err(PictureError::NotAPicture)));
         assert!(matches!(read_picture(&d.path().join("c.svg")), Err(PictureError::Svg)));
-        for (bytes, ext) in [(&b"\xff\xd8\xff\xe0"[..], ".jpg"), (b"RIFFxxxxWEBPVP8 ", ".webp"), (b"GIF89a..", ".gif"), (b"GIF87a..", ".gif")] {
+        for (bytes, ext) in [
+            (&b"\xff\xd8\xff\xe0"[..], ".jpg"),
+            (b"RIFFxxxxWEBPVP8 ", ".webp"),
+            (b"GIF89a..", ".gif"),
+            (b"GIF87a..", ".gif"),
+        ] {
             assert_eq!(picture_ext(bytes), ext);
         }
         assert_eq!(picture_ext(b"BM...."), "");

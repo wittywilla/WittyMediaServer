@@ -56,6 +56,240 @@ const T_TO_B: &[(&str, &str)] = &[
     ("msa", "may"), ("fas", "per"), ("ron", "rum"), ("slk", "slo"), ("bod", "tib"), ("cym", "wel"),
 ];
 
+/// Every ISO 639-1 language with its other codes (ISO 639-2 in both forms, a few retired two-letter ones) and its
+/// English name, plus the three-letter codes media often carries that have no two-letter one. The same table the Go
+/// server's language reader used. The first field is the shortest code and is what readers normalise to.
+const LANGUAGES: &[(&str, &[&str], &str)] = &[
+    ("aa", &["aar"], "Afar"),
+    ("ab", &["abk"], "Abkhazian"),
+    ("ae", &["ave"], "Avestan"),
+    ("af", &["afr"], "Afrikaans"),
+    ("ak", &["aka"], "Akan"),
+    ("am", &["amh"], "Amharic"),
+    ("an", &["arg"], "Aragonese"),
+    ("ar", &["ara"], "Arabic"),
+    ("as", &["asm"], "Assamese"),
+    ("av", &["ava"], "Avaric"),
+    ("ay", &["aym"], "Aymara"),
+    ("az", &["aze"], "Azerbaijani"),
+    ("ba", &["bak"], "Bashkir"),
+    ("be", &["bel"], "Belarusian"),
+    ("bg", &["bul"], "Bulgarian"),
+    ("bh", &["bih"], "Bihari"),
+    ("bi", &["bis"], "Bislama"),
+    ("bm", &["bam"], "Bambara"),
+    ("bn", &["ben"], "Bangla"),
+    ("bo", &["bod", "tib"], "Tibetan"),
+    ("br", &["bre"], "Breton"),
+    ("bs", &["bos"], "Bosnian"),
+    ("ca", &["cat"], "Catalan"),
+    ("ce", &["che"], "Chechen"),
+    ("ch", &["cha"], "Chamorro"),
+    ("co", &["cos"], "Corsican"),
+    ("cr", &["cre"], "Cree"),
+    ("cs", &["ces", "cze"], "Czech"),
+    ("cu", &["chu"], "Church Slavic"),
+    ("cv", &["chv"], "Chuvash"),
+    ("cy", &["cym", "wel"], "Welsh"),
+    ("da", &["dan"], "Danish"),
+    ("de", &["deu", "ger"], "German"),
+    ("dv", &["div"], "Divehi"),
+    ("dz", &["dzo"], "Dzongkha"),
+    ("ee", &["ewe"], "Ewe"),
+    ("el", &["ell", "gre"], "Greek"),
+    ("en", &["eng"], "English"),
+    ("eo", &["epo"], "Esperanto"),
+    ("es", &["spa"], "Spanish"),
+    ("et", &["est"], "Estonian"),
+    ("eu", &["eus", "baq"], "Basque"),
+    ("fa", &["fas", "per"], "Persian"),
+    ("ff", &["ful"], "Fula"),
+    ("fi", &["fin"], "Finnish"),
+    ("fj", &["fij"], "Fijian"),
+    ("fo", &["fao"], "Faroese"),
+    ("fr", &["fra", "fre"], "French"),
+    ("fy", &["fry"], "Western Frisian"),
+    ("ga", &["gle"], "Irish"),
+    ("gd", &["gla"], "Scottish Gaelic"),
+    ("gl", &["glg"], "Galician"),
+    ("gn", &["grn"], "Guarani"),
+    ("gu", &["guj"], "Gujarati"),
+    ("gv", &["glv"], "Manx"),
+    ("ha", &["hau"], "Hausa"),
+    ("he", &["heb", "iw"], "Hebrew"),
+    ("hi", &["hin"], "Hindi"),
+    ("ho", &["hmo"], "Hiri Motu"),
+    ("hr", &["hrv"], "Croatian"),
+    ("ht", &["hat"], "Haitian Creole"),
+    ("hu", &["hun"], "Hungarian"),
+    ("hy", &["hye", "arm"], "Armenian"),
+    ("hz", &["her"], "Herero"),
+    ("ia", &["ina"], "Interlingua"),
+    ("id", &["ind", "in"], "Indonesian"),
+    ("ie", &["ile"], "Interlingue"),
+    ("ig", &["ibo"], "Igbo"),
+    ("ii", &["iii"], "Sichuan Yi"),
+    ("ik", &["ipk"], "Inupiaq"),
+    ("io", &["ido"], "Ido"),
+    ("is", &["isl", "ice"], "Icelandic"),
+    ("it", &["ita"], "Italian"),
+    ("iu", &["iku"], "Inuktitut"),
+    ("ja", &["jpn"], "Japanese"),
+    ("jv", &["jav"], "Javanese"),
+    ("ka", &["kat", "geo"], "Georgian"),
+    ("kg", &["kon"], "Kongo"),
+    ("ki", &["kik"], "Kikuyu"),
+    ("kj", &["kua"], "Kuanyama"),
+    ("kk", &["kaz"], "Kazakh"),
+    ("kl", &["kal"], "Kalaallisut"),
+    ("km", &["khm"], "Khmer"),
+    ("kn", &["kan"], "Kannada"),
+    ("ko", &["kor"], "Korean"),
+    ("kr", &["kau"], "Kanuri"),
+    ("ks", &["kas"], "Kashmiri"),
+    ("ku", &["kur"], "Kurdish"),
+    ("kv", &["kom"], "Komi"),
+    ("kw", &["cor"], "Cornish"),
+    ("ky", &["kir"], "Kyrgyz"),
+    ("la", &["lat"], "Latin"),
+    ("lb", &["ltz"], "Luxembourgish"),
+    ("lg", &["lug"], "Ganda"),
+    ("li", &["lim"], "Limburgish"),
+    ("ln", &["lin"], "Lingala"),
+    ("lo", &["lao"], "Lao"),
+    ("lt", &["lit"], "Lithuanian"),
+    ("lu", &["lub"], "Luba-Katanga"),
+    ("lv", &["lav"], "Latvian"),
+    ("mg", &["mlg"], "Malagasy"),
+    ("mh", &["mah"], "Marshallese"),
+    ("mi", &["mri", "mao"], "Māori"),
+    ("mk", &["mkd", "mac"], "Macedonian"),
+    ("ml", &["mal"], "Malayalam"),
+    ("mn", &["mon"], "Mongolian"),
+    ("mr", &["mar"], "Marathi"),
+    ("ms", &["msa", "may"], "Malay"),
+    ("mt", &["mlt"], "Maltese"),
+    ("my", &["mya", "bur"], "Burmese"),
+    ("na", &["nau"], "Nauru"),
+    ("nb", &["nob"], "Norwegian Bokmål"),
+    ("nd", &["nde"], "North Ndebele"),
+    ("ne", &["nep"], "Nepali"),
+    ("ng", &["ndo"], "Ndonga"),
+    ("nl", &["nld", "dut"], "Dutch"),
+    ("nn", &["nno"], "Norwegian Nynorsk"),
+    ("no", &["nor"], "Norwegian"),
+    ("nr", &["nbl"], "South Ndebele"),
+    ("nv", &["nav"], "Navajo"),
+    ("ny", &["nya"], "Nyanja"),
+    ("oc", &["oci"], "Occitan"),
+    ("oj", &["oji"], "Ojibwa"),
+    ("om", &["orm"], "Oromo"),
+    ("or", &["ori"], "Odia"),
+    ("os", &["oss"], "Ossetic"),
+    ("pa", &["pan"], "Punjabi"),
+    ("pi", &["pli"], "Pali"),
+    ("pl", &["pol"], "Polish"),
+    ("ps", &["pus"], "Pashto"),
+    ("pt", &["por"], "Portuguese"),
+    ("qu", &["que"], "Quechua"),
+    ("rm", &["roh"], "Romansh"),
+    ("rn", &["run"], "Rundi"),
+    ("ro", &["ron", "rum", "mo", "mol"], "Romanian"),
+    ("ru", &["rus"], "Russian"),
+    ("rw", &["kin"], "Kinyarwanda"),
+    ("sa", &["san"], "Sanskrit"),
+    ("sc", &["srd"], "Sardinian"),
+    ("sd", &["snd"], "Sindhi"),
+    ("se", &["sme"], "Northern Sami"),
+    ("sg", &["sag"], "Sango"),
+    ("si", &["sin"], "Sinhala"),
+    ("sk", &["slk", "slo"], "Slovak"),
+    ("sl", &["slv"], "Slovenian"),
+    ("sm", &["smo"], "Samoan"),
+    ("sn", &["sna"], "Shona"),
+    ("so", &["som"], "Somali"),
+    ("sq", &["sqi", "alb"], "Albanian"),
+    ("sr", &["srp"], "Serbian"),
+    ("ss", &["ssw"], "Swati"),
+    ("st", &["sot"], "Southern Sotho"),
+    ("su", &["sun"], "Sundanese"),
+    ("sv", &["swe"], "Swedish"),
+    ("sw", &["swa"], "Swahili"),
+    ("ta", &["tam"], "Tamil"),
+    ("te", &["tel"], "Telugu"),
+    ("tg", &["tgk"], "Tajik"),
+    ("th", &["tha"], "Thai"),
+    ("ti", &["tir"], "Tigrinya"),
+    ("tk", &["tuk"], "Turkmen"),
+    ("tl", &["tgl"], "Tagalog"),
+    ("tn", &["tsn"], "Tswana"),
+    ("to", &["ton"], "Tongan"),
+    ("tr", &["tur"], "Turkish"),
+    ("ts", &["tso"], "Tsonga"),
+    ("tt", &["tat"], "Tatar"),
+    ("tw", &["twi"], "Twi"),
+    ("ty", &["tah"], "Tahitian"),
+    ("ug", &["uig"], "Uyghur"),
+    ("uk", &["ukr"], "Ukrainian"),
+    ("ur", &["urd"], "Urdu"),
+    ("uz", &["uzb"], "Uzbek"),
+    ("ve", &["ven"], "Venda"),
+    ("vi", &["vie"], "Vietnamese"),
+    ("vo", &["vol"], "Volapük"),
+    ("wa", &["wln"], "Walloon"),
+    ("wo", &["wol"], "Wolof"),
+    ("xh", &["xho"], "Xhosa"),
+    ("yi", &["yid", "ji"], "Yiddish"),
+    ("yo", &["yor"], "Yoruba"),
+    ("za", &["zha"], "Zhuang"),
+    ("zh", &["zho", "chi"], "Chinese"),
+    ("zu", &["zul"], "Zulu"),
+    ("ast", &[], "Asturian"),
+    ("ceb", &[], "Cebuano"),
+    ("cmn", &[], "Mandarin Chinese"),
+    ("fil", &[], "Filipino"),
+    ("gsw", &[], "Swiss German"),
+    ("haw", &[], "Hawaiian"),
+    ("hmn", &[], "Hmong"),
+    ("kab", &[], "Kabyle"),
+    ("mni", &[], "Manipuri"),
+    ("nan", &[], "Min Nan Chinese"),
+    ("nds", &[], "Low German"),
+    ("sco", &[], "Scots"),
+    ("tlh", &[], "Klingon"),
+    ("yue", &[], "Cantonese"),
+    ("wuu", &[], "Wu Chinese"),
+    ("mul", &[], "Multiple languages"),
+    ("zxx", &[], "No language"),
+    ("und", &[], "Undetermined"),
+    ("mis", &[], "Uncoded language"),
+];
+
+fn language_entry(code: &str) -> Option<&'static (&'static str, &'static [&'static str], &'static str)> {
+    let c = code.trim().to_ascii_lowercase();
+    LANGUAGES.iter().find(|(short, others, _)| *short == c || others.contains(&c.as_str()))
+}
+
+/// The language a tag stands for, as its shortest code: "pt-BR", "por" and "pt" are "pt"; "ger" and "deu" are "de";
+/// "kat" is "ka". None when the language is not in the table (a well-formed rare code is not refused, it just has no
+/// short form; use [`normalize_language`] for that).
+pub fn language_base(tag: &str) -> Option<&'static str> {
+    let base = tag.trim().split(['-', '_']).next().unwrap_or("");
+    language_entry(base).map(|(short, ..)| *short)
+}
+
+/// A language's English name from any form of its tag ("Georgian" for "kat"); None when unknown.
+pub fn language_name(tag: &str) -> Option<&'static str> {
+    let base = tag.trim().split(['-', '_']).next().unwrap_or("");
+    language_entry(base).map(|(.., name)| *name)
+}
+
+/// The shortest code of a language given by its English name, in any case ("dutch" is "nl"); None when unknown.
+pub fn language_from_name(name: &str) -> Option<&'static str> {
+    let n = name.trim();
+    LANGUAGES.iter().find(|(.., english)| english.eq_ignore_ascii_case(n)).map(|(short, ..)| *short)
+}
+
 /// A language tag as the library keeps it: lower case, ISO 639-2/B when it's a three-letter code. "und", "zxx",
 /// "mis" and "" are no language (None). Longer tags (BCP 47, "pt-BR") are kept, lower-cased in the language part.
 pub fn normalize_language(tag: &str) -> Option<String> {
@@ -180,6 +414,19 @@ mod tests {
         assert_eq!(normalize_language("und"), None);
         assert_eq!(normalize_language(""), None);
         assert_eq!(normalize_language("pt-BR").as_deref(), Some("pt-br"));
+    }
+
+    #[test]
+    fn language_table() {
+        assert_eq!(language_base("kat"), Some("ka"));
+        assert_eq!(language_base("geo"), Some("ka"));
+        assert_eq!(language_base("pt-BR"), Some("pt"));
+        assert_eq!(language_base("deu"), Some("de"));
+        assert_eq!(language_base("fil"), Some("fil"));
+        assert_eq!(language_base("xx"), None);
+        assert_eq!(language_name("kat"), Some("Georgian"));
+        assert_eq!(language_from_name("GEORGIAN"), Some("ka"));
+        assert_eq!(language_from_name("nonsense"), None);
     }
 
     #[test]

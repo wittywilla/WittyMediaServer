@@ -7,7 +7,7 @@
 
 use std::fmt::Write as _;
 
-use super::text::normalize;
+use super::text::normalize_as;
 use super::xml::{Token, tokenize};
 
 /// The most of a subtitle file that is read. A film's subtitles are a few hundred kilobytes.
@@ -37,10 +37,16 @@ pub fn reads_itself(format: &str) -> bool {
 
 /// Makes WebVTT from a format [`reads_itself`] says it can read.
 pub fn convert(format: &str, bytes: &[u8]) -> Result<String, SubtitleError> {
+    convert_as(format, bytes, None)
+}
+
+/// As [`convert`], reading bytes that are not UTF-8 and name no charset in the given one (see
+/// [`super::text::charset_for_language`]).
+pub fn convert_as(format: &str, bytes: &[u8], charset: Option<&str>) -> Result<String, SubtitleError> {
     if bytes.len() > MAX_INPUT {
         return Err(SubtitleError::TooLarge);
     }
-    let text = normalize(bytes);
+    let text = normalize_as(bytes, charset);
     match format {
         "vtt" => Ok(if text.starts_with("WEBVTT") { text } else { format!("WEBVTT\n\n{text}") }),
         "srt" => Ok(from_srt(&text)),
@@ -596,6 +602,21 @@ mod tests {
             utf16.extend(u.to_le_bytes());
         }
         assert!(convert("srt", &utf16).expect("converts").contains("00:00:01.000 --> 00:00:02.000"));
+    }
+
+    #[test]
+    fn legacy_codepages_are_decoded_with_a_hint() {
+        // Windows-1250: a Czech line.
+        let cz = convert_as("srt", b"1\n00:00:01,000 --> 00:00:02,000\nP\xF8\xED\x9Aern\xE1 \x9Eelva\n", Some("windows-1250")).expect("converts");
+        assert!(cz.contains("Příšerná želva"), "{cz}");
+        // Shift_JIS.
+        let ja = convert_as("srt", b"1\n00:00:01,000 --> 00:00:02,000\n\x82\xB1\x82\xF1\x82\xC9\x82\xBF\x82\xCD\n", Some("shift_jis")).expect("converts");
+        assert!(ja.contains("こんにちは"), "{ja}");
+        // A TTML file that declares its own charset needs no hint.
+        let mut x = b"<?xml version=\"1.0\" encoding=\"Shift_JIS\"?><tt><body><p begin=\"1s\" end=\"2s\">".to_vec();
+        x.extend(b"\x82\xB1\x82\xF1");
+        x.extend(b"</p></body></tt>");
+        assert!(convert("ttml", &x).expect("converts").contains("こん"));
     }
 
     #[test]

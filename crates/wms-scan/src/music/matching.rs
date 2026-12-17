@@ -9,6 +9,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+
 /// The farthest a song's start may be from the video's, either way, in milliseconds.
 pub const MAX_SYNC_MS: i64 = 10 * 60 * 1000;
 /// The same take, give or take how a file was cut.
@@ -72,40 +74,14 @@ pub struct Pair {
 
 // ---- name folding
 
-/// A letter with its accent taken off.
-fn unaccent(c: char) -> Option<&'static str> {
-    Some(match c {
-        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => "a",
-        'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' => "c",
-        'ď' | 'đ' => "d",
-        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => "e",
-        'ĝ' | 'ğ' | 'ġ' | 'ģ' => "g",
-        'ì' | 'í' | 'î' | 'ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' | 'ı' => "i",
-        'ķ' => "k",
-        'ĺ' | 'ļ' | 'ľ' | 'ł' => "l",
-        'ñ' | 'ń' | 'ņ' | 'ň' => "n",
-        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ŏ' | 'ő' => "o",
-        'ŕ' | 'ŗ' | 'ř' => "r",
-        'ś' | 'ŝ' | 'ş' | 'š' | 'ș' => "s",
-        'ţ' | 'ť' | 'ț' => "t",
-        'ù' | 'ú' | 'û' | 'ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => "u",
-        'ŵ' => "w",
-        'ý' | 'ÿ' | 'ŷ' => "y",
-        'ź' | 'ż' | 'ž' => "z",
-        'ß' => "ss",
-        'æ' => "ae",
-        'œ' => "oe",
-        _ => return None,
-    })
-}
-
 /// Folds a name for comparing: accents and case gone, "&" read as "and", anything that is not a letter or a digit
 /// made a single space.
 pub fn key(s: &str) -> String {
     let mut b = String::new();
     let mut space = false;
-    for c in s.chars().flat_map(char::to_lowercase) {
-        if (0x300..0x370).contains(&(c as u32)) {
+    // Lower case, then NFKD, then the accents (combining marks) dropped, as for every script.
+    for c in s.to_lowercase().nfkd() {
+        if is_combining_mark(c) {
             continue; // the accent of a letter already written
         }
         if c == '&' || c == '+' {
@@ -114,9 +90,6 @@ pub fn key(s: &str) -> String {
             }
             b.push_str("and ");
             space = true;
-        } else if let Some(plain) = unaccent(c) {
-            b.push_str(plain);
-            space = false;
         } else if c.is_alphanumeric() {
             b.push(c);
             space = false;
@@ -456,6 +429,16 @@ mod tests {
         assert!(ps.iter().all(|p| !(p.sure && p.how == How::Close)));
         let ps = match_videos(&songs, &videos, |s, v| s == 1 && v == 101);
         assert!(find(&ps, 1, 101).is_none(), "an untied pair stays untied");
+    }
+
+    #[test]
+    fn every_script_folds() {
+        assert_eq!(key("Ελληνικά Τραγούδια"), key("ΕΛΛΗΝΙΚΑ τραγουδια"));
+        assert_eq!(key("Ελληνικά"), "ελληνικα");
+        assert_eq!(title_key("Bài Hát Việt (Official Video)"), "bai hat viet");
+        assert_eq!(key("Việt Nam"), "viet nam");
+        assert_eq!(key("ｆｕｌｌ　ｗｉｄｔｈ"), "full width");
+        assert_eq!(artist_key("Björk"), artist_key("Bjork"));
     }
 
     #[test]

@@ -115,7 +115,9 @@ export type Info = {
   stereo3d?: boolean
 }
 
-export type Answer = { sessionId: string; presentation: Presentation; stream?: Stream; info?: Info; chapterNames?: string[] }
+export type Answer = { sessionId: string; presentation: Presentation; stream?: Stream; info?: Info; chapterNames?: string[]
+  /** The presentation's music, played beside `stream` (which stays silent of it). */
+  music?: Stream }
 
 export type ActionKey = '' | 'up' | 'down' | 'left' | 'right' | 'enter' | 'menu' | 'title' | 'resume' | 'return' | 'next' | 'prev'
 
@@ -140,6 +142,8 @@ export type SubEvent = {
   pic?: string
   text?: string
   color?: string
+  /** The text's outline colour, #rrggbb. */
+  outline?: string
   size?: number
   halign?: number
   valign?: number

@@ -11,6 +11,7 @@ import { focusControls, onTv, stepFocus, toggleFullscreen, useIdle, useSheetLayo
 import { useSource } from './hls'
 import { StereoLayer, SubtitleLayer } from './Layers'
 import { MiniBar } from './MiniBar'
+import { planMusic, type MusicSource } from './music'
 import { Picker, type Tile } from './Picker'
 import { buttonsOn, commandFor, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, stepChapter, type Rect } from './plan'
 import { withDefaults, type DiscPrefs } from './prefs'
@@ -81,6 +82,11 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const [info, setInfo] = useState<Info | null>(null)
   const [names, setNames] = useState<{ ttn?: number; names: string[] } | null>(null)
   const [source, setSource] = useState<Source | null>(null)
+  // Music beside a still picture or slideshow, in its own hidden element on its own clock.
+  const audio = useRef<HTMLAudioElement | null>(null)
+  const [music, setMusic] = useState<MusicSource | null>(null)
+  const musicRef = useRef<MusicSource | null>(null)
+  const musicHeld = useRef(false) // paused by the viewer or the disc
   const [err, setErr] = useState('')
   const [said, setSaid] = useState('')
   const [needClick, setNeedClick] = useState(false)
@@ -109,7 +115,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const st = useVideoState(video)
 
   const say = (text: string) => setSaid(text)
-  const showRef = useRef<(a: { presentation: Presentation; stream?: Stream; info?: Info; chapterNames?: string[] }) => void>(() => {})
+  const showRef = useRef<(a: { presentation: Presentation; stream?: Stream; info?: Info; chapterNames?: string[]; music?: Stream }) => void>(() => {})
   const actRef = useRef<(a: Action) => Promise<void>>(async () => {})
 
   // The start the page asked for, or the viewer's own: a menu, the disc's choice, or its film (the menu opens, then the
@@ -170,14 +176,17 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   // What the server said is now on screen. The stream's token says whether it is a new stream: the same token means the
   // same stream carries on, and only the highlight, a message or the place in it changes (a seek). An answer without a
   // stream for a clip means the clip already playing; without a clip, none.
-  const show = (a: { presentation: Presentation; stream?: Stream; info?: Info; chapterNames?: string[] }) => {
+  const show = (a: { presentation: Presentation; stream?: Stream; info?: Info; chapterNames?: string[]; music?: Stream }) => {
     const p = a.presentation
+    // The music plays on while its address is the same, and stops when an answer leaves it out.
+    const plan = planMusic(musicRef.current, a.music ? { url: streamUrl(a.music.url), token: a.music.token } : null)
+    if (plan.changed) { musicRef.current = plan.next; setMusic(plan.next) }
     // The names belong to the title playing: kept while it stays the same, replaced when an answer brings others.
     if (a.chapterNames) setNames({ ttn: p.title?.ttn, names: a.chapterNames })
     else if (p.kind !== 'title') setNames(null)
     if (a.info) setInfo(a.info)
     const prev = presRef.current
-    if (p.pause != null) { const v = video.current; if (v) { if (p.pause) v.pause(); else v.play().catch(() => {}) } }
+    if (p.pause != null) { const v = video.current; if (v) { if (p.pause) v.pause(); else v.play().catch(() => {}) } musicHeld.current = p.pause; const m = audio.current; if (m) { if (p.pause) m.pause(); else m.play().catch(() => {}) } }
     const token = a.stream ? a.stream.token : p.media?.type === 'clip' ? tokenRef.current : null
     const sameStream = token === tokenRef.current
     // Same screen, same stream: only the highlight (or a message) changed.
@@ -264,7 +273,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
           if (abort.signal.aborted) return
           since = r.change
           if (r.frame) setBdjFrame(bdjFrameUrl(base, sid, r.change))
-          if (r.presentation) showRef.current({ presentation: r.presentation })
+          if (r.presentation) showRef.current({ presentation: r.presentation, music: musicRef.current ?? undefined }) // the poll says nothing of the music: it goes on
           r.sounds?.forEach((id) => playSound(id + 1))
           const v = video.current
           if (v && r.pause != null) { if (r.pause) v.pause(); else v.play().catch(() => {}) }
@@ -301,6 +310,19 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     http.none('POST', actionPath(base, id), { type: 'pointer', x: at.x, y: at.y } satisfies Action).catch(() => {})
     return true
   }
+
+  // The music: its own source, started when ready unless held, and paused with the player.
+  useSource(audio, music?.url ?? null, music?.token ?? null, {
+    onReady: () => { if (!musicHeld.current && !holdPlay.current) audio.current?.play().catch(() => {}) },
+    onError: () => { /* the picture goes on without its music */ },
+  })
+  useEffect(() => {
+    const v = video.current, m = audio.current
+    if (!v || !m) return
+    const follow = () => { if (v.paused) m.pause(); else if (!musicHeld.current) m.play().catch(() => {}) }
+    v.addEventListener('pause', follow); v.addEventListener('play', follow)
+    return () => { v.removeEventListener('pause', follow); v.removeEventListener('play', follow) }
+  }, [])
 
   // Media source.
   useSource(video, source?.url ?? null, source?.token ?? null, {
@@ -555,6 +577,12 @@ export default function DiscPlayer(props: DiscPlayerProps) {
 
   const togglePlay = () => {
     const v = video.current
+    const m = audio.current
+    // A picture with music and no clip: the song is what plays or pauses.
+    if (m && music && pres?.media?.type !== 'clip') {
+      if (m.paused) { musicHeld.current = false; setStopped(false); m.play().catch(() => {}) } else if (!locked('pause')) { musicHeld.current = true; m.pause() }
+      return
+    }
     if (!v) return
     if (stopped) { setStopped(false); v.play().catch(() => {}); return }
     if (v.paused) v.play().catch(() => {}); else if (!locked('pause')) v.pause()
@@ -592,11 +620,11 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       case 'angle': if ((title?.angles || 1) > 1) setPicker('angle'); break
       case 'prev': if (pres?.kind === 'title') seekChapter(-1); else act({ type: 'chapter', chapter: -1 }); break
       case 'next': if (pres?.kind === 'title') seekChapter(1); else act({ type: 'chapter', chapter: 1 }); break
-      case 'rew': if (v && !locked('seek')) v.currentTime = Math.max(0, v.currentTime - 10); break
-      case 'ff': if (v && !locked('seek')) v.currentTime += 30; break
-      case 'play': setStopped(false); v?.play().catch(() => {}); break
-      case 'pause': v?.pause(); break
-      case 'stop': v?.pause(); setStopped(true); break
+      case 'rew': { const c = pres?.media?.type !== 'clip' && music && audio.current ? audio.current : v; if (c && !locked('seek')) c.currentTime = Math.max(0, c.currentTime - 10); break }
+      case 'ff': { const c = pres?.media?.type !== 'clip' && music && audio.current ? audio.current : v; if (c && !locked('seek')) c.currentTime += 30; break }
+      case 'play': setStopped(false); musicHeld.current = false; v?.play().catch(() => {}); audio.current?.play().catch(() => {}); break
+      case 'pause': musicHeld.current = true; v?.pause(); audio.current?.pause(); break
+      case 'stop': musicHeld.current = true; v?.pause(); audio.current?.pause(); setStopped(true); break
       default:
         if (k.startsWith('digit')) {
           const d = Number(k.slice(5))
@@ -720,6 +748,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
             : rect && !fill ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height, maxWidth: 'none', maxHeight: 'none', objectFit: 'fill' } : { inset: 0 }),
         }} />
         {prefs.stereo !== 'off' && rect && <StereoLayer video={video} rect={rect} mode={prefs.stereo} out={prefs.stereoOut} />}
+        <audio ref={audio} hidden preload="auto" />
         {frozen && source && <img className="dp-frozen" src={frozen} alt="" style={{ objectFit }} />}
         {menu && sid && rect && scale && (pres?.kind !== 'title' || (hasPopup && popupOpen)) && (
           <div className="dp-layer" style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}>

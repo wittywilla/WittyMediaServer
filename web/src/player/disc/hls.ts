@@ -16,7 +16,7 @@ type Options = {
 /** Whether this browser takes HLS through Media Source (hls.js) rather than natively. */
 export const usesHlsJs = () => Hls.isSupported()
 
-export function useSource(video: React.RefObject<HTMLVideoElement | null>, url: string | null, token: string | null, options: Options = {}) {
+export function useSource(video: React.RefObject<HTMLMediaElement | null>, url: string | null, token: string | null, options: Options = {}) {
   const opts = useRef(options)
   opts.current = options
   useEffect(() => {

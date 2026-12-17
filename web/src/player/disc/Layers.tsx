@@ -9,6 +9,9 @@ import { subpicUrl, subsPath } from './urls'
 // design-ok: subtitles are the disc's own, in its colours; these are what it leaves out
 const SUB_COLOUR = '#fff', SUB_SHADOW = '0 0 3px #000, 0 0 3px #000'
 
+/** A text-shadow ring in the disc's outline colour (#rrggbb), or nothing when it names none. */
+const outlineShadow = (c?: string) => (c && /^#[0-9a-fA-F]{6}$/.test(c) ? [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].map(([x, y]) => `${x}px ${y}px 2px ${c}`).join(', ') : undefined)
+
 /**
  * SubtitleLayer draws the disc's own subtitles over the video: pictures, or text in the browser's type. They are
  * fetched in two-minute windows around the playhead. `size` scales them around their bottom centre (bigger captions grow
@@ -68,7 +71,7 @@ export function SubtitleLayer({ http, base, sid, video, title, rect, size = 1, s
               alignItems: e.valign === 1 ? 'flex-start' : e.valign === 2 ? 'center' : 'flex-end',
               textAlign: e.halign === 1 ? 'left' : e.halign === 3 ? 'right' : 'center',
               fontSize: (e.size || 42) * sy * size, fontWeight: e.bold ? 700 : 400, fontStyle: e.italic ? 'italic' : undefined,
-              color: e.color || SUB_COLOUR, textShadow: SUB_SHADOW,
+              color: e.color || SUB_COLOUR, textShadow: outlineShadow(e.outline) ?? SUB_SHADOW,
             }}>{e.text}</div>
           )
         }

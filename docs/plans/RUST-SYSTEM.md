@@ -15,11 +15,11 @@ split, where the code goes, and every decision taken on the way, with its reason
 | #1127 | update and `wms-net` | Stacked on #1116. `wms-net` is the program's one outgoing HTTPS client (decision 7) |
 | #1128 | diag | Stacked on #1116 |
 | #1111 | tray | |
-| #1118 | notify | Not wired in. Fails cargo-deny on webpki-roots until it moves onto `wms-net` |
+| #1118 | notify | Not wired in. On `wms-net`, with no bundled certificate list |
 | #1119 | together | Not wired in |
 | #1121 | remote | Not wired in |
 
-**In flight:** moving notify onto `wms-net`, in worktree `rust-system-wt/notify`. Its uncommitted or unpushed work stays in that worktree. `wms-net` gains `tls::connector` for SMTP; copy that back to the update branch so both copies of `wms-net` match.
+**In flight:** nothing. Notify is on `wms-net` (#1118), and `wms-net`'s `tls::connector` (used for mail) is the same on the update and notify branches.
 
 **Next three:**
 1. Remote's ACME onto `wms-net`, replacing instant-acme's hyper-rustls.

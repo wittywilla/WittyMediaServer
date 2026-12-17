@@ -19,12 +19,12 @@ split, where the code goes, and every decision taken on the way, with its reason
 | #1119 | together | Not wired in |
 | #1121 | remote | Not wired in |
 
-**In flight:** nothing. Notify is on `wms-net` (#1118), and `wms-net`'s `tls::connector` (used for mail) is the same on the update and notify branches.
+**In flight:** nothing. Update, notify and remote's ACME all use `wms-net`, the program's one HTTPS client. No bundled certificate list and no second HTTP stack remain. ACME is on in every build.
 
 **Next three:**
-1. Remote's ACME onto `wms-net`, replacing instant-acme's hyper-rustls.
-2. The HTTP wave: `system`, `backup`, `remote`, `update` and `logs` yaml in the contract, handlers in `wms-http/src/api/<area>.rs`, and notify, together and remote wired into the server. Settings-store wiring for `updateCheck`, the log settings and the backup schedule.
-3. Peer to peer on iroh (SYS-142..156; only the trait exists).
+1. The HTTP wave: `system`, `backup`, `remote`, `update` and `logs` yaml in the contract, and handlers in `wms-http/src/api/<area>.rs`. Wire notify, together and remote into the server. Wire the settings store for `updateCheck`, the log settings and the backup schedule.
+2. Peer to peer on iroh (SYS-142..156; only the trait exists).
+3. Windows checks of `wms-net`: system certificates, and CONNECT through a proxy (net.md, Windows handoff).
 
 **Size budget:** binaryMB is 16 (core, b6236cd5), with a line per area in RUST-SERVER.md (Budgets). The Linux base is about 11.5 MB. macOS deltas over the base: instance +0.27, backup +1.09, diag +0.72, update with `wms-net` +1.74 (its line is about 1.5; the numbers are in #1127).
 

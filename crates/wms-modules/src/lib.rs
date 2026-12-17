@@ -297,7 +297,7 @@ impl Modules {
         let file = file.to_owned();
         let done = tokio::task::spawn_blocking(move || {
             let host = package::Host { version: &version, api: witty_schemas::API, platform: &platform };
-            package::install(&file, None, &host, &root)
+            package::install(&file, None, &host, &root, None)
         });
         let done = done.await.map_err(|e| Error::Invalid(format!("installing stopped: {e}")))?.map_err(said)?;
         let (id, version, by) = (done.manifest.id.clone(), done.manifest.version.clone(), done.by);

@@ -2855,7 +2855,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "witty"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=2602be7157303af4b7322fe3e438a87cbb6c1931#2602be7157303af4b7322fe3e438a87cbb6c1931"
+source = "git+https://github.com/wittywilla/WittyModule?rev=cd833135060f35592e758aa68368e8b57812a47c#cd833135060f35592e758aa68368e8b57812a47c"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2873,7 +2873,7 @@ dependencies = [
 [[package]]
 name = "witty-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=2602be7157303af4b7322fe3e438a87cbb6c1931#2602be7157303af4b7322fe3e438a87cbb6c1931"
+source = "git+https://github.com/wittywilla/WittyModule?rev=cd833135060f35592e758aa68368e8b57812a47c#cd833135060f35592e758aa68368e8b57812a47c"
 dependencies = [
  "axum",
  "http-body-util",
@@ -2902,7 +2902,7 @@ dependencies = [
 [[package]]
 name = "witty-diag"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=2602be7157303af4b7322fe3e438a87cbb6c1931#2602be7157303af4b7322fe3e438a87cbb6c1931"
+source = "git+https://github.com/wittywilla/WittyModule?rev=cd833135060f35592e758aa68368e8b57812a47c#cd833135060f35592e758aa68368e8b57812a47c"
 dependencies = [
  "serde",
  "serde_json",
@@ -2911,13 +2911,15 @@ dependencies = [
 [[package]]
 name = "witty-engine"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=2602be7157303af4b7322fe3e438a87cbb6c1931#2602be7157303af4b7322fe3e438a87cbb6c1931"
+source = "git+https://github.com/wittywilla/WittyModule?rev=cd833135060f35592e758aa68368e8b57812a47c#cd833135060f35592e758aa68368e8b57812a47c"
 dependencies = [
  "axum",
  "base64 0.22.1",
  "ed25519-dalek",
  "getrandom 0.3.4",
+ "jiff",
  "regex",
+ "semver",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -2937,7 +2939,7 @@ dependencies = [
 [[package]]
 name = "witty-gen"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=2602be7157303af4b7322fe3e438a87cbb6c1931#2602be7157303af4b7322fe3e438a87cbb6c1931"
+source = "git+https://github.com/wittywilla/WittyModule?rev=cd833135060f35592e758aa68368e8b57812a47c#cd833135060f35592e758aa68368e8b57812a47c"
 dependencies = [
  "regex",
  "serde_json",
@@ -2947,12 +2949,13 @@ dependencies = [
 [[package]]
 name = "witty-host"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=2602be7157303af4b7322fe3e438a87cbb6c1931#2602be7157303af4b7322fe3e438a87cbb6c1931"
+source = "git+https://github.com/wittywilla/WittyModule?rev=cd833135060f35592e758aa68368e8b57812a47c#cd833135060f35592e758aa68368e8b57812a47c"
 dependencies = [
  "axum",
  "jiff",
  "serde",
  "serde_json",
+ "sysinfo",
  "tempfile",
  "tokio",
  "witty",
@@ -2967,7 +2970,7 @@ dependencies = [
 [[package]]
 name = "witty-hostkit"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=2602be7157303af4b7322fe3e438a87cbb6c1931#2602be7157303af4b7322fe3e438a87cbb6c1931"
+source = "git+https://github.com/wittywilla/WittyModule?rev=cd833135060f35592e758aa68368e8b57812a47c#cd833135060f35592e758aa68368e8b57812a47c"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2991,13 +2994,14 @@ dependencies = [
  "witty-diag",
  "witty-gen",
  "witty-manifest",
+ "witty-schemas",
  "zip",
 ]
 
 [[package]]
 name = "witty-manifest"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=2602be7157303af4b7322fe3e438a87cbb6c1931#2602be7157303af4b7322fe3e438a87cbb6c1931"
+source = "git+https://github.com/wittywilla/WittyModule?rev=cd833135060f35592e758aa68368e8b57812a47c#cd833135060f35592e758aa68368e8b57812a47c"
 dependencies = [
  "regex",
  "semver",
@@ -3011,7 +3015,7 @@ dependencies = [
 [[package]]
 name = "witty-schemas"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=2602be7157303af4b7322fe3e438a87cbb6c1931#2602be7157303af4b7322fe3e438a87cbb6c1931"
+source = "git+https://github.com/wittywilla/WittyModule?rev=cd833135060f35592e758aa68368e8b57812a47c#cd833135060f35592e758aa68368e8b57812a47c"
 dependencies = [
  "jsonschema",
  "serde_json",

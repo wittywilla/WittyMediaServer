@@ -639,7 +639,7 @@ async fn email_over_tls_and_starttls() {
     for (wire, security) in [(Wire::Tls, "tls"), (Wire::StartTls, "starttls")] {
         let (_dir, db) = open().await;
         let (port, mut got) = fake_smtp(wire, Some(ca.acceptor.clone())).await;
-        let sender = Sender::trusting(db.clone(), vec![ca.cert.clone()]);
+        let sender = Sender::trusting(db.clone(), vec![ca.cert.to_vec()]);
         configure(&sender, port, security, "me", "pw").await;
         sender.deliver(&me(), &Note::new(Kind::Server, "Secure"), false).await.expect("delivered");
         let mail = heard(&mut got).await;

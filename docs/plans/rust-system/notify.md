@@ -22,7 +22,7 @@ The server's name is read from the core's `server-name` setting.
 
 | Decision | Why |
 |---|---|
-| SMTP is hand-written over tokio + rustls, no `lettre` | A notification is one message per connection: EHLO, STARTTLS, AUTH PLAIN, MAIL, RCPT, DATA, QUIT is about 200 lines. `lettre` brings its own address, MIME and pool code and several more crates for a feature we use a tenth of. |
+| SMTP is hand-written over tokio + `wms_net::tls`, no `lettre` | A notification is one message per connection: EHLO, STARTTLS, AUTH PLAIN, MAIL, RCPT, DATA, QUIT is about 200 lines. `lettre` brings its own address, MIME and pool code and several more crates for a feature we use a tenth of. |
 | Webhook uses hyper's client (http1) over the same rustls connector, not `reqwest` | `reqwest` is not in the workspace and would add a second HTTP stack. hyper and hyper-util are already shipped; only hyper's `client` feature is new. |
 | rustls with the `ring` provider and `webpki-roots` | One TLS stack for both channels, no system library, same on every platform. The roots are built in, so a server with a private authority needs `Sender::trusting(db, certs)`. The ring provider's `default_provider` is deprecated for lacking post-quantum key exchange; a notification does not need it, so the warning is allowed in one place. |
 | TLS 1.2 or newer, certificate always checked | As Go (MinVersion 1.2). No option to skip checking. |
@@ -63,6 +63,21 @@ let sender = wms_notify::Sender::new(db.clone());
 { let s = sender.clone(); notes.set_out(move |uid, n| { s.enqueue(uid, n); }); }
 tokio::spawn({ let s = sender.clone(); async move { s.run(shutdown_signal()).await } });
 ```
+
+## Moved onto wms-net
+
+The crate no longer has an HTTP or TLS stack of its own (the decisions above about hyper's client, `webpki-roots` and
+`src/tls.rs` are replaced by this).
+
+- Webhooks send through `wms_net::Client`: redirects off (a redirect is a failure), 15 seconds in all and for connecting and
+  silence, at most 64 KiB of the answer read, the same signature header. The system's proxy settings now apply, as in the Go
+  server.
+- Mail gets its TLS from `wms_net::tls::connector` (implicit TLS and STARTTLS) and the host name from `tls::server_name`.
+  Trust is the system's certificate store; `webpki-roots` is gone from the program.
+- `Sender::trusting(db, roots)` now takes DER bytes (`Vec<Vec<u8>>`) and hands them to wms-net's `extra_roots` option, which
+  tests use for their loopback servers.
+- Dependencies removed: `webpki-roots`, `hyper`, `hyper-util`, `http-body-util`, `rustls` and `tokio-rustls` (the last two stay
+  as dev dependencies for the test servers), `bytes`. Added: `wms-net`.
 
 ## Windows handoff
 

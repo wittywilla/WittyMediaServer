@@ -14,7 +14,6 @@ mod address;
 mod channels;
 mod mail;
 mod store;
-mod tls;
 mod webhook;
 
 pub use channels::{Channel, Payload, QUEUE_SIZE, Sender, Smtp, check_channel, check_smtp};

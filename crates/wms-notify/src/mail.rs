@@ -17,12 +17,11 @@ use tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadBuf},
     net::TcpStream,
 };
-use tokio_rustls::{TlsConnector, client::TlsStream};
+use wms_net::tls::{self, TlsConnector, TlsStream};
 
 use crate::{
     Error, Note, Smtp,
     address::{Address, one_line, q_encode},
-    tls,
 };
 
 const DIAL_TIMEOUT: Duration = Duration::from_secs(15);
@@ -148,7 +147,7 @@ async fn send_inner(cfg: &Smtp, from: &str, to: &str, message: &[u8], connector:
         .await
         .map_err(|_| Error::Delivery("the mail server could not be reached in time".into()))?
         .map_err(|e| Error::Delivery(format!("could not reach the mail server: {e}")))?;
-    let name = tls::server_name(&cfg.host)?;
+    let name = tls::server_name(&cfg.host).map_err(|_| Error::Delivery("the host name can't be used".into()))?;
     let secure_at_once = cfg.security == "tls";
     let stream = if secure_at_once {
         let secured = connector

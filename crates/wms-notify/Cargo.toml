@@ -13,26 +13,22 @@ workspace = true
 
 [dependencies]
 base64.workspace = true
-bytes.workspace = true
 data-encoding.workspace = true
 hmac.workspace = true
 http.workspace = true
-http-body-util.workspace = true
-hyper = { workspace = true, features = ["client"] }
-hyper-util.workspace = true
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 time.workspace = true
 tokio.workspace = true
-tokio-rustls.workspace = true
 tracing.workspace = true
-webpki-roots.workspace = true
 witty-client-api.workspace = true
 wms-db.workspace = true
+wms-net.workspace = true
 
 [dev-dependencies]
 rcgen.workspace = true
+rustls.workspace = true
 tempfile.workspace = true
+tokio-rustls.workspace = true

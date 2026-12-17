@@ -5,20 +5,12 @@
 
 use std::time::Duration;
 
-use bytes::Bytes;
 use hmac::{Hmac, KeyInit, Mac};
-use http::{Request, Uri, header};
-use http_body_util::{BodyExt, Full};
-use hyper::client::conn::http1;
-use hyper_util::rt::TokioIo;
+use http::Uri;
 use sha2::Sha256;
-use tokio::{
-    io::{AsyncRead, AsyncWrite},
-    net::TcpStream,
-};
-use tokio_rustls::TlsConnector;
+use wms_net::{Client, Error as NetError, Request};
 
-use crate::{Error, address::no_crlf, tls};
+use crate::{Error, address::no_crlf};
 
 /// The header that carries the signature.
 pub(crate) const SIGNATURE_HEADER: &str = "X-WittyMediaServer-Signature";
@@ -52,78 +44,37 @@ pub(crate) fn sign(secret: &str, body: &[u8]) -> String {
 }
 
 /// Posts `body` to `url`, signed if there's a secret. A redirect is an answer like any other, and a failure.
-pub(crate) async fn post(url: &str, secret: &str, body: Vec<u8>, tls: &TlsConnector) -> Result<(), Error> {
+pub(crate) async fn post(url: &str, secret: &str, body: Vec<u8>, client: &Client) -> Result<(), Error> {
     let uri = check_url(url)?;
-    match tokio::time::timeout(TIMEOUT, post_inner(&uri, secret, body, tls)).await {
+    match tokio::time::timeout(TIMEOUT, post_inner(&uri, secret, body, client)).await {
         Ok(result) => result,
         Err(_) => Err(Error::Delivery("the webhook took too long to answer".into())),
     }
 }
 
-async fn post_inner(uri: &Uri, secret: &str, body: Vec<u8>, tls: &TlsConnector) -> Result<(), Error> {
+async fn post_inner(uri: &Uri, secret: &str, body: Vec<u8>, client: &Client) -> Result<(), Error> {
     // The errors below never carry the address, which may hold a token in its path.
-    let https = uri.scheme_str() == Some("https");
-    let host = uri.host().unwrap_or_default();
-    let bare = host.trim_start_matches('[').trim_end_matches(']');
-    let port = uri.port_u16().unwrap_or(if https { 443 } else { 80 });
-    let tcp = TcpStream::connect((bare, port))
-        .await
-        .map_err(|e| Error::Delivery(format!("could not reach the webhook: {e}")))?;
-    if https {
-        let stream = tls
-            .connect(tls::server_name(host)?, tcp)
-            .await
-            .map_err(|e| Error::Delivery(format!("the webhook's secure connection failed: {e}")))?;
-        exchange(stream, uri, secret, body).await
-    } else {
-        exchange(tcp, uri, secret, body).await
-    }
-}
-
-async fn exchange<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
-    stream: S,
-    uri: &Uri,
-    secret: &str,
-    body: Vec<u8>,
-) -> Result<(), Error> {
-    let broken = |e: hyper::Error| Error::Delivery(format!("the webhook didn't answer properly: {e}"));
-    let (mut sender, connection) = http1::handshake::<_, Full<Bytes>>(TokioIo::new(stream)).await.map_err(broken)?;
-    let driver = tokio::spawn(async move {
-        let _ = connection.await;
-    });
-    let target = uri.path_and_query().map_or("/", |p| p.as_str());
-    let mut request = Request::post(target)
-        .header(header::HOST, uri.authority().map_or("", |a| a.as_str()))
-        .header(header::CONTENT_TYPE, "application/json")
-        .header(header::USER_AGENT, "WittyMediaServer-notify");
+    let mut request = Request::post(uri.clone(), Vec::new()).header("Content-Type", "application/json");
     if !secret.is_empty() {
-        request = request.header(SIGNATURE_HEADER, sign(secret, &body));
+        request = request.header(SIGNATURE_HEADER, &sign(secret, &body));
     }
-    let request =
-        request.body(Full::new(Bytes::from(body))).map_err(|_| Error::bad("the webhook's address can't be used"))?;
-    let result = async {
-        let mut response = sender.send_request(request).await.map_err(broken)?;
-        let status = response.status();
-        // Read some of the answer, so the sender isn't cut off mid-word, and no more than that.
-        let mut read = 0;
-        while let Some(frame) = response.body_mut().frame().await {
-            match frame {
-                Ok(frame) => read += frame.data_ref().map_or(0, Bytes::len),
-                Err(_) => break,
-            }
-            if read > MAX_ANSWER {
-                break;
-            }
-        }
-        if status.is_success() {
-            Ok(())
-        } else {
-            Err(Error::Delivery(format!("the webhook answered {}", status.as_u16())))
+    // No `follow`: a redirect is the answer, and counts as a failure below.
+    let response = client.send(request.body(body)).await.map_err(|e| match e {
+        NetError::Timeout => Error::Delivery("the webhook took too long to answer".into()),
+        NetError::Tls(_) | NetError::Network(_) => Error::Delivery(format!("could not reach the webhook: {e}")),
+        _ => Error::Delivery(format!("the webhook didn't answer properly: {e}")),
+    })?;
+    let status = response.status();
+    // Read some of the answer, so the sender isn't cut off mid-word, and no more than that.
+    let mut stream = response.into_body();
+    let mut read = 0;
+    while let Ok(Some(chunk)) = stream.chunk().await {
+        read += chunk.len();
+        if read > MAX_ANSWER {
+            break;
         }
     }
-    .await;
-    driver.abort();
-    result
+    if status.is_success() { Ok(()) } else { Err(Error::Delivery(format!("the webhook answered {}", status.as_u16()))) }
 }
 
 #[cfg(test)]

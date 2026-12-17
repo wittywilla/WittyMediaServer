@@ -11,17 +11,16 @@ use std::{
     sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
-use rustls::pki_types::CertificateDer;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
-use tokio_rustls::TlsConnector;
 use witty_client_api::Secret;
 use wms_db::{
     Db,
     rusqlite::{Connection, OptionalExtension, params},
 };
+use wms_net::{Client, Options, tls::TlsConnector};
 
-use crate::{Error, Kind, Note, address, mail, tls, webhook};
+use crate::{Error, Kind, Note, address, mail, webhook};
 
 /// How many notifications wait to be sent on. A full queue drops what doesn't fit.
 pub const QUEUE_SIZE: usize = 64;
@@ -195,7 +194,8 @@ struct Job {
 
 struct Inner {
     db: Db,
-    extra_roots: Vec<CertificateDer<'static>>,
+    extra_roots: Vec<Vec<u8>>,
+    client: OnceLock<Client>,
     connector: OnceLock<TlsConnector>,
     queue: mpsc::Sender<Job>,
     waiting: Mutex<Option<mpsc::Receiver<Job>>>,
@@ -218,6 +218,11 @@ fn setting(c: &Connection, key: &str) -> Result<Option<String>, Error> {
     Ok(c.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0)).optional()?)
 }
 
+/// The error for a secure connection that could not be set up.
+fn secure_setup(e: wms_net::Error) -> Error {
+    Error::Delivery(format!("secure connections could not be set up: {e}"))
+}
+
 impl Sender {
     /// Makes the sender. The database must have had this crate's steps.
     pub fn new(db: Db) -> Sender {
@@ -225,12 +230,13 @@ impl Sender {
     }
 
     /// Makes a sender that also trusts these certificate authorities, for a mail server or webhook that has its own.
-    pub fn trusting(db: Db, extra_roots: Vec<CertificateDer<'static>>) -> Sender {
+    pub fn trusting(db: Db, extra_roots: Vec<Vec<u8>>) -> Sender {
         let (queue, waiting) = mpsc::channel(QUEUE_SIZE);
         Sender {
             inner: Arc::new(Inner {
                 db,
                 extra_roots,
+                client: OnceLock::new(),
                 connector: OnceLock::new(),
                 queue,
                 waiting: Mutex::new(Some(waiting)),
@@ -242,8 +248,21 @@ impl Sender {
         if let Some(c) = self.inner.connector.get() {
             return Ok(c);
         }
-        let made = tls::connector(&self.inner.extra_roots)?;
+        let made = wms_net::tls::connector(&self.inner.extra_roots).map_err(secure_setup)?;
         Ok(self.inner.connector.get_or_init(|| made))
+    }
+
+    /// The web client for webhooks: no redirects, 15 seconds at most, the system's proxy.
+    fn client(&self) -> Result<&Client, Error> {
+        if let Some(c) = self.inner.client.get() {
+            return Ok(c);
+        }
+        let mut options = Options::new("WittyMediaServer-notify");
+        options.connect_timeout = webhook::TIMEOUT;
+        options.read_timeout = webhook::TIMEOUT;
+        options.extra_roots = self.inner.extra_roots.clone();
+        let made = Client::new(options).map_err(secure_setup)?;
+        Ok(self.inner.client.get_or_init(|| made))
     }
 
     /// Sends on what's queued until `stop` is ready. Call it once, as the server starts; it does nothing while the
@@ -443,7 +462,7 @@ impl Sender {
             test,
         };
         let body = serde_json::to_vec(&payload).map_err(|e| Error::Delivery(e.to_string()))?;
-        webhook::post(&c.webhook_url, c.webhook_secret.expose(), body, self.connector()?).await
+        webhook::post(&c.webhook_url, c.webhook_secret.expose(), body, self.client()?).await
     }
 
     async fn email(&self, to: &str, note: &Note) -> Result<(), Error> {

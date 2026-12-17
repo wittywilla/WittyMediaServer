@@ -11,6 +11,8 @@ mod limits;
 mod name;
 mod pairing;
 mod password;
+pub mod ratings;
+mod screen_time;
 mod sessions;
 mod settings;
 mod setup;
@@ -22,9 +24,10 @@ use std::{sync::Arc, time::SystemTime};
 pub use accounts::{Account, COLOURS, Role, SHAPES};
 pub use events::{Change, Events};
 pub use libraries::{Library, LibraryDraft, LibraryKind};
-pub use limits::{AgeLimit, Facts, Limits};
+pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
 pub use pairing::{Asking, Pairing};
+pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
 pub use settings::{Settings, SettingsChange, SignInScreen};
 pub use tasks::{Job, Progress, Task, TaskState, Unfinished};
@@ -70,6 +73,12 @@ pub enum Error {
     /// This person may not do that.
     #[error("{0}")]
     NotAllowed(&'static str),
+    /// The account's screen time is over for now.
+    #[error("{}", .0.message())]
+    ScreenTime(Box<Verdict>),
+    /// The account's limits turn this off.
+    #[error("{}", .0.refusal())]
+    FeatureOff(Feature),
     /// It clashes with how things are.
     #[error("{0}")]
     Conflict(&'static str),
@@ -118,6 +127,7 @@ struct Inner {
     hub: events::Hub,
     pairings: pairing::Pairings,
     tasks: tasks::Tasks,
+    screen: screen_time::Tracker,
     setup_code: String,
     server_id: String,
 }
@@ -142,6 +152,7 @@ impl Core {
                 hub: events::Hub::new(token(6)?),
                 pairings: pairing::Pairings::default(),
                 tasks: tasks::Tasks::default(),
+                screen: screen_time::Tracker::default(),
                 setup_code: setup::code()?,
                 server_id,
             }),

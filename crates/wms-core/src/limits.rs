@@ -5,17 +5,18 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Account, Core, Error, Role, Viewer, accounts, events::Change};
+use crate::{Account, Core, Error, Role, TimeRules, Viewer, accounts, events::Change};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
-/// What an account may see. What's `None` isn't limited.
+/// What an account may see and do. What's `None` or empty isn't limited.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
-    /// By age rating.
+    /// By age rating, for every kind of title that has no limit of its own in `kinds`.
     pub ages: Option<AgeLimit>,
-    /// By age rating, for music, in place of `ages`. Most songs have no rating.
-    pub music_ages: Option<AgeLimit>,
+    /// By age rating, for one kind of title in place of `ages`. Most songs have no rating, so music often has its own.
+    #[serde(default, skip_serializing_if = "KindAges::is_none")]
+    pub kinds: KindAges,
     /// Only these libraries. Empty means none.
     pub libraries: Option<BTreeSet<i64>>,
     /// Only titles with one of these genres.
@@ -23,6 +24,22 @@ pub struct Limits {
     /// No titles with any of these genres.
     #[serde(default)]
     pub blocked_genres: Vec<String>,
+    /// No videos with any of these tags.
+    #[serde(default)]
+    pub blocked_tags: Vec<String>,
+    /// Titles always allowed, whatever the other limits say, unless they're also blocked.
+    #[serde(default, skip_serializing_if = "Titles::is_empty")]
+    pub allowed: Titles,
+    /// Titles never allowed.
+    #[serde(default, skip_serializing_if = "Titles::is_empty")]
+    pub blocked: Titles,
+    /// Which channels it may watch. `None` is every channel.
+    pub channels: Option<Channels>,
+    /// What it may not do.
+    #[serde(default)]
+    pub off: BTreeSet<Feature>,
+    /// When it may play things, and for how long each day.
+    pub time: Option<TimeRules>,
     /// Whether leaving the account on a device takes the parents' PIN, once there is one.
     #[serde(default)]
     pub kept_on_device: bool,
@@ -37,27 +54,264 @@ pub struct AgeLimit {
     pub unrated: bool,
 }
 
+impl AgeLimit {
+    /// Whether a title fit for `age` (`None` when it has no rating) is allowed.
+    pub fn allows(self, age: Option<u8>) -> bool {
+        age.map_or(self.unrated, |age| age <= self.age)
+    }
+}
+
+/// The kinds of title an age limit can be set for apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MediaKind {
+    /// Films, and videos that aren't episodes.
+    Film,
+    /// Episodes of a show.
+    Tv,
+    /// Games.
+    Game,
+    /// Songs, albums, discs and radio.
+    Music,
+    /// Books and comics.
+    Book,
+    /// Anything else, such as photos. It has no limit of its own.
+    Other,
+}
+
+impl MediaKind {
+    /// Each kind that can have a limit of its own.
+    pub const LIMITED: [MediaKind; 5] =
+        [MediaKind::Film, MediaKind::Tv, MediaKind::Game, MediaKind::Music, MediaKind::Book];
+
+    /// The word SQL and JSON use.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MediaKind::Film => "film",
+            MediaKind::Tv => "tv",
+            MediaKind::Game => "game",
+            MediaKind::Music => "music",
+            MediaKind::Book => "book",
+            MediaKind::Other => "other",
+        }
+    }
+}
+
+/// Age limits for one kind of title each.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KindAges {
+    /// Films.
+    pub film: Option<AgeLimit>,
+    /// Episodes.
+    pub tv: Option<AgeLimit>,
+    /// Games.
+    pub game: Option<AgeLimit>,
+    /// Music.
+    pub music: Option<AgeLimit>,
+    /// Books.
+    pub book: Option<AgeLimit>,
+}
+
+impl KindAges {
+    /// Whether no kind has a limit of its own.
+    pub fn is_none(&self) -> bool {
+        *self == KindAges::default()
+    }
+
+    /// The limit of its own for a kind, if it has one.
+    pub fn of(&self, kind: MediaKind) -> Option<AgeLimit> {
+        match kind {
+            MediaKind::Film => self.film,
+            MediaKind::Tv => self.tv,
+            MediaKind::Game => self.game,
+            MediaKind::Music => self.music,
+            MediaKind::Book => self.book,
+            MediaKind::Other => None,
+        }
+    }
+}
+
+/// Titles named one by one, by show, or by a collection that lists them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Titles {
+    /// Items.
+    #[serde(default)]
+    pub items: BTreeSet<i64>,
+    /// Shows, with all their episodes.
+    #[serde(default)]
+    pub shows: BTreeSet<i64>,
+    /// Collections. One made from a rule has no list, and names nothing.
+    #[serde(default)]
+    pub collections: BTreeSet<i64>,
+}
+
+impl Titles {
+    /// Whether it names nothing.
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty() && self.shows.is_empty() && self.collections.is_empty()
+    }
+
+    fn names(&self, title: &Facts<'_>) -> bool {
+        title.item.is_some_and(|i| self.items.contains(&i))
+            || title.show.is_some_and(|s| self.shows.contains(&s))
+            || title.collections.iter().any(|c| self.collections.contains(c))
+    }
+}
+
+/// Which channels an account may watch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Channels {
+    /// The server's own channels, made from its libraries.
+    pub library: bool,
+    /// Channels from tuners and internet TV.
+    pub tuner: bool,
+}
+
+/// What an account can be kept from doing, apart from what it may see.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Feature {
+    /// Play games, here or on a game PC. Games aren't listed either.
+    Games,
+    /// Record live TV.
+    Recordings,
+    /// Keep a copy of a file.
+    Downloads,
+    /// Make share links.
+    Sharing,
+    /// See comments, and write them.
+    Comments,
+    /// Start and join watch parties.
+    WatchParties,
+    /// Play on and steer other devices. Others may still play on this account's devices.
+    RemoteControl,
+    /// Use the server away from home.
+    Away,
+    /// Change its own name and picture.
+    EditProfile,
+    /// Rearrange pages for itself.
+    EditLayout,
+}
+
+impl Feature {
+    /// Every feature, in the order settings show them.
+    pub const ALL: [Feature; 10] = [
+        Feature::Games,
+        Feature::Recordings,
+        Feature::Downloads,
+        Feature::Sharing,
+        Feature::Comments,
+        Feature::WatchParties,
+        Feature::RemoteControl,
+        Feature::Away,
+        Feature::EditProfile,
+        Feature::EditLayout,
+    ];
+
+    /// What someone is told when it's off for them.
+    pub fn refusal(self) -> &'static str {
+        match self {
+            Feature::Games => "Games are turned off for this profile.",
+            Feature::Recordings => "Recording is turned off for this profile.",
+            Feature::Downloads => "Downloads are turned off for this profile.",
+            Feature::Sharing => "Share links are turned off for this profile.",
+            Feature::Comments => "Comments are turned off for this profile.",
+            Feature::WatchParties => "Watch parties are turned off for this profile.",
+            Feature::RemoteControl => "Playing on other devices is turned off for this profile.",
+            Feature::Away => "This profile can only be used at home.",
+            Feature::EditProfile => "Only whoever looks after this profile can change its name and picture.",
+            Feature::EditLayout => "Rearranging pages is turned off for this profile.",
+        }
+    }
+}
+
 /// What limits look at in a title.
 #[derive(Debug, Clone, Copy)]
 pub struct Facts<'a> {
+    /// The item, unless this is a show.
+    pub item: Option<i64>,
+    /// The show it's in, or the show itself.
+    pub show: Option<i64>,
     /// The library it's in.
     pub library: i64,
-    /// Whether it's music.
-    pub music: bool,
-    /// The age it's fit for, when it has a rating.
+    /// Which kind's age limit applies.
+    pub kind: MediaKind,
+    /// The age it's fit for, when it has a rating. An episode with none takes its show's.
     pub age: Option<u8>,
-    /// Its genres.
+    /// Its genres, and an episode's show's too.
     pub genres: &'a [&'a str],
+    /// Its tags.
+    pub tags: &'a [&'a str],
+    /// The collections that list it, or its show.
+    pub collections: &'a [i64],
+}
+
+/// Where a list's SQL finds what limits look at, as SQL expressions over its own tables.
+#[derive(Debug, Clone, Copy)]
+pub struct Columns<'a> {
+    /// The item's id, or `NULL` in a list of shows.
+    pub item: &'a str,
+    /// The show's id, or `NULL`.
+    pub show: &'a str,
+    /// The library's id.
+    pub library: &'a str,
+    /// The kind, as [`MediaKind::as_str`] writes it.
+    pub kind: &'a str,
+    /// The age it's fit for, or `NULL`.
+    pub age: &'a str,
+    /// The genres, an episode's show's too, joined by `|`. `NULL` or empty for none.
+    pub genres: &'a str,
+    /// The tags, joined by `|`. `NULL` or empty for none.
+    pub tags: &'a str,
+    /// A condition that holds when it, or its show, is in one of the collections `{ids}` stands for.
+    pub in_collections: &'a str,
+}
+
+/// An SQL condition, and the text its `?`s stand for, in order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Clause {
+    /// The condition. `1=1` when nothing is limited.
+    pub sql: String,
+    /// The values for its `?`s.
+    pub args: Vec<String>,
 }
 
 impl Limits {
-    /// What an account starts with. A child's is safe before anyone has looked at it.
+    /// What an account starts with. A child's is safe before anyone has looked at it: films, shows, games and books
+    /// for 7 and under with nothing unrated, music without explicit songs, the server's own channels only, home only,
+    /// nothing that records, keeps a copy, shares, comments or plays elsewhere, two hours on a school day and three at
+    /// the weekend between 7:00 and bedtime, and the parents' PIN to leave it.
     pub fn of_role(role: Role) -> Limits {
         let ages = |age, unrated| Some(AgeLimit { age, unrated });
         match role {
             Role::Admin | Role::Adult => Limits::default(),
-            Role::Kids => Limits { ages: ages(7, false), music_ages: ages(16, true), ..Limits::default() },
-            Role::Guest => Limits { ages: ages(13, false), ..Limits::default() },
+            Role::Kids => Limits {
+                ages: ages(7, false),
+                kinds: KindAges { music: ages(16, true), ..KindAges::default() },
+                channels: Some(Channels { library: true, tuner: false }),
+                off: BTreeSet::from([
+                    Feature::Recordings,
+                    Feature::Downloads,
+                    Feature::Sharing,
+                    Feature::Comments,
+                    Feature::WatchParties,
+                    Feature::RemoteControl,
+                    Feature::Away,
+                    Feature::EditProfile,
+                ]),
+                time: Some(TimeRules::for_kids()),
+                kept_on_device: true,
+                ..Limits::default()
+            },
+            Role::Guest => Limits {
+                ages: ages(13, false),
+                channels: Some(Channels { library: false, tuner: false }),
+                off: BTreeSet::from([Feature::EditProfile]),
+                ..Limits::default()
+            },
         }
     }
 
@@ -71,9 +325,20 @@ impl Limits {
         }
     }
 
-    /// Whether there's no limit at all.
+    /// Whether there's no limit at all. Someone with limits can't set limits for others: an account they made with
+    /// none would be a way around their own.
     pub fn is_none(&self) -> bool {
         *self == Limits::default()
+    }
+
+    /// Whether it may do something.
+    pub fn can(&self, feature: Feature) -> bool {
+        !self.off.contains(&feature)
+    }
+
+    /// Whether it may watch the server's own channels (`tuner` false) or those from tuners.
+    pub fn allows_channels(&self, tuner: bool) -> bool {
+        self.channels.is_none_or(|c| if tuner { c.tuner } else { c.library })
     }
 
     /// Whether a library may be opened.
@@ -81,25 +346,107 @@ impl Limits {
         self.libraries.as_ref().is_none_or(|only| only.contains(&library))
     }
 
-    /// Whether a title may be seen. Lists do the same in SQL, and are tested against this.
+    /// The age limit for a kind of title.
+    pub fn ages_for(&self, kind: MediaKind) -> Option<AgeLimit> {
+        self.kinds.of(kind).or(self.ages)
+    }
+
+    /// Whether a title may be seen. Lists do the same with [`Limits::clause`], and a test holds them to it.
     pub fn allows(&self, title: &Facts<'_>) -> bool {
-        let ages = if title.music { self.music_ages.or(self.ages) } else { self.ages };
-        let old_enough = match (ages, title.age) {
-            (None, _) => true,
-            (Some(limit), None) => limit.unrated,
-            (Some(limit), Some(age)) => age <= limit.age,
-        };
-        let any_of =
-            |list: &[String]| list.iter().any(|g| title.genres.iter().any(|t| t.to_lowercase() == g.to_lowercase()));
-        old_enough
+        if self.blocked.names(title) || (title.kind == MediaKind::Game && !self.can(Feature::Games)) {
+            return false;
+        }
+        if self.allowed.names(title) {
+            return true;
+        }
+        let named =
+            |list: &[String], of: &[&str]| list.iter().any(|w| of.iter().any(|t| t.to_lowercase() == w.to_lowercase()));
+        self.ages_for(title.kind).is_none_or(|limit| limit.allows(title.age))
             && self.allows_library(title.library)
-            && self.only_genres.as_deref().is_none_or(any_of)
-            && !any_of(&self.blocked_genres)
+            && self.only_genres.as_deref().is_none_or(|only| named(only, title.genres))
+            && !named(&self.blocked_genres, title.genres)
+            && !named(&self.blocked_tags, title.tags)
+    }
+
+    /// The same as [`Limits::allows`], as an SQL condition for a list.
+    pub fn clause(&self, at: &Columns<'_>) -> Clause {
+        let mut args = Vec::new();
+        let ids = |set: &BTreeSet<i64>| set.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        let names = |titles: &Titles| {
+            let mut any = Vec::new();
+            if !titles.items.is_empty() {
+                any.push(format!("IFNULL({}, 0) IN ({})", at.item, ids(&titles.items)));
+            }
+            if !titles.shows.is_empty() {
+                any.push(format!("IFNULL({}, 0) IN ({})", at.show, ids(&titles.shows)));
+            }
+            if !titles.collections.is_empty() {
+                any.push(format!("({})", at.in_collections.replace("{ids}", &ids(&titles.collections))));
+            }
+            any
+        };
+        let mut never = names(&self.blocked);
+        if !self.can(Feature::Games) {
+            never.push(format!("{} = 'game'", at.kind));
+        }
+        let always = names(&self.allowed);
+
+        let mut cond = Vec::new();
+        if let Some(age) = self.age_sql(at) {
+            cond.push(age);
+        }
+        if let Some(only) = &self.libraries {
+            cond.push(if only.is_empty() { "0".to_owned() } else { format!("{} IN ({})", at.library, ids(only)) });
+        }
+        // `|a|b|` LIKE `%|b|%`. A `%`, `_` or `\` in a word is matched as itself.
+        let mut like = |of: &str, word: &str, not: bool| {
+            let word = word.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
+            args.push(format!("%|{word}|%"));
+            let not = if not { "NOT " } else { "" };
+            format!("('|' || IFNULL({of}, '') || '|') {not}LIKE ? ESCAPE '\\'")
+        };
+        for genre in &self.blocked_genres {
+            cond.push(like(at.genres, genre, true));
+        }
+        if let Some(only) = &self.only_genres {
+            let any: Vec<_> = only.iter().map(|g| like(at.genres, g, false)).collect();
+            cond.push(if any.is_empty() { "0".to_owned() } else { format!("({})", any.join(" OR ")) });
+        }
+        for tag in &self.blocked_tags {
+            cond.push(like(at.tags, tag, true));
+        }
+
+        let mut sql = if cond.is_empty() { "1=1".to_owned() } else { cond.join(" AND ") };
+        if !always.is_empty() {
+            sql = format!("({} OR ({sql}))", always.join(" OR "));
+        }
+        if !never.is_empty() {
+            sql = format!("(NOT ({}) AND {sql})", never.join(" OR "));
+        }
+        Clause { sql, args }
+    }
+
+    /// The age limits as SQL, by kind. `None` when there are none.
+    fn age_sql(&self, at: &Columns<'_>) -> Option<String> {
+        let one = |limit: Option<AgeLimit>| match limit {
+            None => "1".to_owned(),
+            Some(l) if l.unrated => format!("IFNULL({} <= {}, 1)", at.age, l.age),
+            Some(l) => format!("IFNULL({} <= {}, 0)", at.age, l.age),
+        };
+        if self.kinds.is_none() {
+            return self.ages.map(|l| one(Some(l)));
+        }
+        let mut sql = format!("CASE {}", at.kind);
+        for kind in MediaKind::LIMITED {
+            sql += &format!(" WHEN '{}' THEN {}", kind.as_str(), one(self.ages_for(kind)));
+        }
+        sql += &format!(" ELSE {} END", one(self.ages));
+        Some(sql)
     }
 }
 
 /// An account's limits, without libraries that are gone.
-fn read(c: &Connection, account: &Account) -> Result<Limits, Error> {
+pub(crate) fn read(c: &Connection, account: &Account) -> Result<Limits, Error> {
     let sql = "SELECT limits FROM accounts WHERE id = ?1";
     let kept: Option<String> = c.query_row(sql, [account.id], |r| r.get(0)).optional()?.ok_or(Error::NotFound)?;
     let mut limits = Limits::kept(account.role, kept.as_deref()).map_err(|e| Error::Kept(e.to_string()))?;
@@ -134,6 +481,9 @@ impl Core {
             if account.role == Role::Admin {
                 return Err(Error::Conflict("An administrator can't have limits."));
             }
+            if let Some(time) = &limits.time {
+                time.check("/time")?;
+            }
             for (i, library) in limits.libraries.iter().flatten().enumerate() {
                 let sql = "SELECT EXISTS (SELECT 1 FROM libraries WHERE id = ?1)";
                 if !tx.query_row(sql, [library], |r| r.get::<_, bool>(0))? {
@@ -156,7 +506,16 @@ impl Core {
 mod tests {
     use super::*;
 
-    const FILM: Facts<'_> = Facts { library: 1, music: false, age: Some(7), genres: &["Comedy", "Family"] };
+    const FILM: Facts<'_> = Facts {
+        item: Some(10),
+        show: None,
+        library: 1,
+        kind: MediaKind::Film,
+        age: Some(7),
+        genres: &["Comedy", "Family"],
+        tags: &[],
+        collections: &[],
+    };
 
     #[test]
     fn a_child_starts_safe() {
@@ -164,9 +523,14 @@ mod tests {
         assert!(kids.allows(&FILM));
         assert!(!kids.allows(&Facts { age: Some(8), ..FILM }));
         assert!(!kids.allows(&Facts { age: None, ..FILM }), "a film with no rating");
-        assert!(kids.allows(&Facts { age: None, music: true, ..FILM }), "a song with no rating");
-        assert!(!kids.allows(&Facts { age: Some(17), music: true, ..FILM }), "an explicit song");
-        assert!(!Limits::of_role(Role::Guest).allows(&Facts { age: Some(16), ..FILM }));
+        assert!(kids.allows(&Facts { age: None, kind: MediaKind::Music, ..FILM }), "a song with no rating");
+        assert!(!kids.allows(&Facts { age: Some(17), kind: MediaKind::Music, ..FILM }), "an explicit song");
+        assert!(!kids.can(Feature::Away) && kids.can(Feature::Games) && kids.kept_on_device);
+        assert!(kids.allows_channels(false) && !kids.allows_channels(true));
+        assert!(kids.time.as_ref().is_some_and(|t| t.check("/time").is_ok()));
+        let guest = Limits::of_role(Role::Guest);
+        assert!(!guest.allows(&Facts { age: Some(16), ..FILM }));
+        assert!(!guest.allows_channels(false) && !guest.can(Feature::EditProfile));
         assert!(Limits::of_role(Role::Adult).is_none());
     }
 
@@ -184,9 +548,152 @@ mod tests {
     }
 
     #[test]
+    fn titles_named_win_over_the_rest() {
+        let strict = Limits { ages: Some(AgeLimit { age: 0, unrated: false }), ..Limits::default() };
+        assert!(!strict.allows(&FILM));
+        let allowed = Limits { allowed: Titles { items: BTreeSet::from([10]), ..Titles::default() }, ..strict.clone() };
+        assert!(allowed.allows(&FILM), "allowed by name, whatever its age");
+        let in_both = Limits { blocked: Titles { collections: BTreeSet::from([3]), ..Titles::default() }, ..allowed };
+        assert!(!in_both.allows(&Facts { collections: &[3], ..FILM }), "blocked wins over allowed");
+        let no_games = Limits { off: BTreeSet::from([Feature::Games]), ..Limits::default() };
+        assert!(!no_games.allows(&Facts { kind: MediaKind::Game, ..FILM }));
+        let tagged = Limits { blocked_tags: vec!["scary".into()], ..Limits::default() };
+        assert!(!tagged.allows(&Facts { tags: &["Scary"], ..FILM }));
+    }
+
+    #[test]
     fn what_cannot_be_read_is_never_no_limits() {
         assert!(Limits::kept(Role::Kids, Some("{")).is_err());
         assert!(Limits::kept(Role::Kids, Some(r#"{"a_newer_limit":1}"#)).is_err());
         assert_eq!(Limits::kept(Role::Kids, None).expect("limits"), Limits::of_role(Role::Kids));
+        let kids = Limits::of_role(Role::Kids);
+        let kept = serde_json::to_string(&kids).expect("json");
+        assert_eq!(Limits::kept(Role::Kids, Some(&kept)).expect("limits"), kids);
+    }
+
+    /// Lists in SQL and the check of one title give the same answer, for every title and every set of limits here.
+    #[test]
+    fn the_clause_agrees_with_the_check() {
+        let c = Connection::open_in_memory().expect("a database");
+        c.execute_batch(
+            "CREATE TABLE t (item INTEGER, show INTEGER, library INTEGER, kind TEXT, age INTEGER, genres TEXT, tags TEXT);
+             CREATE TABLE listed (collection INTEGER, item INTEGER, show INTEGER);
+             INSERT INTO listed VALUES (1, 2, NULL), (2, NULL, 50), (3, 6, NULL);",
+        )
+        .expect("tables");
+        let at = Columns {
+            item: "t.item",
+            show: "t.show",
+            library: "t.library",
+            kind: "t.kind",
+            age: "t.age",
+            genres: "t.genres",
+            tags: "t.tags",
+            in_collections: "EXISTS (SELECT 1 FROM listed l WHERE l.collection IN ({ids}) \
+                             AND (l.item = t.item OR l.show = t.show))",
+        };
+        type Row =
+            (Option<i64>, Option<i64>, i64, MediaKind, Option<u8>, &'static [&'static str], &'static [&'static str]);
+        let kinds =
+            [MediaKind::Film, MediaKind::Tv, MediaKind::Game, MediaKind::Music, MediaKind::Book, MediaKind::Other];
+        let mut rows: Vec<Row> = Vec::new();
+        let mut id = 0;
+        for kind in kinds {
+            for age in [None, Some(0), Some(7), Some(12), Some(17)] {
+                for genres in [&[][..], &["Comedy"][..], &["horror", "Comedy"][..], &["100%_off"][..]] {
+                    id += 1;
+                    let show = (kind == MediaKind::Tv).then_some(50 + id % 2);
+                    rows.push((
+                        Some(id),
+                        show,
+                        1 + id % 3,
+                        kind,
+                        age,
+                        genres,
+                        if id % 4 == 0 { &["scary"] } else { &[] },
+                    ));
+                }
+            }
+        }
+        rows.push((None, Some(50), 1, MediaKind::Tv, Some(12), &[], &[])); // a show
+        for (item, show, library, kind, age, genres, tags) in &rows {
+            c.execute(
+                "INSERT INTO t VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![item, show, library, kind.as_str(), age, genres.join("|"), tags.join("|")],
+            )
+            .expect("a row");
+        }
+        let words = |w: &[&str]| w.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let age = |age, unrated| Some(AgeLimit { age, unrated });
+        let all = [
+            Limits::default(),
+            Limits::of_role(Role::Kids),
+            Limits::of_role(Role::Guest),
+            Limits { ages: age(12, true), ..Limits::default() },
+            Limits {
+                kinds: KindAges { tv: age(7, false), book: age(0, true), ..KindAges::default() },
+                ..Limits::default()
+            },
+            Limits { libraries: Some(BTreeSet::from([1, 3])), ..Limits::default() },
+            Limits { libraries: Some(BTreeSet::new()), ..Limits::default() },
+            Limits { only_genres: Some(words(&["comedy", "100%_OFF"])), ..Limits::default() },
+            Limits { only_genres: Some(vec![]), ..Limits::default() },
+            Limits { blocked_genres: words(&["Horror", "100%"]), blocked_tags: words(&["Scary"]), ..Limits::default() },
+            Limits {
+                ages: age(0, false),
+                allowed: Titles {
+                    items: BTreeSet::from([5]),
+                    shows: BTreeSet::from([51]),
+                    collections: BTreeSet::from([1]),
+                },
+                blocked: Titles {
+                    items: BTreeSet::from([5]),
+                    shows: BTreeSet::new(),
+                    collections: BTreeSet::from([2, 3]),
+                },
+                off: BTreeSet::from([Feature::Games]),
+                ..Limits::default()
+            },
+        ];
+        let listed: Vec<(i64, Option<i64>, Option<i64>)> = c
+            .prepare("SELECT collection, item, show FROM listed")
+            .expect("a query")
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .expect("rows")
+            .collect::<Result<_, _>>()
+            .expect("rows");
+        for limits in &all {
+            let clause = limits.clause(&at);
+            let sql = format!("SELECT item, show FROM t WHERE {} ORDER BY rowid", clause.sql);
+            let mut query = c.prepare(&sql).unwrap_or_else(|e| panic!("{e}: {sql}"));
+            let found: Vec<(Option<i64>, Option<i64>)> = query
+                .query_map(wms_db::rusqlite::params_from_iter(&clause.args), |r| Ok((r.get(0)?, r.get(1)?)))
+                .expect("rows")
+                .collect::<Result<_, _>>()
+                .expect("rows");
+            let expected: Vec<_> = rows
+                .iter()
+                .filter(|(item, show, library, kind, age, genres, tags)| {
+                    let collections: Vec<i64> = listed
+                        .iter()
+                        .filter(|(_, i, s)| (i.is_some() && i == item) || (s.is_some() && s == show))
+                        .map(|(c, _, _)| *c)
+                        .collect();
+                    let facts = Facts {
+                        item: *item,
+                        show: *show,
+                        library: *library,
+                        kind: *kind,
+                        age: *age,
+                        genres,
+                        tags,
+                        collections: &collections,
+                    };
+                    limits.allows(&facts)
+                })
+                .map(|(item, show, ..)| (*item, *show))
+                .collect();
+            assert_eq!(found, expected, "{limits:?}\n{}", clause.sql);
+        }
     }
 }

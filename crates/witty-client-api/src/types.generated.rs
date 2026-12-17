@@ -881,17 +881,16 @@ impl Validate for PasswordReset {
     }
 }
 
-/// What an account may see. A limit that is left out isn't there. musicAges is used for music in place of ages, as most songs have no rating. A title outside the limits doesn't exist for that account: not in lists, searches or counts, and not by its address.
+/// What an account may see and do. A limit that is left out isn't there. A title outside the limits doesn't exist for that account: not in lists, searches or counts, and not by its address. Titles named in blocked are never allowed; titles named in allowed are, whatever the other limits say.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
     /// `ages`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ages: Option<AgeLimit>,
-    /// `musicAges`
-    #[serde(rename = "musicAges")]
+    /// `kinds`
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub music_ages: Option<AgeLimit>,
+    pub kinds: Option<KindAges>,
     /// Only these libraries. Empty means none.
     #[serde(rename = "libraryIds")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -904,6 +903,25 @@ pub struct Limits {
     #[serde(rename = "blockedGenres")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocked_genres: Option<Vec<String>>,
+    /// No videos with any of these tags.
+    #[serde(rename = "blockedTags")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked_tags: Option<Vec<String>>,
+    /// `allowed`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed: Option<LimitTitles>,
+    /// `blocked`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked: Option<LimitTitles>,
+    /// `channels`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<ChannelLimit>,
+    /// What it may not do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off: Option<Vec<LimitFeature>>,
+    /// `time`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<TimeRules>,
     /// Leaving the account on a device it's signed in on takes the parents' PIN, once one is set.
     #[serde(rename = "keptOnDevice")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -915,8 +933,8 @@ impl Validate for Limits {
         if let Some(v) = &self.ages {
             v.validate(&format!("{at}/ages"))?;
         }
-        if let Some(v) = &self.music_ages {
-            v.validate(&format!("{at}/musicAges"))?;
+        if let Some(v) = &self.kinds {
+            v.validate(&format!("{at}/kinds"))?;
         }
         if let Some(v) = &self.library_ids {
             check::count(v.len(), None, Some(1000), &format!("{at}/libraryIds"))?;
@@ -939,6 +957,341 @@ impl Validate for Limits {
                 }
             }
         }
+        if let Some(v) = &self.blocked_tags {
+            check::count(v.len(), None, Some(200), &format!("{at}/blockedTags"))?;
+            {
+                let at = &format!("{at}/blockedTags");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, Some(1), Some(60), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.allowed {
+            v.validate(&format!("{at}/allowed"))?;
+        }
+        if let Some(v) = &self.blocked {
+            v.validate(&format!("{at}/blocked"))?;
+        }
+        if let Some(v) = &self.channels {
+            v.validate(&format!("{at}/channels"))?;
+        }
+        if let Some(v) = &self.off {
+            check::count(v.len(), None, Some(20), &format!("{at}/off"))?;
+            {
+                let at = &format!("{at}/off");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.time {
+            v.validate(&format!("{at}/time"))?;
+        }
+        Ok(())
+    }
+}
+
+/// Age limits for one kind of title each, in place of ages. Most songs have no rating, so music often has its own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct KindAges {
+    /// `film`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub film: Option<AgeLimit>,
+    /// `tv`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tv: Option<AgeLimit>,
+    /// `game`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<AgeLimit>,
+    /// `music`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music: Option<AgeLimit>,
+    /// `book`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub book: Option<AgeLimit>,
+}
+
+impl Validate for KindAges {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.film {
+            v.validate(&format!("{at}/film"))?;
+        }
+        if let Some(v) = &self.tv {
+            v.validate(&format!("{at}/tv"))?;
+        }
+        if let Some(v) = &self.game {
+            v.validate(&format!("{at}/game"))?;
+        }
+        if let Some(v) = &self.music {
+            v.validate(&format!("{at}/music"))?;
+        }
+        if let Some(v) = &self.book {
+            v.validate(&format!("{at}/book"))?;
+        }
+        Ok(())
+    }
+}
+
+/// Titles named one by one, by show, or by a collection that lists them. One made from a rule names nothing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct LimitTitles {
+    /// `itemIds`
+    #[serde(rename = "itemIds")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_ids: Option<Vec<String>>,
+    /// `showIds`
+    #[serde(rename = "showIds")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_ids: Option<Vec<String>>,
+    /// `collectionIds`
+    #[serde(rename = "collectionIds")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection_ids: Option<Vec<String>>,
+}
+
+impl Validate for LimitTitles {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.item_ids {
+            check::count(v.len(), None, Some(5000), &format!("{at}/itemIds"))?;
+        }
+        if let Some(v) = &self.show_ids {
+            check::count(v.len(), None, Some(5000), &format!("{at}/showIds"))?;
+        }
+        if let Some(v) = &self.collection_ids {
+            check::count(v.len(), None, Some(500), &format!("{at}/collectionIds"))?;
+        }
+        Ok(())
+    }
+}
+
+/// Which channels it may watch. Left out, every channel.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChannelLimit {
+    /// The server's own channels, made from its libraries.
+    pub library: bool,
+    /// Channels from tuners and internet TV.
+    pub tuner: bool,
+}
+
+impl Validate for ChannelLimit {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// Something an account can be kept from doing. games also keeps games out of lists. watchParties is starting and joining them, remoteControl playing on other devices, away using the server away from home, editProfile changing its own name and picture, and editLayout rearranging pages for itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LimitFeature {
+    /// `games`
+    #[serde(rename = "games")]
+    Games,
+    /// `recordings`
+    #[serde(rename = "recordings")]
+    Recordings,
+    /// `downloads`
+    #[serde(rename = "downloads")]
+    Downloads,
+    /// `sharing`
+    #[serde(rename = "sharing")]
+    Sharing,
+    /// `comments`
+    #[serde(rename = "comments")]
+    Comments,
+    /// `watchParties`
+    #[serde(rename = "watchParties")]
+    WatchParties,
+    /// `remoteControl`
+    #[serde(rename = "remoteControl")]
+    RemoteControl,
+    /// `away`
+    #[serde(rename = "away")]
+    Away,
+    /// `editProfile`
+    #[serde(rename = "editProfile")]
+    EditProfile,
+    /// `editLayout`
+    #[serde(rename = "editLayout")]
+    EditLayout,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl LimitFeature {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Games => "games",
+            Self::Recordings => "recordings",
+            Self::Downloads => "downloads",
+            Self::Sharing => "sharing",
+            Self::Comments => "comments",
+            Self::WatchParties => "watchParties",
+            Self::RemoteControl => "remoteControl",
+            Self::Away => "away",
+            Self::EditProfile => "editProfile",
+            Self::EditLayout => "editLayout",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for LimitFeature {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(
+                at,
+                "must be one of games, recordings, downloads, sharing, comments, watchParties, remoteControl, away, editProfile, editLayout",
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// When it may play things, and for how long each day. Times are HH:MM on the server's clock. A bedtime with no earliest time starts the day at 06:00.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct TimeRules {
+    /// Minutes a day Monday to Friday. 0 is no allowance.
+    #[serde(rename = "schoolDayMinutes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub school_day_minutes: Option<i32>,
+    /// Minutes a day at the weekend. 0 is no allowance.
+    #[serde(rename = "weekendMinutes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weekend_minutes: Option<i32>,
+    /// The earliest time of day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// Bedtime before a school day, Sunday to Thursday.
+    #[serde(rename = "schoolNightUntil")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub school_night_until: Option<String>,
+    /// Bedtime on Friday and Saturday.
+    #[serde(rename = "weekendUntil")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weekend_until: Option<String>,
+}
+
+impl Validate for TimeRules {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.school_day_minutes {
+            check::range(i64::from(*v), Some(0), Some(1440), &format!("{at}/schoolDayMinutes"))?;
+        }
+        if let Some(v) = &self.weekend_minutes {
+            check::range(i64::from(*v), Some(0), Some(1440), &format!("{at}/weekendMinutes"))?;
+        }
+        if let Some(v) = &self.from {
+            check::length(v, Some(5), Some(5), &format!("{at}/from"))?;
+        }
+        if let Some(v) = &self.school_night_until {
+            check::length(v, Some(5), Some(5), &format!("{at}/schoolNightUntil"))?;
+        }
+        if let Some(v) = &self.weekend_until {
+            check::length(v, Some(5), Some(5), &format!("{at}/weekendUntil"))?;
+        }
+        Ok(())
+    }
+}
+
+/// Whether an account may play now, and its screen time today.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenTime {
+    /// `allowed`
+    pub allowed: bool,
+    /// `reason`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<ScreenTimeReason>,
+    /// Why not, fit to show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    /// Today's allowance with extra time added. Left out for none.
+    #[serde(rename = "allowanceSeconds")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowance_seconds: Option<i64>,
+    /// `usedSeconds`
+    #[serde(rename = "usedSeconds")]
+    pub used_seconds: i64,
+    /// Extra time a parent gave today.
+    #[serde(rename = "extraSeconds")]
+    pub extra_seconds: i64,
+    /// How long playing may go on from now. Left out when nothing stops it today.
+    #[serde(rename = "remainingSeconds")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remaining_seconds: Option<i64>,
+    /// When playing must stop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
+    /// When playing may start again.
+    #[serde(rename = "nextAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_at: Option<String>,
+}
+
+impl Validate for ScreenTime {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.reason {
+            v.validate(&format!("{at}/reason"))?;
+        }
+        Ok(())
+    }
+}
+
+/// allowance is today's time used up, bedtime past the last hour, and early before the first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ScreenTimeReason {
+    /// `allowance`
+    #[serde(rename = "allowance")]
+    Allowance,
+    /// `bedtime`
+    #[serde(rename = "bedtime")]
+    Bedtime,
+    /// `early`
+    #[serde(rename = "early")]
+    Early,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ScreenTimeReason {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Allowance => "allowance",
+            Self::Bedtime => "bedtime",
+            Self::Early => "early",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ScreenTimeReason {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of allowance, bedtime, early")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `ExtraTime`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExtraTime {
+    /// `minutes`
+    pub minutes: i32,
+}
+
+impl Validate for ExtraTime {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.minutes;
+        check::range(i64::from(*v), Some(1), Some(1440), &format!("{at}/minutes"))?;
+
         Ok(())
     }
 }
@@ -1216,21 +1569,57 @@ impl Validate for ItemPage {
     }
 }
 
-/// What a library holds. These are the kinds the server handles itself. RS5 adds the kinds that modules declare.
+/// What a library holds. Books, photos and games are looked after by modules; radio and games aren't walked on disk, and podcasts, anime and radio may have no folder of their own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LibraryKind {
     /// `movies`
     #[serde(rename = "movies")]
     Movies,
+    /// `discs`
+    #[serde(rename = "discs")]
+    Discs,
     /// `shows`
     #[serde(rename = "shows")]
     Shows,
-    /// `music`
-    #[serde(rename = "music")]
-    Music,
+    /// `anime`
+    #[serde(rename = "anime")]
+    Anime,
     /// `videos`
     #[serde(rename = "videos")]
     Videos,
+    /// `commercials`
+    #[serde(rename = "commercials")]
+    Commercials,
+    /// `music`
+    #[serde(rename = "music")]
+    Music,
+    /// `audiobooks`
+    #[serde(rename = "audiobooks")]
+    Audiobooks,
+    /// `podcasts`
+    #[serde(rename = "podcasts")]
+    Podcasts,
+    /// `books`
+    #[serde(rename = "books")]
+    Books,
+    /// `photos`
+    #[serde(rename = "photos")]
+    Photos,
+    /// `shorts`
+    #[serde(rename = "shorts")]
+    Shorts,
+    /// `channels`
+    #[serde(rename = "channels")]
+    Channels,
+    /// `musicvideos`
+    #[serde(rename = "musicvideos")]
+    Musicvideos,
+    /// `radio`
+    #[serde(rename = "radio")]
+    Radio,
+    /// `games`
+    #[serde(rename = "games")]
+    Games,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -1241,9 +1630,21 @@ impl LibraryKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Movies => "movies",
+            Self::Discs => "discs",
             Self::Shows => "shows",
-            Self::Music => "music",
+            Self::Anime => "anime",
             Self::Videos => "videos",
+            Self::Commercials => "commercials",
+            Self::Music => "music",
+            Self::Audiobooks => "audiobooks",
+            Self::Podcasts => "podcasts",
+            Self::Books => "books",
+            Self::Photos => "photos",
+            Self::Shorts => "shorts",
+            Self::Channels => "channels",
+            Self::Musicvideos => "musicvideos",
+            Self::Radio => "radio",
+            Self::Games => "games",
             Self::Unknown => "unknown",
         }
     }
@@ -1252,7 +1653,10 @@ impl LibraryKind {
 impl Validate for LibraryKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of movies, shows, music, videos")),
+            Self::Unknown => Err(Invalid::new(
+                at,
+                "must be one of movies, discs, shows, anime, videos, commercials, music, audiobooks, podcasts, books, photos, shorts, channels, musicvideos, radio, games",
+            )),
             _ => Ok(()),
         }
     }
@@ -2275,7 +2679,7 @@ impl Validate for ServerInfo {
     }
 }
 
-/// resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one.
+/// resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum EventKind {
     /// `resync`
@@ -2296,6 +2700,12 @@ pub enum EventKind {
     /// `tasks`
     #[serde(rename = "tasks")]
     Tasks,
+    /// `items`
+    #[serde(rename = "items")]
+    Items,
+    /// `progress`
+    #[serde(rename = "progress")]
+    Progress,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -2311,6 +2721,8 @@ impl EventKind {
             Self::Accounts => "accounts",
             Self::Libraries => "libraries",
             Self::Tasks => "tasks",
+            Self::Items => "items",
+            Self::Progress => "progress",
             Self::Unknown => "unknown",
         }
     }
@@ -2319,7 +2731,9 @@ impl EventKind {
 impl Validate for EventKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of resync, me, server, accounts, libraries, tasks")),
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of resync, me, server, accounts, libraries, tasks, items, progress"))
+            }
             _ => Ok(()),
         }
     }
@@ -2493,6 +2907,9 @@ pub struct Settings {
     /// Whether there's a parents' PIN. The PIN itself is never shown.
     #[serde(rename = "parentsPinSet")]
     pub parents_pin_set: bool,
+    /// Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB.
+    #[serde(rename = "ratingCountry")]
+    pub rating_country: String,
 }
 
 impl Validate for Settings {
@@ -2510,6 +2927,9 @@ impl Validate for Settings {
 
         let v = &self.sign_in_screen;
         v.validate(&format!("{at}/signInScreen"))?;
+
+        let v = &self.rating_country;
+        check::length(v, Some(2), Some(2), &format!("{at}/ratingCountry"))?;
 
         Ok(())
     }
@@ -2585,6 +3005,10 @@ pub struct SettingsChange {
     #[serde(rename = "parentsPin")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parents_pin: Option<Secret>,
+    /// One of the countries the server knows the certificates of, such as US or GB.
+    #[serde(rename = "ratingCountry")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating_country: Option<String>,
 }
 
 impl Validate for SettingsChange {
@@ -2612,6 +3036,9 @@ impl Validate for SettingsChange {
         }
         if let Some(v) = &self.parents_pin {
             check::length(v.expose(), None, Some(12), &format!("{at}/parentsPin"))?;
+        }
+        if let Some(v) = &self.rating_country {
+            check::length(v, Some(2), Some(2), &format!("{at}/ratingCountry"))?;
         }
         Ok(())
     }

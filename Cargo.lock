@@ -2383,6 +2383,7 @@ dependencies = [
  "wms-core",
  "wms-db",
  "wms-http",
+ "wms-instance",
  "wms-log",
 ]
 

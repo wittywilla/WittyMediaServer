@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
 /* The disc player. Self-contained: everything is under .dp (or .dp-remote, the docked sheet), on its own dark tokens, so it
    looks the same wherever it is mounted. */
 .dp, .dp-remote { --fg: #f1f2f5; --fg-2: #b4b9c6; --fg-3: #949aa8; --bg-2: #171a21; --bg-3: #1f232c; --bg-rgb: 15 17 21; --line: rgb(255 255 255 / .1); --line-strong: rgb(255 255 255 / .2);

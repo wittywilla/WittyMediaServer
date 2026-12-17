@@ -55,3 +55,15 @@ Made without waiting, as the owner asked. Each with its reason.
   and job objects for FFmpeg in `wms-media`. Each is behind `cfg(windows)` with a test that runs on the Windows CI
   runner.
 - Hardware encoders to try on Windows: NVENC, Quick Sync (`qsv`), AMF. Each is tested with a tiny real job at start.
+
+## Contract changes owed (from the playback plan, LIB2-001..029)
+
+`wms-play`'s device mirror has optional fields that `api/client/playback.yaml` doesn't have yet. They go into the
+contract with the playback routes. Each defaults to the safe value when left out:
+
+- `VideoSupport.codecTags`;
+- `SubtitleSupport.embedded`, `sidecar` and `hls`;
+- `PlaybackDevice.surround` and `switchAudio`.
+
+Track indexes in requests are positions among the sound tracks, and among the subtitle tracks, not FFmpeg stream
+indexes. HLS is always fragmented MP4.

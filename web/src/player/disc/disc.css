@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
 /* The disc player. Self-contained: everything is under .dp (or .dp-remote, the docked sheet), on its own dark tokens, so it
    looks the same wherever it is mounted. */
 .dp, .dp-remote { --fg: #f1f2f5; --fg-2: #b4b9c6; --fg-3: #949aa8; --bg-2: #171a21; --bg-3: #1f232c; --bg-rgb: 15 17 21; --line: rgb(255 255 255 / .1); --line-strong: rgb(255 255 255 / .2);
@@ -248,3 +250,26 @@
 .insert-disc .btn { font: inherit; font-size: var(--text-sm); padding: var(--sp-1) var(--sp-3); min-height: 32px; border-radius: var(--r-sm); border: 1px solid var(--line-strong); background: var(--hover); color: var(--fg); cursor: pointer; }
 .dp-aim { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .dp-aim-pic { display: block; width: 160px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--r-xs); background: var(--dp-c1); }
+
+/* The viewing settings (ViewSettings) over the picture, on the player's own tokens: the panel, its rows, pills and switches. */
+.dp-settings { position: absolute; z-index: calc(var(--z-sticky) + 3); inset-block-start: 64px; inset-inline-end: var(--sp-3); inline-size: min(26rem, calc(100% - 28px)); max-block-size: calc(100% - 96px); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--r-lg); background: var(--bg-2); border: 1px solid var(--line-strong); padding: var(--sp-3) var(--sp-4); box-shadow: 0 8px 30px var(--dp-c2); }
+.dp-settings .vs-head { display: flex; align-items: center; justify-content: space-between; }
+.dp-settings h4 { margin: var(--sp-1) 0; font-size: var(--text-base); }
+.dp-settings .vs-sub { margin: var(--sp-4) 0 0; font-size: var(--text-xs); font-weight: 700; text-transform: uppercase; color: var(--fg-3); }
+.dp-settings .vs-note { margin: var(--sp-2) 0; font-size: var(--text-sm); color: var(--fg-2); }
+.dp-settings .vs-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); font-size: var(--text-md); }
+.dp-settings .vs-ctl { display: flex; justify-content: flex-end; max-inline-size: 100%; }
+.dp-settings .ibtn { display: inline-grid; place-items: center; inline-size: 36px; block-size: 36px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fg); cursor: pointer; }
+.dp-settings .ibtn:hover { background: var(--hover); }
+.dp-settings .seg { display: inline-flex; flex-wrap: wrap; background: var(--bg-3); border-radius: var(--r-full); padding: 3px; gap: 2px; }
+.dp-settings .seg button { font: inherit; font-size: var(--text-sm); min-block-size: 32px; padding: var(--sp-1) var(--sp-3); border: 0; border-radius: var(--r-full); background: transparent; color: var(--fg-2); cursor: pointer; }
+.dp-settings .seg button:hover { background: var(--hover); color: var(--fg); }
+.dp-settings .seg button[aria-checked="true"] { background: var(--acc); color: var(--acc-fg); }
+.dp-settings .switch { inline-size: 44px; block-size: 24px; border-radius: var(--r-full); border: 0; background: var(--line-strong); position: relative; padding: 0; cursor: pointer; flex: none; transition: background .15s; }
+.dp-settings .switch i { position: absolute; inset-block-start: 3px; inset-inline-start: 3px; inline-size: 18px; block-size: 18px; border-radius: 50%; background: var(--on); transition: transform .15s; }
+.dp-settings .switch.on { background: var(--acc); }
+.dp-settings .switch.on i { transform: translateX(20px); }
+.dp-settings .switch:disabled { opacity: .4; cursor: default; }
+[dir="rtl"] .dp-settings .switch.on i { transform: translateX(-20px); }
+@media (prefers-reduced-motion: reduce) { .dp-settings .switch, .dp-settings .switch i { transition: none; } }
+@media (pointer: coarse) { .dp-settings .seg button { min-block-size: 44px; } .dp-settings .ibtn { inline-size: 44px; block-size: 44px; } }

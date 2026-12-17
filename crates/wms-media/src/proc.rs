@@ -368,7 +368,8 @@ pub mod child_shim {
             std::process::exit(1);
         }
         if nice != 0 {
-            let _ = rustix::process::nice(nice);
+            // An absolute value, not a step: the parent setting the same value on this pid then changes nothing.
+            let _ = rustix::process::setpriority_process(None, nice);
         }
         let err = std::process::Command::new(program).args(program_args).exec();
         bail(&format!("can't start {}: {err}", program.to_string_lossy()))

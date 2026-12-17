@@ -557,6 +557,16 @@ impl Engine {
             );
             return Ok(out);
         }
+        // Checked again at the swap; here it saves an encode that could never be put in place.
+        let will_be = swap::final_name(path, &plan.ext);
+        if req.output != Output::Beside && will_be != path && will_be.exists() {
+            out.state = FileState::Refused;
+            out.message = format!(
+                "There's already a different file called {}, so this one was left alone.",
+                will_be.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+            );
+            return Ok(out);
+        }
         let work = swap::work_dir(path);
         tokio::fs::create_dir_all(&work).await?;
         let id = work_id(path);
@@ -671,6 +681,14 @@ impl Engine {
             final_path: final_path.clone(),
             kept_path: if beside { PathBuf::new() } else { swap::originals_dir(path).join(name) },
         };
+        if swap::name_taken(&j) {
+            out.state = FileState::Refused;
+            out.message = format!(
+                "There's already a different file called {}, so the new one was thrown away and both are left alone.",
+                final_path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+            );
+            return Ok(());
+        }
         let size_before = out.size_before;
         let record = tokio::task::spawn_blocking(move || swap::swap(&j, size_before, now))
             .await
@@ -682,6 +700,8 @@ impl Engine {
                 path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
                 ex.path
             ));
+            // Never over a subtitle file that is already there: a free name of its own instead.
+            let target = swap::free_name(&target);
             let _ = tokio::fs::rename(file, &target).await;
         }
         out.made = Some(final_path.clone());

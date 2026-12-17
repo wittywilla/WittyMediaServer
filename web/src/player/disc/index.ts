@@ -4,5 +4,6 @@
 // (contract/disc-playback.openapi.json). Mount it as <DiscPlayer http base item />.
 export { default as DiscPlayer } from './DiscPlayer'
 export type { DiscMemory, DiscPlayerProps } from './DiscPlayer'
-export { DEFAULT_PREFS, withDefaults, type DiscPrefs } from './prefs'
+export { DEFAULT_PREFS, isLocked, withDefaults, type DiscPrefs } from './prefs'
+export { discKey, discPrefsOf, discQuery, viewChangeOf, type DiscQuery } from './view'
 export type { Start } from './types'

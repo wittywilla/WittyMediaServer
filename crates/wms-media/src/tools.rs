@@ -64,7 +64,12 @@ fn is_file(p: &Path) -> bool {
     std::fs::metadata(p).is_ok_and(|m| m.is_file())
 }
 
-fn find(name: &str, configured: Option<&Path>, dirs: &[PathBuf], path_var: &Option<OsString>) -> Result<Option<PathBuf>> {
+fn find(
+    name: &str,
+    configured: Option<&Path>,
+    dirs: &[PathBuf],
+    path_var: &Option<OsString>,
+) -> Result<Option<PathBuf>> {
     if let Some(p) = configured {
         return if is_file(p) {
             Ok(Some(p.to_path_buf()))
@@ -120,8 +125,19 @@ impl Tools {
         } else {
             std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 4)
         };
-        let mut tools = Tools { ffmpeg, ffprobe, version: None, encoders: BTreeSet::new(), probe_slots: Arc::new(Semaphore::new(slots)) };
-        let opts = RunOptions { timeout: Some(Duration::from_secs(15)), stderr_head: 1024, stderr_end: 0, ..RunOptions::default() };
+        let mut tools = Tools {
+            ffmpeg,
+            ffprobe,
+            version: None,
+            encoders: BTreeSet::new(),
+            probe_slots: Arc::new(Semaphore::new(slots)),
+        };
+        let opts = RunOptions {
+            timeout: Some(Duration::from_secs(15)),
+            stderr_head: 1024,
+            stderr_end: 0,
+            ..RunOptions::default()
+        };
         match proc::run(&tools.ffmpeg, &proc::args(["-nostdin", "-encoders"]), &opts).await {
             Ok(out) if out.success() => {
                 // Without -hide_banner FFmpeg names itself first on standard error.
@@ -186,7 +202,9 @@ pub(crate) mod testing {
 
     pub async fn tools() -> Option<crate::Tools> {
         let (ffmpeg, ffprobe) = real_tools()?;
-        crate::Tools::locate(crate::Locate { ffmpeg: Some(ffmpeg), ffprobe: Some(ffprobe), ..Default::default() }).await.ok()
+        crate::Tools::locate(crate::Locate { ffmpeg: Some(ffmpeg), ffprobe: Some(ffprobe), ..Default::default() })
+            .await
+            .ok()
     }
 
     /// Makes a file with ffmpeg and the given arguments (inputs first), or None when this build can't.
@@ -257,7 +275,9 @@ mod tests {
 
     #[test]
     fn encoders_are_read_from_the_listing() {
-        let set = parse_encoders("Encoders:\n V..... = Video\n ------\n V....D libx264              libx264 H.264\n A....D aac                  AAC\n S..... srt  Subtitle\n");
+        let set = parse_encoders(
+            "Encoders:\n V..... = Video\n ------\n V....D libx264              libx264 H.264\n A....D aac                  AAC\n S..... srt  Subtitle\n",
+        );
         assert!(set.contains("libx264") && set.contains("aac") && !set.contains("srt") && !set.contains("Encoders:"));
     }
 }

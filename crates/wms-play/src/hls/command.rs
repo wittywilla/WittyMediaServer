@@ -7,9 +7,10 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-use super::encoder::{stream_threads, HwChoice, Level};
+use super::encoder::{HwChoice, Level, stream_threads};
 use super::filters::{
-    hole_exprs, holes_passed, placebo_chain, text_subtitle_file_filter, text_subtitle_filter, tone_map_to, HOLE_SLACK, VULKAN_DEVICE,
+    HOLE_SLACK, VULKAN_DEVICE, hole_exprs, holes_passed, placebo_chain, text_subtitle_file_filter,
+    text_subtitle_filter, tone_map_to,
 };
 use super::spec::{AudioCodec, Spec};
 
@@ -211,7 +212,9 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
             if let (Some((keep, shift)), 0) = (hole_exprs(&spec.holes, read), au.input) {
                 // Not aselect: in FFmpeg 8.0 it lets every frame through, so what was read past an item's end would play
                 // over the start of the next one. Marking the frames to keep and selecting those works in every version.
-                af = format!("ametadata=mode=add:key=wms.keep:value=1:enable='{keep}',ametadata=mode=select:key=wms.keep,asetpts='{shift}',{af}");
+                af = format!(
+                    "ametadata=mode=add:key=wms.keep:value=1:enable='{keep}',ametadata=mode=select:key=wms.keep,asetpts='{shift}',{af}"
+                );
             }
             if spec.hold_last_frame {
                 af.push_str(",apad");
@@ -220,7 +223,14 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
                 // A stream held to a rate has stereo sound: the rate's budget for sound is a stereo rate.
                 a.all(["-ac", "2", "-b:a", spec.quality.audio_rate.as_deref().unwrap_or("192k"), "-af", &af]);
             } else {
-                a.all(["-ac".to_string(), ch.to_string(), "-b:a".to_string(), "384k".to_string(), "-af".to_string(), af]);
+                a.all([
+                    "-ac".to_string(),
+                    ch.to_string(),
+                    "-b:a".to_string(),
+                    "384k".to_string(),
+                    "-af".to_string(),
+                    af,
+                ]);
             }
         }
         None => a.s("-an"),
@@ -229,7 +239,15 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
         a.all(["-t".to_string(), format!("{:.3}", spec.duration - start)]);
     }
     a.all(&spec.quality.output_args);
-    a.all(["-sn".to_string(), "-output_ts_offset".to_string(), format!("{start:.3}"), "-f".to_string(), "hls".to_string(), "-hls_time".to_string(), format!("{seg_sec:.3}")]);
+    a.all([
+        "-sn".to_string(),
+        "-output_ts_offset".to_string(),
+        format!("{start:.3}"),
+        "-f".to_string(),
+        "hls".to_string(),
+        "-hls_time".to_string(),
+        format!("{seg_sec:.3}"),
+    ]);
     // Fragmented MP4 segments. FFmpeg writes the init segment into the playlist's folder.
     a.all(["-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", INIT_NAME]);
     if spec.growing {
@@ -314,8 +332,19 @@ fn video(spec: &Spec, hc: &HwChoice, start: f64, read: f64, enc_threads: u32, a:
         // processor.
         let pics = if b.file.is_some() { format!("[{}:s:0]", spec.inputs.len()) } else { format!("[0:s:{}]", b.index) };
         let after = enc.upload.as_ref().map(|up| format!(",format={},{up}", enc.pix_fmt)).unwrap_or_default();
-        let graph = format!("[0:v:{}]{}[v0];{pics}scale=iw:ih[s0];[v0][s0]overlay=shortest=0:eof_action=pass{after}[vout]", spec.video_index, vf.join(","));
-        a.all(["-filter_complex".to_string(), graph, "-map".to_string(), format!("-0:v:{}", spec.video_index), "-map".to_string(), "[vout]".to_string()]);
+        let graph = format!(
+            "[0:v:{}]{}[v0];{pics}scale=iw:ih[s0];[v0][s0]overlay=shortest=0:eof_action=pass{after}[vout]",
+            spec.video_index,
+            vf.join(",")
+        );
+        a.all([
+            "-filter_complex".to_string(),
+            graph,
+            "-map".to_string(),
+            format!("-0:v:{}", spec.video_index),
+            "-map".to_string(),
+            "[vout]".to_string(),
+        ]);
     } else {
         a.all(["-vf".to_string(), vf.join(",")]);
     }
@@ -372,13 +401,25 @@ mod tests {
     }
 
     fn sw(spec: &Spec) -> HwChoice {
-        let mut h = HwChoice::software(EncoderChoice::software(&spec.target_codec, &spec.quality, spec.preset.as_deref(), false));
+        let mut h = HwChoice::software(EncoderChoice::software(
+            &spec.target_codec,
+            &spec.quality,
+            spec.preset.as_deref(),
+            false,
+        ));
         h.level = Level::Gpu;
         h
     }
 
     fn line_with(spec: &Spec, hc: &HwChoice, from: u32, cpus: u32) -> String {
-        let p = CommandParams { dir: Path::new("/t/v-a-r1"), hw: hc, rate: 1.0, readrate_burst: false, cpus, host_cpus: cpus };
+        let p = CommandParams {
+            dir: Path::new("/t/v-a-r1"),
+            hw: hc,
+            rate: 1.0,
+            readrate_burst: false,
+            cpus,
+            host_cpus: cpus,
+        };
         command_line(spec, from, &p).args.iter().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ")
     }
 
@@ -395,7 +436,10 @@ mod tests {
     #[test]
     fn the_basic_line() {
         let l = line(&spec());
-        assert!(l.starts_with("-hide_banner -loglevel warning -nostdin -y -max_error_rate 1 -format_whitelist "), "{l}");
+        assert!(
+            l.starts_with("-hide_banner -loglevel warning -nostdin -y -max_error_rate 1 -format_whitelist "),
+            "{l}"
+        );
         for want in [
             "-map 0:v:0 -map 0:a:0? -map_metadata -1 -map_chapters -1",
             "-c:v libx264 -preset veryfast -crf 21 -profile:v high -level 4.1 -pix_fmt yuv420p -x264-params scenecut=0:open_gop=0",
@@ -415,7 +459,10 @@ mod tests {
     fn a_restart_is_at_the_segment_asked_for() {
         let s = spec();
         let l = line_with(&s, &sw(&s), 25, 4);
-        assert!(l.contains("-output_ts_offset 100.000") && l.contains("-start_number 25") && l.contains("ffmpeg-25.m3u8"), "{l}");
+        assert!(
+            l.contains("-output_ts_offset 100.000") && l.contains("-start_number 25") && l.contains("ffmpeg-25.m3u8"),
+            "{l}"
+        );
         assert!(l.contains("-ss 100.000000 -format_whitelist"), "{l}");
         // A seek margin starts reading earlier and cuts to the exact frame.
         let mut m = spec();
@@ -460,7 +507,8 @@ mod tests {
         s.tone_map = Some(HdrRange::Pq);
         s.max_height = Some(1080);
         let vf = vf_of(&line(&s));
-        let mapped = vf.find(&tone_map_to(HdrRange::Pq, 1080)).unwrap_or_else(|| panic!("not mapped at 1080 lines:\n{vf}"));
+        let mapped =
+            vf.find(&tone_map_to(HdrRange::Pq, 1080)).unwrap_or_else(|| panic!("not mapped at 1080 lines:\n{vf}"));
         let (d, sar) = (vf.find("bwdif").unwrap(), vf.find("scale=trunc(iw*sar/2)*2:ih").unwrap());
         assert!(d < sar && sar < mapped, "deinterlacing and square pixels come first:\n{vf}");
         assert!(vf.find("subtitles=").unwrap() > mapped, "subtitles are drawn on the mapped picture:\n{vf}");
@@ -487,7 +535,10 @@ mod tests {
         big.max_height = Some(720); // what comes out is small, whatever went in
         assert!(line_with(&big, &sw(&big), 0, 20).contains("-c:v libx264 -threads 8 "));
         let mut expert = spec();
-        expert.quality = Quality { video_args: vec!["-preset".into(), "fast".into(), "-threads".into(), "3".into()], ..Quality::default() };
+        expert.quality = Quality {
+            video_args: vec!["-preset".into(), "fast".into(), "-threads".into(), "3".into()],
+            ..Quality::default()
+        };
         let l = line_with(&expert, &sw(&expert), 0, 20);
         assert!(l.matches("-threads").count() == 2 && l.contains("-c:v libx264 -preset fast -threads 3"), "{l}");
         let mut copy = spec();
@@ -513,9 +564,16 @@ mod tests {
         s.growing = true;
         s.video_tag = Some("hvc1".into());
         let hc = sw(&s);
-        let mut p = CommandParams { dir: Path::new("/t/d"), hw: &hc, rate: 1.0, readrate_burst: false, cpus: 4, host_cpus: 4 };
-        let text = |p: &CommandParams<'_>| command_line(&s, 0, p).args.iter().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ");
-        assert!(text(&p).contains("-readrate 4 ") && text(&p).contains("-c:v copy -tag:v hvc1") && text(&p).contains("-hls_playlist_type event"));
+        let mut p =
+            CommandParams { dir: Path::new("/t/d"), hw: &hc, rate: 1.0, readrate_burst: false, cpus: 4, host_cpus: 4 };
+        let text = |p: &CommandParams<'_>| {
+            command_line(&s, 0, p).args.iter().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ")
+        };
+        assert!(
+            text(&p).contains("-readrate 4 ")
+                && text(&p).contains("-c:v copy -tag:v hvc1")
+                && text(&p).contains("-hls_playlist_type event")
+        );
         p.rate = 3.0;
         assert!(text(&p).contains("-readrate 6 "));
         p.readrate_burst = true;
@@ -529,9 +587,15 @@ mod tests {
         s.holes = vec![Hole { at: 10.0, length: 4.0 }];
         s.hold_last_frame = true;
         let l = line(&s);
-        assert!(l.contains("select='not(between(t,10.000000,14.000000))',setpts='PTS-(gte(T,14.000000)*4.000000)/TB'"), "{l}");
+        assert!(
+            l.contains("select='not(between(t,10.000000,14.000000))',setpts='PTS-(gte(T,14.000000)*4.000000)/TB'"),
+            "{l}"
+        );
         assert!(l.contains("tpad=stop_mode=clone:stop_duration=60.000"), "{l}");
-        assert!(l.contains("ametadata=mode=add:key=wms.keep:value=1:enable='not(between") && l.contains(",apad "), "{l}");
+        assert!(
+            l.contains("ametadata=mode=add:key=wms.keep:value=1:enable='not(between") && l.contains(",apad "),
+            "{l}"
+        );
         assert!(l.contains("-t 60.000"), "{l}");
     }
 
@@ -543,7 +607,13 @@ mod tests {
         if enc == "h264_vaapi" {
             e.upload = Some("hwupload".into());
         }
-        HwChoice { encoder: e, pipe: GpuPipe::for_encoder(enc, codec, pix, &PipeHints::default()), placebo: false, level: Level::Gpu, key: Some("k".into()) }
+        HwChoice {
+            encoder: e,
+            pipe: GpuPipe::for_encoder(enc, codec, pix, &PipeHints::default()),
+            placebo: false,
+            level: Level::Gpu,
+            key: Some("k".into()),
+        }
     }
 
     /// Port of TestGPUPipeline's command lines.
@@ -555,16 +625,27 @@ mod tests {
         s.max_height = Some(720);
         let l = line_with(&s, &chip("h264_nvenc", "h264", "yuv420p"), 0, 4);
         assert!(l.contains("-hwaccel cuda -hwaccel_output_format cuda"), "{l}");
-        assert!(l.contains("scale_cuda=w='trunc(iw*sar*oh/ih/2)*2':h='trunc(min(ih,720)/2)*2':format=nv12,setsar=1 -c:v h264_nvenc"), "{l}");
+        assert!(
+            l.contains(
+                "scale_cuda=w='trunc(iw*sar*oh/ih/2)*2':h='trunc(min(ih,720)/2)*2':format=nv12,setsar=1 -c:v h264_nvenc"
+            ),
+            "{l}"
+        );
         assert!(!l.contains("hwdownload") && !l.contains("format=yuv420p") && !l.contains("-hwaccel auto"), "{l}");
         assert_eq!(l.matches("-fps_mode:v vfr").count(), 1, "a picture the chip decodes keeps its own times");
         // Interlaced: the chip's deinterlacer, before the picture is resized.
         s.video_filter = Some("bwdif=mode=send_frame:parity=auto:deint=interlaced".into());
-        assert!(line_with(&s, &chip("h264_nvenc", "h264", "yuv420p"), 0, 4).contains("bwdif_cuda=mode=send_frame:parity=auto:deint=interlaced,scale_cuda="));
+        assert!(
+            line_with(&s, &chip("h264_nvenc", "h264", "yuv420p"), 0, 4)
+                .contains("bwdif_cuda=mode=send_frame:parity=auto:deint=interlaced,scale_cuda=")
+        );
         // Subtitles are drawn by the processor, after the chip.
         s.video_filter = None;
         s.burn = Some(Burn { index: 0, text: true, file: None });
-        assert!(line_with(&s, &chip("h264_nvenc", "h264", "yuv420p"), 0, 4).contains("format=nv12,hwdownload,format=nv12,subtitles="));
+        assert!(
+            line_with(&s, &chip("h264_nvenc", "h264", "yuv420p"), 0, 4)
+                .contains("format=nv12,hwdownload,format=nv12,subtitles=")
+        );
         // Decoded by the processor with a hardware encoder: as before, NVENC lets FFmpeg pick its decoder.
         let mut nodec = chip("h264_nvenc", "h264", "yuv420p");
         nodec.pipe = None;
@@ -582,13 +663,20 @@ mod tests {
         hc.placebo = true;
         let l = line_with(&hdr, &hc, 0, 4);
         assert!(l.contains("-init_hw_device vulkan=vk -filter_hw_device vk"), "{l}");
-        assert!(l.contains("format=p010le,hwdownload,format=p010le,setparams=") && l.contains("libplacebo=tonemapping=hable"), "{l}");
+        assert!(
+            l.contains("format=p010le,hwdownload,format=p010le,setparams=")
+                && l.contains("libplacebo=tonemapping=hable"),
+            "{l}"
+        );
         assert!(!l.contains("zscale") && !l.contains("libplacebo=w="), "already brought to size: {l}");
         // The processor decodes, the chip maps (software encoding).
         let mut soft = sw(&hdr);
         soft.placebo = true;
         let l = line_with(&hdr, &soft, 0, 4);
-        assert!(l.contains("libplacebo=w='trunc(iw*sar*oh/ih/2)*2':h='trunc(min(ih,1080)/2)*2':") && !l.contains("zscale"), "{l}");
+        assert!(
+            l.contains("libplacebo=w='trunc(iw*sar*oh/ih/2)*2':h='trunc(min(ih,1080)/2)*2':") && !l.contains("zscale"),
+            "{l}"
+        );
     }
 
     /// Port of TestVAAPIBitmapSubtitlesUploadAfterOverlay.
@@ -606,7 +694,11 @@ mod tests {
             let l = line_with(&s, &hc, 0, 4);
             let g = &l[l.find("-filter_complex ").unwrap() + 16..];
             let g = &g[..g.find(' ').unwrap()];
-            assert!(g.ends_with("overlay=shortest=0:eof_action=pass,format=nv12,hwupload[vout]") && g.matches("hwupload").count() == 1, "pipe {pipe}: {g}");
+            assert!(
+                g.ends_with("overlay=shortest=0:eof_action=pass,format=nv12,hwupload[vout]")
+                    && g.matches("hwupload").count() == 1,
+                "pipe {pipe}: {g}"
+            );
             assert!(l.contains("-map -0:v:0 -map [vout]"));
         }
         let l = line_with(&s, &chip("h264_qsv", "h264", "yuv420p"), 0, 4);

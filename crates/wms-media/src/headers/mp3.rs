@@ -46,7 +46,11 @@ fn frame_at(b: &[u8]) -> Option<Frame> {
     const V1: [u32; 15] = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
     const V2: [u32; 15] = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
     let bitrate = if version == 1 { V1[bi] } else { V2[bi] } * 1000;
-    let rate = [[44100, 48000, 32000], [22050, 24000, 16000], [11025, 12000, 8000]][match version { 1 => 0, 2 => 1, _ => 2 }][si];
+    let rate = [[44100, 48000, 32000], [22050, 24000, 16000], [11025, 12000, 8000]][match version {
+        1 => 0,
+        2 => 1,
+        _ => 2,
+    }][si];
     let pad = ((b[2] >> 1) & 1) as usize;
     let len = (if version == 1 { 144 } else { 72 }) * bitrate as usize / rate as usize + pad;
     Some(Frame { version, bitrate, rate, channels: if b[3] >> 6 == 3 { 1 } else { 2 }, len, crc: b[1] & 1 == 0 })
@@ -140,10 +144,24 @@ pub(super) fn read(src: &mut Src) -> Option<MediaInfo> {
         streams.push(cover_stream(1, codec, w, h));
     }
     let _ = normalize_language;
-    Some(MediaInfo { container: "mp3".into(), duration_ms: Some(duration_ms), bitrate: None, size: None, tags, streams, chapters: Vec::new(), encrypted: false })
+    Some(MediaInfo {
+        container: "mp3".into(),
+        duration_ms: Some(duration_ms),
+        bitrate: None,
+        size: None,
+        tags,
+        streams,
+        chapters: Vec::new(),
+        encrypted: false,
+    })
 }
 
-fn id3(body: &[u8], major: u8, tags: &mut BTreeMap<String, String>, cover: &mut Option<(&'static str, u32, u32)>) -> Option<()> {
+fn id3(
+    body: &[u8],
+    major: u8,
+    tags: &mut BTreeMap<String, String>,
+    cover: &mut Option<(&'static str, u32, u32)>,
+) -> Option<()> {
     let (idlen, hdr) = match major {
         2 => (3, 6),
         3 | 4 => (4, 10),
@@ -210,7 +228,10 @@ fn text_bytes(enc: u8, b: &[u8]) -> Option<String> {
                 (2, r) => (true, r),
                 _ => return None,
             };
-            let units: Vec<u16> = rest.chunks_exact(2).map(|c| if big { u16::from_be_bytes([c[0], c[1]]) } else { u16::from_le_bytes([c[0], c[1]]) }).collect();
+            let units: Vec<u16> = rest
+                .chunks_exact(2)
+                .map(|c| if big { u16::from_be_bytes([c[0], c[1]]) } else { u16::from_le_bytes([c[0], c[1]]) })
+                .collect();
             String::from_utf16(&units).ok()?
         }
         _ => return None,

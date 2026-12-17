@@ -47,7 +47,15 @@ pub const MAX_BODY: usize = 20 << 20;
 impl Request {
     /// A GET with the usual limits.
     pub fn get(url: impl Into<String>) -> Self {
-        Request { method: Method::Get, url: url.into(), headers: vec![], body: None, timeout: Duration::from_secs(20), max_bytes: MAX_BODY, trusted_host: false }
+        Request {
+            method: Method::Get,
+            url: url.into(),
+            headers: vec![],
+            body: None,
+            timeout: Duration::from_secs(20),
+            max_bytes: MAX_BODY,
+            trusted_host: false,
+        }
     }
     /// A POST of some JSON text.
     pub fn post_json(url: impl Into<String>, body: String) -> Self {
@@ -77,7 +85,11 @@ impl Request {
 impl std::fmt::Debug for Request {
     /// Never shows keys: the `api_key` query value and the Authorization header are hidden.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Request").field("method", &self.method).field("url", &redact_url(&self.url)).field("headers", &self.headers.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>()).finish()
+        f.debug_struct("Request")
+            .field("method", &self.method)
+            .field("url", &redact_url(&self.url))
+            .field("headers", &self.headers.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>())
+            .finish()
     }
 }
 
@@ -173,7 +185,12 @@ impl FixtureFetch {
         self.reply(None, part, move |_| Ok(Response::ok(body.clone())))
     }
     /// Answers with a function of the request.
-    pub fn reply(self, method: Option<Method>, part: &str, f: impl Fn(&Request) -> Result<Response, FetchError> + Send + Sync + 'static) -> Self {
+    pub fn reply(
+        self,
+        method: Option<Method>,
+        part: &str,
+        f: impl Fn(&Request) -> Result<Response, FetchError> + Send + Sync + 'static,
+    ) -> Self {
         if let Ok(mut r) = self.routes.lock() {
             r.push((method, part.to_string(), Box::new(f)));
         }

@@ -198,7 +198,10 @@ mod tests {
             assert!(got.contains(want), "no {want:?} in:\n{got}");
         }
         assert!(!got.contains("seg00000") && !got.contains('\r'), "{got}");
-        assert!(rewrite_growing("#EXT-X-TARGETDURATION:17\n", |_| String::new()).contains(":17\n"), "a longer target duration has to stay");
+        assert!(
+            rewrite_growing("#EXT-X-TARGETDURATION:17\n", |_| String::new()).contains(":17\n"),
+            "a longer target duration has to stay"
+        );
     }
 
     fn subs() -> Variant {
@@ -209,8 +212,20 @@ mod tests {
             height: 2160,
             range: "PQ".into(),
             subtitles: vec![
-                Rendition { stream: 2, name: "The \"big\" one".into(), language: "en".into(), default: true, ..Rendition::default() },
-                Rendition { stream: 3, name: "The 'big' one".into(), language: "en".into(), forced: true, ..Rendition::default() },
+                Rendition {
+                    stream: 2,
+                    name: "The \"big\" one".into(),
+                    language: "en".into(),
+                    default: true,
+                    ..Rendition::default()
+                },
+                Rendition {
+                    stream: 3,
+                    name: "The 'big' one".into(),
+                    language: "en".into(),
+                    forced: true,
+                    ..Rendition::default()
+                },
                 Rendition { stream: 4, name: "Unknown".into(), ..Rendition::default() },
             ],
         }
@@ -239,12 +254,29 @@ mod tests {
     /// Port of TestLadderPlaylistStartsWithTheFirstRung.
     #[test]
     fn ladder_starts_with_the_first_rung_and_shares_subtitles() {
-        let stream = Variant { subtitles: vec![Rendition { name: "English".into(), language: "en".into(), ..Rendition::default() }], ..Variant::default() };
+        let stream = Variant {
+            subtitles: vec![Rendition { name: "English".into(), language: "en".into(), ..Rendition::default() }],
+            ..Variant::default()
+        };
         let rung = |kbps, w, h, media: &str| LadderEntry {
             media: media.into(),
-            variant: Variant { bandwidth_kbps: kbps, codecs: "avc1.640028,mp4a.40.2".into(), width: w, height: h, range: "SDR".into(), subtitles: vec![] },
+            variant: Variant {
+                bandwidth_kbps: kbps,
+                codecs: "avc1.640028,mp4a.40.2".into(),
+                width: w,
+                height: h,
+                range: "SDR".into(),
+                subtitles: vec![],
+            },
         };
-        let got = ladder_playlist(Some(&stream), &[rung(1400, 854, 480, "../v-a-q480/playlist.m3u8?st=x"), rung(2800, 1280, 720, "../v-a-q720/playlist.m3u8?st=x")], |_| "subs/0.m3u8?st=x".into());
+        let got = ladder_playlist(
+            Some(&stream),
+            &[
+                rung(1400, 854, 480, "../v-a-q480/playlist.m3u8?st=x"),
+                rung(2800, 1280, 720, "../v-a-q720/playlist.m3u8?st=x"),
+            ],
+            |_| "subs/0.m3u8?st=x".into(),
+        );
         let (a, b) = (got.find("q480"), got.find("q720"));
         assert!(a.is_some() && a < b, "the start rung comes first:\n{got}");
         for want in [
@@ -261,7 +293,9 @@ mod tests {
     #[test]
     fn subtitle_playlist_covers_the_stream() {
         let got = subtitle_playlist(100.5, 40.0, "0.vtt");
-        for want in ["#EXT-X-TARGETDURATION:61\n", "#EXTINF:60.500,\n0.vtt\n", "#EXT-X-PLAYLIST-TYPE:VOD\n", "#EXT-X-ENDLIST\n"] {
+        for want in
+            ["#EXT-X-TARGETDURATION:61\n", "#EXTINF:60.500,\n0.vtt\n", "#EXT-X-PLAYLIST-TYPE:VOD\n", "#EXT-X-ENDLIST\n"]
+        {
             assert!(got.contains(want), "no {want:?} in:\n{got}");
         }
     }

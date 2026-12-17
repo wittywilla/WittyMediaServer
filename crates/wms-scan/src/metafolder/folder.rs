@@ -87,7 +87,9 @@ pub fn walk(root: &Path, mut each: impl FnMut(Entry)) -> Vec<Problem> {
     let mut ps = Vec::new();
     match std::fs::metadata(root) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return ps,
-        Err(e) => return vec![Problem::error(".", 0, "", format!("This folder can't be read: {}", plain_io_error(&e)))],
+        Err(e) => {
+            return vec![Problem::error(".", 0, "", format!("This folder can't be read: {}", plain_io_error(&e)))];
+        }
         Ok(_) => {}
     }
     let mut count = 0usize;
@@ -95,11 +97,23 @@ pub fn walk(root: &Path, mut each: impl FnMut(Entry)) -> Vec<Problem> {
     ps
 }
 
-fn walk_dir(abs: &Path, rel: &str, depth: usize, count: &mut usize, ps: &mut Vec<Problem>, each: &mut dyn FnMut(Entry)) -> bool {
+fn walk_dir(
+    abs: &Path,
+    rel: &str,
+    depth: usize,
+    count: &mut usize,
+    ps: &mut Vec<Problem>,
+    each: &mut dyn FnMut(Entry),
+) -> bool {
     let entries = match std::fs::read_dir(abs) {
         Ok(e) => e,
         Err(e) => {
-            ps.push(Problem::error(rel_or_dot(rel), 0, "", format!("This folder can't be read: {}", plain_io_error(&e))));
+            ps.push(Problem::error(
+                rel_or_dot(rel),
+                0,
+                "",
+                format!("This folder can't be read: {}", plain_io_error(&e)),
+            ));
             return true;
         }
     };
@@ -114,7 +128,12 @@ fn walk_dir(abs: &Path, rel: &str, depth: usize, count: &mut usize, ps: &mut Vec
         let Ok(md) = std::fs::symlink_metadata(e.path()) else { continue }; // gone since it was listed
         let ft = md.file_type();
         if ft.is_symlink() || is_reparse(&md) {
-            ps.push(Problem::warning(&child_rel, 0, "", "This is a link to somewhere else, which isn't followed. Put a real file here instead"));
+            ps.push(Problem::warning(
+                &child_rel,
+                0,
+                "",
+                "This is a link to somewhere else, which isn't followed. Put a real file here instead",
+            ));
         } else if ft.is_dir() {
             if depth >= MAX_WALK {
                 ps.push(Problem::warning(&child_rel, 0, "", "This folder is nested too deeply, so it was left out"));
@@ -133,17 +152,32 @@ fn walk_dir(abs: &Path, rel: &str, depth: usize, count: &mut usize, ps: &mut Vec
                 ".jpg" | ".jpeg" | ".png" | ".webp" | ".gif" => "picture",
                 _ if is_canvas_name(&name) => continue, // a looping video for the title, read by the server's media extras
                 ".svg" => {
-                    ps.push(Problem::warning(&child_rel, 0, "", "SVG pictures aren't accepted, because they can hold scripts. Use a JPEG, PNG, WebP or GIF"));
+                    ps.push(Problem::warning(
+                        &child_rel,
+                        0,
+                        "",
+                        "SVG pictures aren't accepted, because they can hold scripts. Use a JPEG, PNG, WebP or GIF",
+                    ));
                     continue;
                 }
                 _ => {
-                    ps.push(Problem::warning(&child_rel, 0, "", "This folder only uses .json and .nfo files and pictures, so this one is ignored"));
+                    ps.push(Problem::warning(
+                        &child_rel,
+                        0,
+                        "",
+                        "This folder only uses .json and .nfo files and pictures, so this one is ignored",
+                    ));
                     continue;
                 }
             };
             *count += 1;
             if *count > MAX_FILES {
-                ps.push(Problem::error(rel_or_dot(rel), 0, "", format!("This folder has more than {MAX_FILES} files, and the rest weren't looked at")));
+                ps.push(Problem::error(
+                    rel_or_dot(rel),
+                    0,
+                    "",
+                    format!("This folder has more than {MAX_FILES} files, and the rest weren't looked at"),
+                ));
                 return false;
             }
             each(Entry { rel: child_rel, abs: e.path(), size: md.len(), kind });
@@ -170,7 +204,10 @@ pub fn read_entry(e: &Entry) -> Result<Vec<u8>, String> {
 pub fn read_doc(e: &Entry) -> (Doc, Vec<Problem>) {
     match read_entry(e) {
         Ok(b) => doc::parse_bytes(&e.rel, e.kind, &b),
-        Err(msg) => (Doc { file: e.rel.clone(), kind: e.kind.into(), ..Doc::default() }, vec![Problem::error(&e.rel, 0, "", format!("This file can't be read: {msg}"))]),
+        Err(msg) => (
+            Doc { file: e.rel.clone(), kind: e.kind.into(), ..Doc::default() },
+            vec![Problem::error(&e.rel, 0, "", format!("This file can't be read: {msg}"))],
+        ),
     }
 }
 
@@ -201,7 +238,12 @@ pub fn check_dir_count(root: &Path) -> (Vec<Problem>, usize) {
         }
         let key = format!("{}-{}", d.target.map_or("", doc::Target::as_str), d.id);
         match targets.get(&key) {
-            Some(other) => out.push(Problem::error(&e.rel, d.lines.get("id").copied().unwrap_or(0), "id", format!("This file and {other} describe the same title. Delete one of them"))),
+            Some(other) => out.push(Problem::error(
+                &e.rel,
+                d.lines.get("id").copied().unwrap_or(0),
+                "id",
+                format!("This file and {other} describe the same title. Delete one of them"),
+            )),
             None => {
                 targets.insert(key, e.rel.clone());
             }
@@ -213,7 +255,12 @@ pub fn check_dir_count(root: &Path) -> (Vec<Problem>, usize) {
             }
             let rel = if dir.is_empty() { a.file.clone() } else { format!("{dir}/{}", a.file) };
             if let Err(err) = pictures::read_picture(&root.join(rel)) {
-                out.push(Problem::error(&e.rel, d.lines.get(f).copied().unwrap_or(0), f, format!("\"{f}\" names {}, which can't be used: {err}", a.file)));
+                out.push(Problem::error(
+                    &e.rel,
+                    d.lines.get(f).copied().unwrap_or(0),
+                    f,
+                    format!("\"{f}\" names {}, which can't be used: {err}", a.file),
+                ));
             }
         }
     });
@@ -267,7 +314,10 @@ pub fn safe_dir(root: &Path, rel: &str) -> std::io::Result<PathBuf> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => std::fs::create_dir(&abs)?,
             Err(e) => return Err(e),
             Ok(md) if md.file_type().is_symlink() || is_reparse(&md) || !md.is_dir() => {
-                return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("{part} is a link or a file, not a folder, so nothing is written there")));
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!("{part} is a link or a file, not a folder, so nothing is written there"),
+                ));
             }
             Ok(_) => {}
         }
@@ -424,7 +474,8 @@ mod tests {
         write(out.path(), "secret [item-9].json", "{\"title\":\"leaked\"}");
         write(d.path(), "Movies/A [item-1].json", "{\"title\":\"A\"}");
         std::os::unix::fs::symlink(out.path(), d.path().join("Movies/linked")).unwrap();
-        std::os::unix::fs::symlink(out.path().join("secret [item-9].json"), d.path().join("Movies/B [item-2].json")).unwrap();
+        std::os::unix::fs::symlink(out.path().join("secret [item-9].json"), d.path().join("Movies/B [item-2].json"))
+            .unwrap();
         let mut seen = Vec::new();
         let ps = walk(d.path(), |e| seen.push(e.rel));
         assert_eq!(seen, vec!["Movies/A [item-1].json"]);
@@ -490,7 +541,13 @@ mod tests {
         fs::write(d.path().join(STATE_FILE), "garbage").unwrap();
         assert!(load_state(d.path()).is_empty());
         // nothing is left behind
-        assert!(fs::read_dir(d.path().join("Movies")).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
+        assert!(
+            fs::read_dir(d.path().join("Movies")).unwrap().all(|e| !e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".tmp"))
+        );
         // the record is not a file of the folder
         let mut seen = 0;
         walk(d.path(), |_| seen += 1);
@@ -517,8 +574,16 @@ mod tests {
 
     #[test]
     fn a_file_is_one_field_a_line() {
-        let e = encode(&[("wittyMetadata".into(), Value::from(1)), ("title".into(), Value::from("A \"film\" <b>")), ("genres".into(), serde_json::json!(["A", "B"])), ("locked".into(), serde_json::json!([]))]);
-        assert_eq!(e, "{\n  \"wittyMetadata\": 1,\n  \"title\": \"A \\\"film\\\" <b>\",\n  \"genres\": [\n    \"A\",\n    \"B\"\n  ],\n  \"locked\": []\n}\n");
+        let e = encode(&[
+            ("wittyMetadata".into(), Value::from(1)),
+            ("title".into(), Value::from("A \"film\" <b>")),
+            ("genres".into(), serde_json::json!(["A", "B"])),
+            ("locked".into(), serde_json::json!([])),
+        ]);
+        assert_eq!(
+            e,
+            "{\n  \"wittyMetadata\": 1,\n  \"title\": \"A \\\"film\\\" <b>\",\n  \"genres\": [\n    \"A\",\n    \"B\"\n  ],\n  \"locked\": []\n}\n"
+        );
         serde_json::from_str::<Value>(&e).unwrap();
         assert_eq!(file_name_for("A: Film?", doc::Target::Item, 12), "A Film [item-12].json");
         assert_eq!(folder_name_for("A Show", 3), "A Show [show-3]");

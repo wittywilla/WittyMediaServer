@@ -30,7 +30,10 @@ pub fn creator_from_path(roots: &[PathBuf], path: &Path) -> Option<CreatorPath> 
     let dir = path.parent()?;
     for root in roots {
         let Ok(rel) = dir.strip_prefix(root) else { continue };
-        let parts: Vec<String> = rel.components().filter_map(|c| if let Component::Normal(n) = c { Some(n.to_string_lossy().into_owned()) } else { None }).collect();
+        let parts: Vec<String> = rel
+            .components()
+            .filter_map(|c| if let Component::Normal(n) = c { Some(n.to_string_lossy().into_owned()) } else { None })
+            .collect();
         let Some(first) = parts.first() else { continue };
         let playlist = (parts.len() > 1).then(|| parts[parts.len() - 1].clone());
         return Some(CreatorPath { creator: first.clone(), playlist, dir: root.join(first) });
@@ -44,11 +47,7 @@ pub fn creator_from_path(roots: &[PathBuf], path: &Path) -> Option<CreatorPath> 
 pub fn clean_title(base: &str) -> String {
     let t = BRACKET_ID.replace(base, "").trim().to_string();
     let t = if t.contains(' ') { t } else { t.replace(['_', '.'], " ") };
-    if t.is_empty() {
-        base.to_string()
-    } else {
-        t
-    }
+    if t.is_empty() { base.to_string() } else { t }
 }
 
 /// A music video's artist and title from "Artist - Title.mp4" (a hyphen, en dash or em dash with
@@ -68,7 +67,10 @@ mod tests {
     fn creator_and_playlist_from_the_path() {
         let roots = vec![PathBuf::from("/lib/a")];
         let got = creator_from_path(&roots, Path::new("/lib/a/Maker/Series/v.mp4")).unwrap();
-        assert_eq!((got.creator.as_str(), got.playlist.as_deref(), got.dir.as_path()), ("Maker", Some("Series"), Path::new("/lib/a/Maker")));
+        assert_eq!(
+            (got.creator.as_str(), got.playlist.as_deref(), got.dir.as_path()),
+            ("Maker", Some("Series"), Path::new("/lib/a/Maker"))
+        );
         let got = creator_from_path(&roots, Path::new("/lib/a/Maker/v.mp4")).unwrap();
         assert_eq!((got.creator.as_str(), got.playlist), ("Maker", None));
         let deep = creator_from_path(&roots, Path::new("/lib/a/Maker/Series/Sub/v.mp4")).unwrap();
@@ -89,7 +91,10 @@ mod tests {
 
     #[test]
     fn music_videos_name_artist_and_title() {
-        assert_eq!(music_video_names("Harbour Band - Slow Tide.mp4"), Some(("Harbour Band".into(), "Slow Tide".into())));
+        assert_eq!(
+            music_video_names("Harbour Band - Slow Tide.mp4"),
+            Some(("Harbour Band".into(), "Slow Tide".into()))
+        );
         assert_eq!(music_video_names("Harbour Band \u{2013} Slow Tide.mp4").map(|x| x.1), Some("Slow Tide".into()));
         assert_eq!(music_video_names("Just A Name.mp4"), None);
         assert_eq!(music_video_names("Well-known.mp4"), None, "a hyphen with no spaces isn't a separator");

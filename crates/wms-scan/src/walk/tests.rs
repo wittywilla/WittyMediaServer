@@ -40,7 +40,14 @@ fn samples_hidden_extras_and_companions_are_left_out() {
     write(&r.join("@eaDir/x.mkv"), BIG);
     write(&r.join("Extras/Trailer.mkv"), BIG);
     write(&r.join("Film (2001)/Film (2001).nfo"), 100);
-    assert_eq!(found(LibraryKind::Movies, r), ["file Film (2001)/Film (2001).mkv", "file Film (2001)/sample/small.mkv"].iter().filter(|s| !s.contains("small")).map(|s| s.to_string()).collect::<Vec<_>>());
+    assert_eq!(
+        found(LibraryKind::Movies, r),
+        ["file Film (2001)/Film (2001).mkv", "file Film (2001)/sample/small.mkv"]
+            .iter()
+            .filter(|s| !s.contains("small"))
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -113,7 +120,10 @@ fn show_libraries_find_episodes_and_episode_discs() {
     let d = tempfile::tempdir().unwrap();
     write(&d.path().join("Show/Season 1/Show.S01E01.mkv"), BIG);
     write(&d.path().join("Show/Season 2 Disc 1/VIDEO_TS/VIDEO_TS.IFO"), 12);
-    assert_eq!(found(LibraryKind::Shows, d.path()), ["dvd-folder Show/Season 2 Disc 1", "file Show/Season 1/Show.S01E01.mkv"]);
+    assert_eq!(
+        found(LibraryKind::Shows, d.path()),
+        ["dvd-folder Show/Season 2 Disc 1", "file Show/Season 1/Show.S01E01.mkv"]
+    );
 }
 
 #[test]
@@ -171,7 +181,9 @@ fn an_unreadable_start_is_reported_not_empty() {
 fn stamps_come_with_the_files() {
     let d = tempfile::tempdir().unwrap();
     write(&d.path().join("Film.mkv"), BIG);
-    let WalkItem::File(f) = Walker::new(WalkOptions::new(LibraryKind::Movies, d.path())).next().unwrap() else { panic!() };
+    let WalkItem::File(f) = Walker::new(WalkOptions::new(LibraryKind::Movies, d.path())).next().unwrap() else {
+        panic!()
+    };
     assert_eq!(f.stamp.size, BIG as u64);
     assert!(f.stamp.mtime_ns > 0);
 }
@@ -189,7 +201,14 @@ mod links {
             write(&outside.path().join(n), BIG);
         }
         write(&outside.path().join("dir/inner.mp4"), BIG);
-        for kind in [LibraryKind::Movies, LibraryKind::Videos, LibraryKind::Channels, LibraryKind::Photos, LibraryKind::Books, LibraryKind::Music] {
+        for kind in [
+            LibraryKind::Movies,
+            LibraryKind::Videos,
+            LibraryKind::Channels,
+            LibraryKind::Photos,
+            LibraryKind::Books,
+            LibraryKind::Music,
+        ] {
             let lib = tempfile::tempdir().unwrap();
             for n in ["secret.jpg", "secret.mp4", "secret.pdf", "secret.flac"] {
                 symlink(outside.path().join(n), lib.path().join(format!("steal-{n}"))).unwrap();

@@ -55,7 +55,11 @@ pub fn is_disc_kind(kind: &str) -> bool {
 /// a BDAV recording a `CLIPINF` folder or `info.bdav`. Only files count as the disc's files and
 /// only a folder as its folder: a pipe by such a name would hold the scan.
 pub fn disc_structure(dir_name: &str, entries: &[Entry]) -> Option<DiscFolder> {
-    let has = |folder: bool, names: &[&str]| entries.iter().any(|e| (if folder { e.is_dir } else { e.is_file }) && names.iter().any(|n| e.name.eq_ignore_ascii_case(n)));
+    let has = |folder: bool, names: &[&str]| {
+        entries.iter().any(|e| {
+            (if folder { e.is_dir } else { e.is_file }) && names.iter().any(|n| e.name.eq_ignore_ascii_case(n))
+        })
+    };
     match dir_name.to_ascii_uppercase().as_str() {
         "VIDEO_TS" if has(false, &["VIDEO_TS.IFO"]) => Some(DiscFolder::Dvd),
         "BDMV" if has(false, &["index.bdmv", "INDEX.BDM"]) => Some(DiscFolder::Bluray),
@@ -67,7 +71,10 @@ pub fn disc_structure(dir_name: &str, entries: &[Entry]) -> Option<DiscFolder> {
 /// What a folder holds, in a structure folder of its own in any case, given its listing and a way
 /// to list a child folder.
 pub fn disc_inside(entries: &[Entry], list_child: impl Fn(&str) -> Vec<Entry>) -> Option<DiscFolder> {
-    entries.iter().filter(|e| e.is_dir && is_structure_name(&e.name)).find_map(|e| disc_structure(&e.name, &list_child(&e.name)))
+    entries
+        .iter()
+        .filter(|e| e.is_dir && is_structure_name(&e.name))
+        .find_map(|e| disc_structure(&e.name, &list_child(&e.name)))
 }
 
 /// The disc whose structure folder is at `p`: the folder around it, or `p` itself when the
@@ -97,9 +104,10 @@ pub fn disc_around(p: &Path, root: &Path) -> PathBuf {
 pub fn disc_folder_name(path: &Path) -> String {
     let own = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     if is_structure_name(&own)
-        && let Some(up) = path.parent().and_then(Path::file_name) {
-            return up.to_string_lossy().into_owned();
-        }
+        && let Some(up) = path.parent().and_then(Path::file_name)
+    {
+        return up.to_string_lossy().into_owned();
+    }
     own
 }
 
@@ -182,7 +190,12 @@ mod tests {
 
     #[test]
     fn what_is_inside_a_disc_is_dropped() {
-        let found = vec![("/lib/Lower/Lower.mkv", false), ("/lib/Lower", true), ("/lib/Other.mkv", false), ("/lib/Lowerer.mkv", false)];
+        let found = vec![
+            ("/lib/Lower/Lower.mkv", false),
+            ("/lib/Lower", true),
+            ("/lib/Other.mkv", false),
+            ("/lib/Lowerer.mkv", false),
+        ];
         let kept = drop_inside_discs(found, |c| Path::new(c.0), |c| c.1);
         assert_eq!(kept.iter().map(|c| c.0).collect::<Vec<_>>(), ["/lib/Lower", "/lib/Other.mkv", "/lib/Lowerer.mkv"]);
     }

@@ -23,7 +23,10 @@ pub struct RunControl {
 
 impl std::fmt::Debug for RunControl {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RunControl").field("cancelled", &self.is_cancelled()).field("paused", &self.is_paused()).finish()
+        f.debug_struct("RunControl")
+            .field("cancelled", &self.is_cancelled())
+            .field("paused", &self.is_paused())
+            .finish()
     }
 }
 

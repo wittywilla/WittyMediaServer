@@ -22,20 +22,28 @@ const FIELDS: &str = "id title { romaji english native } description(asHtml: fal
  studios(isMain: true) { nodes { name } } streamingEpisodes { title thumbnail }";
 
 static BREAK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<br\s*/?>").expect("a fixed pattern"));
-static EPISODE_TITLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^episode\s+(\d+)\s*[-:]\s*(.*)$").expect("a fixed pattern"));
+static EPISODE_TITLE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^episode\s+(\d+)\s*[-:]\s*(.*)$").expect("a fixed pattern"));
 
 impl Sources {
     async fn anilist_query(&self, q: &str, vars: Value) -> Result<Value> {
         self.gates.anilist.pass(self.cfg.pacing.anilist).await;
         let body = json!({"query": q, "variables": vars}).to_string();
-        let req = Request::post_json(self.cfg.urls.anilist.clone(), body).header("Accept", "application/json").timeout(std::time::Duration::from_secs(20));
+        let req = Request::post_json(self.cfg.urls.anilist.clone(), body)
+            .header("Accept", "application/json")
+            .timeout(std::time::Duration::from_secs(20));
         let res = self.http.fetch(req).await?;
         match res.status {
             200 => {}
             404 => return Err(Error::NotFound),
             status => {
-                let detail = crate::text::clean_text(&String::from_utf8_lossy(&res.body[..res.body.len().min(300)]), 200, false);
-                return Err(Error::Status { source_name: "AniList", status, detail: if detail.is_empty() { String::new() } else { format!(": {detail}") } });
+                let detail =
+                    crate::text::clean_text(&String::from_utf8_lossy(&res.body[..res.body.len().min(300)]), 200, false);
+                return Err(Error::Status {
+                    source_name: "AniList",
+                    status,
+                    detail: if detail.is_empty() { String::new() } else { format!(": {detail}") },
+                });
             }
         }
         let v: Value = serde_json::from_slice(&res.body).map_err(|_| Error::Parse { source_name: "AniList" })?;
@@ -43,7 +51,11 @@ impl Sources {
             if s(at(e, "message")).to_lowercase().contains("not found") {
                 return Err(Error::NotFound);
             }
-            return Err(Error::Status { source_name: "AniList", status: 200, detail: format!(": {}", crate::text::clean_text(&s(at(e, "message")), 200, false)) });
+            return Err(Error::Status {
+                source_name: "AniList",
+                status: 200,
+                detail: format!(": {}", crate::text::clean_text(&s(at(e, "message")), 200, false)),
+            });
         }
         Ok(at(&v, "data").clone())
     }
@@ -67,7 +79,13 @@ impl Sources {
     /// One AniList entry as details: Anime is the first genre, adult titles get an 18 rating.
     fn al_meta(&self, m: &Value) -> Details {
         let id = i(at(m, "id")).to_string();
-        let mut d = Details { source: Some(Source::Anilist), id: id.clone(), kind: Some(Kind::Show), title: self.al_title(m), ..Default::default() };
+        let mut d = Details {
+            source: Some(Source::Anilist),
+            id: id.clone(),
+            kind: Some(Kind::Show),
+            title: self.al_title(m),
+            ..Default::default()
+        };
         d.url = crate::matching::source_url(&Source::Anilist, &id);
         d.year = at(at(m, "startDate"), "year").as_i64().map(|y| y as i32);
         d.genres = std::iter::once("Anime".to_string()).chain(arr(at(m, "genres")).iter().map(s)).collect();
@@ -98,7 +116,8 @@ impl Sources {
     }
 
     pub(crate) async fn anilist_search(&self, q: &str) -> Result<Vec<Candidate>> {
-        let query = format!("query ($s: String) {{ Page(perPage: 10) {{ media(search: $s, type: ANIME) {{ {FIELDS} }} }} }}");
+        let query =
+            format!("query ($s: String) {{ Page(perPage: 10) {{ media(search: $s, type: ANIME) {{ {FIELDS} }} }} }}");
         let d = self.anilist_query(&query, json!({"s": q})).await?;
         Ok(arr(at(at(&d, "Page"), "media"))
             .iter()
@@ -119,7 +138,9 @@ impl Sources {
         let plain_q = format!("query ($s: String) {{ Media(search: $s, type: ANIME) {{ {FIELDS} }} }}");
         let m = match year {
             Some(y) => {
-                let q = format!("query ($s: String, $y: Int) {{ Media(search: $s, type: ANIME, seasonYear: $y) {{ {FIELDS} }} }}");
+                let q = format!(
+                    "query ($s: String, $y: Int) {{ Media(search: $s, type: ANIME, seasonYear: $y) {{ {FIELDS} }} }}"
+                );
                 match self.anilist_media(&q, json!({"s": name, "y": y})).await {
                     Err(Error::NotFound) => self.anilist_media(&plain_q, json!({"s": name})).await?,
                     r => r?,
@@ -133,7 +154,12 @@ impl Sources {
     /// One anime by its AniList id.
     pub(crate) async fn anilist_series(&self, id: &str) -> Result<Details> {
         let n: i64 = id.parse().map_err(|_| Error::NotFound)?;
-        let m = self.anilist_media(&format!("query ($id: Int) {{ Media(id: $id, type: ANIME) {{ {FIELDS} }} }}"), json!({"id": n})).await?;
+        let m = self
+            .anilist_media(
+                &format!("query ($id: Int) {{ Media(id: $id, type: ANIME) {{ {FIELDS} }} }}"),
+                json!({"id": n}),
+            )
+            .await?;
         Ok(self.al_meta(&m))
     }
 
@@ -141,7 +167,12 @@ impl Sources {
     /// so they are season 1 (and the absolute numbers anime releases use).
     pub(crate) async fn anilist_episodes(&self, id: &str) -> Result<Episodes> {
         let n: i64 = id.parse().map_err(|_| Error::NotFound)?;
-        let m = self.anilist_media("query ($id: Int) { Media(id: $id, type: ANIME) { id streamingEpisodes { title thumbnail } } }", json!({"id": n})).await?;
+        let m = self
+            .anilist_media(
+                "query ($id: Int) { Media(id: $id, type: ANIME) { id streamingEpisodes { title thumbnail } } }",
+                json!({"id": n}),
+            )
+            .await?;
         let mut out = Episodes::new();
         for (idx, e) in arr(at(&m, "streamingEpisodes")).iter().enumerate() {
             let t = s(at(e, "title"));
@@ -149,7 +180,17 @@ impl Sources {
                 Some(c) => (c[1].parse::<i32>().unwrap_or(0), c[2].to_string()),
                 None => (idx as i32 + 1, t.clone()),
             };
-            out.insert((1, num), EpisodeMeta { id: format!("{id}-{num}"), season: 1, number: num, title, image: s(at(e, "thumbnail")), ..Default::default() });
+            out.insert(
+                (1, num),
+                EpisodeMeta {
+                    id: format!("{id}-{num}"),
+                    season: 1,
+                    number: num,
+                    title,
+                    image: s(at(e, "thumbnail")),
+                    ..Default::default()
+                },
+            );
         }
         Ok(out)
     }

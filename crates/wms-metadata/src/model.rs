@@ -125,7 +125,10 @@ impl Source {
     /// Whether the value came from a metadata service, so a new match replaces it. What a person
     /// typed, an NFO, a file beside the media and the like are not services.
     pub fn is_service(&self) -> bool {
-        !matches!(self, Source::You | Source::File | Source::Nfo | Source::Local | Source::Frame | Source::Made | Source::Probe) && !matches!(self, Source::Other(s) if s.is_empty())
+        !matches!(
+            self,
+            Source::You | Source::File | Source::Nfo | Source::Local | Source::Frame | Source::Made | Source::Probe
+        ) && !matches!(self, Source::Other(s) if s.is_empty())
     }
 }
 
@@ -244,7 +247,19 @@ pub struct Candidate {
 impl Candidate {
     /// A candidate with only what a service said; the score is added by the search.
     pub fn new(source: Source, id: impl Into<String>, kind: Kind, title: impl Into<String>) -> Self {
-        Candidate { source, id: id.into(), kind, title: title.into(), year: None, rating: None, overview: String::new(), poster: String::new(), url: String::new(), score: 0, reasons: vec![] }
+        Candidate {
+            source,
+            id: id.into(),
+            kind,
+            title: title.into(),
+            year: None,
+            rating: None,
+            overview: String::new(),
+            poster: String::new(),
+            url: String::new(),
+            score: 0,
+            reasons: vec![],
+        }
     }
 }
 

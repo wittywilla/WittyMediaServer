@@ -43,7 +43,8 @@ pub fn resume_at(saved: Option<Progress>, runtime_ms: Option<i64>) -> i64 {
 }
 
 pub(crate) fn read(c: &Connection, account: i64, item: i64) -> Result<Option<Progress>, Error> {
-    let sql = "SELECT position_ms, watched, play_count, updated_at FROM progress WHERE account_id = ?1 AND item_id = ?2";
+    let sql =
+        "SELECT position_ms, watched, play_count, updated_at FROM progress WHERE account_id = ?1 AND item_id = ?2";
     Ok(c.prepare_cached(sql)?
         .query_row([account, item], |r| {
             Ok(Progress { position_ms: r.get(0)?, watched: r.get(1)?, play_count: r.get(2)?, updated_at: r.get(3)? })
@@ -60,13 +61,7 @@ pub struct ProgressInput {
     pub watched: Option<bool>,
 }
 
-fn write(
-    tx: &Connection,
-    viewer: &Viewer,
-    item_id: i64,
-    input: ProgressInput,
-    now: i64,
-) -> Result<Progress, Error> {
+fn write(tx: &Connection, viewer: &Viewer, item_id: i64, input: ProgressInput, now: i64) -> Result<Progress, Error> {
     let item = items::get(tx, viewer, item_id)?;
     if !item.kind.playable() {
         // A show or an album is marked by marking what it holds.

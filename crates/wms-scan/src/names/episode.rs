@@ -32,15 +32,21 @@ pub struct EpisodeRef {
     pub absolute: bool,
 }
 
-static SXE: LazyLock<Regex> = LazyLock::new(|| fixed(r"(?i)(?:^|[^a-z0-9])s(\d{1,2})[ ._-]*e(\d{1,3})(?:(?:[ ._-]*-[ ._-]*|[ ._]*)e?(\d{1,3})\b)?"));
-static X: LazyLock<Regex> = LazyLock::new(|| fixed(r"(?i)(?:^|[^a-z0-9])(\d{1,2})x(\d{2,3})(?:-(\d{2,3}))?(?:[^0-9]|$)"));
-static EP_ONLY: LazyLock<Regex> = LazyLock::new(|| fixed(r"(?i)(?:^|[^a-z0-9])(?:episode|ep|e)[ ._-]*(\d{1,3})(?:[^0-9]|$)"));
+static SXE: LazyLock<Regex> = LazyLock::new(|| {
+    fixed(r"(?i)(?:^|[^a-z0-9])s(\d{1,2})[ ._-]*e(\d{1,3})(?:(?:[ ._-]*-[ ._-]*|[ ._]*)e?(\d{1,3})\b)?")
+});
+static X: LazyLock<Regex> =
+    LazyLock::new(|| fixed(r"(?i)(?:^|[^a-z0-9])(\d{1,2})x(\d{2,3})(?:-(\d{2,3}))?(?:[^0-9]|$)"));
+static EP_ONLY: LazyLock<Regex> =
+    LazyLock::new(|| fixed(r"(?i)(?:^|[^a-z0-9])(?:episode|ep|e)[ ._-]*(\d{1,3})(?:[^0-9]|$)"));
 static LEAD_NUM: LazyLock<Regex> = LazyLock::new(|| fixed(r"^(\d{1,3})(?:[ ._-]+|$)"));
-static SEASON_DIR: LazyLock<Regex> = LazyLock::new(|| fixed(r"(?i)^(?:season|series|staffel|saison|temporada)[ ._-]*(\d{1,3})$|^s(\d{1,2})$"));
+static SEASON_DIR: LazyLock<Regex> =
+    LazyLock::new(|| fixed(r"(?i)^(?:season|series|staffel|saison|temporada)[ ._-]*(\d{1,3})$|^s(\d{1,2})$"));
 static SPECIALS_DIR: LazyLock<Regex> = LazyLock::new(|| fixed(r"(?i)^(specials?|extras?)$"));
 static TRAILING_SEP: LazyLock<Regex> = LazyLock::new(|| fixed(r"^[\s._-]+|[\s._-]+$"));
-static ABS: LazyLock<Regex> =
-    LazyLock::new(|| fixed(r"^(.*?\S)[ ._]+(?:-[ ._]+)?(?:#|ep?[ ._]?)?(\d{1,4})(?:v\d)?(?:[ ._]*(?:[\[(].*)?|[ ._]+-[ ._]+(.*))$"));
+static ABS: LazyLock<Regex> = LazyLock::new(|| {
+    fixed(r"^(.*?\S)[ ._]+(?:-[ ._]+)?(?:#|ep?[ ._]?)?(\d{1,4})(?:v\d)?(?:[ ._]*(?:[\[(].*)?|[ ._]+-[ ._]+(.*))$")
+});
 static BRACKET_TAG: LazyLock<Regex> = LazyLock::new(|| fixed(r"\[[^\]]*\]"));
 
 /// Whether a folder name is a season folder: season, series, staffel, saison or temporada with
@@ -153,9 +159,10 @@ pub fn parse_episode(root: &Path, path: &Path) -> Option<EpisodeRef> {
                 title_from = name.len();
                 matched = true;
                 if let Some(t) = m.get(3)
-                    && !t.as_str().is_empty() {
-                        r.title = clean_episode_title(t.as_str());
-                    }
+                    && !t.as_str().is_empty()
+                {
+                    r.title = clean_episode_title(t.as_str());
+                }
                 name = bare;
             }
         }
@@ -174,9 +181,10 @@ pub fn parse_episode(root: &Path, path: &Path) -> Option<EpisodeRef> {
     // the file name's start names it).
     let mut show_dirs: &[String] = &dirs;
     if let Some(last) = show_dirs.last()
-        && (season_dir_number(last).is_some() || is_specials_dir(last)) {
-            show_dirs = &show_dirs[..show_dirs.len() - 1];
-        }
+        && (season_dir_number(last).is_some() || is_specials_dir(last))
+    {
+        show_dirs = &show_dirs[..show_dirs.len() - 1];
+    }
     if let Some(first) = show_dirs.first() {
         r.show_dir = root.join(first);
         let cleaned = BRACKET_TAG.replace_all(first, " ").trim().to_string();
@@ -199,9 +207,10 @@ fn sxe_range_end(name: &str, ep_end: usize, start: usize, end: usize) -> bool {
     if end < name.len() {
         let rest = &name[end..];
         if let Some(c) = rest.chars().next()
-            && (c == '\'' || c.is_ascii_alphabetic() || c == '\u{2019}') {
-                return false;
-            }
+            && (c == '\'' || c.is_ascii_alphabetic() || c == '\u{2019}')
+        {
+            return false;
+        }
     }
     let sep = &name[ep_end..start];
     sep.contains(['e', 'E']) || sep.trim_matches(['.', '_']) == "-"
@@ -231,19 +240,44 @@ mod tests {
     fn episode_forms() {
         let root = Path::new("/media/tv");
         let cases = [
-            Case("Garden Patrol Kids/Season 2/Garden Patrol - Kids - S02E01 - Operation - C.A.T.S WEBDL-1080p.mkv", "Garden Patrol Kids", 2, 1, None, "Operation - C.A.T.S"),
+            Case(
+                "Garden Patrol Kids/Season 2/Garden Patrol - Kids - S02E01 - Operation - C.A.T.S WEBDL-1080p.mkv",
+                "Garden Patrol Kids",
+                2,
+                1,
+                None,
+                "Operation - C.A.T.S",
+            ),
             Case(
                 "Garden Patrol Kids/Season 2/Garden Patrol - Kids - S02E15-E16 - Operation - T.H.E.-S.H.O.G.U.N + Operation - C.O.L.L.E.G.E WEBDL-1080p.mkv",
-                "Garden Patrol Kids", 2, 15, Some(16), "Operation - T.H.E.-S.H.O.G.U.N + Operation - C.O.L.L.E.G.E",
+                "Garden Patrol Kids",
+                2,
+                15,
+                Some(16),
+                "Operation - T.H.E.-S.H.O.G.U.N + Operation - C.O.L.L.E.G.E",
             ),
-            Case("The Quiet Office (2005)/The.Quiet.Office.S03E10.A.Holiday.Party.720p.WEB-DL.mkv", "The Quiet Office", 3, 10, None, "A Holiday Party"),
+            Case(
+                "The Quiet Office (2005)/The.Quiet.Office.S03E10.A.Holiday.Party.720p.WEB-DL.mkv",
+                "The Quiet Office",
+                3,
+                10,
+                None,
+                "A Holiday Party",
+            ),
             Case("Lost Ships/2x05 - ...And Found.avi", "Lost Ships", 2, 5, None, "And Found"),
             Case("Skyline/Season 1/05 - Safe.mkv", "Skyline", 1, 5, None, "Safe"),
             Case("Skyline/Specials/Episode 2 - Here's How It Was.mkv", "Skyline", 0, 2, None, "Here's How It Was"),
             Case("Breaking.Ground.S01E01E02.Pilot.mkv", "Breaking Ground", 1, 1, Some(2), "Pilot"),
             Case("Show/Season 01/Show.s01e03.mkv", "Show", 1, 3, None, ""),
             // A title that starts with a number isn't the end of a range.
-            Case("Dinosaur Rail/Season 1/Dinosaur Rail - S01E05 - 80's Cats.mkv", "Dinosaur Rail", 1, 5, None, "80's Cats"),
+            Case(
+                "Dinosaur Rail/Season 1/Dinosaur Rail - S01E05 - 80's Cats.mkv",
+                "Dinosaur Rail",
+                1,
+                5,
+                None,
+                "80's Cats",
+            ),
             Case("Show/Season 1/Show - S01E05 - 100 Days.mkv", "Show", 1, 5, None, "100 Days"),
             Case("Show/Season 1/Show.S01E05-06.Two.Parter.mkv", "Show", 1, 5, Some(6), "Two Parter"),
             Case("Show/Season 1/Show 1x05-06 Two.mkv", "Show", 1, 5, Some(6), "Two"),
@@ -254,7 +288,11 @@ mod tests {
         ];
         for Case(path, show, season, ep, end, title) in cases {
             let r = parse_episode(root, &root.join(path)).unwrap_or_else(|| panic!("{path}: not recognised"));
-            assert_eq!((r.show.as_str(), r.season, r.episode, r.episode_end, r.title.as_str()), (show, season, ep, end, title), "{path}");
+            assert_eq!(
+                (r.show.as_str(), r.season, r.episode, r.episode_end, r.title.as_str()),
+                (show, season, ep, end, title),
+                "{path}"
+            );
         }
     }
 
@@ -278,7 +316,15 @@ mod tests {
 
     #[test]
     fn season_folder_names() {
-        for (n, want) in [("Season 2", Some(2)), ("series 03", Some(3)), ("Staffel 1", Some(1)), ("Saison 4", Some(4)), ("Temporada 5", Some(5)), ("S6", Some(6)), ("Seasons", None)] {
+        for (n, want) in [
+            ("Season 2", Some(2)),
+            ("series 03", Some(3)),
+            ("Staffel 1", Some(1)),
+            ("Saison 4", Some(4)),
+            ("Temporada 5", Some(5)),
+            ("S6", Some(6)),
+            ("Seasons", None),
+        ] {
             assert_eq!(season_dir_number(n), want, "{n}");
         }
         assert!(is_specials_dir("Specials") && is_specials_dir("extra") && !is_specials_dir("Season 1"));

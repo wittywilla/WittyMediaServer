@@ -26,7 +26,11 @@ fn agree(name: &str, reader: &MediaInfo, probe: &MediaInfo) {
         let at = format!("{name} stream {}", a.index);
         assert_eq!((a.index, a.kind, &a.codec), (b.index, b.kind, &b.codec), "{at}: kind and codec");
         assert_eq!(a.language, b.language, "{at}: language");
-        assert_eq!((a.default, a.forced, a.accessibility), (b.default, b.forced, b.accessibility), "{at}: dispositions");
+        assert_eq!(
+            (a.default, a.forced, a.accessibility),
+            (b.default, b.forced, b.accessibility),
+            "{at}: dispositions"
+        );
         // A cover's profile is the JPEG's kind (baseline or progressive), which is in the picture, not the header.
         if !a.video.as_ref().is_some_and(|v| v.still) {
             assert_eq!(a.profile, b.profile, "{at}: profile");
@@ -38,8 +42,16 @@ fn agree(name: &str, reader: &MediaInfo, probe: &MediaInfo) {
             assert_eq!((x.width, x.height), (y.width, y.height), "{at}: size");
             assert_eq!(x.bit_depth, y.bit_depth, "{at}: bit depth");
             assert_eq!(x.interlaced, y.interlaced, "{at}: interlaced");
-            assert_eq!(x.pixel_format, y.pixel_format.clone().filter(|_| x.pixel_format.is_some()), "{at}: pixel format");
-            assert_eq!((x.still, x.hdr.clone(), x.stereo, x.rotation), (y.still, y.hdr.clone(), y.stereo, y.rotation), "{at}: kind of picture");
+            assert_eq!(
+                x.pixel_format,
+                y.pixel_format.clone().filter(|_| x.pixel_format.is_some()),
+                "{at}: pixel format"
+            );
+            assert_eq!(
+                (x.still, x.hdr.clone(), x.stereo, x.rotation),
+                (y.still, y.hdr.clone(), y.stereo, y.rotation),
+                "{at}: kind of picture"
+            );
             assert_eq!(x.sample_aspect, y.sample_aspect, "{at}: aspect");
             if x.frame_rate.is_some() {
                 assert_eq!(x.frame_rate, y.frame_rate, "{at}: frame rate");
@@ -48,7 +60,11 @@ fn agree(name: &str, reader: &MediaInfo, probe: &MediaInfo) {
             assert_eq!(a.video.is_some(), b.video.is_some(), "{at}: picture facts");
         }
         if let (Some(x), Some(y)) = (&a.audio, &b.audio) {
-            assert_eq!((x.channels, x.sample_rate, x.bit_depth, x.objects), (y.channels, y.sample_rate, y.bit_depth, y.objects), "{at}: sound");
+            assert_eq!(
+                (x.channels, x.sample_rate, x.bit_depth, x.objects),
+                (y.channels, y.sample_rate, y.bit_depth, y.objects),
+                "{at}: sound"
+            );
             assert!(x.layout.is_none() || x.layout == y.layout, "{at}: layout {:?} vs {:?}", x.layout, y.layout);
         } else {
             assert_eq!(a.audio.is_some(), b.audio.is_some(), "{at}: sound facts");
@@ -75,20 +91,80 @@ async fn matroska_matches_ffprobe() {
     let Some(t) = tools().await else { return };
     let dir = tempfile::tempdir().unwrap();
     let cases: Vec<(&str, Vec<&str>)> = vec![
-        ("a.mkv", args(&[&VIDEO, &SOUND, &["-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-metadata:s:a:0", "language=fre", "-metadata", "title=Hi"]])),
+        (
+            "a.mkv",
+            args(&[
+                &VIDEO,
+                &SOUND,
+                &[
+                    "-c:v",
+                    "libx264",
+                    "-preset",
+                    "ultrafast",
+                    "-c:a",
+                    "aac",
+                    "-metadata:s:a:0",
+                    "language=fre",
+                    "-metadata",
+                    "title=Hi",
+                ],
+            ]),
+        ),
         (
             "b.mkv",
             args(&[
                 &VIDEO,
                 &SOUND,
                 &SOUND,
-                &["-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-profile:v", "main", "-c:a", "libopus", "-b:a", "64k", "-ac", "2"],
-                &["-metadata:s:a:0", "language=ger", "-metadata:s:a:1", "language=jpn", "-disposition:a:0", "default", "-disposition:a:1", "hearing_impaired"],
+                &[
+                    "-map",
+                    "0:v",
+                    "-map",
+                    "1:a",
+                    "-map",
+                    "2:a",
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-profile:v",
+                    "main",
+                    "-c:a",
+                    "libopus",
+                    "-b:a",
+                    "64k",
+                    "-ac",
+                    "2",
+                ],
+                &[
+                    "-metadata:s:a:0",
+                    "language=ger",
+                    "-metadata:s:a:1",
+                    "language=jpn",
+                    "-disposition:a:0",
+                    "default",
+                    "-disposition:a:1",
+                    "hearing_impaired",
+                ],
             ]),
         ),
-        ("c.mkv", args(&[&VIDEO, &SOUND, &["-c:v", "libx264", "-pix_fmt", "yuv420p10le", "-preset", "ultrafast", "-c:a", "ac3", "-ac", "2"]])),
+        (
+            "c.mkv",
+            args(&[
+                &VIDEO,
+                &SOUND,
+                &["-c:v", "libx264", "-pix_fmt", "yuv420p10le", "-preset", "ultrafast", "-c:a", "ac3", "-ac", "2"],
+            ]),
+        ),
         ("d.mkv", args(&[&SOUND, &["-c:a", "flac", "-metadata", "title=Only sound", "-metadata", "artist=Me"]])),
-        ("e.mkv", args(&[&VIDEO, &SOUND, &["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", "-ac", "1", "-aspect", "16:9"]])),
+        (
+            "e.mkv",
+            args(&[
+                &VIDEO,
+                &SOUND,
+                &["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", "-ac", "1", "-aspect", "16:9"],
+            ]),
+        ),
     ];
     let mut made = 0;
     for (name, a) in cases {
@@ -100,7 +176,15 @@ async fn matroska_matches_ffprobe() {
     let meta = dir.path().join("chapters.txt");
     std::fs::write(&meta, ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\ntitle=One\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=2000\ntitle=Two\n").unwrap();
     let m = meta.to_str().unwrap();
-    if let Some(p) = sample(&t, dir.path(), "ch.mkv", &args(&[&VIDEO, &["-i", m, "-map_metadata", "1", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]])) {
+    if let Some(p) = sample(
+        &t,
+        dir.path(),
+        "ch.mkv",
+        &args(&[
+            &VIDEO,
+            &["-i", m, "-map_metadata", "1", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"],
+        ]),
+    ) {
         made += 1;
         check("ch.mkv", &p).await;
         let r = read_headers_sync(&p).unwrap();
@@ -115,9 +199,66 @@ async fn mp4_matches_ffprobe() {
     let Some(t) = tools().await else { return };
     let dir = tempfile::tempdir().unwrap();
     let cases: Vec<(&str, Vec<&str>)> = vec![
-        ("a.mp4", args(&[&VIDEO, &SOUND, &["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-metadata:s:a:0", "language=fre", "-metadata", "title=Hi"]])),
-        ("b.mp4", args(&[&VIDEO, &SOUND, &["-c:v", "libx264", "-pix_fmt", "yuv420p", "-profile:v", "baseline", "-c:a", "aac", "-ac", "2", "-movflags", "+faststart"]])),
-        ("c.m4a", args(&[&SOUND, &["-c:a", "aac", "-metadata", "title=Song", "-metadata", "artist=Me", "-metadata", "album=Rec", "-metadata", "track=3/9"]])),
+        (
+            "a.mp4",
+            args(&[
+                &VIDEO,
+                &SOUND,
+                &[
+                    "-c:v",
+                    "libx264",
+                    "-preset",
+                    "ultrafast",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-c:a",
+                    "aac",
+                    "-metadata:s:a:0",
+                    "language=fre",
+                    "-metadata",
+                    "title=Hi",
+                ],
+            ]),
+        ),
+        (
+            "b.mp4",
+            args(&[
+                &VIDEO,
+                &SOUND,
+                &[
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-profile:v",
+                    "baseline",
+                    "-c:a",
+                    "aac",
+                    "-ac",
+                    "2",
+                    "-movflags",
+                    "+faststart",
+                ],
+            ]),
+        ),
+        (
+            "c.m4a",
+            args(&[
+                &SOUND,
+                &[
+                    "-c:a",
+                    "aac",
+                    "-metadata",
+                    "title=Song",
+                    "-metadata",
+                    "artist=Me",
+                    "-metadata",
+                    "album=Rec",
+                    "-metadata",
+                    "track=3/9",
+                ],
+            ]),
+        ),
         ("d.mov", args(&[&VIDEO, &["-c:v", "libx264", "-pix_fmt", "yuv420p"]])),
         ("e.mp4", args(&[&VIDEO, &SOUND, &["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "ac3", "-ac", "2"]])),
         ("f.mp4", args(&[&VIDEO, &["-c:v", "libx264", "-pix_fmt", "yuv420p", "-metadata:s:v", "rotate=90"]])),
@@ -135,7 +276,18 @@ async fn mp4_matches_ffprobe() {
 async fn flac_and_mp3_match_ffprobe() {
     let Some(t) = tools().await else { return };
     let dir = tempfile::tempdir().unwrap();
-    let tags = ["-metadata", "title=Song", "-metadata", "artist=Me", "-metadata", "album=Rec", "-metadata", "date=2020", "-metadata", "genre=Test"];
+    let tags = [
+        "-metadata",
+        "title=Song",
+        "-metadata",
+        "artist=Me",
+        "-metadata",
+        "album=Rec",
+        "-metadata",
+        "date=2020",
+        "-metadata",
+        "genre=Test",
+    ];
     let cases: Vec<(&str, Vec<&str>)> = vec![
         ("a.flac", args(&[&SOUND, &tags])),
         ("b.flac", args(&[&["-f", "lavfi", "-i", "sine=d=2:r=48000", "-ac", "2", "-sample_fmt", "s32"], &tags])),
@@ -176,7 +328,10 @@ async fn what_it_doesnt_understand_is_none() {
     let cases: Vec<(&str, Vec<&str>)> = vec![
         ("vp9.webm", args(&[&VIDEO, &["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "40", "-deadline", "realtime"]])),
         ("eac3.mkv", args(&[&VIDEO, &SOUND, &["-c:v", "libx264", "-c:a", "eac3"]])),
-        ("frag.mp4", args(&[&VIDEO, &["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "frag_keyframe+empty_moov"]])),
+        (
+            "frag.mp4",
+            args(&[&VIDEO, &["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "frag_keyframe+empty_moov"]]),
+        ),
         ("inter.mkv", args(&[&VIDEO, &["-c:v", "libx264", "-flags", "+ilme+ildct", "-pix_fmt", "yuv420p"]])),
         ("tag.mkv", args(&[&VIDEO, &["-c:v", "libx264", "-pix_fmt", "yuv420p"]])),
     ];
@@ -200,7 +355,8 @@ async fn what_it_doesnt_understand_is_none() {
     assert!(read_headers_sync(&junk).is_none());
     assert!(read_headers_sync(dir.path()).is_none());
     assert!(read_headers_sync(&dir.path().join("missing.mp4")).is_none());
-    if let Some(p) = sample(&t, dir.path(), "whole.mp4", &args(&[&VIDEO, &["-c:v", "libx264", "-pix_fmt", "yuv420p"]])) {
+    if let Some(p) = sample(&t, dir.path(), "whole.mp4", &args(&[&VIDEO, &["-c:v", "libx264", "-pix_fmt", "yuv420p"]]))
+    {
         let bytes = std::fs::read(&p).unwrap();
         for cut in [10, 40, bytes.len() / 3, bytes.len() - 5] {
             let q = dir.path().join("cut.mp4");
@@ -211,7 +367,12 @@ async fn what_it_doesnt_understand_is_none() {
             }
         }
     }
-    if let Some(p) = sample(&t, dir.path(), "whole.mkv", &args(&[&VIDEO, &SOUND, &["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"]])) {
+    if let Some(p) = sample(
+        &t,
+        dir.path(),
+        "whole.mkv",
+        &args(&[&VIDEO, &SOUND, &["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"]]),
+    ) {
         let bytes = std::fs::read(&p).unwrap();
         for cut in 0..bytes.len().min(400) {
             let q = dir.path().join("cut.mkv");

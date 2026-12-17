@@ -68,7 +68,9 @@ pub fn read_headers_sync(path: &Path) -> Option<MediaInfo> {
     let head = src.read_upto(0, 4096)?;
     let mut info = if head.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
         mkv::read(&mut src)?
-    } else if head.len() >= 12 && (&head[4..8] == b"ftyp" || &head[4..8] == b"moov" || &head[4..8] == b"mdat" || &head[4..8] == b"free") {
+    } else if head.len() >= 12
+        && (&head[4..8] == b"ftyp" || &head[4..8] == b"moov" || &head[4..8] == b"mdat" || &head[4..8] == b"free")
+    {
         mp4::read(&mut src)?
     } else if head.starts_with(b"fLaC") || (head.starts_with(b"ID3") && flac::after_id3_is_flac(&mut src)) {
         flac::read(&mut src)?
@@ -96,7 +98,11 @@ pub async fn read_headers(path: &Path) -> Option<MediaInfo> {
 /// Picture size from the start of a JPEG or PNG, for covers.
 pub(crate) fn image_size(b: &[u8]) -> Option<(u32, u32, &'static str)> {
     if b.starts_with(b"\x89PNG\r\n\x1a\n") && b.len() >= 24 {
-        return Some((u32::from_be_bytes(b[16..20].try_into().ok()?), u32::from_be_bytes(b[20..24].try_into().ok()?), "png"));
+        return Some((
+            u32::from_be_bytes(b[16..20].try_into().ok()?),
+            u32::from_be_bytes(b[20..24].try_into().ok()?),
+            "png",
+        ));
     }
     if b.starts_with(&[0xFF, 0xD8]) {
         let mut i = 2;

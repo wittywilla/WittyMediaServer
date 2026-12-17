@@ -220,17 +220,37 @@ pub struct Sidecar {
 }
 
 #[allow(clippy::unwrap_used)]
-static COMMENTARY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bcomment(ary|aries|aire)?\b|\bdirector'?s? (track|audio)\b").unwrap());
+static COMMENTARY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\bcomment(ary|aries|aire)?\b|\bdirector'?s? (track|audio)\b").unwrap());
 #[allow(clippy::unwrap_used)]
-static DESCRIPTION: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\b(audio descri\w*|descriptive|described video|video description|dvs)\b|(?-i:\bAD\b)").unwrap());
+static DESCRIPTION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(audio descri\w*|descriptive|described video|video description|dvs)\b|(?-i:\bAD\b)").unwrap()
+});
 #[allow(clippy::unwrap_used)]
-static SDH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(sdh|hoh|hearing|deaf|closed captions?|cc)\b").unwrap());
+static SDH: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b(sdh|hoh|hearing|deaf|closed captions?|cc)\b").unwrap());
 #[allow(clippy::unwrap_used)]
-static FORCED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(forced|foreign|signs?( and| &)? songs?)\b").unwrap());
+static FORCED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b(forced|foreign|signs?( and| &)? songs?)\b").unwrap());
 
 const TEXT_SUBTITLES: [&str; 17] = [
-    "subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text", "microdvd", "subviewer", "subviewer1", "sami", "realtext", "stl", "jacosub", "vplayer", "pjs", "mpl2",
+    "subrip",
+    "srt",
+    "ass",
+    "ssa",
+    "webvtt",
+    "mov_text",
+    "text",
+    "microdvd",
+    "subviewer",
+    "subviewer1",
+    "sami",
+    "realtext",
+    "stl",
+    "jacosub",
+    "vplayer",
+    "pjs",
+    "mpl2",
 ];
 
 /// Whether a subtitle codec is text.
@@ -299,7 +319,9 @@ impl Source {
         let real_pictures = info
             .streams
             .iter()
-            .filter(|st| st.kind == StreamKind::Video && !still_codec(&st.codec) && !st.video.as_ref().is_some_and(|v| v.still))
+            .filter(|st| {
+                st.kind == StreamKind::Video && !still_codec(&st.codec) && !st.video.as_ref().is_some_and(|v| v.still)
+            })
             .count();
         let mut video_seen = 0u32;
         for st in &info.streams {
@@ -334,8 +356,12 @@ impl Source {
                     text: is_text_subtitle(&st.codec),
                     title,
                 }),
-                StreamKind::Attachment => s.attachments.push(Attachment { index: st.index, name: st.filename.clone().unwrap_or_default() }),
-                StreamKind::Data => s.other.push(OtherStream { index: st.index, kind: "data".into(), codec: st.codec.clone() }),
+                StreamKind::Attachment => {
+                    s.attachments.push(Attachment { index: st.index, name: st.filename.clone().unwrap_or_default() })
+                }
+                StreamKind::Data => {
+                    s.other.push(OtherStream { index: st.index, kind: "data".into(), codec: st.codec.clone() })
+                }
             }
         }
         s
@@ -360,7 +386,10 @@ impl Source {
         }
         let mut best: Option<usize> = None;
         for (i, v) in self.video.iter().enumerate() {
-            if best.is_none_or(|b| u64::from(v.width) * u64::from(v.height) > u64::from(self.video[b].width) * u64::from(self.video[b].height)) {
+            if best.is_none_or(|b| {
+                u64::from(v.width) * u64::from(v.height)
+                    > u64::from(self.video[b].width) * u64::from(self.video[b].height)
+            }) {
                 best = Some(i);
             }
         }
@@ -375,7 +404,9 @@ impl Source {
         if let Some(a) = self.audio.iter().find(|a| a.original && !a.language.is_empty()) {
             return Some((a.language.clone(), "the file marks that track as the original"));
         }
-        if let Some(a) = self.audio.iter().find(|a| a.default && !a.commentary && !a.description && !a.language.is_empty()) {
+        if let Some(a) =
+            self.audio.iter().find(|a| a.default && !a.commentary && !a.description && !a.language.is_empty())
+        {
             return Some((a.language.clone(), "the file's default track, since nothing says otherwise"));
         }
         self.audio
@@ -461,9 +492,35 @@ pub fn language_words(code: &str) -> String {
 /// The form a language is written in inside files: three letters, which is all an MP4 can hold.
 pub fn file_language(code: &str) -> String {
     const THREE: [(&str, &str); 29] = [
-        ("en", "eng"), ("nl", "dut"), ("fr", "fre"), ("de", "ger"), ("es", "spa"), ("it", "ita"), ("pt", "por"), ("ja", "jpn"), ("zh", "chi"), ("ko", "kor"),
-        ("ru", "rus"), ("sv", "swe"), ("da", "dan"), ("no", "nor"), ("fi", "fin"), ("pl", "pol"), ("cs", "cze"), ("hu", "hun"), ("el", "gre"), ("tr", "tur"),
-        ("he", "heb"), ("ar", "ara"), ("hi", "hin"), ("th", "tha"), ("ro", "rum"), ("uk", "ukr"), ("vi", "vie"), ("id", "ind"), ("ca", "cat"),
+        ("en", "eng"),
+        ("nl", "dut"),
+        ("fr", "fre"),
+        ("de", "ger"),
+        ("es", "spa"),
+        ("it", "ita"),
+        ("pt", "por"),
+        ("ja", "jpn"),
+        ("zh", "chi"),
+        ("ko", "kor"),
+        ("ru", "rus"),
+        ("sv", "swe"),
+        ("da", "dan"),
+        ("no", "nor"),
+        ("fi", "fin"),
+        ("pl", "pol"),
+        ("cs", "cze"),
+        ("hu", "hun"),
+        ("el", "gre"),
+        ("tr", "tur"),
+        ("he", "heb"),
+        ("ar", "ara"),
+        ("hi", "hin"),
+        ("th", "tha"),
+        ("ro", "rum"),
+        ("uk", "ukr"),
+        ("vi", "vie"),
+        ("id", "ind"),
+        ("ca", "cat"),
     ];
     THREE.iter().find(|(short, _)| *short == code).map_or_else(|| code.to_string(), |(_, long)| (*long).to_string())
 }
@@ -685,10 +742,22 @@ pub(crate) mod tests {
             }
             s
         };
-        assert_eq!(mk([false, false], [(320, 240), (1920, 1080)]).main(), Some(1), "the largest is the main one when nothing says");
+        assert_eq!(
+            mk([false, false], [(320, 240), (1920, 1080)]).main(),
+            Some(1),
+            "the largest is the main one when nothing says"
+        );
         assert_eq!(mk([true, false], [(320, 240), (1920, 1080)]).main(), Some(1), "tools mark the first by themselves");
-        assert_eq!(mk([false, true], [(1920, 1080), (320, 240)]).main(), Some(1), "a later stream marked default is the main one");
-        assert_eq!(mk([true, true], [(1920, 1080), (320, 240)]).main(), Some(0), "marking them all says nothing, so the largest it is");
+        assert_eq!(
+            mk([false, true], [(1920, 1080), (320, 240)]).main(),
+            Some(1),
+            "a later stream marked default is the main one"
+        );
+        assert_eq!(
+            mk([true, true], [(1920, 1080), (320, 240)]).main(),
+            Some(0),
+            "marking them all says nothing, so the largest it is"
+        );
         assert_eq!(Source::default().main(), None);
     }
 
@@ -705,7 +774,12 @@ pub(crate) mod tests {
     /// Port of the lossless and object checks of TestObjectAudioKeptInMKV.
     #[test]
     fn lossless_and_languages() {
-        assert!(is_lossless("dts", "DTS-HD MA") && !is_lossless("dts", "DTS") && is_lossless("pcm_s24le", "") && is_lossless("truehd", ""));
+        assert!(
+            is_lossless("dts", "DTS-HD MA")
+                && !is_lossless("dts", "DTS")
+                && is_lossless("pcm_s24le", "")
+                && is_lossless("truehd", "")
+        );
         assert!(!is_lossless("aac", ""));
         assert_eq!(language_of("und"), "");
         assert_eq!(language_of("eng"), "en");
@@ -718,7 +792,12 @@ pub(crate) mod tests {
 
     #[test]
     fn inspect_reads_a_probe() {
-        let mut info = MediaInfo { duration_ms: Some(60_000), size: Some(1_000_000), bitrate: Some(2_000_000), ..MediaInfo::default() };
+        let mut info = MediaInfo {
+            duration_ms: Some(60_000),
+            size: Some(1_000_000),
+            bitrate: Some(2_000_000),
+            ..MediaInfo::default()
+        };
         let mut v = stream(0, StreamKind::Video, "hevc");
         v.video = Some(wms_media::VideoFacts {
             width: 1080,
@@ -754,10 +833,19 @@ pub(crate) mod tests {
         assert_eq!(s.video.len(), 1);
         let v = &s.video[0];
         assert_eq!((v.width, v.height, v.depth), (1920, 1080, 10), "a turned picture is measured as shown");
-        assert_eq!((v.range, v.dynamic.as_str(), v.variable, v.mastering.as_str()), (PictureRange::Hdr10, "HDR10+", true, "G(1,2)B(3,4)R(5,6)WP(7,8)L(9,1)"));
+        assert_eq!(
+            (v.range, v.dynamic.as_str(), v.variable, v.mastering.as_str()),
+            (PictureRange::Hdr10, "HDR10+", true, "G(1,2)B(3,4)R(5,6)WP(7,8)L(9,1)")
+        );
         assert_eq!(s.covers.iter().map(|c| (c.index, c.number)).collect::<Vec<_>>(), [(1, 1), (2, 2)]);
         assert_eq!(s.audio.len(), 2);
-        assert!(s.audio[0].commentary && !s.audio[0].description && s.audio[0].objects && s.audio[0].language == "fr" && s.audio[0].title == "Director's commentary");
+        assert!(
+            s.audio[0].commentary
+                && !s.audio[0].description
+                && s.audio[0].objects
+                && s.audio[0].language == "fr"
+                && s.audio[0].title == "Director's commentary"
+        );
         assert!(s.audio[1].description && !s.audio[1].commentary);
         assert!(s.subs[0].forced && s.subs[0].text && !s.subs[1].text);
         assert_eq!((s.attachments.len(), s.other.len()), (1, 1));
@@ -771,8 +859,16 @@ pub(crate) mod tests {
 
     #[test]
     fn titles_say_what_a_track_is() {
-        assert!(COMMENTARY.is_match("Director's Track") && COMMENTARY.is_match("Commentary") && !COMMENTARY.is_match("Comments"));
-        assert!(DESCRIPTION.is_match("English AD") && DESCRIPTION.is_match("Audio Description") && !DESCRIPTION.is_match("Dad"));
+        assert!(
+            COMMENTARY.is_match("Director's Track")
+                && COMMENTARY.is_match("Commentary")
+                && !COMMENTARY.is_match("Comments")
+        );
+        assert!(
+            DESCRIPTION.is_match("English AD")
+                && DESCRIPTION.is_match("Audio Description")
+                && !DESCRIPTION.is_match("Dad")
+        );
         assert!(SDH.is_match("English SDH") && SDH.is_match("CC") && !SDH.is_match("Accent"));
         assert!(FORCED.is_match("Forced") && FORCED.is_match("Signs & Songs") && !FORCED.is_match("Enforced"));
     }

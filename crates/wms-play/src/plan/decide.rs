@@ -7,13 +7,16 @@ use serde::{Deserialize, Serialize};
 use wms_media::MediaInfo;
 
 use super::device::{DolbyVisionProfile, HdrFormat, PlaybackDevice, VideoSupport};
-use super::explain::{explain, Explanation, ExplainInput};
-use super::quality::{fit_height, size_class, smallest, split_total_kbps, Choice, Limits};
+use super::explain::{ExplainInput, Explanation, explain};
+use super::quality::{Choice, Limits, fit_height, size_class, smallest, split_total_kbps};
 use super::reason::{PlanReason, ReasonCode};
-use super::resume::{resume_point, ResumeKind, SavedProgress};
-use super::source::{canon_codec, container_matches, is_text_subtitle, AudioView, Source, SubtitleView, VideoView};
-use super::streaming::{choose_stream_mode, explain_streaming, fits_robust, hints, robust_ladder, StreamMode, StreamPlan, ROBUST_SEGMENT_SEC, STANDARD_SEGMENT_SEC};
-use super::tracks::{choose_tracks, AudioCandidate, SubtitleCandidate};
+use super::resume::{ResumeKind, SavedProgress, resume_point};
+use super::source::{AudioView, Source, SubtitleView, VideoView, canon_codec, container_matches, is_text_subtitle};
+use super::streaming::{
+    ROBUST_SEGMENT_SEC, STANDARD_SEGMENT_SEC, StreamMode, StreamPlan, choose_stream_mode, explain_streaming,
+    fits_robust, hints, robust_ladder,
+};
+use super::tracks::{AudioCandidate, SubtitleCandidate, choose_tracks};
 
 /// Codecs HLS can carry unchanged.
 const HLS_VIDEO: [&str; 4] = ["h264", "hevc", "vp9", "av1"];
@@ -341,7 +344,12 @@ fn dolby_profile(p: u8, compat: u8) -> Option<DolbyVisionProfile> {
     }
 }
 
-fn range_info(v: &VideoView, formats: &[HdrFormat], dv_profiles: &[DolbyVisionProfile], display: Option<&super::device::DisplaySupport>) -> RangeInfo {
+fn range_info(
+    v: &VideoView,
+    formats: &[HdrFormat],
+    dv_profiles: &[DolbyVisionProfile],
+    display: Option<&super::device::DisplaySupport>,
+) -> RangeInfo {
     let allowed = |f: HdrFormat| formats.contains(&f) && display.is_none_or(|d| d.hdr.contains(&f));
     let mut base = v.hdr.clone();
     let dv = v.dolby_vision;
@@ -352,15 +360,17 @@ fn range_info(v: &VideoView, formats: &[HdrFormat], dv_profiles: &[DolbyVisionPr
             _ => None,
         };
         if let Some(b) = b
-            && !base.contains(&b) {
-                base.push(b);
-            }
+            && !base.contains(&b)
+        {
+            base.push(b);
+        }
     }
     let sdr_base = dv.is_some_and(|(_, c)| c == 2) && base.is_empty();
     if sdr_base || (base.is_empty() && dv.is_none()) {
         return RangeInfo { is_hdr: false, plays: true, keep: None };
     }
-    let dv_ok = dv.and_then(|(p, c)| dolby_profile(p, c)).is_some_and(|p| dv_profiles.contains(&p)) && allowed(HdrFormat::DolbyVision);
+    let dv_ok = dv.and_then(|(p, c)| dolby_profile(p, c)).is_some_and(|p| dv_profiles.contains(&p))
+        && allowed(HdrFormat::DolbyVision);
     let base_ok = base.iter().any(|f| allowed(*f) || (*f == HdrFormat::Hdr10Plus && allowed(HdrFormat::Hdr10)));
     let has10 = base.iter().any(|f| matches!(f, HdrFormat::Hdr10 | HdrFormat::Hdr10Plus));
     let keep = if has10 && allowed(HdrFormat::Hdr10) {
@@ -378,7 +388,13 @@ fn mode_covers_size(m: &super::device::VideoMode, w: u32, h: u32) -> bool {
 }
 
 /// Problems with the picture itself that stop it being passed on, whatever the wrapping.
-fn picture_problems(device: &PlaybackDevice, v: &VideoView, entry: Option<&VideoSupport>, range: &RangeInfo, max_h: u32) -> Vec<ReasonCode> {
+fn picture_problems(
+    device: &PlaybackDevice,
+    v: &VideoView,
+    entry: Option<&VideoSupport>,
+    range: &RangeInfo,
+    max_h: u32,
+) -> Vec<ReasonCode> {
     let mut out = Vec::new();
     if max_h > 0 && v.height > max_h {
         out.push(ReasonCode::VideoHeight);
@@ -389,13 +405,15 @@ fn picture_problems(device: &PlaybackDevice, v: &VideoView, entry: Option<&Video
         }
         if !e.profiles.is_empty()
             && let Some(p) = &v.profile
-                && !e.profiles.iter().any(|x| x == p) {
-                    out.push(ReasonCode::VideoProfile);
-                }
+            && !e.profiles.iter().any(|x| x == p)
+        {
+            out.push(ReasonCode::VideoProfile);
+        }
         if let (Some(max), Some(l)) = (e.max_level, v.level)
-            && l > max as i32 {
-                out.push(ReasonCode::VideoLevel);
-            }
+            && l > max as i32
+        {
+            out.push(ReasonCode::VideoLevel);
+        }
         if !e.modes.is_empty() {
             let size_ok: Vec<_> = e.modes.iter().filter(|m| mode_covers_size(m, v.width, v.height)).collect();
             if size_ok.is_empty() {
@@ -403,9 +421,10 @@ fn picture_problems(device: &PlaybackDevice, v: &VideoView, entry: Option<&Video
                     out.push(ReasonCode::VideoHeight);
                 }
             } else if let Some(fps) = v.fps
-                && !size_ok.iter().any(|m| m.frames_per_second.is_none_or(|f| fps <= f as f64 + 0.01)) {
-                    out.push(ReasonCode::VideoFramerate);
-                }
+                && !size_ok.iter().any(|m| m.frames_per_second.is_none_or(|f| fps <= f as f64 + 0.01))
+            {
+                out.push(ReasonCode::VideoFramerate);
+            }
         }
         if v.interlaced && !e.interlaced.unwrap_or(false) {
             out.push(ReasonCode::Interlaced);
@@ -413,9 +432,11 @@ fn picture_problems(device: &PlaybackDevice, v: &VideoView, entry: Option<&Video
     }
     if let Some(d) = &device.display
         && let Some(h) = d.height
-            && v.height > h && !out.contains(&ReasonCode::VideoHeight) {
-                out.push(ReasonCode::VideoHeight);
-            }
+        && v.height > h
+        && !out.contains(&ReasonCode::VideoHeight)
+    {
+        out.push(ReasonCode::VideoHeight);
+    }
     if range.is_hdr && !range.plays {
         out.push(ReasonCode::VideoRange);
     }
@@ -438,7 +459,9 @@ fn check_audio(device: &PlaybackDevice, a: &AudioView) -> AudioCheck {
             if s.max_channels.is_some_and(|m| a.channels > m) {
                 problems.push(ReasonCode::AudioChannels);
             }
-            if a.sample_rate.zip(s.max_sample_rate).is_some_and(|(r, m)| r > m) || a.bit_depth.zip(s.max_bit_depth).is_some_and(|(r, m)| r > m) {
+            if a.sample_rate.zip(s.max_sample_rate).is_some_and(|(r, m)| r > m)
+                || a.bit_depth.zip(s.max_bit_depth).is_some_and(|(r, m)| r > m)
+            {
                 problems.push(ReasonCode::AudioFormat);
             }
         }
@@ -449,7 +472,12 @@ fn check_audio(device: &PlaybackDevice, a: &AudioView) -> AudioCheck {
 }
 
 /// Delivery options for the chosen subtitle: (direct play, HLS).
-fn subtitle_delivery(device: &PlaybackDevice, sub: &SubtitleView, burn_asked: bool, keep_styling: bool) -> ((SubtitleDelivery, Option<String>), (SubtitleDelivery, Option<String>)) {
+fn subtitle_delivery(
+    device: &PlaybackDevice,
+    sub: &SubtitleView,
+    burn_asked: bool,
+    keep_styling: bool,
+) -> ((SubtitleDelivery, Option<String>), (SubtitleDelivery, Option<String>)) {
     let burn = (SubtitleDelivery::Burn, None);
     if burn_asked {
         return (burn.clone(), burn);
@@ -463,7 +491,11 @@ fn subtitle_delivery(device: &PlaybackDevice, sub: &SubtitleView, burn_asked: bo
         let f = canon_codec(&e.format);
         e.sidecar.unwrap_or(true) && is_text_subtitle(f) && (!styled_case || (f == "ass" && e.styled == Some(true)))
     });
-    let sidecar_format = sidecar_entries.clone().find(|e| e.format == "webvtt").or_else(|| sidecar_entries.clone().next()).map(|e| e.format.clone());
+    let sidecar_format = sidecar_entries
+        .clone()
+        .find(|e| e.format == "webvtt")
+        .or_else(|| sidecar_entries.clone().next())
+        .map(|e| e.format.clone());
     let sidecar_ok = text && sidecar_format.is_some();
     let hls_ok = text && device.hls && !styled_case && device.subtitles.iter().any(|e| e.hls == Some(true));
     let direct = if embedded_ok {
@@ -494,10 +526,22 @@ pub fn plan(info: &MediaInfo, device: &PlaybackDevice, req: &PlanRequest) -> Pla
     let src = Source::new(info, req.video_track);
 
     // Tracks.
-    let audio_cands: Vec<AudioCandidate> = src.audio.iter().map(|a| AudioCandidate { language: a.language.clone(), default: a.default, commentary: a.commentary }).collect();
-    let sub_cands: Vec<SubtitleCandidate> = src.subtitles.iter().map(|s| SubtitleCandidate { language: s.language.clone(), forced: s.forced, sdh: s.sdh }).collect();
+    let audio_cands: Vec<AudioCandidate> = src
+        .audio
+        .iter()
+        .map(|a| AudioCandidate { language: a.language.clone(), default: a.default, commentary: a.commentary })
+        .collect();
+    let sub_cands: Vec<SubtitleCandidate> = src
+        .subtitles
+        .iter()
+        .map(|s| SubtitleCandidate { language: s.language.clone(), forced: s.forced, sdh: s.sdh })
+        .collect();
     let chosen = choose_tracks(&audio_cands, &sub_cands, &req.audio_language, &req.subtitle_language);
-    let audio_ord = req.audio_track.map(|i| i as usize).filter(|i| *i < src.audio.len()).or(if src.audio.is_empty() { None } else { Some(chosen.audio) });
+    let audio_ord = req.audio_track.map(|i| i as usize).filter(|i| *i < src.audio.len()).or(if src.audio.is_empty() {
+        None
+    } else {
+        Some(chosen.audio)
+    });
     let sub_ord = match req.subtitle {
         SubtitleWish::Off => None,
         SubtitleWish::Track(i) => Some(i as usize).filter(|i| *i < src.subtitles.len()),
@@ -523,7 +567,11 @@ pub fn plan(info: &MediaInfo, device: &PlaybackDevice, req: &PlanRequest) -> Pla
     let has_video = src.video.is_some();
     let entry = src.video.as_ref().and_then(|v| device.video_support(canon_codec(&v.codec)));
     let (fmts, dvs) = hdr_sets(&device, entry);
-    let range = src.video.as_ref().map(|v| range_info(v, &fmts, &dvs, device.display.as_ref())).unwrap_or(RangeInfo { is_hdr: false, plays: true, keep: None });
+    let range = src.video.as_ref().map(|v| range_info(v, &fmts, &dvs, device.display.as_ref())).unwrap_or(RangeInfo {
+        is_hdr: false,
+        plays: true,
+        keep: None,
+    });
 
     // What stops the picture being passed on, whatever the wrapping.
     let mut picture: Vec<ReasonCode> = Vec::new();
@@ -535,7 +583,9 @@ pub fn plan(info: &MediaInfo, device: &PlaybackDevice, req: &PlanRequest) -> Pla
         if req.flatten_3d && v.stereo {
             picture.push(ReasonCode::Flatten3d);
         }
-        let over_remote = req.remote && ((remote_lim.max_kbps > 0 && src_kbps > remote_lim.max_kbps) || (remote_lim.max_height > 0 && v.height > remote_lim.max_height));
+        let over_remote = req.remote
+            && ((remote_lim.max_kbps > 0 && src_kbps > remote_lim.max_kbps)
+                || (remote_lim.max_height > 0 && v.height > remote_lim.max_height));
         if over_remote {
             picture.push(ReasonCode::RemoteLimit);
         }
@@ -558,8 +608,12 @@ pub fn plan(info: &MediaInfo, device: &PlaybackDevice, req: &PlanRequest) -> Pla
     // Container, with the codecs it holds.
     let names = src.container_names();
     let container_ok = device.containers.iter().filter(|c| container_matches(&c.name, &names)).any(|c| {
-        let v_ok = src.video.as_ref().is_none_or(|v| c.video_codecs.as_ref().is_none_or(|l| l.iter().any(|x| canon_codec(x) == canon_codec(&v.codec))));
-        let a_ok = audio.is_none_or(|a| c.audio_codecs.as_ref().is_none_or(|l| l.iter().any(|x| canon_codec(x) == canon_codec(&a.codec))));
+        let v_ok = src.video.as_ref().is_none_or(|v| {
+            c.video_codecs.as_ref().is_none_or(|l| l.iter().any(|x| canon_codec(x) == canon_codec(&v.codec)))
+        });
+        let a_ok = audio.is_none_or(|a| {
+            c.audio_codecs.as_ref().is_none_or(|l| l.iter().any(|x| canon_codec(x) == canon_codec(&a.codec)))
+        });
         v_ok && a_ok
     });
     if !container_ok {
@@ -606,20 +660,32 @@ pub fn plan(info: &MediaInfo, device: &PlaybackDevice, req: &PlanRequest) -> Pla
     let (method, subtitle) = if reasons.is_empty() {
         (Method::Direct, direct_sub)
     } else {
-        let hls_video_ok = device.hls && entry.is_some() && src.video.as_ref().is_some_and(|v| HLS_VIDEO.contains(&canon_codec(&v.codec)));
+        let hls_video_ok = device.hls
+            && entry.is_some()
+            && src.video.as_ref().is_some_and(|v| HLS_VIDEO.contains(&canon_codec(&v.codec)));
         if has_video && !device.hls {
             reasons.push(ReasonCode::RemuxUnavailable);
         } else if has_video && !hls_video_ok {
             reasons.push(ReasonCode::HlsVideoCodec);
         }
-        let transcode = !has_video || req.force_transcode || hls_sub.0 == SubtitleDelivery::Burn || !picture.is_empty() || !device.hls || !hls_video_ok;
+        let transcode = !has_video
+            || req.force_transcode
+            || hls_sub.0 == SubtitleDelivery::Burn
+            || !picture.is_empty()
+            || !device.hls
+            || !hls_video_ok;
         (if transcode { Method::Transcode } else { Method::Remux }, hls_sub)
     };
 
     // The sound.
     let aac_ok = device.audio_support("aac").is_some_and(|a| a.plays());
-    let target_audio = if aac_ok { "aac" } else { CONVERT_AUDIO.iter().copied().find(|c| device.audio_support(c).is_some_and(|a| a.plays())).unwrap_or("aac") };
-    let surround = device.surround && device.audio_support(target_audio).is_none_or(|a| a.max_channels.is_none_or(|m| m >= 6));
+    let target_audio = if aac_ok {
+        "aac"
+    } else {
+        CONVERT_AUDIO.iter().copied().find(|c| device.audio_support(c).is_some_and(|a| a.plays())).unwrap_or("aac")
+    };
+    let surround =
+        device.surround && device.audio_support(target_audio).is_none_or(|a| a.max_channels.is_none_or(|m| m >= 6));
     let out_channels = audio.map_or(2, |a| if a.channels > 2 && surround { 6 } else { 2 });
     let copy_audio = match method {
         Method::Direct => true,
@@ -636,9 +702,21 @@ pub fn plan(info: &MediaInfo, device: &PlaybackDevice, req: &PlanRequest) -> Pla
     }
     let audio_plan = audio.map(|a| {
         if copy_audio {
-            AudioPlan { action: AudioAction::Copy, source_codec: a.codec.clone(), codec: a.codec.clone(), channels: a.channels, bitrate_kbps: None }
+            AudioPlan {
+                action: AudioAction::Copy,
+                source_codec: a.codec.clone(),
+                codec: a.codec.clone(),
+                channels: a.channels,
+                bitrate_kbps: None,
+            }
         } else {
-            AudioPlan { action: AudioAction::Convert, source_codec: a.codec.clone(), codec: target_audio.to_string(), channels: out_channels, bitrate_kbps: Some(audio_kbps) }
+            AudioPlan {
+                action: AudioAction::Convert,
+                source_codec: a.codec.clone(),
+                codec: target_audio.to_string(),
+                channels: out_channels,
+                bitrate_kbps: Some(audio_kbps),
+            }
         }
     });
 
@@ -648,12 +726,18 @@ pub fn plan(info: &MediaInfo, device: &PlaybackDevice, req: &PlanRequest) -> Pla
         if method != Method::Transcode {
             return VideoPlan { action: VideoAction::Copy, track, source_codec: v.codec.clone(), target: None };
         }
-        let hevc_ok = device.hls && device.video_support("hevc").is_some_and(|e| e.max_bit_depth.is_none_or(|d| d >= 10));
+        let hevc_ok =
+            device.hls && device.video_support("hevc").is_some_and(|e| e.max_bit_depth.is_none_or(|d| d >= 10));
         let keep = if hevc_ok && choice.video_codec.is_empty() { range.keep } else { None };
-        let codec = if keep.is_some() { "hevc" } else { CONVERT_VIDEO.iter().copied().find(|c| device.video_support(c).is_some()).unwrap_or("h264") };
+        let codec = if keep.is_some() {
+            "hevc"
+        } else {
+            CONVERT_VIDEO.iter().copied().find(|c| device.video_support(c).is_some()).unwrap_or("h264")
+        };
         let (width, height) = if max_h_all > 0 && size_class(v.width, v.height) > max_h_all {
             let h = fit_height(max_h_all, v.width, v.height);
-            let w = if v.height > 0 { ((v.width as u64 * h as u64 / v.height as u64) as u32 / 2 * 2).max(2) } else { 0 };
+            let w =
+                if v.height > 0 { ((v.width as u64 * h as u64 / v.height as u64) as u32 / 2 * 2).max(2) } else { 0 };
             (Some(w).filter(|w| *w > 0), Some(h))
         } else {
             (None, None)

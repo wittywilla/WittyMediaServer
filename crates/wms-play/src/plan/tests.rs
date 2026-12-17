@@ -36,7 +36,13 @@ fn stream(index: u32, kind: StreamKind, codec: &str) -> StreamInfo {
 fn h264_mp4() -> MediaInfo {
     let mut v = stream(0, StreamKind::Video, "h264");
     v.codec_tag = "avc1".into();
-    v.video = Some(VideoFacts { width: 1920, height: 1080, bit_depth: Some(8), frame_rate: Some((24, 1)), ..VideoFacts::default() });
+    v.video = Some(VideoFacts {
+        width: 1920,
+        height: 1080,
+        bit_depth: Some(8),
+        frame_rate: Some((24, 1)),
+        ..VideoFacts::default()
+    });
     let mut a = stream(1, StreamKind::Audio, "aac");
     a.language = Some("eng".into());
     a.audio = Some(AudioFacts { channels: 2, ..AudioFacts::default() });
@@ -113,33 +119,155 @@ fn web_browser_table() {
     let c = |name, src, q, want, copy_audio| C { name, src, q, want, copy_audio };
     let cases: Vec<C> = vec![
         c("h264 mp4 aac", None, None, Method::Direct, false),
-        c("vp9 webm opus", Some(|i| { container(i, MKV); video(i).codec = "vp9".into(); audio0(i).codec = "opus".into(); }), None, Method::Direct, false),
-        c("av1 mov mp3", Some(|i| { video(i).codec = "av1".into(); audio0(i).codec = "mp3".into(); }), None, Method::Direct, false),
+        c(
+            "vp9 webm opus",
+            Some(|i| {
+                container(i, MKV);
+                video(i).codec = "vp9".into();
+                audio0(i).codec = "opus".into();
+            }),
+            None,
+            Method::Direct,
+            false,
+        ),
+        c(
+            "av1 mov mp3",
+            Some(|i| {
+                video(i).codec = "av1".into();
+                audio0(i).codec = "mp3".into();
+            }),
+            None,
+            Method::Direct,
+            false,
+        ),
         c("no sound", Some(|i| i.streams.retain(|s| s.kind != StreamKind::Audio)), None, Method::Direct, false),
-        c("text subtitle needs no conversion", Some(|i| add_sub(i, "subrip")), Some(|q| q.subtitle = SubtitleWish::Track(0)), Method::Direct, false),
+        c(
+            "text subtitle needs no conversion",
+            Some(|i| add_sub(i, "subrip")),
+            Some(|q| q.subtitle = SubtitleWish::Track(0)),
+            Method::Direct,
+            false,
+        ),
         c("under the height cap", None, Some(|q| q.limits.max_height = 1080), Method::Direct, false),
         c("only the container is wrong", Some(|i| container(i, MKV)), None, Method::Remux, true),
         c("split across files", None, Some(|q| q.file_parts = 2), Method::Remux, true),
         c("second sound track", Some(|i| add_audio(i, "aac")), Some(|q| q.audio_track = Some(1)), Method::Remux, true),
-        c("another video stream", Some(|i| { let mut v = stream(9, StreamKind::Video, "h264"); v.video = Some(VideoFacts { width: 1280, height: 720, bit_depth: Some(8), ..VideoFacts::default() }); i.streams.push(v); }), Some(|q| q.video_track = 1), Method::Remux, true),
+        c(
+            "another video stream",
+            Some(|i| {
+                let mut v = stream(9, StreamKind::Video, "h264");
+                v.video = Some(VideoFacts { width: 1280, height: 720, bit_depth: Some(8), ..VideoFacts::default() });
+                i.streams.push(v);
+            }),
+            Some(|q| q.video_track = 1),
+            Method::Remux,
+            true,
+        ),
         c("direct play off", None, Some(|q| q.allow_direct = false), Method::Remux, true),
         c("only the sound is wrong", Some(|i| audio0(i).codec = "ac3".into()), None, Method::Remux, false),
-        c("dts in mkv", Some(|i| { container(i, MKV); audio0(i).codec = "dts".into(); }), None, Method::Remux, false),
-        c("truehd in mkv", Some(|i| { container(i, MKV); audio0(i).codec = "truehd".into(); }), None, Method::Remux, false),
+        c(
+            "dts in mkv",
+            Some(|i| {
+                container(i, MKV);
+                audio0(i).codec = "dts".into();
+            }),
+            None,
+            Method::Remux,
+            false,
+        ),
+        c(
+            "truehd in mkv",
+            Some(|i| {
+                container(i, MKV);
+                audio0(i).codec = "truehd".into();
+            }),
+            None,
+            Method::Remux,
+            false,
+        ),
         c("hevc can't be decoded", Some(|i| video(i).codec = "hevc".into()), None, Method::Transcode, false),
-        c("mpeg-2 can't be decoded", Some(|i| { video(i).codec = "mpeg2video".into(); container(i, "mpeg"); }), None, Method::Transcode, false),
+        c(
+            "mpeg-2 can't be decoded",
+            Some(|i| {
+                video(i).codec = "mpeg2video".into();
+                container(i, "mpeg");
+            }),
+            None,
+            Method::Transcode,
+            false,
+        ),
         c("asked to convert", None, Some(|q| q.force_transcode = true), Method::Transcode, false),
         c("over the height cap", None, Some(|q| q.limits.max_height = 720), Method::Transcode, false),
-        c("picture subtitles", Some(|i| add_sub(i, "hdmv_pgs_subtitle")), Some(|q| q.subtitle = SubtitleWish::Track(0)), Method::Transcode, false),
-        c("styled subtitles asked for", Some(|i| add_sub(i, "ass")), Some(|q| { q.subtitle = SubtitleWish::Track(0); q.burn_subtitle = true; }), Method::Transcode, false),
-        c("hdr on an ordinary screen", Some(|i| { container(i, MKV); video(i).codec = "vp9".into(); audio0(i).codec = "opus".into(); let f = vf(i); f.bit_depth = Some(10); f.hdr = vec![Hdr::Hdr10]; }), None, Method::Transcode, false),
+        c(
+            "picture subtitles",
+            Some(|i| add_sub(i, "hdmv_pgs_subtitle")),
+            Some(|q| q.subtitle = SubtitleWish::Track(0)),
+            Method::Transcode,
+            false,
+        ),
+        c(
+            "styled subtitles asked for",
+            Some(|i| add_sub(i, "ass")),
+            Some(|q| {
+                q.subtitle = SubtitleWish::Track(0);
+                q.burn_subtitle = true;
+            }),
+            Method::Transcode,
+            false,
+        ),
+        c(
+            "hdr on an ordinary screen",
+            Some(|i| {
+                container(i, MKV);
+                video(i).codec = "vp9".into();
+                audio0(i).codec = "opus".into();
+                let f = vf(i);
+                f.bit_depth = Some(10);
+                f.hdr = vec![Hdr::Hdr10];
+            }),
+            None,
+            Method::Transcode,
+            false,
+        ),
         c("interlaced", Some(|i| vf(i).interlaced = true), None, Method::Transcode, false),
         c("10-bit h264", Some(|i| vf(i).bit_depth = Some(10)), None, Method::Transcode, false),
-        c("10-bit vp9 plays", Some(|i| { container(i, MKV); video(i).codec = "vp9".into(); audio0(i).codec = "opus".into(); vf(i).bit_depth = Some(10); }), None, Method::Direct, false),
-        c("3D in 2D", Some(|i| vf(i).stereo = Some(wms_media::Stereo3d::SideBySide)), Some(|q| q.flatten_3d = true), Method::Transcode, false),
+        c(
+            "10-bit vp9 plays",
+            Some(|i| {
+                container(i, MKV);
+                video(i).codec = "vp9".into();
+                audio0(i).codec = "opus".into();
+                vf(i).bit_depth = Some(10);
+            }),
+            None,
+            Method::Direct,
+            false,
+        ),
+        c(
+            "3D in 2D",
+            Some(|i| vf(i).stereo = Some(wms_media::Stereo3d::SideBySide)),
+            Some(|q| q.flatten_3d = true),
+            Method::Transcode,
+            false,
+        ),
         c("3D as it is", Some(|i| vf(i).stereo = Some(wms_media::Stereo3d::SideBySide)), None, Method::Direct, false),
-        c("over the limit away from home", None, Some(|q| { q.remote = true; q.remote_limits.max_kbps = 4000; }), Method::Transcode, false),
-        c("sound only goes through a stream", Some(|i| i.streams.retain(|s| s.kind != StreamKind::Video)), None, Method::Transcode, false),
+        c(
+            "over the limit away from home",
+            None,
+            Some(|q| {
+                q.remote = true;
+                q.remote_limits.max_kbps = 4000;
+            }),
+            Method::Transcode,
+            false,
+        ),
+        c(
+            "sound only goes through a stream",
+            Some(|i| i.streams.retain(|s| s.kind != StreamKind::Video)),
+            None,
+            Method::Transcode,
+            false,
+        ),
     ];
     let web = dev("web");
     for c in cases {
@@ -168,36 +296,311 @@ fn decide_by_device() {
         reason: Option<ReasonCode>,
     }
     use SubtitleDelivery as S;
-    let c = |name, device, src, q, mode, copy_audio, sub, reason| C { name, device, src, q, mode, copy_audio, sub, reason };
+    let c =
+        |name, device, src, q, mode, copy_audio, sub, reason| C { name, device, src, q, mode, copy_audio, sub, reason };
     let sub0: Rq = |q| q.subtitle = SubtitleWish::Track(0);
-    let hevc_mkv: Src = |i| { container(i, MKV); video(i).codec = "hevc".into(); video(i).codec_tag = "hev1".into(); };
+    let hevc_mkv: Src = |i| {
+        container(i, MKV);
+        video(i).codec = "hevc".into();
+        video(i).codec_tag = "hev1".into();
+    };
     let cases = vec![
         c("apple: mp4 plays directly", "appletv", None, None, Method::Direct, false, S::None, None),
-        c("apple: mkv h264 rewraps, sound kept", "appletv", Some(|i| container(i, MKV)), None, Method::Remux, true, S::None, Some(ReasonCode::Container)),
-        c("apple: mkv hevc rewraps", "appletv", Some(hevc_mkv), None, Method::Remux, true, S::None, Some(ReasonCode::Container)),
-        c("apple: hev1 mp4 is retagged", "appletv", Some(|i| { video(i).codec = "hevc".into(); video(i).codec_tag = "hev1".into(); }), None, Method::Remux, true, S::None, Some(ReasonCode::VideoTag)),
-        c("apple: hvc1 mp4 direct", "appletv", Some(|i| { video(i).codec = "hevc".into(); video(i).codec_tag = "hvc1".into(); }), None, Method::Direct, false, S::None, None),
-        c("apple: dts converted, picture copied", "appletv", Some(|i| { container(i, MKV); audio0(i).codec = "dts".into(); }), None, Method::Remux, false, S::None, Some(ReasonCode::AudioCodec)),
-        c("apple: ac3 kept in hls", "appletv", Some(|i| { container(i, MKV); audio0(i).codec = "ac3".into(); }), None, Method::Remux, true, S::None, None),
-        c("apple: mpeg2 converts", "appletv", Some(|i| { container(i, MKV); video(i).codec = "mpeg2video".into(); }), None, Method::Transcode, false, S::None, Some(ReasonCode::HlsVideoCodec)),
-        c("apple: text sub becomes a rendition", "appletv", Some(|i| add_sub(i, "subrip")), Some(sub0), Method::Remux, true, S::Hls, Some(ReasonCode::Subtitle)),
-        c("apple: mov_text stays embedded", "appletv", Some(|i| add_sub(i, "mov_text")), Some(sub0), Method::Direct, false, S::Embedded, None),
-        c("apple: pgs burns in", "appletv", Some(|i| add_sub(i, "hdmv_pgs_subtitle")), Some(sub0), Method::Transcode, false, S::Burn, Some(ReasonCode::Subtitle)),
-        c("apple: other sound track needs no new stream", "appletv", Some(|i| add_audio(i, "aac")), Some(|q| q.audio_track = Some(1)), Method::Direct, false, S::None, None),
-        c("apple hd: hevc converts", "appletv-hd", Some(|i| { video(i).codec = "hevc".into(); video(i).codec_tag = "hvc1".into(); }), None, Method::Transcode, false, S::None, Some(ReasonCode::VideoCodec)),
-        c("apple hd: 4k converts", "appletv-hd", Some(|i| { vf(i).width = 3840; vf(i).height = 2160; }), None, Method::Transcode, false, S::None, Some(ReasonCode::VideoHeight)),
-        c("hdr on an sdr display", "appletv-hd", Some(|i| vf(i).hdr = vec![Hdr::Hdr10]), None, Method::Transcode, false, S::None, Some(ReasonCode::VideoRange)),
-        c("android: mkv plays directly", "androidtv", Some(|i| container(i, MKV)), None, Method::Direct, false, S::None, None),
-        c("android: ac3 rewrapped with converted sound", "androidtv", Some(|i| { container(i, MKV); audio0(i).codec = "ac3".into(); }), None, Method::Remux, false, S::None, Some(ReasonCode::AudioCodec)),
-        c("android: pgs drawn by the player", "androidtv", Some(|i| { container(i, MKV); add_sub(i, "hdmv_pgs_subtitle"); }), Some(sub0), Method::Direct, false, S::Embedded, None),
-        c("android: ass embedded", "androidtv", Some(|i| { container(i, MKV); add_sub(i, "ass"); }), Some(sub0), Method::Direct, false, S::Embedded, None),
-        c("android: microdvd goes sidecar", "androidtv", Some(|i| { container(i, MKV); add_sub(i, "microdvd"); }), Some(sub0), Method::Direct, false, S::Sidecar, None),
-        c("asked to burn styled subtitles", "androidtv", Some(|i| { container(i, MKV); add_sub(i, "ass"); }), Some(|q| { q.subtitle = SubtitleWish::Track(0); q.burn_subtitle = true; }), Method::Transcode, false, S::Burn, Some(ReasonCode::BurnSubtitle)),
-        c("styled kept: not drawn styled here, so burned", "androidtv", Some(|i| { container(i, MKV); add_sub(i, "ass"); }), Some(|q| { q.subtitle = SubtitleWish::Track(0); q.keep_styling = true; }), Method::Transcode, false, S::Burn, Some(ReasonCode::Subtitle)),
-        c("10-bit h264 converts", "androidtv", Some(|i| vf(i).bit_depth = Some(10)), None, Method::Transcode, false, S::None, Some(ReasonCode::VideoDepth)),
-        c("interlaced converts", "androidtv", Some(|i| vf(i).interlaced = true), None, Method::Transcode, false, S::None, Some(ReasonCode::Interlaced)),
-        c("too much data converts", "androidtv", None, Some(|q| q.max_bitrate_kbps = Some(2000)), Method::Transcode, false, S::None, Some(ReasonCode::VideoBitrate)),
-        c("forced conversion wins", "androidtv", None, Some(|q| q.force_transcode = true), Method::Transcode, false, S::None, Some(ReasonCode::Forced)),
+        c(
+            "apple: mkv h264 rewraps, sound kept",
+            "appletv",
+            Some(|i| container(i, MKV)),
+            None,
+            Method::Remux,
+            true,
+            S::None,
+            Some(ReasonCode::Container),
+        ),
+        c(
+            "apple: mkv hevc rewraps",
+            "appletv",
+            Some(hevc_mkv),
+            None,
+            Method::Remux,
+            true,
+            S::None,
+            Some(ReasonCode::Container),
+        ),
+        c(
+            "apple: hev1 mp4 is retagged",
+            "appletv",
+            Some(|i| {
+                video(i).codec = "hevc".into();
+                video(i).codec_tag = "hev1".into();
+            }),
+            None,
+            Method::Remux,
+            true,
+            S::None,
+            Some(ReasonCode::VideoTag),
+        ),
+        c(
+            "apple: hvc1 mp4 direct",
+            "appletv",
+            Some(|i| {
+                video(i).codec = "hevc".into();
+                video(i).codec_tag = "hvc1".into();
+            }),
+            None,
+            Method::Direct,
+            false,
+            S::None,
+            None,
+        ),
+        c(
+            "apple: dts converted, picture copied",
+            "appletv",
+            Some(|i| {
+                container(i, MKV);
+                audio0(i).codec = "dts".into();
+            }),
+            None,
+            Method::Remux,
+            false,
+            S::None,
+            Some(ReasonCode::AudioCodec),
+        ),
+        c(
+            "apple: ac3 kept in hls",
+            "appletv",
+            Some(|i| {
+                container(i, MKV);
+                audio0(i).codec = "ac3".into();
+            }),
+            None,
+            Method::Remux,
+            true,
+            S::None,
+            None,
+        ),
+        c(
+            "apple: mpeg2 converts",
+            "appletv",
+            Some(|i| {
+                container(i, MKV);
+                video(i).codec = "mpeg2video".into();
+            }),
+            None,
+            Method::Transcode,
+            false,
+            S::None,
+            Some(ReasonCode::HlsVideoCodec),
+        ),
+        c(
+            "apple: text sub becomes a rendition",
+            "appletv",
+            Some(|i| add_sub(i, "subrip")),
+            Some(sub0),
+            Method::Remux,
+            true,
+            S::Hls,
+            Some(ReasonCode::Subtitle),
+        ),
+        c(
+            "apple: mov_text stays embedded",
+            "appletv",
+            Some(|i| add_sub(i, "mov_text")),
+            Some(sub0),
+            Method::Direct,
+            false,
+            S::Embedded,
+            None,
+        ),
+        c(
+            "apple: pgs burns in",
+            "appletv",
+            Some(|i| add_sub(i, "hdmv_pgs_subtitle")),
+            Some(sub0),
+            Method::Transcode,
+            false,
+            S::Burn,
+            Some(ReasonCode::Subtitle),
+        ),
+        c(
+            "apple: other sound track needs no new stream",
+            "appletv",
+            Some(|i| add_audio(i, "aac")),
+            Some(|q| q.audio_track = Some(1)),
+            Method::Direct,
+            false,
+            S::None,
+            None,
+        ),
+        c(
+            "apple hd: hevc converts",
+            "appletv-hd",
+            Some(|i| {
+                video(i).codec = "hevc".into();
+                video(i).codec_tag = "hvc1".into();
+            }),
+            None,
+            Method::Transcode,
+            false,
+            S::None,
+            Some(ReasonCode::VideoCodec),
+        ),
+        c(
+            "apple hd: 4k converts",
+            "appletv-hd",
+            Some(|i| {
+                vf(i).width = 3840;
+                vf(i).height = 2160;
+            }),
+            None,
+            Method::Transcode,
+            false,
+            S::None,
+            Some(ReasonCode::VideoHeight),
+        ),
+        c(
+            "hdr on an sdr display",
+            "appletv-hd",
+            Some(|i| vf(i).hdr = vec![Hdr::Hdr10]),
+            None,
+            Method::Transcode,
+            false,
+            S::None,
+            Some(ReasonCode::VideoRange),
+        ),
+        c(
+            "android: mkv plays directly",
+            "androidtv",
+            Some(|i| container(i, MKV)),
+            None,
+            Method::Direct,
+            false,
+            S::None,
+            None,
+        ),
+        c(
+            "android: ac3 rewrapped with converted sound",
+            "androidtv",
+            Some(|i| {
+                container(i, MKV);
+                audio0(i).codec = "ac3".into();
+            }),
+            None,
+            Method::Remux,
+            false,
+            S::None,
+            Some(ReasonCode::AudioCodec),
+        ),
+        c(
+            "android: pgs drawn by the player",
+            "androidtv",
+            Some(|i| {
+                container(i, MKV);
+                add_sub(i, "hdmv_pgs_subtitle");
+            }),
+            Some(sub0),
+            Method::Direct,
+            false,
+            S::Embedded,
+            None,
+        ),
+        c(
+            "android: ass embedded",
+            "androidtv",
+            Some(|i| {
+                container(i, MKV);
+                add_sub(i, "ass");
+            }),
+            Some(sub0),
+            Method::Direct,
+            false,
+            S::Embedded,
+            None,
+        ),
+        c(
+            "android: microdvd goes sidecar",
+            "androidtv",
+            Some(|i| {
+                container(i, MKV);
+                add_sub(i, "microdvd");
+            }),
+            Some(sub0),
+            Method::Direct,
+            false,
+            S::Sidecar,
+            None,
+        ),
+        c(
+            "asked to burn styled subtitles",
+            "androidtv",
+            Some(|i| {
+                container(i, MKV);
+                add_sub(i, "ass");
+            }),
+            Some(|q| {
+                q.subtitle = SubtitleWish::Track(0);
+                q.burn_subtitle = true;
+            }),
+            Method::Transcode,
+            false,
+            S::Burn,
+            Some(ReasonCode::BurnSubtitle),
+        ),
+        c(
+            "styled kept: not drawn styled here, so burned",
+            "androidtv",
+            Some(|i| {
+                container(i, MKV);
+                add_sub(i, "ass");
+            }),
+            Some(|q| {
+                q.subtitle = SubtitleWish::Track(0);
+                q.keep_styling = true;
+            }),
+            Method::Transcode,
+            false,
+            S::Burn,
+            Some(ReasonCode::Subtitle),
+        ),
+        c(
+            "10-bit h264 converts",
+            "androidtv",
+            Some(|i| vf(i).bit_depth = Some(10)),
+            None,
+            Method::Transcode,
+            false,
+            S::None,
+            Some(ReasonCode::VideoDepth),
+        ),
+        c(
+            "interlaced converts",
+            "androidtv",
+            Some(|i| vf(i).interlaced = true),
+            None,
+            Method::Transcode,
+            false,
+            S::None,
+            Some(ReasonCode::Interlaced),
+        ),
+        c(
+            "too much data converts",
+            "androidtv",
+            None,
+            Some(|q| q.max_bitrate_kbps = Some(2000)),
+            Method::Transcode,
+            false,
+            S::None,
+            Some(ReasonCode::VideoBitrate),
+        ),
+        c(
+            "forced conversion wins",
+            "androidtv",
+            None,
+            Some(|q| q.force_transcode = true),
+            Method::Transcode,
+            false,
+            S::None,
+            Some(ReasonCode::Forced),
+        ),
     ];
     for c in cases {
         let p = run(&dev(c.device), c.src, c.q);
@@ -218,7 +621,14 @@ fn decide_by_device() {
 
 #[test]
 fn hevc_in_hls_is_always_fmp4_and_retagged() {
-    let p = run(&dev("appletv"), Some(|i| { video(i).codec = "hevc".into(); video(i).codec_tag = "hev1".into(); }), None);
+    let p = run(
+        &dev("appletv"),
+        Some(|i| {
+            video(i).codec = "hevc".into();
+            video(i).codec_tag = "hev1".into();
+        }),
+        None,
+    );
     assert_eq!(p.method, Method::Remux);
     assert!(p.fmp4);
 }
@@ -228,9 +638,24 @@ fn device_lists_the_tags_it_needs() {
     // A device that wants a tag says so; one that doesn't says nothing.
     let mut d = dev("androidtv");
     d.video.iter_mut().find(|v| v.codec == "hevc").unwrap().codec_tags = vec!["hvc1".into()];
-    let p = run(&d, Some(|i| { video(i).codec = "hevc".into(); video(i).codec_tag = "hev1".into(); }), None);
+    let p = run(
+        &d,
+        Some(|i| {
+            video(i).codec = "hevc".into();
+            video(i).codec_tag = "hev1".into();
+        }),
+        None,
+    );
     assert!(p.has_reason(ReasonCode::VideoTag));
-    let p = run(&dev("androidtv"), Some(|i| { video(i).codec = "hevc".into(); video(i).codec_tag = "hev1".into(); container(i, MKV); }), None);
+    let p = run(
+        &dev("androidtv"),
+        Some(|i| {
+            video(i).codec = "hevc".into();
+            video(i).codec_tag = "hev1".into();
+            container(i, MKV);
+        }),
+        None,
+    );
     assert_eq!(p.method, Method::Direct);
 }
 
@@ -259,7 +684,11 @@ fn tone_map_only_when_needed() {
     let p = run(&dev("androidtv"), Some(|i| vf(i).interlaced = true), None);
     assert!(!p.tone_map());
     // HDR the device shows, converted for another reason: the HDR is kept, not mapped.
-    let p = plan(&i, &d, &PlanRequest { max_bitrate_kbps: Some(2000), subtitle: SubtitleWish::Off, ..PlanRequest::default() });
+    let p = plan(
+        &i,
+        &d,
+        &PlanRequest { max_bitrate_kbps: Some(2000), subtitle: SubtitleWish::Off, ..PlanRequest::default() },
+    );
     let t = p.video.unwrap().target.unwrap();
     assert!(!t.tone_map && t.hdr == Some(HdrFormat::Hdr10) && t.codec == "hevc" && t.bit_depth == 10, "{t:?}");
 }
@@ -346,7 +775,12 @@ fn audio_limits_come_from_the_device() {
     assert!(plan(&s, &d, &req()).has_reason(ReasonCode::AudioFormat));
     // A codec the device only passes through still plays as it is.
     let mut d = dev("web");
-    d.audio.push(AudioSupport { codec: "dts".into(), decodes: Some(false), passthrough: Some(true), ..AudioSupport::default() });
+    d.audio.push(AudioSupport {
+        codec: "dts".into(),
+        decodes: Some(false),
+        passthrough: Some(true),
+        ..AudioSupport::default()
+    });
     let mut s = h264_mp4();
     audio0(&mut s).codec = "dts".into();
     assert!(!plan(&s, &d, &req()).has_reason(ReasonCode::AudioCodec));
@@ -405,13 +839,19 @@ fn what_the_device_reports_changes_the_answer() {
 fn device_claims_are_cleaned() {
     let d = PlaybackDevice {
         video: vec![
-            VideoSupport { codec: " AV1 ".into(), modes: vec![VideoMode { width: 99_999_999, height: 99_999_999, frames_per_second: None }], ..VideoSupport::default() },
+            VideoSupport {
+                codec: " AV1 ".into(),
+                modes: vec![VideoMode { width: 99_999_999, height: 99_999_999, frames_per_second: None }],
+                ..VideoSupport::default()
+            },
             VideoSupport { codec: "h264".into(), ..VideoSupport::default() },
             VideoSupport { codec: "../../etc".into(), ..VideoSupport::default() },
             VideoSupport { codec: "".into(), ..VideoSupport::default() },
             VideoSupport { codec: "<script>".into(), ..VideoSupport::default() },
         ],
-        audio: (0..100).map(|i| AudioSupport { codec: format!("x{i}"), max_channels: Some(99), ..AudioSupport::default() }).collect(),
+        audio: (0..100)
+            .map(|i| AudioSupport { codec: format!("x{i}"), max_channels: Some(99), ..AudioSupport::default() })
+            .collect(),
         ..PlaybackDevice::default()
     };
     let c = d.cleaned();
@@ -508,16 +948,38 @@ fn plan_chooses_and_names_the_tracks() {
     let p = plan(&i, &dev("web"), &PlanRequest { subtitle_language: "en".into(), ..PlanRequest::default() });
     assert_eq!(p.subtitle_track, Some(TrackRef { ordinal: 0, stream_index: 3 }));
     // Off, and a track that isn't there.
-    let p = plan(&i, &dev("web"), &PlanRequest { subtitle: SubtitleWish::Track(9), audio_track: Some(9), ..PlanRequest::default() });
+    let p = plan(
+        &i,
+        &dev("web"),
+        &PlanRequest { subtitle: SubtitleWish::Track(9), audio_track: Some(9), ..PlanRequest::default() },
+    );
     assert!(p.subtitle_track.is_none() && p.audio_track.unwrap().ordinal == 1);
 }
 
 #[test]
 fn languages() {
-    for (w, want) in [("en", Some("en")), ("eng", Some("en")), ("English", Some("en")), ("pt-BR", Some("pt")), ("nld", Some("nl")), ("dutch", Some("nl")), ("xx", None), ("forced", None), ("a", None)] {
+    for (w, want) in [
+        ("en", Some("en")),
+        ("eng", Some("en")),
+        ("English", Some("en")),
+        ("pt-BR", Some("pt")),
+        ("nld", Some("nl")),
+        ("dutch", Some("nl")),
+        ("xx", None),
+        ("forced", None),
+        ("a", None),
+    ] {
         assert_eq!(language_from_word(w).as_deref(), want, "{w}");
     }
-    for (a, b, want) in [("eng", "en", true), ("en-US", "eng", true), ("dut", "nl", true), ("nld", "dut", true), ("und", "und", false), ("", "", false), ("fr", "de", false)] {
+    for (a, b, want) in [
+        ("eng", "en", true),
+        ("en-US", "eng", true),
+        ("dut", "nl", true),
+        ("nld", "dut", true),
+        ("und", "und", false),
+        ("", "", false),
+        ("fr", "de", false),
+    ] {
         assert_eq!(same_language(a, b), want, "{a} {b}");
     }
     assert_eq!(language_name("ger"), Some("German"));
@@ -532,7 +994,11 @@ fn the_resume_rule() {
     assert_eq!(resume_point(ResumeKind::Video, &p(60_001, 6_000_000, false)), 60_001);
     assert_eq!(resume_point(ResumeKind::Video, &p(600_000, 6_000_000, false)), 600_000);
     assert_eq!(resume_point(ResumeKind::Video, &p(600_000, 6_000_000, true)), 0, "finished");
-    assert_eq!(resume_point(ResumeKind::Video, &p(5_800_000, 6_000_000, false)), 0, "past 92 percent counts as finished");
+    assert_eq!(
+        resume_point(ResumeKind::Video, &p(5_800_000, 6_000_000, false)),
+        0,
+        "past 92 percent counts as finished"
+    );
     assert_eq!(resume_point(ResumeKind::Video, &p(0, 0, false)), 0);
     assert_eq!(resume_point(ResumeKind::Book, &p(5_000, 0, false)), 5_000, "books keep any position");
     assert_eq!(resume_point(ResumeKind::Disc, &p(5_000, 0, false)), 5_000);
@@ -593,7 +1059,9 @@ fn presets_for_a_source() {
 
 #[test]
 fn fit_height_for_wide_pictures() {
-    for (max, w, h, want) in [(720, 1920, 1080, 720), (720, 1920, 800, 532), (720, 720, 576, 720), (720, 1080, 1920, 720), (0, 1920, 800, 0)] {
+    for (max, w, h, want) in
+        [(720, 1920, 1080, 720), (720, 1920, 800, 532), (720, 720, 576, 720), (720, 1080, 1920, 720), (0, 1920, 800, 0)]
+    {
         assert_eq!(fit_height(max, w, h), want, "{max} {w}x{h}");
     }
     // In the plan: a wide film at "720p" comes out 1280 wide.
@@ -606,7 +1074,8 @@ fn fit_height_for_wide_pictures() {
 
 #[test]
 fn a_choice_never_goes_over_the_limits() {
-    let c = Choice::parse("original").within(&[Limits { max_kbps: 4000, max_height: 0 }, Limits { max_height: 720, max_kbps: 0 }]);
+    let c = Choice::parse("original")
+        .within(&[Limits { max_kbps: 4000, max_height: 0 }, Limits { max_height: 720, max_kbps: 0 }]);
     assert_eq!((c.max_height, c.max_kbps), (720, 4000));
     let c = Choice::parse("h480-b1500").within(&[Limits { max_height: 720, max_kbps: 4000 }]);
     assert_eq!((c.max_height, c.max_kbps), (480, 1500));
@@ -646,7 +1115,11 @@ fn a_choice_changes_the_decision() {
     assert_eq!(go("h1080-b8000", &src).method, Method::Direct);
     assert_eq!(go("original", &src).method, Method::Direct);
     let p = go("h720-b4000", &src);
-    assert!(p.method == Method::Transcode && p.has_reason(ReasonCode::VideoHeight) && p.has_reason(ReasonCode::VideoBitrate));
+    assert!(
+        p.method == Method::Transcode
+            && p.has_reason(ReasonCode::VideoHeight)
+            && p.has_reason(ReasonCode::VideoBitrate)
+    );
     let p = go("b4000", &src);
     assert!(p.method == Method::Transcode && !p.has_reason(ReasonCode::VideoHeight));
     let mut hevc = src.clone();
@@ -685,12 +1158,44 @@ fn the_robust_ladder() {
     let r = |h, k| Rung { height: h, kbps: k };
     struct C(&'static str, u32, u32, u32, u32, Vec<Rung>, usize);
     let cases = vec![
-        C("fast connection: starts at the top", 1080, 0, 0, 20000, vec![r(1080, 5000), r(720, 2800), r(480, 1400), r(360, 800)], 0),
-        C("3 Mb/s: 480p, one rung above to climb to", 1080, 0, 0, 3000, vec![r(720, 2800), r(480, 1400), r(360, 800), r(240, 400)], 1),
-        C("not measured: starts in the middle", 1080, 0, 0, 0, vec![r(720, 2800), r(480, 1400), r(360, 800), r(240, 400)], 1),
+        C(
+            "fast connection: starts at the top",
+            1080,
+            0,
+            0,
+            20000,
+            vec![r(1080, 5000), r(720, 2800), r(480, 1400), r(360, 800)],
+            0,
+        ),
+        C(
+            "3 Mb/s: 480p, one rung above to climb to",
+            1080,
+            0,
+            0,
+            3000,
+            vec![r(720, 2800), r(480, 1400), r(360, 800), r(240, 400)],
+            1,
+        ),
+        C(
+            "not measured: starts in the middle",
+            1080,
+            0,
+            0,
+            0,
+            vec![r(720, 2800), r(480, 1400), r(360, 800), r(240, 400)],
+            1,
+        ),
         C("a very slow connection starts at the bottom", 1080, 0, 0, 300, vec![r(360, 800), r(240, 400)], 1),
         C("never taller than the picture", 480, 0, 0, 20000, vec![r(480, 1400), r(360, 800), r(240, 400)], 0),
-        C("the server's height limit", 2160, 720, 0, 20000, vec![r(720, 2800), r(480, 1400), r(360, 800), r(240, 400)], 0),
+        C(
+            "the server's height limit",
+            2160,
+            720,
+            0,
+            20000,
+            vec![r(720, 2800), r(480, 1400), r(360, 800), r(240, 400)],
+            0,
+        ),
         C("the limit away from home", 1080, 0, 2000, 20000, vec![r(480, 1400), r(360, 800), r(240, 400)], 0),
         C("a tiny picture still gets one rung", 144, 0, 0, 20000, vec![r(144, 400)], 0),
         C("a limit below every rung", 1080, 0, 250, 20000, vec![r(240, 250)], 0),
@@ -740,10 +1245,18 @@ fn robust_converts_what_standard_plays() {
 #[test]
 fn player_hints() {
     let (std, rob) = (hints(StreamMode::Standard), hints(StreamMode::Robust));
-    assert!(rob.buffer_sec > std.buffer_sec && rob.retries > std.retries && rob.resume_on_drop && rob.step_down_on_stall);
+    assert!(
+        rob.buffer_sec > std.buffer_sec && rob.retries > std.retries && rob.resume_on_drop && rob.step_down_on_stall
+    );
     assert!(!std.resume_on_drop && !std.step_down_on_stall);
-    assert_eq!((std.buffer_sec, std.max_buffer_sec, std.retries, std.first_retry_ms, std.segment_timeout_ms), (30, 90, 6, 1000, 60_000));
-    assert_eq!((rob.buffer_sec, rob.max_buffer_sec, rob.retries, rob.first_retry_ms, rob.max_retry_ms, rob.segment_timeout_ms), (60, 120, 8, 500, 8000, 30_000));
+    assert_eq!(
+        (std.buffer_sec, std.max_buffer_sec, std.retries, std.first_retry_ms, std.segment_timeout_ms),
+        (30, 90, 6, 1000, 60_000)
+    );
+    assert_eq!(
+        (rob.buffer_sec, rob.max_buffer_sec, rob.retries, rob.first_retry_ms, rob.max_retry_ms, rob.segment_timeout_ms),
+        (60, 120, 8, 500, 8000, 30_000)
+    );
     assert_eq!(plan(&h264_mp4(), &dev("web"), &req()).stream.hints, std);
     assert_eq!((STANDARD_SEGMENT_SEC, ROBUST_SEGMENT_SEC), (4, 2));
 }
@@ -751,7 +1264,17 @@ fn player_hints() {
 #[test]
 fn streaming_in_words() {
     assert_eq!(explain_streaming(StreamMode::Standard, StreamFrom::Default, &[], 0), "");
-    let s = explain_streaming(StreamMode::Robust, StreamFrom::Device, &[Rung { height: 480, kbps: 1400 }, Rung { height: 720, kbps: 2800 }, Rung { height: 360, kbps: 800 }, Rung { height: 240, kbps: 400 }], 3000);
+    let s = explain_streaming(
+        StreamMode::Robust,
+        StreamFrom::Device,
+        &[
+            Rung { height: 480, kbps: 1400 },
+            Rung { height: 720, kbps: 2800 },
+            Rung { height: 360, kbps: 800 },
+            Rung { height: 240, kbps: 400 },
+        ],
+        3000,
+    );
     for want in ["this device", "3 Mb/s", "480p", "1.4 Mb/s", "240p"] {
         assert!(s.contains(want), "{s:?} should mention {want:?}");
     }
@@ -767,10 +1290,19 @@ fn plain_language_explanations() {
     let mut s = h264_mp4();
     container(&mut s, MKV);
     let e = plan(&s, &web, &req()).explanation;
-    assert!(e.load == Load::Light && e.summary.contains("Rewrapping") && e.source.contains("Matroska") && e.reasons.len() == 1, "{e:?}");
+    assert!(
+        e.load == Load::Light
+            && e.summary.contains("Rewrapping")
+            && e.source.contains("Matroska")
+            && e.reasons.len() == 1,
+        "{e:?}"
+    );
     audio0(&mut s).codec = "dts".into();
     let e = plan(&s, &web, &req()).explanation;
-    assert!(e.summary.contains("only the sound") && e.sound.contains("AAC") && e.picture.contains("untouched"), "{e:?}");
+    assert!(
+        e.summary.contains("only the sound") && e.sound.contains("AAC") && e.picture.contains("untouched"),
+        "{e:?}"
+    );
     video(&mut s).codec = "mpeg2video".into();
     let e = plan(&s, &web, &req()).explanation;
     assert!(e.load == Load::Heavy && e.picture.contains("Converted"), "{e:?}");
@@ -796,9 +1328,29 @@ fn every_reason_has_a_stable_code_and_words() {
     }
     // The codes the contract and the parity row name.
     for want in [
-        "forced", "direct-play-off", "container", "video-codec", "video-tag", "video-height", "video-bitrate", "video-depth", "video-range", "interlaced", "audio-codec",
-        "audio-channels", "audio-track", "subtitle", "no-video", "burn-subtitle", "hls-video-codec", "remux-unavailable", "split-file", "video-track", "flatten-3d",
-        "remote-limit", "robust-stream",
+        "forced",
+        "direct-play-off",
+        "container",
+        "video-codec",
+        "video-tag",
+        "video-height",
+        "video-bitrate",
+        "video-depth",
+        "video-range",
+        "interlaced",
+        "audio-codec",
+        "audio-channels",
+        "audio-track",
+        "subtitle",
+        "no-video",
+        "burn-subtitle",
+        "hls-video-codec",
+        "remux-unavailable",
+        "split-file",
+        "video-track",
+        "flatten-3d",
+        "remote-limit",
+        "robust-stream",
     ] {
         assert!(seen.contains(want), "{want}");
     }

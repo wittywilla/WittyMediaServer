@@ -190,13 +190,25 @@ mod tests {
         v.kbps = 20000;
         let mut a = audio(1, "ac3", 6, "en");
         a.default = true;
-        let mut s = Source { duration: 7200.0, size: 20 << 30, kbps: 22000, video: vec![v], audio: vec![a], ..Source::default() };
+        let mut s = Source {
+            duration: 7200.0,
+            size: 20 << 30,
+            kbps: 22000,
+            video: vec![v],
+            audio: vec![a],
+            ..Source::default()
+        };
         s.path = "/m/a.mkv".into();
         s.ext = "mkv".into();
         let env = super::super::plan::tests::test_env();
         let pl = decide(&s, &p, &env, PlanOptions::default());
         assert_eq!(pl.verdict, Verdict::Convert);
-        assert!(pl.est_bytes > 0 && pl.est_bytes < s.size, "a bloated film should shrink: {} of {}", pl.est_bytes, s.size);
+        assert!(
+            pl.est_bytes > 0 && pl.est_bytes < s.size,
+            "a bloated film should shrink: {} of {}",
+            pl.est_bytes,
+            s.size
+        );
         assert!(pl.est_sec > 0.0, "no time");
         // An already tiny file isn't promised a saving.
         s.size = 1 << 28;
@@ -220,7 +232,14 @@ mod tests {
     fn a_false_length_is_held_to_the_size() {
         let mut v = h264(1080);
         v.kbps = 5000;
-        let s = Source { path: "/m/a.mkv".into(), ext: "mkv".into(), duration: 86400.0 * 5.0, size: 10 << 20, video: vec![v], ..Source::default() };
+        let s = Source {
+            path: "/m/a.mkv".into(),
+            ext: "mkv".into(),
+            duration: 86400.0 * 5.0,
+            size: 10 << 20,
+            video: vec![v],
+            ..Source::default()
+        };
         let mut v = s.video[0].clone();
         v.codec = "mpeg2video".into();
         let s = Source { video: vec![v], ..s };

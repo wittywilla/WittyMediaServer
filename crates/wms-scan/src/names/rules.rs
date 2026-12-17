@@ -28,7 +28,9 @@ pub enum RuleError {
     #[error("a pattern needs from 1 to 300 characters")]
     PatternLength,
     /// The pattern names a word that doesn't exist.
-    #[error("a pattern can't use {{{0}}}. It can use {{title}}, {{year}}, {{edition}}, {{tmdb}}, {{imdb}}, {{tvdb}} and {{any}}")]
+    #[error(
+        "a pattern can't use {{{0}}}. It can use {{title}}, {{year}}, {{edition}}, {{tmdb}}, {{imdb}}, {{tvdb}} and {{any}}"
+    )]
     UnknownWord(String),
     /// A lookup source that doesn't exist.
     #[error("a rule can look in auto, none, tmdb, tvdb, tvmaze, wikidata or anilist")]
@@ -106,25 +108,26 @@ pub fn compile_rule(pattern: &str) -> Result<CompiledRule, RuleError> {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'{'
-            && let Some(len) = p[i + 1..].find('}') {
-                let word = &p[i + 1..i + 1 + len];
-                if !word.is_empty() && word.bytes().all(|c| c.is_ascii_lowercase()) {
-                    write(&mut b, &p[last..i]);
-                    let Some((_, re)) = WORDS.iter().find(|(w, _)| *w == word) else {
-                        return Err(RuleError::UnknownWord(word.to_string()));
-                    };
-                    if word == "any" || seen.contains(&word) {
-                        b.push_str(&format!("(?:{re})"));
-                    } else {
-                        seen.push(word);
-                        names.push(word.to_string());
-                        b.push_str(&format!("(?P<{word}>{re})"));
-                    }
-                    i += len + 2;
-                    last = i;
-                    continue;
+            && let Some(len) = p[i + 1..].find('}')
+        {
+            let word = &p[i + 1..i + 1 + len];
+            if !word.is_empty() && word.bytes().all(|c| c.is_ascii_lowercase()) {
+                write(&mut b, &p[last..i]);
+                let Some((_, re)) = WORDS.iter().find(|(w, _)| *w == word) else {
+                    return Err(RuleError::UnknownWord(word.to_string()));
+                };
+                if word == "any" || seen.contains(&word) {
+                    b.push_str(&format!("(?:{re})"));
+                } else {
+                    seen.push(word);
+                    names.push(word.to_string());
+                    b.push_str(&format!("(?P<{word}>{re})"));
                 }
+                i += len + 2;
+                last = i;
+                continue;
             }
+        }
         i += 1;
     }
     write(&mut b, &p[last..]);
@@ -247,11 +250,8 @@ impl RuleSet {
     /// rather than stopping the scan.
     pub fn lenient(roots: Vec<PathBuf>, mut rules: Vec<MatchRule>) -> RuleSet {
         rules.sort_by_key(|r| r.position);
-        let rules = rules
-            .into_iter()
-            .take(MAX_RULES)
-            .filter_map(|mut r| check_rule(&mut r).ok().map(|c| (r, c)))
-            .collect();
+        let rules =
+            rules.into_iter().take(MAX_RULES).filter_map(|mut r| check_rule(&mut r).ok().map(|c| (r, c))).collect();
         RuleSet { rules, roots }
     }
 
@@ -291,7 +291,11 @@ impl RuleSet {
 
 /// An extension a sample path may end in, so "A Quiet Pier.mkv" and "A Quiet Pier" test alike.
 fn is_media_ext(ext: &str) -> bool {
-    super::title::is_file_ext(ext) || (ext.len() >= 2 && ext.len() <= 5 && ext[1..].bytes().all(|b| b.is_ascii_alphanumeric()) && ext[1..].bytes().any(|b| b.is_ascii_alphabetic()))
+    super::title::is_file_ext(ext)
+        || (ext.len() >= 2
+            && ext.len() <= 5
+            && ext[1..].bytes().all(|b| b.is_ascii_alphanumeric())
+            && ext[1..].bytes().any(|b| b.is_ascii_alphabetic()))
 }
 
 /// One sample path in a try of some rules.
@@ -345,7 +349,10 @@ mod tests {
         r.tags = vec!["From the box".into()];
         let set = RuleSet::new(vec![root.clone()], vec![r]).unwrap();
         let got = set.test(&root.join("Harbour Studio").join("1987 - A Quiet Pier.mkv")).unwrap();
-        assert_eq!((got.title.as_deref(), got.year, got.rule, got.lookup.as_str()), (Some("A Quiet Pier"), Some(1987), 7, "none"));
+        assert_eq!(
+            (got.title.as_deref(), got.year, got.rule, got.lookup.as_str()),
+            (Some("A Quiet Pier"), Some(1987), 7, "none")
+        );
         assert_eq!(got.tags, ["From the box"]);
         assert!(set.test(&root.join("Other Studio").join("1987 - A Quiet Pier.mkv")).is_none());
         // Anywhere below the library folder, whatever the case.
@@ -365,9 +372,15 @@ mod tests {
         )
         .unwrap();
         let a = set.test(&root.join("Box Set 2/Quiet Pier tt0000123.mkv")).unwrap();
-        assert_eq!((a.title.as_deref(), a.id.clone()), (Some("Quiet Pier"), Some(MatchRef { source: "imdb".into(), id: "tt0000123".into() })));
+        assert_eq!(
+            (a.title.as_deref(), a.id.clone()),
+            (Some("Quiet Pier"), Some(MatchRef { source: "imdb".into(), id: "tt0000123".into() }))
+        );
         let b = set.test(&root.join("Stuff/Quiet Pier (1999) Directors.Cut [tmdb-55].mkv")).unwrap();
-        assert_eq!((b.year, b.edition.as_slice(), b.id.clone().map(|i| i.id)), (Some(1999), ["Directors Cut".to_string()].as_slice(), Some("55".into())));
+        assert_eq!(
+            (b.year, b.edition.as_slice(), b.id.clone().map(|i| i.id)),
+            (Some(1999), ["Directors Cut".to_string()].as_slice(), Some("55".into()))
+        );
         let c = set.test(&root.join("4242/Pier.mkv")).unwrap();
         assert_eq!(c.id.map(|i| (i.source, i.id)), Some(("tvdb".into(), "4242".into())));
     }
@@ -402,7 +415,11 @@ mod tests {
     #[test]
     fn testing_a_pattern_before_saving() {
         let set = RuleSet::new(vec![], vec![rule("Harbour Studio/{year} - {title}")]).unwrap();
-        let t = set.try_paths(&["Harbour Studio/1987 - A Quiet Pier.mkv", r"Harbour Studio\1990 - Bell Tower", "Nothing/else.mkv"]);
+        let t = set.try_paths(&[
+            "Harbour Studio/1987 - A Quiet Pier.mkv",
+            r"Harbour Studio\1990 - Bell Tower",
+            "Nothing/else.mkv",
+        ]);
         assert_eq!(t.len(), 2);
         assert_eq!(t[0].result.title.as_deref(), Some("A Quiet Pier"));
         assert_eq!(t[1].result.year, Some(1990));

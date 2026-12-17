@@ -135,7 +135,8 @@ pub fn judge(speed: f64, rate: f64, lead_sec: f64, seg_sec: f64) -> bool {
 }
 
 /// The libx264 presets from slowest to fastest.
-pub const X264_PRESETS: [&str; 10] = ["placebo", "veryslow", "slower", "slow", "medium", "fast", "faster", "veryfast", "superfast", "ultrafast"];
+pub const X264_PRESETS: [&str; 10] =
+    ["placebo", "veryslow", "slower", "slow", "medium", "fast", "faster", "veryfast", "superfast", "ultrafast"];
 
 /// The libx264 preset `steps` faster than `p` (empty is `veryfast`, the default); one it doesn't know stays as it is
 /// (LIB2-050).
@@ -164,7 +165,13 @@ pub fn small_software_height(height: u32) -> u32 {
 pub fn cap_for_machine(spec: &mut Spec, small: bool, hardware_encodes: bool) -> bool {
     let height = spec.height.unwrap_or(0);
     let to = small_software_height(height);
-    if spec.copy_video || spec.no_video || height <= SOFTWARE_MAX_HEIGHT + 8 || spec.max_height.is_some_and(|m| m > 0 && m <= to) || !small || hardware_encodes {
+    if spec.copy_video
+        || spec.no_video
+        || height <= SOFTWARE_MAX_HEIGHT + 8
+        || spec.max_height.is_some_and(|m| m > 0 && m <= to)
+        || !small
+        || hardware_encodes
+    {
         return false;
     }
     spec.max_height = Some(to);
@@ -181,7 +188,10 @@ mod tests {
         assert_eq!(clamp_rate(2.0), Some(2.0));
         assert_eq!(clamp_rate(400.0), Some(MAX_RATE));
         assert_eq!(clamp_rate(0.01), Some(MIN_RATE));
-        assert_eq!((clamp_rate(0.0), clamp_rate(-3.0), clamp_rate(f64::NAN), clamp_rate(f64::INFINITY)), (None, None, None, None));
+        assert_eq!(
+            (clamp_rate(0.0), clamp_rate(-3.0), clamp_rate(f64::NAN), clamp_rate(f64::INFINITY)),
+            (None, None, None, None)
+        );
         // Port of TestLeadGrowsWithTheRate: counted in the player's time.
         assert_eq!((wake_ahead(1.0), rest_ahead(1.0)), (WAKE_SEGS, MAX_AHEAD_SEGS));
         assert_eq!(wake_ahead(2.0), 2 * WAKE_SEGS);
@@ -226,7 +236,14 @@ mod tests {
     /// Port of TestFasterPreset.
     #[test]
     fn faster_presets() {
-        for (p, want) in [("", "ultrafast"), ("veryfast", "ultrafast"), ("medium", "faster"), ("superfast", "ultrafast"), ("ultrafast", "ultrafast"), ("odd", "odd")] {
+        for (p, want) in [
+            ("", "ultrafast"),
+            ("veryfast", "ultrafast"),
+            ("medium", "faster"),
+            ("superfast", "ultrafast"),
+            ("ultrafast", "ultrafast"),
+            ("odd", "odd"),
+        ] {
             assert_eq!(faster_preset(p, 2), want, "{p:?}");
         }
         assert_eq!(faster_preset("veryfast", 1), "superfast");
@@ -249,7 +266,10 @@ mod tests {
         assert!(cap_for_machine(&mut s, true, false) && s.max_height == Some(720), "4K on a small machine");
         let mut s = spec(2160);
         s.max_height = Some(1080);
-        assert!(cap_for_machine(&mut s, true, false) && s.max_height == Some(720), "4K asked at 1080p on a small machine");
+        assert!(
+            cap_for_machine(&mut s, true, false) && s.max_height == Some(720),
+            "4K asked at 1080p on a small machine"
+        );
         let mut copy = spec(2160);
         copy.copy_video = true;
         let mut wide = spec(1600);
@@ -263,6 +283,9 @@ mod tests {
         assert!(!cap_for_machine(&mut roomy, false, false) && roomy.max_height.is_none(), "a roomy machine keeps 4K");
         let mut chip = spec(2160);
         assert!(!cap_for_machine(&mut chip, true, true), "a chip that encodes is left to it");
-        assert_eq!((small_software_height(2160), small_software_height(1088), small_software_height(1090)), (720, 1080, 720));
+        assert_eq!(
+            (small_software_height(2160), small_software_height(1088), small_software_height(1090)),
+            (720, 1080, 720)
+        );
     }
 }

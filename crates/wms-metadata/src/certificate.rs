@@ -6,8 +6,27 @@
 /// The three-letter names TheTVDB gives countries by, for the countries whose certificates are
 /// known.
 pub const ISO3: &[(&str, &str)] = &[
-    ("AU", "aus"), ("BR", "bra"), ("CA", "can"), ("DK", "dnk"), ("FI", "fin"), ("FR", "fra"), ("DE", "deu"), ("IN", "ind"), ("IE", "irl"), ("IT", "ita"), ("JP", "jpn"), ("MX", "mex"),
-    ("NL", "nld"), ("NZ", "nzl"), ("NO", "nor"), ("PT", "prt"), ("KR", "kor"), ("ES", "esp"), ("SE", "swe"), ("GB", "gbr"), ("US", "usa"),
+    ("AU", "aus"),
+    ("BR", "bra"),
+    ("CA", "can"),
+    ("DK", "dnk"),
+    ("FI", "fin"),
+    ("FR", "fra"),
+    ("DE", "deu"),
+    ("IN", "ind"),
+    ("IE", "irl"),
+    ("IT", "ita"),
+    ("JP", "jpn"),
+    ("MX", "mex"),
+    ("NL", "nld"),
+    ("NZ", "nzl"),
+    ("NO", "nor"),
+    ("PT", "prt"),
+    ("KR", "kor"),
+    ("ES", "esp"),
+    ("SE", "swe"),
+    ("GB", "gbr"),
+    ("US", "usa"),
 ];
 
 /// The three-letter name of a two-letter country.

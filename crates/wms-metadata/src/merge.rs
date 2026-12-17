@@ -35,11 +35,60 @@ impl TitleKind {
     }
 }
 
-const FILM_FIELDS: &[&str] =
-    &["title", "sortTitle", "year", "director", "edition", "series", "tagline", "overview", "genres", "tags", "contentRating", "rating", "studios", "poster", "backdrop", "banner", "logo", "introEnd"];
-const SHOW_FIELDS: &[&str] =
-    &["title", "sortTitle", "year", "director", "overview", "genres", "tags", "contentRating", "rating", "network", "studios", "status", "poster", "backdrop", "banner", "logo", "introStart", "introEnd"];
-const EPISODE_FIELDS: &[&str] = &["title", "sortTitle", "overview", "contentRating", "rating", "poster", "season", "episode", "episodeEnd", "aired", "introStart", "introEnd"];
+const FILM_FIELDS: &[&str] = &[
+    "title",
+    "sortTitle",
+    "year",
+    "director",
+    "edition",
+    "series",
+    "tagline",
+    "overview",
+    "genres",
+    "tags",
+    "contentRating",
+    "rating",
+    "studios",
+    "poster",
+    "backdrop",
+    "banner",
+    "logo",
+    "introEnd",
+];
+const SHOW_FIELDS: &[&str] = &[
+    "title",
+    "sortTitle",
+    "year",
+    "director",
+    "overview",
+    "genres",
+    "tags",
+    "contentRating",
+    "rating",
+    "network",
+    "studios",
+    "status",
+    "poster",
+    "backdrop",
+    "banner",
+    "logo",
+    "introStart",
+    "introEnd",
+];
+const EPISODE_FIELDS: &[&str] = &[
+    "title",
+    "sortTitle",
+    "overview",
+    "contentRating",
+    "rating",
+    "poster",
+    "season",
+    "episode",
+    "episodeEnd",
+    "aired",
+    "introStart",
+    "introEnd",
+];
 
 /// The fields a person can see and edit, in the order the edit dialog shows them.
 pub fn field_names(kind: TitleKind) -> &'static [&'static str] {
@@ -202,7 +251,9 @@ impl TitleState {
     /// Writes a field from text. Everything going into a field passes through here, from a person
     /// or a source, so nothing unbounded or odd gets in.
     pub fn set_field(&mut self, f: &str, v: &str) -> Result<(), FieldError> {
-        let list = |max_items, max_len| clean_list(&v.split('|').map(str::to_string).collect::<Vec<_>>(), max_items, max_len).join("|");
+        let list = |max_items, max_len| {
+            clean_list(&v.split('|').map(str::to_string).collect::<Vec<_>>(), max_items, max_len).join("|")
+        };
         let text = |n| clean_text(v, n, false);
         let value = match f {
             "director" => text(300),
@@ -271,7 +322,10 @@ impl TitleState {
             }
         }
         // A new title files under its new name, unless someone has said otherwise.
-        if !changes.contains_key("sortTitle") && changes.get("title").is_some_and(|t| !t.is_empty()) && !self.meta.locks.contains("sortTitle") {
+        if !changes.contains_key("sortTitle")
+            && changes.get("title").is_some_and(|t| !t.is_empty())
+            && !self.meta.locks.contains("sortTitle")
+        {
             let st = sort_title(self.field("title"));
             let _ = self.set_field("sortTitle", &st);
         }
@@ -531,7 +585,11 @@ pub fn apply_details(t: &mut TitleState, d: &Details, only: Option<&BTreeSet<Str
 
 /// Choosing a result: applies it and remembers that a person chose it, so no scan or refresh
 /// changes it to anything else. Takes any suggestions away.
-pub fn apply_match(t: &mut TitleState, d: &Details, only: Option<&BTreeSet<String>>) -> Result<ApplyReport, FieldError> {
+pub fn apply_match(
+    t: &mut TitleState,
+    d: &Details,
+    only: Option<&BTreeSet<String>>,
+) -> Result<ApplyReport, FieldError> {
     check_match_source(t.kind, d.source.as_ref())?;
     let rep = apply_details(t, d, only);
     t.meta.match_state = MatchState::Manual;
@@ -588,7 +646,11 @@ pub struct EpisodePreview {
 }
 
 /// Says what choosing this would change, without changing anything.
-pub fn preview_match(t: &TitleState, d: &Details, episodes: Option<EpisodePreview>) -> Result<MatchPreview, FieldError> {
+pub fn preview_match(
+    t: &TitleState,
+    d: &Details,
+    episodes: Option<EpisodePreview>,
+) -> Result<MatchPreview, FieldError> {
     check_match_source(t.kind, d.source.as_ref())?;
     let changes = diff_details(t, d);
     let id = d.id.clone();
@@ -621,7 +683,12 @@ pub fn preview_episodes(files: &[(i32, i32)], listed: &Episodes) -> EpisodePrevi
 
 /// Fills an episode's fields from what its service says that number is (LIB-051). `keep_text`
 /// keeps a title and plot that are already there.
-pub fn apply_episode_meta(t: &mut TitleState, provider: &Source, eps: &Episodes, keep_text: bool) -> Option<ApplyReport> {
+pub fn apply_episode_meta(
+    t: &mut TitleState,
+    provider: &Source,
+    eps: &Episodes,
+    keep_text: bool,
+) -> Option<ApplyReport> {
     let n = |f: &str| t.field(f).parse::<i32>().ok();
     let (season, number) = (n("season")?, n("episode")?);
     let end = n("episodeEnd");
@@ -650,7 +717,13 @@ pub fn apply_episode_meta(t: &mut TitleState, provider: &Source, eps: &Episodes,
         let _ = t.set_field("aired", &e.aired);
     }
     let poster = t.field("poster").to_string();
-    if (poster.is_empty() || poster.starts_with("http://") || poster.starts_with("https://") || poster.starts_with("cache:made-") || poster.starts_with("cache:auto-")) && !e.image.is_empty() {
+    if (poster.is_empty()
+        || poster.starts_with("http://")
+        || poster.starts_with("https://")
+        || poster.starts_with("cache:made-")
+        || poster.starts_with("cache:auto-"))
+        && !e.image.is_empty()
+    {
         let _ = t.set_field("poster", &e.image);
     }
     if e.runtime_min > 0 {
@@ -676,9 +749,17 @@ pub struct EpisodeNumber {
 
 /// Renumbers one episode (LIB-051): the numbers are locked so a scan keeps them, and the rest is
 /// filled from what the service says that number is. Returns whether anything changed.
-pub fn remap_episode(t: &mut TitleState, n: &EpisodeNumber, provider: Option<&Source>, eps: Option<&Episodes>) -> Result<bool, FieldError> {
+pub fn remap_episode(
+    t: &mut TitleState,
+    n: &EpisodeNumber,
+    provider: Option<&Source>,
+    eps: Option<&Episodes>,
+) -> Result<bool, FieldError> {
     let s = |v: Option<i32>| v.map(|v| v.to_string()).unwrap_or_default();
-    if t.field("season") == s(n.season) && t.field("episode") == s(n.episode) && t.field("episodeEnd") == s(n.episode_end) {
+    if t.field("season") == s(n.season)
+        && t.field("episode") == s(n.episode)
+        && t.field("episodeEnd") == s(n.episode_end)
+    {
         return Ok(false);
     }
     let mut changes = BTreeMap::new();
@@ -702,7 +783,15 @@ mod tests {
     fn film() -> TitleState {
         let mut t = TitleState::new(
             TitleKind::Film,
-            &[("title", "Harbour Lights"), ("sortTitle", "Harbour Lights"), ("year", "1998"), ("overview", "The wrong one."), ("genres", "Drama"), ("rating", "5"), ("poster", "https://img.example/wrong.jpg")],
+            &[
+                ("title", "Harbour Lights"),
+                ("sortTitle", "Harbour Lights"),
+                ("year", "1998"),
+                ("overview", "The wrong one."),
+                ("genres", "Drama"),
+                ("rating", "5"),
+                ("poster", "https://img.example/wrong.jpg"),
+            ],
         );
         t.provider = Some((Source::Tmdb, "1".into()));
         t
@@ -760,7 +849,8 @@ mod tests {
         assert_eq!((t.field("title"), t.field("overview")), ("My Own Name", "What I typed."));
         // A scan rebuilds the title from the file and an NFO; the locks are put back.
         let previous = t.clone();
-        let mut rebuilt = TitleState::new(TitleKind::Film, &[("title", "From An NFO"), ("overview", "NFO plot"), ("year", "2004")]);
+        let mut rebuilt =
+            TitleState::new(TitleKind::Film, &[("title", "From An NFO"), ("overview", "NFO plot"), ("year", "2004")]);
         rebuilt.meta = previous.meta.clone();
         rebuilt.keep_locked(&previous);
         assert_eq!((rebuilt.field("title"), rebuilt.field("overview")), ("My Own Name", "What I typed."));
@@ -779,7 +869,10 @@ mod tests {
         apply_match(&mut t, &right(), None).unwrap();
         let previous = t.clone();
         // The file changed: the scan rebuilt it from nothing and found the first result again.
-        let mut rebuilt = TitleState::new(TitleKind::Film, &[("title", "Harbour Lights"), ("year", "1998"), ("overview", "The wrong one.")]);
+        let mut rebuilt = TitleState::new(
+            TitleKind::Film,
+            &[("title", "Harbour Lights"), ("year", "1998"), ("overview", "The wrong one.")],
+        );
         rebuilt.provider = Some((Source::Tmdb, "1".into()));
         rebuilt.meta = previous.meta.clone();
         rebuilt.keep_locked(&previous);
@@ -929,7 +1022,16 @@ mod tests {
 
     #[test]
     fn where_a_value_came_from_can_be_worked_out() {
-        let mut t = TitleState::new(TitleKind::Film, &[("title", "X"), ("poster", "cache:thumb-1"), ("backdrop", "/media/x/fanart.jpg"), ("banner", "cache:made-1"), ("logo", "https://a.example/l.png")]);
+        let mut t = TitleState::new(
+            TitleKind::Film,
+            &[
+                ("title", "X"),
+                ("poster", "cache:thumb-1"),
+                ("backdrop", "/media/x/fanart.jpg"),
+                ("banner", "cache:made-1"),
+                ("logo", "https://a.example/l.png"),
+            ],
+        );
         assert_eq!(t.source_of("title"), Some(Source::File));
         assert_eq!(t.source_of("poster"), Some(Source::Frame));
         assert_eq!(t.source_of("backdrop"), Some(Source::Local));
@@ -973,9 +1075,28 @@ mod tests {
 
     fn eps() -> Episodes {
         let mut m = Episodes::new();
-        m.insert((1, 1), EpisodeMeta { id: "a".into(), season: 1, number: 1, title: "Pilot".into(), overview: "First.".into(), aired: "2010-01-01".into(), runtime_min: 22, image: "https://img.example/e.jpg".into(), ..Default::default() });
-        m.insert((3, 7), EpisodeMeta { id: "b".into(), season: 3, number: 7, title: "Seven".into(), ..Default::default() });
-        m.insert((3, 8), EpisodeMeta { id: "c".into(), season: 3, number: 8, title: "Eight".into(), ..Default::default() });
+        m.insert(
+            (1, 1),
+            EpisodeMeta {
+                id: "a".into(),
+                season: 1,
+                number: 1,
+                title: "Pilot".into(),
+                overview: "First.".into(),
+                aired: "2010-01-01".into(),
+                runtime_min: 22,
+                image: "https://img.example/e.jpg".into(),
+                ..Default::default()
+            },
+        );
+        m.insert(
+            (3, 7),
+            EpisodeMeta { id: "b".into(), season: 3, number: 7, title: "Seven".into(), ..Default::default() },
+        );
+        m.insert(
+            (3, 8),
+            EpisodeMeta { id: "c".into(), season: 3, number: 8, title: "Eight".into(), ..Default::default() },
+        );
         m
     }
 
@@ -985,7 +1106,10 @@ mod tests {
         assert_eq!((p.total, p.known, p.unknown.clone()), (3, 2, vec!["S01E02".to_string()]));
         let mut t = TitleState::new(TitleKind::Episode, &[("title", "S01E01"), ("season", "1"), ("episode", "1")]);
         let rep = apply_episode_meta(&mut t, &Source::Tvmaze, &eps(), false).unwrap();
-        assert_eq!((t.field("title"), t.field("overview"), t.field("aired"), t.field("poster")), ("Pilot", "First.", "2010-01-01", "https://img.example/e.jpg"));
+        assert_eq!(
+            (t.field("title"), t.field("overview"), t.field("aired"), t.field("poster")),
+            ("Pilot", "First.", "2010-01-01", "https://img.example/e.jpg")
+        );
         assert_eq!(rep.runtime_min, Some(22));
         assert_eq!(t.provider, Some((Source::Tvmaze, "a".into())));
         // A double episode is named after both.
@@ -1011,14 +1135,23 @@ mod tests {
         assert!(t.meta.locks.contains("episode") && t.meta.locks.contains("season"));
         // A scan rebuilds it from the file name (S01E01); the locked numbers are put back.
         let previous = t.clone();
-        let mut rebuilt = TitleState::new(TitleKind::Episode, &[("title", "S01E01"), ("season", "1"), ("episode", "1")]);
+        let mut rebuilt =
+            TitleState::new(TitleKind::Episode, &[("title", "S01E01"), ("season", "1"), ("episode", "1")]);
         rebuilt.keep_locked(&previous);
         assert_eq!((rebuilt.field("season"), rebuilt.field("episode")), ("3", "7"));
         // Same numbers again: nothing to do.
         assert!(!remap_episode(&mut t, &n, Some(&Source::Tvmaze), Some(&eps())).unwrap());
         // Without a service the numbers still move.
         let mut u = TitleState::new(TitleKind::Episode, &[("season", "1"), ("episode", "1")]);
-        assert!(remap_episode(&mut u, &EpisodeNumber { id: 2, season: Some(2), episode: Some(2), episode_end: Some(3) }, None, None).unwrap());
+        assert!(
+            remap_episode(
+                &mut u,
+                &EpisodeNumber { id: 2, season: Some(2), episode: Some(2), episode_end: Some(3) },
+                None,
+                None
+            )
+            .unwrap()
+        );
         assert_eq!((u.field("season"), u.field("episode"), u.field("episodeEnd")), ("2", "2", "3"));
     }
 }

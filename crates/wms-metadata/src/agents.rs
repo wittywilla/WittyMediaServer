@@ -24,7 +24,7 @@ use crate::error::{Error, Result};
 use crate::fetch::{Request, Response};
 use crate::merge::TitleState;
 use crate::model::Source;
-use crate::text::{clip, clean_list};
+use crate::text::{clean_list, clip};
 
 /// The library types custom agents can serve.
 pub const AGENT_KINDS: &[&str] = &["movies", "discs", "videos", "books"];
@@ -50,7 +50,10 @@ pub struct Agent {
 
 fn agent_id_ok(id: &str) -> bool {
     let b = id.as_bytes();
-    !b.is_empty() && b.len() <= 40 && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit()) && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+    !b.is_empty()
+        && b.len() <= 40
+        && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
+        && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
 }
 
 impl Agent {
@@ -211,7 +214,13 @@ pub struct AgentFill {
 /// Fills a film's empty fields from an agent's answer (and nothing else). Pictures are for the
 /// caller to download, because an agent on the local network can't be reached later when a page
 /// asks for the picture.
-pub fn fill_from_agent(t: &mut TitleState, agent: &Agent, r: &AgentResult, has_runtime: bool, poster_is_made: bool) -> AgentFill {
+pub fn fill_from_agent(
+    t: &mut TitleState,
+    agent: &Agent,
+    r: &AgentResult,
+    has_runtime: bool,
+    poster_is_made: bool,
+) -> AgentFill {
     let src = agent.source();
     let put = |t: &mut TitleState, f: &str, v: String| {
         if t.field(f).is_empty() && !v.is_empty() && t.set_field(f, &v).is_ok() && !t.field(f).is_empty() {
@@ -266,7 +275,14 @@ mod tests {
     use crate::merge::TitleKind;
 
     fn agent() -> Agent {
-        Agent { id: "club".into(), name: "Film Club".into(), url: "http://catalog.lan:8080/find?t={title}&y={year}&k={type}".into(), header: "X-Key: s3cret".into(), kinds: vec!["movies".into(), "nonsense".into()], enabled: true }
+        Agent {
+            id: "club".into(),
+            name: "Film Club".into(),
+            url: "http://catalog.lan:8080/find?t={title}&y={year}&k={type}".into(),
+            header: "X-Key: s3cret".into(),
+            kinds: vec!["movies".into(), "nonsense".into()],
+            enabled: true,
+        }
     }
 
     #[test]
@@ -320,7 +336,11 @@ mod tests {
         assert!(matches!(parse_agent_answer(br#"{"year":2000}"#), Err(Error::NotFound)));
         assert!(parse_agent_answer(b"nonsense").is_err());
         assert!(parse_agent_answer(b"42").is_err());
-        let big = format!(r#"{{"title":"T","overview":"{}","genres":{}}}"#, "x".repeat(20000), serde_json::to_string(&vec!["g"; 40]).unwrap());
+        let big = format!(
+            r#"{{"title":"T","overview":"{}","genres":{}}}"#,
+            "x".repeat(20000),
+            serde_json::to_string(&vec!["g"; 40]).unwrap()
+        );
         let r = parse_agent_answer(big.as_bytes()).unwrap();
         assert_eq!((r.overview.len(), r.genres.len()), (10000, 12));
     }
@@ -338,7 +358,18 @@ mod tests {
     #[test]
     fn an_agent_fills_only_what_is_empty() {
         let mut t = TitleState::new(TitleKind::Film, &[("title", "Paper Lantern"), ("overview", "Mine.")]);
-        let r = AgentResult { id: "x1".into(), title: "Other".into(), year: 2011, overview: "Theirs.".into(), genres: vec!["Drama".into()], rating: 7.4, studio: "Lantern Works".into(), runtime_minutes: 93, poster: "http://catalog.lan/p.jpg".into(), ..Default::default() };
+        let r = AgentResult {
+            id: "x1".into(),
+            title: "Other".into(),
+            year: 2011,
+            overview: "Theirs.".into(),
+            genres: vec!["Drama".into()],
+            rating: 7.4,
+            studio: "Lantern Works".into(),
+            runtime_minutes: 93,
+            poster: "http://catalog.lan/p.jpg".into(),
+            ..Default::default()
+        };
         let fill = fill_from_agent(&mut t, &agent(), &r, false, false);
         assert_eq!(t.field("overview"), "Mine.", "what is there stays");
         assert_eq!(t.field("genres"), "Drama");

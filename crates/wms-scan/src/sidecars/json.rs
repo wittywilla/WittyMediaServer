@@ -32,7 +32,13 @@ pub const MAX_CUSTOM: usize = 16 << 10;
 pub fn json_sidecars_read(kind: LibraryKind) -> bool {
     matches!(
         kind,
-        LibraryKind::Movies | LibraryKind::Shows | LibraryKind::Anime | LibraryKind::Videos | LibraryKind::Shorts | LibraryKind::Channels | LibraryKind::Musicvideos
+        LibraryKind::Movies
+            | LibraryKind::Shows
+            | LibraryKind::Anime
+            | LibraryKind::Videos
+            | LibraryKind::Shorts
+            | LibraryKind::Channels
+            | LibraryKind::Musicvideos
     )
 }
 
@@ -44,10 +50,9 @@ pub fn metadata_json_paths(media: &Path, folder_file: bool) -> Vec<PathBuf> {
     full.push(".metadata.json");
     out.push(PathBuf::from(full));
     out.push(media.with_extension("metadata.json"));
-    if folder_file
-        && let Some(dir) = media.parent() {
-            out.push(dir.join("metadata.json"));
-        }
+    if folder_file && let Some(dir) = media.parent() {
+        out.push(dir.join("metadata.json"));
+    }
     out
 }
 
@@ -60,7 +65,8 @@ pub fn archiver_json_paths(media: &Path) -> Vec<PathBuf> {
         p.push(ext);
         PathBuf::from(p)
     };
-    let mut out = vec![stem.with_extension("info.json"), with(".info.json"), stem.with_extension("json"), with(".json")];
+    let mut out =
+        vec![stem.with_extension("info.json"), with(".info.json"), stem.with_extension("json"), with(".json")];
     out.dedup();
     out
 }
@@ -119,9 +125,10 @@ pub fn art_ref(reference: &str, dir: &Path) -> String {
     let p = dir.join(rel);
     // A link can lead out of the folder with a name that looks harmless.
     if let (Ok(real), Ok(real_dir)) = (std::fs::canonicalize(&p), std::fs::canonicalize(dir))
-        && !real.starts_with(real_dir) {
-            return String::new();
-        }
+        && !real.starts_with(real_dir)
+    {
+        return String::new();
+    }
     p.to_string_lossy().into_owned()
 }
 
@@ -169,9 +176,10 @@ impl SidecarJson {
         f.genres = self.genres.clone();
         f.rating = self.rating;
         if let (Some(p), Some(id)) = (&self.provider, &self.provider_id)
-            && !id.is_empty() {
-                f.provider = Some((p.clone(), id.clone()));
-            }
+            && !id.is_empty()
+        {
+            f.provider = Some((p.clone(), id.clone()));
+        }
         let poster = art_ref(&self.poster, dir);
         f.poster = (!poster.is_empty()).then_some(poster);
         let backdrop = art_ref(&self.backdrop, dir);
@@ -198,7 +206,8 @@ pub fn plain_json_error(e: &serde_json::Error) -> String {
             } else if m.contains("expected value") {
                 "This line has something that isn't a value. Text needs \"quotes\", a number doesn't, and a list goes in [square brackets]".into()
             } else if m.contains("trailing characters") {
-                "There's something after the closing } at the end of the file. Everything has to be inside the { and }".into()
+                "There's something after the closing } at the end of the file. Everything has to be inside the { and }"
+                    .into()
             } else {
                 format!("This isn't valid JSON: {m}")
             }
@@ -290,8 +299,11 @@ impl VideoSidecar {
         if !v.is_object() {
             return Err((1, "The whole file has to be one { ... } with names and values inside".into()));
         }
-        let first = |keys: &[&str], max: usize| keys.iter().map(|k| s(&v, k, max)).find(|x| !x.is_empty()).unwrap_or_default();
-        let addr = |keys: &[&str]| keys.iter().filter_map(|k| v.get(k).and_then(Value::as_str)).find_map(clean::url).unwrap_or_default();
+        let first =
+            |keys: &[&str], max: usize| keys.iter().map(|k| s(&v, k, max)).find(|x| !x.is_empty()).unwrap_or_default();
+        let addr = |keys: &[&str]| {
+            keys.iter().filter_map(|k| v.get(k).and_then(Value::as_str)).find_map(clean::url).unwrap_or_default()
+        };
         let comments = v
             .get("comments")
             .and_then(Value::as_array)
@@ -299,14 +311,24 @@ impl VideoSidecar {
                 a.iter()
                     .take(MAX_COMMENTS)
                     .filter_map(|c| {
-                        Some(Comment { author: clean::line(c.get("author")?.as_str().unwrap_or(""), 200), text: clean::text(c.get("text")?.as_str()?, 10000) })
+                        Some(Comment {
+                            author: clean::line(c.get("author")?.as_str().unwrap_or(""), 200),
+                            text: clean::text(c.get("text")?.as_str()?, 10000),
+                        })
                     })
                     .collect()
             })
             .unwrap_or_default();
         Ok(VideoSidecar {
             title: first(&["title", "fulltitle"], 500),
-            description: clean::text(v.get("overview").and_then(Value::as_str).filter(|x| !x.is_empty()).or_else(|| v.get("description").and_then(Value::as_str)).unwrap_or(""), 20000),
+            description: clean::text(
+                v.get("overview")
+                    .and_then(Value::as_str)
+                    .filter(|x| !x.is_empty())
+                    .or_else(|| v.get("description").and_then(Value::as_str))
+                    .unwrap_or(""),
+                20000,
+            ),
             uploader: first(&["uploader", "uploader_id"], 500),
             channel: first(&["channel", "channel_id"], 500),
             creator: first(&["creator"], 500),
@@ -406,18 +428,32 @@ mod tests {
 
     #[test]
     fn values_are_bounded() {
-        let v = SidecarJson::parse(br#"{"title":"<b>T</b>","year":99999,"rating":11,"overview":"<script>x</script>fine","providerId":"a b"}"#).unwrap();
+        let v = SidecarJson::parse(
+            br#"{"title":"<b>T</b>","year":99999,"rating":11,"overview":"<script>x</script>fine","providerId":"a b"}"#,
+        )
+        .unwrap();
         assert_eq!(v.title, "T");
         assert_eq!((v.year, v.rating), (None, None));
         assert_eq!(v.overview.as_deref(), Some("fine"));
         assert_eq!(v.provider_id.as_deref(), Some(""));
-        assert!(SidecarJson::parse(b"{\"rating\": 1e999}").is_err() || SidecarJson::parse(b"{\"rating\": 1e999}").unwrap().rating.is_none());
+        assert!(
+            SidecarJson::parse(b"{\"rating\": 1e999}").is_err()
+                || SidecarJson::parse(b"{\"rating\": 1e999}").unwrap().rating.is_none()
+        );
     }
 
     #[test]
     fn only_some_libraries_read_json() {
-        assert!(json_sidecars_read(LibraryKind::Movies) && json_sidecars_read(LibraryKind::Musicvideos) && json_sidecars_read(LibraryKind::Channels));
-        assert!(!json_sidecars_read(LibraryKind::Music) && !json_sidecars_read(LibraryKind::Books) && !json_sidecars_read(LibraryKind::Photos));
+        assert!(
+            json_sidecars_read(LibraryKind::Movies)
+                && json_sidecars_read(LibraryKind::Musicvideos)
+                && json_sidecars_read(LibraryKind::Channels)
+        );
+        assert!(
+            !json_sidecars_read(LibraryKind::Music)
+                && !json_sidecars_read(LibraryKind::Books)
+                && !json_sidecars_read(LibraryKind::Photos)
+        );
     }
 
     #[cfg(unix)]
@@ -436,7 +472,10 @@ mod tests {
     #[test]
     fn archiver_sidecars_are_cleaned_and_overlaid() {
         let a = VideoSidecar::parse(br#"{"title":"Vid","description":"<i>d</i>","uploader":"U","upload_date":"20240102","tags":["x","X","y"],"webpage_url":"https://e.org/v","url":"javascript:1","comments":[{"author":"a","text":"hi"},{"author":"b"}],"age_limit":"x"}"#).unwrap();
-        assert_eq!((a.title.as_str(), a.description.as_str(), a.tags.len(), a.url.as_str(), a.comments.len(), a.age_limit), ("Vid", "d", 2, "https://e.org/v", 1, None));
+        assert_eq!(
+            (a.title.as_str(), a.description.as_str(), a.tags.len(), a.url.as_str(), a.comments.len(), a.age_limit),
+            ("Vid", "d", 2, "https://e.org/v", 1, None)
+        );
         let own = VideoSidecar::parse(br#"{"title":"Mine"}"#).unwrap();
         let m = a.overlaid_by(&own);
         assert_eq!((m.title.as_str(), m.uploader.as_str()), ("Mine", "U"));

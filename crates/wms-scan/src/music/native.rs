@@ -157,27 +157,103 @@ fn picture_of(mime: &str, data: Vec<u8>) -> Picture {
         m if m.starts_with("image/") => m.to_owned(),
         _ => String::new(),
     };
-    let mime = if mime.is_empty() || mime == "image/" { sniff_image(&data).unwrap_or("image/jpeg").to_owned() } else { mime };
+    let mime =
+        if mime.is_empty() || mime == "image/" { sniff_image(&data).unwrap_or("image/jpeg").to_owned() } else { mime };
     Picture { mime, data }
 }
 
 // ---- ID3
 
 const GENRES: [&str; 80] = [
-    "Blues", "Classic Rock", "Country", "Dance", "Disco", "Funk", "Grunge", "Hip-Hop", "Jazz", "Metal", "New Age", "Oldies",
-    "Other", "Pop", "R&B", "Rap", "Reggae", "Rock", "Techno", "Industrial", "Alternative", "Ska", "Death Metal", "Pranks",
-    "Soundtrack", "Euro-Techno", "Ambient", "Trip-Hop", "Vocal", "Jazz+Funk", "Fusion", "Trance", "Classical", "Instrumental",
-    "Acid", "House", "Game", "Sound Clip", "Gospel", "Noise", "AlternRock", "Bass", "Soul", "Punk", "Space", "Meditative",
-    "Instrumental Pop", "Instrumental Rock", "Ethnic", "Gothic", "Darkwave", "Techno-Industrial", "Electronic", "Pop-Folk",
-    "Eurodance", "Dream", "Southern Rock", "Comedy", "Cult", "Gangsta", "Top 40", "Christian Rap", "Pop/Funk", "Jungle",
-    "Native American", "Cabaret", "New Wave", "Psychedelic", "Rave", "Showtunes", "Trailer", "Lo-Fi", "Tribal", "Acid Punk",
-    "Acid Jazz", "Polka", "Retro", "Musical", "Rock & Roll", "Hard Rock",
+    "Blues",
+    "Classic Rock",
+    "Country",
+    "Dance",
+    "Disco",
+    "Funk",
+    "Grunge",
+    "Hip-Hop",
+    "Jazz",
+    "Metal",
+    "New Age",
+    "Oldies",
+    "Other",
+    "Pop",
+    "R&B",
+    "Rap",
+    "Reggae",
+    "Rock",
+    "Techno",
+    "Industrial",
+    "Alternative",
+    "Ska",
+    "Death Metal",
+    "Pranks",
+    "Soundtrack",
+    "Euro-Techno",
+    "Ambient",
+    "Trip-Hop",
+    "Vocal",
+    "Jazz+Funk",
+    "Fusion",
+    "Trance",
+    "Classical",
+    "Instrumental",
+    "Acid",
+    "House",
+    "Game",
+    "Sound Clip",
+    "Gospel",
+    "Noise",
+    "AlternRock",
+    "Bass",
+    "Soul",
+    "Punk",
+    "Space",
+    "Meditative",
+    "Instrumental Pop",
+    "Instrumental Rock",
+    "Ethnic",
+    "Gothic",
+    "Darkwave",
+    "Techno-Industrial",
+    "Electronic",
+    "Pop-Folk",
+    "Eurodance",
+    "Dream",
+    "Southern Rock",
+    "Comedy",
+    "Cult",
+    "Gangsta",
+    "Top 40",
+    "Christian Rap",
+    "Pop/Funk",
+    "Jungle",
+    "Native American",
+    "Cabaret",
+    "New Wave",
+    "Psychedelic",
+    "Rave",
+    "Showtunes",
+    "Trailer",
+    "Lo-Fi",
+    "Tribal",
+    "Acid Punk",
+    "Acid Jazz",
+    "Polka",
+    "Retro",
+    "Musical",
+    "Rock & Roll",
+    "Hard Rock",
 ];
 
 /// "(17)", "17" or "(17)Rock" as a genre name; other text as it is.
 fn id3_genre(v: &str) -> String {
     let t = v.trim();
-    let inner = t.strip_prefix('(').and_then(|s| s.split_once(')')).map_or(t, |(n, rest)| if rest.is_empty() { n } else { rest });
+    let inner = t
+        .strip_prefix('(')
+        .and_then(|s| s.split_once(')'))
+        .map_or(t, |(n, rest)| if rest.is_empty() { n } else { rest });
     match inner.parse::<usize>() {
         Ok(n) if n < GENRES.len() => GENRES[n].to_owned(),
         _ => inner.to_owned(),
@@ -228,7 +304,11 @@ fn id3_strings(enc: u8, data: &[u8]) -> Vec<String> {
     let mut start = 0;
     let mut i = 0;
     while i < data.len() {
-        let end_here = if wide { i + 1 < data.len() && data[i] == 0 && data[i + 1] == 0 && (i - start) % 2 == 0 } else { data[i] == 0 };
+        let end_here = if wide {
+            i + 1 < data.len() && data[i] == 0 && data[i + 1] == 0 && (i - start) % 2 == 0
+        } else {
+            data[i] == 0
+        };
         if end_here {
             out.push(decode(&data[start..i]));
             i += if wide { 2 } else { 1 };
@@ -324,7 +404,12 @@ fn id3_picture(old_style: bool, body: &[u8]) -> Option<(u8, Picture)> {
 
 /// Walks an ID3v2 tag at the start of the stream. With `want_picture`, returns the best picture instead of caring for
 /// text frames.
-fn id3v2<R: Read + Seek>(r: &mut R, tags: &mut BTreeMap<String, String>, has_pic: &mut bool, want_picture: bool) -> io::Result<Option<Picture>> {
+fn id3v2<R: Read + Seek>(
+    r: &mut R,
+    tags: &mut BTreeMap<String, String>,
+    has_pic: &mut bool,
+    want_picture: bool,
+) -> io::Result<Option<Picture>> {
     r.seek(SeekFrom::Start(0))?;
     let mut h = [0u8; 10];
     if read_up_to(r, &mut h)? < 10 || &h[..3] != b"ID3" {
@@ -346,7 +431,15 @@ fn id3v2<R: Read + Seek>(r: &mut R, tags: &mut BTreeMap<String, String>, has_pic
     id3_frames(r, version, flags, tags, has_pic, want_picture, size)
 }
 
-fn id3_frames<R: Read + Seek>(r: &mut R, version: u8, flags: u8, tags: &mut BTreeMap<String, String>, has_pic: &mut bool, want_picture: bool, size_hint: u64) -> io::Result<Option<Picture>> {
+fn id3_frames<R: Read + Seek>(
+    r: &mut R,
+    version: u8,
+    flags: u8,
+    tags: &mut BTreeMap<String, String>,
+    has_pic: &mut bool,
+    want_picture: bool,
+    size_hint: u64,
+) -> io::Result<Option<Picture>> {
     let start = r.stream_position()?;
     let total = if size_hint > 0 { size_hint } else { r.seek(SeekFrom::End(0))?.saturating_sub(start) };
     r.seek(SeekFrom::Start(start))?;
@@ -390,7 +483,11 @@ fn id3_frames<R: Read + Seek>(r: &mut R, version: u8, flags: u8, tags: &mut BTre
         if is_picture {
             *has_pic = true;
         }
-        let wanted = if want_picture { is_picture } else { id.starts_with('T') || matches!(id.as_str(), "COMM" | "COM" | "UFID") };
+        let wanted = if want_picture {
+            is_picture
+        } else {
+            id.starts_with('T') || matches!(id.as_str(), "COMM" | "COM" | "UFID")
+        };
         let cap = if is_picture { MAX_PICTURE } else { MAX_TEXT };
         if !wanted || size > cap || size == 0 {
             continue;
@@ -453,7 +550,9 @@ fn id3v1<R: Read + Seek>(r: &mut R, tags: &mut BTreeMap<String, String>) -> io::
 
 /// Parses a Vorbis comment block (vendor, then NAME=value lines) into lower-case keys. A repeated key joins with "; ".
 pub fn parse_vorbis_comments(b: &[u8], tags: &mut BTreeMap<String, String>) {
-    let le32 = |at: usize| -> Option<usize> { b.get(at..at + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize) };
+    let le32 = |at: usize| -> Option<usize> {
+        b.get(at..at + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize)
+    };
     let Some(vendor) = le32(0) else { return };
     let mut at = 4usize.saturating_add(vendor);
     let Some(count) = le32(at) else { return };
@@ -473,13 +572,23 @@ pub fn parse_vorbis_comments(b: &[u8], tags: &mut BTreeMap<String, String>) {
             };
             let v = v.trim();
             if !v.is_empty() {
-                tags.entry(key).and_modify(|e| { e.push_str("; "); e.push_str(v) }).or_insert_with(|| v.to_owned());
+                tags.entry(key)
+                    .and_modify(|e| {
+                        e.push_str("; ");
+                        e.push_str(v)
+                    })
+                    .or_insert_with(|| v.to_owned());
             }
         }
     }
 }
 
-fn flac<R: Read + Seek>(r: &mut R, tags: &mut BTreeMap<String, String>, has_pic: &mut bool, want_picture: bool) -> io::Result<Option<Picture>> {
+fn flac<R: Read + Seek>(
+    r: &mut R,
+    tags: &mut BTreeMap<String, String>,
+    has_pic: &mut bool,
+    want_picture: bool,
+) -> io::Result<Option<Picture>> {
     r.seek(SeekFrom::Start(4))?;
     let mut best: Option<(u32, Picture)> = None;
     for _ in 0..MAX_WALK {
@@ -585,7 +694,12 @@ fn mp4_key(kind: [u8; 4]) -> Option<&'static str> {
     })
 }
 
-fn mp4<R: Read + Seek>(r: &mut R, tags: &mut BTreeMap<String, String>, has_pic: &mut bool, want_picture: bool) -> io::Result<Option<Picture>> {
+fn mp4<R: Read + Seek>(
+    r: &mut R,
+    tags: &mut BTreeMap<String, String>,
+    has_pic: &mut bool,
+    want_picture: bool,
+) -> io::Result<Option<Picture>> {
     let len = r.seek(SeekFrom::End(0))?;
     r.seek(SeekFrom::Start(0))?;
     let Some((mut at, moov_end)) = find_box(r, b"moov", len)? else { return Ok(None) };
@@ -621,7 +735,15 @@ fn data_box<R: Read + Seek>(r: &mut R, end: u64, cap: u64) -> io::Result<Option<
     Ok(Some((flags, read_exact_vec(r, next - body - 8, cap)?)))
 }
 
-fn mp4_item<R: Read + Seek>(r: &mut R, kind: [u8; 4], body: u64, end: u64, tags: &mut BTreeMap<String, String>, has_pic: &mut bool, want_picture: bool) -> io::Result<Option<Picture>> {
+fn mp4_item<R: Read + Seek>(
+    r: &mut R,
+    kind: [u8; 4],
+    body: u64,
+    end: u64,
+    tags: &mut BTreeMap<String, String>,
+    has_pic: &mut bool,
+    want_picture: bool,
+) -> io::Result<Option<Picture>> {
     r.seek(SeekFrom::Start(body))?;
     if &kind == b"covr" {
         *has_pic = true;
@@ -629,7 +751,14 @@ fn mp4_item<R: Read + Seek>(r: &mut R, kind: [u8; 4], body: u64, end: u64, tags:
             return Ok(None);
         }
         return Ok(data_box(r, end, MAX_PICTURE)?.map(|(flags, data)| {
-            picture_of(match flags { 14 => "image/png", 27 => "image/bmp", _ => "image/jpeg" }, data)
+            picture_of(
+                match flags {
+                    14 => "image/png",
+                    27 => "image/bmp",
+                    _ => "image/jpeg",
+                },
+                data,
+            )
         }));
     }
     if want_picture {
@@ -768,8 +897,14 @@ mod tests {
         let got = read_tags(&mut Cursor::new(file.clone())).expect("reads").expect("known");
         assert_eq!(got.format, "mp3");
         let t = &got.tags;
-        assert_eq!((t["title"].as_str(), t["artist"].as_str(), t["album"].as_str(), t["album_artist"].as_str()), ("Dawn", "Mira Vale", "Low Tide", "Mira Vale"));
-        assert_eq!((t["track"].as_str(), t["disc"].as_str(), t["date"].as_str(), t["genre"].as_str()), ("3/12", "1/2", "2011-05-01", "Rock"));
+        assert_eq!(
+            (t["title"].as_str(), t["artist"].as_str(), t["album"].as_str(), t["album_artist"].as_str()),
+            ("Dawn", "Mira Vale", "Low Tide", "Mira Vale")
+        );
+        assert_eq!(
+            (t["track"].as_str(), t["disc"].as_str(), t["date"].as_str(), t["genre"].as_str()),
+            ("3/12", "1/2", "2011-05-01", "Rock")
+        );
         assert_eq!(t["itunesadvisory"], "1");
         assert!(got.has_picture);
         let pic = embedded_picture(&mut Cursor::new(file)).expect("reads").expect("picture");
@@ -793,7 +928,15 @@ mod tests {
         tag[127] = 8;
         v1.extend(tag);
         let got = read_tags(&mut Cursor::new(v1)).expect("reads").expect("known");
-        assert_eq!((got.tags["title"].as_str(), got.tags["artist"].as_str(), got.tags["track"].as_str(), got.tags["genre"].as_str()), ("Song", "Artst", "7", "Jazz"));
+        assert_eq!(
+            (
+                got.tags["title"].as_str(),
+                got.tags["artist"].as_str(),
+                got.tags["track"].as_str(),
+                got.tags["genre"].as_str()
+            ),
+            ("Song", "Artst", "7", "Jazz")
+        );
     }
 
     fn vorbis(lines: &[&str]) -> Vec<u8> {
@@ -825,10 +968,30 @@ mod tests {
         pic.extend(PNG);
         let mut f = b"fLaC".to_vec();
         f.extend(block(0, false, &[0u8; 34]));
-        f.extend(block(4, false, &vorbis(&["TITLE=Dawn", "ARTIST=Mira Vale", "ALBUMARTIST=Mira Vale", "TRACKNUMBER=3", "DISCNUMBER=1", "ARTIST=Guest", "ITUNESADVISORY=2"])));
+        f.extend(block(
+            4,
+            false,
+            &vorbis(&[
+                "TITLE=Dawn",
+                "ARTIST=Mira Vale",
+                "ALBUMARTIST=Mira Vale",
+                "TRACKNUMBER=3",
+                "DISCNUMBER=1",
+                "ARTIST=Guest",
+                "ITUNESADVISORY=2",
+            ]),
+        ));
         f.extend(block(6, true, &pic));
         let got = read_tags(&mut Cursor::new(f.clone())).expect("reads").expect("known");
-        assert_eq!((got.tags["title"].as_str(), got.tags["artist"].as_str(), got.tags["album_artist"].as_str(), got.tags["track"].as_str()), ("Dawn", "Mira Vale; Guest", "Mira Vale", "3"));
+        assert_eq!(
+            (
+                got.tags["title"].as_str(),
+                got.tags["artist"].as_str(),
+                got.tags["album_artist"].as_str(),
+                got.tags["track"].as_str()
+            ),
+            ("Dawn", "Mira Vale; Guest", "Mira Vale", "3")
+        );
         assert_eq!(got.tags["itunesadvisory"], "2");
         assert!(got.has_picture);
         assert_eq!(embedded_picture(&mut Cursor::new(f)).expect("reads").expect("pic").data, PNG);
@@ -871,7 +1034,10 @@ mod tests {
         let got = read_tags(&mut Cursor::new(f.clone())).expect("reads").expect("known");
         assert_eq!(got.format, "mp4");
         let t = &got.tags;
-        assert_eq!((t["title"].as_str(), t["artist"].as_str(), t["album"].as_str(), t["track"].as_str(), t["rating"].as_str()), ("Dawn", "Mira Vale", "Low Tide", "3/12", "4"));
+        assert_eq!(
+            (t["title"].as_str(), t["artist"].as_str(), t["album"].as_str(), t["track"].as_str(), t["rating"].as_str()),
+            ("Dawn", "Mira Vale", "Low Tide", "3/12", "4")
+        );
         assert!(got.has_picture);
         let pic = embedded_picture(&mut Cursor::new(f)).expect("reads").expect("pic");
         assert_eq!((pic.mime.as_str(), pic.data.as_slice()), ("image/png", PNG));

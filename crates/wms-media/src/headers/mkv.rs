@@ -393,7 +393,9 @@ fn video_track(codec_id: &str, private: &[u8], v: &[u8], s: &mut StreamInfo) -> 
     }
     let mut container_transfer = transfer.and_then(transfer_name).map(str::to_string);
     let mut container_primaries = primaries.and_then(primaries_name).map(str::to_string);
-    if transfer.is_some_and(|t| t != 2) && container_transfer.is_none() || primaries.is_some_and(|p| p != 2) && container_primaries.is_none() {
+    if transfer.is_some_and(|t| t != 2) && container_transfer.is_none()
+        || primaries.is_some_and(|p| p != 2) && container_primaries.is_none()
+    {
         return None;
     }
     match codec_id {
@@ -409,7 +411,9 @@ fn video_track(codec_id: &str, private: &[u8], v: &[u8], s: &mut StreamInfo) -> 
             facts.pixel_format = Some(pixel_format(sps.chroma_format_idc, sps.bit_depth)?);
             let st = sps.transfer.and_then(transfer_name).map(str::to_string);
             let pr = sps.primaries.and_then(primaries_name).map(str::to_string);
-            if matches!(sps.transfer, Some(16 | 18)) || (container_transfer.is_some() && st.is_some() && container_transfer != st) {
+            if matches!(sps.transfer, Some(16 | 18))
+                || (container_transfer.is_some() && st.is_some() && container_transfer != st)
+            {
                 return None;
             }
             container_transfer = container_transfer.or(st);
@@ -434,14 +438,16 @@ fn video_track(codec_id: &str, private: &[u8], v: &[u8], s: &mut StreamInfo) -> 
                 return None;
             }
             s.codec = "hevc".into();
-            s.profile = Some(match idc {
-                1 => "Main",
-                2 => "Main 10",
-                3 => "Main Still Picture",
-                4 => "Rext",
-                _ => return None,
-            }
-            .to_string());
+            s.profile = Some(
+                match idc {
+                    1 => "Main",
+                    2 => "Main 10",
+                    3 => "Main Still Picture",
+                    4 => "Rext",
+                    _ => return None,
+                }
+                .to_string(),
+            );
             s.level = Some(private[12] as i32);
             facts.bit_depth = Some(depth);
             facts.pixel_format = Some(pixel_format(chroma, depth)?);
@@ -469,7 +475,12 @@ fn audio_track(codec_id: &str, private: Option<&[u8]>, a: &[u8], s: &mut StreamI
     if output || channels == 0 || !(1.0..=768_000.0).contains(&rate) || rate.fract() != 0.0 {
         return None;
     }
-    let mut facts = AudioFacts { channels: channels as u32, sample_rate: Some(rate as u32), layout: simple_layout(channels as u32), ..AudioFacts::default() };
+    let mut facts = AudioFacts {
+        channels: channels as u32,
+        sample_rate: Some(rate as u32),
+        layout: simple_layout(channels as u32),
+        ..AudioFacts::default()
+    };
     let codec = if let Some(pcm) = codec_id.strip_prefix("A_PCM/") {
         let d = depth?;
         facts.bit_depth = Some(d as u8);
@@ -516,7 +527,10 @@ mod tests {
     #[test]
     fn element_headers() {
         // Segment with an unknown size, an EBMLVoid of 3 bytes.
-        assert_eq!(header(&[0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]), Some((ID_SEGMENT, None, 12)));
+        assert_eq!(
+            header(&[0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]),
+            Some((ID_SEGMENT, None, 12))
+        );
         assert_eq!(header(&[0xEC, 0x83]), Some((0xEC, Some(3), 2)));
         assert_eq!(header(&[0xEC]), None);
         assert_eq!(header(&[0x00, 0x00]), None);

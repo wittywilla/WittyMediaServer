@@ -58,7 +58,8 @@ mod tests {
     #[test]
     fn clean_root_only_takes_its_own_folders() {
         let root = tempfile::tempdir().unwrap();
-        let mine = ["v-0123abcd-a0-s-1-h0-c2-aac-abc123", "dvd-0123-m-VMGM-0-1-1-a0", "bd-0123-p00001-a0-g1", "clip-3-1"];
+        let mine =
+            ["v-0123abcd-a0-s-1-h0-c2-aac-abc123", "dvd-0123-m-VMGM-0-1-1-a0", "bd-0123-p00001-a0-g1", "clip-3-1"];
         let theirs = ["Movies", "video-project"];
         for d in mine.iter().chain(&theirs) {
             std::fs::create_dir_all(root.path().join(d)).unwrap();
@@ -73,7 +74,10 @@ mod tests {
         for d in theirs {
             assert!(root.path().join(d).exists(), "{d} was deleted");
         }
-        assert!(root.path().join("v-notes.txt").exists() && root.path().join("v-a-r1").exists(), "a file of someone else's was deleted");
+        assert!(
+            root.path().join("v-notes.txt").exists() && root.path().join("v-a-r1").exists(),
+            "a file of someone else's was deleted"
+        );
     }
 
     /// Port of TestLiveFoldersLeftBehindAreCleared: a live channel's folder is a leftover; one that only begins the same way
@@ -83,7 +87,19 @@ mod tests {
         for d in ["live-tun-3-r7", "live-lib_12-r1", "live-shift-4_abc-r22"] {
             assert!(is_session_dir(d), "{d}");
         }
-        for d in ["live-recordings", "live-tun-3", "live", "live-concert-r2x", "live--r1", "live-x-r", "Live-x-r1", "v-", "v-a b", "v-a_b", "vid-1"] {
+        for d in [
+            "live-recordings",
+            "live-tun-3",
+            "live",
+            "live-concert-r2x",
+            "live--r1",
+            "live-x-r",
+            "Live-x-r1",
+            "v-",
+            "v-a b",
+            "v-a_b",
+            "vid-1",
+        ] {
             assert!(!is_session_dir(d), "{d}");
         }
     }

@@ -66,7 +66,10 @@ impl ForgetResult {
 /// Whether forgetting the details of this kind of library means something: titles looked up by file name. Music, books,
 /// photos and games keep their own kinds of facts.
 pub fn forgets_details(kind: LibraryKind) -> bool {
-    matches!(kind, LibraryKind::Movies | LibraryKind::Discs | LibraryKind::Shows | LibraryKind::Anime | LibraryKind::Videos)
+    matches!(
+        kind,
+        LibraryKind::Movies | LibraryKind::Discs | LibraryKind::Shows | LibraryKind::Anime | LibraryKind::Videos
+    )
 }
 
 /// A file the server recorded writing beside media.
@@ -171,7 +174,13 @@ fn mtime_secs(md: &std::fs::Metadata) -> i64 {
 
 /// Removes one file of the server's from inside `root`, if `ours` says it is: it is given the file's details and, for an
 /// NFO, its contents (pictures aren't read).
-fn remove_saved(root: &Path, path: &Path, ours: &dyn Fn(&std::fs::Metadata, &[u8]) -> bool, inp: &FilesIn<'_>, res: &mut ForgetResult) -> Result<Removal, String> {
+fn remove_saved(
+    root: &Path,
+    path: &Path,
+    ours: &dyn Fn(&std::fs::Metadata, &[u8]) -> bool,
+    inp: &FilesIn<'_>,
+    res: &mut ForgetResult,
+) -> Result<Removal, String> {
     if path.to_string_lossy().to_lowercase().ends_with(".bak") {
         return Ok(Removal::NotOurs); // a person's file, kept by the server: never removed as the server's
     }
@@ -191,13 +200,14 @@ fn remove_saved(root: &Path, path: &Path, ours: &dyn Fn(&std::fs::Metadata, &[u8
     std::fs::remove_file(&abs).map_err(|e| e.to_string())?;
     res.removed += 1;
     if !is_nfo_name(&abs)
-        && let Some(f) = inp.small_copies {
-            for c in f(path, mtime_secs(&md)) {
-                if std::fs::remove_file(c).is_ok() {
-                    res.cached += 1;
-                }
+        && let Some(f) = inp.small_copies
+    {
+        for c in f(path, mtime_secs(&md)) {
+            if std::fs::remove_file(c).is_ok() {
+                res.cached += 1;
             }
         }
+    }
     let companion = apple_double_of(&abs);
     if is_apple_double(&companion) && std::fs::remove_file(&companion).is_ok() {
         res.companions += 1;
@@ -326,7 +336,8 @@ pub fn personal(m: &TitleMeta, field: &str) -> bool {
 
 /// A title's row as a new scan starts it, with what a person owns carried over.
 pub fn clean_meta(prev: &TitleMeta) -> TitleMeta {
-    let mut m = TitleMeta { locks: prev.locks.clone(), audio_format: prev.audio_format.clone(), ..TitleMeta::default() };
+    let mut m =
+        TitleMeta { locks: prev.locks.clone(), audio_format: prev.audio_format.clone(), ..TitleMeta::default() };
     for (f, src) in &prev.sources {
         if personal(prev, f) {
             m.sources.insert(f.clone(), src.clone());
@@ -342,7 +353,13 @@ pub fn clean_meta(prev: &TitleMeta) -> TitleMeta {
 
 /// Copies what a person owns from the title as it was onto the clean one, and counts it. Everything else is left as the
 /// clean title has it. The sort title follows the title unless a person set it: `sort_of` makes one.
-pub fn keep_personal(prev_fields: &BTreeMap<String, String>, prev_meta: &TitleMeta, clean: &mut BTreeMap<String, String>, sort_of: &dyn Fn(&str) -> String, res: &mut ForgetResult) {
+pub fn keep_personal(
+    prev_fields: &BTreeMap<String, String>,
+    prev_meta: &TitleMeta,
+    clean: &mut BTreeMap<String, String>,
+    sort_of: &dyn Fn(&str) -> String,
+    res: &mut ForgetResult,
+) {
     for (f, v) in prev_fields {
         if personal(prev_meta, f) {
             clean.insert(f.clone(), v.clone());
@@ -428,14 +445,34 @@ mod tests {
         let copy = r.join("small-copy.jpg");
         put(&copy, b"x");
         let copies = |_: &Path, _: i64| vec![copy.clone()];
-        let inp = FilesIn { roots: vec![r.to_path_buf(), PathBuf::from("relative/is/ignored")], tracked, small_copies: Some(&copies) };
+        let inp = FilesIn {
+            roots: vec![r.to_path_buf(), PathBuf::from("relative/is/ignored")],
+            tracked,
+            small_copies: Some(&copies),
+        };
         let mut res = ForgetResult::default();
         let out = forget_files(&inp, &mut res);
 
-        for p in [&poster, &fanart, &old.join("Old Film (1990).nfo"), &film.join("._poster.jpg"), &film.join("Harbour Lights (2001).nfo.bak"), &film.join("._Harbour Lights (2001).nfo.bak")] {
+        for p in [
+            &poster,
+            &fanart,
+            &old.join("Old Film (1990).nfo"),
+            &film.join("._poster.jpg"),
+            &film.join("Harbour Lights (2001).nfo.bak"),
+            &film.join("._Harbour Lights (2001).nfo.bak"),
+        ] {
             assert!(!p.exists(), "{} is still there", p.display());
         }
-        let mut kept = vec![picked, not_ad, theirs, their_nfo, replaced.clone(), outside.path().join("elsewhere.nfo"), outside.path().join("poster.jpg"), media];
+        let mut kept = vec![
+            picked,
+            not_ad,
+            theirs,
+            their_nfo,
+            replaced.clone(),
+            outside.path().join("elsewhere.nfo"),
+            outside.path().join("poster.jpg"),
+            media,
+        ];
         kept.push(film.join("Harbour Lights (2001).nfo"));
         for p in &kept {
             assert!(p.exists(), "{} was removed", p.display());
@@ -456,7 +493,11 @@ mod tests {
         let empty = d.path().join("empty");
         fs::create_dir(&empty).unwrap();
         let gone = d.path().join("gone");
-        let inp = FilesIn { roots: vec![empty, gone.clone()], tracked: vec![Saved { path: gone.join("poster.jpg"), written_at: 1, size: 1 }], small_copies: None };
+        let inp = FilesIn {
+            roots: vec![empty, gone.clone()],
+            tracked: vec![Saved { path: gone.join("poster.jpg"), written_at: 1, size: 1 }],
+            small_copies: None,
+        };
         let mut res = ForgetResult::default();
         let out = forget_files(&inp, &mut res);
         assert!(out.forget_records.is_empty() && out.removed.is_empty());
@@ -497,10 +538,13 @@ mod tests {
 
     #[test]
     fn only_looked_up_libraries_have_details_to_forget() {
-        for k in [LibraryKind::Movies, LibraryKind::Discs, LibraryKind::Shows, LibraryKind::Anime, LibraryKind::Videos] {
+        for k in [LibraryKind::Movies, LibraryKind::Discs, LibraryKind::Shows, LibraryKind::Anime, LibraryKind::Videos]
+        {
             assert!(forgets_details(k));
         }
-        for k in [LibraryKind::Music, LibraryKind::Books, LibraryKind::Photos, LibraryKind::Games, LibraryKind::Audiobooks] {
+        for k in
+            [LibraryKind::Music, LibraryKind::Books, LibraryKind::Photos, LibraryKind::Games, LibraryKind::Audiobooks]
+        {
             assert!(!forgets_details(k));
         }
     }

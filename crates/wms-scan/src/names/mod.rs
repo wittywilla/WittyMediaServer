@@ -15,12 +15,15 @@ pub mod paths;
 pub mod rules;
 pub mod title;
 
-pub use creators::{creator_from_path, music_video_names, CreatorPath};
-pub use discs::{disc_folder_name, DiscFolder};
-pub use episode::{parse_episode, EpisodeRef};
-pub use extras::{extra_from_path, ExtraName, ExtraType};
-pub use ids::{id_tag, strip_id_tags, MatchRef};
-pub use kinds::{classify, is_converted_copy, is_mac_sidecar, is_sample, skip_dir, FileClass, KindInfo, LibraryKind, ScanProfile, KINDS};
+pub use creators::{CreatorPath, creator_from_path, music_video_names};
+pub use discs::{DiscFolder, disc_folder_name};
+pub use episode::{EpisodeRef, parse_episode};
+pub use extras::{ExtraName, ExtraType, extra_from_path};
+pub use ids::{MatchRef, id_tag, strip_id_tags};
+pub use kinds::{
+    FileClass, KINDS, KindInfo, LibraryKind, ScanProfile, classify, is_converted_copy, is_mac_sidecar, is_sample,
+    skip_dir,
+};
 pub use parts::{part_of, stacked_parts};
 pub use paths::path_allowed;
 pub use rules::{MatchRule, RuleResult, RuleSet};
@@ -93,7 +96,10 @@ pub fn parse_path(kind: LibraryKind, library_root: &Path, path: &Path) -> Parsed
 pub fn parse_path_with(kind: LibraryKind, library_root: &Path, path: &Path, opts: &ParseOptions<'_>) -> Parsed {
     let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let rel = path.strip_prefix(library_root).unwrap_or(path);
-    let dirs: Vec<String> = rel.parent().map(|p| p.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect()).unwrap_or_default();
+    let dirs: Vec<String> = rel
+        .parent()
+        .map(|p| p.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect())
+        .unwrap_or_default();
     let mut out = Parsed { disc: opts.disc, ..Parsed::default() };
 
     out.skipped = if is_mac_sidecar(&file) {
@@ -102,7 +108,8 @@ pub fn parse_path_with(kind: LibraryKind, library_root: &Path, path: &Path, opts
         Some(Skipped::ConvertedCopy)
     } else if dirs.iter().any(|d| skip_dir(kind, d)) {
         Some(Skipped::Folder)
-    } else if !opts.disc && classify(&file) == FileClass::Video && is_sample(kind, &file, opts.size.unwrap_or(u64::MAX)) {
+    } else if !opts.disc && classify(&file) == FileClass::Video && is_sample(kind, &file, opts.size.unwrap_or(u64::MAX))
+    {
         Some(Skipped::Sample)
     } else {
         None
@@ -124,30 +131,38 @@ pub fn parse_path_with(kind: LibraryKind, library_root: &Path, path: &Path, opts
         out.title = ep.title.clone();
         out.year = ep.show_year;
     } else if kind.is_creator() {
-        let roots = if opts.roots.is_empty() { std::slice::from_ref(&library_root.to_path_buf()).to_vec() } else { opts.roots.to_vec() };
+        let roots = if opts.roots.is_empty() {
+            std::slice::from_ref(&library_root.to_path_buf()).to_vec()
+        } else {
+            opts.roots.to_vec()
+        };
         out.creator = creator_from_path(&roots, path);
         out.title = creators::clean_title(&stem);
         if kind == LibraryKind::Musicvideos
-            && let Some((artist, name)) = music_video_names(&file) {
-                out.title = name;
-                if let Some(c) = out.creator.as_mut() {
-                    c.creator = artist;
-                } else {
-                    out.creator = Some(CreatorPath { creator: artist, playlist: None, dir: library_root.to_path_buf() });
-                }
+            && let Some((artist, name)) = music_video_names(&file)
+        {
+            out.title = name;
+            if let Some(c) = out.creator.as_mut() {
+                c.creator = artist;
+            } else {
+                out.creator = Some(CreatorPath { creator: artist, playlist: None, dir: library_root.to_path_buf() });
             }
+        }
     } else {
         let commercials = kind == LibraryKind::Commercials;
         let (mut t, mut y) = title::item_name(commercials, &strip_id_tags(&stem));
         // The folder's name is often better than "VIDEO_TS" or "movie.mkv".
-        if !commercials && !opts.disc && y.is_none()
-            && let Some(parent) = path.parent().filter(|p| *p != library_root && !p.as_os_str().is_empty()) {
-                let pname = parent.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let (pt, py) = parse_name(&strip_id_tags(&pname));
-                if py.is_some() {
-                    (t, y) = (pt, py);
-                }
+        if !commercials
+            && !opts.disc
+            && y.is_none()
+            && let Some(parent) = path.parent().filter(|p| *p != library_root && !p.as_os_str().is_empty())
+        {
+            let pname = parent.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let (pt, py) = parse_name(&strip_id_tags(&pname));
+            if py.is_some() {
+                (t, y) = (pt, py);
             }
+        }
         out.title = t;
         out.year = y;
         if kind.is_video() && !kind.is_episodic() && !opts.disc {
@@ -182,7 +197,10 @@ mod tests {
     #[test]
     fn a_film_in_a_folder() {
         let r = p(LibraryKind::Movies, "The Paper Lantern (2011) [tmdbid-77]/The Paper Lantern (2011) [tmdbid-77].mkv");
-        assert_eq!((r.title.as_str(), r.year, r.sort_title.as_str()), ("The Paper Lantern", Some(2011), "Paper Lantern"));
+        assert_eq!(
+            (r.title.as_str(), r.year, r.sort_title.as_str()),
+            ("The Paper Lantern", Some(2011), "Paper Lantern")
+        );
         assert_eq!(r.id, Some(MatchRef { source: "tmdb".into(), id: "77".into() }));
         assert_eq!(r.skipped, None);
     }
@@ -227,11 +245,26 @@ mod tests {
         assert_eq!(p(LibraryKind::Movies, ".hidden/Film.mkv").skipped, Some(Skipped::Folder));
         assert_eq!(p(LibraryKind::Movies, "Sample-Film.mkv").skipped, Some(Skipped::Sample));
         let root = Path::new("/lib");
-        let small = parse_path_with(LibraryKind::Movies, root, &root.join("Film.mkv"), &ParseOptions { size: Some(1000), ..ParseOptions::default() });
+        let small = parse_path_with(
+            LibraryKind::Movies,
+            root,
+            &root.join("Film.mkv"),
+            &ParseOptions { size: Some(1000), ..ParseOptions::default() },
+        );
         assert_eq!(small.skipped, Some(Skipped::Sample));
-        let big = parse_path_with(LibraryKind::Movies, root, &root.join("Film.mkv"), &ParseOptions { size: Some(900 << 20), ..ParseOptions::default() });
+        let big = parse_path_with(
+            LibraryKind::Movies,
+            root,
+            &root.join("Film.mkv"),
+            &ParseOptions { size: Some(900 << 20), ..ParseOptions::default() },
+        );
         assert_eq!(big.skipped, None);
-        let clip = parse_path_with(LibraryKind::Videos, root, &root.join("Film.mkv"), &ParseOptions { size: Some(10), ..ParseOptions::default() });
+        let clip = parse_path_with(
+            LibraryKind::Videos,
+            root,
+            &root.join("Film.mkv"),
+            &ParseOptions { size: Some(10), ..ParseOptions::default() },
+        );
         assert_eq!(clip.skipped, None);
     }
 
@@ -248,15 +281,33 @@ mod tests {
     #[test]
     fn a_rule_overrides_the_name() {
         let root = PathBuf::from("/lib");
-        let rules = RuleSet::new(vec![root.clone()], vec![MatchRule { pattern: "Harbour Studio/{year} - {title}".into(), enabled: true, ..MatchRule::default() }]).unwrap();
-        let r = parse_path_with(LibraryKind::Movies, &root, &root.join("Harbour Studio/1987 - A Quiet Pier.mkv"), &ParseOptions { rules: Some(&rules), ..ParseOptions::default() });
+        let rules = RuleSet::new(
+            vec![root.clone()],
+            vec![MatchRule {
+                pattern: "Harbour Studio/{year} - {title}".into(),
+                enabled: true,
+                ..MatchRule::default()
+            }],
+        )
+        .unwrap();
+        let r = parse_path_with(
+            LibraryKind::Movies,
+            &root,
+            &root.join("Harbour Studio/1987 - A Quiet Pier.mkv"),
+            &ParseOptions { rules: Some(&rules), ..ParseOptions::default() },
+        );
         assert_eq!((r.title.as_str(), r.year), ("A Quiet Pier", Some(1987)));
     }
 
     #[test]
     fn a_disc_folder_is_named_after_its_folder() {
         let root = Path::new("/lib");
-        let r = parse_path_with(LibraryKind::Movies, root, &root.join("Film (1999)/VIDEO_TS"), &ParseOptions { disc: true, ..ParseOptions::default() });
+        let r = parse_path_with(
+            LibraryKind::Movies,
+            root,
+            &root.join("Film (1999)/VIDEO_TS"),
+            &ParseOptions { disc: true, ..ParseOptions::default() },
+        );
         assert_eq!((r.title.as_str(), r.year, r.disc), ("Film", Some(1999), true));
     }
 }

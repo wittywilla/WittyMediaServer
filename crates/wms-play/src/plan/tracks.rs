@@ -39,7 +39,12 @@ pub struct ChosenTracks {
 /// Picks the default tracks:
 /// - sound: the wanted language, else the track marked default, else the first; commentary only if nothing else;
 /// - subtitles: the wanted language (regular before forced and SDH); else the forced track in the language heard; else off.
-pub fn choose_tracks(audio: &[AudioCandidate], subs: &[SubtitleCandidate], audio_lang: &str, sub_lang: &str) -> ChosenTracks {
+pub fn choose_tracks(
+    audio: &[AudioCandidate],
+    subs: &[SubtitleCandidate],
+    audio_lang: &str,
+    sub_lang: &str,
+) -> ChosenTracks {
     let pick = |ok: &dyn Fn(&AudioCandidate) -> bool| audio.iter().position(|a| !a.commentary && ok(a));
     let mut chosen = None;
     if !audio_lang.is_empty() {

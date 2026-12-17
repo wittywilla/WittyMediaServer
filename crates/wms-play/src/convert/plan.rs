@@ -85,7 +85,8 @@ pub const MP4_VIDEO: [&str; 7] = ["h264", "hevc", "av1", "vp9", "mpeg4", "mpeg2v
 /// Sound an MP4 holds.
 pub const MP4_AUDIO: [&str; 8] = ["aac", "mp3", "ac3", "eac3", "alac", "opus", "flac", "mp2"];
 /// Subtitles an MKV holds.
-pub const MKV_SUBS: [&str; 8] = ["subrip", "ass", "ssa", "webvtt", "hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "text"];
+pub const MKV_SUBS: [&str; 8] =
+    ["subrip", "ass", "ssa", "webvtt", "hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "text"];
 
 impl Container {
     /// Whether the container holds a picture codec.
@@ -281,7 +282,8 @@ impl Plan {
     }
 }
 
-const NO_PICTURE: &str = "This file has no picture. Sound-only files are left as they are, because these recipes are about video.";
+const NO_PICTURE: &str =
+    "This file has no picture. Sound-only files are left as they are, because these recipes are about video.";
 const STAYS: &str = "Stays as it is";
 
 /// Makes the plan. It reads and runs nothing.
@@ -334,7 +336,11 @@ fn container_for(src: &Source, p: &Policy) -> Container {
         ContainerChoice::Mp4 => Container::Mp4,
         ContainerChoice::Mkv => Container::Mkv,
         ContainerChoice::Keep => {
-            if matches!(src.ext.as_str(), "mp4" | "m4v") { Container::Mp4 } else { Container::Mkv }
+            if matches!(src.ext.as_str(), "mp4" | "m4v") {
+                Container::Mp4
+            } else {
+                Container::Mkv
+            }
         }
     }
 }
@@ -358,7 +364,10 @@ fn decide_video(src: &Source, p: &Policy, env: &Env, pl: &mut Plan, burn: Option
     for (rank, i) in order.into_iter().enumerate() {
         let v = &src.video[i];
         if rank > 0 && p.video.extra_video == KeepDrop::Drop {
-            pl.steps.push(Step::new(StepKind::Video, Action::Drop, v.describe()).with(|s| s.why = "Only the main picture stays. Most players only ever show that one.".into()));
+            pl.steps.push(
+                Step::new(StepKind::Video, Action::Drop, v.describe())
+                    .with(|s| s.why = "Only the main picture stays. Most players only ever show that one.".into()),
+            );
             continue;
         }
         let b = if rank == 0 { burn } else { None };
@@ -400,7 +409,15 @@ fn hdr_trc(v: &VideoStream) -> &'static str {
 
 /// Says what becomes of one picture stream; an Err means the whole file is left alone.
 #[allow(clippy::too_many_lines)]
-fn decide_one_video(src: &Source, v: &VideoStream, p: &Policy, env: &Env, burn: Option<&Step>, force: bool, pl: &mut Plan) -> Result<Step, String> {
+fn decide_one_video(
+    src: &Source,
+    v: &VideoStream,
+    p: &Policy,
+    env: &Env,
+    burn: Option<&Step>,
+    force: bool,
+    pl: &mut Plan,
+) -> Result<Step, String> {
     let mut st = Step::new(StepKind::Video, Action::Keep, v.describe()).with(|s| {
         s.index = v.index;
         s.language = v.language.clone();
@@ -450,7 +467,8 @@ fn decide_one_video(src: &Source, v: &VideoStream, p: &Policy, env: &Env, burn: 
         // Converting a small file again loses more than it saves.
         if needs.len() == 1 && !accepted && p.video.skip_below_kbps > 0 {
             let kbps = if v.kbps == 0 { src.kbps } else { v.kbps };
-            let limit = f64::from(p.video.skip_below_kbps) * f64::from(v.width) * f64::from(v.height) / (1920.0 * 1080.0);
+            let limit =
+                f64::from(p.video.skip_below_kbps) * f64::from(v.width) * f64::from(v.height) / (1920.0 * 1080.0);
             if kbps > 0 && (kbps as f64) < limit {
                 pl.notes.push("The picture is already small for its size, so converting it again would lose more than it saves. It's left as it is.".into());
                 needs.clear();
@@ -458,7 +476,10 @@ fn decide_one_video(src: &Source, v: &VideoStream, p: &Policy, env: &Env, burn: 
         }
     } else if !pl.container.holds_video(&v.codec) {
         pl.container = Container::Mkv;
-        pl.notes.push(format!("This file stays an MKV: an MP4 can't hold {} and this recipe doesn't convert the picture.", codec_name(&v.codec)));
+        pl.notes.push(format!(
+            "This file stays an MKV: an MP4 can't hold {} and this recipe doesn't convert the picture.",
+            codec_name(&v.codec)
+        ));
     }
     if needs.is_empty() {
         if pl.container == Container::Mp4 && v.codec == "hevc" {
@@ -482,31 +503,39 @@ fn decide_one_video(src: &Source, v: &VideoStream, p: &Policy, env: &Env, burn: 
             return Err("This Dolby Vision file (profile 5) has no ordinary HDR layer to convert from, so its colours would come out wrong. It's left as it is.".into());
         }
         if p.video.dolby_vision == DolbyChoice::Keep && !want_tone {
-            return Err("Dolby Vision doesn't survive conversion, and you chose to keep it, so this file is left as it is.".into());
+            return Err(
+                "Dolby Vision doesn't survive conversion, and you chose to keep it, so this file is left as it is."
+                    .into(),
+            );
         }
     }
     // A Dolby Vision file whose base layer is an ordinary picture has nothing to map.
     let tone_chain = if want_tone {
-        if v.range == PictureRange::Sdr {
-            Some(String::new())
-        } else {
-            env.tone_map_for(v.range)
-        }
+        if v.range == PictureRange::Sdr { Some(String::new()) } else { env.tone_map_for(v.range) }
     } else {
         None
     };
     if want_tone && tone_chain.is_none() {
-        return Err("This HDR file can't be made an ordinary picture: this server's FFmpeg doesn't have the filters for it.".into());
+        return Err(
+            "This HDR file can't be made an ordinary picture: this server's FFmpeg doesn't have the filters for it."
+                .into(),
+        );
     }
     let is_hdr = is_hdr_source && !want_tone;
     let target = p.video.codec.name();
     if is_hdr && target == "h264" {
-        return Err("H.264 can't carry HDR. Choose H.265 or AV1, or making it an ordinary picture, to convert this file.".into());
+        return Err(
+            "H.264 can't carry HDR. Choose H.265 or AV1, or making it an ordinary picture, to convert this file."
+                .into(),
+        );
     }
     let depth = if !p.video.eight_bit && !want_tone && (v.depth > 8 || is_hdr) { 10 } else { 8 };
     let (enc, note) = choose_encoder(target, depth, is_hdr, p, env, v);
     if enc.name.is_empty() {
-        return Err(format!("This server's FFmpeg has no encoder for {}, so this file can't be converted.", codec_name(target)));
+        return Err(format!(
+            "This server's FFmpeg has no encoder for {}, so this file can't be converted.",
+            codec_name(target)
+        ));
     }
     if is_hdr && enc.codec == "h264" {
         return Err("This server's FFmpeg has no H.265 or AV1 encoder, and H.264 can't carry HDR, so this file is left as it is.".into());
@@ -537,7 +566,9 @@ fn decide_one_video(src: &Source, v: &VideoStream, p: &Policy, env: &Env, burn: 
         }
         st.args.extend(["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"].map(String::from));
     } else if is_hdr {
-        st.args.extend(["-color_primaries", "bt2020", "-color_trc", hdr_trc(v), "-colorspace", "bt2020nc"].map(String::from));
+        st.args.extend(
+            ["-color_primaries", "bt2020", "-color_trc", hdr_trc(v), "-colorspace", "bt2020nc"].map(String::from),
+        );
         // Said to the frames too: not every encoder and FFmpeg takes it from options alone.
         st.filters.push(format!("setparams=color_primaries=bt2020:color_trc={}:colorspace=bt2020nc", hdr_trc(v)));
     }
@@ -571,7 +602,10 @@ fn decide_one_video(src: &Source, v: &VideoStream, p: &Policy, env: &Env, burn: 
         pl.warnings.push("HDR10+ scene-by-scene brightness information won't survive. The picture stays HDR10.".into());
     }
     if want_tone {
-        pl.notes.push("HDR is converted to an ordinary picture. Colours and highlights won't match what an HDR screen shows.".into());
+        pl.notes.push(
+            "HDR is converted to an ordinary picture. Colours and highlights won't match what an HDR screen shows."
+                .into(),
+        );
     }
     if v.stereo.is_some() && p.video.three_d == ThreeDChoice::Keep {
         pl.notes.push("This 3D picture stays stored the same way: both eyes in one frame.".into());
@@ -600,7 +634,11 @@ fn decide_covers(src: &Source, pl: &mut Plan) {
         if c.codec != "mjpeg" && c.codec != "png" {
             st.action = Action::Drop;
             st.to.clear();
-            st.why = if pl.container == Container::Mp4 { "An MP4 only holds JPEG and PNG covers.".into() } else { "Only JPEG and PNG covers can be carried across.".into() };
+            st.why = if pl.container == Container::Mp4 {
+                "An MP4 only holds JPEG and PNG covers.".into()
+            } else {
+                "Only JPEG and PNG covers can be carried across.".into()
+            };
         }
         pl.steps.push(st);
     }
@@ -655,7 +693,10 @@ fn decide_audio(src: &Source, p: &Policy, pl: &mut Plan) -> Vec<Step> {
             }
         }
         let t = &src.audio[fallback];
-        keep.push((t, "Kept because a film must keep at least one sound track, and no track matches your choices.".into()));
+        keep.push((
+            t,
+            "Kept because a film must keep at least one sound track, and no track matches your choices.".into(),
+        ));
         dropped.retain(|s| s.index != t.index);
         pl.warnings.push(format!("No sound track matches your languages, so one is kept anyway: {}.", t.describe()));
     }
@@ -689,7 +730,16 @@ fn decide_audio(src: &Source, p: &Policy, pl: &mut Plan) -> Vec<Step> {
         a.languages.len() as i64 + 1
     };
     let stereo_first = |t: &AudioStream| -> i64 {
-        if a.stereo_first && !t.commentary && !t.description && t.channels <= 2 && (t.codec == "aac" || will_convert_to_aac(t, a, container)) { 0 } else { 1 }
+        if a.stereo_first
+            && !t.commentary
+            && !t.description
+            && t.channels <= 2
+            && (t.codec == "aac" || will_convert_to_aac(t, a, container))
+        {
+            0
+        } else {
+            1
+        }
     };
     let extra = |t: &AudioStream| -> i64 { i64::from(t.commentary || t.description) };
     keep.sort_by_key(|(t, _)| (extra(t), rank(t), stereo_first(t)));
@@ -707,7 +757,10 @@ fn decide_audio(src: &Source, p: &Policy, pl: &mut Plan) -> Vec<Step> {
     let mut out: Vec<Step> = Vec::with_capacity(keep.len() + 2);
     let mut has_stereo: Vec<String> = Vec::new();
     for (t, _) in &keep {
-        if extra(t) == 0 && t.channels <= 2 && (!a.stereo_first || t.codec == "aac" || t.codec == "mp3" || will_convert_to_aac(t, a, container)) && !has_stereo.contains(&t.language)
+        if extra(t) == 0
+            && t.channels <= 2
+            && (!a.stereo_first || t.codec == "aac" || t.codec == "mp3" || will_convert_to_aac(t, a, container))
+            && !has_stereo.contains(&t.language)
         {
             has_stereo.push(t.language.clone());
         }
@@ -723,16 +776,17 @@ fn decide_audio(src: &Source, p: &Policy, pl: &mut Plan) -> Vec<Step> {
         if a.add_stereo && extra(t) == 0 && t.channels > 2 && !has_stereo.contains(&t.language) {
             has_stereo.push(t.language.clone());
             let lang = if t.language.is_empty() { &a.untagged_as } else { &t.language };
-            let mut add = Step::new(StepKind::Audio, Action::Add, format!("New track made from {}", t.describe())).with(|s| {
-                s.to = format!("{}, AAC stereo", language_words(lang));
-                s.why = "So devices without surround sound have something to play.".into();
-                s.index = t.index;
-                s.encoder = "aac".into();
-                s.channels = 2;
-                s.bitrate = "192k".into();
-                s.title = "Stereo".into();
-                s.language = file_language(lang);
-            });
+            let mut add = Step::new(StepKind::Audio, Action::Add, format!("New track made from {}", t.describe()))
+                .with(|s| {
+                    s.to = format!("{}, AAC stereo", language_words(lang));
+                    s.why = "So devices without surround sound have something to play.".into();
+                    s.index = t.index;
+                    s.encoder = "aac".into();
+                    s.channels = 2;
+                    s.bitrate = "192k".into();
+                    s.title = "Stereo".into();
+                    s.language = file_language(lang);
+                });
             if a.stereo_first {
                 if i == default_at {
                     add.disposition = "default".into();
@@ -791,7 +845,8 @@ fn audio_needs_converting(t: &AudioStream, a: &AudioPolicy, container: Container
         return None;
     }
     if t.lossless {
-        return (a.lossless == KeepConvert::Convert).then(|| "You chose to convert lossless sound, which takes the most room.".into());
+        return (a.lossless == KeepConvert::Convert)
+            .then(|| "You chose to convert lossless sound, which takes the most room.".into());
     }
     if a.stereo_first && t.channels <= 2 && t.codec != "aac" && t.codec != "mp3" {
         return Some("Every device plays AAC stereo.".into());
@@ -892,7 +947,8 @@ fn decide_subs(src: &Source, p: &Policy, env: &Env, pl: &mut Plan) -> SubPlan {
     let mut out = SubPlan::default();
     let sp = &p.subtitles;
     // The language being heard decides which forced track matters.
-    let mut heard = src.audio.iter().find(|a| a.default && !a.commentary).map(|a| a.language.clone()).unwrap_or_default();
+    let mut heard =
+        src.audio.iter().find(|a| a.default && !a.commentary).map(|a| a.language.clone()).unwrap_or_default();
     if heard.is_empty() && !src.audio.is_empty() {
         heard = src.audio[0].language.clone();
     }
@@ -904,7 +960,10 @@ fn decide_subs(src: &Source, p: &Policy, env: &Env, pl: &mut Plan) -> SubPlan {
             (false, "You chose to remove forced subtitles.".into())
         } else if forced
             && (sp.keep != TrackKeep::None || sp.forced != ForcedChoice::Keep)
-            && (language.is_empty() || language == heard || sp.keep == TrackKeep::All || sp.languages.iter().any(|l| l == language))
+            && (language.is_empty()
+                || language == heard
+                || sp.keep == TrackKeep::All
+                || sp.languages.iter().any(|l| l == language))
         {
             (true, String::new())
         } else if sp.keep == TrackKeep::None {
@@ -931,8 +990,13 @@ fn decide_subs(src: &Source, p: &Policy, env: &Env, pl: &mut Plan) -> SubPlan {
             continue;
         }
         // Burned in, if this is the one to burn.
-        let want_burn = (sp.forced == ForcedChoice::Burn && t.forced) || (sp.forced == ForcedChoice::BurnImages && t.forced && !t.text && pl.container == Container::Mp4);
-        if want_burn && out.burn.is_none() && (t.language.is_empty() || t.language == heard || heard.is_empty()) && can_burn(t, env) {
+        let want_burn = (sp.forced == ForcedChoice::Burn && t.forced)
+            || (sp.forced == ForcedChoice::BurnImages && t.forced && !t.text && pl.container == Container::Mp4);
+        if want_burn
+            && out.burn.is_none()
+            && (t.language.is_empty() || t.language == heard || heard.is_empty())
+            && can_burn(t, env)
+        {
             out.burn = Some(Step::new(StepKind::Subtitle, Action::Burn, t.describe()).with(|s| {
                 s.to = "Drawn into the picture".into();
                 s.why = "A forced track carries dialogue the film needs. Once drawn in it can't be turned off.".into();
@@ -960,7 +1024,11 @@ fn decide_subs(src: &Source, p: &Policy, env: &Env, pl: &mut Plan) -> SubPlan {
                 st.action = Action::Convert;
                 st.encoder = sub_encoder(target).into();
                 st.to = codec_name(target);
-                st.why = if pl.container == Container::Mp4 { "An MP4 holds only its own kind of text subtitle.".into() } else { "You chose plain text subtitles.".into() };
+                st.why = if pl.container == Container::Mp4 {
+                    "An MP4 holds only its own kind of text subtitle.".into()
+                } else {
+                    "You chose plain text subtitles.".into()
+                };
                 if t.codec == "ass" || t.codec == "ssa" {
                     st.why.push_str(" Styling and positioning are lost.");
                 }
@@ -993,7 +1061,10 @@ fn decide_subs(src: &Source, p: &Policy, env: &Env, pl: &mut Plan) -> SubPlan {
                 st.to.clear();
                 st.why = why.into();
                 if sp.images != ImageChoice::Drop {
-                    pl.warnings.push(format!("This subtitle will be lost: {}. Keep the original, or choose MKV, if you need it.", t.describe()));
+                    pl.warnings.push(format!(
+                        "This subtitle will be lost: {}. Keep the original, or choose MKV, if you need it.",
+                        t.describe()
+                    ));
                 }
             }
         } else {
@@ -1098,10 +1169,9 @@ fn decide_rest(src: &Source, pl: &mut Plan) {
                 s.index = a.index;
             }));
         } else {
-            pl.steps.push(
-                Step::new(StepKind::Attachment, Action::Drop, format!("Attached file {named}"))
-                    .with(|s| s.why = "An MP4 can't hold attached files. These are usually fonts for styled subtitles.".into()),
-            );
+            pl.steps.push(Step::new(StepKind::Attachment, Action::Drop, format!("Attached file {named}")).with(|s| {
+                s.why = "An MP4 can't hold attached files. These are usually fonts for styled subtitles.".into()
+            }));
         }
     }
     for o in &src.other {
@@ -1151,7 +1221,11 @@ fn finish(src: &Source, p: &Policy, pl: &mut Plan) {
     }
     if !p.audio.default.is_empty() && !changed {
         for st in &pl.steps {
-            if st.kind == StepKind::Audio && st.action == Action::Keep && st.disposition.contains("default") && src.audio.iter().any(|a| a.index == st.index && !a.default) {
+            if st.kind == StepKind::Audio
+                && st.action == Action::Keep
+                && st.disposition.contains("default")
+                && src.audio.iter().any(|a| a.index == st.index && !a.default)
+            {
                 changed = true;
             }
         }
@@ -1162,7 +1236,8 @@ fn finish(src: &Source, p: &Policy, pl: &mut Plan) {
     }
     if !changed {
         pl.verdict = Verdict::Skip;
-        pl.reason = if pl.notes.is_empty() { "Already matches: nothing would change." } else { "Nothing would change." }.into();
+        pl.reason =
+            if pl.notes.is_empty() { "Already matches: nothing would change." } else { "Nothing would change." }.into();
     } else if encoded {
         pl.verdict = Verdict::Convert;
         pl.reason = convert_summary(pl).into();
@@ -1192,7 +1267,8 @@ pub(crate) mod tests {
     use std::path::PathBuf;
 
     pub(crate) fn test_env() -> Env {
-        let enc: BTreeSet<String> = ["libx264", "libx265", "libsvtav1", "aac", "ac3", "eac3", "libopus", "hevc_nvenc"].map(String::from).into();
+        let enc: BTreeSet<String> =
+            ["libx264", "libx265", "libsvtav1", "aac", "ac3", "eac3", "libopus", "hevc_nvenc"].map(String::from).into();
         let mut e = Env::new(enc, BTreeSet::new());
         e.has_filter = std::sync::Arc::new(|_| true);
         e.tone_map = Some(|_| "tonemap-chain".to_string());
@@ -1235,7 +1311,10 @@ pub(crate) mod tests {
         v.codec = "mpeg2video".into();
         let s = src("a.mp4", 60.0, vec![v], vec![audio(1, "aac", 2, "en")]);
         let pl = decide(&s, &pol(PresetId::Compatible), &env, PlanOptions::default());
-        assert_eq!((pl.verdict, pl.reason.as_str()), (Verdict::Convert, "The picture is converted. The sound stays as it is."));
+        assert_eq!(
+            (pl.verdict, pl.reason.as_str()),
+            (Verdict::Convert, "The picture is converted. The sound stays as it is.")
+        );
         // Remux: only tidied.
         let s = src("a.mp4", 60.0, vec![h264(1080)], vec![audio(1, "aac", 2, "en")]);
         let pl = decide(&s, &pol(PresetId::BestQuality), &env, PlanOptions::default());
@@ -1258,10 +1337,12 @@ pub(crate) mod tests {
         v.pix_fmt = "yuv420p10le".into();
         (v.width, v.depth, v.range, v.kbps) = (3840, 10, PictureRange::Hdr10, 30000);
         let mut truehd = audio(1, "truehd", 8, "en");
-        (truehd.profile, truehd.default, truehd.lossless, truehd.objects) = ("Dolby TrueHD + Dolby Atmos".into(), true, true, true);
+        (truehd.profile, truehd.default, truehd.lossless, truehd.objects) =
+            ("Dolby TrueHD + Dolby Atmos".into(), true, true, true);
         let mut comm = audio(4, "ac3", 2, "en");
         (comm.commentary, comm.title) = (true, "Commentary".into());
-        let mut s = src("a.mkv", 7200.0, vec![v], vec![truehd, audio(2, "ac3", 6, "en"), audio(3, "dts", 6, "fr"), comm]);
+        let mut s =
+            src("a.mkv", 7200.0, vec![v], vec![truehd, audio(2, "ac3", 6, "en"), audio(3, "dts", 6, "fr"), comm]);
         s.size = 30 << 30;
         let mut forced = sub(6, "hdmv_pgs_subtitle", "en");
         forced.forced = true;
@@ -1269,14 +1350,35 @@ pub(crate) mod tests {
         let pl = decide(&s, &pol(PresetId::Compatible), &test_env(), PlanOptions::default());
         assert_eq!((pl.verdict, pl.container, pl.ext.as_str()), (Verdict::Convert, Container::Mp4, "mp4"), "{pl:?}");
         let v = steps_of(&pl, StepKind::Video)[0];
-        assert!(v.encoder == "libx264" && v.filters.contains(&"tonemap-chain".to_string()) && v.filters.contains(&"scale=-2:1080:flags=bicubic".to_string()), "{v:?}");
+        assert!(
+            v.encoder == "libx264"
+                && v.filters.contains(&"tonemap-chain".to_string())
+                && v.filters.contains(&"scale=-2:1080:flags=bicubic".to_string()),
+            "{v:?}"
+        );
         assert!(v.to.contains("1080p") && v.to.contains("ordinary"), "to: {}", v.to);
         let au = steps_of(&pl, StepKind::Audio);
-        assert!(au[0].action == Action::Add && au[0].encoder == "aac" && au[0].disposition == "default", "the first track should be a new default stereo one: {:?}", au[0]);
+        assert!(
+            au[0].action == Action::Add && au[0].encoder == "aac" && au[0].disposition == "default",
+            "the first track should be a new default stereo one: {:?}",
+            au[0]
+        );
         assert!(pl.warnings.iter().all(|w| !w.contains("subtitle")), "no subtitle is lost here: {:?}", pl.warnings);
-        assert!(pl.exports.iter().any(|e| e.action == Action::Export && e.language == "en"), "the English picture subtitle should be exported: {:?}", pl.exports);
-        assert!(pl.burn.as_ref().is_some_and(|b| b.from.contains("forced")), "the forced track should be burned: {:?}", pl.burn);
-        assert!(pl.warnings.iter().any(|w| w.contains("Object sound won't survive")), "no warning about Atmos: {:?}", pl.warnings);
+        assert!(
+            pl.exports.iter().any(|e| e.action == Action::Export && e.language == "en"),
+            "the English picture subtitle should be exported: {:?}",
+            pl.exports
+        );
+        assert!(
+            pl.burn.as_ref().is_some_and(|b| b.from.contains("forced")),
+            "the forced track should be burned: {:?}",
+            pl.burn
+        );
+        assert!(
+            pl.warnings.iter().any(|w| w.contains("Object sound won't survive")),
+            "no warning about Atmos: {:?}",
+            pl.warnings
+        );
         // The French DTS surround and its text subtitles stay in an MP4 form.
         assert!(steps_of(&pl, StepKind::Subtitle).iter().any(|s| s.encoder == "mov_text"));
     }
@@ -1287,7 +1389,8 @@ pub(crate) mod tests {
         let env = test_env();
         let hdr = |depth| {
             let mut v = h264(2160);
-            (v.codec, v.pix_fmt, v.depth, v.range) = ("mpeg2video".into(), "yuv420p10le".into(), depth, PictureRange::Hdr10);
+            (v.codec, v.pix_fmt, v.depth, v.range) =
+                ("mpeg2video".into(), "yuv420p10le".into(), depth, PictureRange::Hdr10);
             v.mastering = "G(1,2)B(3,4)R(5,6)WP(7,8)L(9,1)".into();
             v.content_light = "1000,400".into();
             v
@@ -1296,7 +1399,10 @@ pub(crate) mod tests {
         let s = src("a.mkv", 60.0, vec![hdr(10)], vec![]);
         let pl = decide(&s, &pol(PresetId::Compatible), &env, PlanOptions::default());
         let v = steps_of(&pl, StepKind::Video)[0];
-        assert!(v.filters.contains(&"tonemap-chain".to_string()) && v.args.windows(2).any(|w| w == ["-color_trc", "bt709"]), "{v:?}");
+        assert!(
+            v.filters.contains(&"tonemap-chain".to_string()) && v.args.windows(2).any(|w| w == ["-color_trc", "bt709"]),
+            "{v:?}"
+        );
         assert!(pl.notes.iter().any(|n| n.contains("ordinary picture")));
         // Without the filters it can't be.
         let mut none = test_env();
@@ -1311,7 +1417,12 @@ pub(crate) mod tests {
         assert!(v.args.windows(2).any(|w| w == ["-color_trc", "smpte2084"]));
         assert!(v.filters.iter().any(|f| f.starts_with("setparams=color_primaries=bt2020")));
         let params = &v.args[v.args.iter().position(|a| a == "-x265-params").unwrap() + 1];
-        assert!(params.contains("master-display=G(1,2)") && params.contains("max-cll=1000,400") && params.contains("hdr10=1"), "{params}");
+        assert!(
+            params.contains("master-display=G(1,2)")
+                && params.contains("max-cll=1000,400")
+                && params.contains("hdr10=1"),
+            "{params}"
+        );
         assert!(v.to.contains("10-bit") && v.to.contains("HDR10"), "{}", v.to);
         let mut p = pol(PresetId::SaveSpace);
         p.video.codec = VideoCodec::H264;
@@ -1321,7 +1432,8 @@ pub(crate) mod tests {
         // HLG says so.
         let mut hlg = hdr(10);
         hlg.range = PictureRange::Hlg;
-        let pl = decide(&src("a.mkv", 60.0, vec![hlg], vec![]), &pol(PresetId::SaveSpace), &env, PlanOptions::default());
+        let pl =
+            decide(&src("a.mkv", 60.0, vec![hlg], vec![]), &pol(PresetId::SaveSpace), &env, PlanOptions::default());
         let v = steps_of(&pl, StepKind::Video)[0];
         assert!(v.args.windows(2).any(|w| w == ["-color_trc", "arib-std-b67"]) && v.to.contains("HLG"), "{v:?}");
         // Dolby Vision profile 5 is refused, others convert from the base layer with a warning, and keeping it means no
@@ -1329,7 +1441,12 @@ pub(crate) mod tests {
         let mut dv = hdr(10);
         (dv.dv, dv.dv_profile, dv.dynamic) = (true, 5, "Dolby Vision profile 5.0".into());
         dv.range = PictureRange::Dv5;
-        let pl = decide(&src("a.mkv", 60.0, vec![dv.clone()], vec![]), &pol(PresetId::Compatible), &env, PlanOptions::default());
+        let pl = decide(
+            &src("a.mkv", 60.0, vec![dv.clone()], vec![]),
+            &pol(PresetId::Compatible),
+            &env,
+            PlanOptions::default(),
+        );
         assert_eq!(pl.verdict, Verdict::Refuse);
         assert!(pl.reason.contains("profile 5"));
         (dv.dv_profile, dv.range, dv.dynamic) = (8, PictureRange::Hdr10, "Dolby Vision profile 8.1".into());
@@ -1347,7 +1464,8 @@ pub(crate) mod tests {
         // HDR10+ is lost when converted to HDR10 and said so.
         let mut plus = hdr(10);
         plus.dynamic = "HDR10+".into();
-        let pl = decide(&src("a.mkv", 60.0, vec![plus], vec![]), &pol(PresetId::SaveSpace), &env, PlanOptions::default());
+        let pl =
+            decide(&src("a.mkv", 60.0, vec![plus], vec![]), &pol(PresetId::SaveSpace), &env, PlanOptions::default());
         assert!(pl.warnings.iter().any(|w| w.contains("HDR10+")));
     }
 
@@ -1400,9 +1518,15 @@ pub(crate) mod tests {
     #[test]
     fn audio_bitrates() {
         for (codec, ch, want) in [
-            ("aac", 1, "96k"), ("aac", 2, "192k"), ("aac", 6, "384k"), ("aac", 8, "512k"),
-            ("opus", 2, "128k"), ("opus", 6, "256k"), ("opus", 8, "384k"),
-            ("ac3", 2, "224k"), ("eac3", 6, "640k"),
+            ("aac", 1, "96k"),
+            ("aac", 2, "192k"),
+            ("aac", 6, "384k"),
+            ("aac", 8, "512k"),
+            ("opus", 2, "128k"),
+            ("opus", 6, "256k"),
+            ("opus", 8, "384k"),
+            ("ac3", 2, "224k"),
+            ("eac3", 6, "640k"),
         ] {
             assert_eq!(audio_rate(codec, ch), want, "{codec} {ch}");
         }
@@ -1436,9 +1560,11 @@ pub(crate) mod tests {
         p.audio.keep_original = false;
         p.audio.languages = vec!["fr".into(), "ja".into()];
         let pl = decide(&s, &p, &env, PlanOptions::default());
-        let kept: Vec<_> = steps_of(&pl, StepKind::Audio).iter().filter(|s| s.action == Action::Keep).map(|s| s.index).collect();
+        let kept: Vec<_> =
+            steps_of(&pl, StepKind::Audio).iter().filter(|s| s.action == Action::Keep).map(|s| s.index).collect();
         assert_eq!(kept, [2, 3], "{:?}", pl.steps);
-        let dropped: Vec<_> = steps_of(&pl, StepKind::Audio).iter().filter(|s| s.action == Action::Drop).map(|s| s.index).collect();
+        let dropped: Vec<_> =
+            steps_of(&pl, StepKind::Audio).iter().filter(|s| s.action == Action::Drop).map(|s| s.index).collect();
         assert_eq!(dropped, [1]);
         // The default flag moves to the kept track the languages put first.
         assert!(steps_of(&pl, StepKind::Audio)[0].disposition.contains("default"));
@@ -1446,7 +1572,8 @@ pub(crate) mod tests {
         p.audio.languages = vec!["ja".into()];
         p.audio.keep_original = true;
         let pl = decide(&s, &p, &env, PlanOptions::default());
-        let kept: Vec<_> = steps_of(&pl, StepKind::Audio).iter().filter(|s| s.action == Action::Keep).map(|s| s.index).collect();
+        let kept: Vec<_> =
+            steps_of(&pl, StepKind::Audio).iter().filter(|s| s.action == Action::Keep).map(|s| s.index).collect();
         assert_eq!(kept, [3, 1]);
         // A film is never silent, with a warning.
         p.audio.keep_original = false;
@@ -1525,7 +1652,14 @@ pub(crate) mod tests {
         // Sidecar files can be embedded.
         let mut s3 = s.clone();
         s3.subs.clear();
-        s3.sidecars = vec![Sidecar { path: "/m/a.en.srt".into(), codec: "subrip".into(), language: "en".into(), forced: false, sdh: false, text: true }];
+        s3.sidecars = vec![Sidecar {
+            path: "/m/a.en.srt".into(),
+            codec: "subrip".into(),
+            language: "en".into(),
+            forced: false,
+            sdh: false,
+            text: true,
+        }];
         let mut p = pol(PresetId::BestQuality);
         p.subtitles.sidecars = SidecarChoice::Embed;
         let pl = decide(&s3, &p, &env, PlanOptions::default());
@@ -1564,7 +1698,11 @@ pub(crate) mod tests {
         for c in MP4_AUDIO {
             assert!(Container::Mp4.holds_audio(c));
         }
-        assert!(!Container::Mp4.holds_video("vp8") && !Container::Mp4.holds_audio("truehd") && !Container::Mp4.holds_audio("dts"));
+        assert!(
+            !Container::Mp4.holds_video("vp8")
+                && !Container::Mp4.holds_audio("truehd")
+                && !Container::Mp4.holds_audio("dts")
+        );
         assert!(Container::Mkv.holds_video("vp8") && Container::Mkv.holds_audio("truehd"));
         for c in ["subrip", "ass", "ssa", "webvtt", "hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle"] {
             assert!(Container::Mkv.holds_subtitle(c) && !Container::Mp4.holds_subtitle(c), "{c}");
@@ -1645,7 +1783,8 @@ pub(crate) mod tests {
         v.codec = "mpeg2video".into();
         let mut s = src("a.mkv", 60.0, vec![v], vec![]);
         assert_eq!(steps_of(&decide(&s, &p, &env, PlanOptions::default()), StepKind::Video)[0].encoder, "hevc_nvenc");
-        (s.video[0].codec, s.video[0].range, s.video[0].depth, s.video[0].pix_fmt) = ("vp8".into(), PictureRange::Hdr10, 10, "yuv420p10le".into());
+        (s.video[0].codec, s.video[0].range, s.video[0].depth, s.video[0].pix_fmt) =
+            ("vp8".into(), PictureRange::Hdr10, 10, "yuv420p10le".into());
         let pl = decide(&s, &p, &env, PlanOptions::default());
         let st = steps_of(&pl, StepKind::Video)[0];
         assert_eq!(st.encoder, "libx265", "HDR should use the software encoder: {st:?}");
@@ -1691,7 +1830,10 @@ pub(crate) mod tests {
         let mut p = pol(PresetId::Compatible);
         p.video.speed = Speed::Faster;
         let st = find(&p);
-        assert_eq!((st.encoder.as_str(), value(&st, "-preset"), value(&st, "-crf")), ("libx264", "veryfast".into(), "21".into()));
+        assert_eq!(
+            (st.encoder.as_str(), value(&st, "-preset"), value(&st, "-crf")),
+            ("libx264", "veryfast".into(), "21".into())
+        );
         p.video.speed = Speed::Slower;
         assert_eq!(value(&find(&p), "-preset"), "slow");
         p.video.speed = Speed::Balanced;
@@ -1699,14 +1841,20 @@ pub(crate) mod tests {
         let mut p = pol(PresetId::SaveSpace);
         p.video.skip_below_kbps = 0;
         let st = find(&p);
-        assert_eq!((st.encoder.as_str(), value(&st, "-preset"), value(&st, "-crf")), ("libx265", "faster".into(), "27".into()));
+        assert_eq!(
+            (st.encoder.as_str(), value(&st, "-preset"), value(&st, "-crf")),
+            ("libx265", "faster".into(), "27".into())
+        );
         p.video.speed = Speed::Faster;
         assert_eq!(value(&find(&p), "-preset"), "superfast");
         p.video.speed = Speed::Slower;
         assert_eq!(value(&find(&p), "-preset"), "medium");
         p.video.codec = VideoCodec::Av1;
         let st = find(&p);
-        assert_eq!((st.encoder.as_str(), value(&st, "-preset"), value(&st, "-crf")), ("libsvtav1", "6".into(), "31".into()));
+        assert_eq!(
+            (st.encoder.as_str(), value(&st, "-preset"), value(&st, "-crf")),
+            ("libsvtav1", "6".into(), "31".into())
+        );
         p.video.speed = Speed::Balanced;
         assert_eq!(value(&find(&p), "-preset"), "8");
         p.video.speed = Speed::Faster;
@@ -1729,7 +1877,10 @@ pub(crate) mod tests {
         assert_eq!(pl.verdict, Verdict::Skip);
         assert!(pl.notes.iter().any(|n| n.contains("already small")));
         v.kbps = 5000;
-        assert_eq!(decide(&src("a.mkv", 60.0, vec![v], vec![]), &p, &test_env(), PlanOptions::default()).verdict, Verdict::Convert);
+        assert_eq!(
+            decide(&src("a.mkv", 60.0, vec![v], vec![]), &p, &test_env(), PlanOptions::default()).verdict,
+            Verdict::Convert
+        );
     }
 
     /// Port of TestTitlesFromFilesStaySeparateArguments, the plan side: a title never becomes a step's encoder or option.

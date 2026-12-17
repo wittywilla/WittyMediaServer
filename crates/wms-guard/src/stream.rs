@@ -4,7 +4,7 @@
 //! The marks of the stream formats: ASF, MPEG transport streams, MPEG program streams (DVD) and Blu-ray source
 //! packets. Detection only.
 
-use crate::source::{read_up_to, Source};
+use crate::source::{Source, read_up_to};
 
 /// How many transport packets are sampled at each place.
 const TS_SAMPLE_PACKETS: usize = 3000;
@@ -13,10 +13,13 @@ pub(crate) const SECTOR: u64 = 2048;
 /// How many packs of a program stream are looked at, at the start and in the middle.
 const PS_PACKS: u64 = 512;
 
-const ASF_HEADER: [u8; 16] = [0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C];
+const ASF_HEADER: [u8; 16] =
+    [0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C];
 /// The Content Encryption and Extended Content Encryption objects.
-const ASF_ENCRYPTION: [u8; 16] = [0xFB, 0xB3, 0x11, 0x22, 0x23, 0xBD, 0xD2, 0x11, 0xB4, 0xB7, 0x00, 0xA0, 0xC9, 0x55, 0xFC, 0x6E];
-const ASF_EXT_ENCRYPTION: [u8; 16] = [0x14, 0xE6, 0x8A, 0x29, 0x22, 0x26, 0x17, 0x4C, 0xB9, 0x35, 0xDA, 0xE0, 0x7E, 0xE9, 0x28, 0x9C];
+const ASF_ENCRYPTION: [u8; 16] =
+    [0xFB, 0xB3, 0x11, 0x22, 0x23, 0xBD, 0xD2, 0x11, 0xB4, 0xB7, 0x00, 0xA0, 0xC9, 0x55, 0xFC, 0x6E];
+const ASF_EXT_ENCRYPTION: [u8; 16] =
+    [0x14, 0xE6, 0x8A, 0x29, 0x22, 0x26, 0x17, 0x4C, 0xB9, 0x35, 0xDA, 0xE0, 0x7E, 0xE9, 0x28, 0x9C];
 
 /// Whether a head starts an ASF file.
 pub(crate) fn is_asf_head(b: &[u8]) -> bool {
@@ -135,10 +138,7 @@ pub(crate) fn unit_clear(u: &[u8]) -> bool {
 /// with their scrambling bits set.
 pub(crate) fn units_scrambled(buf: &[u8]) -> bool {
     let units = buf.chunks_exact(ALIGNED_UNIT).filter(|u| unit_encrypted(u)).count();
-    let packets = buf
-        .chunks_exact(SOURCE_PACKET)
-        .filter(|p| p[4] == 0x47 && p[7] & 0xC0 != 0)
-        .count();
+    let packets = buf.chunks_exact(SOURCE_PACKET).filter(|p| p[4] == 0x47 && p[7] & 0xC0 != 0).count();
     units >= 2 || packets > 16
 }
 

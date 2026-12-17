@@ -83,7 +83,10 @@ pub struct StampDiff {
 }
 
 /// Compares what a walk found with what is known, by path.
-pub fn diff_stamps<'a>(known: &HashMap<PathBuf, FileStamp>, found: impl IntoIterator<Item = (&'a Path, FileStamp)>) -> StampDiff {
+pub fn diff_stamps<'a>(
+    known: &HashMap<PathBuf, FileStamp>,
+    found: impl IntoIterator<Item = (&'a Path, FileStamp)>,
+) -> StampDiff {
     let mut out = StampDiff::default();
     let mut seen = std::collections::HashSet::new();
     for (p, st) in found {
@@ -129,10 +132,15 @@ mod tests {
 
     #[test]
     fn diff_by_path() {
-        let known: HashMap<PathBuf, FileStamp> = [("/a".into(), st(1, 1, None)), ("/b".into(), st(1, 1, None)), ("/c".into(), st(1, 1, None))].into();
-        let found = [(Path::new("/a"), st(1, 1, None)), (Path::new("/b"), st(5, 1, None)), (Path::new("/d"), st(1, 1, None))];
+        let known: HashMap<PathBuf, FileStamp> =
+            [("/a".into(), st(1, 1, None)), ("/b".into(), st(1, 1, None)), ("/c".into(), st(1, 1, None))].into();
+        let found =
+            [(Path::new("/a"), st(1, 1, None)), (Path::new("/b"), st(5, 1, None)), (Path::new("/d"), st(1, 1, None))];
         let d = diff_stamps(&known, found);
-        assert_eq!((d.new, d.changed, d.unchanged, d.gone), (vec![PathBuf::from("/d")], vec!["/b".into()], vec!["/a".into()], vec!["/c".into()]));
+        assert_eq!(
+            (d.new, d.changed, d.unchanged, d.gone),
+            (vec![PathBuf::from("/d")], vec!["/b".into()], vec!["/a".into()], vec!["/c".into()])
+        );
     }
 
     #[test]

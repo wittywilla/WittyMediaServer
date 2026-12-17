@@ -36,18 +36,50 @@ impl EncoderChoice {
         let preset = preset.or(quality.preset.as_deref()).filter(|p| !p.is_empty()).unwrap_or("veryfast").to_string();
         let (codec, pix_fmt, mut args) = if target_codec == "hevc" {
             let pix = if ten_bit { "yuv420p10le" } else { "yuv420p" };
-            let args = ["-preset", &preset, "-crf", &(crf + 2).to_string(), "-pix_fmt", pix, "-tag:v", "hvc1", "-x265-params", "scenecut=0:open-gop=0"].map(String::from).to_vec();
+            let args = [
+                "-preset",
+                &preset,
+                "-crf",
+                &(crf + 2).to_string(),
+                "-pix_fmt",
+                pix,
+                "-tag:v",
+                "hvc1",
+                "-x265-params",
+                "scenecut=0:open-gop=0",
+            ]
+            .map(String::from)
+            .to_vec();
             ("libx265", pix, args)
         } else {
-            let args = ["-preset", &preset, "-crf", &crf.to_string(), "-profile:v", "high", "-level", "4.1", "-pix_fmt", "yuv420p", "-x264-params", "scenecut=0:open_gop=0"]
-                .map(String::from)
-                .to_vec();
+            let args = [
+                "-preset",
+                &preset,
+                "-crf",
+                &crf.to_string(),
+                "-profile:v",
+                "high",
+                "-level",
+                "4.1",
+                "-pix_fmt",
+                "yuv420p",
+                "-x264-params",
+                "scenecut=0:open_gop=0",
+            ]
+            .map(String::from)
+            .to_vec();
             ("libx264", "yuv420p", args)
         };
         if !quality.video_args.is_empty() {
             args.clone_from(&quality.video_args);
         }
-        EncoderChoice { codec: codec.to_string(), args, input_args: Vec::new(), pix_fmt: pix_fmt.to_string(), upload: None }
+        EncoderChoice {
+            codec: codec.to_string(),
+            args,
+            input_args: Vec::new(),
+            pix_fmt: pix_fmt.to_string(),
+            upload: None,
+        }
     }
 
     /// Whether this is an encoder on the graphics chip.
@@ -138,7 +170,11 @@ impl GpuPipe {
         }
         let strs = |a: &[&str]| a.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
         Some(match family {
-            PipeFamily::Cuda => GpuPipe { input: strs(&["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]), family, id: "pipeline:cuda" },
+            PipeFamily::Cuda => GpuPipe {
+                input: strs(&["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]),
+                family,
+                id: "pipeline:cuda",
+            },
             PipeFamily::Qsv => {
                 let mut input = strs(&["-hwaccel", "qsv", "-hwaccel_output_format", "qsv"]);
                 if hints.qsv_device {
@@ -153,7 +189,9 @@ impl GpuPipe {
                 }
                 GpuPipe { input, family, id: "pipeline:vaapi" }
             }
-            PipeFamily::VideoToolbox => GpuPipe { input: strs(&["-hwaccel", "videotoolbox"]), family, id: "pipeline:videotoolbox" },
+            PipeFamily::VideoToolbox => {
+                GpuPipe { input: strs(&["-hwaccel", "videotoolbox"]), family, id: "pipeline:videotoolbox" }
+            }
         })
     }
 
@@ -344,9 +382,18 @@ impl EncoderSelector for SoftwareSelector {
     fn choose(&self, req: &ChoiceRequest<'_>) -> HwChoice {
         let ten = req.source.pix_fmt.contains("10") || req.source.pix_fmt.contains("12");
         let target = if req.source.target_codec.is_empty() { "h264" } else { &req.source.target_codec };
-        let mut enc = EncoderChoice::software(target, req.quality, req.preset, ten && target == "hevc" && req.source.tone_map.is_none());
+        let mut enc = EncoderChoice::software(
+            target,
+            req.quality,
+            req.preset,
+            ten && target == "hevc" && req.source.tone_map.is_none(),
+        );
         if let Some(rate) = req.source.cap_rate.as_deref() {
-            let profile = wms_media::hw::Profile { cap_rate: Some(rate), video_args: &req.quality.video_args, ..wms_media::hw::Profile::default() };
+            let profile = wms_media::hw::Profile {
+                cap_rate: Some(rate),
+                video_args: &req.quality.video_args,
+                ..wms_media::hw::Profile::default()
+            };
             enc.args = wms_media::hw::encoders::cap_args("libx264", &enc.args, &profile);
         }
         HwChoice { encoder: enc, pipe: None, placebo: false, level: req.level, key: None }
@@ -370,9 +417,17 @@ pub fn step_down(c: &HwChoice, early: bool, said: &str) -> (Level, bool) {
 /// job when it has room (LIB2-056).
 pub fn out_of_room(said: &str) -> bool {
     let said = said.to_lowercase();
-    ["openencodesessionex", "out of memory", "cuda_error_out_of_memory", "cannot allocate memory", "incompatible client key", "no free encoding sessions", "resource temporarily unavailable"]
-        .iter()
-        .any(|w| said.contains(w))
+    [
+        "openencodesessionex",
+        "out of memory",
+        "cuda_error_out_of_memory",
+        "cannot allocate memory",
+        "incompatible client key",
+        "no free encoding sessions",
+        "resource temporarily unavailable",
+    ]
+    .iter()
+    .any(|w| said.contains(w))
 }
 
 /// Why a job converts on the processor rather than the graphics chip, in words for the log (LIB2-057): None when the chip
@@ -392,7 +447,9 @@ pub fn why_processor(spec: &super::spec::Spec, hc: &HwChoice, report: Option<&Ha
         return Some("no hardware encoder is turned on in Settings".to_string());
     }
     let Some(report) = report.filter(|r| r.done) else {
-        return Some("the hardware encoders are still being tested (a minute or so after the server starts)".to_string());
+        return Some(
+            "the hardware encoders are still being tested (a minute or so after the server starts)".to_string(),
+        );
     };
     let mut why = Vec::new();
     for st in report.encoders.iter().filter(|s| spec.quality.hw.contains(&s.name)) {
@@ -442,7 +499,10 @@ mod tests {
         let q = Quality::default();
         let e = EncoderChoice::software("h264", &q, None, false);
         assert_eq!(e.codec, "libx264");
-        assert_eq!(e.args.join(" "), "-preset veryfast -crf 21 -profile:v high -level 4.1 -pix_fmt yuv420p -x264-params scenecut=0:open_gop=0");
+        assert_eq!(
+            e.args.join(" "),
+            "-preset veryfast -crf 21 -profile:v high -level 4.1 -pix_fmt yuv420p -x264-params scenecut=0:open_gop=0"
+        );
         let fast = EncoderChoice::software("h264", &q, Some("ultrafast"), false);
         assert_eq!(fast.args[1], "ultrafast");
         let x265 = EncoderChoice::software("hevc", &q, None, true);
@@ -473,7 +533,9 @@ mod tests {
         let (scale, down) = p.scale(720, "nv12");
         assert_eq!(scale, "scale_cuda=w='trunc(iw*sar*oh/ih/2)*2':h='trunc(min(ih,720)/2)*2':format=nv12");
         assert_eq!(down, "hwdownload,format=nv12");
-        assert!(GpuPipe::for_encoder("h264_qsv", "h264", "yuv420p", &h).is_some_and(|q| q.deinterlace("bwdif=x").is_none()));
+        assert!(
+            GpuPipe::for_encoder("h264_qsv", "h264", "yuv420p", &h).is_some_and(|q| q.deinterlace("bwdif=x").is_none())
+        );
         // What the chip doesn't decode: 10-bit H.264, 4:2:2, old codecs, unknown pictures, other encoders.
         assert!(GpuPipe::for_encoder("h264_nvenc", "h264", "yuv420p10le", &h).is_none());
         assert!(GpuPipe::for_encoder("h264_nvenc", "hevc", "yuv420p10le", &h).is_some());
@@ -485,7 +547,10 @@ mod tests {
         let no = PipeHints { driver_decodes: Some(false), ..PipeHints::default() };
         assert!(GpuPipe::for_encoder("h264_vaapi", "hevc", "yuv420p", &no).is_none());
         let va = PipeHints { vaapi_device: Some("/dev/dri/renderD128".into()), ..PipeHints::default() };
-        assert!(GpuPipe::for_encoder("h264_vaapi", "h264", "nv12", &va).is_some_and(|p| p.input.ends_with(&["-hwaccel_device".into(), "/dev/dri/renderD128".into()])));
+        assert!(
+            GpuPipe::for_encoder("h264_vaapi", "h264", "nv12", &va)
+                .is_some_and(|p| p.input.ends_with(&["-hwaccel_device".into(), "/dev/dri/renderD128".into()]))
+        );
         let vt = GpuPipe::for_encoder("h264_videotoolbox", "h264", "yuv420p", &h).unwrap();
         assert!(!vt.on_chip());
     }
@@ -505,9 +570,17 @@ mod tests {
         assert_eq!(step_down(&chip_choice(true, true, Level::CpuDecode), false, "x"), (Level::CpuDecode, false));
         assert_eq!(step_down(&chip_choice(false, true, Level::CpuDecode), false, "x"), (Level::Software, false));
         let full = "[h264_nvenc] OpenEncodeSessionEx failed: incompatible client key (21)";
-        assert_eq!(step_down(&chip_choice(true, true, Level::Gpu), true, full), (Level::CpuDecode, false), "only full: others still try");
+        assert_eq!(
+            step_down(&chip_choice(true, true, Level::Gpu), true, full),
+            (Level::CpuDecode, false),
+            "only full: others still try"
+        );
         assert_eq!(step_down(&chip_choice(false, false, Level::Software), true, "x"), (Level::Software, false));
-        assert!(out_of_room("CUDA_ERROR_OUT_OF_MEMORY") && out_of_room("Cannot allocate memory") && !out_of_room("Error while filtering"));
+        assert!(
+            out_of_room("CUDA_ERROR_OUT_OF_MEMORY")
+                && out_of_room("Cannot allocate memory")
+                && !out_of_room("Error while filtering")
+        );
     }
 
     #[test]

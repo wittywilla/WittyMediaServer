@@ -55,7 +55,10 @@ fn sources_are_asked_in_order() {
     let mut c = cfg();
     c.tvdb = Some((Secret::new("k"), Secret::new("")));
     let (s, _) = sources(c, FixtureFetch::new());
-    assert_eq!(s.source_labels(TitleKind::Film, LibType::Anime, "anime"), ["TMDB", "TMDB", "TheTVDB", "TVmaze", "AniList"]);
+    assert_eq!(
+        s.source_labels(TitleKind::Film, LibType::Anime, "anime"),
+        ["TMDB", "TMDB", "TheTVDB", "TVmaze", "AniList"]
+    );
     let mut c = Config { pacing: Pacing::off(), ..Default::default() };
     c.tvmaze_on = false;
     let (s, _) = sources(c, FixtureFetch::new());
@@ -79,7 +82,10 @@ fn a_failing_source_is_a_warning() {
 // LIB-041: an exact id finds exactly that.
 #[test]
 fn an_exact_id_scores_a_hundred() {
-    let f = FixtureFetch::new().json("/movie/11", json!({"id": 11, "title": "The Paper Lantern", "release_date": "2011-05-01", "overview": "A lamp."}));
+    let f = FixtureFetch::new().json(
+        "/movie/11",
+        json!({"id": 11, "title": "The Paper Lantern", "release_date": "2011-05-01", "overview": "A lamp."}),
+    );
     let (s, _) = sources(cfg(), f);
     let res = run(s.search(&SearchQuery::typed(TitleKind::Film, LibType::Movies, "tmdb:11", None)));
     assert!(res.exact);
@@ -93,7 +99,12 @@ fn an_exact_id_scores_a_hundred() {
 fn an_imdb_id_is_found_through_tmdb() {
     let f = FixtureFetch::new().json("/find/tt0000001", json!({"movie_results":[{"id": 11, "title": "The Paper Lantern", "release_date": "2011-05-01"}], "tv_results": []}));
     let (s, _) = sources(cfg(), f);
-    let res = run(s.search(&SearchQuery::typed(TitleKind::Film, LibType::Movies, "https://www.imdb.com/title/tt0000001/", None)));
+    let res = run(s.search(&SearchQuery::typed(
+        TitleKind::Film,
+        LibType::Movies,
+        "https://www.imdb.com/title/tt0000001/",
+        None,
+    )));
     assert_eq!(res.results[0].source, Source::Tmdb);
 }
 
@@ -111,7 +122,10 @@ fn tmdb_film_details_are_read_in_full() {
     c.rating_country = "GB".into();
     let (s, _) = sources(c, f);
     let d = run(s.details(&Source::Tmdb, "11")).expect("details");
-    assert_eq!((d.title.as_str(), d.year, d.runtime_min, d.content_rating.as_str()), ("The Paper Lantern", Some(2011), 98, "12A"));
+    assert_eq!(
+        (d.title.as_str(), d.year, d.runtime_min, d.content_rating.as_str()),
+        ("The Paper Lantern", Some(2011), 98, "12A")
+    );
     assert_eq!(d.director, "Ben Sample");
     assert_eq!(d.series, "Lantern Collection");
     assert_eq!(d.posters.len(), 2);
@@ -134,7 +148,9 @@ fn keys_stay_out_of_errors_and_tokens_go_in_a_header() {
     let (s, f) = sources(c, FixtureFetch::new().json("/configuration", json!({})));
     run(s.check_tmdb()).expect("ok");
     let r = &f.requests()[0];
-    assert!(!r.url.contains("eyJ") && r.headers.iter().any(|(k, v)| k == "Authorization" && v.starts_with("Bearer eyJ")));
+    assert!(
+        !r.url.contains("eyJ") && r.headers.iter().any(|(k, v)| k == "Authorization" && v.starts_with("Bearer eyJ"))
+    );
 }
 
 // LIB-033: shows from TMDB, with episodes.
@@ -184,8 +200,14 @@ fn tvdb_series_search_details_and_episodes() {
     assert_eq!(tvdb[0].id, "1");
     let d = run(s.details(&Source::Tvdb, "1")).expect("series");
     assert_eq!((d.title.as_str(), d.overview.as_str()), ("Harbour Nights", "English plot."));
-    assert_eq!((d.poster.as_str(), d.network.as_str(), d.air_days.clone()), ("https://x/best.jpg", "Coast TV", vec!["monday".to_string()]));
-    assert_eq!((d.backdrop.as_str(), d.logo.as_str(), d.banner.as_str()), ("https://x/bg.jpg", "https://x/logo.png", "https://x/banner.jpg"));
+    assert_eq!(
+        (d.poster.as_str(), d.network.as_str(), d.air_days.clone()),
+        ("https://x/best.jpg", "Coast TV", vec!["monday".to_string()])
+    );
+    assert_eq!(
+        (d.backdrop.as_str(), d.logo.as_str(), d.banner.as_str()),
+        ("https://x/bg.jpg", "https://x/logo.png", "https://x/banner.jpg")
+    );
     assert_eq!(d.season_posters[&1], "https://x/s1.jpg");
     assert_eq!(d.content_rating, "TV-14");
     assert_eq!(d.credits.len(), 2); // the actor and the director; the guest belongs to an episode
@@ -200,9 +222,15 @@ fn tvdb_series_search_details_and_episodes() {
 fn tvdb_logs_in_again_on_401() {
     let n = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let n2 = n.clone();
-    let f = FixtureFetch::new().reply(Some(Method::Post), "/login", |_| Ok(Response::ok(json!({"data": {"token": "t"}}).to_string()))).reply(None, "/series/1/extended", move |_| {
-        if n2.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 { Ok(Response { status: 401, headers: vec![], body: vec![] }) } else { Ok(Response::ok(json!({"data": {"name": "Harbour Nights"}}).to_string())) }
-    });
+    let f = FixtureFetch::new()
+        .reply(Some(Method::Post), "/login", |_| Ok(Response::ok(json!({"data": {"token": "t"}}).to_string())))
+        .reply(None, "/series/1/extended", move |_| {
+            if n2.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                Ok(Response { status: 401, headers: vec![], body: vec![] })
+            } else {
+                Ok(Response::ok(json!({"data": {"name": "Harbour Nights"}}).to_string()))
+            }
+        });
     let mut c = cfg();
     c.tvdb = Some((Secret::new("k"), Secret::new("")));
     let (s, f) = sources(c, f);
@@ -242,11 +270,16 @@ fn tvmaze_series_episodes_and_patience() {
 // LIB-033, LIB-133: AniList titles by language, adult becomes 18.
 #[test]
 fn anilist_titles_and_the_adult_flag() {
-    let media = |adult: bool| json!({"data": {"Media": {"id": 5, "title": {"romaji": "Hoshi no Tou", "english": "Star Tower", "native": "x"}, "description": "A tower.<br>More.", "startDate": {"year": 2020},
-        "genres": ["Fantasy"], "averageScore": 82, "status": "RELEASING", "isAdult": adult, "coverImage": {"extraLarge": "https://a/c.jpg"}, "bannerImage": "https://a/b.jpg", "studios": {"nodes": [{"name": "Lamp Studio"}]}}}});
+    let media = |adult: bool| {
+        json!({"data": {"Media": {"id": 5, "title": {"romaji": "Hoshi no Tou", "english": "Star Tower", "native": "x"}, "description": "A tower.<br>More.", "startDate": {"year": 2020},
+        "genres": ["Fantasy"], "averageScore": 82, "status": "RELEASING", "isAdult": adult, "coverImage": {"extraLarge": "https://a/c.jpg"}, "bannerImage": "https://a/b.jpg", "studios": {"nodes": [{"name": "Lamp Studio"}]}}}})
+    };
     let (s, _) = sources(cfg(), FixtureFetch::new().json("graphql", media(false)));
     let d = run(s.details(&Source::Anilist, "5")).expect("anime");
-    assert_eq!((d.title.as_str(), d.status.as_str(), d.rating, d.content_rating.as_str(), d.network.as_str()), ("Star Tower", "Continuing", Some(8.2), "", "Lamp Studio"));
+    assert_eq!(
+        (d.title.as_str(), d.status.as_str(), d.rating, d.content_rating.as_str(), d.network.as_str()),
+        ("Star Tower", "Continuing", Some(8.2), "", "Lamp Studio")
+    );
     assert_eq!(d.genres[0], "Anime");
     let mut c = cfg();
     c.anime_titles = crate::config::TitleLang::Romaji;
@@ -267,9 +300,15 @@ fn wd_film(year: i32) -> serde_json::Value {
 #[test]
 fn wikidata_looks_again_with_the_year() {
     let f = FixtureFetch::new()
-        .reply(None, "wbsearchentities", |_| Ok(Response::ok(json!({"search": [{"id": "Q2001", "description": "2001 film"}]}).to_string())))
+        .reply(None, "wbsearchentities", |_| {
+            Ok(Response::ok(json!({"search": [{"id": "Q2001", "description": "2001 film"}]}).to_string()))
+        })
         .reply(None, "list=search", |r| {
-            let body = if r.url.contains("2023") { json!({"query": {"search": [{"title": "Q2023"}]}}) } else { json!({"query": {"search": []}}) };
+            let body = if r.url.contains("2023") {
+                json!({"query": {"search": [{"title": "Q2023"}]}})
+            } else {
+                json!({"query": {"search": []}})
+            };
             Ok(Response::ok(body.to_string()))
         })
         .reply(None, "wbgetentities", |r| {
@@ -299,11 +338,14 @@ fn commons_info(license: &str) -> serde_json::Value {
 #[test]
 fn commons_posters_need_a_free_licence_and_are_credited() {
     let film = json!({"entities": {"Q9": {"labels": {"en": {"value": "Lantern"}}, "descriptions": {"en": {"value": "1920 film"}}, "claims": {"P3383": [{"mainsnak": {"datavalue": {"value": "Lantern poster.jpg"}}}], "P577": [{"mainsnak": {"datavalue": {"value": {"time": "+1920-01-01T00:00:00Z"}}}}]}}}});
-    let (s, _) = sources(cfg(), FixtureFetch::new().json("wbgetentities", film.clone()).json("commons", commons_info("CC0")));
+    let (s, _) =
+        sources(cfg(), FixtureFetch::new().json("wbgetentities", film.clone()).json("commons", commons_info("CC0")));
     assert!(run(s.wikidata_poster("Q9")).ends_with("500px-Lantern_poster.jpg"), "statistics query stripped");
-    let (s, _) = sources(cfg(), FixtureFetch::new().json("wbgetentities", film).json("commons", commons_info("CC BY-NC 4.0")));
+    let (s, _) =
+        sources(cfg(), FixtureFetch::new().json("wbgetentities", film).json("commons", commons_info("CC BY-NC 4.0")));
     assert_eq!(run(s.wikidata_poster("Q9")), "");
-    let addr = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Lantern_poster.jpg/500px-Lantern_poster.jpg".to_string();
+    let addr = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Lantern_poster.jpg/500px-Lantern_poster.jpg"
+        .to_string();
     assert_eq!(crate::wikidata::commons_file_of(&addr), "Lantern poster.jpg");
     assert_eq!(crate::wikidata::commons_file_of("https://example.com/a/ab/x.jpg"), "");
     let (s, f) = sources(cfg(), FixtureFetch::new().json("commons", commons_info("CC0")));
@@ -312,7 +354,11 @@ fn commons_posters_need_a_free_licence_and_are_credited() {
     assert_eq!(credits[&addr].credit, "Ada Example");
     run(s.commons_credits(std::slice::from_ref(&addr)));
     assert_eq!(f.count("commons"), 1, "kept, not asked again");
-    assert!(crate::wikidata::free_license("Public domain") && !crate::wikidata::free_license("CC BY-ND 4.0") && !crate::wikidata::free_license("All rights reserved"));
+    assert!(
+        crate::wikidata::free_license("Public domain")
+            && !crate::wikidata::free_license("CC BY-ND 4.0")
+            && !crate::wikidata::free_license("All rights reserved")
+    );
 }
 
 // LIB-118, LIB-119: listings count only what is on a service; every statement is needed.
@@ -343,11 +389,14 @@ fn a_listing_by_name_needs_a_near_certain_match() {
     let providers = json!({"results": {"US": {"flatrate": [{"provider_id": 1, "provider_name": "Lantern Plus"}]}}});
     let f = FixtureFetch::new().json("/search/movie", movie_search()).json("/movie/11/watch/providers", providers);
     let (s, _) = sources(cfg(), f);
-    let (kind, id, offers) = run(s.check_listing(TitleKind::Film, "The Paper Lantern", Some(2011), None, false, "US")).expect("checked");
+    let (kind, id, offers) =
+        run(s.check_listing(TitleKind::Film, "The Paper Lantern", Some(2011), None, false, "US")).expect("checked");
     assert_eq!((kind.as_str(), id.as_str(), offers.len()), ("movie", "11", 1));
-    let (_, id, _) = run(s.check_listing(TitleKind::Film, "Something Else Entirely", Some(1999), None, false, "US")).expect("checked");
+    let (_, id, _) = run(s.check_listing(TitleKind::Film, "Something Else Entirely", Some(1999), None, false, "US"))
+        .expect("checked");
     assert_eq!(id, "");
-    let (_, id, _) = run(s.check_listing(TitleKind::Film, "The Paper Lantern", Some(2011), None, true, "US")).expect("checked");
+    let (_, id, _) =
+        run(s.check_listing(TitleKind::Film, "The Paper Lantern", Some(2011), None, true, "US")).expect("checked");
     assert_eq!(id, "", "no match means no guess");
 }
 
@@ -385,7 +434,12 @@ fn logos_need_consent_a_free_licence_and_an_exact_name() {
 // LIB-127: network facts fill only what is missing.
 #[test]
 fn network_facts_fill_only_what_is_missing() {
-    let d = crate::model::Details { network: "Coast TV".into(), air_days: vec!["monday".into()], air_time: "21:00".into(), ..Default::default() };
+    let d = crate::model::Details {
+        network: "Coast TV".into(),
+        air_days: vec!["monday".into()],
+        air_time: "21:00".into(),
+        ..Default::default()
+    };
     let (mut n, mut days, mut time) = (String::new(), vec![], String::new());
     assert!(Sources::merge_network_facts(&mut n, &mut days, &mut time, &d));
     assert_eq!((n.as_str(), time.as_str()), ("Coast TV", "21:00"));
@@ -425,7 +479,9 @@ fn a_refresh_uses_the_match_or_a_sure_search() {
 
 #[test]
 fn lookups_pick_the_source_by_library() {
-    let f = FixtureFetch::new().json("/search/movie", movie_search()).json("/movie/11", json!({"id": 11, "title": "The Paper Lantern", "release_date": "2011-05-01"}));
+    let f = FixtureFetch::new()
+        .json("/search/movie", movie_search())
+        .json("/movie/11", json!({"id": 11, "title": "The Paper Lantern", "release_date": "2011-05-01"}));
     let (s, _) = sources(cfg(), f);
     assert_eq!(run(s.lookup_film("The Paper Lantern", Some(2011))).expect("film").id, "11");
     assert!(!Kind::Movie.as_str().is_empty());

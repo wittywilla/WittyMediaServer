@@ -139,7 +139,12 @@ impl Source {
                 sdh: s.accessibility,
             })
             .collect();
-        let from_streams: i64 = info.streams.iter().filter(|s| matches!(s.kind, StreamKind::Video | StreamKind::Audio)).filter_map(|s| s.bitrate).sum();
+        let from_streams: i64 = info
+            .streams
+            .iter()
+            .filter(|s| matches!(s.kind, StreamKind::Video | StreamKind::Audio))
+            .filter_map(|s| s.bitrate)
+            .sum();
         let bits = info
             .bitrate
             .filter(|b| *b > 0)
@@ -148,7 +153,14 @@ impl Source {
                 _ => None,
             })
             .unwrap_or(from_streams);
-        Source { container: info.container.to_lowercase(), video, audio, subtitles, bitrate_kbps: (bits.max(0) / 1000) as u32, duration_ms: info.duration_ms }
+        Source {
+            container: info.container.to_lowercase(),
+            video,
+            audio,
+            subtitles,
+            bitrate_kbps: (bits.max(0) / 1000) as u32,
+            duration_ms: info.duration_ms,
+        }
     }
 
     /// The names the container goes by ("mov,mp4,m4a" is three).

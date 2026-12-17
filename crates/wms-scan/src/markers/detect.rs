@@ -106,7 +106,7 @@ fn fft(re: &mut [f64], im: &mut [f64]) {
         }
         size <<= 1;
     }
-    }
+}
 
 /// Fingerprints mono 16-bit little-endian sound at [`SAMPLE_RATE`]. Less than one frame of sound gives nothing.
 pub fn from_pcm(pcm: &[u8]) -> Fingerprint {
@@ -169,7 +169,12 @@ impl Match {
     /// The match as times in each recording: start and end in the first, then in the second, in seconds.
     pub fn seconds(&self) -> (f64, f64, f64, f64) {
         let f = FRAMES_PER_SEC as f64;
-        (self.start_a as f64 / f, (self.start_a + self.len) as f64 / f, self.start_b as f64 / f, (self.start_b + self.len) as f64 / f)
+        (
+            self.start_a as f64 / f,
+            (self.start_a + self.len) as f64 / f,
+            self.start_b as f64 / f,
+            (self.start_b + self.len) as f64 / f,
+        )
     }
 }
 
@@ -211,11 +216,22 @@ pub fn longest(a: &[u32], b: &[u32], min_frames: usize) -> Option<Match> {
         }
         let (i0, n) = (i0 as usize, n as usize);
         let (mut start, mut hits, mut agree, mut gap, mut last_hit) = (None::<usize>, 0usize, 0u32, 0usize, 0usize);
-        let flush = |start: &mut Option<usize>, hits: &mut usize, agree: &mut u32, gap: &mut usize, last_hit: usize, best: &mut Match, found: &mut bool| {
+        let flush = |start: &mut Option<usize>,
+                     hits: &mut usize,
+                     agree: &mut u32,
+                     gap: &mut usize,
+                     last_hit: usize,
+                     best: &mut Match,
+                     found: &mut bool| {
             if let Some(s) = *start {
                 let length = last_hit - s + 1;
                 if length >= min_frames && length > best.len && *hits as f64 >= MIN_DENSITY * length as f64 {
-                    *best = Match { start_a: s, start_b: (s as i64 + d) as usize, len: length, score: f64::from(*agree) / (16.0 * *hits as f64) };
+                    *best = Match {
+                        start_a: s,
+                        start_b: (s as i64 + d) as usize,
+                        len: length,
+                        score: f64::from(*agree) / (16.0 * *hits as f64),
+                    };
                     *found = true;
                 }
             }
@@ -342,18 +358,20 @@ pub fn season<E>(eps: &[Episode], between: &mut dyn FnMut() -> Result<(), E>) ->
         between()?;
         let mut hit = false;
         if let Some(m) = longest(&a.head, &b.head, MIN_INTRO_SEC * FRAMES_PER_SEC)
-            && m.len <= MAX_INTRO_SEC * FRAMES_PER_SEC {
-                let (sa, ea, sb, eb) = m.seconds();
-                keep(out, a.id, true, Range { start: sa, end: ea });
-                keep(out, b.id, true, Range { start: sb, end: eb });
-                hit = true;
-            }
+            && m.len <= MAX_INTRO_SEC * FRAMES_PER_SEC
+        {
+            let (sa, ea, sb, eb) = m.seconds();
+            keep(out, a.id, true, Range { start: sa, end: ea });
+            keep(out, b.id, true, Range { start: sb, end: eb });
+            hit = true;
+        }
         if let Some(m) = longest(&a.tail, &b.tail, MIN_CREDITS_SEC * FRAMES_PER_SEC)
-            && m.len <= MAX_CREDITS_SEC * FRAMES_PER_SEC {
-                let (sa, ea, sb, eb) = m.seconds();
-                keep(out, a.id, false, Range { start: a.tail_start + sa, end: a.tail_start + ea });
-                keep(out, b.id, false, Range { start: b.tail_start + sb, end: b.tail_start + eb });
-            }
+            && m.len <= MAX_CREDITS_SEC * FRAMES_PER_SEC
+        {
+            let (sa, ea, sb, eb) = m.seconds();
+            keep(out, a.id, false, Range { start: a.tail_start + sa, end: a.tail_start + ea });
+            keep(out, b.id, false, Range { start: b.tail_start + sb, end: b.tail_start + eb });
+        }
         Ok(hit)
     };
     for i in 0..eps.len().saturating_sub(1) {
@@ -418,7 +436,13 @@ pub fn episode_of(run: PcmRunner<'_>, id: i64, input: &Path, duration_ms: Option
 pub fn run_program(program: &Path, args: &[String], cap: usize) -> Result<Vec<u8>, String> {
     use std::io::Read;
     use std::process::{Command, Stdio};
-    let mut child = Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| e.to_string())?;
     let mut out = Vec::new();
     if let Some(so) = child.stdout.take() {
         so.take(cap as u64).read_to_end(&mut out).map_err(|e| e.to_string())?;
@@ -514,24 +538,42 @@ mod tests {
         let b = from_pcm(&pcm(11, 0.5, &[&speech(200, 65.0), &theme, &speech(201, 25.0)]));
         let m = longest(&a, &b, MIN_INTRO).expect("the shared theme wasn't found");
         let (sa, ea, sb, eb) = m.seconds();
-        assert!(near(sa, 20.0, 1.5) && near(ea, 50.0, 1.5) && near(sb, 65.0, 1.5) && near(eb, 95.0, 1.5), "found {sa:.1}-{ea:.1} and {sb:.1}-{eb:.1}");
+        assert!(
+            near(sa, 20.0, 1.5) && near(ea, 50.0, 1.5) && near(sb, 65.0, 1.5) && near(eb, 95.0, 1.5),
+            "found {sa:.1}-{ea:.1} and {sb:.1}-{eb:.1}"
+        );
         assert!(m.score >= 0.85, "score {:.2} for the same recording", m.score);
     }
 
     #[test]
     fn refuses_what_is_not_shared() {
         let cases: Vec<(&str, Vec<u8>, Vec<u8>)> = vec![
-            ("two different episodes", pcm(1, 1.0, &[&speech(1, 60.0), &music(5, 30.0)]), pcm(2, 1.0, &[&speech(2, 60.0), &music(6, 30.0)])),
+            (
+                "two different episodes",
+                pcm(1, 1.0, &[&speech(1, 60.0), &music(5, 30.0)]),
+                pcm(2, 1.0, &[&speech(2, 60.0), &music(6, 30.0)]),
+            ),
             ("silence in both", pcm(1, 0.0, &[&silence(60.0)]), pcm(2, 0.0, &[&silence(60.0)])),
-            ("a five-second sting", pcm(1, 1.0, &[&speech(3, 30.0), &music(7, 5.0), &speech(4, 30.0)]), pcm(2, 1.0, &[&speech(5, 40.0), &music(7, 5.0), &speech(6, 20.0)])),
-            ("silence then talk", pcm(1, 1.0, &[&silence(30.0), &speech(7, 30.0)]), pcm(2, 1.0, &[&silence(30.0), &speech(8, 30.0)])),
+            (
+                "a five-second sting",
+                pcm(1, 1.0, &[&speech(3, 30.0), &music(7, 5.0), &speech(4, 30.0)]),
+                pcm(2, 1.0, &[&speech(5, 40.0), &music(7, 5.0), &speech(6, 20.0)]),
+            ),
+            (
+                "silence then talk",
+                pcm(1, 1.0, &[&silence(30.0), &speech(7, 30.0)]),
+                pcm(2, 1.0, &[&silence(30.0), &speech(8, 30.0)]),
+            ),
         ];
         for (name, x, y) in cases {
             if let Some(m) = longest(&from_pcm(&x), &from_pcm(&y), MIN_INTRO) {
                 panic!("{name}: matched {m:?}");
             }
         }
-        assert!(longest(&[], &from_pcm(&pcm(1, 1.0, &[&music(1, 30.0)])), 10).is_none(), "matched nothing against something");
+        assert!(
+            longest(&[], &from_pcm(&pcm(1, 1.0, &[&music(1, 30.0)])), 10).is_none(),
+            "matched nothing against something"
+        );
         assert!(from_pcm(&[0u8; 100]).is_empty(), "a fingerprint from less than one frame of sound");
     }
 
@@ -552,13 +594,20 @@ mod tests {
     #[test]
     fn a_season_gives_each_episode_its_own_times() {
         let (theme, credits) = (music(1, 25.0), music(2, 20.0));
-        let head = |seed: u64, before: f64| from_pcm(&pcm(seed, 1.0, &[&speech(seed * 10, before), &theme, &speech(seed * 10 + 1, 30.0)]));
+        let head = |seed: u64, before: f64| {
+            from_pcm(&pcm(seed, 1.0, &[&speech(seed * 10, before), &theme, &speech(seed * 10 + 1, 30.0)]))
+        };
         let tail = |seed: u64| from_pcm(&pcm(seed, 1.0, &[&speech(seed * 10 + 2, 20.0), &credits]));
         let eps = vec![
             Episode { id: 1, head: head(1, 5.0), tail: tail(1), tail_start: 1300.0 },
             Episode { id: 2, head: head(2, 40.0), tail: tail(2), tail_start: 1250.0 },
             // A special with titles and credits of its own.
-            Episode { id: 3, head: from_pcm(&pcm(3, 1.0, &[&speech(30, 30.0), &music(50, 25.0)])), tail: from_pcm(&pcm(3, 1.0, &[&speech(31, 40.0)])), tail_start: 0.0 },
+            Episode {
+                id: 3,
+                head: from_pcm(&pcm(3, 1.0, &[&speech(30, 30.0), &music(50, 25.0)])),
+                tail: from_pcm(&pcm(3, 1.0, &[&speech(31, 40.0)])),
+                tail_start: 0.0,
+            },
             Episode { id: 4, head: head(4, 12.0), tail: tail(4), tail_start: 1280.0 },
         ];
         let mut calls = 0;
@@ -570,7 +619,11 @@ mod tests {
         assert!(calls > 0, "the run never gave way between comparisons");
         for (id, before) in [(1, 5.0), (2, 40.0), (4, 12.0)] {
             let i = got[&id].intro.unwrap_or_else(|| panic!("episode {id} has no intro"));
-            assert!(near(i.start, before, 1.5) && near(i.end, before + 25.0, 1.5), "episode {id} intro: {i:?}, want {before}-{}", before + 25.0);
+            assert!(
+                near(i.start, before, 1.5) && near(i.end, before + 25.0, 1.5),
+                "episode {id} intro: {i:?}, want {before}-{}",
+                before + 25.0
+            );
         }
         let s = got.get(&3).copied().unwrap_or_default();
         assert!(s.intro.is_none() && s.credits.is_none(), "the special shares nothing, but got {s:?}");
@@ -588,15 +641,26 @@ mod tests {
         assert_eq!(err, Some("stopped"));
         assert!(part[&1].intro.is_some());
         // Two copies of one episode share everything: that isn't an intro.
-        let same = vec![Episode { id: 1, head: from_pcm(&pcm(1, 1.0, &[&music(8, 300.0)])), ..Episode::default() }, Episode { id: 2, head: from_pcm(&pcm(2, 1.0, &[&music(8, 300.0)])), ..Episode::default() }];
+        let same = vec![
+            Episode { id: 1, head: from_pcm(&pcm(1, 1.0, &[&music(8, 300.0)])), ..Episode::default() },
+            Episode { id: 2, head: from_pcm(&pcm(2, 1.0, &[&music(8, 300.0)])), ..Episode::default() },
+        ];
         let (dup, _) = season::<()>(&same, &mut || Ok(()));
-        assert!(dup.get(&1).is_none_or(|f| f.intro.is_none()), "five shared minutes were taken for an intro: {:?}", dup.get(&1));
+        assert!(
+            dup.get(&1).is_none_or(|f| f.intro.is_none()),
+            "five shared minutes were taken for an intro: {:?}",
+            dup.get(&1)
+        );
     }
 
     #[test]
     fn an_episode_is_listened_to_through_the_runner() {
         let args = pcm_args(Path::new("/a/b.mkv"), true);
-        assert!(args.windows(2).any(|w| w == ["-sseof", "-420"]) && args.contains(&"s16le".to_owned()) && args.windows(2).any(|w| w == ["-ar", "5512"]));
+        assert!(
+            args.windows(2).any(|w| w == ["-sseof", "-420"])
+                && args.contains(&"s16le".to_owned())
+                && args.windows(2).any(|w| w == ["-ar", "5512"])
+        );
         let head = pcm_args(Path::new("/a/b.mkv"), false);
         assert!(head.windows(2).any(|w| w == ["-t", "600"]) && head.windows(2).any(|w| w == ["-i", "/a/b.mkv"]));
         let sound = pcm(1, 1.0, &[&music(1, 30.0)]);
@@ -614,7 +678,10 @@ mod tests {
     }
 
     fn ffmpeg() -> Option<std::path::PathBuf> {
-        ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"].iter().map(std::path::PathBuf::from).find(|p| p.exists())
+        ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"]
+            .iter()
+            .map(std::path::PathBuf::from)
+            .find(|p| p.exists())
     }
 
     /// Two clips made by ffmpeg that share a stretch of made-up music, listened to through ffmpeg. The sound goes into
@@ -626,7 +693,8 @@ mod tests {
             return;
         };
         let dir = tempfile::tempdir().unwrap();
-        let note = |k: u32| format!("sin(2*PI*t*(300+1700*abs(mod(sin(floor(t*2)*12.9898+{k}*78.233)*43758.5453,1))))/{k}");
+        let note =
+            |k: u32| format!("sin(2*PI*t*(300+1700*abs(mod(sin(floor(t*2)*12.9898+{k}*78.233)*43758.5453,1))))/{k}");
         let melody = format!("aevalsrc='{}+{}+{}+{}':d=20:s=44100", note(1), note(2), note(3), note(4));
         let make = |name: &str, before: u32, after: u32, seed: u32| -> std::path::PathBuf {
             let out = dir.path().join(name);
@@ -654,7 +722,10 @@ mod tests {
         assert!(ea.head.len() > 300 && eb.head.len() > 300, "{} {}", ea.head.len(), eb.head.len());
         let m = longest(&ea.head, &eb.head, MIN_INTRO).expect("the shared section wasn't found");
         let (sa, ea_end, sb, eb_end) = m.seconds();
-        assert!(near(sa, 5.0, 2.0) && near(ea_end, 25.0, 2.0) && near(sb, 12.0, 2.0) && near(eb_end, 32.0, 2.0), "found {sa:.1}-{ea_end:.1} and {sb:.1}-{eb_end:.1}");
+        assert!(
+            near(sa, 5.0, 2.0) && near(ea_end, 25.0, 2.0) && near(sb, 12.0, 2.0) && near(eb_end, 32.0, 2.0),
+            "found {sa:.1}-{ea_end:.1} and {sb:.1}-{eb_end:.1}"
+        );
         let ec = episode_of(&run, 3, &c, Some(34_000));
         let (found, err) = season::<()>(&[ea, eb, ec], &mut || Ok(()));
         assert!(err.is_none());

@@ -45,7 +45,13 @@ pub struct RunOptions {
 
 impl Default for RunOptions {
     fn default() -> Self {
-        RunOptions { low_priority: false, stdout_limit: 64 << 20, stderr_head: 2 << 10, stderr_end: 8 << 10, timeout: None }
+        RunOptions {
+            low_priority: false,
+            stdout_limit: 64 << 20,
+            stderr_head: 2 << 10,
+            stderr_end: 8 << 10,
+            timeout: None,
+        }
     }
 }
 
@@ -327,7 +333,8 @@ pub mod child_shim {
 
     /// The arguments the shim takes: the server's pid, the nice value (0 for none), then the program and its arguments.
     pub fn shim_args(parent: u32, nice: i32, program: &std::path::Path, args: &[OsString]) -> Vec<OsString> {
-        let mut v = vec![FLAG.into(), parent.to_string().into(), nice.to_string().into(), program.as_os_str().to_owned()];
+        let mut v =
+            vec![FLAG.into(), parent.to_string().into(), nice.to_string().into(), program.as_os_str().to_owned()];
         v.extend(args.iter().cloned());
         v
     }
@@ -408,7 +415,8 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn a_background_job_runs_at_low_priority_and_can_be_held() {
-        let mut c = Child::spawn(Path::new("/bin/sh"), &args(["-c", "sleep 30"]), true, Stdio::null(), Stdio::null()).unwrap();
+        let mut c =
+            Child::spawn(Path::new("/bin/sh"), &args(["-c", "sleep 30"]), true, Stdio::null(), Stdio::null()).unwrap();
         let pid = rustix::process::Pid::from_raw(c.id().unwrap() as i32).unwrap();
         // Give the setpriority request a moment to have been made (it is made before spawn returns).
         let nice = rustix::process::getpriority_process(Some(pid)).unwrap();

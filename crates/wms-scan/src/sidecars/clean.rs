@@ -37,8 +37,8 @@ fn drop_hidden(s: &str) -> String {
 
 /// Elements whose content is code or isn't text: all of it goes, not only the tags.
 const DROP_CONTENT: &[&str] = &[
-    "script", "style", "iframe", "object", "embed", "noscript", "template", "svg", "math", "xmp", "noembed", "noframes", "applet",
-    "frameset",
+    "script", "style", "iframe", "object", "embed", "noscript", "template", "svg", "math", "xmp", "noembed",
+    "noframes", "applet", "frameset",
 ];
 /// Tags that end a line, where a plot with some markup still reads as paragraphs.
 const BREAK_TAGS: &[&str] = &["br", "p", "div", "li", "tr"];
@@ -52,10 +52,9 @@ fn tag_end(s: &str) -> Option<usize> {
     let mut quote = 0u8;
     for (i, &c) in s.as_bytes().iter().enumerate().skip(1) {
         match c {
-            _ if quote != 0
-                && c == quote => {
-                    quote = 0;
-                }
+            _ if quote != 0 && c == quote => {
+                quote = 0;
+            }
             b'"' | b'\'' => quote = c,
             b'>' => return Some(i),
             _ => {}
@@ -305,7 +304,9 @@ pub fn url(s: &str) -> Option<String> {
 fn reserved_name(s: &str) -> bool {
     let stem = s.split('.').next().unwrap_or(s).trim().to_ascii_uppercase();
     matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
-        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit())
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.as_bytes()[3].is_ascii_digit())
 }
 
 /// Accepts a plain file name, the only thing a picture reference to a file may be: nothing that can lead out of its
@@ -353,7 +354,9 @@ pub fn safe_name(s: &str) -> String {
 /// Accepts an id from a file: it ends up in addresses, so it has few characters.
 pub fn provider_id(s: &str) -> Option<String> {
     let s = s.trim();
-    let ok = !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':' | '-'));
+    let ok = !s.is_empty()
+        && s.len() <= 64
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':' | '-'));
     ok.then(|| s.to_owned())
 }
 
@@ -382,7 +385,14 @@ mod tests {
     fn addresses_and_names() {
         assert!(url("https://example.org/a.jpg").is_some());
         assert!(url("http://user:pw@example.org/").is_none());
-        for bad in ["javascript:alert(1)", "data:image/png;base64,AAAA", "file:///etc/passwd", "ftp://x.org/a", "https:///a", "https://a b.org"] {
+        for bad in [
+            "javascript:alert(1)",
+            "data:image/png;base64,AAAA",
+            "file:///etc/passwd",
+            "ftp://x.org/a",
+            "https:///a",
+            "https://a b.org",
+        ] {
             assert!(url(bad).is_none(), "{bad}");
         }
         assert_eq!(file_name("poster.jpg").as_deref(), Some("poster.jpg"));

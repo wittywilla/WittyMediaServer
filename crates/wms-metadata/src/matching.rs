@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 use regex_lite::Regex;
 
 use crate::model::{Kind, LibType, Source};
-use crate::text::{title_case};
+use crate::text::title_case;
 
 /// A match is taken without asking only when its score is this or more (LIB-036).
 pub const AUTO_MATCH_SCORE: u8 = 85;
@@ -85,7 +85,9 @@ pub fn levenshtein(a: &[char], b: &[char]) -> usize {
 
 /// "Tale 2" isn't "Tale 3" however alike the rest is.
 fn numbers_differ(a: &[String], b: &[String]) -> bool {
-    let nums = |w: &[String]| -> Vec<String> { w.iter().filter(|x| x.len() < 4 && x.parse::<u32>().is_ok()).cloned().collect() };
+    let nums = |w: &[String]| -> Vec<String> {
+        w.iter().filter(|x| x.len() < 4 && x.parse::<u32>().is_ok()).cloned().collect()
+    };
     nums(a) != nums(b)
 }
 
@@ -116,7 +118,14 @@ pub fn title_alike(a: &str, b: &str) -> f64 {
 
 /// Rates a result against what is known about a title, with reasons in words a person can check.
 /// Returns the score (0 to 100) and the reasons (LIB-037).
-pub fn score_match(want_title: &str, want_year: Option<i32>, lib: LibType, title: &str, year: Option<i32>, kind: Kind) -> (u8, Vec<String>) {
+pub fn score_match(
+    want_title: &str,
+    want_year: Option<i32>,
+    lib: LibType,
+    title: &str,
+    year: Option<i32>,
+    kind: Kind,
+) -> (u8, Vec<String>) {
     let alike = title_alike(want_title, title);
     let mut score = alike * 70.0;
     let mut why = Vec::new();
@@ -175,7 +184,9 @@ pub fn search_tries(name: &str) -> Vec<String> {
 
 /// An id a service gives a title: letters, digits and `_ . : -`, up to 80.
 pub fn valid_provider_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 80 && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b':' | b'-'))
+    !id.is_empty()
+        && id.len() <= 80
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b':' | b'-'))
 }
 
 /// Whether text is an IMDb id (`tt` and 5 to 10 digits).
@@ -219,9 +230,13 @@ fn mref(source: &str, id: &str) -> MatchRef {
     MatchRef { source: source.to_string(), id: id.to_string() }
 }
 
-static REF_PREFIX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(tmdb|tmdb-tv|tmdbtv|tv|tvdb|thetvdb|tvmaze|anilist|imdb|wikidata)[ :=-]+\s*(\S+)$").expect("a fixed pattern"));
-static ID_TAG: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)[\[{(]\s*(tmdbid|tmdb|imdbid|imdb|tvdbid|tvdb|tvmazeid|tvmaze|anilistid|anilist)[-= :]\s*([a-z0-9]{1,16})\s*[\]})]").expect("a fixed pattern"));
+static REF_PREFIX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(tmdb|tmdb-tv|tmdbtv|tv|tvdb|thetvdb|tvmaze|anilist|imdb|wikidata)[ :=-]+\s*(\S+)$")
+        .expect("a fixed pattern")
+});
+static ID_TAG: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)[\[{(]\s*(tmdbid|tmdb|imdbid|imdb|tvdbid|tvdb|tvmazeid|tvmaze|anilistid|anilist)[-= :]\s*([a-z0-9]{1,16})\s*[\]})]").expect("a fixed pattern")
+});
 
 fn leading_digits(s: &str) -> Option<&str> {
     let n = s.bytes().take_while(u8::is_ascii_digit).count();
@@ -320,7 +335,8 @@ pub fn strip_id_tags(name: &str) -> String {
     ID_TAG.replace_all(name, "").trim().to_string()
 }
 
-static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(.*?)[\s._(\[-]+((?:19|20)\d{2})[\s._)\]-]*(.*)$").expect("a fixed pattern"));
+static YEAR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(.*?)[\s._(\[-]+((?:19|20)\d{2})[\s._)\]-]*(.*)$").expect("a fixed pattern"));
 static JUNK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)[\s._-]*(1080p|2160p|720p|480p|4k|uhd|bluray|blu-ray|bdrip|brrip|dvdrip|dvd|web-?dl|webrip|hdtv|x264|x265|h\.?264|h\.?265|hevc|aac|ac3|dts|remux|proper|repack|extended|unrated|directors?\.?cut|multi|dual|hdr|dv)\b.*$").expect("a fixed pattern")
 });
@@ -348,7 +364,11 @@ pub fn parse_name(name: &str) -> (String, Option<i32>) {
     }
     let n = JUNK.replace(&n, "").into_owned();
     let n = SPACERS.replace_all(&n, " ");
-    let n = n.trim_matches(|c| matches!(c, ' ' | '-' | '(' | ')' | '[' | ']')).split_whitespace().collect::<Vec<_>>().join(" ");
+    let n = n
+        .trim_matches(|c| matches!(c, ' ' | '-' | '(' | ')' | '[' | ']'))
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     let n = if n.is_empty() { name.to_string() } else { n };
     if n == n.to_uppercase() && n.len() > 3 { (title_case(&n.to_lowercase()), year) } else { (n, year) }
 }
@@ -373,13 +393,16 @@ mod tests {
 
     #[test]
     fn scores_say_why() {
-        let (s, why) = score_match("Harbour Lights", Some(2004), LibType::Movies, "Harbour Lights", Some(2004), Kind::Movie);
+        let (s, why) =
+            score_match("Harbour Lights", Some(2004), LibType::Movies, "Harbour Lights", Some(2004), Kind::Movie);
         assert_eq!(s, 100);
         assert_eq!(why, vec!["The name is exactly the same", "Same year (2004)"]);
-        let (s, why) = score_match("Harbour Lights", Some(2004), LibType::Movies, "Harbour Lights", Some(2005), Kind::Movie);
+        let (s, why) =
+            score_match("Harbour Lights", Some(2004), LibType::Movies, "Harbour Lights", Some(2005), Kind::Movie);
         assert_eq!(s, 90);
         assert!(why[1].starts_with("One year off"));
-        let (s, why) = score_match("Harbour Lights", Some(2004), LibType::Movies, "Harbour Lights", Some(1950), Kind::Movie);
+        let (s, why) =
+            score_match("Harbour Lights", Some(2004), LibType::Movies, "Harbour Lights", Some(1950), Kind::Movie);
         assert_eq!(s, 70);
         assert!(why.join(" ").contains("Different year"));
         let (s, _) = score_match("Harbour Lights", None, LibType::Movies, "Harbour Lights", None, Kind::Movie);
@@ -390,10 +413,12 @@ mod tests {
         let (s, _) = score_match("Harbour Lights", Some(2004), LibType::Movies, "Harbour Lights", None, Kind::Movie);
         assert_eq!(s, 80);
         // A show found for a film loses 15, and the reverse.
-        let (s, why) = score_match("Harbour Lights", Some(2004), LibType::Movies, "Harbour Lights", Some(2004), Kind::Show);
+        let (s, why) =
+            score_match("Harbour Lights", Some(2004), LibType::Movies, "Harbour Lights", Some(2004), Kind::Show);
         assert_eq!(s, 85);
         assert!(why.last().unwrap().contains("a show, and this is a film library"));
-        let (s, why) = score_match("Harbour Lights", Some(2004), LibType::Shows, "Harbour Lights", Some(2004), Kind::Movie);
+        let (s, why) =
+            score_match("Harbour Lights", Some(2004), LibType::Shows, "Harbour Lights", Some(2004), Kind::Movie);
         assert_eq!(s, 85);
         assert!(why.last().unwrap().contains("a film, and this is a TV library"));
         let (s, _) = score_match("Aaa", Some(1990), LibType::Anime, "Zzz Qqq", Some(2020), Kind::Movie);
@@ -402,15 +427,20 @@ mod tests {
 
     #[test]
     fn name_alone_is_at_most_70_and_year_at_most_30() {
-        let (s, _) = score_match("Harbour Lights", Some(2004), LibType::Movies, "Harbour Lights", Some(1999), Kind::Movie);
+        let (s, _) =
+            score_match("Harbour Lights", Some(2004), LibType::Movies, "Harbour Lights", Some(1999), Kind::Movie);
         assert_eq!(s, 70);
-        let (s, _) = score_match("Nothing Alike", Some(2004), LibType::Movies, "Harbour Lights", Some(2004), Kind::Movie);
+        let (s, _) =
+            score_match("Nothing Alike", Some(2004), LibType::Movies, "Harbour Lights", Some(2004), Kind::Movie);
         assert!(s <= 40);
     }
 
     #[test]
     fn searches_retry_without_the_first_words() {
-        assert_eq!(search_tries("Dr Story The Treeline"), vec!["Dr Story The Treeline", "Story The Treeline", "The Treeline"]);
+        assert_eq!(
+            search_tries("Dr Story The Treeline"),
+            vec!["Dr Story The Treeline", "Story The Treeline", "The Treeline"]
+        );
         assert_eq!(search_tries("Two Words"), vec!["Two Words"]);
         assert_eq!(search_tries("Three Word Name"), vec!["Three Word Name", "Word Name"]);
         assert_eq!(search_tries("One"), vec!["One"]);
@@ -439,7 +469,16 @@ mod tests {
         ] {
             assert_eq!(parse_match_ref(q), Some(mref(src, id)), "{q}");
         }
-        for q in ["A Film", "https://example.com/movie/12", "Quarter 12", "tt12", "http://localhost/admin", "tmdb:../../etc", "", "Q"] {
+        for q in [
+            "A Film",
+            "https://example.com/movie/12",
+            "Quarter 12",
+            "tt12",
+            "http://localhost/admin",
+            "tmdb:../../etc",
+            "",
+            "Q",
+        ] {
             assert_eq!(parse_match_ref(q), None, "{q:?} should be a search");
         }
     }

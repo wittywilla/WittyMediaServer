@@ -149,7 +149,8 @@ fn keep_swap(j: &Journal, size_before: i64, now: i64) -> Result<Record, Error> {
         let _ = std::fs::rename(&j.kept_path, &j.path);
         return Err(e.into());
     }
-    let record = Record { made: j.final_path.clone(), moved: j.kept_path.clone(), was: j.path.clone(), size_before, at: now };
+    let record =
+        Record { made: j.final_path.clone(), moved: j.kept_path.clone(), was: j.path.clone(), size_before, at: now };
     // A record that can't be written only costs the page its Undo button: the files themselves are in place.
     let _ = write_json(&record_path(&j.kept_path), &record);
     Ok(record)
@@ -261,7 +262,10 @@ pub fn undo(rec: &Record, in_use: impl Fn(&Path) -> bool) -> Result<(), Error> {
     if rec.made == rec.was || rec.was.exists() {
         let work = work_dir(&rec.was);
         std::fs::create_dir_all(&work)?;
-        let aside = work.join(format!("undo-{}", rec.made.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+        let aside = work.join(format!(
+            "undo-{}",
+            rec.made.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+        ));
         if rec.made.exists() {
             std::fs::rename(&rec.made, &aside)?;
         }
@@ -289,7 +293,9 @@ pub fn delete_leftover(rec: &Record, in_use: impl Fn(&Path) -> bool) -> Result<(
     }
     match std::fs::metadata(&rec.made) {
         Ok(m) if m.len() > 0 => {}
-        _ => return Err(Error::failed("The new file isn't there, and the original is the only copy left, so it stays.")),
+        _ => {
+            return Err(Error::failed("The new file isn't there, and the original is the only copy left, so it stays."));
+        }
     }
     if rec.moved.exists() {
         std::fs::remove_file(&rec.moved)?;
@@ -304,7 +310,14 @@ pub fn delete_leftover(rec: &Record, in_use: impl Fn(&Path) -> bool) -> Result<(
 ///
 /// # Errors
 /// [`Error::InUse`] while either is played.
-pub fn use_copy(original: &Path, copy: &Path, ext: &str, size_before: i64, now: i64, in_use: impl Fn(&Path) -> bool) -> Result<Record, Error> {
+pub fn use_copy(
+    original: &Path,
+    copy: &Path,
+    ext: &str,
+    size_before: i64,
+    now: i64,
+    in_use: impl Fn(&Path) -> bool,
+) -> Result<Record, Error> {
     if in_use(original) || in_use(copy) {
         return Err(Error::InUse);
     }
@@ -362,7 +375,13 @@ mod tests {
 
     fn keep_journal(f: &Film) -> Journal {
         let name = f.path.file_name().unwrap();
-        Journal { swap: SwapMode::Keep, path: f.path.clone(), temp_path: f.temp.clone(), final_path: final_name(&f.path, "mkv"), kept_path: originals_dir(&f.path).join(name) }
+        Journal {
+            swap: SwapMode::Keep,
+            path: f.path.clone(),
+            temp_path: f.temp.clone(),
+            final_path: final_name(&f.path, "mkv"),
+            kept_path: originals_dir(&f.path).join(name),
+        }
     }
 
     #[test]
@@ -392,7 +411,13 @@ mod tests {
     #[test]
     fn beside_leaves_the_original() {
         let f = film();
-        let j = Journal { swap: SwapMode::Beside, path: f.path.clone(), temp_path: f.temp.clone(), final_path: beside_name(&f.path, "mkv"), kept_path: PathBuf::new() };
+        let j = Journal {
+            swap: SwapMode::Beside,
+            path: f.path.clone(),
+            temp_path: f.temp.clone(),
+            final_path: beside_name(&f.path, "mkv"),
+            kept_path: PathBuf::new(),
+        };
         assert!(swap(&j, 9, 1).unwrap().is_none());
         assert_eq!(std::fs::read(&f.path).unwrap(), b"old bytes");
         assert_eq!(std::fs::read(&j.final_path).unwrap(), b"new bytes, smaller");
@@ -434,13 +459,25 @@ mod tests {
 
         // 4. A beside copy that was in place.
         let f = film();
-        let j = Journal { swap: SwapMode::Beside, path: f.path.clone(), temp_path: f.temp.clone(), final_path: beside_name(&f.path, "mkv"), kept_path: PathBuf::new() };
+        let j = Journal {
+            swap: SwapMode::Beside,
+            path: f.path.clone(),
+            temp_path: f.temp.clone(),
+            final_path: beside_name(&f.path, "mkv"),
+            kept_path: PathBuf::new(),
+        };
         write_json(&journal_path(&f.temp), &j).unwrap();
         std::fs::rename(&f.temp, &j.final_path).unwrap();
         assert_eq!(recover_folder(&work_dir(&f.path)), [Recovered::Finished(j.clone())]);
         // ... and one that wasn't.
         let f = film();
-        let j = Journal { swap: SwapMode::Beside, path: f.path.clone(), temp_path: f.temp.clone(), final_path: beside_name(&f.path, "mkv"), kept_path: PathBuf::new() };
+        let j = Journal {
+            swap: SwapMode::Beside,
+            path: f.path.clone(),
+            temp_path: f.temp.clone(),
+            final_path: beside_name(&f.path, "mkv"),
+            kept_path: PathBuf::new(),
+        };
         write_json(&journal_path(&f.temp), &j).unwrap();
         assert!(matches!(recover_folder(&work_dir(&f.path))[0], Recovered::RolledBack(_)));
         assert!(!j.final_path.exists() && f.path.exists());
@@ -513,7 +550,13 @@ mod tests {
         std::fs::create_dir_all(&work).unwrap();
         let temp = work.join("job.mkv");
         std::fs::write(&temp, b"new").unwrap();
-        let j = Journal { swap: SwapMode::Keep, path: path.clone(), temp_path: temp, final_path: path.clone(), kept_path: originals_dir(&path).join("a.mkv") };
+        let j = Journal {
+            swap: SwapMode::Keep,
+            path: path.clone(),
+            temp_path: temp,
+            final_path: path.clone(),
+            kept_path: originals_dir(&path).join("a.mkv"),
+        };
         let rec = swap(&j, 3, 1).unwrap().unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"new");
         undo(&rec, |_| false).unwrap();

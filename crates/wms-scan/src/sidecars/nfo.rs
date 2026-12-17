@@ -138,7 +138,10 @@ impl Nfo {
         let kind = NfoKind::of_root(&root.name);
         if let Some(k) = want {
             if kind != Some(k) {
-                return Err(xml::XmlError { line: root.line, msg: format!("This NFO starts with <{}>, not <{}>", clean::line(&root.name, 40), k.root()) });
+                return Err(xml::XmlError {
+                    line: root.line,
+                    msg: format!("This NFO starts with <{}>, not <{}>", clean::line(&root.name, 40), k.root()),
+                });
             }
         } else if kind.is_none() {
             return Err(xml::XmlError {
@@ -272,14 +275,18 @@ impl Nfo {
         // folder or file stays.
         let mut title = self.title.clone();
         if release {
-            title = if !self.original_title.is_empty() && !release_name(&self.original_title) { self.original_title.clone() } else { String::new() };
+            title = if !self.original_title.is_empty() && !release_name(&self.original_title) {
+                self.original_title.clone()
+            } else {
+                String::new()
+            };
         }
         f.title = some(&title);
         f.sort_title = some(&self.sort_title);
         if !(release && name_year.is_some()) {
-            f.year = self.year.or_else(|| {
-                self.premiered.get(..4).and_then(|y| y.parse::<i32>().ok()).filter(|y| valid_year(*y))
-            });
+            f.year = self
+                .year
+                .or_else(|| self.premiered.get(..4).and_then(|y| y.parse::<i32>().ok()).filter(|y| valid_year(*y)));
         }
         f.overview = some(if self.plot.is_empty() { &self.outline } else { &self.plot });
         f.tagline = some(&self.tagline);
@@ -306,7 +313,9 @@ impl Nfo {
             f.title = Some(self.title.clone());
             f.sort_title = Some(sort_title(&self.title));
         }
-        f.year = self.year.or_else(|| self.premiered.get(..4).and_then(|y| y.parse::<i32>().ok()).filter(|y| valid_year(*y)));
+        f.year = self
+            .year
+            .or_else(|| self.premiered.get(..4).and_then(|y| y.parse::<i32>().ok()).filter(|y| valid_year(*y)));
         f.overview = some(&self.plot);
         f.genres = self.genres.clone();
         f.content_rating = some(&self.mpaa);
@@ -322,7 +331,12 @@ impl Nfo {
 
     /// What an episode's NFO says.
     pub fn episode_facts(&self) -> Facts {
-        let mut f = Facts { title: some(&self.title), overview: some(&self.plot), aired: some(&self.aired), ..Facts::default() };
+        let mut f = Facts {
+            title: some(&self.title),
+            overview: some(&self.plot),
+            aired: some(&self.aired),
+            ..Facts::default()
+        };
         if self.season.is_some() && self.episode.is_some() {
             f.season = self.season;
             f.episode = self.episode;
@@ -414,14 +428,19 @@ mod tests {
     use super::*;
 
     fn movie(body: &str) -> Nfo {
-        Nfo::parse(format!("<?xml version=\"1.0\"?><movie>{body}<year>1978</year></movie>").as_bytes(), Some(NfoKind::Movie)).unwrap()
+        Nfo::parse(
+            format!("<?xml version=\"1.0\"?><movie>{body}<year>1978</year></movie>").as_bytes(),
+            Some(NfoKind::Movie),
+        )
+        .unwrap()
     }
 
     #[test]
     fn a_release_title_gives_way() {
         let shortened = "Invasion.of.the.Body.Snat ... VP.WEB-DL.DD.5.1.H.265-PiRaTeS";
         // The original title is a real one: it's the title.
-        let n = movie(&format!("<title>{shortened}</title><originaltitle>Invasion of the Body Snatchers</originaltitle>"));
+        let n =
+            movie(&format!("<title>{shortened}</title><originaltitle>Invasion of the Body Snatchers</originaltitle>"));
         assert_eq!(n.movie_facts(None).title.as_deref(), Some("Invasion of the Body Snatchers"));
         // No original title: the title from the folder stays.
         let n = movie("<title>Invasion.of.the.Body.Snatchers.1978.1080p.BluRay.x264-GROUP</title>");
@@ -439,7 +458,8 @@ mod tests {
         .unwrap();
         let f = n.movie_facts(Some(1966));
         assert_eq!((f.year, f.title.as_deref()), (None, Some("How the Grinch Stole Christmas!")));
-        let real = Nfo::parse(b"<movie><title>A Real Title</title><year>2001</year></movie>", Some(NfoKind::Movie)).unwrap();
+        let real =
+            Nfo::parse(b"<movie><title>A Real Title</title><year>2001</year></movie>", Some(NfoKind::Movie)).unwrap();
         assert_eq!(real.movie_facts(Some(2000)).year, Some(2001));
         let by_date = Nfo::parse(b"<movie><title>X</title><premiered>1999-05-01</premiered></movie>", None).unwrap();
         assert_eq!(by_date.movie_facts(None).year, Some(1999));
@@ -467,7 +487,10 @@ mod tests {
     fn show_and_episode() {
         let s = Nfo::parse(b"<tvshow><title>The Lantern Show</title><premiered>2002-03-04</premiered><tvdbid>76163</tvdbid><studio>Net</studio></tvshow>", Some(NfoKind::Show)).unwrap();
         let f = s.show_facts();
-        assert_eq!((f.year, f.studio.as_deref(), f.provider), (Some(2002), Some("Net"), Some(("tvdb".into(), "76163".into()))));
+        assert_eq!(
+            (f.year, f.studio.as_deref(), f.provider),
+            (Some(2002), Some("Net"), Some(("tvdb".into(), "76163".into())))
+        );
         assert_eq!(f.sort_title.as_deref(), Some("Lantern Show"));
         let e = Nfo::parse(b"<episodedetails><title>One</title><season>1</season><episode>2</episode></episodedetails><episodedetails><title>Two</title></episodedetails>", Some(NfoKind::Episode)).unwrap();
         let f = e.episode_facts();

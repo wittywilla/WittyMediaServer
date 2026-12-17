@@ -18,16 +18,20 @@ pub mod playlist;
 mod session;
 mod spec;
 
-pub use command::{command_line, segment_path, CommandLine, CommandParams, GROWING_NAME, GROWING_TARGET, INIT_NAME, SEGMENT_EXT};
+pub use command::{
+    CommandLine, CommandParams, GROWING_NAME, GROWING_TARGET, INIT_NAME, SEGMENT_EXT, command_line, segment_path,
+};
 pub use encoder::{
-    is_hardware, out_of_room, step_down, stream_threads, why_processor, ChoiceRequest, EncoderChoice, EncoderSelector, EncoderStatus, GpuPipe, HardwareReport,
-    HwChoice, HwSource, Level, PipeFamily, PipeHints, SoftwareSelector, Work, HARDWARE_ENCODERS,
+    ChoiceRequest, EncoderChoice, EncoderSelector, EncoderStatus, GpuPipe, HARDWARE_ENCODERS, HardwareReport, HwChoice,
+    HwSource, Level, PipeFamily, PipeHints, SoftwareSelector, Work, is_hardware, out_of_room, step_down,
+    stream_threads, why_processor,
 };
 pub use error::{HlsError, Meaning};
 pub use names::{clean_root, is_session_dir, session_dir_name, valid_id};
 pub use pace::Pace;
 pub use playlist::LadderEntry;
 pub use session::{
-    max_transcodes, readrate_burst_supported, Config, Session, Sessions, StillAllowed, Timings, DEFAULT_MAX_TRANSCODES, MAX_GROWING, MAX_SESSIONS,
+    Config, DEFAULT_MAX_TRANSCODES, MAX_GROWING, MAX_SESSIONS, Session, Sessions, StillAllowed, Timings,
+    max_transcodes, readrate_burst_supported,
 };
 pub use spec::{AudioCodec, AudioSpec, Burn, HdrRange, Hole, Input, InputKind, Quality, Rendition, Spec, Variant};

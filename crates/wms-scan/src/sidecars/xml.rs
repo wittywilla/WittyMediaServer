@@ -139,7 +139,10 @@ pub fn parse(data: &[u8]) -> Result<Element, XmlError> {
                 };
                 for a in e.attributes().flatten() {
                     let key = String::from_utf8_lossy(a.key.local_name().as_ref()).into_owned();
-                    let value = a.normalized_value(quick_xml::XmlVersion::Implicit1_0).map(|v| v.into_owned()).unwrap_or_default();
+                    let value = a
+                        .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                        .map(|v| v.into_owned())
+                        .unwrap_or_default();
                     el.attrs.push((key, value));
                 }
                 if stack.len() + 1 > MAX_DEPTH {

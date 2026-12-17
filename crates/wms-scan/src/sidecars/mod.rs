@@ -144,7 +144,11 @@ mod tests {
 
     #[test]
     fn problems_sort_and_print() {
-        let mut ps = vec![Problem::warning("b.json", 3, "", "w"), Problem::error("z.json", 9, "", "e"), Problem::error("a.json", 2, "", "e")];
+        let mut ps = vec![
+            Problem::warning("b.json", 3, "", "w"),
+            Problem::error("z.json", 9, "", "e"),
+            Problem::error("a.json", 2, "", "e"),
+        ];
         sort_problems(&mut ps);
         assert_eq!(ps[0].to_string(), "a.json:2: e");
         assert_eq!(ps[2].severity, Severity::Warning);

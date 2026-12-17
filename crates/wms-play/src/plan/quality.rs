@@ -143,11 +143,7 @@ impl Choice {
         };
         add("a", self.audio_kbps);
         add("c", self.audio_channels);
-        if f.is_empty() {
-            "original".to_string()
-        } else {
-            f.join("-")
-        }
+        if f.is_empty() { "original".to_string() } else { f.join("-") }
     }
 
     /// The choice held to the limits: the lower of each.

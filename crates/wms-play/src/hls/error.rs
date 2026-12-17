@@ -67,7 +67,9 @@ impl HlsError {
         match self {
             HlsError::StillMaking(_) | HlsError::Superseded | HlsError::Busy => Meaning::Retry,
             HlsError::Ended | HlsError::Gone | HlsError::OutOfRange | HlsError::NotAllowed => Meaning::Over,
-            HlsError::TooSlow(_) | HlsError::Failed { .. } | HlsError::BadName(_) | HlsError::Spawn(_) => Meaning::Failure,
+            HlsError::TooSlow(_) | HlsError::Failed { .. } | HlsError::BadName(_) | HlsError::Spawn(_) => {
+                Meaning::Failure
+            }
         }
     }
 }
@@ -83,6 +85,9 @@ mod tests {
         assert_eq!(HlsError::Busy.meaning(), Meaning::Retry);
         assert_eq!(HlsError::Ended.meaning(), Meaning::Over);
         assert_eq!(HlsError::TooSlow("x".into()).meaning(), Meaning::Failure);
-        assert_eq!(HlsError::Failed { segment: 3, said: "boom".into() }.to_string(), "transcode ended before segment 3: boom");
+        assert_eq!(
+            HlsError::Failed { segment: 3, said: "boom".into() }.to_string(),
+            "transcode ended before segment 3: boom"
+        );
     }
 }

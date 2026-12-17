@@ -127,7 +127,8 @@ fn strip_srt_tags(line: &str) -> String {
     while i < b.len() {
         if b[i] == b'<' {
             let name_at = if byte_is(b, i + 1, b'/') { i + 2 } else { i + 1 };
-            let name_len = b[name_at.min(b.len())..].iter().take_while(|c| c.is_ascii_alphanumeric() || **c == b'_').count();
+            let name_len =
+                b[name_at.min(b.len())..].iter().take_while(|c| c.is_ascii_alphanumeric() || **c == b'_').count();
             let name = line[name_at.min(b.len())..name_at.min(b.len()) + name_len].to_ascii_lowercase();
             if matches!(name.as_str(), "font" | "span" | "div" | "p" | "a" | "br")
                 && let Some(close) = line[name_at + name_len..].find('>')
@@ -339,7 +340,13 @@ fn from_lrc(text: &str) -> String {
             break; // one line can have many stamps, each saying all of it again
         }
         let end = cues.get(i + 1).map_or(c.at + 6.0, |n| n.at);
-        let _ = write!(out, "{} --> {}\n{}\n\n", clock((c.at - offset).max(0.0)), clock((end - offset).max(0.0)), plain_cue(&c.text));
+        let _ = write!(
+            out,
+            "{} --> {}\n{}\n\n",
+            clock((c.at - offset).max(0.0)),
+            clock((end - offset).max(0.0)),
+            plain_cue(&c.text)
+        );
     }
     out
 }
@@ -445,7 +452,8 @@ fn from_ttml(text: &str) -> String {
 fn ttml_time(s: &str, frame_rate: f64, tick_rate: f64) -> Option<f64> {
     let s = s.trim();
     let parts: Vec<&str> = s.split(':').collect();
-    let all_digits = |p: &str, lo: usize, hi: usize| (lo..=hi).contains(&p.len()) && p.bytes().all(|c| c.is_ascii_digit());
+    let all_digits =
+        |p: &str, lo: usize, hi: usize| (lo..=hi).contains(&p.len()) && p.bytes().all(|c| c.is_ascii_digit());
     if (parts.len() == 3 || parts.len() == 4) && all_digits(parts[0], 1, 3) && all_digits(parts[1], 1, 2) {
         let (sec, frac) = match parts[2].split_once(['.', ',']) {
             Some((a, f)) if all_digits(f, 1, 9) => (a, Some(f)),
@@ -455,7 +463,8 @@ fn ttml_time(s: &str, frame_rate: f64, tick_rate: f64) -> Option<f64> {
         if !all_digits(sec, 1, 2) {
             return None;
         }
-        let mut v = parts[0].parse::<f64>().ok()? * 3600.0 + parts[1].parse::<f64>().ok()? * 60.0 + sec.parse::<f64>().ok()?;
+        let mut v =
+            parts[0].parse::<f64>().ok()? * 3600.0 + parts[1].parse::<f64>().ok()? * 60.0 + sec.parse::<f64>().ok()?;
         if let Some(f) = frac {
             v += format!("0.{f}").parse::<f64>().ok()?;
         }
@@ -572,20 +581,52 @@ mod tests {
 
     #[test]
     fn convert_formats() {
-        check("srt", "1\n00:00:01,500 --> 00:00:02,000\nHi <i>there</i> <font color=\"red\">red</font>\nSecond line\n\n2\n0:0:3,5 --> 0:0:4,0\nNext\n",
-            &["WEBVTT", "00:00:01.500 --> 00:00:02.000", "Hi <i>there</i> red", "Second line", "00:00:03.500 --> 00:00:04.000", "Next"]);
+        check(
+            "srt",
+            "1\n00:00:01,500 --> 00:00:02,000\nHi <i>there</i> <font color=\"red\">red</font>\nSecond line\n\n2\n0:0:3,5 --> 0:0:4,0\nNext\n",
+            &[
+                "WEBVTT",
+                "00:00:01.500 --> 00:00:02.000",
+                "Hi <i>there</i> red",
+                "Second line",
+                "00:00:03.500 --> 00:00:04.000",
+                "Next",
+            ],
+        );
         check("srt", "\u{FEFF}1\r\n00:00:01,000 --> 00:00:02,000\r\nCaf\u{E9}\r\n", &["Café"]);
         check("srt", "1\n00:00:01,000 --> 00:00:02,000\nnot --> a cue\n", &["not -&gt; a cue"]);
         check("srt", "1\n00:00:01,000 --> 00:00:02,000\n{\\an8}Up<br/>there\n", &["Upthere"]);
-        check("sbv", "0:00:01.000,0:00:02.500\nHello\nthere\n\n0:00:03.000,0:00:04.000\nAgain[br]and\n",
-            &["00:00:01.000 --> 00:00:02.500", "Hello", "there", "00:00:03.000 --> 00:00:04.000", "Again\nand"]);
-        check("lrc", "[ti:Song]\n[offset:500]\n[00:01.00]One\n[00:03.50][00:10.00]Two\n[00:05.00]\n[00:12.00]<00:12.00>Word <00:13.00>by word\n",
-            &["00:00:00.500 --> 00:00:03.000", "One", "Two", "00:00:09.500 --> 00:00:11.500", "Word by word"]);
-        check("ttml", r#"<?xml version="1.0"?><tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttp="p" ttp:frameRate="25"><body><div><p begin="00:00:01.000" end="00:00:02:12">Hello<br/>there</p><p begin="3s" dur="1.5s"><span>Next</span> one</p><p begin="4000ms" end="5s">Ms</p></div></body></tt>"#,
-            &["00:00:01.000 --> 00:00:02.480", "Hello\nthere", "00:00:03.000 --> 00:00:04.500", "Next one", "00:00:04.000 --> 00:00:05.000"]);
-        check("dfxp", r#"<tt xmlns="http://www.w3.org/2006/04/ttaf1" ><body><div><p begin="00:00:01.00" end="00:00:02.00">A &amp; B</p></div></body></tt>"#, &["A &amp; B"]);
-        check("ttml", r#"<tt tickRate="1000"><body><p begin="1000t" end="2500t">Ticks</p><p begin="25f" end="50f">Frames</p></body></tt>"#,
-            &["00:00:01.000 --> 00:00:02.500", "00:00:00.833 --> 00:00:01.667"]);
+        check(
+            "sbv",
+            "0:00:01.000,0:00:02.500\nHello\nthere\n\n0:00:03.000,0:00:04.000\nAgain[br]and\n",
+            &["00:00:01.000 --> 00:00:02.500", "Hello", "there", "00:00:03.000 --> 00:00:04.000", "Again\nand"],
+        );
+        check(
+            "lrc",
+            "[ti:Song]\n[offset:500]\n[00:01.00]One\n[00:03.50][00:10.00]Two\n[00:05.00]\n[00:12.00]<00:12.00>Word <00:13.00>by word\n",
+            &["00:00:00.500 --> 00:00:03.000", "One", "Two", "00:00:09.500 --> 00:00:11.500", "Word by word"],
+        );
+        check(
+            "ttml",
+            r#"<?xml version="1.0"?><tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttp="p" ttp:frameRate="25"><body><div><p begin="00:00:01.000" end="00:00:02:12">Hello<br/>there</p><p begin="3s" dur="1.5s"><span>Next</span> one</p><p begin="4000ms" end="5s">Ms</p></div></body></tt>"#,
+            &[
+                "00:00:01.000 --> 00:00:02.480",
+                "Hello\nthere",
+                "00:00:03.000 --> 00:00:04.500",
+                "Next one",
+                "00:00:04.000 --> 00:00:05.000",
+            ],
+        );
+        check(
+            "dfxp",
+            r#"<tt xmlns="http://www.w3.org/2006/04/ttaf1" ><body><div><p begin="00:00:01.00" end="00:00:02.00">A &amp; B</p></div></body></tt>"#,
+            &["A &amp; B"],
+        );
+        check(
+            "ttml",
+            r#"<tt tickRate="1000"><body><p begin="1000t" end="2500t">Ticks</p><p begin="25f" end="50f">Frames</p></body></tt>"#,
+            &["00:00:01.000 --> 00:00:02.500", "00:00:00.833 --> 00:00:01.667"],
+        );
         check("vtt", "WEBVTT\n\n00:01.000 --> 00:02.000\nHi\n", &["WEBVTT", "Hi"]);
         check("vtt", "00:01.000 --> 00:02.000\nNo header\n", &["WEBVTT", "No header"]);
         check("srt", "1\n00:00:01,000 --> 00:00:02,000\ncaf\u{E9}\n", &["café"]);
@@ -607,10 +648,20 @@ mod tests {
     #[test]
     fn legacy_codepages_are_decoded_with_a_hint() {
         // Windows-1250: a Czech line.
-        let cz = convert_as("srt", b"1\n00:00:01,000 --> 00:00:02,000\nP\xF8\xED\x9Aern\xE1 \x9Eelva\n", Some("windows-1250")).expect("converts");
+        let cz = convert_as(
+            "srt",
+            b"1\n00:00:01,000 --> 00:00:02,000\nP\xF8\xED\x9Aern\xE1 \x9Eelva\n",
+            Some("windows-1250"),
+        )
+        .expect("converts");
         assert!(cz.contains("Příšerná želva"), "{cz}");
         // Shift_JIS.
-        let ja = convert_as("srt", b"1\n00:00:01,000 --> 00:00:02,000\n\x82\xB1\x82\xF1\x82\xC9\x82\xBF\x82\xCD\n", Some("shift_jis")).expect("converts");
+        let ja = convert_as(
+            "srt",
+            b"1\n00:00:01,000 --> 00:00:02,000\n\x82\xB1\x82\xF1\x82\xC9\x82\xBF\x82\xCD\n",
+            Some("shift_jis"),
+        )
+        .expect("converts");
         assert!(ja.contains("こんにちは"), "{ja}");
         // A TTML file that declares its own charset needs no hint.
         let mut x = b"<?xml version=\"1.0\" encoding=\"Shift_JIS\"?><tt><body><p begin=\"1s\" end=\"2s\">".to_vec();
@@ -624,7 +675,9 @@ mod tests {
         let input = "WEBVTT\n\n00:00:05.000 --> 00:00:06.000\nGone\n\n00:00:09.000 --> 00:00:11.000 align:left\nSpans\n\n00:00:20.000 --> 00:00:21.000\nLater\n";
         let got = shift(input, 10.0);
         assert!(!got.contains("Gone"), "{got}");
-        for w in ["WEBVTT", "00:00:00.000 --> 00:00:01.000 align:left", "Spans", "00:00:10.000 --> 00:00:11.000", "Later"] {
+        for w in
+            ["WEBVTT", "00:00:00.000 --> 00:00:01.000 align:left", "Spans", "00:00:10.000 --> 00:00:11.000", "Later"]
+        {
             assert!(got.contains(w), "no {w:?} in:\n{got}");
         }
         assert_eq!(shift(input, 0.0), input);
@@ -656,7 +709,16 @@ mod tests {
 
     #[test]
     fn junk_never_panics() {
-        let samples = ["", "[", "[99:99.99][", "<p begin=", "0:00:01.000,", "-->", "1\n00:00:01,000 --> ", "<tt><p begin=\"1s\" end=\"2s\">x"];
+        let samples = [
+            "",
+            "[",
+            "[99:99.99][",
+            "<p begin=",
+            "0:00:01.000,",
+            "-->",
+            "1\n00:00:01,000 --> ",
+            "<tt><p begin=\"1s\" end=\"2s\">x",
+        ];
         for f in ["srt", "sbv", "lrc", "ttml", "vtt"] {
             for s in samples {
                 let out = convert(f, s.as_bytes()).expect("converts");

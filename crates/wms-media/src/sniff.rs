@@ -21,10 +21,55 @@ const MIN_SIZE: u64 = 512;
 /// Names that say the file is unfinished, or plainly isn't media: not worth a read, and a half-downloaded film
 /// shouldn't be listed. With the dot.
 const NEVER_SNIFFED: &[&str] = &[
-    ".part", ".partial", ".tmp", ".temp", ".crdownload", ".download", ".aria2", ".!qb", ".!ut", ".bak", ".nfo", ".wittyplay",
-    ".wittyinfo", ".wittyaudio", ".txt", ".xml", ".json", ".log", ".db", ".ini", ".url", ".lnk", ".sfv", ".md5", ".sha1",
-    ".sha256", ".torrent", ".exe", ".dll", ".so", ".dylib", ".msi", ".bat", ".cmd", ".sh", ".ps1", ".js", ".css", ".py",
-    ".go", ".html", ".htm", ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+    ".part",
+    ".partial",
+    ".tmp",
+    ".temp",
+    ".crdownload",
+    ".download",
+    ".aria2",
+    ".!qb",
+    ".!ut",
+    ".bak",
+    ".nfo",
+    ".wittyplay",
+    ".wittyinfo",
+    ".wittyaudio",
+    ".txt",
+    ".xml",
+    ".json",
+    ".log",
+    ".db",
+    ".ini",
+    ".url",
+    ".lnk",
+    ".sfv",
+    ".md5",
+    ".sha1",
+    ".sha256",
+    ".torrent",
+    ".exe",
+    ".dll",
+    ".so",
+    ".dylib",
+    ".msi",
+    ".bat",
+    ".cmd",
+    ".sh",
+    ".ps1",
+    ".js",
+    ".css",
+    ".py",
+    ".go",
+    ".html",
+    ".htm",
+    ".pdf",
+    ".doc",
+    ".docx",
+    ".xls",
+    ".xlsx",
+    ".ppt",
+    ".pptx",
 ];
 
 /// How many files may still be read during one scan.
@@ -119,13 +164,18 @@ pub fn sniff_video(b: &[u8]) -> bool {
     }
     if has(&[0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C]) {
         // ASF: a video stream's type marks it Windows Media Video, else it's sound.
-        const VIDEO_TYPE: [u8; 16] = [0xC0, 0xEF, 0x19, 0xBC, 0x4D, 0x5B, 0xCF, 0x11, 0xA8, 0xFD, 0x00, 0x80, 0x5F, 0x5C, 0x44, 0x2B];
+        const VIDEO_TYPE: [u8; 16] =
+            [0xC0, 0xEF, 0x19, 0xBC, 0x4D, 0x5B, 0xCF, 0x11, 0xA8, 0xFD, 0x00, 0x80, 0x5F, 0x5C, 0x44, 0x2B];
         return b.windows(16).any(|w| w == VIDEO_TYPE);
     }
     if has(&[0xB7, 0xD8, 0x00, 0x20, 0x37, 0x49, 0xDA, 0x11, 0xA6, 0x4E, 0x00, 0x07, 0xE9, 0x5E, 0xAD, 0x8D]) {
         return true; // WTV
     }
-    if has(b".RMF") || has(b"FLV\x01") || has(&[0x06, 0x0E, 0x2B, 0x34, 0x02, 0x05, 0x01, 0x01]) || has(b"nut/multimedia container") {
+    if has(b".RMF")
+        || has(b"FLV\x01")
+        || has(&[0x06, 0x0E, 0x2B, 0x34, 0x02, 0x05, 0x01, 0x01])
+        || has(b"nut/multimedia container")
+    {
         return true; // RealMedia, Flash video, MXF, NUT
     }
     if has(b"YUV4MPEG2") || has(&[0, 0, 0, 0, 1, 0xBC]) || has(b"DKIF") || has(b"BIKb") || has(b"BIKi") || has(b"KB2") {
@@ -174,7 +224,11 @@ fn ogg_is_video(b: &[u8]) -> bool {
         return false;
     }
     let pkt = &b[first..b.len().min(first + 16)];
-    if pkt.starts_with(b"\x80theora") || pkt.starts_with(b"fishead") || pkt.starts_with(b"\x01video") || pkt.starts_with(b"OVP80") {
+    if pkt.starts_with(b"\x80theora")
+        || pkt.starts_with(b"fishead")
+        || pkt.starts_with(b"\x01video")
+        || pkt.starts_with(b"OVP80")
+    {
         return true;
     }
     if pkt.starts_with(b"OpusHead") || pkt.starts_with(b"Speex   ") {
@@ -290,7 +344,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("big");
         let f = std::fs::File::create(&p).unwrap();
-        f.set_len(1 << 40).unwrap(); // sparse: reading it all would never end
+        // Sparse on Unix, so reading it all would never end. Windows files are not sparse unless asked, so
+        // there a smaller file still shows that only the start is read.
+        let len: u64 = if cfg!(windows) { 64 << 20 } else { 1 << 40 };
+        f.set_len(len).unwrap();
         {
             use std::io::Write;
             let mut f = &f;

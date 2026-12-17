@@ -95,7 +95,15 @@ pub fn group_albums(tracks: &[Track]) -> Vec<Album> {
         let key = (name_key(t.owner()), name_key(&t.album));
         let i = *index.entry(key).or_insert_with(|| {
             groups.push((
-                Album { artist: t.owner().to_owned(), title: t.album.clone(), year: None, tracks: Vec::new(), duration_secs: 0.0, first: t.id, genre: None },
+                Album {
+                    artist: t.owner().to_owned(),
+                    title: t.album.clone(),
+                    year: None,
+                    tracks: Vec::new(),
+                    duration_secs: 0.0,
+                    first: t.id,
+                    genre: None,
+                },
                 Vec::new(),
             ));
             groups.len() - 1
@@ -135,7 +143,13 @@ pub fn group_artists(tracks: &[Track]) -> Vec<ArtistGroup> {
         out[i].0.tracks += 1;
         out[i].1.insert(name_key(&t.album));
     }
-    let mut v: Vec<ArtistGroup> = out.into_iter().map(|(mut a, albums)| { a.albums = albums.len(); a }).collect();
+    let mut v: Vec<ArtistGroup> = out
+        .into_iter()
+        .map(|(mut a, albums)| {
+            a.albums = albums.len();
+            a
+        })
+        .collect();
     v.sort_by_key(|a| name_key(&a.name));
     v
 }
@@ -168,8 +182,12 @@ fn most_used(counts: &HashMap<String, usize>) -> String {
 /// The album artist of a folder whose songs are by different artists: the artist the folder above the album is named
 /// after, when one of the songs is theirs (Music/An Artist/An Album), else Various Artists.
 pub fn folder_artist(album_dir: &Path, artists: &[&str]) -> String {
-    let parent = album_dir.parent().and_then(Path::file_name).map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-    artists.iter().find(|a| !a.is_empty() && a.to_lowercase() == parent).map_or_else(|| VARIOUS_ARTISTS.to_owned(), |a| (*a).to_owned())
+    let parent =
+        album_dir.parent().and_then(Path::file_name).map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    artists
+        .iter()
+        .find(|a| !a.is_empty() && a.to_lowercase() == parent)
+        .map_or_else(|| VARIOUS_ARTISTS.to_owned(), |a| (*a).to_owned())
 }
 
 /// Makes the songs of one album folder that name the same album one album. Two things split one folder's album:
@@ -231,12 +249,25 @@ mod tests {
     use super::*;
 
     fn song(id: i64, dir: &str, artist: &str, album_artist: &str, album: &str) -> Track {
-        Track { id, path: PathBuf::from(format!("/music/{dir}/{id}.flac")), title: id.to_string(), artist: artist.into(), album_artist: album_artist.into(), album: album.into(), ..Track::default() }
+        Track {
+            id,
+            path: PathBuf::from(format!("/music/{dir}/{id}.flac")),
+            title: id.to_string(),
+            artist: artist.into(),
+            album_artist: album_artist.into(),
+            album: album.into(),
+            ..Track::default()
+        }
     }
 
     #[test]
     fn artists_differing_only_in_case_are_one() {
-        let tracks = vec![song(1, "The Debut", "Ada Lowe", "Ada Lowe", "The Debut"), song(2, "Second", "ada lowe", "ada lowe", "Second"), song(3, "Second", "ada lowe", "ada lowe", "SECOND"), song(4, "Other", "Bram Reyes", "Bram Reyes", "Other")];
+        let tracks = vec![
+            song(1, "The Debut", "Ada Lowe", "Ada Lowe", "The Debut"),
+            song(2, "Second", "ada lowe", "ada lowe", "Second"),
+            song(3, "Second", "ada lowe", "ada lowe", "SECOND"),
+            song(4, "Other", "Bram Reyes", "Bram Reyes", "Other"),
+        ];
         let artists = group_artists(&tracks);
         assert_eq!(artists.len(), 2, "{artists:?}");
         let ada = artists.iter().find(|a| a.name != "Bram Reyes").expect("ada");
@@ -268,11 +299,19 @@ mod tests {
             song(12, "Y/Greatest Hits", "Y", "Y", "Greatest Hits"),
         ];
         unify_folder_albums(&mut t);
-        let got: HashMap<String, usize> = group_albums(&t).iter().map(|a| (format!("{} / {}", a.artist, a.title), a.tracks.len())).collect();
+        let got: HashMap<String, usize> =
+            group_albums(&t).iter().map(|a| (format!("{} / {}", a.artist, a.title), a.tracks.len())).collect();
         let want: HashMap<String, usize> = [
-            ("Mono / The Animal Economy", 3), ("Various Artists / Summer Hits", 2), ("monophonic / 2.5 beats", 3),
-            ("Band / Long", 2), ("X / Greatest Hits", 1), ("Y / Greatest Hits", 1),
-        ].into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
+            ("Mono / The Animal Economy", 3),
+            ("Various Artists / Summer Hits", 2),
+            ("monophonic / 2.5 beats", 3),
+            ("Band / Long", 2),
+            ("X / Greatest Hits", 1),
+            ("Y / Greatest Hits", 1),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v))
+        .collect();
         assert_eq!(got, want);
         assert_eq!(t[1].artist, "Teague Cullen", "each song keeps its own artist");
         assert_eq!(unify_folder_albums(&mut t), 0, "a second run changes nothing");
@@ -280,10 +319,17 @@ mod tests {
 
     #[test]
     fn a_book_is_its_chapters_in_order() {
-        let mk = |id, track| Track { id, track: Some(track), ..song(id, "An Author/The Long Road", "An Author", "An Author", "The Long Road") };
+        let mk = |id, track| Track {
+            id,
+            track: Some(track),
+            ..song(id, "An Author/The Long Road", "An Author", "An Author", "The Long Road")
+        };
         let books = group_books(&[mk(1, 3), mk(2, 1), mk(3, 2)]);
         assert_eq!(books.len(), 1);
-        assert_eq!((books[0].artist.as_str(), books[0].tracks.clone(), books[0].first), ("An Author", vec![2, 3, 1], 2));
+        assert_eq!(
+            (books[0].artist.as_str(), books[0].tracks.clone(), books[0].first),
+            ("An Author", vec![2, 3, 1], 2)
+        );
     }
 
     #[test]

@@ -50,7 +50,11 @@ pub enum StreamFrom {
 }
 
 /// A device's own choice wins wherever it is; otherwise the server's setting applies to viewers away from home.
-pub fn choose_stream_mode(server: Option<StreamMode>, device: Option<StreamMode>, away: bool) -> (StreamMode, StreamFrom) {
+pub fn choose_stream_mode(
+    server: Option<StreamMode>,
+    device: Option<StreamMode>,
+    away: bool,
+) -> (StreamMode, StreamFrom) {
     if let Some(d) = device {
         return (d, StreamFrom::Device);
     }
@@ -75,8 +79,13 @@ pub struct Rung {
     pub kbps: u32,
 }
 
-const ROBUST_RUNGS: [Rung; 5] =
-    [Rung { height: 1080, kbps: 5000 }, Rung { height: 720, kbps: 2800 }, Rung { height: 480, kbps: 1400 }, Rung { height: 360, kbps: 800 }, Rung { height: 240, kbps: 400 }];
+const ROBUST_RUNGS: [Rung; 5] = [
+    Rung { height: 1080, kbps: 5000 },
+    Rung { height: 720, kbps: 2800 },
+    Rung { height: 480, kbps: 1400 },
+    Rung { height: 360, kbps: 800 },
+    Rung { height: 240, kbps: 400 },
+];
 /// Part of a measured connection a robust stream may plan to use.
 const ROBUST_SHARE_PCT: u32 = 60;
 /// What an unmeasured connection is taken to carry.
@@ -114,9 +123,11 @@ pub fn robust_ladder(src_height: u32, max_height: u32, cap_kbps: u32, measured_k
         rungs = vec![low];
     }
     if let Some(last) = rungs.last_mut()
-        && ceiling > 0 && ceiling < last.height {
-            last.height = ceiling;
-        }
+        && ceiling > 0
+        && ceiling < last.height
+    {
+        last.height = ceiling;
+    }
     let budget = if measured_kbps > 0 { measured_kbps * ROBUST_SHARE_PCT / 100 } else { UNMEASURED_KBPS };
     let start = rungs.iter().position(|r| r.kbps <= budget).unwrap_or(rungs.len() - 1);
     let from = start.saturating_sub(1);
@@ -213,12 +224,19 @@ pub fn explain_streaming(mode: StreamMode, from: StreamFrom, ladder: &[Rung], me
     } else {
         "Robust streaming, the server's choice for viewers away from home"
     };
-    let speed = if measured_kbps > 0 { format!("this connection measured {}", mbps(measured_kbps)) } else { "nobody measured this connection".to_string() };
+    let speed = if measured_kbps > 0 {
+        format!("this connection measured {}", mbps(measured_kbps))
+    } else {
+        "nobody measured this connection".to_string()
+    };
     let Some(first) = ladder.first() else {
-        return format!("{who}: {speed}, and the file fits it comfortably, so it's sent as it is, with a larger buffer and patient retries.");
+        return format!(
+            "{who}: {speed}, and the file fits it comfortably, so it's sent as it is, with a larger buffer and patient retries."
+        );
     };
     let low = ladder.iter().min_by_key(|r| r.height).copied().unwrap_or(*first);
-    let mut text = format!("{who}: {speed}, so it starts at {}p ({}) in two-second segments", first.height, mbps(first.kbps));
+    let mut text =
+        format!("{who}: {speed}, so it starts at {}p ({}) in two-second segments", first.height, mbps(first.kbps));
     if low.height < first.height {
         text.push_str(&format!(", and steps down as far as {}p rather than stall", low.height));
     }

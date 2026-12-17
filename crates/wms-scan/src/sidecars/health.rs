@@ -16,7 +16,8 @@ use crate::names::kinds::LibraryKind;
 use crate::names::title::release_name;
 
 /// The sections, in the order they're shown.
-pub const SECTIONS: [&str; 8] = ["missing", "unmatched", "duplicates", "names", "nfo", "artwork", "unreadable", "endsearly"];
+pub const SECTIONS: [&str; 8] =
+    ["missing", "unmatched", "duplicates", "names", "nfo", "artwork", "unreadable", "endsearly"];
 
 /// The file has gone, and scans keep what is known in case it comes back.
 pub const MISSING: &str = "missing";
@@ -109,7 +110,18 @@ pub struct Row {
 
 impl Row {
     fn new(key: String, target: &str, id: i64, library_id: i64, title: &str, year: Option<i32>, path: &str) -> Row {
-        Row { key, target: target.into(), id, library_id, title: title.into(), year, path: path.into(), detail: String::new(), members: Vec::new(), fixes: Vec::new() }
+        Row {
+            key,
+            target: target.into(),
+            id,
+            library_id,
+            title: title.into(),
+            year,
+            path: path.into(),
+            detail: String::new(),
+            members: Vec::new(),
+            fixes: Vec::new(),
+        }
     }
 }
 
@@ -326,7 +338,8 @@ impl Run<'_> {
     }
 
     fn missing(&self) -> Vec<Row> {
-        let mut items: Vec<&ItemIn> = self.input.items.iter().filter(|i| i.missing && !i.removed && self.looked_at(i.library_id)).collect();
+        let mut items: Vec<&ItemIn> =
+            self.input.items.iter().filter(|i| i.missing && !i.removed && self.looked_at(i.library_id)).collect();
         items.sort_by_key(|a| (a.library_id, a.title.to_lowercase()));
         let mut out = Vec::new();
         for i in items {
@@ -356,9 +369,14 @@ impl Run<'_> {
             if !self.looked_at(u.library_id) || self.scanning.contains(&u.library_id) {
                 continue; // the scan is still matching them
             }
-            let mut r = Row::new(row_key(UNMATCHED, &u.target, u.id), &u.target, u.id, u.library_id, &u.title, u.year, &u.file);
+            let mut r =
+                Row::new(row_key(UNMATCHED, &u.target, u.id), &u.target, u.id, u.library_id, &u.title, u.year, &u.file);
             if u.suggestions > 0 {
-                r.detail = if u.suggestions == 1 { "1 suggestion to choose from".into() } else { format!("{} suggestions to choose from", u.suggestions) };
+                r.detail = if u.suggestions == 1 {
+                    "1 suggestion to choose from".into()
+                } else {
+                    format!("{} suggestions to choose from", u.suggestions)
+                };
             }
             r.fixes = vec![Fix::Match, Fix::Leave];
             out.push(r);
@@ -374,7 +392,13 @@ impl Run<'_> {
             .input
             .items
             .iter()
-            .filter(|i| !i.missing && i.show_id.is_none() && !i.linked && self.settled(i.library_id) && kinds.contains(&self.kinds[&i.library_id]))
+            .filter(|i| {
+                !i.missing
+                    && i.show_id.is_none()
+                    && !i.linked
+                    && self.settled(i.library_id)
+                    && kinds.contains(&self.kinds[&i.library_id])
+            })
             .collect();
         v.sort_by_key(|i| i.id);
         v
@@ -430,7 +454,13 @@ impl Run<'_> {
             r.fixes = vec![Fix::Versions, Fix::Open, Fix::SetAside];
             let mut ids: Vec<String> = g.iter().map(|f| f.id.to_string()).collect();
             for f in &g {
-                r.members.push(Member { id: f.id, title: f.title.clone(), path: f.path.clone(), height: f.height, size: f.size });
+                r.members.push(Member {
+                    id: f.id,
+                    title: f.title.clone(),
+                    path: f.path.clone(),
+                    height: f.height,
+                    size: f.size,
+                });
             }
             ids.sort();
             r.key = format!("duplicates:films:{}", ids.join(","));
@@ -441,7 +471,11 @@ impl Run<'_> {
         let mut eps: BTreeMap<(i64, i32, i32), Vec<&ItemIn>> = BTreeMap::new();
         for i in &self.input.items {
             let (Some(show), Some(s), Some(e)) = (i.show_id, i.season, i.episode) else { continue };
-            if i.missing || i.linked || !self.settled(i.library_id) || self.show_title(Some(show)).is_none_or(|sh| sh.missing) {
+            if i.missing
+                || i.linked
+                || !self.settled(i.library_id)
+                || self.show_title(Some(show)).is_none_or(|sh| sh.missing)
+            {
                 continue;
             }
             eps.entry((show, s, e)).or_default().push(i);
@@ -452,10 +486,27 @@ impl Run<'_> {
             }
             g.sort_by_key(|i| i.id);
             let sh = self.show_title(Some(show));
-            let mut r = Row::new(format!("duplicates:episode:{show}:{s}:{e}"), "show", show, g[0].library_id, sh.map_or("", |x| x.title.as_str()), None, "");
+            let mut r = Row::new(
+                format!("duplicates:episode:{show}:{s}:{e}"),
+                "show",
+                show,
+                g[0].library_id,
+                sh.map_or("", |x| x.title.as_str()),
+                None,
+                "",
+            );
             r.detail = format!("Season {s} episode {e} is in more than one file");
             r.fixes = vec![Fix::Open, Fix::SetAside];
-            r.members = g.iter().map(|i| Member { id: i.id, title: i.title.clone(), path: i.path.clone(), height: i.height, size: i.size }).collect();
+            r.members = g
+                .iter()
+                .map(|i| Member {
+                    id: i.id,
+                    title: i.title.clone(),
+                    path: i.path.clone(),
+                    height: i.height,
+                    size: i.size,
+                })
+                .collect();
             out.push(r);
         }
         // One show in two folders: parts of one show, or two shows with a name in common.
@@ -472,9 +523,20 @@ impl Run<'_> {
             }
             g.sort_by_key(|s| s.id);
             let ids: Vec<String> = g.iter().map(|s| s.id.to_string()).collect();
-            let mut r = Row::new(format!("duplicates:shows:{}", ids.join(",")), "show", g[0].id, g[0].library_id, &g[0].title, g[0].year, "");
+            let mut r = Row::new(
+                format!("duplicates:shows:{}", ids.join(",")),
+                "show",
+                g[0].id,
+                g[0].library_id,
+                &g[0].title,
+                g[0].year,
+                "",
+            );
             r.detail = format!("{} folders with the same name", g.len());
-            r.members = g.iter().map(|s| Member { id: s.id, title: g[0].title.clone(), path: s.path.clone(), height: 0, size: 0 }).collect();
+            r.members = g
+                .iter()
+                .map(|s| Member { id: s.id, title: g[0].title.clone(), path: s.path.clone(), height: 0, size: 0 })
+                .collect();
             r.fixes = vec![Fix::Open, Fix::SetAside];
             out.push(r);
         }
@@ -494,7 +556,8 @@ impl Run<'_> {
                     && !i.linked
                     && self.settled(i.library_id)
                     && ((i.show_id.is_some() && i.episode.is_none() && !i.has_aired)
-                        || (i.show_id.is_none() && matches!(self.kinds[&i.library_id], LibraryKind::Shows | LibraryKind::Anime)))
+                        || (i.show_id.is_none()
+                            && matches!(self.kinds[&i.library_id], LibraryKind::Shows | LibraryKind::Anime)))
             })
             .collect();
         items.sort_by(|a, b| (a.library_id, &a.path).cmp(&(b.library_id, &b.path)));
@@ -530,7 +593,12 @@ impl Run<'_> {
             r.fixes = art_fixes(&f.provider);
             out.push(r);
         }
-        let mut shows: Vec<&ShowIn> = self.input.shows.iter().filter(|s| !s.missing && s.poster.is_empty() && self.settled(s.library_id)).collect();
+        let mut shows: Vec<&ShowIn> = self
+            .input
+            .shows
+            .iter()
+            .filter(|s| !s.missing && s.poster.is_empty() && self.settled(s.library_id))
+            .collect();
         shows.sort_by_key(|s| s.title.to_lowercase());
         for s in shows {
             let mut r = Row::new(row_key(ARTWORK, "show", s.id), "show", s.id, s.library_id, &s.title, s.year, &s.path);
@@ -547,13 +615,20 @@ impl Run<'_> {
             .input
             .items
             .iter()
-            .filter(|i| !i.missing && i.kind == "video" && i.container.is_empty() && !i.path.contains("://") && self.settled(i.library_id))
+            .filter(|i| {
+                !i.missing
+                    && i.kind == "video"
+                    && i.container.is_empty()
+                    && !i.path.contains("://")
+                    && self.settled(i.library_id)
+            })
             .collect();
         items.sort_by_key(|a| (a.library_id, a.title.to_lowercase()));
         items
             .into_iter()
             .map(|i| {
-                let mut r = Row::new(row_key(UNREADABLE, "item", i.id), "item", i.id, i.library_id, &i.title, i.year, &i.path);
+                let mut r =
+                    Row::new(row_key(UNREADABLE, "item", i.id), "item", i.id, i.library_id, &i.title, i.year, &i.path);
                 if let Some(s) = self.show_title(i.show_id) {
                     r.detail = format!("{}{}", s.title, episode_words(i.season, i.episode));
                 }
@@ -564,13 +639,19 @@ impl Run<'_> {
     }
 
     fn ends_early(&self) -> Vec<Row> {
-        let mut items: Vec<&ItemIn> = self.input.items.iter().filter(|i| !i.missing && i.ends_early.is_some() && self.settled(i.library_id)).collect();
+        let mut items: Vec<&ItemIn> = self
+            .input
+            .items
+            .iter()
+            .filter(|i| !i.missing && i.ends_early.is_some() && self.settled(i.library_id))
+            .collect();
         items.sort_by_key(|a| (a.library_id, a.title.to_lowercase()));
         items
             .into_iter()
             .map(|i| {
                 let (end, says) = i.ends_early.unwrap_or((0, 0));
-                let mut r = Row::new(row_key(ENDS_EARLY, "item", i.id), "item", i.id, i.library_id, &i.title, None, &i.path);
+                let mut r =
+                    Row::new(row_key(ENDS_EARLY, "item", i.id), "item", i.id, i.library_id, &i.title, None, &i.path);
                 r.detail = format!("{} / {}", clock(end), clock(says));
                 r.fixes = vec![Fix::Probe, Fix::Open, Fix::SetAside];
                 r
@@ -614,7 +695,9 @@ impl Groups {
     }
     fn join(&mut self, a: usize, b: usize) {
         let (ra, rb) = (self.find(a), self.find(b));
-        if ra == rb || (!self.matched[ra].is_empty() && !self.matched[rb].is_empty() && self.matched[ra] != self.matched[rb]) {
+        if ra == rb
+            || (!self.matched[ra].is_empty() && !self.matched[rb].is_empty() && self.matched[ra] != self.matched[rb])
+        {
             return;
         }
         self.parent[ra] = rb;
@@ -638,9 +721,10 @@ pub fn health(input: &HealthInput, o: &Options) -> Result<Report, HealthError> {
         }
     }
     if let Some(l) = o.library
-        && !run.kinds.contains_key(&l) {
-            return Err(HealthError::NoSuchLibrary(l));
-        }
+        && !run.kinds.contains_key(&l)
+    {
+        return Err(HealthError::NoSuchLibrary(l));
+    }
     for id in SECTIONS {
         if o.only.as_deref().is_some_and(|x| x != id) {
             continue;
@@ -721,11 +805,16 @@ pub struct SidecarItem {
 pub fn candidate_paths(file: &Path, in_show: bool) -> Vec<PathBuf> {
     let dir = file.parent().unwrap_or(Path::new(""));
     let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut out = vec![dir.join(format!("{stem}.nfo")), dir.join(format!("{stem}.metadata.json")), {
-        let mut s = file.as_os_str().to_owned();
-        s.push(".metadata.json");
-        PathBuf::from(s)
-    }, dir.join("movie.nfo")];
+    let mut out = vec![
+        dir.join(format!("{stem}.nfo")),
+        dir.join(format!("{stem}.metadata.json")),
+        {
+            let mut s = file.as_os_str().to_owned();
+            s.push(".metadata.json");
+            PathBuf::from(s)
+        },
+        dir.join("movie.nfo"),
+    ];
     if in_show {
         out.push(dir.join("tvshow.nfo"));
         out.push(dir.parent().unwrap_or(dir).join("tvshow.nfo"));
@@ -756,7 +845,13 @@ fn sidecar_problem(p: &Path, problem: &dyn Fn(&Path, &[u8]) -> String) -> String
 /// Reads the NFO and metadata files beside each title's file, the ones a scan would read, and returns a row for each it
 /// can't use. `roots` are the folders of each library that are there (a folder that's away is skipped). `problem` says
 /// what's wrong with one.
-pub fn check_sidecars(items: &[SidecarItem], roots: &BTreeMap<i64, Vec<PathBuf>>, lim: SidecarLimits, problem: &dyn Fn(&Path, &[u8]) -> String, now: i64) -> SidecarCheck {
+pub fn check_sidecars(
+    items: &[SidecarItem],
+    roots: &BTreeMap<i64, Vec<PathBuf>>,
+    lim: SidecarLimits,
+    problem: &dyn Fn(&Path, &[u8]) -> String,
+    now: i64,
+) -> SidecarCheck {
     let mut out = SidecarCheck { at: now, ..SidecarCheck::default() };
     let mut seen: BTreeSet<PathBuf> = BTreeSet::new();
     for x in items {
@@ -780,10 +875,19 @@ pub fn check_sidecars(items: &[SidecarItem], roots: &BTreeMap<i64, Vec<PathBuf>>
             if why.is_empty() {
                 continue;
             }
-            let mut r = Row::new(format!("nfo:{}", p.display()), "item", x.id, x.library_id, &x.title, None, &p.to_string_lossy());
+            let mut r = Row::new(
+                format!("nfo:{}", p.display()),
+                "item",
+                x.id,
+                x.library_id,
+                &x.title,
+                None,
+                &p.to_string_lossy(),
+            );
             r.detail = why;
             r.fixes = vec![Fix::Open, Fix::SetAside];
-            if let (Some(show), true) = (x.show_id, p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("tvshow.nfo"))) {
+            if let (Some(show), true) = (x.show_id, p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("tvshow.nfo")))
+            {
                 r.target = "show".into();
                 r.id = show;
                 r.title = x.show_title.clone();
@@ -799,12 +903,25 @@ mod tests {
     use super::*;
 
     fn item(id: i64, lib: i64, path: &str, title: &str) -> ItemIn {
-        ItemIn { id, library_id: lib, kind: "video".into(), path: path.into(), title: title.into(), container: "mkv".into(), poster: "p".into(), ..ItemIn::default() }
+        ItemIn {
+            id,
+            library_id: lib,
+            kind: "video".into(),
+            path: path.into(),
+            title: title.into(),
+            container: "mkv".into(),
+            poster: "p".into(),
+            ..ItemIn::default()
+        }
     }
 
     fn fixture() -> HealthInput {
         let mut i = HealthInput {
-            libraries: vec![LibraryIn { id: 1, kind: LibraryKind::Movies, scanning: false }, LibraryIn { id: 2, kind: LibraryKind::Shows, scanning: false }, LibraryIn { id: 3, kind: LibraryKind::Movies, scanning: true }],
+            libraries: vec![
+                LibraryIn { id: 1, kind: LibraryKind::Movies, scanning: false },
+                LibraryIn { id: 2, kind: LibraryKind::Shows, scanning: false },
+                LibraryIn { id: 3, kind: LibraryKind::Movies, scanning: true },
+            ],
             ..HealthInput::default()
         };
         let mut gone = item(1, 1, "/m/Gone.mkv", "Gone Film");
@@ -855,15 +972,66 @@ mod tests {
         scanning.container = String::new();
         i.items = vec![gone, removed, h1, h2, t1, t2, other, rel, broken, loose, e1, e2, bonus, early, scanning];
         i.shows = vec![
-            ShowIn { id: 100, library_id: 2, title: "Lantern Bay".into(), path: "/tv/Lantern Bay".into(), poster: "p".into(), ..ShowIn::default() },
-            ShowIn { id: 101, library_id: 2, title: "Old Show".into(), path: "/tv/Old".into(), missing: true, ..ShowIn::default() },
-            ShowIn { id: 102, library_id: 2, title: "Twin".into(), path: "/tv/Twin".into(), year: Some(2000), poster: "p".into(), ..ShowIn::default() },
-            ShowIn { id: 103, library_id: 2, title: "twin".into(), path: "/tv/Twin 2".into(), year: Some(2000), poster: "p".into(), ..ShowIn::default() },
+            ShowIn {
+                id: 100,
+                library_id: 2,
+                title: "Lantern Bay".into(),
+                path: "/tv/Lantern Bay".into(),
+                poster: "p".into(),
+                ..ShowIn::default()
+            },
+            ShowIn {
+                id: 101,
+                library_id: 2,
+                title: "Old Show".into(),
+                path: "/tv/Old".into(),
+                missing: true,
+                ..ShowIn::default()
+            },
+            ShowIn {
+                id: 102,
+                library_id: 2,
+                title: "Twin".into(),
+                path: "/tv/Twin".into(),
+                year: Some(2000),
+                poster: "p".into(),
+                ..ShowIn::default()
+            },
+            ShowIn {
+                id: 103,
+                library_id: 2,
+                title: "twin".into(),
+                path: "/tv/Twin 2".into(),
+                year: Some(2000),
+                poster: "p".into(),
+                ..ShowIn::default()
+            },
         ];
         i.unmatched = vec![
-            UnmatchedIn { target: "item".into(), id: 8, library_id: 1, title: "Some".into(), file: "/m/x".into(), suggestions: 1, ..UnmatchedIn::default() },
-            UnmatchedIn { target: "item".into(), id: 10, library_id: 2, title: "loose".into(), suggestions: 3, ..UnmatchedIn::default() },
-            UnmatchedIn { target: "item".into(), id: 15, library_id: 3, title: "scanning".into(), ..UnmatchedIn::default() },
+            UnmatchedIn {
+                target: "item".into(),
+                id: 8,
+                library_id: 1,
+                title: "Some".into(),
+                file: "/m/x".into(),
+                suggestions: 1,
+                ..UnmatchedIn::default()
+            },
+            UnmatchedIn {
+                target: "item".into(),
+                id: 10,
+                library_id: 2,
+                title: "loose".into(),
+                suggestions: 3,
+                ..UnmatchedIn::default()
+            },
+            UnmatchedIn {
+                target: "item".into(),
+                id: 15,
+                library_id: 3,
+                title: "scanning".into(),
+                ..UnmatchedIn::default()
+            },
         ];
         i.unmatched_more = 4;
         i
@@ -927,7 +1095,10 @@ mod tests {
         let r = health(&input, &o).unwrap();
         assert_eq!(r.sections.len(), 1);
         assert!(r.sections[0].rows.iter().all(|x| x.library_id == 2));
-        assert!(matches!(health(&input, &Options { library: Some(99), ..Options::default() }), Err(HealthError::NoSuchLibrary(99))));
+        assert!(matches!(
+            health(&input, &Options { library: Some(99), ..Options::default() }),
+            Err(HealthError::NoSuchLibrary(99))
+        ));
         let mut o = Options { only: Some(MISSING.into()), limit: 1, ..Options::default() };
         let r = health(&input, &o).unwrap();
         assert_eq!((r.sections[0].count, r.sections[0].rows.len()), (2, 1));
@@ -948,11 +1119,29 @@ mod tests {
         std::fs::write(dir.join("Film (2001).nfo"), b"<movie><broken").unwrap();
         std::fs::write(dir.join("movie.nfo"), b"<movie/>").unwrap();
         std::fs::write(dir.join("Film (2001).mkv.metadata.json"), vec![b' '; (MAX_NFO + 1) as usize]).unwrap();
-        let item = |id, path: &Path, show| SidecarItem { id, library_id: 1, kind: "video".into(), path: path.to_string_lossy().into_owned(), title: "Film".into(), show_id: show, show_title: "Show".into() };
-        let items = vec![item(1, &media, None), item(2, Path::new("/elsewhere/a.mkv"), None), SidecarItem { kind: "radio".into(), ..item(3, &media, None) }];
+        let item = |id, path: &Path, show| SidecarItem {
+            id,
+            library_id: 1,
+            kind: "video".into(),
+            path: path.to_string_lossy().into_owned(),
+            title: "Film".into(),
+            show_id: show,
+            show_title: "Show".into(),
+        };
+        let items = vec![
+            item(1, &media, None),
+            item(2, Path::new("/elsewhere/a.mkv"), None),
+            SidecarItem { kind: "radio".into(), ..item(3, &media, None) },
+        ];
         let mut roots = BTreeMap::new();
         roots.insert(1, vec![d.path().to_path_buf()]);
-        let check = |p: &Path, b: &[u8]| if p.extension().is_some_and(|e| e == "nfo") && b.ends_with(b"<broken") { "it isn't well formed".to_owned() } else { String::new() };
+        let check = |p: &Path, b: &[u8]| {
+            if p.extension().is_some_and(|e| e == "nfo") && b.ends_with(b"<broken") {
+                "it isn't well formed".to_owned()
+            } else {
+                String::new()
+            }
+        };
         let c = check_sidecars(&items, &roots, SidecarLimits { files: 100, deadline: None }, &check, 42);
         assert_eq!(c.at, 42);
         assert_eq!(c.rows.len(), 2, "{:?}", c.rows);
@@ -963,14 +1152,26 @@ mod tests {
         std::fs::write(d.path().join("tvshow.nfo"), b"<tvshow><broken").unwrap();
         let ep = d.path().join("S01E01.mkv");
         std::fs::write(&ep, b"x").unwrap();
-        let c = check_sidecars(&[item(5, &ep, Some(77))], &roots, SidecarLimits { files: 100, deadline: None }, &check, 1);
+        let c =
+            check_sidecars(&[item(5, &ep, Some(77))], &roots, SidecarLimits { files: 100, deadline: None }, &check, 1);
         assert_eq!((c.rows[0].target.as_str(), c.rows[0].id, c.rows[0].title.as_str()), ("show", 77, "Show"));
         // A check that runs out stops, and says so.
         let c = check_sidecars(&items, &roots, SidecarLimits { files: 0, deadline: None }, &check, 1);
         assert!(c.stopped);
         let rows = c.rows.clone();
-        let o = Options { sidecars: Some(SidecarCheck { at: 99, rows, stopped: false }), only: Some(NFO.into()), ..Options::default() };
-        let r = health(&HealthInput { libraries: vec![LibraryIn { id: 1, kind: LibraryKind::Movies, scanning: false }], ..HealthInput::default() }, &o).unwrap();
+        let o = Options {
+            sidecars: Some(SidecarCheck { at: 99, rows, stopped: false }),
+            only: Some(NFO.into()),
+            ..Options::default()
+        };
+        let r = health(
+            &HealthInput {
+                libraries: vec![LibraryIn { id: 1, kind: LibraryKind::Movies, scanning: false }],
+                ..HealthInput::default()
+            },
+            &o,
+        )
+        .unwrap();
         assert_eq!(r.sections[0].checked, Some(99));
         assert_eq!(candidate_paths(Path::new("/a/b/c.mkv"), true).len(), 6);
         assert_eq!(clock(65_000), "1:05");

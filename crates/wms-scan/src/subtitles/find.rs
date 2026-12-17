@@ -104,13 +104,30 @@ pub fn text_codec(codec: &str) -> bool {
 
 /// Subtitle formats by extension: (extension, format id, FFmpeg codec).
 const FORMATS: [(&str, &str, &str); 24] = [
-    ("srt", "srt", "subrip"), ("ass", "ass", "ass"), ("ssa", "ssa", "ssa"), ("vtt", "vtt", "webvtt"),
-    ("webvtt", "vtt", "webvtt"), ("sub", "sub", "microdvd"), ("idx", "idx", "dvd_subtitle"),
-    ("sup", "sup", "hdmv_pgs_subtitle"), ("pgs", "sup", "hdmv_pgs_subtitle"), ("sbv", "sbv", "subrip"),
-    ("ttml", "ttml", "ttml"), ("ttml2", "ttml", "ttml"), ("dfxp", "dfxp", "dfxp"), ("smi", "smi", "sami"),
-    ("sami", "smi", "sami"), ("lrc", "lrc", "text"), ("mks", "mks", "subrip"), ("scc", "scc", "eia_608"),
-    ("mpl", "mpl2", "mpl2"), ("stl", "stl", "stl"), ("jss", "jss", "jacosub"), ("rt", "realtext", "realtext"),
-    ("srt", "srt", "subrip"), ("srt", "srt", "subrip"),
+    ("srt", "srt", "subrip"),
+    ("ass", "ass", "ass"),
+    ("ssa", "ssa", "ssa"),
+    ("vtt", "vtt", "webvtt"),
+    ("webvtt", "vtt", "webvtt"),
+    ("sub", "sub", "microdvd"),
+    ("idx", "idx", "dvd_subtitle"),
+    ("sup", "sup", "hdmv_pgs_subtitle"),
+    ("pgs", "sup", "hdmv_pgs_subtitle"),
+    ("sbv", "sbv", "subrip"),
+    ("ttml", "ttml", "ttml"),
+    ("ttml2", "ttml", "ttml"),
+    ("dfxp", "dfxp", "dfxp"),
+    ("smi", "smi", "sami"),
+    ("sami", "smi", "sami"),
+    ("lrc", "lrc", "text"),
+    ("mks", "mks", "subrip"),
+    ("scc", "scc", "eia_608"),
+    ("mpl", "mpl2", "mpl2"),
+    ("stl", "stl", "stl"),
+    ("jss", "jss", "jacosub"),
+    ("rt", "realtext", "realtext"),
+    ("srt", "srt", "subrip"),
+    ("srt", "srt", "subrip"),
 ];
 
 /// Formats whose extension is too common to trust: the start of the file must look like text.
@@ -304,9 +321,22 @@ mod tests {
         let root = dir.path();
         write(root, "Film.mkv", b"x");
         for n in [
-            "Film.srt", "Film.en.srt", "Film.eng.forced.srt", "Film.es.SDH.ass", "Film.Dutch.vtt", "Film.pt-BR.default.srt",
-            "Film 2.srt", "Other.srt", "Film.en.idx", "Film.en.sub", "Film.sup", "Film.nfo", "Subs/Film.fr.srt",
-            "Subs/German.srt", "Subs/Film/Italian.srt", "Film.English Commentary.srt",
+            "Film.srt",
+            "Film.en.srt",
+            "Film.eng.forced.srt",
+            "Film.es.SDH.ass",
+            "Film.Dutch.vtt",
+            "Film.pt-BR.default.srt",
+            "Film 2.srt",
+            "Other.srt",
+            "Film.en.idx",
+            "Film.en.sub",
+            "Film.sup",
+            "Film.nfo",
+            "Subs/Film.fr.srt",
+            "Subs/German.srt",
+            "Subs/Film/Italian.srt",
+            "Film.English Commentary.srt",
         ] {
             write(root, n, b"# VobSub\n");
         }
@@ -316,7 +346,11 @@ mod tests {
         }
         let check = |name: &str, lang: &str, forced: bool, sdh: bool, def: bool, codec: &str| {
             let s = got.get(name).unwrap_or_else(|| panic!("no {name} among {:?}", got.keys()));
-            assert_eq!((s.language.as_str(), s.forced, s.sdh, s.default, s.codec), (lang, forced, sdh, def, codec), "{name}");
+            assert_eq!(
+                (s.language.as_str(), s.forced, s.sdh, s.default, s.codec),
+                (lang, forced, sdh, def, codec),
+                "{name}"
+            );
         };
         check("Film.srt", "", false, false, false, "subrip");
         check("Film.en.srt", "en", false, false, false, "subrip");
@@ -361,7 +395,10 @@ mod tests {
 
     #[test]
     fn every_listed_type_is_known() {
-        for n in ["a.srt", "a.ass", "a.ssa", "a.vtt", "a.sub", "a.idx", "a.sup", "a.pgs", "a.sbv", "a.ttml", "a.dfxp", "a.smi", "a.lrc", "a.mks", "a.scc", "a.mpl", "a.stl", "a.jss", "a.rt"] {
+        for n in [
+            "a.srt", "a.ass", "a.ssa", "a.vtt", "a.sub", "a.idx", "a.sup", "a.pgs", "a.sbv", "a.ttml", "a.dfxp",
+            "a.smi", "a.lrc", "a.mks", "a.scc", "a.mpl", "a.stl", "a.jss", "a.rt",
+        ] {
             assert!(subtitle_format(n).is_some(), "{n}");
         }
         assert!(subtitle_format("a.txt").is_none());

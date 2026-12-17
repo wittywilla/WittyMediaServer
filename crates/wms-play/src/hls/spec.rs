@@ -370,7 +370,7 @@ mod tests {
     use wms_media::{AudioFacts, MediaInfo, StreamInfo, StreamKind, VideoFacts};
 
     use super::*;
-    use crate::plan::{plan, web_browser, Limits, PlanRequest, SubtitleWish};
+    use crate::plan::{Limits, PlanRequest, SubtitleWish, plan, web_browser};
 
     fn stream(index: u32, kind: StreamKind, codec: &str) -> StreamInfo {
         StreamInfo {
@@ -395,10 +395,21 @@ mod tests {
     /// "The Paper Lantern (2011)" in Matroska: 1080p H.264 and stereo AAC.
     fn mkv() -> MediaInfo {
         let mut v = stream(0, StreamKind::Video, "h264");
-        v.video = Some(VideoFacts { width: 1920, height: 1080, bit_depth: Some(8), frame_rate: Some((24, 1)), ..VideoFacts::default() });
+        v.video = Some(VideoFacts {
+            width: 1920,
+            height: 1080,
+            bit_depth: Some(8),
+            frame_rate: Some((24, 1)),
+            ..VideoFacts::default()
+        });
         let mut a = stream(1, StreamKind::Audio, "aac");
         a.audio = Some(AudioFacts { channels: 2, ..AudioFacts::default() });
-        MediaInfo { container: "matroska,webm".into(), bitrate: Some(8_000_000), streams: vec![v, a], ..MediaInfo::default() }
+        MediaInfo {
+            container: "matroska,webm".into(),
+            bitrate: Some(8_000_000),
+            streams: vec![v, a],
+            ..MediaInfo::default()
+        }
     }
 
     fn input() -> Input {

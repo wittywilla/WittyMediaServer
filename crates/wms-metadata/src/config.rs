@@ -82,14 +82,24 @@ pub struct Pacing {
 
 impl Default for Pacing {
     fn default() -> Self {
-        Pacing { anilist: Duration::from_millis(2100), tvmaze: Duration::from_millis(520), wikimedia: Duration::from_millis(200), retry_floor: Duration::from_secs(2) }
+        Pacing {
+            anilist: Duration::from_millis(2100),
+            tvmaze: Duration::from_millis(520),
+            wikimedia: Duration::from_millis(200),
+            retry_floor: Duration::from_secs(2),
+        }
     }
 }
 
 impl Pacing {
     /// No waiting, for tests.
     pub fn off() -> Self {
-        Pacing { anilist: Duration::ZERO, tvmaze: Duration::ZERO, wikimedia: Duration::ZERO, retry_floor: Duration::ZERO }
+        Pacing {
+            anilist: Duration::ZERO,
+            tvmaze: Duration::ZERO,
+            wikimedia: Duration::ZERO,
+            retry_floor: Duration::ZERO,
+        }
     }
 }
 
@@ -154,7 +164,17 @@ impl Default for Urls {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { tmdb_key: None, tvdb: None, tvmaze_on: true, wikidata_on: true, anime_titles: TitleLang::English, agents: vec![], rating_country: "US".into(), pacing: Pacing::default(), urls: Urls::default() }
+        Config {
+            tmdb_key: None,
+            tvdb: None,
+            tvmaze_on: true,
+            wikidata_on: true,
+            anime_titles: TitleLang::English,
+            agents: vec![],
+            rating_country: "US".into(),
+            pacing: Pacing::default(),
+            urls: Urls::default(),
+        }
     }
 }
 
@@ -175,7 +195,11 @@ mod tests {
 
     #[test]
     fn keys_never_show() {
-        let c = Config { tmdb_key: Some(Secret::new("abc123secret")), tvdb: Some((Secret::new("tvdbsecret"), Secret::new("1234"))), ..Default::default() };
+        let c = Config {
+            tmdb_key: Some(Secret::new("abc123secret")),
+            tvdb: Some((Secret::new("tvdbsecret"), Secret::new("1234"))),
+            ..Default::default()
+        };
         let shown = format!("{c:?}");
         assert!(!shown.contains("abc123secret") && !shown.contains("tvdbsecret") && !shown.contains("1234"), "{shown}");
         assert_eq!(Secret::new("abc").scrub("a failure for key abc here"), "a failure for key *** here");

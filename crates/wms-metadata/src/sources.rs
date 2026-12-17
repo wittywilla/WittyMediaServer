@@ -18,7 +18,9 @@ use crate::clean::{clean_candidate, clean_details};
 use crate::config::Config;
 use crate::error::{Error, Result};
 use crate::fetch::{Fetch, Request, Response};
-use crate::matching::{AUTO_MATCH_SCORE, MatchRef, parse_match_ref, parse_name, score_match, search_tries, valid_provider_id};
+use crate::matching::{
+    AUTO_MATCH_SCORE, MatchRef, parse_match_ref, parse_name, score_match, search_tries, valid_provider_id,
+};
 use crate::merge::{TitleKind, TitleState};
 use crate::model::{Candidate, Details, Episodes, Kind, LibType, Source};
 
@@ -107,7 +109,16 @@ pub struct SearchQuery {
 impl SearchQuery {
     /// An automatic search for a name and year, as for a new title.
     pub fn auto(title_kind: TitleKind, lib: LibType, name: &str, year: Option<i32>) -> Self {
-        SearchQuery { title_kind, lib, typed: String::new(), file_name: name.to_string(), file_year: year, year: None, own_name: None, own_year: None }
+        SearchQuery {
+            title_kind,
+            lib,
+            typed: String::new(),
+            file_name: name.to_string(),
+            file_year: year,
+            year: None,
+            own_name: None,
+            own_year: None,
+        }
     }
 
     /// A typed search.
@@ -127,7 +138,16 @@ impl SearchQuery {
             Some(s) if s.is_service() && *s != Source::Saved => None,
             _ => stored,
         };
-        SearchQuery { title_kind: t.kind, lib, typed: String::new(), file_name: file_name.to_string(), file_year, year: None, own_name, own_year }
+        SearchQuery {
+            title_kind: t.kind,
+            lib,
+            typed: String::new(),
+            file_name: file_name.to_string(),
+            file_year,
+            year: None,
+            own_name,
+            own_year,
+        }
     }
 }
 
@@ -157,7 +177,13 @@ pub struct Sources {
 
 impl Sources {
     /// Asks a custom agent about a title; its answer is kept ten minutes, so choosing it is quick.
-    pub(crate) async fn agent_search(&self, a: &crate::agents::Agent, q: &str, year: Option<i32>, lib_word: &str) -> Result<Vec<Candidate>> {
+    pub(crate) async fn agent_search(
+        &self,
+        a: &crate::agents::Agent,
+        q: &str,
+        year: Option<i32>,
+        lib_word: &str,
+    ) -> Result<Vec<Candidate>> {
         let res = self.http.fetch(a.request(q, year, lib_word)).await?;
         let r = crate::agents::read_answer(a, &res)?;
         let id = if r.id.is_empty() { q.to_string() } else { r.id.clone() };
@@ -175,7 +201,12 @@ impl Sources {
 
     /// What an agent answered a moment ago for this id.
     pub(crate) fn agent_details(&self, a: &crate::agents::Agent, id: &str) -> Result<Details> {
-        let r = self.agent_answers.lock().ok().and_then(|m| m.get(&format!("{}|{id}", a.id)).map(|(r, _)| r.clone())).ok_or(Error::NotFound)?;
+        let r = self
+            .agent_answers
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&format!("{}|{id}", a.id)).map(|(r, _)| r.clone()))
+            .ok_or(Error::NotFound)?;
         Ok(Details {
             source: Some(a.source()),
             id: id.to_string(),
@@ -234,7 +265,11 @@ impl Sources {
             status => {
                 let detail = String::from_utf8_lossy(&res.body[..res.body.len().min(300)]).trim().to_string();
                 let detail = crate::text::clean_text(&crate::text::plain(&detail), 200, false);
-                Err(Error::Status { source_name: who, status, detail: if detail.is_empty() { String::new() } else { format!(": {detail}") } })
+                Err(Error::Status {
+                    source_name: who,
+                    status,
+                    detail: if detail.is_empty() { String::new() } else { format!(": {detail}") },
+                })
             }
         }
     }
@@ -399,7 +434,16 @@ impl Sources {
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn ask_sources(&self, svcs: &[Svc], query: &str, want_name: &str, want_year: Option<i32>, lib: LibType, lib_word: &str, res: &mut SearchResult) {
+    async fn ask_sources(
+        &self,
+        svcs: &[Svc],
+        query: &str,
+        want_name: &str,
+        want_year: Option<i32>,
+        lib: LibType,
+        lib_word: &str,
+        res: &mut SearchResult,
+    ) {
         let futs = svcs.iter().map(|svc| async move {
             match tokio::time::timeout(SOURCE_TIME_LIMIT, self.svc_search(svc, query, want_year, lib_word)).await {
                 Ok(r) => r,
@@ -461,7 +505,9 @@ impl Sources {
         if out.is_empty() && kind == TitleKind::Show && self.cfg.tvmaze_on {
             out = self.tvmaze_by_imdb(id).await.unwrap_or_default();
         }
-        if out.is_empty() && kind != TitleKind::Show && self.cfg.wikidata_on
+        if out.is_empty()
+            && kind != TitleKind::Show
+            && self.cfg.wikidata_on
             && let Ok(Some(q)) = self.wikidata_by_imdb(id).await
             && let Ok(d) = self.details(&Source::Wikidata, &q).await
         {
@@ -479,9 +525,15 @@ impl Sources {
     /// What a refresh asks (LIB-036): the match the title has (when its source is on and it isn't
     /// a custom agent's), or the best result of a search when the file name makes that nearly
     /// certain (score of 85 or more).
-    pub async fn refresh_target(&self, t: &TitleState, q: &SearchQuery) -> std::result::Result<(Source, String), String> {
+    pub async fn refresh_target(
+        &self,
+        t: &TitleState,
+        q: &SearchQuery,
+    ) -> std::result::Result<(Source, String), String> {
         if t.meta.match_state == crate::merge::MatchState::None {
-            return Err("you said this has no match, so nothing is looked up for it. Choose a match to change that".into());
+            return Err(
+                "you said this has no match, so nothing is looked up for it. Choose a match to change that".into()
+            );
         }
         if let Some((s, id)) = &t.provider
             && !id.is_empty()
@@ -522,7 +574,12 @@ pub(crate) fn lib_word(l: LibType) -> &'static str {
 /// A search result made from one title's details (for an exact id).
 pub fn candidate_of(d: Details) -> Candidate {
     let d = clean_details(d);
-    let mut c = Candidate::new(d.source.clone().unwrap_or(Source::Other(String::new())), d.id.clone(), d.kind.unwrap_or(Kind::Movie), d.title.clone());
+    let mut c = Candidate::new(
+        d.source.clone().unwrap_or(Source::Other(String::new())),
+        d.id.clone(),
+        d.kind.unwrap_or(Kind::Movie),
+        d.title.clone(),
+    );
     c.year = d.year;
     c.rating = d.rating;
     c.overview = d.overview.clone();

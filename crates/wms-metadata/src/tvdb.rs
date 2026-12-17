@@ -67,7 +67,9 @@ impl Sources {
         }
         for attempt in 0..2 {
             let token = self.tvdb_login(attempt > 0).await?;
-            let req = Request::get(url.clone()).header("Authorization", &format!("Bearer {token}")).header("Accept", "application/json");
+            let req = Request::get(url.clone())
+                .header("Authorization", &format!("Bearer {token}"))
+                .header("Accept", "application/json");
             let res = self.http.fetch(req).await?;
             if res.status == 401 && attempt == 0 {
                 continue;
@@ -89,7 +91,8 @@ impl Sources {
     /// Candidate series ids for a name, best first: the same name first, then the same year, then
     /// the service's own order.
     pub(crate) async fn tvdb_search_ids(&self, name: &str, year: Option<i32>) -> Result<Vec<String>> {
-        let mut q: Vec<(&str, String)> = vec![("query", name.to_string()), ("type", "series".into()), ("limit", "10".into())];
+        let mut q: Vec<(&str, String)> =
+            vec![("query", name.to_string()), ("type", "series".into()), ("limit", "10".into())];
         if let Some(y) = year {
             q.push(("year", y.to_string()));
         }
@@ -105,7 +108,9 @@ impl Sources {
             q.retain(|(k, _)| *k != "year");
             out = run(&q).await?;
         }
-        let norm = |t: &str| -> String { t.to_lowercase().chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).collect() };
+        let norm = |t: &str| -> String {
+            t.to_lowercase().chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).collect()
+        };
         let want = norm(name);
         let mut cs: Vec<(String, i64)> = Vec::new();
         for (idx, d) in arr(at(&out, "data")).iter().enumerate() {
@@ -148,7 +153,14 @@ impl Sources {
     pub(crate) async fn tvdb_series(&self, id: &str) -> Result<Details> {
         let out = self.tvdb_get(&format!("/series/{}/extended", enc(id)), &[("short", "false")]).await?;
         let d = at(&out, "data");
-        let mut m = Details { source: Some(Source::Tvdb), id: id.to_string(), kind: Some(Kind::Show), title: s(at(d, "name")), poster: s(at(d, "image")), ..Default::default() };
+        let mut m = Details {
+            source: Some(Source::Tvdb),
+            id: id.to_string(),
+            kind: Some(Kind::Show),
+            title: s(at(d, "name")),
+            poster: s(at(d, "image")),
+            ..Default::default()
+        };
         m.url = crate::matching::source_url(&Source::Tvdb, id);
         let (show, eps) = tvdb_people(arr(at(d, "characters")));
         m.credits = show;
@@ -174,7 +186,11 @@ impl Sources {
         let ratings = arr(at(d, "contentRatings"));
         m.content_rating = pick_certificate(&self.cfg.rating_country, |iso| {
             let three = iso3(iso).unwrap_or("");
-            ratings.iter().find(|r| s(at(r, "country")).eq_ignore_ascii_case(three)).map(|r| s(at(r, "name"))).unwrap_or_default()
+            ratings
+                .iter()
+                .find(|r| s(at(r, "country")).eq_ignore_ascii_case(three))
+                .map(|r| s(at(r, "name")))
+                .unwrap_or_default()
         });
         if m.content_rating.is_empty()
             && let Some(r) = ratings.first()
@@ -302,7 +318,10 @@ impl Sources {
     }
 
     /// A series' people alone, for a show matched before credits existed.
-    pub(crate) async fn tvdb_series_people(&self, id: &str) -> Result<(Vec<CreditIn>, std::collections::BTreeMap<String, Vec<CreditIn>>)> {
+    pub(crate) async fn tvdb_series_people(
+        &self,
+        id: &str,
+    ) -> Result<(Vec<CreditIn>, std::collections::BTreeMap<String, Vec<CreditIn>>)> {
         let out = self.tvdb_get(&format!("/series/{}/extended", enc(id)), &[("short", "false")]).await?;
         Ok(tvdb_people(arr(at(at(&out, "data"), "characters"))))
     }

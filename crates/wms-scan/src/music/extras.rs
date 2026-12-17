@@ -35,7 +35,8 @@ pub fn stem_name(s: &str) -> Option<&'static str> {
     Some(match s.as_str() {
         "multitrack" => MULTITRACK,
         "vocals" | "vocal" | "voice" | "acapella" | "a_cappella" | "acappella" => "vocals",
-        "instrumental" | "accompaniment" | "karaoke" | "no_vocals" | "novocals" | "no-vocals" | "inst" | "minus_vocals" => "instrumental",
+        "instrumental" | "accompaniment" | "karaoke" | "no_vocals" | "novocals" | "no-vocals" | "inst"
+        | "minus_vocals" => "instrumental",
         "drums" | "drum" => "drums",
         "bass" => "bass",
         "other" => "other",
@@ -159,7 +160,10 @@ pub fn stem_owners(p: &Path) -> Vec<Owner> {
         let folder = name_of(&dir);
         let lf = folder.to_lowercase();
         if lf.ends_with(".stems") && lf.len() > ".stems".len() {
-            out.push(Owner { dir: dir.parent().unwrap_or(&dir).to_owned(), base: lf[..lf.len() - ".stems".len()].to_owned() });
+            out.push(Owner {
+                dir: dir.parent().unwrap_or(&dir).to_owned(),
+                base: lf[..lf.len() - ".stems".len()].to_owned(),
+            });
         }
         if let Some(up) = dir.parent()
             && name_of(up).eq_ignore_ascii_case("stems")
@@ -206,7 +210,10 @@ pub fn canvas_candidates(media: &Path, is_dir: bool, show_dir: Option<&Path>) ->
     let (dir, base) = if is_dir {
         (media.to_owned(), String::new())
     } else {
-        (media.parent().unwrap_or(Path::new("")).to_owned(), media.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default())
+        (
+            media.parent().unwrap_or(Path::new("")).to_owned(),
+            media.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+        )
     };
     let mut add = |d: &Path, name: &str| {
         for ext in CANVAS_EXTS {
@@ -256,7 +263,14 @@ pub fn find_stems(fs: &dyn DirFs, media: &Path, uploads: Option<&Path>) -> Vec<S
         if !file.is_file || found.iter().any(|s| s.name == name) {
             return;
         }
-        found.push(Stem { name, path: dir.join(&file.name), size: file.size, mime: stem_mime(&file.name), multitrack: name == MULTITRACK, uploaded });
+        found.push(Stem {
+            name,
+            path: dir.join(&file.name),
+            size: file.size,
+            mime: stem_mime(&file.name),
+            multitrack: name == MULTITRACK,
+            uploaded,
+        });
     };
     if let Some(up) = uploads {
         let dir = up.join("stems");
@@ -329,7 +343,10 @@ pub enum FoundKind {
 }
 
 fn key_of(p: &Path) -> (PathBuf, String) {
-    (p.parent().unwrap_or(Path::new("")).to_owned(), p.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default())
+    (
+        p.parent().unwrap_or(Path::new("")).to_owned(),
+        p.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default(),
+    )
 }
 
 /// Takes out of what a scan found the files that go with a title and are not titles themselves: a song's stems and a
@@ -375,7 +392,11 @@ pub fn drop_title_extras(found: Vec<Found>) -> Vec<Found> {
         .into_iter()
         .filter(|f| {
             if let Some(o) = canvases.get(&f.path) {
-                let owned = if o.base.is_empty() { holds.contains(&o.dir) } else { titles.contains(&(o.dir.clone(), o.base.clone())) };
+                let owned = if o.base.is_empty() {
+                    holds.contains(&o.dir)
+                } else {
+                    titles.contains(&(o.dir.clone(), o.base.clone()))
+                };
                 return !owned;
             }
             if f.kind == FoundKind::Other {
@@ -401,22 +422,64 @@ mod tests {
         let a = FoundKind::Audio;
         let v = FoundKind::Video;
         let mut found: Vec<Found> = [
-            "A/Album/01 Song.flac", "A/Album/01 Song.vocals.flac", "A/Album/01 Song.instrumental.m4a", "A/Album/01 Song.stems/drums.wav",
-            "A/Album/01 Song.stems/bass.wav", "A/Album/stems/01 Song/vocals.wav", "A/Album/stems/01 Song.other.mp3", "A/Album/02 Second.flac",
-            "A/Album/03 Mr. Bass.flac", "A/Album/04 Feat. Other.flac", "A/Album/Lost.stems/vocals.wav", "A/Stems/05 Drums.flac",
-            "B/Drums/drums.flac", "B/Drums/bass.flac",
-        ].iter().map(|n| f(a, 1 << 20, n)).collect();
-        found.extend(["A/Album/01 Song.stem.mp4", "A/Album/01 Song.canvas.mp4", "A/Album/canvas.mp4", "Shows/Show/canvas.webm", "Shows/Show/Season 1/S01E01.mkv",
-            "Shows/Show/Season 1/S01E01.canvas.mp4", "Films/A Film.mkv", "Films/Alone.canvas.mp4", "Lonely/canvas.mp4", "Films/Other/Another Film.mkv"]
-            .iter().map(|n| f(v, 1 << 20, n)));
+            "A/Album/01 Song.flac",
+            "A/Album/01 Song.vocals.flac",
+            "A/Album/01 Song.instrumental.m4a",
+            "A/Album/01 Song.stems/drums.wav",
+            "A/Album/01 Song.stems/bass.wav",
+            "A/Album/stems/01 Song/vocals.wav",
+            "A/Album/stems/01 Song.other.mp3",
+            "A/Album/02 Second.flac",
+            "A/Album/03 Mr. Bass.flac",
+            "A/Album/04 Feat. Other.flac",
+            "A/Album/Lost.stems/vocals.wav",
+            "A/Stems/05 Drums.flac",
+            "B/Drums/drums.flac",
+            "B/Drums/bass.flac",
+        ]
+        .iter()
+        .map(|n| f(a, 1 << 20, n))
+        .collect();
+        found.extend(
+            [
+                "A/Album/01 Song.stem.mp4",
+                "A/Album/01 Song.canvas.mp4",
+                "A/Album/canvas.mp4",
+                "Shows/Show/canvas.webm",
+                "Shows/Show/Season 1/S01E01.mkv",
+                "Shows/Show/Season 1/S01E01.canvas.mp4",
+                "Films/A Film.mkv",
+                "Films/Alone.canvas.mp4",
+                "Lonely/canvas.mp4",
+                "Films/Other/Another Film.mkv",
+            ]
+            .iter()
+            .map(|n| f(v, 1 << 20, n)),
+        );
         found.extend(["Films/Big/canvas.mp4", "Films/Big/Feature.mkv"].iter().map(|n| f(v, MAX_CANVAS_SIDECAR + 1, n)));
         found.push(f(FoundKind::Other, 100, "A/Album/01 Song.vocals.m3u"));
-        let mut got: Vec<String> = drop_title_extras(found).iter().map(|x| x.path.strip_prefix("/m").expect("under").to_string_lossy().into_owned()).collect();
+        let mut got: Vec<String> = drop_title_extras(found)
+            .iter()
+            .map(|x| x.path.strip_prefix("/m").expect("under").to_string_lossy().into_owned())
+            .collect();
         got.sort();
         let mut want = vec![
-            "A/Album/01 Song.flac", "A/Album/01 Song.vocals.m3u", "A/Album/02 Second.flac", "A/Album/03 Mr. Bass.flac", "A/Album/04 Feat. Other.flac",
-            "A/Album/Lost.stems/vocals.wav", "A/Stems/05 Drums.flac", "B/Drums/bass.flac", "B/Drums/drums.flac", "Films/A Film.mkv", "Films/Alone.canvas.mp4",
-            "Films/Big/Feature.mkv", "Films/Big/canvas.mp4", "Films/Other/Another Film.mkv", "Lonely/canvas.mp4", "Shows/Show/Season 1/S01E01.mkv",
+            "A/Album/01 Song.flac",
+            "A/Album/01 Song.vocals.m3u",
+            "A/Album/02 Second.flac",
+            "A/Album/03 Mr. Bass.flac",
+            "A/Album/04 Feat. Other.flac",
+            "A/Album/Lost.stems/vocals.wav",
+            "A/Stems/05 Drums.flac",
+            "B/Drums/bass.flac",
+            "B/Drums/drums.flac",
+            "Films/A Film.mkv",
+            "Films/Alone.canvas.mp4",
+            "Films/Big/Feature.mkv",
+            "Films/Big/canvas.mp4",
+            "Films/Other/Another Film.mkv",
+            "Lonely/canvas.mp4",
+            "Shows/Show/Season 1/S01E01.mkv",
         ];
         want.sort_unstable();
         assert_eq!(got, want);
@@ -430,10 +493,24 @@ mod tests {
             std::fs::create_dir_all(p.parent().expect("parent")).expect("mkdir");
             std::fs::write(p, b"x").expect("write");
         };
-        for rel in ["Song.flac", "Song.vocals.flac", "Song.stems/drums.wav", "stems/Song/bass.wav", "stems/Song.no_vocals.mp3", "Song.stem.mp4", "Song.other.txt", "Other.drums.flac"] {
+        for rel in [
+            "Song.flac",
+            "Song.vocals.flac",
+            "Song.stems/drums.wav",
+            "stems/Song/bass.wav",
+            "stems/Song.no_vocals.mp3",
+            "Song.stem.mp4",
+            "Song.other.txt",
+            "Other.drums.flac",
+        ] {
             w(rel);
         }
-        let got: Vec<&str> = find_stems(&RealFs, &dir.path().join("Song.flac"), None).iter().map(|s| s.name).collect::<Vec<_>>().into_iter().collect();
+        let got: Vec<&str> = find_stems(&RealFs, &dir.path().join("Song.flac"), None)
+            .iter()
+            .map(|s| s.name)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .collect();
         assert_eq!(got, ["vocals", "instrumental", "drums", "bass", "multitrack"]);
         // Uploads come first.
         let up = tempfile::tempdir().expect("tmp");
@@ -452,7 +529,11 @@ mod tests {
         assert_eq!(stem_owners(Path::new("/a/stems/Song.other.mp3")), vec![o("/a/stems", "song"), o("/a", "song")]);
         assert_eq!(stem_owners(Path::new("/a/Song.stems/drums.wav")), vec![o("/a", "song")]);
         assert_eq!(stem_owners(Path::new("/a/stems/Song/vocals.wav")), vec![o("/a", "song")]);
-        assert_eq!(stem_owners(Path::new("/a/Mr. Bass.flac")), vec![o("/a", "mr")], "kept as a song unless a song named mr is there");
+        assert_eq!(
+            stem_owners(Path::new("/a/Mr. Bass.flac")),
+            vec![o("/a", "mr")],
+            "kept as a song unless a song named mr is there"
+        );
         assert_eq!(canvas_owner(Path::new("/a/Film.canvas.webm"), 1), Some(o("/a", "film")));
         assert_eq!(canvas_owner(Path::new("/a/canvas.mp4"), 1), Some(o("/a", "")));
         assert_eq!(canvas_owner(Path::new("/a/canvas.mp4"), MAX_CANVAS_SIDECAR + 1), None);

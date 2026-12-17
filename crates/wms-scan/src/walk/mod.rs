@@ -11,10 +11,13 @@
 
 mod stamp;
 
-pub use stamp::{diff_stamps, group_by_dir, FileStamp, StampDiff};
+pub use stamp::{FileStamp, StampDiff, diff_stamps, group_by_dir};
 
-use crate::names::discs::{disc_around, disc_structure, drop_inside_discs, is_structure_name, DiscFolder, Entry};
-use crate::names::kinds::{classify, is_converted_copy, is_mac_sidecar, skip_dir, worth_sniffing, FileClass, LibraryKind, ScanProfile, SAMPLE_BYTES};
+use crate::names::discs::{DiscFolder, Entry, disc_around, disc_structure, drop_inside_discs, is_structure_name};
+use crate::names::kinds::{
+    FileClass, LibraryKind, SAMPLE_BYTES, ScanProfile, classify, is_converted_copy, is_mac_sidecar, skip_dir,
+    worth_sniffing,
+};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -42,7 +45,13 @@ pub struct WalkOptions {
 impl WalkOptions {
     /// Options for walking `root` for a library of `kind`.
     pub fn new(kind: LibraryKind, root: impl Into<PathBuf>) -> WalkOptions {
-        WalkOptions { kind, root: root.into(), roots: Vec::new(), max_depth: DEFAULT_MAX_DEPTH, include_unwanted: false }
+        WalkOptions {
+            kind,
+            root: root.into(),
+            roots: Vec::new(),
+            max_depth: DEFAULT_MAX_DEPTH,
+            include_unwanted: false,
+        }
     }
 }
 
@@ -135,7 +144,11 @@ impl Walker {
     }
 
     fn unreadable(&mut self, path: PathBuf, e: &std::io::Error) {
-        self.out.push_back(WalkItem::Unreadable { path, error: e.to_string(), missing: e.kind() == std::io::ErrorKind::NotFound });
+        self.out.push_back(WalkItem::Unreadable {
+            path,
+            error: e.to_string(),
+            missing: e.kind() == std::io::ErrorKind::NotFound,
+        });
     }
 
     fn list(&self, dir: &Path) -> std::io::Result<Vec<(String, fs::FileType, PathBuf)>> {
@@ -172,24 +185,31 @@ impl Walker {
         };
         if info.discs {
             // The library folder may itself be a disc's structure.
-            if !self.started && is_structure_name(&dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()) {
+            if !self.started
+                && is_structure_name(&dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+            {
                 let entries: Vec<Entry> = listing.iter().map(|(n, ft, p)| self.entry_of(n.clone(), ft, p)).collect();
-                if let Some(f) = disc_structure(&dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), &entries) {
+                if let Some(f) = disc_structure(
+                    &dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                    &entries,
+                ) {
                     self.report_disc(&dir, f);
                     return;
                 }
             }
             // A child that is a disc's structure makes this folder the disc.
             for (name, ft, p) in &listing {
-                if ft.is_dir() && is_structure_name(name)
-                    && let Ok(inner) = self.list(p) {
-                        let entries: Vec<Entry> = inner.iter().map(|(n, ft, p)| self.entry_of(n.clone(), ft, p)).collect();
-                        if let Some(f) = disc_structure(name, &entries) {
-                            let disc = disc_around(p, &self.opts.root);
-                            self.report_disc(&disc, f);
-                            return; // what sits beside the structure is part of the disc
-                        }
+                if ft.is_dir()
+                    && is_structure_name(name)
+                    && let Ok(inner) = self.list(p)
+                {
+                    let entries: Vec<Entry> = inner.iter().map(|(n, ft, p)| self.entry_of(n.clone(), ft, p)).collect();
+                    if let Some(f) = disc_structure(name, &entries) {
+                        let disc = disc_around(p, &self.opts.root);
+                        self.report_disc(&disc, f);
+                        return; // what sits beside the structure is part of the disc
                     }
+                }
             }
         }
         self.started = true;
@@ -254,7 +274,9 @@ impl Walker {
         }
         match info.profile {
             ScanProfile::Video | ScanProfile::Clips => match class {
-                FileClass::Video => !(info.skip_samples && (crate::names::kinds::is_sample_name(name) || size < SAMPLE_BYTES)),
+                FileClass::Video => {
+                    !(info.skip_samples && (crate::names::kinds::is_sample_name(name) || size < SAMPLE_BYTES))
+                }
                 FileClass::Unnamed => worth_sniffing(name, size) && !(info.skip_samples && size < SAMPLE_BYTES),
                 _ => true,
             },

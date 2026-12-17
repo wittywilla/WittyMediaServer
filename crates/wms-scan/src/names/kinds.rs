@@ -90,32 +90,119 @@ pub struct KindInfo {
 }
 
 const fn k(kind: LibraryKind, name: &'static str, profile: ScanProfile, scans: &'static str) -> KindInfo {
-    KindInfo { kind, name, profile, skip_samples: false, discs: false, sidecars: false, folders_optional: false, episodes: false, creators: false, scans }
+    KindInfo {
+        kind,
+        name,
+        profile,
+        skip_samples: false,
+        discs: false,
+        sidecars: false,
+        folders_optional: false,
+        episodes: false,
+        creators: false,
+        scans,
+    }
 }
 
 /// Every kind, in the order the server lists them.
 pub const KINDS: [KindInfo; 16] = [
-    KindInfo { skip_samples: true, discs: true, sidecars: true, ..k(LibraryKind::Movies, "movies", ScanProfile::Video, "video files, disc images and disc folders") },
-    KindInfo { skip_samples: true, discs: true, ..k(LibraryKind::Discs, "discs", ScanProfile::Video, "disc images and disc folders, kept as discs with menus") },
-    KindInfo { skip_samples: true, discs: true, sidecars: true, episodes: true, ..k(LibraryKind::Shows, "shows", ScanProfile::Video, "episodes by season and episode number; a disc is an episode disc") },
+    KindInfo {
+        skip_samples: true,
+        discs: true,
+        sidecars: true,
+        ..k(LibraryKind::Movies, "movies", ScanProfile::Video, "video files, disc images and disc folders")
+    },
+    KindInfo {
+        skip_samples: true,
+        discs: true,
+        ..k(LibraryKind::Discs, "discs", ScanProfile::Video, "disc images and disc folders, kept as discs with menus")
+    },
+    KindInfo {
+        skip_samples: true,
+        discs: true,
+        sidecars: true,
+        episodes: true,
+        ..k(
+            LibraryKind::Shows,
+            "shows",
+            ScanProfile::Video,
+            "episodes by season and episode number; a disc is an episode disc",
+        )
+    },
     KindInfo {
         skip_samples: true,
         discs: true,
         sidecars: true,
         episodes: true,
         folders_optional: true,
-        ..k(LibraryKind::Anime, "anime", ScanProfile::Video, "episodes, absolute numbers too; may show the anime of the TV libraries")
+        ..k(
+            LibraryKind::Anime,
+            "anime",
+            ScanProfile::Video,
+            "episodes, absolute numbers too; may show the anime of the TV libraries",
+        )
     },
-    KindInfo { discs: true, sidecars: true, ..k(LibraryKind::Videos, "videos", ScanProfile::Clips, "video files of any size, named from the file") },
-    KindInfo { discs: true, ..k(LibraryKind::Commercials, "commercials", ScanProfile::Clips, "video files of any size; the whole name is the title") },
-    KindInfo { sidecars: true, ..k(LibraryKind::Music, "music", ScanProfile::Audio, "sound files, CD images, playlists") },
-    KindInfo { sidecars: true, ..k(LibraryKind::Audiobooks, "audiobooks", ScanProfile::Audio, "sound files grouped as books") },
-    KindInfo { folders_optional: true, ..k(LibraryKind::Podcasts, "podcasts", ScanProfile::Audio, "downloaded episodes; feeds need no folder") },
-    KindInfo { sidecars: true, ..k(LibraryKind::Books, "books", ScanProfile::Books, "books and comics (epub, pdf, cbz and more)") },
-    KindInfo { sidecars: true, ..k(LibraryKind::Photos, "photos", ScanProfile::Photos, "pictures and camera RAW files, and video clips among them") },
-    KindInfo { creators: true, ..k(LibraryKind::Shorts, "shorts", ScanProfile::Creator, "short videos, grouped by creator folder") },
-    KindInfo { creators: true, ..k(LibraryKind::Channels, "channels", ScanProfile::Creator, "videos, grouped by channel (creator) folder and playlist") },
-    KindInfo { creators: true, ..k(LibraryKind::Musicvideos, "musicvideos", ScanProfile::Creator, "music videos; \"Artist - Title\" names the artist") },
+    KindInfo {
+        discs: true,
+        sidecars: true,
+        ..k(LibraryKind::Videos, "videos", ScanProfile::Clips, "video files of any size, named from the file")
+    },
+    KindInfo {
+        discs: true,
+        ..k(
+            LibraryKind::Commercials,
+            "commercials",
+            ScanProfile::Clips,
+            "video files of any size; the whole name is the title",
+        )
+    },
+    KindInfo {
+        sidecars: true,
+        ..k(LibraryKind::Music, "music", ScanProfile::Audio, "sound files, CD images, playlists")
+    },
+    KindInfo {
+        sidecars: true,
+        ..k(LibraryKind::Audiobooks, "audiobooks", ScanProfile::Audio, "sound files grouped as books")
+    },
+    KindInfo {
+        folders_optional: true,
+        ..k(LibraryKind::Podcasts, "podcasts", ScanProfile::Audio, "downloaded episodes; feeds need no folder")
+    },
+    KindInfo {
+        sidecars: true,
+        ..k(LibraryKind::Books, "books", ScanProfile::Books, "books and comics (epub, pdf, cbz and more)")
+    },
+    KindInfo {
+        sidecars: true,
+        ..k(
+            LibraryKind::Photos,
+            "photos",
+            ScanProfile::Photos,
+            "pictures and camera RAW files, and video clips among them",
+        )
+    },
+    KindInfo {
+        creators: true,
+        ..k(LibraryKind::Shorts, "shorts", ScanProfile::Creator, "short videos, grouped by creator folder")
+    },
+    KindInfo {
+        creators: true,
+        ..k(
+            LibraryKind::Channels,
+            "channels",
+            ScanProfile::Creator,
+            "videos, grouped by channel (creator) folder and playlist",
+        )
+    },
+    KindInfo {
+        creators: true,
+        ..k(
+            LibraryKind::Musicvideos,
+            "musicvideos",
+            ScanProfile::Creator,
+            "music videos; \"Artist - Title\" names the artist",
+        )
+    },
     KindInfo { folders_optional: true, ..k(LibraryKind::Radio, "radio", ScanProfile::None, "stations, not files") },
     k(LibraryKind::Games, "games", ScanProfile::None, "games, read by the module for the console chosen"),
 ];
@@ -242,31 +329,110 @@ pub enum FileClass {
 }
 
 const VIDEO: &[&str] = &[
-    ".264", ".265", ".266", ".3g2", ".3gp", ".3gp2", ".3gpp", ".amv", ".asf", ".avc", ".avi", ".bik", ".bk2", ".dat", ".dif", ".divx", ".dv", ".evo", ".f4v", ".flc", ".fli", ".flv",
-    ".gxf", ".h264", ".h265", ".h266", ".hevc", ".ivf", ".m1v", ".m2p", ".m2t", ".m2ts", ".m2v", ".m4v", ".mjpeg", ".mjpg", ".mk3d", ".mkv", ".mod", ".mov", ".mp4", ".mp4v", ".mpe",
-    ".mpeg", ".mpg", ".mpv", ".mts", ".mxf", ".nsv", ".nut", ".obu", ".ogm", ".ogv", ".ogx", ".qt", ".rm", ".rmvb", ".rv", ".smk", ".tod", ".tp", ".trp", ".ts", ".ty", ".vob", ".vro",
-    ".vvc", ".webm", ".wmv", ".wtv", ".xvid", ".y4m",
+    ".264", ".265", ".266", ".3g2", ".3gp", ".3gp2", ".3gpp", ".amv", ".asf", ".avc", ".avi", ".bik", ".bk2", ".dat",
+    ".dif", ".divx", ".dv", ".evo", ".f4v", ".flc", ".fli", ".flv", ".gxf", ".h264", ".h265", ".h266", ".hevc", ".ivf",
+    ".m1v", ".m2p", ".m2t", ".m2ts", ".m2v", ".m4v", ".mjpeg", ".mjpg", ".mk3d", ".mkv", ".mod", ".mov", ".mp4",
+    ".mp4v", ".mpe", ".mpeg", ".mpg", ".mpv", ".mts", ".mxf", ".nsv", ".nut", ".obu", ".ogm", ".ogv", ".ogx", ".qt",
+    ".rm", ".rmvb", ".rv", ".smk", ".tod", ".tp", ".trp", ".ts", ".ty", ".vob", ".vro", ".vvc", ".webm", ".wmv",
+    ".wtv", ".xvid", ".y4m",
 ];
 const AUDIO: &[&str] = &[
-    ".669", ".aac", ".ac3", ".adts", ".aif", ".aifc", ".aiff", ".alac", ".amr", ".ams", ".ape", ".au", ".awb", ".ay", ".bwf", ".caf", ".dbm", ".dff", ".dmf", ".dsf", ".dts", ".dtshd",
-    ".dtsma", ".eac3", ".ec3", ".far", ".fla", ".flac", ".gbs", ".gdm", ".gsm", ".gym", ".hes", ".it", ".j2b", ".kar", ".kss", ".m2a", ".m4a", ".m4b", ".m4r", ".mdl", ".med", ".mid",
-    ".midi", ".mka", ".mlp", ".mod", ".mp2", ".mp3", ".mpa", ".mpc", ".mpp", ".mptm", ".mtm", ".nsf", ".nsfe", ".oga", ".ogg", ".okt", ".opus", ".psm", ".ptm", ".ra", ".rf64", ".rmi",
-    ".s3m", ".sap", ".shn", ".snd", ".spc", ".spx", ".stm", ".tak", ".thd", ".truehd", ".tta", ".ult", ".umx", ".vgm", ".vgz", ".voc", ".w64", ".wav", ".wave", ".weba", ".wma", ".wv", ".xm",
+    ".669", ".aac", ".ac3", ".adts", ".aif", ".aifc", ".aiff", ".alac", ".amr", ".ams", ".ape", ".au", ".awb", ".ay",
+    ".bwf", ".caf", ".dbm", ".dff", ".dmf", ".dsf", ".dts", ".dtshd", ".dtsma", ".eac3", ".ec3", ".far", ".fla",
+    ".flac", ".gbs", ".gdm", ".gsm", ".gym", ".hes", ".it", ".j2b", ".kar", ".kss", ".m2a", ".m4a", ".m4b", ".m4r",
+    ".mdl", ".med", ".mid", ".midi", ".mka", ".mlp", ".mod", ".mp2", ".mp3", ".mpa", ".mpc", ".mpp", ".mptm", ".mtm",
+    ".nsf", ".nsfe", ".oga", ".ogg", ".okt", ".opus", ".psm", ".ptm", ".ra", ".rf64", ".rmi", ".s3m", ".sap", ".shn",
+    ".snd", ".spc", ".spx", ".stm", ".tak", ".thd", ".truehd", ".tta", ".ult", ".umx", ".vgm", ".vgz", ".voc", ".w64",
+    ".wav", ".wave", ".weba", ".wma", ".wv", ".xm",
 ];
 const PHOTO: &[&str] = &[
-    ".3fr", ".apng", ".arw", ".avif", ".bmp", ".cr2", ".cr3", ".crw", ".cur", ".dcr", ".dds", ".dib", ".dng", ".erf", ".exr", ".fff", ".gif", ".hdr", ".heic", ".heif", ".hif", ".ico",
-    ".iiq", ".j2k", ".jfif", ".jp2", ".jpe", ".jpeg", ".jpf", ".jpg", ".jpx", ".jxl", ".kdc", ".mef", ".mos", ".mrw", ".nef", ".nrw", ".orf", ".pam", ".pbm", ".pcx", ".pef", ".pgm",
-    ".png", ".pnm", ".ppm", ".psd", ".qoi", ".raf", ".rgb", ".rw2", ".rwl", ".sgi", ".sr2", ".srf", ".srw", ".svg", ".svgz", ".tga", ".tif", ".tiff", ".webp", ".x3f",
+    ".3fr", ".apng", ".arw", ".avif", ".bmp", ".cr2", ".cr3", ".crw", ".cur", ".dcr", ".dds", ".dib", ".dng", ".erf",
+    ".exr", ".fff", ".gif", ".hdr", ".heic", ".heif", ".hif", ".ico", ".iiq", ".j2k", ".jfif", ".jp2", ".jpe", ".jpeg",
+    ".jpf", ".jpg", ".jpx", ".jxl", ".kdc", ".mef", ".mos", ".mrw", ".nef", ".nrw", ".orf", ".pam", ".pbm", ".pcx",
+    ".pef", ".pgm", ".png", ".pnm", ".ppm", ".psd", ".qoi", ".raf", ".rgb", ".rw2", ".rwl", ".sgi", ".sr2", ".srf",
+    ".srw", ".svg", ".svgz", ".tga", ".tif", ".tiff", ".webp", ".x3f",
 ];
 const BOOK: &[&str] = &[
-    ".azw", ".azw1", ".azw3", ".cb7", ".cbr", ".cbt", ".cbz", ".djv", ".djvu", ".doc", ".docx", ".epub", ".fb2", ".fbz", ".htm", ".html", ".kepub", ".kf8", ".markdown", ".md", ".mobi",
-    ".odt", ".pdb", ".pdf", ".prc", ".rtf", ".txt", ".xhtml",
+    ".azw",
+    ".azw1",
+    ".azw3",
+    ".cb7",
+    ".cbr",
+    ".cbt",
+    ".cbz",
+    ".djv",
+    ".djvu",
+    ".doc",
+    ".docx",
+    ".epub",
+    ".fb2",
+    ".fbz",
+    ".htm",
+    ".html",
+    ".kepub",
+    ".kf8",
+    ".markdown",
+    ".md",
+    ".mobi",
+    ".odt",
+    ".pdb",
+    ".pdf",
+    ".prc",
+    ".rtf",
+    ".txt",
+    ".xhtml",
 ];
 /// Names that say the file is unfinished or plainly isn't media: not worth reading to find out.
 const NEVER_SNIFFED: &[&str] = &[
-    ".part", ".partial", ".tmp", ".temp", ".crdownload", ".download", ".aria2", ".!qb", ".!ut", ".bak", ".nfo", ".wittyplay", ".wittyinfo", ".wittyaudio", ".txt", ".xml", ".json",
-    ".log", ".db", ".ini", ".url", ".lnk", ".sfv", ".md5", ".sha1", ".sha256", ".torrent", ".exe", ".dll", ".so", ".dylib", ".msi", ".bat", ".cmd", ".sh", ".ps1", ".js", ".css", ".py",
-    ".go", ".html", ".htm", ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+    ".part",
+    ".partial",
+    ".tmp",
+    ".temp",
+    ".crdownload",
+    ".download",
+    ".aria2",
+    ".!qb",
+    ".!ut",
+    ".bak",
+    ".nfo",
+    ".wittyplay",
+    ".wittyinfo",
+    ".wittyaudio",
+    ".txt",
+    ".xml",
+    ".json",
+    ".log",
+    ".db",
+    ".ini",
+    ".url",
+    ".lnk",
+    ".sfv",
+    ".md5",
+    ".sha1",
+    ".sha256",
+    ".torrent",
+    ".exe",
+    ".dll",
+    ".so",
+    ".dylib",
+    ".msi",
+    ".bat",
+    ".cmd",
+    ".sh",
+    ".ps1",
+    ".js",
+    ".css",
+    ".py",
+    ".go",
+    ".html",
+    ".htm",
+    ".pdf",
+    ".doc",
+    ".docx",
+    ".xls",
+    ".xlsx",
+    ".ppt",
+    ".pptx",
 ];
 /// Extensions of subtitle, artwork and sidecar files, which are never titles.
 const SIDECAR: &[&str] = &[".srt", ".ass", ".ssa", ".vtt", ".sub", ".idx", ".sup", ".jpg", ".jpeg", ".png", ".nfo"];
@@ -308,10 +474,19 @@ impl LibraryKind {
     /// Whether a scan of this kind wants a file of this class (before sizes and samples).
     pub fn wants(self, class: FileClass) -> bool {
         match self.info().profile {
-            ScanProfile::Video => matches!(class, FileClass::Video | FileClass::DiscImage | FileClass::MaybeDiscImage | FileClass::Unnamed),
-            ScanProfile::Clips => matches!(class, FileClass::Video | FileClass::DiscImage | FileClass::MaybeDiscImage | FileClass::Unnamed),
+            ScanProfile::Video => matches!(
+                class,
+                FileClass::Video | FileClass::DiscImage | FileClass::MaybeDiscImage | FileClass::Unnamed
+            ),
+            ScanProfile::Clips => matches!(
+                class,
+                FileClass::Video | FileClass::DiscImage | FileClass::MaybeDiscImage | FileClass::Unnamed
+            ),
             ScanProfile::Creator => class == FileClass::Video,
-            ScanProfile::Audio => matches!(class, FileClass::Audio | FileClass::Unnamed | FileClass::MaybeDiscImage | FileClass::DiscImage),
+            ScanProfile::Audio => matches!(
+                class,
+                FileClass::Audio | FileClass::Unnamed | FileClass::MaybeDiscImage | FileClass::DiscImage
+            ),
             ScanProfile::Books => class == FileClass::Book,
             ScanProfile::Photos => matches!(class, FileClass::Photo | FileClass::Video | FileClass::Unnamed),
             ScanProfile::None => false,
@@ -329,7 +504,24 @@ mod tests {
         let names: Vec<&str> = KINDS.iter().map(|i| i.name).collect();
         assert_eq!(
             names,
-            ["movies", "discs", "shows", "anime", "videos", "commercials", "music", "audiobooks", "podcasts", "books", "photos", "shorts", "channels", "musicvideos", "radio", "games"]
+            [
+                "movies",
+                "discs",
+                "shows",
+                "anime",
+                "videos",
+                "commercials",
+                "music",
+                "audiobooks",
+                "podcasts",
+                "books",
+                "photos",
+                "shorts",
+                "channels",
+                "musicvideos",
+                "radio",
+                "games"
+            ]
         );
         for i in &KINDS {
             assert_eq!(i.kind.info().name, i.name);
@@ -344,9 +536,17 @@ mod tests {
     #[test]
     fn kind_groups() {
         assert!(LibraryKind::Music.is_audio() && LibraryKind::Podcasts.is_audio() && !LibraryKind::Books.is_audio());
-        assert!(LibraryKind::Shorts.is_creator() && LibraryKind::Musicvideos.is_creator() && !LibraryKind::Videos.is_creator());
-        assert!(LibraryKind::Photos.is_gallery() && LibraryKind::Channels.is_gallery() && !LibraryKind::Movies.is_gallery());
-        assert!(LibraryKind::Shows.is_episodic() && LibraryKind::Anime.is_episodic() && !LibraryKind::Movies.is_episodic());
+        assert!(
+            LibraryKind::Shorts.is_creator()
+                && LibraryKind::Musicvideos.is_creator()
+                && !LibraryKind::Videos.is_creator()
+        );
+        assert!(
+            LibraryKind::Photos.is_gallery() && LibraryKind::Channels.is_gallery() && !LibraryKind::Movies.is_gallery()
+        );
+        assert!(
+            LibraryKind::Shows.is_episodic() && LibraryKind::Anime.is_episodic() && !LibraryKind::Movies.is_episodic()
+        );
         assert!(LibraryKind::Commercials.is_video() && !LibraryKind::Music.is_video());
     }
 
@@ -377,7 +577,11 @@ mod tests {
     #[test]
     fn ignored_files() {
         assert!(is_mac_sidecar("._Film.mkv") && !is_mac_sidecar("Film._x.mkv"));
-        assert!(is_converted_copy("Film.wms-converted.mkv") && is_converted_copy("Film.WMS-Converted.MKV") && !is_converted_copy("Film.mkv"));
+        assert!(
+            is_converted_copy("Film.wms-converted.mkv")
+                && is_converted_copy("Film.WMS-Converted.MKV")
+                && !is_converted_copy("Film.mkv")
+        );
     }
 
     #[test]

@@ -17,7 +17,8 @@ pub const MAX_PARTS: u32 = 16;
 // sequel), so it only counts run together ("part2") or after a year, which ends a title.
 static MARKER: LazyLock<Regex> = LazyLock::new(|| fixed(r"(?i)^(.*?)[\s._-]*(?:cd|dvd|dis[ck])[\s._-]*(\d{1,2})$"));
 static WORD: LazyLock<Regex> = LazyLock::new(|| fixed(r"(?i)^(.*?)[\s._-]*(?:part|pt)(\d{1,2})$"));
-static AFTER_YEAR: LazyLock<Regex> = LazyLock::new(|| fixed(r"(?i)^(.*(?:19|20)\d{2}\)?.*?)[\s._-]+(?:part|pt)[\s._-]*(\d{1,2})$"));
+static AFTER_YEAR: LazyLock<Regex> =
+    LazyLock::new(|| fixed(r"(?i)^(.*(?:19|20)\d{2}\)?.*?)[\s._-]+(?:part|pt)[\s._-]*(\d{1,2})$"));
 static EPISODE: LazyLock<Regex> = LazyLock::new(|| fixed(r"(?i)\bs\d{1,3}\s*e\d{1,4}\b|\b\d{1,2}x\d{2,3}\b"));
 
 /// Reads a part marker at the end of a name without its extension: the name without the marker
@@ -88,7 +89,9 @@ pub fn drop_later_parts(files: &[PathBuf]) -> Vec<PathBuf> {
 /// The files of a split film, first part first, when `path` is its first part and `siblings` (the
 /// file names in its folder) hold the rest. Any other file is just itself.
 pub fn stacked_parts(path: &Path, siblings: &[String]) -> Vec<PathBuf> {
-    let Some(base) = path.file_name().map(|b| b.to_string_lossy().into_owned()) else { return vec![path.to_path_buf()] };
+    let Some(base) = path.file_name().map(|b| b.to_string_lossy().into_owned()) else {
+        return vec![path.to_path_buf()];
+    };
     let ext = ext_of(&base).to_string();
     let Some((name, 1)) = part_of(strip_ext(&base)) else { return vec![path.to_path_buf()] };
     let dir = path.parent().unwrap_or(Path::new(""));
@@ -98,9 +101,10 @@ pub fn stacked_parts(path: &Path, siblings: &[String]) -> Vec<PathBuf> {
             continue;
         }
         if let Some((other, m)) = part_of(strip_ext(s))
-            && other == name {
-                found.insert(m, dir.join(s));
-            }
+            && other == name
+        {
+            found.insert(m, dir.join(s));
+        }
     }
     if found.len() < 2 {
         return vec![path.to_path_buf()];
@@ -129,9 +133,22 @@ mod tests {
 
     #[test]
     fn stacking_keeps_the_first_part() {
-        let all = paths(&["A CD1.avi", "A CD2.avi", "A CD3.avi", "Solo CD1.avi", "B CD1.mkv", "B CD3.mkv", "C part1.mkv", "C part2.avi", "Other.mkv"]);
+        let all = paths(&[
+            "A CD1.avi",
+            "A CD2.avi",
+            "A CD3.avi",
+            "Solo CD1.avi",
+            "B CD1.mkv",
+            "B CD3.mkv",
+            "C part1.mkv",
+            "C part2.avi",
+            "Other.mkv",
+        ]);
         let kept = names(&drop_later_parts(&all));
-        assert_eq!(kept, ["A CD1.avi", "B CD1.mkv", "B CD3.mkv", "C part1.mkv", "C part2.avi", "Other.mkv", "Solo CD1.avi"]);
+        assert_eq!(
+            kept,
+            ["A CD1.avi", "B CD1.mkv", "B CD3.mkv", "C part1.mkv", "C part2.avi", "Other.mkv", "Solo CD1.avi"]
+        );
         let stacks = find_stacks(&all);
         assert_eq!(stacks.len(), 1);
         assert_eq!(names(&stacks[0].parts), ["A CD1.avi", "A CD2.avi", "A CD3.avi"]);
@@ -139,7 +156,8 @@ mod tests {
 
     #[test]
     fn stacked_parts_of_a_first_part() {
-        let sibs: Vec<String> = ["A CD1.avi", "A CD2.avi", "A CD3.avi", "B CD1.mkv", "B CD3.mkv", "Other.mkv"].map(String::from).to_vec();
+        let sibs: Vec<String> =
+            ["A CD1.avi", "A CD2.avi", "A CD3.avi", "B CD1.mkv", "B CD3.mkv", "Other.mkv"].map(String::from).to_vec();
         let parts = stacked_parts(Path::new("/lib/A CD1.avi"), &sibs);
         assert_eq!(parts.len(), 3);
         assert!(parts[2].ends_with("A CD3.avi"));

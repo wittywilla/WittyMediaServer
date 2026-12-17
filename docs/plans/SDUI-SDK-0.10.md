@@ -6,6 +6,19 @@
 SDUI (server-driven UI) means that the server says what a screen is made of, and the app draws it.
 This document says what was wrong with ours, what replaces it, and what is left.
 
+## Resume here (2026-12-17)
+
+- **Where the code lives:** WittyModule `sdk/witty-0.10` at 17ed1ee. `sdk/sdui-0.10` is retired (WittyModule#42 merged), so SDUI work lands on `sdk/witty-0.10`. Server-side SDUI: this branch, `sdui-sdk-0.10`, draft #1097.
+- **In flight:** nothing uncommitted. Agreed but not built: a stored per-item `playRoute` for disc items the server builds. The host-API call `items.setPlayRoute` belongs to module-sdk, and the item mapper adding `t=` belongs to core.
+- **Next 3:**
+  1. A whole-page `ModulePreset` form, for WittyTV's home-tv preset.
+  2. Module settings rows `colour` and `folder`, with `scope: "device"`.
+  3. The frame's corner layout for `ModuleUi.corner`: 16:9 at the end edge, above nav and dock, with expand and close stops, in `FrameState.corner`.
+  Then: validation that an item's `route` resolves; dock position "side"; Go `sdui/conform/cases_test.go` still builds livetv cases from the stock page (Go is being deleted, so drop it rather than fix it).
+- **Open PRs:** WittyModule#41 (`sdk/witty-0.10`, the module SDK, draft); WittyMediaServer#1097 (this plan, draft); WittyMediaServer#1100 (web renderer, draft).
+- **#1100:** at 93a8406d, conflicting with `testing`. Its session stopped at its usage limit before it applied the review fixes (unchecked `window.open`, silent frame failure, `<a href="#">`, reduced motion, tests) and before it pinned the wasm frame to the current rev with `Inter.woff2`. Then: rebase, fix, recheck the 23 frames in a browser with `Inter.woff2`, and I confirm to the coordinator, who merges.
+- **Checks:** run them on `ssh windows-pc` in `D:\WittyDev\Github\sdui-sdk-checks`; Mac builds stall.
+
 ## In short
 
 - One Rust library, `witty-screens`, holds the schema, the catalogue, the checks, the page renderer and

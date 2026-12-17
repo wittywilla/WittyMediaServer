@@ -241,3 +241,5 @@
 @keyframes ins-led { to { opacity: .2 } }
 @media (prefers-reduced-motion: reduce) { .insert-disc .tray, .insert-disc .disc { animation-duration: .01s; } }
 .insert-disc .btn { font: inherit; font-size: 13px; padding: 5px 10px; min-height: 32px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--hover); color: var(--fg); cursor: pointer; }
+.dp-aim { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.dp-aim-pic { display: block; width: 160px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; background: #000; }

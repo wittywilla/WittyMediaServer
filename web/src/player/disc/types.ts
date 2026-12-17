@@ -115,7 +115,7 @@ export type Info = {
   stereo3d?: boolean
 }
 
-export type Answer = { sessionId: string; presentation: Presentation; stream?: Stream; info?: Info }
+export type Answer = { sessionId: string; presentation: Presentation; stream?: Stream; info?: Info; chapterNames?: string[] }
 
 export type ActionKey = '' | 'up' | 'down' | 'left' | 'right' | 'enter' | 'menu' | 'title' | 'resume' | 'return' | 'next' | 'prev'
 

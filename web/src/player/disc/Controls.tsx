@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
 import { IconAngle, IconAudio, IconFull, IconNext, IconPause, IconPlay, IconPrev, IconRemote, IconSubs } from '../../icons'
 import { useVideoState } from './hooks'
@@ -19,6 +19,10 @@ type Props = {
   video: React.RefObject<HTMLVideoElement | null>
   duration: number
   chapters: number[]
+  /** Names of the chapters, in order; an empty one is unnamed. */
+  chapterNames?: string[]
+  /** The address of chapter n's (from 1) picture. */
+  chapterPic?: (n: number) => string
   onSeek: (sec: number) => void
   onPrev: () => void
   onNext: () => void
@@ -35,7 +39,7 @@ type Props = {
 }
 
 /** The control bar of a disc's film: scenes, play and pause, the timeline with its chapter marks, and the track pickers. */
-export function Controls({ video, duration, chapters, onSeek, onPrev, onNext, onTogglePlay, audio, subtitles, angles, onPick, showSeek, showChapterMarks, remoteOn, onRemote, onFullscreen }: Props) {
+export function Controls({ video, duration, chapters, chapterNames, chapterPic, onSeek, onPrev, onNext, onTogglePlay, audio, subtitles, angles, onPick, showSeek, showChapterMarks, remoteOn, onRemote, onFullscreen }: Props) {
   const st = useVideoState(video)
   const bar = useRef<HTMLDivElement | null>(null)
   const [aim, setAim] = useState<number | null>(null)
@@ -46,6 +50,17 @@ export function Controls({ video, duration, chapters, onSeek, onPrev, onNext, on
     return r && r.width ? Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * total : 0
   }
   const scene = (sec: number) => Math.max(0, chapters.filter((c) => c <= sec + 0.5).length)
+  // The picture of the scene under the pointer is asked for only once the pointer has rested on it, and one at a time:
+  // a new scene replaces the one being loaded.
+  const aimed = aim != null && chapters.length > 1 ? scene(aim) : 0
+  const [pic, setPic] = useState(0)
+  useEffect(() => {
+    if (!aimed || !chapterPic) { setPic(0); return }
+    const timer = setTimeout(() => setPic(aimed), 250)
+    return () => clearTimeout(timer)
+  }, [aimed, chapterPic])
+  const [bad, setBad] = useState<Set<number>>(() => new Set())
+  const aimName = aimed ? chapterNames?.[aimed - 1] : ''
   return (
     <div className="dp-bottom" onClick={(e) => e.stopPropagation()}>
       {showSeek && total > 0 && (
@@ -70,7 +85,10 @@ export function Controls({ video, duration, chapters, onSeek, onPrev, onNext, on
             {showChapterMarks && chapters.slice(1).map((c) => <span key={c} className="dp-mark" style={{ left: `${(c / total) * 100}%` }} aria-hidden="true" />)}
             {aim != null && (
               <span className="dp-aim" style={{ left: `${(aim / total) * 100}%` }}>
-                {fmtTime(aim)}{chapters.length > 1 ? ` · ${t('Scene {n}', { n: scene(aim) })}` : ''}
+                {pic > 0 && pic === aimed && chapterPic && !bad.has(pic) && (
+                  <img className="dp-aim-pic" src={chapterPic(pic)} alt="" onError={() => setBad((b) => new Set(b).add(pic))} />
+                )}
+                {aimName ? `${aimName} · ` : ''}{fmtTime(aim)}{aimed ? ` · ${t('Scene {n}', { n: aimed })}` : ''}
               </span>
             )}
           </div>

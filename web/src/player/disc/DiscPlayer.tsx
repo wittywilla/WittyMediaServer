@@ -17,7 +17,7 @@ import { withDefaults, type DiscPrefs } from './prefs'
 import { RemoteBar, RemoteSheet } from './Remote'
 import { gapAhead, stallStep } from './stall'
 import type { Action, Answer, BdjPoll, Info, OpenRequest, Presentation, Start, Stream } from './types'
-import { actionPath, artUrl, bdjFrameUrl, bdjPath, openPath, sessionPath, soundOf, soundUrl, streamUrl } from './urls'
+import { actionPath, artUrl, chapterPicUrl, bdjFrameUrl, bdjPath, openPath, sessionPath, soundOf, soundUrl, streamUrl } from './urls'
 import './disc.css'
 
 /** Choices of tracks the viewer made for this disc earlier, so a disc opens as it was left. */
@@ -79,6 +79,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const [pres, setPres] = useState<Presentation | null>(null)
   const presRef = useRef<Presentation | null>(null)
   const [info, setInfo] = useState<Info | null>(null)
+  const [names, setNames] = useState<{ ttn?: number; names: string[] } | null>(null)
   const [source, setSource] = useState<Source | null>(null)
   const [err, setErr] = useState('')
   const [said, setSaid] = useState('')
@@ -108,7 +109,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const st = useVideoState(video)
 
   const say = (text: string) => setSaid(text)
-  const showRef = useRef<(a: { presentation: Presentation; stream?: Stream; info?: Info }) => void>(() => {})
+  const showRef = useRef<(a: { presentation: Presentation; stream?: Stream; info?: Info; chapterNames?: string[] }) => void>(() => {})
   const actRef = useRef<(a: Action) => Promise<void>>(async () => {})
 
   // The start the page asked for, or the viewer's own: a menu, the disc's choice, or its film (the menu opens, then the
@@ -169,8 +170,11 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   // What the server said is now on screen. The stream's token says whether it is a new stream: the same token means the
   // same stream carries on, and only the highlight, a message or the place in it changes (a seek). An answer without a
   // stream for a clip means the clip already playing; without a clip, none.
-  const show = (a: { presentation: Presentation; stream?: Stream; info?: Info }) => {
+  const show = (a: { presentation: Presentation; stream?: Stream; info?: Info; chapterNames?: string[] }) => {
     const p = a.presentation
+    // The names belong to the title playing: kept while it stays the same, replaced when an answer brings others.
+    if (a.chapterNames) setNames({ ttn: p.title?.ttn, names: a.chapterNames })
+    else if (p.kind !== 'title') setNames(null)
     if (a.info) setInfo(a.info)
     const prev = presRef.current
     if (p.pause != null) { const v = video.current; if (v) { if (p.pause) v.pause(); else v.play().catch(() => {}) } }
@@ -196,7 +200,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     setPres(p)
     setSelected(p.menu?.selected || 0)
     setShowButtons(!(p.menu?.buttonsFromSec && p.menu.buttonsFromSec > 0.3))
-    if (!sameStream) setSource(a.stream && token ? { url: streamUrl(base, a.stream.url), token } : null)
+    if (!sameStream) setSource(a.stream && token ? { url: streamUrl(a.stream.url), token } : null)
     if (p.kind === 'title') {
       const from = p.media?.startAt ?? p.title?.startSec ?? 0
       if (sameStream && prev?.kind === 'title') {
@@ -792,6 +796,8 @@ export default function DiscPlayer(props: DiscPlayerProps) {
             : <RemoteBar below={prefs.remoteStyle === 'barBelow'} onKey={onRemote} enabled={remoteEnabled} note={keysNote} form={form} />)}
           {pres?.kind === 'title' && (
             <Controls video={video} duration={title?.durationSec || 0} chapters={chapters} onSeek={seek}
+              chapterNames={names && names.ttn === title?.ttn ? names.names : undefined}
+              chapterPic={title ? (n) => chapterPicUrl(base, item, title.ttn, n) : undefined}
               onPrev={() => seekChapter(-1)} onNext={() => seekChapter(1)} onTogglePlay={togglePlay}
               audio={title?.audio.length || 0} subtitles={title?.subtitles.length || 0} angles={title?.angles || 1} onPick={setPicker}
               showSeek={prefs.seekBar && !locked('seek')} showChapterMarks={prefs.chapterMarks}

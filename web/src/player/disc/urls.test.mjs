@@ -3,7 +3,7 @@
 // The addresses of a disc module's routes, as the contract says them.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { actionPath, artUrl, bdjFrameUrl, bdjPath, openPath, sessionPath, soundOf, soundUrl, streamUrl, subpicUrl, subsPath } from './urls.ts'
+import { actionPath, artUrl, bdjFrameUrl, bdjPath, chapterPicUrl, openPath, sessionPath, soundOf, soundUrl, streamUrl, subpicUrl, subsPath } from './urls.ts'
 
 const base = '/modules/wittydvd'
 
@@ -29,9 +29,10 @@ test('a menu\'s sound numbers count from 1, the server\'s from 0', () => {
   assert.equal(soundOf(3), 2)
 })
 
-test('the stream\'s address is made whole whichever way the server names it', () => {
-  assert.equal(streamUrl(base, '/api/v2/modules/wittydvd/hls/x/index.m3u8'), '/api/v2/modules/wittydvd/hls/x/index.m3u8')
-  assert.equal(streamUrl(base, '/modules/wittydvd/hls/x/index.m3u8'), '/api/v2/modules/wittydvd/hls/x/index.m3u8')
-  assert.equal(streamUrl(base, 'hls/x/index.m3u8'), '/api/v2/modules/wittydvd/hls/x/index.m3u8')
-  assert.equal(streamUrl(base, 'https://media.example/x.m3u8'), 'https://media.example/x.m3u8')
+test('the stream is played at the path the server names, from its root', () => {
+  assert.equal(streamUrl('/api/v2/modules/wittydvd/hls/x/index.m3u8'), '/api/v2/modules/wittydvd/hls/x/index.m3u8')
+})
+
+test('a chapter\'s picture is asked for by title and chapter, from 1', () => {
+  assert.equal(chapterPicUrl(base, 'abc', 2, 5), '/api/v2/modules/wittydvd/discs/abc/thumb/2/5.jpg')
 })

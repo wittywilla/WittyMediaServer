@@ -2996,6 +2996,7 @@ dependencies = [
 name = "wms-library"
 version = "0.10.0-alpha"
 dependencies = [
+ "image",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3062,10 +3063,15 @@ dependencies = [
  "flate2",
  "image",
  "quick-xml",
+ "regex-lite",
+ "serde",
+ "serde_json",
  "sha2",
  "tempfile",
  "thiserror",
+ "tokio",
  "tracing",
+ "url",
 ]
 
 [[package]]

@@ -6,12 +6,14 @@
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
 mod items;
+mod logos;
 mod progress;
 mod search;
 
 use std::time::SystemTime;
 
 pub use items::{Item, ItemKind, Page, Query, Sort};
+pub use logos::LogoRows;
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use search::fts_query;
 use wms_core::Core;
@@ -62,7 +64,7 @@ impl Library {
 }
 
 /// The library's steps from no tables to the newest. A released step never changes.
-const STEPS: &[&str] = &[include_str!("../migrations/0001_library.sql")];
+const STEPS: &[&str] = &[include_str!("../migrations/0001_library.sql"), include_str!("../migrations/0002_logos.sql")];
 
 /// Seconds since 1970.
 pub(crate) fn now() -> i64 {

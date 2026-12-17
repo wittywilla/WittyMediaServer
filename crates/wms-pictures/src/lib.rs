@@ -16,6 +16,7 @@ mod failures;
 mod fetch;
 mod flight;
 mod frames;
+pub mod logos;
 mod sniff;
 mod stale;
 mod svg;

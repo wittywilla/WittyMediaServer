@@ -97,7 +97,16 @@ pub struct BundleOptions {
 
 impl Default for BundleOptions {
     fn default() -> Self {
-        BundleOptions { days: DEFAULT_DAYS, sanitize: true, max_logs: 0, known: Known::default(), roots: Vec::new(), extra: Vec::new(), earlier: Vec::new(), today: None }
+        BundleOptions {
+            days: DEFAULT_DAYS,
+            sanitize: true,
+            max_logs: 0,
+            known: Known::default(),
+            roots: Vec::new(),
+            extra: Vec::new(),
+            earlier: Vec::new(),
+            today: None,
+        }
     }
 }
 
@@ -154,14 +163,24 @@ fn collect(opts: &BundleOptions, logs: &Path, crashes: &Path) -> Vec<Source> {
         for e in fs::read_dir(logs).into_iter().flatten().flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
             if is_log_file(&name) && file_day(&name).is_some_and(|d| d >= first) {
-                out.push(Source { name: format!("{prefix}logs/{name}"), size: e.metadata().map_or(0, |m| m.len()), path: e.path(), kind: Kind::Log });
+                out.push(Source {
+                    name: format!("{prefix}logs/{name}"),
+                    size: e.metadata().map_or(0, |m| m.len()),
+                    path: e.path(),
+                    kind: Kind::Log,
+                });
             }
         }
         for e in fs::read_dir(crashes).into_iter().flatten().flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
             let recent = e.metadata().and_then(|m| m.modified()).is_ok_and(|t| OffsetDateTime::from(t).date() >= first);
             if name.ends_with(".txt") && recent {
-                out.push(Source { name: format!("{prefix}crash/{name}"), size: e.metadata().map_or(0, |m| m.len()), path: e.path(), kind: Kind::Crash });
+                out.push(Source {
+                    name: format!("{prefix}crash/{name}"),
+                    size: e.metadata().map_or(0, |m| m.len()),
+                    path: e.path(),
+                    kind: Kind::Crash,
+                });
             }
         }
     };
@@ -217,7 +236,11 @@ pub fn sanitize_stream(from: impl BufRead, to: &mut impl Write, s: Option<&mut S
 }
 
 /// Makes a sanitized copy of one text log: `input` to `output`. Works on any text, not only this server's own log files.
-pub fn sanitize_file(input: &Path, output: &Path, known: Known) -> Result<std::collections::BTreeMap<String, usize>, Error> {
+pub fn sanitize_file(
+    input: &Path,
+    output: &Path,
+    known: Known,
+) -> Result<std::collections::BTreeMap<String, usize>, Error> {
     let mut s = Sanitizer::with_known(known);
     if let Ok(f) = File::open(input) {
         for line in BufReader::new(f).lines().map_while(Result::ok) {
@@ -248,17 +271,30 @@ pub fn preview(logs: &Path, crashes: &Path, opts: &BundleOptions) -> BundleSumma
             used += s.size;
         }
         sum.total += s.size;
-        sum.parts.push(BundlePart { description: if s.kind == Kind::Log { "A log file".into() } else { "A crash report".into() }, name: s.name, size: s.size });
+        sum.parts.push(BundlePart {
+            description: if s.kind == Kind::Log { "A log file".into() } else { "A crash report".into() },
+            name: s.name,
+            size: s.size,
+        });
     }
     for e in &opts.extra {
         sum.total += e.data.len() as u64;
-        sum.parts.push(BundlePart { name: e.name.clone(), description: e.description.clone(), size: e.data.len() as u64 });
+        sum.parts.push(BundlePart {
+            name: e.name.clone(),
+            description: e.description.clone(),
+            size: e.data.len() as u64,
+        });
     }
     sum
 }
 
 /// Writes the bundle ZIP to `out`.
-pub fn write_bundle(logs: &Path, crashes: &Path, opts: &BundleOptions, out: impl Write + Seek) -> Result<BundleSummary, Error> {
+pub fn write_bundle(
+    logs: &Path,
+    crashes: &Path,
+    opts: &BundleOptions,
+    out: impl Write + Seek,
+) -> Result<BundleSummary, Error> {
     let sources = collect(opts, logs, crashes);
     let mut san = sanitizer(opts, &sources);
     let mut zip = ZipWriter::new(out);
@@ -279,7 +315,11 @@ pub fn write_bundle(logs: &Path, crashes: &Path, opts: &BundleOptions, out: impl
         zip.start_file(s.name.clone(), zopts).map_err(zerr)?;
         let written = sanitize_stream(f, &mut zip, san.as_mut()).map_err(|e| io(&s.path, &e))?;
         sum.total += written;
-        sum.parts.push(BundlePart { description: if s.kind == Kind::Log { "A log file".into() } else { "A crash report".into() }, name: s.name, size: written });
+        sum.parts.push(BundlePart {
+            description: if s.kind == Kind::Log { "A log file".into() } else { "A crash report".into() },
+            name: s.name,
+            size: written,
+        });
     }
     for e in &opts.extra {
         zip.start_file(e.name.clone(), zopts).map_err(zerr)?;
@@ -294,7 +334,11 @@ pub fn write_bundle(logs: &Path, crashes: &Path, opts: &BundleOptions, out: impl
         };
         zip.write_all(&data).map_err(|err| Error::Zip(err.to_string()))?;
         sum.total += data.len() as u64;
-        sum.parts.push(BundlePart { name: e.name.clone(), description: e.description.clone(), size: data.len() as u64 });
+        sum.parts.push(BundlePart {
+            name: e.name.clone(),
+            description: e.description.clone(),
+            size: data.len() as u64,
+        });
     }
     if let Some(s) = &san {
         sum.replaced = s.counts().clone();
@@ -386,13 +430,21 @@ mod tests {
         fs::write(old.join(crate::writer::file_name(today, 1)), "{\"x\":1}\n").expect("log");
         let opts = BundleOptions {
             earlier: vec![Earlier { name: "before-reset-1".into(), logs: Some(old), crashes: None }],
-            extra: vec![BundleFile { name: "machine.json".into(), description: "The machine".into(), data: br#"{"host":"mybox.local","title":"All fine at /srv/a"}"#.to_vec(), plain: vec!["title".into()] }],
+            extra: vec![BundleFile {
+                name: "machine.json".into(),
+                description: "The machine".into(),
+                data: br#"{"host":"mybox.local","title":"All fine at /srv/a"}"#.to_vec(),
+                plain: vec!["title".into()],
+            }],
             ..BundleOptions::default()
         };
         let mut buf = Cursor::new(Vec::new());
         write_bundle(&logs, &crashes, &opts, &mut buf).expect("bundle");
         let files = read_zip(buf.into_inner());
-        assert!(files.contains_key("before-reset-1/logs/".to_string().as_str()) || files.keys().any(|k| k.starts_with("before-reset-1/")));
+        assert!(
+            files.contains_key("before-reset-1/logs/".to_string().as_str())
+                || files.keys().any(|k| k.starts_with("before-reset-1/"))
+        );
         assert!(files["machine.json"].contains("All fine at [") && !files["machine.json"].contains("mybox"));
     }
 

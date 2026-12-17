@@ -126,7 +126,11 @@ impl State {
                 part += 1;
                 continue;
             }
-            let f = OpenOptions::new().create(true).append(true).open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let f = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+                .map_err(|e| format!("{}: {e}", path.display()))?;
             self.file = Some((day, part, size, BufWriter::new(f)));
             clean(&self.dir, crate::KEPT, MAX_TOTAL);
             return Ok(());
@@ -192,7 +196,13 @@ impl Writer {
     pub(crate) fn start(dir: &Path, queue: usize) -> Writer {
         let (tx, rx) = sync_channel(queue);
         let health = Arc::new(Mutex::new(Health { dir: dir.to_path_buf(), ..Health::default() }));
-        let mut state = State { dir: dir.to_path_buf(), file: None, waiting: VecDeque::new(), health: health.clone(), dirty: false };
+        let mut state = State {
+            dir: dir.to_path_buf(),
+            file: None,
+            waiting: VecDeque::new(),
+            health: health.clone(),
+            dirty: false,
+        };
         if let Err(e) = check_dir(dir) {
             state.set_problem(Some(e));
         }

@@ -82,22 +82,52 @@ static P: LazyLock<Patterns> = LazyLock::new(|| {
         windows_path: re(r#"(?:\b[A-Za-z]:[\\/]|\\\\[^\\\s]+\\)[^"'\n\r]*?(?:: |"|'|$|\r|\n)"#),
         unix_path: re(r#"(^|[\s"'=(,\[])(/{1,2}[^\s"'\n:,)\]]+)"#),
         web: re(r#"(?i)\b[a-z][a-z0-9+.-]*://[^\s"'<>]+"#),
-        meta_line: re(r"(?im)^(\s*(?:title|album|artist|album_artist|comment|show|description|synopsis|encoded_by|filename|handler_name|service_name|service_provider|publisher|network)\s*:\s*)(.*)$"),
+        meta_line: re(
+            r"(?im)^(\s*(?:title|album|artist|album_artist|comment|show|description|synopsis|encoded_by|filename|handler_name|service_name|service_provider|publisher|network)\s*:\s*)(.*)$",
+        ),
         from_name: re(r"(?i)\b(from|to) '([^']*)'"),
         mac: re(r"\b[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}\b|\b[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\b"),
         email: re(r"(?i)\b[a-z0-9._+-]+(?:@|%40)[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b"),
         ipv4: re(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
         ipv6: re(r"[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*"),
-        dns: re(r"(?i)\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:local|lan|home|internal|intranet|localdomain|arpa|box|corp|com|net|org|io|tv|dev|app|me|co|uk|de|fr|nl|eu|ca|au|us|info|xyz|online|site|cloud)\b"),
+        dns: re(
+            r"(?i)\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:local|lan|home|internal|intranet|localdomain|arpa|box|corp|com|net|org|io|tv|dev|app|me|co|uk|de|fr|nl|eu|ca|au|us|info|xyz|online|site|cloud)\b",
+        ),
         lookup: re(r"(?i)\b(lookup )([a-z0-9][a-z0-9._-]*)"),
     }
 });
 
-const TITLE_KEYS: &[&str] = &["title", "name", "game", "show", "album", "artist", "label", "movie", "episode", "series", "channel", "q", "query", "rom", "disc", "tuner", "subject", "target", "names", "track", "brand", "servername"];
+const TITLE_KEYS: &[&str] = &[
+    "title",
+    "name",
+    "game",
+    "show",
+    "album",
+    "artist",
+    "label",
+    "movie",
+    "episode",
+    "series",
+    "channel",
+    "q",
+    "query",
+    "rom",
+    "disc",
+    "tuner",
+    "subject",
+    "target",
+    "names",
+    "track",
+    "brand",
+    "servername",
+];
 const USER_KEYS: &[&str] = &["user", "account", "username", "by", "owner", "profile", "login", "who"];
 const HOST_KEYS: &[&str] = &["host", "hostname", "computer", "machine"];
 const IP_KEYS: &[&str] = &["ip", "remote", "remoteaddr", "client", "clientip", "peer", "from"];
-const PATH_KEYS: &[&str] = &["path", "file", "dir", "folder", "src", "source", "image", "root", "data", "cwd", "exe", "binary", "datadir", "logdir", "cachedir", "ffmpeg"];
+const PATH_KEYS: &[&str] = &[
+    "path", "file", "dir", "folder", "src", "source", "image", "root", "data", "cwd", "exe", "binary", "datadir",
+    "logdir", "cachedir", "ffmpeg",
+];
 const EMAIL_KEYS: &[&str] = &["email", "mail"];
 const URL_KEYS: &[&str] = &["url", "uri", "address", "link", "feed"];
 const MAC_KEYS: &[&str] = &["mac", "macaddress"];
@@ -274,7 +304,9 @@ impl Sanitizer {
         let parts: Vec<String> = p
             .split('/')
             .map(|part| {
-                let plain = !part.is_empty() && part.len() <= 40 && part.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "_.-".contains(c));
+                let plain = !part.is_empty()
+                    && part.len() <= 40
+                    && part.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "_.-".contains(c));
                 if part.is_empty() || part == HIDDEN || plain { part.to_string() } else { self.stand_path(part) }
             })
             .collect();
@@ -363,7 +395,11 @@ impl Sanitizer {
         }
         if v.contains('\'') {
             v = self.replace(&v, &P.from_name, |s, c| {
-                if c[2].starts_with("pipe:") || c[2].is_empty() { c[0].to_string() } else { format!("{} {}", &c[1], s.stand_path(&c[2])) }
+                if c[2].starts_with("pipe:") || c[2].is_empty() {
+                    c[0].to_string()
+                } else {
+                    format!("{} {}", &c[1], s.stand_path(&c[2]))
+                }
             });
         }
         if v.contains("://") {
@@ -380,7 +416,12 @@ impl Sanitizer {
         if v.contains('/') {
             v = self.replace(&v, &P.unix_path, |s, c| {
                 let p = &c[2];
-                if p == "/" || p.starts_with("/assets/") || p.starts_with("/api/") || p.starts_with("//") && p.len() < 3 || p.starts_with("[") {
+                if p == "/"
+                    || p.starts_with("/assets/")
+                    || p.starts_with("/api/")
+                    || p.starts_with("//") && p.len() < 3
+                    || p.starts_with("[")
+                {
                     return c[0].to_string();
                 }
                 format!("{}{}", &c[1], s.stand_path(p))
@@ -441,7 +482,10 @@ impl Sanitizer {
                     continue;
                 }
                 let mut end = s + f.len();
-                if end < out.len() && !matches!(out.as_bytes()[end], b'/' | b'\\') && is_word(out[end..].chars().next().unwrap_or(' ')) {
+                if end < out.len()
+                    && !matches!(out.as_bytes()[end], b'/' | b'\\')
+                    && is_word(out[end..].chars().next().unwrap_or(' '))
+                {
                     continue; // only part of a longer name
                 }
                 let rest = &out[end..];

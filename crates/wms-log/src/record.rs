@@ -85,7 +85,8 @@ impl Record {
         let Value::Object(m) = serde_json::from_str::<Value>(line.trim()).ok()? else { return None };
         let text = |k: &str| m.get(k).and_then(Value::as_str).map(str::to_string);
         let time = OffsetDateTime::parse(m.get("time")?.as_str()?, &Rfc3339).ok()?;
-        let level = Level::parse(m.get("level")?.as_str()?).or_else(|| (m.get("level")?.as_str()? == "crash").then_some(Level::Crash))?;
+        let level = Level::parse(m.get("level")?.as_str()?)
+            .or_else(|| (m.get("level")?.as_str()? == "crash").then_some(Level::Crash))?;
         let mut attrs = Vec::new();
         for (k, v) in &m {
             if matches!(k.as_str(), "time" | "level" | "cat" | "msg" | "session" | "module" | "audit") {

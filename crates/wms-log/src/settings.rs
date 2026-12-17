@@ -89,7 +89,10 @@ pub fn resolve_dir(setting: &str, default: &Path) -> (PathBuf, Option<String>) {
     let want = PathBuf::from(setting.trim());
     match crate::writer::check_dir(&want) {
         Ok(()) => (want, None),
-        Err(e) => (default.to_path_buf(), Some(format!("The log folder can't be used ({e}), so the default folder is used instead."))),
+        Err(e) => (
+            default.to_path_buf(),
+            Some(format!("The log folder can't be used ({e}), so the default folder is used instead.")),
+        ),
     }
 }
 
@@ -128,7 +131,12 @@ mod tests {
         let dir = tempfile::tempdir().expect("dir");
         let (log, _layer) = crate::build(dir.path(), "info", false).expect("start");
         let l = log.logger();
-        let s = Settings { levels: r#"{"auth":"off"}"#.into(), flight: Some(false), trace: Some(true), ..Settings::default() };
+        let s = Settings {
+            levels: r#"{"auth":"off"}"#.into(),
+            flight: Some(false),
+            trace: Some(true),
+            ..Settings::default()
+        };
         s.apply(&l, false);
         assert_eq!(l.levels()["auth"], "off");
         assert!(!l.flight_on() && l.trace().on());

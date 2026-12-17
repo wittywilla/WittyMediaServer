@@ -82,8 +82,10 @@ pub struct Text {
     pub services: Vec<Service>,
 }
 
-static NOTICES: LazyLock<Notices> = LazyLock::new(|| serde_json::from_str(include_str!("../data/notices.json")).expect("data/notices.json"));
-static TEXT: LazyLock<Text> = LazyLock::new(|| serde_json::from_str(include_str!("../data/legal.json")).expect("data/legal.json"));
+static NOTICES: LazyLock<Notices> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/notices.json")).expect("data/notices.json"));
+static TEXT: LazyLock<Text> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../data/legal.json")).expect("data/legal.json"));
 
 /// The short notices.
 pub fn short() -> &'static Notices {
@@ -197,7 +199,22 @@ mod tests {
             assert!(!n.text.is_empty(), "{id}");
             assert!(sections.contains(&n.section.as_str()), "{id} links to {}", n.section);
         }
-        for id in ["general", "searchResults", "webResults", "metadata", "webMedia", "tv", "games", "creators", "reader", "local", "thirdPartyServer", "connect", "cores", "modules"] {
+        for id in [
+            "general",
+            "searchResults",
+            "webResults",
+            "metadata",
+            "webMedia",
+            "tv",
+            "games",
+            "creators",
+            "reader",
+            "local",
+            "thirdPartyServer",
+            "connect",
+            "cores",
+            "modules",
+        ] {
             assert!(short().notices.contains_key(id), "{id}");
         }
     }
@@ -232,7 +249,18 @@ mod tests {
 
     #[test]
     fn third_party_notices_say_the_same_thing() {
-        for id in ["searchResults", "webResults", "metadata", "webMedia", "tv", "games", "cores", "modules", "reader", "thirdPartyServer"] {
+        for id in [
+            "searchResults",
+            "webResults",
+            "metadata",
+            "webMedia",
+            "tv",
+            "games",
+            "cores",
+            "modules",
+            "reader",
+            "thirdPartyServer",
+        ] {
             assert!(short().notices[id].text.contains("associated with, endorsed by or checked by"), "{id}");
         }
         assert!(short().ack.contains("responsible for having the rights"));
@@ -255,15 +283,41 @@ mod tests {
     #[test]
     fn owner_text_is_limited() {
         assert_eq!(check_owner_text("  hi ", " me ").expect("ok"), ("hi".into(), "me".into()));
-        assert!(matches!(check_owner_text(&"x".repeat(MAX_OWNER_NOTICE + 1), ""), Err(OwnerNoticeError::NoticeTooLong { .. })));
-        assert!(matches!(check_owner_text("", &"x".repeat(MAX_OWNER_CONTACT + 1)), Err(OwnerNoticeError::ContactTooLong { .. })));
+        assert!(matches!(
+            check_owner_text(&"x".repeat(MAX_OWNER_NOTICE + 1), ""),
+            Err(OwnerNoticeError::NoticeTooLong { .. })
+        ));
+        assert!(matches!(
+            check_owner_text("", &"x".repeat(MAX_OWNER_CONTACT + 1)),
+            Err(OwnerNoticeError::ContactTooLong { .. })
+        ));
     }
 
     /// Every web address written in the Rust code is on the privacy list, or is one of the project's own pages, or a
     /// standard that is only a name (an XML namespace), or a local address.
     #[test]
     fn every_host_in_the_code_is_on_the_privacy_list() {
-        const NOT_CONTACTED: &[&str] = &["localhost", "127.0.0.1", "example.com", "example.org", "example.test", "schemas.xmlsoap.org", "www.w3.org", "json-schema.org", "creativecommons.org", "www.gnu.org", "opensource.org", "spdx.org", "crates.io", "docs.rs", "wittymedia.app", "wittywilla.github.io", "ns.adobe.com", "purl.org", "www.apache.org"];
+        const NOT_CONTACTED: &[&str] = &[
+            "localhost",
+            "127.0.0.1",
+            "example.com",
+            "example.org",
+            "example.test",
+            "schemas.xmlsoap.org",
+            "www.w3.org",
+            "json-schema.org",
+            "creativecommons.org",
+            "www.gnu.org",
+            "opensource.org",
+            "spdx.org",
+            "crates.io",
+            "docs.rs",
+            "wittymedia.app",
+            "wittywilla.github.io",
+            "ns.adobe.com",
+            "purl.org",
+            "www.apache.org",
+        ];
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let mut bad = Vec::new();
         let mut files = Vec::new();
@@ -276,9 +330,16 @@ mod tests {
             }
             let text = std::fs::read_to_string(&f).unwrap_or_default();
             for part in text.split("https://").skip(1) {
-                let host: String = part.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-').collect();
+                let host: String =
+                    part.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-').collect();
                 let host = host.trim_matches('.').to_string();
-                if host.is_empty() || !host.contains('.') || host.ends_with(".example") || host.ends_with(".test") || on_privacy_list(&host) || NOT_CONTACTED.iter().any(|h| host == *h || host.ends_with(&format!(".{h}"))) {
+                if host.is_empty()
+                    || !host.contains('.')
+                    || host.ends_with(".example")
+                    || host.ends_with(".test")
+                    || on_privacy_list(&host)
+                    || NOT_CONTACTED.iter().any(|h| host == *h || host.ends_with(&format!(".{h}")))
+                {
                     continue;
                 }
                 bad.push(format!("{host} in {}", f.display()));
@@ -317,7 +378,11 @@ mod tests {
             let text = std::fs::read_to_string(&f).unwrap_or_default();
             for part in text.split("<LegalNote kind=\"").skip(1) {
                 let kind: String = part.chars().take_while(char::is_ascii_alphanumeric).collect();
-                assert!(short().notices.contains_key(&kind), "{} asks for a notice that doesn't exist: {kind}", f.display());
+                assert!(
+                    short().notices.contains_key(&kind),
+                    "{} asks for a notice that doesn't exist: {kind}",
+                    f.display()
+                );
             }
         }
     }

@@ -153,6 +153,7 @@ mod tests {
         let (log, layer) = crate::build(dir.path(), "error", false).expect("start");
         let c = ClientErrors::new();
         tracing::subscriber::with_default(tracing_subscriber::registry().with(layer), || {
+            tracing::callsite::rebuild_interest_cache();
             c.record("phone", &report("MEDIA_ERR_DECODE at https://h/x?token=abc123")).expect("recorded");
         });
         let recent = log.logger().recent();
@@ -166,6 +167,7 @@ mod tests {
     fn a_noisy_device_is_slowed_and_the_minute_resets() {
         let c = ClientErrors::new();
         let t0 = Instant::now();
+        let _ = tracing::subscriber::set_default(tracing_subscriber::registry());
         for _ in 0..PER_DEVICE_PER_MINUTE {
             c.record_at("a", &report("x"), t0).expect("ok");
         }
@@ -179,6 +181,7 @@ mod tests {
     fn everyone_together_is_limited_too() {
         let c = ClientErrors::new();
         let t0 = Instant::now();
+        let _ = tracing::subscriber::set_default(tracing_subscriber::registry());
         for i in 0..PER_MINUTE {
             c.record_at(&format!("d{i}"), &report("x"), t0).expect("ok");
         }

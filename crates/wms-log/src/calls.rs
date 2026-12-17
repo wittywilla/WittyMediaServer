@@ -74,7 +74,9 @@ impl Drop for Call {
             Some(crate::Level::Warn) => {
                 tracing::warn!(target: "server", kind = %self.kind, what = %self.what, took = ?took, failed = self.failed, "a call to another place was slow or failed");
             }
-            Some(_) => tracing::info!(target: "server", kind = %self.kind, what = %self.what, took = ?took, "a call to another place was slow"),
+            Some(_) => {
+                tracing::info!(target: "server", kind = %self.kind, what = %self.what, took = ?took, "a call to another place was slow")
+            }
             None => {}
         }
     }

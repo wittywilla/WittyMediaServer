@@ -81,8 +81,12 @@ pub fn known_from_database(data: &Path) -> Known {
         k.folders.push(parent.display().to_string());
     }
     let file = data.join(wms_db::FILE);
-    let Ok(conn) = wms_db::rusqlite::Connection::open_with_flags(&file, wms_db::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else { return k };
-    let mut names = |sql: &str| -> Vec<String> {
+    let Ok(conn) =
+        wms_db::rusqlite::Connection::open_with_flags(&file, wms_db::rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+    else {
+        return k;
+    };
+    let names = |sql: &str| -> Vec<String> {
         let Ok(mut st) = conn.prepare(sql) else { return Vec::new() };
         st.query_map([], |r| r.get::<_, String>(0)).map(|rows| rows.flatten().collect()).unwrap_or_default()
     };
@@ -98,27 +102,51 @@ fn config(options: wms_config::Options) -> Result<wms_config::Config, String> {
 
 /// Makes the support bundle described by `args`.
 fn zip(a: &ZipArgs) -> Result<String, String> {
-    let options = wms_config::Options { config: a.options.config.clone(), data_dir: a.options.data_dir.clone(), listen: None, log_dir: a.options.log_dir.clone(), log_level: None };
+    let options = wms_config::Options {
+        config: a.options.config.clone(),
+        data_dir: a.options.data_dir.clone(),
+        listen: None,
+        log_dir: a.options.log_dir.clone(),
+        log_level: None,
+    };
     let cfg = config(options)?;
     let out = a.output.clone().unwrap_or_else(|| PathBuf::from(bundle::default_name()));
     let known = known_from_database(&cfg.data_dir);
     let mut opts = BundleOptions { days: a.days, sanitize: !a.raw, known, ..BundleOptions::default() };
     let info = serde_json::to_vec_pretty(&crate::machine::read_info()).unwrap_or_default();
-    opts.extra.push(BundleFile { name: "machine.json".into(), description: "What this machine is".into(), data: info, plain: vec!["os".into(), "name".into()] });
+    opts.extra.push(BundleFile {
+        name: "machine.json".into(),
+        description: "What this machine is".into(),
+        data: info,
+        plain: vec!["os".into(), "name".into()],
+    });
     // Logs a reset set aside, within the days.
     if let Ok(entries) = std::fs::read_dir(cfg.data_dir.join("backups")) {
         for e in entries.flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
             if n.starts_with("before-reset-") {
-                opts.earlier.push(bundle::Earlier { name: n, logs: Some(e.path().join("logs")), crashes: Some(e.path().join("crash")) });
+                opts.earlier.push(bundle::Earlier {
+                    name: n,
+                    logs: Some(e.path().join("logs")),
+                    crashes: Some(e.path().join("crash")),
+                });
             }
         }
     }
     let file = File::create(&out).map_err(|e| format!("{} can't be written: {e}", out.display()))?;
     let crash = cfg.data_dir.join("crash");
     let sum = bundle::write_bundle(&cfg.log_dir, &crash, &opts, file).map_err(|e| e.to_string())?;
-    let how = if a.raw { "as they are (names, accounts and addresses kept)" } else { "with names, addresses, titles and paths replaced" };
-    Ok(format!("Wrote {} ({} files, {} bytes), {how}. Nothing was sent anywhere.", out.display(), sum.parts.len(), sum.total))
+    let how = if a.raw {
+        "as they are (names, accounts and addresses kept)"
+    } else {
+        "with names, addresses, titles and paths replaced"
+    };
+    Ok(format!(
+        "Wrote {} ({} files, {} bytes), {how}. Nothing was sent anywhere.",
+        out.display(),
+        sum.parts.len(),
+        sum.total
+    ))
 }
 
 /// Makes a sanitized copy of one text log.
@@ -128,9 +156,15 @@ fn sanitize(a: &SanitizeArgs) -> Result<String, String> {
         name.push_str(".sanitized");
         a.file.with_file_name(name)
     });
-    let known = config(wms_config::Options { config: a.options.config.clone(), data_dir: a.options.data_dir.clone(), listen: None, log_dir: None, log_level: None })
-        .map(|c| known_from_database(&c.data_dir))
-        .unwrap_or_default();
+    let known = config(wms_config::Options {
+        config: a.options.config.clone(),
+        data_dir: a.options.data_dir.clone(),
+        listen: None,
+        log_dir: None,
+        log_level: None,
+    })
+    .map(|c| known_from_database(&c.data_dir))
+    .unwrap_or_default();
     let counts = bundle::sanitize_file(&a.file, &out, known).map_err(|e| e.to_string())?;
     let total: usize = counts.values().sum();
     Ok(format!("Wrote {}: {total} places were replaced.", out.display()))
@@ -168,13 +202,17 @@ mod tests {
         let line = r#"{"time":"2026-01-01T00:00:00Z","level":"info","cat":"auth","msg":"signed in","user":"zed","ip":"198.51.100.4"}"#;
         std::fs::write(data.join("logs").join(wms_log::writer::file_name(today, 1)), format!("{line}\n")).expect("log");
         let out = d.path().join("raw.zip");
-        let cli = parse(&["zip", "--data", data.to_str().expect("utf8"), "--raw", "-o", out.to_str().expect("utf8")]).expect("parse");
+        let cli = parse(&["zip", "--data", data.to_str().expect("utf8"), "--raw", "-o", out.to_str().expect("utf8")])
+            .expect("parse");
         let LogsCommand::Zip(a) = cli.logs else { panic!("zip") };
         let said = zip(&a).expect("zip");
         assert!(said.contains("Nothing was sent"));
         let mut z = zip::ZipArchive::new(File::open(&out).expect("open")).expect("zip file");
         let mut text = String::new();
-        let name = (0..z.len()).map(|i| z.by_index(i).expect("e").name().to_string()).find(|n| n.starts_with("logs/")).expect("a log");
+        let name = (0..z.len())
+            .map(|i| z.by_index(i).expect("e").name().to_string())
+            .find(|n| n.starts_with("logs/"))
+            .expect("a log");
         std::io::Read::read_to_string(&mut z.by_name(&name).expect("entry"), &mut text).expect("text");
         assert!(text.contains("198.51.100.4") && text.contains("zed"));
     }
@@ -186,7 +224,8 @@ mod tests {
         std::fs::create_dir_all(&data).expect("data");
         let input = d.path().join("my.log");
         std::fs::write(&input, "client 198.51.100.4 token=abc123 opened /srv/films/a.mkv\n").expect("write");
-        let cli = parse(&["sanitize", "--data", data.to_str().expect("utf8"), input.to_str().expect("utf8")]).expect("parse");
+        let cli =
+            parse(&["sanitize", "--data", data.to_str().expect("utf8"), input.to_str().expect("utf8")]).expect("parse");
         let LogsCommand::Sanitize(a) = cli.logs else { panic!("sanitize") };
         sanitize(&a).expect("sanitize");
         let out = std::fs::read_to_string(d.path().join("my.log.sanitized")).expect("copy");

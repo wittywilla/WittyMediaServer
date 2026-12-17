@@ -24,11 +24,27 @@ pub struct Group {
 
 /// The groups, in the order they are shown.
 pub const GROUPS: &[Group] = &[
-    Group { id: "server", title: "Built into the server", about: "Libraries compiled into WittyMediaServer and its helper programs." },
-    Group { id: "web", title: "Built into this web app", about: "Libraries your browser runs as part of this interface." },
-    Group { id: "programs", title: "Separate programs", about: "Programs the server starts and talks to, but which aren't part of it, so their licenses don't reach it." },
+    Group {
+        id: "server",
+        title: "Built into the server",
+        about: "Libraries compiled into WittyMediaServer and its helper programs.",
+    },
+    Group {
+        id: "web",
+        title: "Built into this web app",
+        about: "Libraries your browser runs as part of this interface.",
+    },
+    Group {
+        id: "programs",
+        title: "Separate programs",
+        about: "Programs the server starts and talks to, but which aren't part of it, so their licenses don't reach it.",
+    },
     Group { id: "data", title: "Bundled data", about: "Files that come with the server." },
-    Group { id: "services", title: "Online services", about: "Where information comes from, and the terms it comes with. Each is only asked if it's turned on, or has a key." },
+    Group {
+        id: "services",
+        title: "Online services",
+        about: "Where information comes from, and the terms it comes with. Each is only asked if it's turned on, or has a key.",
+    },
 ];
 
 /// One line on the list.
@@ -79,7 +95,15 @@ static LIST: LazyLock<Vec<Component>> = LazyLock::new(|| {
     let mut all: Vec<Component> = libs
         .into_iter()
         .map(|l| Component { id: 0, group: l.g, name: l.n, version: l.v, license: l.l, url: l.u, note: String::new() })
-        .chain(written.into_iter().map(|w| Component { id: 0, group: w.group, name: w.name, version: String::new(), license: w.license, url: w.url, note: w.note }))
+        .chain(written.into_iter().map(|w| Component {
+            id: 0,
+            group: w.group,
+            name: w.name,
+            version: String::new(),
+            license: w.license,
+            url: w.url,
+            note: w.note,
+        }))
         .collect();
     // Stable: the order in the data is kept within a group.
     all.sort_by_key(|c| GROUPS.iter().position(|g| g.id == c.group).unwrap_or(GROUPS.len()));
@@ -118,10 +142,15 @@ mod tests {
     /// `cargo metadata` when this fails after a dependency changes).
     #[test]
     fn every_rust_library_is_listed() {
-        let lock = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock")).expect("Cargo.lock");
+        let lock =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock")).expect("Cargo.lock");
         let mut missing = Vec::new();
         for block in lock.split("[[package]]").skip(1) {
-            let field = |k: &str| block.lines().find_map(|l| l.strip_prefix(&format!("{k} = \"")).map(|v| v.trim_end_matches('"').to_string()));
+            let field = |k: &str| {
+                block
+                    .lines()
+                    .find_map(|l| l.strip_prefix(&format!("{k} = \"")).map(|v| v.trim_end_matches('"').to_string()))
+            };
             let (Some(name), Some(version)) = (field("name"), field("version")) else { continue };
             if field("source").is_none() {
                 continue; // ours

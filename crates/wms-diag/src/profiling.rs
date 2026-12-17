@@ -81,7 +81,9 @@ pub fn start(address: &str) -> Result<std::net::SocketAddr, Error> {
 fn snapshot(up: std::time::Duration) -> String {
     let mut s = format!("uptime: {up:?}\nthreads: {}\n", std::thread::available_parallelism().map_or(0, usize::from));
     if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
-        for l in status.lines().filter(|l| l.starts_with("VmRSS") || l.starts_with("Threads") || l.starts_with("VmPeak")) {
+        for l in
+            status.lines().filter(|l| l.starts_with("VmRSS") || l.starts_with("Threads") || l.starts_with("VmPeak"))
+        {
             s.push_str(l);
             s.push('\n');
         }
@@ -97,7 +99,10 @@ mod tests {
     fn only_local_addresses_are_accepted() {
         assert!(is_local("127.0.0.1:6060") && is_local("[::1]:6060"));
         assert!(!is_local("0.0.0.0:6060") && !is_local("192.168.1.2:6060") && !is_local("nonsense"));
-        assert_eq!(start("192.168.1.2:6060"), Err(if available() { Error::NotLocal("192.168.1.2:6060".into()) } else { Error::NotInThisBuild }));
+        assert_eq!(
+            start("192.168.1.2:6060"),
+            Err(if available() { Error::NotLocal("192.168.1.2:6060".into()) } else { Error::NotInThisBuild })
+        );
     }
 
     #[cfg(debug_assertions)]

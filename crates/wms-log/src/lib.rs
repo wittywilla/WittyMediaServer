@@ -79,9 +79,12 @@ impl Drop for Log {
     }
 }
 
+/// What a filter says: the general level and the levels of single areas.
+pub type Filter = (Level, Vec<(&'static str, Level)>);
+
 /// Reads the level or filter given with `--log`: a level (`debug`, `info`, ...) for the general area, and
 /// `area=level` for others, separated by commas. `debug` as a plain level also makes every area detailed.
-pub fn parse_filter(filter: &str) -> Result<(Level, Vec<(&'static str, Level)>), Error> {
+pub fn parse_filter(filter: &str) -> Result<Filter, Error> {
     let mut general = Level::Info;
     let mut per = Vec::new();
     for part in filter.split(',').map(str::trim).filter(|p| !p.is_empty()) {
@@ -212,5 +215,22 @@ mod tests {
         logger.flush();
         let msgs: Vec<_> = lines(dir.path()).into_iter().map(|r| r.msg).collect();
         assert!(msgs.contains(&"while recording".to_string()) && !msgs.contains(&"after".to_string()), "{msgs:?}");
+    }
+
+    #[test]
+    fn what_each_module_logged_lately_is_counted() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (log, layer) = build(dir.path(), "info", false).expect("start");
+        let logger = log.logger();
+        tracing::subscriber::with_default(tracing_subscriber::registry().with(layer), || {
+            tracing::info!(module = "Tuner", "up");
+            tracing::warn!(module = "tuner", "weak signal");
+            tracing::error!(module = "karaoke", "failed");
+        });
+        let a = logger.module_activity();
+        assert_eq!(a["tuner"], ModuleActivity { lines: 2, warnings: 1, errors: 0 });
+        assert_eq!(a["karaoke"].errors, 1);
+        let mine = query::Query { module: Some("tuner".into()), ..query::Query::default() }.run(&logger.recent());
+        assert_eq!(mine.len(), 2);
     }
 }

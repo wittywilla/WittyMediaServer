@@ -198,7 +198,7 @@ impl Shared {
         let always = rec.audit || rec.level == Level::Crash;
         let written = always || rec.level >= self.threshold(&rec.cat, rec.module.as_deref(), topic);
         let flight = self.flight_on.load(Ordering::Relaxed);
-        if !written && !(flight && self.flight_room()) {
+        if !(written || flight && self.flight_room()) {
             return;
         }
         rec.msg = redact(&rec.msg);
@@ -318,18 +318,14 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for HubLayer {
     }
 
     fn on_enter(&self, id: &tracing::span::Id, ctx: Context<'_, S>) {
-        if self.shared.trace.on() {
-            if let Some(span) = ctx.span(id) {
-                self.shared.trace.add("enter", span.name(), span.metadata().target());
-            }
+        if let Some(span) = self.shared.trace.on().then(|| ctx.span(id)).flatten() {
+            self.shared.trace.add("enter", span.name(), span.metadata().target());
         }
     }
 
     fn on_exit(&self, id: &tracing::span::Id, ctx: Context<'_, S>) {
-        if self.shared.trace.on() {
-            if let Some(span) = ctx.span(id) {
-                self.shared.trace.add("exit", span.name(), span.metadata().target());
-            }
+        if let Some(span) = self.shared.trace.on().then(|| ctx.span(id)).flatten() {
+            self.shared.trace.add("exit", span.name(), span.metadata().target());
         }
     }
 }
@@ -454,7 +450,11 @@ impl Logger {
             std::thread::sleep(d);
             if me.shared.record_gen.load(Ordering::SeqCst) == generation {
                 me.record_everything(Duration::ZERO);
-                let mut r = Record::new(Level::Info, DEFAULT_CATEGORY, "recording everything has finished: logging is back to its usual settings");
+                let mut r = Record::new(
+                    Level::Info,
+                    DEFAULT_CATEGORY,
+                    "recording everything has finished: logging is back to its usual settings",
+                );
                 r.audit = false;
                 me.shared.handle(r, false);
             }
@@ -493,7 +493,8 @@ impl Logger {
         }
         let skipped = self.shared.flight_skipped.load(Ordering::Relaxed);
         if skipped > 0 {
-            let mut r = Record::new(Level::Info, DEFAULT_CATEGORY, "the flight recorder left lines out for coming too fast");
+            let mut r =
+                Record::new(Level::Info, DEFAULT_CATEGORY, "the flight recorder left lines out for coming too fast");
             r.attrs.push(("skipped".into(), skipped.to_string()));
             writeln!(out, "{}", r.to_line())?;
         }
@@ -517,12 +518,22 @@ impl Logger {
 
     /// What each module has logged lately.
     pub fn module_activity(&self) -> BTreeMap<String, ModuleActivity> {
-        self.shared.activity.lock().unwrap_or_else(PoisonError::into_inner).iter().map(|(k, v)| (k.clone(), v.1.clone())).collect()
+        self.shared
+            .activity
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .map(|(k, v)| (k.clone(), v.1.clone()))
+            .collect()
     }
 
     /// Whether the log folder can be used.
     pub fn health(&self) -> Health {
-        self.shared.writer.as_ref().map(|w| w.health.lock().unwrap_or_else(PoisonError::into_inner).clone()).unwrap_or_default()
+        self.shared
+            .writer
+            .as_ref()
+            .map(|w| w.health.lock().unwrap_or_else(PoisonError::into_inner).clone())
+            .unwrap_or_default()
     }
 
     /// Writes a record straight in, whatever the levels say about its area (it still honours audit and crash).

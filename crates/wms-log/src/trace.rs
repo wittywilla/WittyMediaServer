@@ -59,7 +59,12 @@ pub struct Trace {
 
 impl Default for Trace {
     fn default() -> Self {
-        Trace { on: AtomicBool::new(false), start: Instant::now(), ring: Mutex::new(VecDeque::new()), sink: Mutex::new(None) }
+        Trace {
+            on: AtomicBool::new(false),
+            start: Instant::now(),
+            ring: Mutex::new(VecDeque::new()),
+            sink: Mutex::new(None),
+        }
     }
 }
 
@@ -80,15 +85,17 @@ impl Trace {
     pub(crate) fn add(&self, kind: &'static str, name: &str, target: &str) {
         let e = Entry {
             at: Instant::now(),
-            thread: std::thread::current().name().map_or_else(|| format!("{:?}", std::thread::current().id()), str::to_string),
+            thread: std::thread::current()
+                .name()
+                .map_or_else(|| format!("{:?}", std::thread::current().id()), str::to_string),
             kind,
             name: name.into(),
             target: target.into(),
         };
-        if let Some((w, until)) = self.sink.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
-            if e.at <= *until {
-                let _ = writeln!(w, "{}", e.line(self.start));
-            }
+        if let Some((w, until)) = self.sink.lock().unwrap_or_else(PoisonError::into_inner).as_mut()
+            && e.at <= *until
+        {
+            let _ = writeln!(w, "{}", e.line(self.start));
         }
         let mut ring = self.ring.lock().unwrap_or_else(PoisonError::into_inner);
         while ring.front().is_some_and(|f| e.at.duration_since(f.at) > WINDOW) || ring.len() >= MAX_ENTRIES {
@@ -145,5 +152,36 @@ impl Logger {
             }
         })?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tracing_subscriber::layer::SubscriberExt;
+
+    #[test]
+    fn spans_are_kept_for_a_short_while_and_captured_to_a_file() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (log, layer) = crate::build(dir.path(), "info", false).expect("start");
+        let logger = log.logger();
+        let file = dir.path().join("trace.jsonl");
+        tracing::subscriber::with_default(tracing_subscriber::registry().with(layer), || {
+            tracing::callsite::rebuild_interest_cache();
+            assert!(logger.trace().write(&mut Vec::new()).is_err(), "off by default");
+            logger.trace().set_on(true);
+            logger.capture_trace(&file, std::time::Duration::from_millis(400)).expect("capture");
+            {
+                let span = tracing::info_span!("scan");
+                let _in = span.enter();
+            }
+            let mut out = Vec::new();
+            let n = logger.trace().write(&mut out).expect("write");
+            assert!(n >= 2, "enter and exit: {n}");
+            assert!(String::from_utf8_lossy(&out).contains("\"span\":\"scan\""));
+            std::thread::sleep(std::time::Duration::from_millis(900));
+        });
+        let text = std::fs::read_to_string(&file).expect("capture file");
+        assert!(text.contains("\"kind\":\"enter\"") && text.contains("\"kind\":\"exit\""), "{text}");
+        assert!(logger.recording_until().is_none(), "the detailed level went back");
     }
 }

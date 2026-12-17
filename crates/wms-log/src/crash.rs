@@ -49,7 +49,8 @@ pub fn write_report(dir: &Path, kind: &str, signature_of: &str, body: &str) -> s
     let now = OffsetDateTime::now_utc();
     let stamp = now.format(format_description!("[year][month][day]-[hour][minute][second]")).unwrap_or_default();
     let path = dir.join(format!("crash-{stamp}-{:08x}.txt", sig & 0xffff_ffff));
-    let mut text = format!("WittyMediaServer {} crash report: {kind}\nTime: {now}\n\n{}", env!("CARGO_PKG_VERSION"), redact(body));
+    let mut text =
+        format!("WittyMediaServer {} crash report: {kind}\nTime: {now}\n\n{}", env!("CARGO_PKG_VERSION"), redact(body));
     if text.len() > MAX_REPORT {
         let mut cut = MAX_REPORT;
         while !text.is_char_boundary(cut) {
@@ -64,7 +65,13 @@ pub fn write_report(dir: &Path, kind: &str, signature_of: &str, body: &str) -> s
 }
 
 fn prune(dir: &Path) {
-    let mut files: Vec<_> = fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("crash-")).map(|e| e.path()).collect();
+    let mut files: Vec<_> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("crash-"))
+        .map(|e| e.path())
+        .collect();
     files.sort();
     while files.len() > KEPT {
         let _ = fs::remove_file(files.remove(0));
@@ -73,7 +80,13 @@ fn prune(dir: &Path) {
 
 /// The reports in a crash folder, newest first.
 pub fn list(dir: &Path) -> Vec<PathBuf> {
-    let mut files: Vec<_> = fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("crash-")).map(|e| e.path()).collect();
+    let mut files: Vec<_> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("crash-"))
+        .map(|e| e.path())
+        .collect();
     files.sort_by(|a, b| b.cmp(a));
     files
 }
@@ -84,9 +97,18 @@ pub fn install_panic_hook(dir: PathBuf, logger: Option<Logger>) {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let place = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
-        let message = info.payload().downcast_ref::<&str>().map(|s| (*s).to_string()).or_else(|| info.payload().downcast_ref::<String>().cloned()).unwrap_or_default();
+        let message = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_string())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_default();
         let thread = std::thread::current().name().unwrap_or("unnamed").to_string();
-        let mut body = format!("A part of the server crashed.\nThread: {thread}\nPlace: {place}\nMessage: {message}\n\n{}\n\n{}", std::backtrace::Backtrace::force_capture(), crate::calls::in_flight());
+        let mut body = format!(
+            "A part of the server crashed.\nThread: {thread}\nPlace: {place}\nMessage: {message}\n\n{}\n\n{}",
+            std::backtrace::Backtrace::force_capture(),
+            crate::calls::in_flight()
+        );
         if let Some(l) = &logger {
             let mut tail: Vec<u8> = Vec::new();
             let recs = l.flight_records();
@@ -117,7 +139,10 @@ impl RunMarker {
         let file = data_dir.join(MARKER);
         let mut report = None;
         if let Ok(old) = fs::read_to_string(&file) {
-            let mut body = format!("The last run of the server did not stop cleanly: it was killed, ran out of memory, or the power went.\nIt was started: {}\n\nThe last lines of its log:\n", old.trim());
+            let mut body = format!(
+                "The last run of the server did not stop cleanly: it was killed, ran out of memory, or the power went.\nIt was started: {}\n\nThe last lines of its log:\n",
+                old.trim()
+            );
             body.push_str(&last_lines(log_dir, 100));
             report = write_report(crash_dir, "unclean stop", "unclean stop", &body)?;
         }
@@ -135,7 +160,13 @@ impl Drop for RunMarker {
 
 /// The last `n` lines of the newest log file, as text.
 pub fn last_lines(log_dir: &Path, n: usize) -> String {
-    let mut names: Vec<_> = fs::read_dir(log_dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.file_name().is_some_and(|f| crate::writer::is_log_file(&f.to_string_lossy()))).collect();
+    let mut names: Vec<_> = fs::read_dir(log_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.file_name().is_some_and(|f| crate::writer::is_log_file(&f.to_string_lossy())))
+        .collect();
     names.sort_by(|a, b| b.cmp(a));
     let Some(newest) = names.first() else { return "(no log file)\n".into() };
     let text = fs::read_to_string(newest).unwrap_or_default();
@@ -151,7 +182,9 @@ mod tests {
     fn a_report_is_written_once_and_bounded() {
         let d = tempfile::tempdir().expect("dir");
         let big = "x".repeat(MAX_REPORT * 2);
-        let p = write_report(d.path(), "test", "unique-sig-1", &format!("password=hunter2 {big}")).expect("write").expect("a path");
+        let p = write_report(d.path(), "test", "unique-sig-1", &format!("password=hunter2 {big}"))
+            .expect("write")
+            .expect("a path");
         let text = fs::read_to_string(&p).expect("read");
         assert!(text.len() <= MAX_REPORT + 100 && text.contains("password=[hidden]"));
         assert!(write_report(d.path(), "test", "unique-sig-1", "again").expect("write").is_none());

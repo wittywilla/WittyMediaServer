@@ -49,7 +49,8 @@ impl SessionKind {
             return r.audit;
         }
         let Some(session) = &r.session else { return false };
-        (!self.prefix.is_empty() && session.starts_with(&format!("{}-", self.prefix))) || self.cats.contains(&r.cat.as_str())
+        (!self.prefix.is_empty() && session.starts_with(&format!("{}-", self.prefix)))
+            || self.cats.contains(&r.cat.as_str())
     }
 }
 
@@ -82,7 +83,7 @@ impl Query {
         if self.min_level.is_some_and(|l| r.level < l) && !r.audit {
             return false;
         }
-        if !self.cats.is_empty() && !self.cats.iter().any(|c| *c == r.cat) {
+        if !self.cats.is_empty() && !self.cats.contains(&r.cat) {
             return false;
         }
         if self.session.as_ref().is_some_and(|s| r.session.as_ref() != Some(s)) {
@@ -123,7 +124,8 @@ impl Query {
 
     /// Searches records already in hand (the memory ring), returning the newest matches, oldest first.
     pub fn run(&self, records: &[Record]) -> Vec<Record> {
-        let mut out: Vec<Record> = records.iter().rev().filter(|r| self.matches(r)).take(self.limit()).cloned().collect();
+        let mut out: Vec<Record> =
+            records.iter().rev().filter(|r| self.matches(r)).take(self.limit()).cloned().collect();
         out.reverse();
         out
     }
@@ -217,7 +219,8 @@ mod tests {
     fn history_reads_the_files() {
         let dir = tempfile::tempdir().expect("dir");
         for (day, n) in [("2026-01-01", 3), ("2026-01-02", 3)] {
-            let text: String = (0..n).map(|i| rec(Level::Info, "server", &format!("{day} #{i}")).to_line() + "\n").collect();
+            let text: String =
+                (0..n).map(|i| rec(Level::Info, "server", &format!("{day} #{i}")).to_line() + "\n").collect();
             std::fs::write(dir.path().join(format!("server-{day}.log")), text).expect("write");
         }
         let q = Query { limit: 4, ..Query::default() };

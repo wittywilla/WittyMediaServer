@@ -4,4 +4,6 @@
 //! Reading a library's folders: names, sidecar files, NFO, subtitles, music tags, metadata folder. No database.
 
 pub mod music;
+pub mod names;
 pub mod subtitles;
+pub mod walk;

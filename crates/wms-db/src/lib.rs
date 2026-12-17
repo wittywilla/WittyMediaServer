@@ -53,17 +53,20 @@ pub enum Error {
     Foreign(PathBuf),
     /// The database was used by a newer server.
     #[error(
-        "The database was made by a newer WittyMediaServer (step {found}; this one knows {known}). Update the server."
+        "The database was made by a newer WittyMediaServer ({area} step {found}; this one knows {known}). Update the \
+         server."
     )]
     Newer {
+        /// Whose tables.
+        area: &'static str,
         /// The step the database is at.
         found: i64,
         /// The newest step this server has.
         known: i64,
     },
     /// The steps in the database aren't the ones this server has.
-    #[error("Step {0} of the database isn't the one this server knows. It was made by a test version.")]
-    Changed(i64),
+    #[error("Step {1} of the database's {0} tables isn't the one this server knows. It was made by a test version.")]
+    Changed(&'static str, i64),
     /// Another server has the folder open.
     #[error("Another WittyMediaServer is already using {0}.")]
     InUse(PathBuf),
@@ -97,6 +100,9 @@ pub fn prepare_folder(folder: &Path) -> Result<(), Error> {
     private_folder(folder)
 }
 
+/// The area of the tables every server has: accounts, sessions, settings, libraries and tasks.
+pub const CORE: &str = "core";
+
 impl Db {
     /// Opens the database in `folder`, making both if they aren't there, and brings it up to date.
     pub fn open(folder: &Path) -> Result<Db, Error> {
@@ -118,7 +124,7 @@ impl Db {
         }
         writer.pragma_update(None, "journal_mode", "WAL")?;
         prepare(&writer)?;
-        migrate::run(&mut writer, migrate::STEPS, (!new).then_some(folder))?;
+        migrate::run(&mut writer, CORE, migrate::STEPS, (!new).then_some(folder))?;
         Ok(Db {
             inner: Arc::new(Inner {
                 path,
@@ -128,6 +134,15 @@ impl Db {
                 _lock: lock,
             }),
         })
+    }
+
+    /// Brings one area's tables up to date: a crate that keeps tables of its own calls this once, as it starts, with
+    /// its own steps. Each area counts its steps apart, so areas never take each other's numbers. `area` is the crate's
+    /// name without `wms-`, such as `library`. A copy of the database is kept first if there's anything to run.
+    pub async fn steps(&self, area: &'static str, steps: &'static [&'static str]) -> Result<(), Error> {
+        let mut writer = Arc::clone(&self.inner.writer).lock_owned().await;
+        let folder = self.inner.path.parent().map(Path::to_path_buf);
+        blocking(move || migrate::run(&mut writer, area, steps, folder.as_deref())).await
     }
 
     /// Reads, without waiting for writes.

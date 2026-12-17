@@ -675,9 +675,8 @@ impl Engine {
         let dir = path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
         let (mut suspended, mut last_space) = (false, Instant::now());
         let status = loop {
-            match tokio::time::timeout(self.timing.tick, child.wait()).await {
-                Ok(st) => break st.map_err(Error::from),
-                Err(_) => {}
+            if let Ok(st) = tokio::time::timeout(self.timing.tick, child.wait()).await {
+                break st.map_err(Error::from);
             }
             if ctl.is_cancelled() {
                 let _ = child.resume();

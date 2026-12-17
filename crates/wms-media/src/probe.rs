@@ -538,6 +538,24 @@ mod tests {
         assert!(v(&sdr).hdr.is_empty());
     }
 
+    /// The facts a conversion needs beyond the plain ones: variable rate, mastering display, content light, dispositions.
+    #[test]
+    fn conversion_facts() {
+        let v = |info: &MediaInfo| info.streams[0].video.clone().unwrap();
+        let steady = parse(&video_json(""));
+        assert!(!v(&steady).variable_frame_rate && v(&steady).mastering_display.is_none() && v(&steady).content_light.is_none());
+        let json = video_json(r#","r_frame_rate":"25/1","avg_frame_rate":"20/1","color_transfer":"smpte2084","side_data_list":[{"side_data_type":"Mastering display metadata","red_x":"34000/50000","red_y":"16000/50000","green_x":"13250/50000","green_y":"34500/50000","blue_x":"7500/50000","blue_y":"3000/50000","white_point_x":"15635/50000","white_point_y":"16450/50000","min_luminance":"1/10000","max_luminance":"10000000/10000"},{"side_data_type":"Content light level metadata","max_content":1000,"max_average":400}]"#);
+        let json = json.replace(r#""avg_frame_rate":"24000/1001","r_frame_rate":"24000/1001","#, "");
+        let info = parse(&json);
+        assert!(v(&info).variable_frame_rate);
+        assert_eq!(v(&info).mastering_display.as_deref(), Some("G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)"));
+        assert_eq!(v(&info).content_light.as_deref(), Some("1000,400"));
+        let audio = r#"{"streams":[{"index":0,"codec_type":"audio","codec_name":"aac","channels":2,"disposition":{"comment":1,"original":1}},{"index":1,"codec_type":"audio","codec_name":"aac","channels":2,"disposition":{}}],"format":{"format_name":"matroska,webm"}}"#;
+        let info = parse(audio);
+        let a: Vec<_> = info.audio().map(|s| s.audio.clone().unwrap()).collect();
+        assert!(a[0].commentary && a[0].original && !a[1].commentary && !a[1].original);
+    }
+
     #[test]
     fn hdr10_plus_and_dolby_vision() {
         let plus = parse(&video_json(

@@ -6,6 +6,7 @@
 //! never half of each. No database lives here: the library stores the history, and calls the pieces below.
 
 pub mod args;
+pub mod auto;
 pub mod control;
 pub mod encoders;
 pub mod engine;
@@ -15,6 +16,7 @@ pub mod policy;
 pub mod source;
 pub mod state;
 pub mod swap;
+pub mod tdarr;
 pub mod verify;
 
 pub use args::{Inputs, OutFiles, cover_args, with_range};

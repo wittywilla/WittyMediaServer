@@ -205,7 +205,7 @@ pub fn recover_folder(work: &Path) -> Vec<Recovered> {
     // Whatever is left has no journal behind it: a conversion that was running, and now isn't.
     for p in files.iter().filter(|p| p.exists()) {
         let _ = if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
-        if !p.extension().is_some_and(|e| e == JOURNAL_EXT) {
+        if p.extension().is_none_or(|e| e != JOURNAL_EXT) {
             out.push(Recovered::Dropped(p.clone()));
         }
     }

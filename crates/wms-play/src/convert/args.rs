@@ -76,11 +76,9 @@ impl Plan {
         args.extend(os(&["-fflags", "+genpts", "-analyzeduration", "20M", "-probesize", "20M"]));
         args.extend(file_input(inputs.source.as_path()));
         let mut input_of: Vec<(&str, usize)> = Vec::new();
-        let mut n_inputs = 1;
-        for (e, c) in self.embeds.iter().zip(&inputs.embeds) {
+        for (n, (e, c)) in self.embeds.iter().zip(&inputs.embeds).enumerate() {
             args.extend(file_input(c.as_path()));
-            input_of.push((e.path.as_str(), n_inputs));
-            n_inputs += 1;
+            input_of.push((e.path.as_str(), n + 1));
         }
         // Burning a subtitle made of pictures needs the filter graph, which names its inputs.
         let maps = self.filter_graph(inputs.source.as_path(), &mut args);

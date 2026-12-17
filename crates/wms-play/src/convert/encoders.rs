@@ -155,6 +155,7 @@ fn hardware_order(list: &[String]) -> Vec<&str> {
     out
 }
 
+#[allow(clippy::too_many_arguments)]
 fn software_encoder(name: &str, codec: &str, q: i64, depth: u32, hdr: bool, speed: Speed, v: &VideoStream, threads: u32) -> EncoderChoice {
     let pix = if depth > 8 { "yuv420p10le" } else { "yuv420p" };
     let s = |x: &str| x.to_string();

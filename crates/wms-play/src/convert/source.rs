@@ -764,8 +764,7 @@ pub(crate) mod tests {
         assert_eq!(s.audio[0].describe(), "French, Dolby Digital Plus with objects, 5.1 (commentary)");
         assert_eq!(s.subs[0].describe(), "No language, SRT text (forced)");
         // Alone, a Motion JPEG is the film.
-        let mut only = MediaInfo::default();
-        only.streams = vec![stream(0, StreamKind::Video, "mjpeg")];
+        let only = MediaInfo { streams: vec![stream(0, StreamKind::Video, "mjpeg")], ..MediaInfo::default() };
         let s = Source::inspect(Path::new("/m/a.avi"), &only);
         assert_eq!((s.video.len(), s.covers.len()), (1, 0));
     }

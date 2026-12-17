@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use wms_core::{Facts, Viewer};
+use wms_core::{Columns, Viewer};
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, ToSql, params_from_iter, types::Value};
 
 use crate::{Error, Library};
@@ -215,38 +215,31 @@ fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
     })
 }
 
-/// Whether the viewer may see a title. A child title is limited by what holds it too: an episode of a show rated 15 is
-/// rated 15, whatever the episode says.
-pub(crate) fn allowed(c: &Connection, viewer: &Viewer, item: &Item) -> Result<bool, Error> {
-    if viewer.limits.is_none() {
-        return Ok(true);
-    }
-    let mut age = item.min_age;
-    let mut genres = item.genres.clone();
-    let mut parent = item.parent_id;
-    // A tree is at most three deep (show, season, episode); the bound stops a loop in a broken database.
-    for _ in 0..4 {
-        let Some(id) = parent else { break };
-        let row = c
-            .prepare_cached("SELECT parent_id, min_age, genres FROM items WHERE id = ?1")?
-            .query_row([id], |r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, Option<i64>>(1)?, r.get(2)?)))
-            .optional()?;
-        let Some((next, parent_age, parent_genres)) = row else { break };
-        age = match (age, parent_age) {
-            (Some(a), Some(b)) => Some(a.max(b)),
-            (a, b) => a.or(b),
-        };
-        genres.extend(json::<Vec<String>>(parent_genres));
-        parent = next;
-    }
-    let genres: Vec<&str> = genres.iter().map(String::as_str).collect();
-    let facts = Facts {
-        library: item.library_id,
-        music: item.kind.is_music(),
-        age: age.map(|a| a.clamp(0, u8::MAX.into()) as u8),
-        genres: &genres,
-    };
-    Ok(viewer.limits.allows(&facts))
+/// The rows a list reads: a title, what holds it and what holds that. A tree is at most three deep (show, season,
+/// episode; artist, album, track).
+const FROM: &str = "items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id";
+
+/// Where the viewer's limits find what they look at, over [`FROM`]. A title is limited by what holds it too: an
+/// episode of a show rated 15 is rated 15 whatever the episode says, and it has its show's genres.
+const LIMIT_COLUMNS: Columns<'static> = Columns {
+    item: "CASE WHEN i.kind = 'show' THEN NULL ELSE i.id END",
+    show: "CASE WHEN i.kind = 'show' THEN i.id WHEN p.kind = 'show' THEN p.id WHEN g.kind = 'show' THEN g.id END",
+    library: "i.library_id",
+    kind: "CASE WHEN i.kind IN ('show', 'season', 'episode') THEN 'tv' \
+           WHEN i.kind IN ('artist', 'album', 'track') THEN 'music' ELSE 'film' END",
+    age: "nullif(max(coalesce(i.min_age, -1), coalesce(p.min_age, -1), coalesce(g.min_age, -1)), -1)",
+    genres: "concat_ws('|', (SELECT group_concat(value, '|') FROM json_each(i.genres)), \
+             (SELECT group_concat(value, '|') FROM json_each(p.genres)), \
+             (SELECT group_concat(value, '|') FROM json_each(g.genres)))",
+    tags: "(SELECT group_concat(value, '|') FROM json_each(i.tags))",
+    // Collections come with LIB-145; until then nothing is in one.
+    in_collections: "0",
+};
+
+/// The viewer's limits as SQL over [`FROM`], with its values.
+fn limits(viewer: &Viewer) -> (String, Vec<Value>) {
+    let clause = viewer.limits.clause(&LIMIT_COLUMNS);
+    (clause.sql, clause.args.into_iter().map(Value::Text).collect())
 }
 
 /// The cursor: the sort value and id of the last row, so new titles added during a scan don't shift the pages.
@@ -282,12 +275,12 @@ fn read_cursor(cursor: &str) -> Result<(Value, i64), Error> {
     Ok((value, parsed.1))
 }
 
-/// A list, limited to what the viewer may see. Titles are filtered after reading, in batches, so a child with limits
-/// still gets full pages.
+/// A list, limited to what the viewer may see, in SQL, so a child with limits still gets full pages and a true total.
 pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Page, Error> {
     let limit = query.limit.unwrap_or(50).clamp(1, 200) as usize;
-    let mut filters: Vec<String> = vec!["i.missing = 0".into(), "i.hidden = 0".into()];
-    let mut args: Vec<Value> = Vec::new();
+    let (limits_sql, limits_args) = limits(viewer);
+    let mut filters: Vec<String> = vec!["i.missing = 0".into(), "i.hidden = 0".into(), format!("({limits_sql})")];
+    let mut args: Vec<Value> = limits_args;
     if let Some(library) = query.library {
         if !viewer.limits.allows_library(library) {
             return Err(Error::NotFound);
@@ -317,74 +310,35 @@ pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Pag
         args.extend(query.kinds.iter().map(|k| Value::Text(k.word().to_owned())));
     }
     let base = filters.join(" AND ");
+    let total: i64 =
+        c.query_row(&format!("SELECT count(*) FROM {FROM} WHERE {base}"), params_from_iter(&args), |r| r.get(0))?;
     let column = query.sort.column();
     let (order, compare) = if query.descending { ("DESC", "<") } else { ("ASC", ">") };
-    // NULLs sort first ascending in SQLite; coalesce keeps paging well defined.
+    // NULLs are compared as '' so paging stays well defined.
     let key = format!("coalesce({column}, '')");
-    let total: i64 = if viewer.limits.is_none() {
-        c.query_row(&format!("SELECT count(*) FROM items i WHERE {base}"), params_from_iter(&args), |r| r.get(0))?
-    } else {
-        // Counting through the limits means reading every candidate; for a limited account the total is of what it
-        // may see, which is what it would page through.
-        let sql = format!("SELECT {COLUMNS} FROM items i WHERE {base}");
-        let mut statement = c.prepare(&sql)?;
-        let rows = statement.query_map(params_from_iter(&args), item)?;
-        let mut n = 0;
-        for row in rows {
-            if allowed(c, viewer, &row?)? {
-                n += 1;
-            }
-        }
-        n
-    };
-    let mut after = query.cursor.as_deref().map(read_cursor).transpose()?;
-    let mut items = Vec::with_capacity(limit);
-    let mut more = false;
-    'pages: loop {
-        let mut page_args = args.clone();
-        let mut sql = format!("SELECT {COLUMNS} FROM items i WHERE {base}");
-        if let Some((value, id)) = &after {
-            sql.push_str(&format!(" AND ({key}, i.id) {compare} (coalesce(?, ''), ?)"));
-            page_args.push(value.clone());
-            page_args.push(Value::Integer(*id));
-        }
-        sql.push_str(&format!(" ORDER BY {key} {order}, i.id {order} LIMIT ?"));
-        let batch = (limit + 1) as i64;
-        page_args.push(Value::Integer(batch));
-        let mut statement = c.prepare(&sql)?;
-        let rows: Vec<Item> =
-            statement.query_map(params_from_iter(page_args.iter().map(|v| v as &dyn ToSql)), item)?.collect::<Result<_, _>>()?;
-        let got = rows.len();
-        for row in rows {
-            after = Some((
-                read_cursor(&cursor_of(query.sort, &row)).map(|(v, _)| v)?,
-                row.id,
-            ));
-            if !allowed(c, viewer, &row)? {
-                continue;
-            }
-            if items.len() == limit {
-                more = true;
-                break 'pages;
-            }
-            items.push(row);
-        }
-        if (got as i64) < batch {
-            break;
-        }
+    let mut sql = format!("SELECT {COLUMNS} FROM {FROM} WHERE {base}");
+    if let Some(cursor) = &query.cursor {
+        let (value, id) = read_cursor(cursor)?;
+        sql.push_str(&format!(" AND ({key}, i.id) {compare} (coalesce(?, ''), ?)"));
+        args.push(value);
+        args.push(Value::Integer(id));
     }
+    sql.push_str(&format!(" ORDER BY {key} {order}, i.id {order} LIMIT ?"));
+    args.push(Value::Integer(limit as i64 + 1));
+    let mut items: Vec<Item> =
+        c.prepare(&sql)?.query_map(params_from_iter(args.iter().map(|v| v as &dyn ToSql)), item)?.collect::<Result<_, _>>()?;
+    let more = items.len() > limit;
+    items.truncate(limit);
     let next_cursor = if more { items.last().map(|last| cursor_of(query.sort, last)) } else { None };
     Ok(Page { items, total, next_cursor })
 }
 
 /// One title, if the viewer may see it.
 pub(crate) fn get(c: &Connection, viewer: &Viewer, id: i64) -> Result<Item, Error> {
-    let sql = format!("SELECT {COLUMNS} FROM items i WHERE i.id = ?1 AND i.missing = 0");
-    let found = c.prepare_cached(&sql)?.query_row([id], item).optional()?.ok_or(Error::NotFound)?;
-    if !allowed(c, viewer, &found)? {
-        return Err(Error::NotFound);
-    }
-    Ok(found)
+    let (limits_sql, mut args) = limits(viewer);
+    args.push(Value::Integer(id));
+    let sql = format!("SELECT {COLUMNS} FROM {FROM} WHERE ({limits_sql}) AND i.id = ? AND i.missing = 0");
+    Ok(c.prepare_cached(&sql)?.query_row(params_from_iter(&args), item).optional()?.ok_or(Error::NotFound)?)
 }
 
 impl Library {

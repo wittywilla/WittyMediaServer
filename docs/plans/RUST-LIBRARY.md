@@ -45,6 +45,16 @@ Made without waiting, as the owner asked. Each with its reason.
 7. **Small crates over hand-written code where it matters:** `regex-lite` for file names (linear time, like Go's
    RE2), `encoding_rs` for subtitle codepages, and `unicode-normalization` for accent folding. Each is small, widely
    used and safe. Parity needs the full character sets the Go server read. (2026-12-16)
+8. **Picture widths round down**, as RUST-SERVER.md says: a device never gets a picture wider than it asked for, and
+   an ask past 2560 gets the widest copy, never the original. Go rounded up; `Rounding::Up` stays in `wms-pictures`
+   for tests only. (2026-12-17)
+9. **A picture that keeps failing is given up after 3 tries and tried again after an hour.** Go gave up on the first
+   failure. The row asks for "a few tries", and one bad read shouldn't hide a picture for an hour. (2026-12-17)
+10. **RAW and PSD previews belong to WittyPhotos** (LIB-095, a module row). The server's picture crate only builds
+    their FFmpeg arguments. (2026-12-17)
+11. **Subtitle text with no declared charset takes a hint from its language** (Shift_JIS for Japanese, Windows-1250
+    for Czech...) before falling back to Windows-1252. Go read only a declared charset, so such files came out
+    garbled. (2026-12-17)
 
 ## Order
 

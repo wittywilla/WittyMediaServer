@@ -51,6 +51,25 @@ Rows: SYS-073..084, 086..088, 090..096, 260, 293 and SET-131, 172, 258, 269, 270
 - SET-131 / SET-279 / SYS-074: `Updater::run(enabled)` takes the setting as a closure and `check_now()` is the "check now" call. The setting itself, and the `POST /api/update/check` route, belong to the server wave.
 - No Windows or Linux run of the platform tests yet; see below.
 
+## Wiring
+
+The server program (`crates/wms-server`) reaches the crate like this:
+
+| Where | What |
+|---|---|
+| `main.rs`, first thing | `wms_update::uninstall::intercept(args)`: `uninstall`, `--uninstall`, `-uninstall`, `/uninstall` and `--secure-service-data` are done before clap reads anything |
+| `commands/mod.rs`, `Command::Setup` | `wittymediaserver setup --post-update ...` runs `post_update::setup_command` over the host in `commands/update.rs`; the database is opened only when something needs it |
+| `commands/update.rs`, `Updating::prepare` (at serve start) | builds the `Updater` (program folder, protected data, cache, log and config paths), runs `clean_up`, loads `withdrawn.json` from the cache folder |
+| `main.rs`, `start` | spawns `Updater::run` (first check after 2 minutes, then every 12 hours); the updater's restart callback asks a `Restarter` with `StopReason::Update`; the server stops in order and the program ends through `wms_instance::restart::relaunch`, which gives exit code 75 under a supervisor and starts the program itself otherwise |
+
+The crate offers no `check` or `apply` command line, so none was invented; those are for the server's routes.
+
+Still open: the `updateCheck` setting is not read (the scheduler is always on) and there is no `POST /api/update/check`
+route; the post-update host has no module host, so it never lists modules and `--update` or `--remove` say no such
+module is installed; `postUpdateFrom` is read and cleared by `--finish`, but nothing sets it at start yet.
+Reqwest's system proxy support is off (not enabled in the workspace features), so a computer that needs a proxy to
+reach GitHub will not be able to check. zip is now version 9 (`ZipFile::name()` returns a `Result`).
+
 ## Windows handoff
 
 Verify on Windows (`cargo test -p wms-update`):

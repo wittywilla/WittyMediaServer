@@ -99,3 +99,55 @@ fn config_init_writes_a_starter_that_config_path_then_reads() {
     assert!(shown.status.success(), "{}", text(&shown.stderr));
     assert!(text(&shown.stdout).contains("Port:        9797"));
 }
+
+#[test]
+fn setup_after_an_update_says_nothing_waits_on_a_fresh_folder() {
+    let dir = tempfile::tempdir().expect("folder");
+    let data = dir.path().join("data");
+    let out =
+        program(dir.path()).args(["setup", "--post-update", "--data"]).arg(&data).output().expect("the program runs");
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(text(&out.stdout).contains("Nothing waits"), "{}", text(&out.stdout));
+}
+
+#[test]
+fn setup_without_the_flag_points_at_the_browser_and_help_prints_usage() {
+    let plain = run(&["setup"]);
+    assert_eq!(plain.status.code(), Some(2));
+    assert!(text(&plain.stderr).contains("web browser"), "{}", text(&plain.stderr));
+    let help = run(&["setup", "--post-update", "--help"]);
+    assert!(help.status.success());
+    assert!(text(&help.stdout).contains("--remove-all"));
+}
+
+#[test]
+fn an_unknown_module_is_refused_in_words() {
+    let dir = tempfile::tempdir().expect("folder");
+    let out = program(dir.path())
+        .args(["setup", "--post-update", "--remove", "nothing-here", "--data"])
+        .arg(dir.path().join("data"))
+        .output()
+        .expect("the program runs");
+    assert!(!out.status.success());
+}
+
+#[test]
+fn a_dry_run_uninstall_changes_nothing() {
+    let dir = tempfile::tempdir().expect("folder");
+    let keep = dir.path().join("data");
+    std::fs::create_dir_all(&keep).expect("folder");
+    std::fs::write(keep.join("server.db"), b"x").expect("file");
+    let out = program(dir.path()).args(["uninstall", "--dry-run", "--keep-data"]).output().expect("the program runs");
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(keep.join("server.db").exists());
+    let bad =
+        program(dir.path()).args(["--uninstall", "--remove-data", "--keep-data", "--dry-run"]).output().expect("runs");
+    assert!(!bad.status.success());
+}
+
+#[test]
+fn securing_service_data_needs_exactly_one_folder() {
+    let out = run(&["--secure-service-data"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stderr).contains("usage"));
+}

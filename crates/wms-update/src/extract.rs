@@ -120,7 +120,8 @@ impl Extractor<'_> {
         for i in 0..zip.len() {
             let mut entry = zip.by_index(i).map_err(|e| Error::Message(format!("The package can't be read: {e}")))?;
             self.count_one()?;
-            let name = entry.name().to_owned();
+            let name =
+                entry.name().map_err(|e| Error::Message(format!("The package can't be read: {e}")))?.into_owned();
             let rel = self.rel(&name)?;
             if entry.is_dir() {
                 continue;

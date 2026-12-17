@@ -8,12 +8,14 @@
 mod account;
 mod config;
 mod gone;
+mod update;
 
 use wms_config::{Config, Options};
 use wms_core::Db;
 
 pub use config::ConfigCommand;
 pub use gone::Gone;
+pub use update::Updating;
 
 /// Every command.
 #[derive(Debug, clap::Subcommand)]
@@ -33,6 +35,14 @@ pub enum Command {
     ResetTwoFactor {
         /// The name the account signs in with.
         name: String,
+    },
+    /// After an update to a new minor version: finish the setup the web page would ask for, in a terminal, with the
+    /// server stopped. Try `setup --post-update --help`.
+    Setup {
+        /// What `setup` is asked, in the order given (`--post-update`, `--update <module>`, `--remove <module>`,
+        /// `--remove-all`, `--finish`, `--help`).
+        #[arg(allow_hyphen_values = true, trailing_var_arg = true, num_args = 0.., value_name = "OPTIONS")]
+        args: Vec<String>,
     },
     /// Gone: the disc tools are in the disc modules' own projects.
     #[command(hide = true)]
@@ -100,6 +110,8 @@ pub struct Prepared {
     pub started: Box<wms_instance::start::Started>,
     /// This run's record: how the last one ended, and why this one stops.
     pub recorder: wms_instance::RunRecorder,
+    /// Looks for updates and installs them; `None` when the program can't tell where its files are.
+    pub updating: Option<Updating>,
     /// What was decided.
     pub config: Config,
     /// The database.
@@ -146,6 +158,13 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
             code => Err(Error::Exit(code)),
         };
     }
+    // Works on the data folder with the server stopped, so it opens the database itself, and only when it must.
+    if let Some(Command::Setup { args }) = &command {
+        return match update::setup(&config, args) {
+            0 => Ok(Outcome::Done),
+            code => Err(Error::Exit(code)),
+        };
+    }
     // The server claims its data folder before anything else touches it, and applies a move waiting from last time.
     let started = match &command {
         None | Some(Command::Serve) => Some(claim(&mut config)?),
@@ -181,7 +200,8 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
             let recorder = started.record(env!("CARGO_PKG_VERSION"), by)?;
             recorder.set_log_dir(&config.log_dir);
             recorder.log_start(env!("CARGO_PKG_VERSION"));
-            Ok(Outcome::Serve(Box::new(Prepared { started, recorder, config, db, _log: log })))
+            let updating = Updating::prepare(&config, &recorder);
+            Ok(Outcome::Serve(Box::new(Prepared { started, recorder, updating, config, db, _log: log })))
         }
     }
 }

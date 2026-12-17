@@ -53,8 +53,24 @@ impl Error {
 static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
+    // Removing the program, and securing the service's folder, are done before anything else is read or opened.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = wms_update::uninstall::intercept(&args) {
+        return ExitCode::from(u8::try_from(code).unwrap_or(1));
+    }
     match run(Cli::parse()) {
         Ok(Ended::Stopped) => ExitCode::SUCCESS,
+        Ok(Ended::Updated) => {
+            let var = |name: &str| std::env::var(name).ok();
+            let supervision = wms_instance::restart::Supervision::detect(false, false, &var);
+            let args: Vec<_> = std::env::args_os().skip(1).collect();
+            match std::env::current_exe() {
+                Ok(exe) => ExitCode::from(
+                    u8::try_from(wms_instance::restart::relaunch(&supervision, &exe, &args)).unwrap_or(1),
+                ),
+                Err(_) => ExitCode::from(u8::try_from(wms_instance::EXIT_RESTART).unwrap_or(1)),
+            }
+        }
         Ok(Ended::Restart) => match again() {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
@@ -75,6 +91,8 @@ enum Ended {
     Stopped,
     /// An administrator asked for a restart, so that a new port takes effect.
     Restart,
+    /// The updater put new files in place: the program ends with the code that has the new version started.
+    Updated,
 }
 
 /// Starts the server again, with what it was started with, once everything of the old one is closed. On Unix the
@@ -98,7 +116,7 @@ fn again() -> std::io::Result<()> {
 
 fn run(cli: Cli) -> Result<Ended, Error> {
     let Outcome::Serve(prepared) = commands::run(cli.command, cli.options)? else { return Ok(Ended::Stopped) };
-    let commands::Prepared { started, recorder, config, db, _log } = *prepared;
+    let commands::Prepared { started, recorder, updating, config, db, _log } = *prepared;
     // A thread for each processor is more than this needs, and each costs memory. Threads for the database and for
     // hashing come and go.
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
@@ -109,7 +127,7 @@ fn run(cli: Cli) -> Result<Ended, Error> {
         .thread_keep_alive(std::time::Duration::from_secs(5))
         .enable_all()
         .build()?
-        .block_on(start(config, db, &started, &recorder));
+        .block_on(start(config, db, updating, &started, &recorder));
     recorder.log_stopping();
     if let Err(error) = &ended {
         recorder.stop_on_error("the server", error);
@@ -123,6 +141,7 @@ fn run(cli: Cli) -> Result<Ended, Error> {
 async fn start(
     config: Config,
     db: Db,
+    updating: Option<commands::Updating>,
     started: &wms_instance::start::Started,
     recorder: &wms_instance::RunRecorder,
 ) -> Result<Ended, Error> {
@@ -165,13 +184,24 @@ async fn start(
     });
     let network = Network::new(address, config.set_by, config.file.clone());
     let restart = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    // The checks sleep until due; the updater asks for a restart once new files are in place.
+    let (checks, updated) = match updating {
+        Some(commands::Updating { updater, restarter }) => {
+            let checks = tokio::spawn(async move { updater.run(|| true).await });
+            (Some(checks), restarter)
+        }
+        None => (None, wms_instance::restart::Restarter::new()),
+    };
     let tray = tray_stop(config.watch_stdin, recorder.clone());
+    let after_update = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stop = {
         let (core, network, restart, recorder) = (core.clone(), network.clone(), restart.clone(), recorder.clone());
+        let (updated, after_update) = (updated.clone(), after_update.clone());
         async move {
             tokio::select! {
                 _ = signals.wait(&recorder) => wms_instance::signals::exit_on_second_interrupt(),
                 reason = tray => tracing::info!(reason = reason.as_str(), "the tray app asked the server to stop"),
+                () = updated.wait() => after_update.store(true, std::sync::atomic::Ordering::Relaxed),
                 () = network.restart_asked() => {
                     let restarter = wms_instance::restart::Restarter::new();
                     restarter.request(&recorder, wms_instance::StopReason::Api, "a new port", "");
@@ -186,8 +216,15 @@ async fn start(
     wms_http::serve(listener, App::new(core, instance, network).setup_from_home(config.setup_from_home).router(), stop)
         .await;
     jobs.abort();
+    if let Some(checks) = checks {
+        checks.abort();
+    }
     // Screen time held in memory is written down, so a restart doesn't give it back.
     counted.flush_screen_time().await;
+    if after_update.load(std::sync::atomic::Ordering::Relaxed) {
+        tracing::info!("the server has stopped, to start the new version");
+        return Ok(Ended::Updated);
+    }
     if restart.load(std::sync::atomic::Ordering::Relaxed) {
         tracing::info!("the server has stopped, to start again");
         return Ok(Ended::Restart);

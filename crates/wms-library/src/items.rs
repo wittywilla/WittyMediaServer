@@ -338,7 +338,7 @@ pub(crate) fn get(c: &Connection, viewer: &Viewer, id: i64) -> Result<Item, Erro
     let (limits_sql, mut args) = limits(viewer);
     args.push(Value::Integer(id));
     let sql = format!("SELECT {COLUMNS} FROM {FROM} WHERE ({limits_sql}) AND i.id = ? AND i.missing = 0");
-    Ok(c.prepare_cached(&sql)?.query_row(params_from_iter(&args), item).optional()?.ok_or(Error::NotFound)?)
+    c.prepare_cached(&sql)?.query_row(params_from_iter(&args), item).optional()?.ok_or(Error::NotFound)
 }
 
 impl Library {

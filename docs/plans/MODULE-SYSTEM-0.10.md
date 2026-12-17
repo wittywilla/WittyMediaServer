@@ -754,3 +754,39 @@ agrees, then S4b above, then `dev --server` with the server session.
   - `transcode` gains playout lists, network streams, live windows and disc byte ranges.
   - Tickets for streaming routes, item details, watched state (`history.read`) and a parental check per item.
   - Shared feature contracts live in the SDK under `schemas/7/features/`.
+
+## 21. Resume here (2026-12-17)
+
+The SDK has one branch, `sdk/witty-0.10` (WittyModule), with SDUI, host-tv, the readers,
+x-witty-process, the TypeScript output, the visualizer core and tv-2 (putSettings, ItemDetail,
+watchedBy, Person.limited, write folders, `Options::item_files`). The decisions log and the queue of
+numbered parts are in the shared notes, `module-sdk-state.md`.
+
+In flight, pushed and not yet on `sdk/witty-0.10`:
+
+- `sdk/sockets` (e4f57ff): parts 1-11, 18 and 19 (WebSockets, ports, native code by hash, media
+  addresses, player streams, binary bodies, setup steps, log topics, settings pages and groups,
+  extends.visualizer, x-witty-group), merged with sdk/witty-0.10. Its full check (fmt, clippy,
+  workspace tests, `node --test sdk/ts/*.test.mjs`) was running. Merge it when that passes.
+- `sdk/play-route` (dd64fcf): Host API `setPlayRoute` (`PUT /v1/items/{id}/play-route`), only on
+  items a module holds or identified, only `/play/<kind>/<own id>/…` (at most 512, no `..`, `#`, `//`,
+  `\`, spaces). `Item.playRoute`; `Options::identified` in witty-host. Its check was running.
+- `sdk/size`: a subagent's work for the server's binary budget. The SDK gets its own JSON Schema
+  validator for the subset its schemas use; jsonschema becomes dev-only, with a differential test.
+  tokio and axum ask only for the features each crate uses. The server session moves its pin when
+  this lands.
+
+Next three:
+
+1. Land sockets, play-route and size on `sdk/witty-0.10`, then tell the module sessions the commit.
+2. The view-bridge batch on `sdk/witty-0.10` (shared notes, parts 12-17 and 21-30), for WittyPlay, WittyTV and
+   the disc modules' dialogs. Main items: binary `call` and `blob:`, save, storage,
+   navigate `{view|page, params}`, cast, `hello.person`, person settings,
+   `/api/kit/hls.js`, `play({mini})`, `on('control')`, `PUT /v1/history/{item}`, the logo
+   image kind, `hello.params` for action views, the fixed theme tokens, and
+   `WittyError.problem`.
+3. Part 20: the socket between a module's two processes (`GET /v1/sockets/{operationId}`), for
+   WittyBluray. After that: WittyComics, WittyPDF and WittyEbook on the reader kit, and the parity rows.
+
+Open PRs: WittyModule PR #51 (visualizer core) is merged. The SDK branches above have no PRs of
+their own; they land by merge into `sdk/witty-0.10`, which lands on `alpha` after 0.9.5.

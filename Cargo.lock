@@ -3153,7 +3153,7 @@ dependencies = [
 name = "wms-together"
 version = "0.10.0-alpha"
 dependencies = [
- "getrandom",
+ "getrandom 0.4.4",
  "serde",
  "serde_json",
  "thiserror",

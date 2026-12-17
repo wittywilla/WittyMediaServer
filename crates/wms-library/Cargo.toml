@@ -28,5 +28,6 @@ wms-play.workspace = true
 wms-guard.workspace = true
 
 [dev-dependencies]
+image.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }
 tempfile.workspace = true

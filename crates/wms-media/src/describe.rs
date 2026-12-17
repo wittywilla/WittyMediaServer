@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Words and small facts about streams: the audio format name (LIB-015), languages, bit depth (LIB2-076) and the
+//! stereo 3D hint a file's name can give (LIB2-077, detection).
+//!
+//! Flattening a 3D picture to one eye is a filter the playback crate builds; this crate only says which packing a
+//! file has.
+
+use crate::info::{Stereo3d, StreamInfo};
+
+/// The audio format of a stream as the library shows it: the codec and the channels, "E-AC-3 5.1", "AAC stereo",
+/// "TrueHD Atmos 7.1". Empty when the stream has no codec.
+pub fn audio_format_name(s: &StreamInfo) -> String {
+    let (channels, objects) = s.audio.as_ref().map_or((0, false), |a| (a.channels, a.objects));
+    audio_format_from(&s.codec, channels, objects)
+}
+
+/// As [`audio_format_name`], from a codec name and a channel count (a disc's title lists just those).
+pub fn audio_format_from(codec: &str, channels: u32, objects: bool) -> String {
+    let lower = codec.to_ascii_lowercase();
+    let mut name = match lower.as_str() {
+        "" => return String::new(),
+        "ac3" => "AC-3".to_string(),
+        "eac3" => "E-AC-3".to_string(),
+        "truehd" => "TrueHD".to_string(),
+        "mlp" => "MLP".to_string(),
+        "dts" => "DTS".to_string(),
+        "aac" | "aac_latm" => "AAC".to_string(),
+        "mp3" | "mp3float" => "MP3".to_string(),
+        "mp2" => "MP2".to_string(),
+        "opus" => "Opus".to_string(),
+        "vorbis" => "Vorbis".to_string(),
+        "flac" => "FLAC".to_string(),
+        "alac" => "ALAC".to_string(),
+        c if c.starts_with("pcm_") => "PCM".to_string(),
+        c => c.to_ascii_uppercase(),
+    };
+    if objects {
+        name.push_str(" Atmos");
+    }
+    match channels {
+        0 => name,
+        1 => name + " mono",
+        2 => name + " stereo",
+        6 => name + " 5.1",
+        8 => name + " 7.1",
+        n => format!("{name} {n}ch"),
+    }
+}
+
+/// ISO 639-2 terminology codes that differ from the bibliographic ones the library keeps (ISO 639-2/B).
+const T_TO_B: &[(&str, &str)] = &[
+    ("sqi", "alb"), ("hye", "arm"), ("eus", "baq"), ("mya", "bur"), ("zho", "chi"), ("ces", "cze"), ("nld", "dut"),
+    ("fra", "fre"), ("kat", "geo"), ("deu", "ger"), ("ell", "gre"), ("isl", "ice"), ("mkd", "mac"), ("mri", "mao"),
+    ("msa", "may"), ("fas", "per"), ("ron", "rum"), ("slk", "slo"), ("bod", "tib"), ("cym", "wel"),
+];
+
+/// A language tag as the library keeps it: lower case, ISO 639-2/B when it's a three-letter code. "und", "zxx",
+/// "mis" and "" are no language (None). Longer tags (BCP 47, "pt-BR") are kept, lower-cased in the language part.
+pub fn normalize_language(tag: &str) -> Option<String> {
+    let t = tag.trim().trim_matches('\0');
+    if t.is_empty() {
+        return None;
+    }
+    let lower = t.to_ascii_lowercase();
+    if matches!(lower.as_str(), "und" | "zxx" | "mis" | "mul") {
+        return None;
+    }
+    if lower.len() == 3 {
+        return Some(T_TO_B.iter().find(|(t, _)| *t == lower).map_or(lower.clone(), |(_, b)| (*b).to_string()));
+    }
+    Some(lower)
+}
+
+/// Bits per colour sample from a pixel format name, 8 when it doesn't say more: "yuv420p10le" is 10, "p010le" is
+/// 10, "nv12" and "rgb24" are 8.
+pub fn bit_depth_from_pixel_format(pix_fmt: &str) -> u8 {
+    let f = pix_fmt.trim();
+    for (prefix, depth) in [("p010", 10), ("p012", 12), ("p016", 16), ("nv", 8)] {
+        if f.starts_with(prefix) {
+            return depth;
+        }
+    }
+    let f = f.trim_end_matches("le").trim_end_matches("be");
+    let digits: String = f.chars().rev().take_while(char::is_ascii_digit).collect::<Vec<_>>().into_iter().rev().collect();
+    match digits.parse::<u32>() {
+        Ok(9) => 9,
+        Ok(10) => 10,
+        Ok(12) => 12,
+        Ok(14) => 14,
+        Ok(16) | Ok(48) | Ok(64) => 16,
+        _ => 8,
+    }
+}
+
+/// Whether a field order from FFmpeg means the fields are stored one after the other.
+pub fn is_interlaced(field_order: &str) -> bool {
+    matches!(field_order, "tt" | "bb" | "tb" | "bt")
+}
+
+/// A 3D picture stored in one frame, from what the file says (a Matroska stereo mode or ffprobe's "Stereo 3D" type).
+pub fn stereo_from_mode(mode: &str) -> Option<Stereo3d> {
+    let m = mode.to_ascii_lowercase();
+    if m == "left_right" || m == "right_left" {
+        return Some(Stereo3d::SideBySide);
+    }
+    if m.contains("multiview") || m.contains("mvc") || m.contains("multi-view") {
+        Some(Stereo3d::MultiView)
+    } else if m.contains("side") && !m.contains("mono") {
+        Some(Stereo3d::SideBySide)
+    } else if m.contains("top") || m.contains("bottom") {
+        Some(Stereo3d::TopBottom)
+    } else {
+        None
+    }
+}
+
+/// A 3D picture from the way such files are named: "Film.3D.HSBS.mkv", "Film (half-sbs).mkv", "Film.TAB.mkv".
+pub fn stereo_from_file_name(file_name: &str) -> Option<Stereo3d> {
+    let lower = file_name.to_ascii_lowercase();
+    let mut result = None;
+    for token in lower.split(|c: char| !c.is_ascii_alphanumeric()).filter(|t| !t.is_empty()) {
+        let t = token.strip_prefix("3d").filter(|r| !r.is_empty()).unwrap_or(token);
+        let t = t.strip_prefix("half").unwrap_or(t);
+        let t = t.strip_prefix('h').filter(|r| matches!(*r, "sbs" | "tab" | "ou")).unwrap_or(t);
+        match t {
+            "sbs" => return Some(Stereo3d::SideBySide),
+            "tab" | "ou" => result = result.or(Some(Stereo3d::TopBottom)),
+            _ => {}
+        }
+    }
+    result
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::info::{AudioFacts, StreamKind};
+
+    fn audio(codec: &str, channels: u32, objects: bool) -> StreamInfo {
+        StreamInfo {
+            index: 0,
+            kind: StreamKind::Audio,
+            codec: codec.into(),
+            codec_tag: String::new(),
+            profile: None,
+            level: None,
+            bitrate: None,
+            language: None,
+            title: None,
+            default: false,
+            forced: false,
+            accessibility: false,
+            video: None,
+            audio: Some(AudioFacts { channels, objects, ..AudioFacts::default() }),
+            filename: None,
+        }
+    }
+
+    #[test]
+    fn audio_format_names() {
+        assert_eq!(audio_format_name(&audio("eac3", 6, false)), "E-AC-3 5.1");
+        assert_eq!(audio_format_name(&audio("ac3", 6, false)), "AC-3 5.1");
+        assert_eq!(audio_format_name(&audio("truehd", 8, true)), "TrueHD Atmos 7.1");
+        assert_eq!(audio_format_name(&audio("aac", 2, false)), "AAC stereo");
+        assert_eq!(audio_format_name(&audio("flac", 1, false)), "FLAC mono");
+        assert_eq!(audio_format_name(&audio("pcm_s24le", 2, false)), "PCM stereo");
+        assert_eq!(audio_format_name(&audio("dts", 7, false)), "DTS 7ch");
+        assert_eq!(audio_format_name(&audio("opus", 0, false)), "Opus");
+        assert_eq!(audio_format_name(&audio("", 2, false)), "");
+        assert_eq!(audio_format_from("PCM_BLURAY", 6, false), "PCM 5.1");
+    }
+
+    #[test]
+    fn languages() {
+        assert_eq!(normalize_language("fra").as_deref(), Some("fre"));
+        assert_eq!(normalize_language("ENG").as_deref(), Some("eng"));
+        assert_eq!(normalize_language("und"), None);
+        assert_eq!(normalize_language(""), None);
+        assert_eq!(normalize_language("pt-BR").as_deref(), Some("pt-br"));
+    }
+
+    #[test]
+    fn bit_depths() {
+        for (f, d) in [("yuv420p", 8), ("yuv420p10le", 10), ("yuv444p12be", 12), ("p010le", 10), ("nv12", 8), ("rgb24", 8), ("gray16le", 16), ("yuva420p10le", 10), ("pal8", 8)] {
+            assert_eq!(bit_depth_from_pixel_format(f), d, "{f}");
+        }
+        assert!(is_interlaced("tt") && is_interlaced("bt") && !is_interlaced("progressive") && !is_interlaced("unknown"));
+    }
+
+    #[test]
+    fn stereo_modes_and_names() {
+        assert_eq!(stereo_from_mode("side by side (left eye first)"), Some(Stereo3d::SideBySide));
+        assert_eq!(stereo_from_mode("top and bottom"), Some(Stereo3d::TopBottom));
+        assert_eq!(stereo_from_mode("mono"), None);
+        assert_eq!(stereo_from_mode("2D"), None);
+        for (name, want) in [
+            ("Film.3D.HSBS.mkv", Some(Stereo3d::SideBySide)),
+            ("Film (half-sbs).mkv", Some(Stereo3d::SideBySide)),
+            ("Film.SBS.mkv", Some(Stereo3d::SideBySide)),
+            ("Film 3D-SBS.mp4", Some(Stereo3d::SideBySide)),
+            ("Film.TAB.mkv", Some(Stereo3d::TopBottom)),
+            ("Film [H-OU].mkv", Some(Stereo3d::TopBottom)),
+            ("Film.HalfOU.mkv", Some(Stereo3d::TopBottom)),
+            ("Absolutely tabletop.mkv", None),
+            ("Film.mkv", None),
+        ] {
+            assert_eq!(stereo_from_file_name(name), want, "{name}");
+        }
+    }
+}

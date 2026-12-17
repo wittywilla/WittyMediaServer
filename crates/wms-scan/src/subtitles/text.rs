@@ -31,7 +31,7 @@ pub fn decode_text(data: &[u8]) -> String {
     }
     match std::str::from_utf8(data) {
         Ok(s) => s.to_owned(),
-        Err(_) => decode_single_byte(data, Codepage::Windows1252),
+        Err(_) => decode_single_byte(data),
     }
 }
 
@@ -60,62 +60,22 @@ fn declared_charset(head: &str) -> Option<String> {
 }
 
 fn decode_named(data: &[u8], label: &str) -> Option<String> {
-    Some(match label {
-        "utf-8" | "utf8" => String::from_utf8_lossy(data).into_owned(),
-        "utf-16" | "utf-16le" | "utf16" => decode_utf16(data, true),
-        "utf-16be" => decode_utf16(data, false),
-        "iso-8859-1" | "latin1" | "latin-1" | "l1" | "iso8859-1" => decode_single_byte(data, Codepage::Latin1),
-        "iso-8859-15" | "latin9" | "iso8859-15" => decode_single_byte(data, Codepage::Latin9),
-        "windows-1252" | "cp1252" | "us-ascii" | "ascii" => decode_single_byte(data, Codepage::Windows1252),
-        "windows-1251" | "cp1251" => decode_single_byte(data, Codepage::Windows1251),
-        _ => return None,
-    })
+    let enc = encoding_rs::Encoding::for_label(label.as_bytes())?;
+    // UTF-16 labels in a head that is itself ASCII-readable are wrong; the BOM and zero-byte checks above cover
+    // real UTF-16 files, so a declared UTF-16 here is read as UTF-8.
+    let enc = if enc == encoding_rs::UTF_16LE || enc == encoding_rs::UTF_16BE { encoding_rs::UTF_8 } else { enc };
+    Some(enc.decode_without_bom_handling(data).0.into_owned())
 }
 
-/// A single-byte codepage this reader knows.
-#[derive(Clone, Copy)]
-enum Codepage {
-    Latin1,
-    Latin9,
-    Windows1252,
-    Windows1251,
+/// Windows-1252 (a superset of Latin-1 for text), the guess for old text files that are not UTF-8.
+fn decode_single_byte(data: &[u8]) -> String {
+    encoding_rs::WINDOWS_1252.decode_without_bom_handling(data).0.into_owned()
 }
 
-const CP1252_HIGH: [u16; 32] = [
-    0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D, 0x017D,
-    0x8F, 0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D,
-    0x017E, 0x0178,
-];
-
-const CP1251_80_BF: [u16; 64] = [
-    0x0402, 0x0403, 0x201A, 0x0453, 0x201E, 0x2026, 0x2020, 0x2021, 0x20AC, 0x2030, 0x0409, 0x2039, 0x040A, 0x040C,
-    0x040B, 0x040F, 0x0452, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x0098, 0x2122, 0x0459, 0x203A,
-    0x045A, 0x045C, 0x045B, 0x045F, 0x00A0, 0x040E, 0x045E, 0x0408, 0x00A4, 0x0490, 0x00A6, 0x00A7, 0x0401, 0x00A9,
-    0x0404, 0x00AB, 0x00AC, 0x00AD, 0x00AE, 0x0407, 0x00B0, 0x00B1, 0x0406, 0x0456, 0x0491, 0x00B5, 0x00B6, 0x00B7,
-    0x0451, 0x2116, 0x0454, 0x00BB, 0x0458, 0x0405, 0x0455, 0x0457,
-];
-
-fn decode_single_byte(data: &[u8], page: Codepage) -> String {
-    data.iter()
-        .map(|&b| {
-            let cp: u32 = match (page, b) {
-                (_, 0..=0x7F) => u32::from(b),
-                (Codepage::Windows1252, 0x80..=0x9F) => u32::from(CP1252_HIGH[usize::from(b - 0x80)]),
-                (Codepage::Windows1251, 0x80..=0xBF) => u32::from(CP1251_80_BF[usize::from(b - 0x80)]),
-                (Codepage::Windows1251, 0xC0..=0xFF) => 0x0410 + u32::from(b - 0xC0),
-                (Codepage::Latin9, 0xA4) => 0x20AC,
-                (Codepage::Latin9, 0xA6) => 0x0160,
-                (Codepage::Latin9, 0xA8) => 0x0161,
-                (Codepage::Latin9, 0xB4) => 0x017D,
-                (Codepage::Latin9, 0xB8) => 0x017E,
-                (Codepage::Latin9, 0xBC) => 0x0152,
-                (Codepage::Latin9, 0xBD) => 0x0153,
-                (Codepage::Latin9, 0xBE) => 0x0178,
-                _ => u32::from(b),
-            };
-            char::from_u32(cp).unwrap_or('\u{FFFD}')
-        })
-        .collect()
+/// Text in an encoding named by its label ("windows-1250", "shift_jis", "koi8-r", "gbk", "big5", "euc-kr"...), as
+/// UTF-8. None when the label is unknown. Used for subtitles whose language the caller knows.
+pub fn decode_with_charset(data: &[u8], label: &str) -> Option<String> {
+    decode_named(data, label.trim())
 }
 
 /// UTF-16 with the byte order given; a stray odd byte or a lone surrogate becomes U+FFFD.
@@ -128,9 +88,45 @@ pub fn decode_utf16(bytes: &[u8], little_endian: bool) -> String {
 
 /// Text as UTF-8 whatever it was written in, without a byte order mark and with plain line ends (\n).
 pub fn normalize(data: &[u8]) -> String {
-    let s = decode_text(data);
+    normalize_as(data, None)
+}
+
+/// As [`normalize`], with a charset to read the bytes in when they are not UTF-8 and say nothing themselves (a
+/// Shift_JIS subtitle for a Japanese track, Windows-1250 for a Czech one). A byte order mark, valid UTF-8 or a
+/// declared charset still win over the hint.
+pub fn normalize_as(data: &[u8], hint: Option<&str>) -> String {
+    let plain_legacy = !data.starts_with(b"\xEF\xBB\xBF")
+        && !data.starts_with(b"\xFF\xFE")
+        && !data.starts_with(b"\xFE\xFF")
+        && std::str::from_utf8(data).is_err()
+        && declared_charset(&String::from_utf8_lossy(&data[..data.len().min(1024)]).to_ascii_lowercase()).is_none();
+    let s = match hint.filter(|_| plain_legacy).and_then(|h| decode_named(data, h)) {
+        Some(s) => s,
+        None => decode_text(data),
+    };
     let s = s.strip_prefix('\u{FEFF}').unwrap_or(&s);
     if s.contains('\r') { s.replace("\r\n", "\n").replace('\r', "\n") } else { s.to_owned() }
+}
+
+/// The charset old files in a language are usually written in, for [`normalize_as`]: Shift_JIS for Japanese, GBK for
+/// Chinese, EUC-KR for Korean, the Windows page of the language's region otherwise. None for languages whose old
+/// files are Windows-1252 (the default guess).
+pub fn charset_for_language(lang: &str) -> Option<&'static str> {
+    Some(match lang.trim().to_ascii_lowercase().as_str() {
+        "ja" => "shift_jis",
+        "ko" => "euc-kr",
+        "zh" => "gbk",
+        "cs" | "pl" | "hu" | "sk" | "sl" | "hr" | "ro" | "sq" | "bs" => "windows-1250",
+        "ru" | "bg" | "uk" | "sr" | "mk" | "be" => "windows-1251",
+        "el" => "windows-1253",
+        "tr" | "az" => "windows-1254",
+        "he" => "windows-1255",
+        "ar" | "fa" | "ur" => "windows-1256",
+        "et" | "lv" | "lt" => "windows-1257",
+        "vi" => "windows-1258",
+        "th" => "windows-874",
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
@@ -148,6 +144,17 @@ mod tests {
         assert_eq!(decode_text(b"<?xml encoding='iso-8859-15'?>\xA4"), "<?xml encoding='iso-8859-15'?>€");
         assert_eq!(decode_text(b"\x93hi\x94"), "\u{201C}hi\u{201D}");
         assert_eq!(normalize(b"\xEF\xBB\xBFa\r\nb\rc"), "a\nb\nc");
+        // Windows-1250 (Czech), Shift_JIS (Japanese), KOI8-R, Big5 and EUC-KR, by hint and by label.
+        assert_eq!(normalize_as(b"P\xF8\xED\x9Aern\xE1 \x9Eelva", Some("windows-1250")), "Příšerná želva");
+        assert_eq!(normalize_as(b"\x82\xB1\x82\xF1\x82\xC9\x82\xBF\x82\xCD", Some("shift_jis")), "こんにちは");
+        assert_eq!(decode_with_charset(b"\xF0\xD2\xC9\xD7\xC5\xD4", "koi8-r").as_deref(), Some("Привет"));
+        assert_eq!(decode_with_charset(b"\xA7\x41\xA6\x6E", "big5").as_deref(), Some("你好"));
+        assert_eq!(decode_with_charset(b"\xBE\xC8\xB3\xE7", "euc-kr").as_deref(), Some("안녕"));
+        assert_eq!(decode_with_charset(b"\xC4\xE3\xBA\xC3", "gbk").as_deref(), Some("你好"));
+        assert_eq!(decode_with_charset(b"x", "no-such"), None);
+        // A declared charset beats the hint, and UTF-8 beats both.
+        assert_eq!(normalize_as("Příšerná".as_bytes(), Some("shift_jis")), "Příšerná");
+        assert_eq!(charset_for_language("ja"), Some("shift_jis"));
     }
 
     #[test]

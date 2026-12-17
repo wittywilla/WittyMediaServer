@@ -46,6 +46,8 @@ axum = { version = "0.8", default-features = false, features = ["http1", "http2"
 base64 = "0.22"
 bytes = "1"
 data-encoding = "2"
+# Decodes the legacy codepages old subtitle and playlist files are written in (Windows-125x, ISO-8859-x, KOI8, Shift_JIS, EUC, GBK, Big5)
+encoding_rs = "0.8"
 clap = { version = "4", features = ["derive", "env"] }
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false }
@@ -70,6 +72,8 @@ subtle = "2"
 tempfile = "3"
 thiserror = "2"
 unicode-general-category = "1"
+# Folds names for comparing (NFKD, then drop the accents), so every script folds as the Go server did
+unicode-normalization = "0.1"
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 toml = "1"

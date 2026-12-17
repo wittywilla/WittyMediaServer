@@ -55,6 +55,15 @@ async fn the_first_account_needs_the_code_from_elsewhere() {
 }
 
 #[tokio::test]
+async fn the_home_network_can_skip_the_code_when_the_config_says_so() {
+    let server = Server::start().await;
+    assert_eq!(code(server.home().create_first_account(&first(None)).await), "setup_code");
+    let server = Server::start_with(true).await;
+    assert_eq!(code(server.away().create_first_account(&first(None)).await), "setup_code", "never from outside");
+    assert_eq!(server.home().create_first_account(&first(None)).await.unwrap().account.role, Role::Admin);
+}
+
+#[tokio::test]
 async fn two_first_accounts_at_once_make_one() {
     let server = Server::start().await;
     let (a, b) = (server.client(), server.client());
@@ -789,6 +798,13 @@ async fn screen_time_is_counted_and_runs_out() {
     assert_eq!((more.allowed, more.allowance_seconds, more.remaining_seconds), (true, Some(360), Some(290)));
     server.core.start_playing(&viewer).await.unwrap();
     assert_eq!(code(owner.give_extra_time(&kid.id, &ExtraTime { minutes: 0 }).await), "invalid");
+
+    // Whose certificates titles use.
+    assert_eq!(owner.get_settings().await.unwrap().rating_country, "US");
+    let gb = SettingsChange { rating_country: Some("GB".into()), ..Default::default() };
+    assert_eq!(owner.change_settings(&gb).await.unwrap().rating_country, "GB");
+    let nowhere = SettingsChange { rating_country: Some("XX".into()), ..Default::default() };
+    assert_eq!(code(owner.change_settings(&nowhere).await), "invalid");
 
     // Nothing limits an adult, but what they play is still counted.
     let me = owner.get_me().await.unwrap();

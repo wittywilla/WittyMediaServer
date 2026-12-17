@@ -2164,6 +2164,7 @@ dependencies = [
 name = "wms-media"
 version = "0.10.0-alpha"
 dependencies = [
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

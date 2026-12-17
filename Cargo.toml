@@ -61,6 +61,8 @@ rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 serde-saphyr = "3"
+# Safe wrappers for process priority and the parent-death signal (no unsafe in our code).
+rustix = { version = "1", features = ["process"] }
 sha1 = "0.11"
 sha2 = "0.11"
 socket2 = "0.6"

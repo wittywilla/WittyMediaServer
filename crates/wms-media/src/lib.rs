@@ -5,6 +5,29 @@
 //!
 //! FFmpeg is never linked in: a hostile file or a driver crash ends one child process, not the server.
 
+mod describe;
+mod error;
+pub mod formats;
+pub mod headers;
 mod info;
+mod probe;
+pub mod proc;
+mod redact;
+pub mod sniff;
+mod tail;
+mod tools;
 
+pub use describe::{
+    audio_format_from, audio_format_name, bit_depth_from_pixel_format, is_interlaced, normalize_language, stereo_from_file_name,
+    stereo_from_mode,
+};
+pub use error::{MediaError, Result};
+pub use formats::{DISC_FORMATS, LIBRARY_FORMATS, concat_input, file_input, library_formats_for, short_formats};
+pub use headers::{read_headers, read_headers_sync};
 pub use info::{AudioFacts, Chapter, Hdr, MediaInfo, Stereo3d, StreamInfo, StreamKind, VideoFacts};
+pub use probe::{last_packet_from, measured_seconds_from, open_gop_from, parse_ffprobe};
+pub use proc::{Child, Output, RunOptions, child_shim};
+pub use redact::redact_args;
+pub use sniff::{Budget, MAX_SNIFF, sniff_video, sniff_video_file};
+pub use tail::Tail;
+pub use tools::{Locate, Tools, parse_encoders, program_dirs};

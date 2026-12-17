@@ -28,6 +28,7 @@ wms-config = { path = "crates/wms-config" }
 wms-core = { path = "crates/wms-core" }
 wms-db = { path = "crates/wms-db" }
 wms-http = { path = "crates/wms-http" }
+wms-instance = { path = "crates/wms-instance" }
 wms-log = { path = "crates/wms-log" }
 wms-web = { path = "crates/wms-web" }
 
@@ -39,6 +40,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "http2"
 base64 = "0.22"
 bytes = "1"
 data-encoding = "2"
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 clap = { version = "4", features = ["derive", "env"] }
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false }

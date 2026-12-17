@@ -53,6 +53,7 @@ are edited here, and owner changes go to the rust-server session.
 | 4 | Peer to peer uses iroh behind a trait and a Cargo feature, off by default in the build until the trial | RUST-SERVER.md's proposal; the budgets stay met when it's off |
 | 5 | HTTPS certificates come from ACME with `instant-acme` on rustls | Small, async, rustls only |
 | 6 | Port mapping speaks UPnP IGD, NAT-PMP and PCP with our own small code | The Go code did the same; the crates on offer pull in large trees |
+| 7 | One outgoing HTTP(S) client for the program, `wms-net`: hyper's HTTP/1.1 client, tokio-rustls with ring, the system's certificates (platform verifier), the system proxy; no client-side HTTP/2. The updater, notifications, ACME, the module store, metadata fetchers and module egress all use it | Agreed with the core on 2026-12-17. hyper is already linked for the server, so this adds the least; reqwest cost 0.96 MB more. The binary budget is 16 MB with a line per area in RUST-SERVER.md (Budgets) |
 
 ## Windows handoff
 

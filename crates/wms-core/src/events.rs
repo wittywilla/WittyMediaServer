@@ -46,6 +46,16 @@ pub enum Change {
     Libraries(i64),
     /// How a task is doing.
     Task(Task),
+    /// Items in a library were added, changed or removed.
+    Items {
+        /// The library.
+        library: i64,
+    },
+    /// Where an account got to in something it plays, or what it has watched.
+    Progress {
+        /// The account.
+        account: i64,
+    },
 }
 
 impl Change {
@@ -56,6 +66,8 @@ impl Change {
             Change::Accounts => viewer.account.role.is_adult(),
             Change::Libraries(library) => viewer.limits.allows_library(*library),
             Change::Task(_) => viewer.is_admin(),
+            Change::Items { library } => viewer.limits.allows_library(*library),
+            Change::Progress { account } => *account == viewer.account.id,
         }
     }
 }
@@ -157,7 +169,8 @@ pub struct Events {
 }
 
 impl Core {
-    pub(crate) fn tell(&self, change: Change) {
+    /// Tells every device signed in, that may know, that something changed. Areas outside the core call it too.
+    pub fn tell(&self, change: Change) {
         self.inner.hub.send(change);
     }
 

@@ -253,6 +253,9 @@ mod tests {
     fn env(dir: &Path) -> Environment {
         let mut env = Environment::empty(dir.join("program"));
         env.home = Some(dir.join("home"));
+        // Windows keeps its folders in variables, not under the home folder alone.
+        env.vars.insert("APPDATA".into(), dir.join("home/AppData/Roaming").into());
+        env.vars.insert("LOCALAPPDATA".into(), dir.join("home/AppData/Local").into());
         env.vars.insert("WITTY_POINTER_FILE".into(), dir.join("pointer.toml").into());
         env
     }
@@ -305,11 +308,11 @@ mod tests {
         let dir = tempfile::tempdir().expect("folder");
         let env = env(dir.path());
         assert_eq!(documents_dir(&env.clone().with("WITTY_DOCUMENTS_DIR", "/d")), Some(PathBuf::from("/d")));
-        let home = Path::new("/home/me");
+        let home = dir.path().join("me");
         let text = "# x\nXDG_DOCUMENTS_DIR=\"$HOME/Papers\"\n";
-        assert_eq!(xdg_documents(text, home), Some(PathBuf::from("/home/me/Papers")));
-        assert_eq!(xdg_documents("XDG_DOCUMENTS_DIR=\"$HOME/\"", home), None);
-        assert_eq!(xdg_documents("nothing", home), None);
+        assert_eq!(xdg_documents(text, &home), Some(home.join("Papers")));
+        assert_eq!(xdg_documents("XDG_DOCUMENTS_DIR=\"$HOME/\"", &home), None);
+        assert_eq!(xdg_documents("nothing", &home), None);
         assert_eq!(
             documents_data_dir(&env.with("WITTY_DOCUMENTS_DIR", "/d")),
             Some(PathBuf::from("/d/WittyMediaServer"))

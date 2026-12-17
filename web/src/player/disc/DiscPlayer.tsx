@@ -18,6 +18,7 @@ import { withDefaults, type DiscPrefs } from './prefs'
 import { RemoteBar, RemoteSheet } from './Remote'
 import { gapAhead, stallStep } from './stall'
 import type { Action, Answer, BdjPoll, Info, OpenRequest, Presentation, Start, Stream } from './types'
+import { OPEN_WAIT_MS, openFailure } from './reach'
 import { actionPath, artUrl, chapterPicUrl, bdjFrameUrl, bdjPath, openPath, sessionPath, soundOf, soundUrl, streamUrl } from './urls'
 import './disc.css'
 
@@ -64,6 +65,13 @@ const langName = (code?: string) => {
   try { return new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(code) || code.toUpperCase() } catch { return code.toUpperCase() }
 }
 const channelsText = (n?: number) => (!n ? '' : n > 2 ? `${n - 1}.1` : n === 2 ? t('Stereo') : t('Mono'))
+/** Why the disc didn't open: the module missing or silent is said plainly, so the player never spins on nothing. */
+const openProblem = (e: unknown) => {
+  const why = openFailure(e)
+  if (why === 'unreachable') return t('The disc player’s module can’t be reached. It may not be installed or running on this server.')
+  if (why === 'timeout') return t('The disc’s module didn’t answer. Try again in a moment.')
+  return problem(e)
+}
 const problem = (e: unknown) => (e instanceof Failed && e.message ? e.message : t('The disc could not be played.'))
 
 export default function DiscPlayer(props: DiscPlayerProps) {
@@ -131,7 +139,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       subtitleLanguage: props.subtitleLanguage ?? (memory?.subtitlesOff ? undefined : memory?.subtitleLanguage),
       angle: props.angle ?? memory?.angle,
     }
-    http.json<Answer>('POST', openPath(base, item), body)
+    http.json<Answer>('POST', openPath(base, item), body, { signal: AbortSignal.timeout(OPEN_WAIT_MS) })
       .then((r) => {
         if (cancelled) { http.none('DELETE', sessionPath(base, r.sessionId)).catch(() => {}); return }
         sidRef.current = r.sessionId
@@ -142,7 +150,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
           actRef.current({ type: 'title', ttn: filmTitle(r.info.mainTitle) })
         }
       })
-      .catch((e) => { if (!cancelled) setErr(problem(e)) })
+      .catch((e) => { if (!cancelled) setErr(openProblem(e)) })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [http, base, item, startKey, props.angle, props.audioLanguage, props.subtitleLanguage, props.menuLanguage])

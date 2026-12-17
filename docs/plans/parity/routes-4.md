@@ -204,9 +204,9 @@ Covers the 183 route lines in routes-part-03 (method, path, file:line) in server
 | RT4-194 | Settings key `audioCodec`: the audio codec when converting | aac or mp3; empty = the default of the encoder | internal/server/api_admin.go:35 | none | server | todo |  |
 | RT4-195 | Settings key `lowPower`: low-power mode for weak computers | Flag; no check and no default in the settings code (read by the performance code) | internal/server/api_admin.go:35 | none | server | todo |  |
 | RT4-196 | Settings key `bdjEnabled`: Blu-ray Java menus | Flag; no check and no default in the settings code; read by the Blu-ray module code | internal/server/api_admin.go:35 | none | module WittyBluray | todo |  |
-| RT4-197 | Settings key `dvdRegion`: region used to read DVDs | Free text; no check and no default | internal/server/api_admin.go:35 | none | module WittyDVD | todo |  |
+| RT4-197 | Settings key `dvdRegion`: region used to read DVDs | Free text; no check and no default | internal/server/api_admin.go:35 | none | module WittyDVD | done | wittydvd tests::settings_are_read_in_range (WittyDVD#43) |
 | RT4-198 | Settings key `blurayRegion`: region used to read Blu-rays | Free text; no check and no default | internal/server/api_admin.go:35 | none | module WittyBluray | todo |  |
-| RT4-199 | Settings key `dvdParental`: parental level for DVDs | Free text; no check and no default | internal/server/api_admin.go:35 | none | module WittyDVD | todo |  |
+| RT4-199 | Settings key `dvdParental`: parental level for DVDs | Free text; no check and no default | internal/server/api_admin.go:35 | none | module WittyDVD | done | wittydvd tests::settings_are_read_in_range (WittyDVD#43) |
 | RT4-200 | Settings key `blurayAge`: age level for Blu-rays | Free text; no check and no default | internal/server/api_admin.go:35 | none | module WittyBluray | todo |  |
 | RT4-201 | Settings key `discCountry`: country used for disc ratings | Free text; no check and no default | internal/server/api_admin.go:35 | none | server | todo |  |
 | RT4-202 | Settings key `saveMetadata`: save NFO files and pictures beside the media | Default 1. 1 = saved beside the media; 0 = kept by the server only. No check beyond the flag | internal/server/api_admin.go:35 | none | server | todo |  |

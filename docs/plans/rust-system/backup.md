@@ -27,7 +27,7 @@ Rows: SYS-045..072, SYS-286/287 (zip checks), SET-055, 184, 185, 249, 261, 264, 
 
 | Decision | Why |
 |---|---|
-| ZIP via the `zip` crate, feature `deflate-flate2-zlib-rs` only | No zopfli, no AES/bzip2/zstd, no default features: the smallest tree that still reads and writes ZIP64 and streams |
+| ZIP via the `zip` crate, feature `deflate-flate2` only (flate2's default backend) | No zopfli, no AES/bzip2/zstd, no default features. The HTTP layer already links flate2's backend for compressed answers; a second deflate (zlib-rs) cost size for nothing |
 | `chacha20poly1305` + the existing `argon2` | Small RustCrypto set, fast without AES hardware (low-end machines); Argon2id costs match 0.9 |
 | Whole-archive encryption by chunk, nonce = random prefix + chunk number + last flag | Chunks can't be reordered, dropped or cut off; same design as 0.9 with a different cipher |
 | Inner archive streamed through the seal (`ZipWriter::new_stream`) | No plain copy of a protected backup is ever written to disk while making it |
@@ -41,6 +41,14 @@ Rows: SYS-045..072, SYS-286/287 (zip checks), SET-055, 184, 185, 249, 261, 264, 
 | Local-time schedule takes the UTC offset as an argument | Reading the local offset is not safe in a multi-threaded program; the caller supplies it |
 | A server is "running" when `server.lock` is held | The same lock wms-db takes |
 | Repair builds the new database by copying rows into a fresh one (not `VACUUM INTO`) | It still works when the old one is damaged |
+
+## Wiring
+
+- `wittymediaserver backup create|list|inspect|restore|delete|prune|estimate` and `wittymediaserver reset` run before the
+  database opens (they need no running server, and refuse when one holds the folder).
+- At serve, `wms_backup::start` runs after the folder is claimed and before `Db::open`: an asked-for reset, restore, undo or
+  repair is carried out there, and the result is logged.
+- The schedule (`schedule::serve`) and the HTTP routes come with the routes wave.
 
 ## Partial / not done
 

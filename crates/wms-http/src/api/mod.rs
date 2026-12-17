@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The handlers: the contract's words on one side, the rules on the other. Nothing is decided here.
+
+use http::StatusCode;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use witty_client_api::{Invalid, Secret, types::*};
+use wms_api::Problem;
+use wms_core as core;
+
+mod accounts;
+mod items;
+mod libraries;
+mod name;
+mod playback;
+mod screens;
+mod server;
+mod settings;
+mod tasks;
+
+/// An error from the rules, as the contract says it.
+pub(crate) fn problem(error: core::Error) -> Problem {
+    let words = error.to_string();
+    match error {
+        core::Error::NotFound => Problem::not_found(),
+        core::Error::WrongPassword => {
+            Problem::new(StatusCode::FORBIDDEN, "wrong_password", "Wrong name or password").detail(words)
+        }
+        core::Error::PinNeeded => Problem::new(StatusCode::FORBIDDEN, "parents_pin", "The parents' PIN is needed")
+            .detail(words)
+            .field("/parentsPin"),
+        core::Error::WrongPin => Problem::new(StatusCode::FORBIDDEN, "wrong_pin", "That isn't the parents' PIN")
+            .detail(words)
+            .field("/parentsPin"),
+        core::Error::CodeNeeded => Problem::new(StatusCode::UNAUTHORIZED, "code_needed", "A two-factor code is needed")
+            .detail(words)
+            .field("/code"),
+        core::Error::CodeWrong => {
+            Problem::new(StatusCode::FORBIDDEN, "code_wrong", "That code isn't right").detail(words).field("/code")
+        }
+        core::Error::ConfirmNeeded => {
+            Problem::new(StatusCode::FORBIDDEN, "confirm_needed", "Your password is needed again").detail(words)
+        }
+        core::Error::SetupCode => Problem::new(StatusCode::FORBIDDEN, "setup_code", "The setup code is needed")
+            .detail(words)
+            .field("/setupCode"),
+        core::Error::TooManyTries { wait } => {
+            Problem::new(StatusCode::TOO_MANY_REQUESTS, "too_many_tries", "Too many tries")
+                .detail(words)
+                .retry_after(wait)
+        }
+        core::Error::ScreenTime(_) => {
+            Problem::new(StatusCode::FORBIDDEN, "screen_time", "This profile's screen time is over").detail(words)
+        }
+        core::Error::FeatureOff(_) => {
+            Problem::new(StatusCode::FORBIDDEN, "feature_off", "That's turned off for this profile").detail(words)
+        }
+        core::Error::NotAllowed(_) => {
+            Problem::new(StatusCode::FORBIDDEN, "not_allowed", "That isn't allowed").detail(words)
+        }
+        core::Error::Conflict(_) => {
+            Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words)
+        }
+        core::Error::Invalid { field, .. } => {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words).field(field)
+        }
+        core::Error::Database(_) | core::Error::Crypto(_) | core::Error::Kept(_) => Problem::internal(&words),
+    }
+}
+
+/// An id from an address. One that isn't a number leads nowhere, like one nobody has.
+fn number(id: &str) -> Result<i64, Problem> {
+    id.parse().map_err(|_| Problem::not_found())
+}
+
+fn when(seconds: i64) -> String {
+    let time = OffsetDateTime::from_unix_timestamp(seconds).unwrap_or(OffsetDateTime::UNIX_EPOCH);
+    time.format(&Rfc3339).unwrap_or_default()
+}
+
+fn role(r: core::Role) -> Role {
+    match r {
+        core::Role::Admin => Role::Admin,
+        core::Role::Adult => Role::Adult,
+        core::Role::Kids => Role::Kids,
+        core::Role::Guest => Role::Guest,
+    }
+}
+
+/// A picture, from how it's kept. One that can't be read shows the first letter.
+fn picture(kept: Option<&str>) -> Option<Picture> {
+    let (shape, colour) = kept?.split_once(':')?;
+    let word = |w: &str| serde_json::Value::String(w.into());
+    Some(Picture {
+        shape: serde_json::from_value(word(shape)).ok()?,
+        colour: serde_json::from_value(word(colour)).ok()?,
+    })
+}
+
+/// A picture, as it's kept. The contract's checks have made sure both words are known.
+fn kept_picture(p: Option<Picture>) -> Result<Option<String>, Problem> {
+    let Some(p) = p else { return Ok(None) };
+    let word = |v: serde_json::Result<serde_json::Value>| match v {
+        Ok(serde_json::Value::String(w)) => Ok(w),
+        _ => Err(Problem::internal(&"a picture's words")),
+    };
+    Ok(Some(format!("{}:{}", word(serde_json::to_value(p.shape))?, word(serde_json::to_value(p.colour))?)))
+}
+
+fn account(a: core::Account) -> Account {
+    Account {
+        id: a.id.to_string(),
+        picture: picture(a.picture.as_deref()),
+        name: a.name,
+        display_name: a.display_name,
+        role: role(a.role),
+        has_password: a.has_password,
+        two_factor: a.two_factor,
+        created_at: when(a.created_at),
+    }
+}
+
+pub(crate) fn task(t: core::Task) -> Task {
+    let state = match t.state {
+        core::TaskState::Running => TaskState::Running,
+        core::TaskState::Done => TaskState::Done,
+        core::TaskState::Failed => TaskState::Failed,
+        core::TaskState::Cancelled => TaskState::Cancelled,
+        core::TaskState::Interrupted => TaskState::Interrupted,
+    };
+    Task {
+        id: t.id.to_string(),
+        kind: t.kind,
+        title: t.title,
+        state,
+        percent: t.percent.map(Into::into),
+        detail: t.detail,
+        started_at: when(t.started_at),
+        ended_at: t.ended_at.map(when),
+    }
+}
+
+fn text(secret: Secret) -> String {
+    secret.expose().to_owned()
+}

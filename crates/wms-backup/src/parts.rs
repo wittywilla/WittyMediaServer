@@ -162,8 +162,14 @@ pub fn default_parts() -> Vec<&'static str> {
 
 /// Which part each database table belongs to. A table nobody has chosen for isn't in any backup, which is the safe
 /// direction, and the test `every_table_is_classified` fails until someone chooses.
-pub const TABLE_PARTS: &[(&str, &str)] =
-    &[("libraries", LIBRARY), ("library_folders", LIBRARY), ("settings", SETTINGS), ("accounts", USERS)];
+pub const TABLE_PARTS: &[(&str, &str)] = &[
+    ("libraries", LIBRARY),
+    ("library_folders", LIBRARY),
+    ("settings", SETTINGS),
+    ("accounts", USERS),
+    // What each child played each day, and the extra time a parent gave: personal, like watch history.
+    ("screen_time", HISTORY),
+];
 
 /// Tables that stay out of every backup, for a reason:
 /// - sign-ins: a backup must not let anyone in, and nobody expects a sign-in to come back.

@@ -28,4 +28,6 @@ tokio.workspace = true
 tracing.workspace = true
 wms-db.workspace = true
 zeroize.workspace = true
+# The deflate code the HTTP layer already uses, so the program carries one.
+flate2.workspace = true
 zip.workspace = true

@@ -54,12 +54,12 @@ pub fn get(base: &str, path: &str) -> Option<(u16, Vec<u8>)> {
     stream.set_read_timeout(Some(WAIT)).ok()?;
     stream.set_write_timeout(Some(WAIT)).ok()?;
     let host = if target.host.contains(':') { format!("[{}]", target.host) } else { target.host.clone() };
-    write!(
-        stream,
+    // One write: closing a connection with part of the request unread resets it on Windows.
+    let request = format!(
         "GET {path} HTTP/1.1\r\nHost: {host}:{}\r\nAccept: application/json\r\nConnection: close\r\n\r\n",
         target.port
-    )
-    .ok()?;
+    );
+    stream.write_all(request.as_bytes()).ok()?;
     let mut raw = Vec::new();
     stream.take(MOST).read_to_end(&mut raw).ok().or(if raw.is_empty() { None } else { Some(0) })?;
     let split = raw.windows(4).position(|w| w == b"\r\n\r\n")?;
@@ -156,9 +156,16 @@ pub(crate) mod fake {
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(mut stream) = stream else { break };
-                let mut buf = [0u8; 2048];
-                let n = stream.read(&mut buf).unwrap_or(0);
-                let request = String::from_utf8_lossy(&buf[..n]).to_string();
+                // Read the whole request: closing with some of it unread would reset the connection on Windows.
+                let mut request = Vec::new();
+                let mut buf = [0u8; 512];
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match stream.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => request.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let request = String::from_utf8_lossy(&request).to_string();
                 let path = request.split_whitespace().nth(1).unwrap_or("").to_owned();
                 let (status, body) =
                     routes.iter().find(|r| r.0 == path).map_or((404, String::new()), |r| (r.1, r.2.clone()));

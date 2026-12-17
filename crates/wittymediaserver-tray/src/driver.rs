@@ -311,13 +311,16 @@ fn poller(rx: mpsc::Receiver<PollSpec>, post: Post, data_dir: PathBuf) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::menu::Row;
 
+    #[cfg(unix)]
     #[derive(Default)]
     struct Fake {
         models: Vec<Model>,
         quit: bool,
     }
+    #[cfg(unix)]
     impl Ui for Fake {
         fn show(&mut self, model: &Model) {
             self.models.push(model.clone());

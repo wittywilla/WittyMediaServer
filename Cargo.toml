@@ -29,6 +29,7 @@ wms-core = { path = "crates/wms-core" }
 wms-db = { path = "crates/wms-db" }
 wms-http = { path = "crates/wms-http" }
 wms-log = { path = "crates/wms-log" }
+wms-update = { path = "crates/wms-update" }
 wms-web = { path = "crates/wms-web" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
@@ -39,6 +40,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "http2"
 base64 = "0.22"
 bytes = "1"
 data-encoding = "2"
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 clap = { version = "4", features = ["derive", "env"] }
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false }
@@ -50,6 +52,8 @@ hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
 jsonschema = { version = "0.66", default-features = false }
 mimalloc = { version = "0.1", default-features = false }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -58,9 +62,12 @@ sha1 = "0.11"
 sha2 = "0.11"
 socket2 = "0.6"
 subtle = "2"
+tar = { version = "0.4", default-features = false }
 tempfile = "3"
 thiserror = "2"
 unicode-general-category = "1"
+url = "2"
+zip = { version = "8", default-features = false, features = ["deflate-flate2"] }
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 toml = "1"

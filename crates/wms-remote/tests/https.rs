@@ -154,7 +154,17 @@ async fn https_with_own_certificate() {
     // Turned off, it closes.
     https.apply(HttpsConfig::default()).await.unwrap();
     assert!(!https.running().await && https.addr().await.is_none());
-    assert!(TcpStream::connect(addr).await.is_err());
+    // The listener goes when its task is dropped, which can take a moment (Windows keeps
+    // accepting into the queue until then), so give it a short while.
+    let mut closed = false;
+    for _ in 0..50 {
+        if TcpStream::connect(addr).await.is_err() {
+            closed = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(closed, "the port is still open after HTTPS was turned off");
     https.shutdown().await;
 }
 

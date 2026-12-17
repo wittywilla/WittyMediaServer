@@ -44,6 +44,30 @@ reports), `machine`, `metrics`, `gpu`, `drive_health`, `pace`, `appcontrol`, `ha
 | `libraries.json` generated from `cargo metadata` and the web lock file, with a test that fails when Cargo.lock has an unlisted package | Same promise as Go's generated list |
 | Developer profiling port: a debug-build text snapshot on loopback only (`WITTY_PROFILE`) | Release builds contain none of it |
 
+## Wiring
+
+The program (`crates/wms-server/src/commands/mod.rs`) now reaches both crates; `main.rs` is unchanged.
+
+| What | Where | How |
+|---|---|---|
+| `doctor`, `doctor list`, `doctor remap`, `doctor reinstall` | `Command::Doctor(Box<DoctorArgs>)` | Runs before the config is loaded and takes no claim on the data folder, so it works with the server stopped. Exit codes are the doctor's own (0, 1, 2). The hooks are empty (`Hooks::default()`) until the metadata area and module host exist |
+| `hardware [--json] [--test]` | `Command::Hardware(HardwareArgs)` | Loads the config for the ffmpeg path (`--ffmpeg`, `WITTY_FFMPEG`, the config file) and calls `hardware::run_code` |
+| `logs zip`, `logs sanitize` | `Command::Logs(Box<LogsCommand>)` | Runs `logs_cmd::run_code` before the config is loaded, as the command reads it itself |
+| Panic reports | `keep()` at serve start | `crash::install_panic_hook(<data>/crash, logger)` |
+| Unclean-stop report | `keep()` at serve start | `RunMarker::start(data, <data>/crash, log_dir)`; the marker is held in `Prepared::_log` (type `Kept`) and removed on a clean stop |
+| Flight recorder and trace | `keep()` at serve start | On, with the trace default from the machine class |
+| Pace | `keep()` at serve start | `Pace::new(config.machine)`, held in `Kept::pace` for the parts that hold background work back |
+
+`Kept` replaces the bare log in `Prepared::_log`, so the `let Prepared { .. }` in `main.rs` still compiles. The new `run_code`
+functions (and `doctor::run_with`) give a plain number, which `Error::Exit` carries to the program's exit code.
+
+Not wired yet: `Settings::apply` with the saved `logLevel`, `logLevels`, `logCategories`, `logFlight` and `logTrace` (it
+resets every level, which would wipe what `--log` set; it needs the settings store, which belongs to the settings area), the
+doctor hooks, `GET/PUT /api/logs`, and using `Pace` in the scanners and module host.
+
+The zip crate is version 9 (`deflate-flate2` only); `libraries.json` was regenerated from `Cargo.lock` and `cargo metadata`
+(keeping the existing entries and the web list) after the dependency changes.
+
 ## Partial, and why
 
 - SYS-160, 162, 163, 165: the commands and checks exist and are tested, but run against hooks the metadata area and the

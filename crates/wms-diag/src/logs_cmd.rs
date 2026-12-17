@@ -56,6 +56,11 @@ pub struct SanitizeArgs {
 
 /// Runs a `logs` command. Prints plain sentences; the exit code says whether it worked.
 pub fn run(command: LogsCommand) -> ExitCode {
+    ExitCode::from(run_code(command))
+}
+
+/// [`run`] as a plain number, for a program that ends with the code itself.
+pub fn run_code(command: LogsCommand) -> u8 {
     let result = match command {
         LogsCommand::Zip(a) => zip(&a),
         LogsCommand::Sanitize(a) => sanitize(&a),
@@ -63,11 +68,11 @@ pub fn run(command: LogsCommand) -> ExitCode {
     match result {
         Ok(text) => {
             println!("{text}");
-            ExitCode::SUCCESS
+            0
         }
         Err(text) => {
             eprintln!("{text}");
-            ExitCode::FAILURE
+            1
         }
     }
 }
@@ -105,9 +110,8 @@ fn zip(a: &ZipArgs) -> Result<String, String> {
     let options = wms_config::Options {
         config: a.options.config.clone(),
         data_dir: a.options.data_dir.clone(),
-        listen: None,
         log_dir: a.options.log_dir.clone(),
-        log_level: None,
+        ..wms_config::Options::default()
     };
     let cfg = config(options)?;
     let out = a.output.clone().unwrap_or_else(|| PathBuf::from(bundle::default_name()));
@@ -159,9 +163,7 @@ fn sanitize(a: &SanitizeArgs) -> Result<String, String> {
     let known = config(wms_config::Options {
         config: a.options.config.clone(),
         data_dir: a.options.data_dir.clone(),
-        listen: None,
-        log_dir: None,
-        log_level: None,
+        ..wms_config::Options::default()
     })
     .map(|c| known_from_database(&c.data_dir))
     .unwrap_or_default();
@@ -210,7 +212,7 @@ mod tests {
         let mut z = zip::ZipArchive::new(File::open(&out).expect("open")).expect("zip file");
         let mut text = String::new();
         let name = (0..z.len())
-            .map(|i| z.by_index(i).expect("e").name().to_string())
+            .map(|i| z.by_index(i).expect("e").name().map(|n| n.to_string()).unwrap_or_default())
             .find(|n| n.starts_with("logs/"))
             .expect("a log");
         std::io::Read::read_to_string(&mut z.by_name(&name).expect("entry"), &mut text).expect("text");

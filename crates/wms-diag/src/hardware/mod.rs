@@ -222,25 +222,30 @@ pub fn write_text(out: &mut dyn Write, r: &Report) -> std::io::Result<()> {
 /// Runs the `hardware` command and gives the exit code: 0 when a hardware encoder works, 1 when none does, 2
 /// when FFmpeg could not be found or asked. `ffmpeg` is the path from the configuration, if any.
 pub fn run(args: HardwareArgs, ffmpeg: Option<PathBuf>) -> ExitCode {
+    ExitCode::from(run_code(args, ffmpeg))
+}
+
+/// [`run`] as a plain number, for a program that ends with the code itself.
+pub fn run_code(args: HardwareArgs, ffmpeg: Option<PathBuf>) -> u8 {
     let stdout = std::io::stdout();
     let stderr = std::io::stderr();
     run_to(&args, ffmpeg, &mut stdout.lock(), &mut stderr.lock())
 }
 
 /// [`run`] with the output places given, so a test can read what was written.
-pub fn run_to(args: &HardwareArgs, ffmpeg: Option<PathBuf>, out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
+pub fn run_to(args: &HardwareArgs, ffmpeg: Option<PathBuf>, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let ffmpeg = match locate_ffmpeg(ffmpeg) {
         Ok(p) => p,
         Err(e) => {
             let _ = writeln!(err, "FFmpeg: {e}");
-            return ExitCode::from(2);
+            return 2;
         }
     };
     let report = match probe(&ffmpeg) {
         Ok(r) => r,
         Err(e) => {
             let _ = writeln!(err, "FFmpeg: {e}");
-            return ExitCode::from(2);
+            return 2;
         }
     };
     if args.json {
@@ -250,7 +255,7 @@ pub fn run_to(args: &HardwareArgs, ffmpeg: Option<PathBuf>, out: &mut dyn Write,
             }
             Err(e) => {
                 let _ = writeln!(err, "{e}");
-                return ExitCode::from(2);
+                return 2;
             }
         }
     } else {
@@ -259,7 +264,7 @@ pub fn run_to(args: &HardwareArgs, ffmpeg: Option<PathBuf>, out: &mut dyn Write,
             let _ = check::run_check(out, &ffmpeg, args.work_dir.as_deref(), &report.gpus, &report.encoders);
         }
     }
-    ExitCode::from(u8::from(!report.any_working()))
+    u8::from(!report.any_working())
 }
 
 #[cfg(test)]
@@ -344,7 +349,7 @@ mod tests {
         let args = HardwareArgs::default();
         let missing = Some(PathBuf::from("/definitely/not/ffmpeg"));
         let code = run_to(&args, missing, &mut out, &mut err);
-        assert_eq!(format!("{code:?}"), format!("{:?}", ExitCode::from(2)));
+        assert_eq!(code, 2);
         assert!(String::from_utf8(err).unwrap().contains("FFmpeg"));
     }
 
@@ -375,10 +380,6 @@ mod tests {
         let code = run_to(&HardwareArgs { json: true, ..HardwareArgs::default() }, Some(ff), &mut out, &mut err);
         let v: serde_json::Value = serde_json::from_slice(&out).unwrap();
         assert_eq!(v["encoders"].as_array().unwrap().len(), 5);
-        assert_eq!(
-            format!("{code:?}"),
-            format!("{:?}", ExitCode::from(1)),
-            "no hardware encoder works with only libx264"
-        );
+        assert_eq!(code, 1, "no hardware encoder works with only libx264");
     }
 }

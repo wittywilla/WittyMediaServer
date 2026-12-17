@@ -30,7 +30,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-pub use cmd::{DoctorArgs, DoctorCommand, Hooks, run};
+pub use cmd::{DoctorArgs, DoctorCommand, Hooks, run, run_with};
 pub use env::{DoctorEnv, ModuleHost, ModuleOps, ModuleProblem, ModuleProblemKind, ModuleStore, ModuleVersions};
 pub use features::{
     FeatureState, Features, ModuleFinding, ModuleHealth, OverrideState, P2pState, SduiState, SeparatorState,

@@ -365,7 +365,7 @@ mod tests {
                 let mut f = z.by_index(i).expect("entry");
                 let mut s = String::new();
                 f.read_to_string(&mut s).expect("text");
-                (f.name().to_string(), s)
+                (f.name().map(|n| n.to_string()).unwrap_or_default(), s)
             })
             .collect()
     }

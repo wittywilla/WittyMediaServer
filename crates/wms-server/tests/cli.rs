@@ -99,3 +99,98 @@ fn config_init_writes_a_starter_that_config_path_then_reads() {
     assert!(shown.status.success(), "{}", text(&shown.stderr));
     assert!(text(&shown.stdout).contains("Port:        9797"));
 }
+
+/// The program with its data folder inside `dir`, which exists and is empty.
+fn in_data(dir: &std::path::Path) -> Command {
+    let data = dir.join("data");
+    std::fs::create_dir_all(&data).expect("data folder");
+    let mut command = program(dir);
+    command.env("WITTY_DATA_DIR", &data);
+    command
+}
+
+#[test]
+fn doctor_lists_its_checks() {
+    let out = run(&["doctor", "list"]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(text(&out.stdout).lines().count() > 5, "{}", text(&out.stdout));
+}
+
+#[test]
+fn doctor_looks_at_an_empty_data_folder_and_says_so_in_json() {
+    let dir = tempfile::tempdir().expect("folder");
+    let out = in_data(dir.path()).args(["doctor", "--json"]).output().expect("the program runs");
+    // 0 nothing needs attention, 1 something does; 2 means it could not run.
+    assert!(matches!(out.status.code(), Some(0 | 1)), "{:?} {}", out.status, text(&out.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).expect("a JSON report");
+    assert!(report.is_object(), "{report}");
+    // Looking changes nothing and starts no server: the folder holds no database and no lock.
+    assert!(!dir.path().join("data").join("wms.db").exists());
+}
+
+#[test]
+fn doctor_treats_a_missing_data_folder_as_a_new_install_and_makes_nothing() {
+    let dir = tempfile::tempdir().expect("folder");
+    let missing = dir.path().join("nowhere");
+    let out = program(dir.path()).arg("doctor").arg("--data").arg(&missing).output().expect("the program runs");
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out.stderr));
+    assert!(text(&out.stdout).contains("no database yet"), "{}", text(&out.stdout));
+    assert!(!missing.exists(), "only looking, so nothing is made");
+}
+
+#[test]
+fn hardware_without_ffmpeg_says_so_and_exits_with_two() {
+    let dir = tempfile::tempdir().expect("folder");
+    let out = program(dir.path())
+        .args(["hardware", "--json", "--ffmpeg"])
+        .arg(dir.path().join("no-such-ffmpeg"))
+        .output()
+        .expect("the program runs");
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stderr).contains("FFmpeg"), "{}", text(&out.stderr));
+}
+
+#[cfg(unix)]
+#[test]
+fn hardware_json_prints_a_report_from_the_ffmpeg_in_the_settings() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().expect("folder");
+    let ffmpeg = dir.path().join("ffmpeg");
+    std::fs::write(&ffmpeg, "#!/bin/sh\nif [ \"$2\" = \"-encoders\" ]; then echo ' V....D libx264 x'; fi\nexit 0\n")
+        .expect("stand-in");
+    std::fs::set_permissions(&ffmpeg, std::fs::Permissions::from_mode(0o755)).expect("executable");
+    let out = program(dir.path()).args(["hardware", "--json", "--ffmpeg"]).arg(&ffmpeg).output().expect("runs");
+    // 1: no hardware encoder works with only a software one.
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
+    assert!(report["encoders"].is_array(), "{report}");
+}
+
+#[test]
+fn logs_zip_of_an_empty_folder_writes_a_bundle() {
+    let dir = tempfile::tempdir().expect("folder");
+    let zip = dir.path().join("help.zip");
+    let out = in_data(dir.path()).args(["logs", "zip", "-o"]).arg(&zip).output().expect("the program runs");
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(std::fs::metadata(&zip).expect("the bundle").len() > 0);
+}
+
+#[test]
+fn logs_sanitize_copies_a_text_log() {
+    let dir = tempfile::tempdir().expect("folder");
+    let log = dir.path().join("one.log");
+    std::fs::write(&log, "started at /home/zed/media from 198.51.100.4\n").expect("log");
+    let copy = dir.path().join("copy.log");
+    let out = in_data(dir.path()).args(["logs", "sanitize", "-o"]).arg(&copy).arg(&log).output().expect("runs");
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let cleaned = std::fs::read_to_string(&copy).expect("copy");
+    assert!(!cleaned.contains("198.51.100.4"), "{cleaned}");
+}
+
+#[test]
+fn help_lists_the_new_commands() {
+    let shown = text(&run(&["help"]).stdout);
+    for word in ["doctor", "hardware", "logs"] {
+        assert!(shown.contains(word), "lacks {word}:\n{shown}");
+    }
+}

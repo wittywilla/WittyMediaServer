@@ -27,6 +27,13 @@ pub enum Command {
     /// What the server starts with: its config file, its folders and its port.
     #[command(subcommand)]
     Config(ConfigCommand),
+    /// Find and fix problems with this server's data and install, with the server stopped.
+    Doctor(Box<wms_diag::doctor::DoctorArgs>),
+    /// Which hardware video encoders this computer has, and whether they work.
+    Hardware(wms_diag::hardware::HardwareArgs),
+    /// Log files: make a ZIP of recent logs to send when asking for help, or a copy of one log with names removed.
+    #[command(subcommand)]
+    Logs(Box<wms_diag::logs_cmd::LogsCommand>),
     /// Turns off an account's two-factor sign-in and signs it out everywhere, for a lost phone and lost recovery codes.
     /// It works on the server's own computer only, where its data is.
     #[command(name = "reset-2fa")]
@@ -94,6 +101,18 @@ impl Error {
     }
 }
 
+/// What lives as long as the server and is dropped last: the log, the mark of a run that hasn't ended, and the pace
+/// of background work on this computer.
+pub struct Kept {
+    /// Keeps the log going until the server ends.
+    pub _log: wms_log::Log,
+    /// Says this run hasn't ended; removed when the server stops cleanly, so the next start can tell.
+    pub _marker: Option<wms_log::crash::RunMarker>,
+    /// How much this computer can take: holds back background work on a small one.
+    #[allow(dead_code, reason = "background work asks it once the server's parts are wired in")]
+    pub pace: wms_diag::pace::Pace,
+}
+
 /// What a server needs to run: everything is decided and open.
 pub struct Prepared {
     /// The data folder, claimed: no other server can use it while this is kept.
@@ -104,8 +123,8 @@ pub struct Prepared {
     pub config: Config,
     /// The database.
     pub db: Db,
-    /// Keeps the log going until the server ends.
-    pub _log: wms_log::Log,
+    /// What is kept until the server ends.
+    pub _log: Kept,
 }
 
 /// What a command leaves to do.
@@ -132,6 +151,14 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
             config::init(*portable)?;
             return Ok(Outcome::Done);
         }
+        // They look at the data folder with the server stopped, so they take no claim on it.
+        Some(Command::Doctor(_)) | Some(Command::Logs(_)) => {
+            return match command {
+                Some(Command::Doctor(args)) => finish(doctor_code(*args)),
+                Some(Command::Logs(args)) => finish(wms_diag::logs_cmd::run_code(*args)),
+                _ => Ok(Outcome::Done),
+            };
+        }
         _ => {}
     }
     let mut config = Config::load(options)?;
@@ -139,6 +166,9 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
     if let Some(Command::Config(command)) = command {
         command.run(&config)?;
         return Ok(Outcome::Done);
+    }
+    if let Some(Command::Hardware(args)) = command {
+        return finish(wms_diag::hardware::run_code(args, config.ffmpeg.clone()));
     }
     if let Some(Command::Health) = command {
         return match wms_instance::commands::run_health(config.listen) {
@@ -155,6 +185,8 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
     wms_db::prepare_folder(&config.data_dir)?;
     config.make_folders()?;
     let log = wms_log::start(&config.log_dir, &config.log_level)?;
+    // Only a server that runs marks itself and leaves crash reports.
+    let serving = started.is_some();
     let db = Db::open(&config.data_dir)?;
     match command {
         Some(Command::ResetTwoFactor { name }) => {
@@ -178,12 +210,62 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
                 terminal: std::io::IsTerminal::is_terminal(&std::io::stdin()),
                 desktop: config.should_open_browser(),
             });
+            let kept = keep(&config, log, serving);
             let recorder = started.record(env!("CARGO_PKG_VERSION"), by)?;
             recorder.set_log_dir(&config.log_dir);
             recorder.log_start(env!("CARGO_PKG_VERSION"));
-            Ok(Outcome::Serve(Box::new(Prepared { started, recorder, config, db, _log: log })))
+            Ok(Outcome::Serve(Box::new(Prepared { started, recorder, config, db, _log: kept })))
         }
     }
+}
+
+/// Ends a command that reports with a number: 0 is done.
+fn finish(code: u8) -> Result<Outcome, Error> {
+    match code {
+        0 => Ok(Outcome::Done),
+        code => Err(Error::Exit(i32::from(code))),
+    }
+}
+
+/// Runs `doctor` on the terminal. No part of the server runs, so there is nothing for it to ask but the files.
+fn doctor_code(args: wms_diag::doctor::DoctorArgs) -> u8 {
+    let stdin = std::io::stdin();
+    wms_diag::doctor::run_with(
+        args,
+        wms_diag::doctor::Hooks::default(),
+        &mut stdin.lock(),
+        &mut std::io::stdout(),
+        &mut std::io::stderr(),
+    )
+}
+
+/// Sets up what a running server needs next to its log: a crash report when a part panics, a mark that finds the
+/// last run's unclean stop, the log settings, and the pace of this computer.
+fn keep(config: &Config, log: wms_log::Log, serving: bool) -> Kept {
+    let logger = log.logger();
+    let machine = config.machine.and_then(|m| wms_diag::pace::MachineClass::parse(&format!("{m:?}")));
+    let pace = wms_diag::pace::Pace::new(machine);
+    let crash_dir = config.data_dir.join("crash");
+    let mut marker = None;
+    if serving {
+        wms_log::crash::install_panic_hook(crash_dir.clone(), Some(logger.clone()));
+        match wms_log::crash::RunMarker::start(&config.data_dir, &crash_dir, &config.log_dir) {
+            Ok((mark, report)) => {
+                if let Some(report) = report {
+                    tracing::warn!(target: "server", report = %report.display(), "the last run did not stop cleanly");
+                }
+                marker = Some(mark);
+            }
+            Err(error) => {
+                tracing::warn!(target: "server", "can't mark this run, so an unclean stop won't be noticed: {error}")
+            }
+        }
+    }
+    // What `Settings::apply` does besides the levels: the levels given with `--log` must stay as they are, and the
+    // saved `logLevel`, `logLevels` and `logCategories` join them when the settings store is wired in.
+    logger.set_flight(true);
+    logger.trace().set_on(wms_log::settings::trace_default(pace.class() == wms_diag::pace::MachineClass::Roomy));
+    Kept { _log: log, _marker: marker, pace }
 }
 
 /// Claims the data folder for this server, and applies a move of it that was asked for last time. A move changes the

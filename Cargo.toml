@@ -40,6 +40,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "http2"
 base64 = "0.22"
 bytes = "1"
 data-encoding = "2"
+rpassword = "7"
 clap = { version = "4", features = ["derive", "env"] }
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false }
@@ -68,6 +69,7 @@ subtle = "2"
 tempfile = "3"
 thiserror = "2"
 unicode-general-category = "1"
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }

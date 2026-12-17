@@ -200,6 +200,22 @@ pub static OPERATIONS: &[Operation] = &[
         max_body: None,
     },
     Operation {
+        id: "getScreenTime",
+        method: "GET",
+        path: "/accounts/{accountId}/screen-time",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "giveExtraTime",
+        method: "POST",
+        path: "/accounts/{accountId}/screen-time/extra",
+        auth: Auth::Adult,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
         id: "startPairing",
         method: "POST",
         path: "/pairings",
@@ -515,6 +531,15 @@ pub trait AccountsApi: Host {
         account_id: String,
         body: Limits,
     ) -> impl Future<Output = Outcome<Limits>> + Send;
+    /// An account's screen time today, as its time rules count it. Anyone may see their own.
+    fn get_screen_time(&self, ctx: Self::Ctx, account_id: String) -> impl Future<Output = Outcome<ScreenTime>> + Send;
+    /// Give an account more time today, and as long past its hours from now.
+    fn give_extra_time(
+        &self,
+        ctx: Self::Ctx,
+        account_id: String,
+        body: ExtraTime,
+    ) -> impl Future<Output = Outcome<ScreenTime>> + Send;
     /// Ask for a code that an adult can approve, to sign this device in.
     fn start_pairing(&self, ctx: Self::Ctx, body: NewPairing) -> impl Future<Output = Outcome<Pairing>> + Send;
     /// Ask whether the code was approved yet, and sign in once it was. Ask every 3 seconds.
@@ -987,9 +1012,32 @@ pub fn router<
             }),
         )
         .route(
+            "/accounts/{accountId}/screen-time",
+            routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[24], params, request, |host, ctx, call| async move {
+                    let account_id = call.path("accountId")?;
+                    let reply = host.get_screen_time(ctx, account_id).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
+            "/accounts/{accountId}/screen-time/extra",
+            routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
+                rt::run(host, &OPERATIONS[25], params, request, |host, ctx, call| async move {
+                    let account_id = call.path("accountId")?;
+                    let body = call.body().await?;
+                    let reply = host.give_extra_time(ctx, account_id, body).await?;
+                    Ok(rt::json(200, reply))
+                })
+                .await
+            }),
+        )
+        .route(
             "/pairings",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[24], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[26], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.start_pairing(ctx, body).await?;
                     Ok(rt::json(201, reply))
@@ -1000,7 +1048,7 @@ pub fn router<
         .route(
             "/pairings/{pairingId}/claim",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[25], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[27], params, request, |host, ctx, call| async move {
                     let pairing_id = call.path("pairingId")?;
                     let body = call.body().await?;
                     let reply = host.claim_pairing(ctx, pairing_id, body).await?;
@@ -1012,7 +1060,7 @@ pub fn router<
         .route(
             "/pairings/find",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[26], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[28], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.find_pairing(ctx, body).await?;
                     Ok(rt::json(200, reply))
@@ -1023,7 +1071,7 @@ pub fn router<
         .route(
             "/pairings/{pairingId}/answer",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[27], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[29], params, request, |host, ctx, call| async move {
                     let pairing_id = call.path("pairingId")?;
                     let body = call.body().await?;
                     let reply = host.answer_pairing(ctx, pairing_id, body).await?;
@@ -1035,7 +1083,7 @@ pub fn router<
         .route(
             "/items",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[28], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[30], params, request, |host, ctx, call| async move {
                     let query = call.query()?;
                     let reply = host.list_items(ctx, query).await?;
                     Ok(rt::json(200, reply))
@@ -1046,7 +1094,7 @@ pub fn router<
         .route(
             "/items/{itemId}",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[29], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[31], params, request, |host, ctx, call| async move {
                     let item_id = call.path("itemId")?;
                     let reply = host.get_item(ctx, item_id).await?;
                     Ok(rt::json(200, reply))
@@ -1057,7 +1105,7 @@ pub fn router<
         .route(
             "/items/{itemId}/progress",
             routing::put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[30], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[32], params, request, |host, ctx, call| async move {
                     let item_id = call.path("itemId")?;
                     let body = call.body().await?;
                     let reply = host.save_progress(ctx, item_id, body).await?;
@@ -1069,7 +1117,7 @@ pub fn router<
         .route(
             "/libraries",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[31], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[33], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.list_libraries(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -1077,7 +1125,7 @@ pub fn router<
                 .await
             })
             .post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[32], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[34], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.create_library(ctx, body).await?;
                     Ok(rt::json(201, reply))
@@ -1088,7 +1136,7 @@ pub fn router<
         .route(
             "/libraries/{libraryId}",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[33], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[35], params, request, |host, ctx, call| async move {
                     let library_id = call.path("libraryId")?;
                     let reply = host.get_library(ctx, library_id).await?;
                     Ok(rt::json(200, reply))
@@ -1096,7 +1144,7 @@ pub fn router<
                 .await
             })
             .put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[34], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[36], params, request, |host, ctx, call| async move {
                     let library_id = call.path("libraryId")?;
                     let body = call.body().await?;
                     let reply = host.update_library(ctx, library_id, body).await?;
@@ -1105,7 +1153,7 @@ pub fn router<
                 .await
             })
             .delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[35], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[37], params, request, |host, ctx, call| async move {
                     let library_id = call.path("libraryId")?;
                     let reply = host.delete_library(ctx, library_id).await?;
                     Ok(rt::empty(reply))
@@ -1116,7 +1164,7 @@ pub fn router<
         .route(
             "/libraries/{libraryId}/scan",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[36], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[38], params, request, |host, ctx, call| async move {
                     let library_id = call.path("libraryId")?;
                     let reply = host.start_scan(ctx, library_id).await?;
                     Ok(rt::json(202, reply))
@@ -1127,7 +1175,7 @@ pub fn router<
         .route(
             "/items/{itemId}/playback",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[37], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[39], params, request, |host, ctx, call| async move {
                     let item_id = call.path("itemId")?;
                     let body = call.body().await?;
                     let reply = host.start_playback(ctx, item_id, body).await?;
@@ -1139,7 +1187,7 @@ pub fn router<
         .route(
             "/playbacks/{playbackId}",
             routing::delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[38], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[40], params, request, |host, ctx, call| async move {
                     let playback_id = call.path("playbackId")?;
                     let reply = host.stop_playback(ctx, playback_id).await?;
                     Ok(rt::empty(reply))
@@ -1150,7 +1198,7 @@ pub fn router<
         .route(
             "/screens/{screenId}",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[39], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[41], params, request, |host, ctx, call| async move {
                     let screen_id = call.path("screenId")?;
                     let body = call.body().await?;
                     let reply = host.render_screen(ctx, screen_id, body).await?;
@@ -1162,7 +1210,7 @@ pub fn router<
         .route(
             "/menu",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[40], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[42], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.render_menu(ctx, body).await?;
                     Ok(rt::raw(reply))
@@ -1173,7 +1221,7 @@ pub fn router<
         .route(
             "/screens/{screenId}/personal",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[41], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[43], params, request, |host, ctx, call| async move {
                     let screen_id = call.path("screenId")?;
                     let query = call.query()?;
                     let reply = host.get_page_personal(ctx, screen_id, query).await?;
@@ -1182,7 +1230,7 @@ pub fn router<
                 .await
             })
             .put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[42], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[44], params, request, |host, ctx, call| async move {
                     let screen_id = call.path("screenId")?;
                     let query = call.query()?;
                     let body = call.body().await?;
@@ -1192,7 +1240,7 @@ pub fn router<
                 .await
             })
             .delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[43], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[45], params, request, |host, ctx, call| async move {
                     let screen_id = call.path("screenId")?;
                     let query = call.query()?;
                     let reply = host.reset_page_personal(ctx, screen_id, query).await?;
@@ -1204,7 +1252,7 @@ pub fn router<
         .route(
             "/menu/personal",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[44], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[46], params, request, |host, ctx, call| async move {
                     let query = call.query()?;
                     let reply = host.get_menu_personal(ctx, query).await?;
                     Ok(rt::raw(reply))
@@ -1212,7 +1260,7 @@ pub fn router<
                 .await
             })
             .put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[45], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[47], params, request, |host, ctx, call| async move {
                     let query = call.query()?;
                     let body = call.body().await?;
                     let reply = host.save_menu_personal(ctx, query, body).await?;
@@ -1221,7 +1269,7 @@ pub fn router<
                 .await
             })
             .delete(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[46], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[48], params, request, |host, ctx, call| async move {
                     let query = call.query()?;
                     let reply = host.reset_menu_personal(ctx, query).await?;
                     Ok(rt::empty(reply))
@@ -1232,7 +1280,7 @@ pub fn router<
         .route(
             "/looks/current",
             routing::put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[47], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[49], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.choose_look(ctx, body).await?;
                     Ok(rt::empty(reply))
@@ -1243,7 +1291,7 @@ pub fn router<
         .route(
             "/pictures/{pictureId}",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[48], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[50], params, request, |host, ctx, call| async move {
                     let picture_id = call.path("pictureId")?;
                     let query = call.query()?;
                     let reply = host.get_picture(ctx, picture_id, query).await?;
@@ -1255,7 +1303,7 @@ pub fn router<
         .route(
             "/health",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[49], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[51], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.get_health(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -1266,7 +1314,7 @@ pub fn router<
         .route(
             "/server",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[50], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[52], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.get_server(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -1277,7 +1325,7 @@ pub fn router<
         .route(
             "/openapi.json",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[51], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[53], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.get_contract(ctx).await?;
                     Ok(rt::raw(reply))
@@ -1288,7 +1336,7 @@ pub fn router<
         .route(
             "/events",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[52], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[54], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.stream_events(ctx).await?;
                     Ok(rt::raw(reply))
@@ -1299,7 +1347,7 @@ pub fn router<
         .route(
             "/network",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[53], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[55], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.get_network(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -1307,7 +1355,7 @@ pub fn router<
                 .await
             })
             .put(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[54], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[56], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.change_port(ctx, body).await?;
                     Ok(rt::json(200, reply))
@@ -1318,7 +1366,7 @@ pub fn router<
         .route(
             "/network/restart",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[55], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[57], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.restart_server(ctx).await?;
                     Ok(rt::empty(reply))
@@ -1329,7 +1377,7 @@ pub fn router<
         .route(
             "/settings",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[56], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[58], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.get_settings(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -1337,7 +1385,7 @@ pub fn router<
                 .await
             })
             .patch(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[57], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[59], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.change_settings(ctx, body).await?;
                     Ok(rt::json(200, reply))
@@ -1348,7 +1396,7 @@ pub fn router<
         .route(
             "/tasks",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[58], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[60], params, request, |host, ctx, call| async move {
                     let _ = call;
                     let reply = host.list_tasks(ctx).await?;
                     Ok(rt::json(200, reply))
@@ -1356,7 +1404,7 @@ pub fn router<
                 .await
             })
             .post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[59], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[61], params, request, |host, ctx, call| async move {
                     let body = call.body().await?;
                     let reply = host.start_task(ctx, body).await?;
                     Ok(rt::json(202, reply))
@@ -1367,7 +1415,7 @@ pub fn router<
         .route(
             "/tasks/{taskId}",
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[60], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[62], params, request, |host, ctx, call| async move {
                     let task_id = call.path("taskId")?;
                     let reply = host.get_task(ctx, task_id).await?;
                     Ok(rt::json(200, reply))
@@ -1378,7 +1426,7 @@ pub fn router<
         .route(
             "/tasks/{taskId}/cancel",
             routing::post(|State(host): State<S>, params: RawPathParams, request: Request| async move {
-                rt::run(host, &OPERATIONS[61], params, request, |host, ctx, call| async move {
+                rt::run(host, &OPERATIONS[63], params, request, |host, ctx, call| async move {
                     let task_id = call.path("taskId")?;
                     let reply = host.cancel_task(ctx, task_id).await?;
                     Ok(rt::empty(reply))

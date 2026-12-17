@@ -13,7 +13,8 @@ mod client;
 mod error;
 mod proxy;
 mod redirect;
-mod tls;
+/// The shared TLS setup, for the HTTP client and for other protocols that run over TLS (mail).
+pub mod tls;
 
 pub use body::Body;
 pub use client::{Client, Options, ProxyMode, Request, Response};

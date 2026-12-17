@@ -7,20 +7,18 @@ use bytes::Bytes;
 use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header};
 use http_body_util::Full;
 use hyper_util::rt::TokioIo;
-use rustls::pki_types::ServerName;
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     net::TcpStream,
     time::timeout,
 };
-use tokio_rustls::TlsConnector;
 
 use crate::{
     body::Body,
     error::Error,
     proxy::{ProxyConfig, ProxyTarget, bare_host},
     redirect::{Redirects, resolve},
-    tls,
+    tls::{self, TlsConnector},
 };
 
 /// Where requests go through a proxy.
@@ -192,7 +190,7 @@ impl Client {
                 connect_timeout: options.connect_timeout,
                 read_timeout: options.read_timeout,
                 proxy,
-                tls: TlsConnector::from(tls::config(&options.extra_roots)?),
+                tls: tls::connector(&options.extra_roots)?,
             }),
         })
     }
@@ -314,7 +312,7 @@ impl Client {
             }
         };
         if https {
-            let name = ServerName::try_from(host.to_owned()).map_err(|_| Error::BadAddress(host.to_owned()))?;
+            let name = tls::server_name(host)?;
             let secured = self.inner.tls.connect(name, io).await.map_err(|e| Error::Network(format!("{host}: {e}")))?;
             io = Box::pin(secured);
         }

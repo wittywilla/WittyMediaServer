@@ -9,6 +9,12 @@ API: `Client::new(Options)`, `client.send(Request).await -> Response`; `Request:
 `Response::{status, header, content_length, read_all(limit).await, into_body()}`; `Body::chunk().await` streams, and
 `Body::limit(n)` refuses more than `n` bytes. `ProxyConfig` holds the proxy rules as a pure type.
 
+For protocols that run their own TLS over a plain socket (mail), `wms_net::tls` gives the same setup the client uses:
+`tls::connector(extra_roots: &[Vec<u8>]) -> Result<TlsConnector, Error>` (ring provider passed in, the system's
+certificates through the platform verifier, or only the given DER roots when any are passed, for loopback tests) and
+`tls::server_name(host)` (a host name or an address, brackets allowed). `TlsConnector`, `TlsStream` and `ServerName` are
+re-exported there so callers need no `tokio-rustls` dependency. The client builds its connector with the same function.
+
 ## Decisions
 
 | Decision | Why |
@@ -28,8 +34,8 @@ API: `Client::new(Options)`, `client.send(Request).await -> Response`; `Request:
 ## Adopting it
 
 - wms-update: done. `Fetcher` holds a `Client`; downloads stream through `Download::next_chunk`.
-- wms-notify: delete the hand-rolled hyper client, `tokio-rustls` and `webpki-roots` dependencies; build one `Client`
-  and call `send`. Its tests trust their loopback TLS server through `Options::extra_roots`.
+- wms-notify: done. Webhooks use one `Client`; mail uses `tls::connector`. Its tests trust their loopback TLS server
+  through `extra_roots`.
 - wms-remote: stop using `instant-acme`'s `hyper-rustls` feature; implement its HTTP client trait over `Client::send`.
 - Modules and metadata fetchers: take a `Client` clone; never add another HTTP client crate.
 

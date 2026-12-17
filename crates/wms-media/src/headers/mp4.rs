@@ -497,7 +497,7 @@ fn audio(entry: &Boxed, s: &mut StreamInfo) -> Option<()> {
         }
         _ => return None,
     }
-    s.audio = Some(AudioFacts { channels, layout: simple_layout(channels), sample_rate: Some(rate), bit_depth: None, objects: false });
+    s.audio = Some(AudioFacts { channels, layout: simple_layout(channels), sample_rate: Some(rate), ..AudioFacts::default() });
     Some(())
 }
 

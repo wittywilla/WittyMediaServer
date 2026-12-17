@@ -132,8 +132,7 @@ pub(super) fn read(src: &mut Src) -> Option<MediaInfo> {
             channels: frame.channels,
             layout: super::simple_layout(frame.channels),
             sample_rate: Some(frame.rate),
-            bit_depth: None,
-            objects: false,
+            ..AudioFacts::default()
         }),
         filename: None,
     }];

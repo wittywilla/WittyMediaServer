@@ -19,8 +19,8 @@ mod tail;
 mod tools;
 
 pub use describe::{
-    audio_format_from, audio_format_name, bit_depth_from_pixel_format, is_interlaced, normalize_language, stereo_from_file_name,
-    stereo_from_mode,
+    PictureRange, audio_format_from, audio_format_name, bit_depth_from_pixel_format, dynamic_range_name, flatten_filter, is_interlaced,
+    normalize_language, picture_range, stereo_from_file_name, stereo_from_mode,
 };
 pub use error::{MediaError, Result};
 pub use formats::{DISC_FORMATS, LIBRARY_FORMATS, concat_input, file_input, library_formats_for, short_formats};

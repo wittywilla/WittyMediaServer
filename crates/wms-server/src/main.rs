@@ -223,7 +223,13 @@ fn open_browser(port: u16) {
         c
     };
     command.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    if let Err(error) = command.spawn() {
+    // Waited for on a thread of its own, so that it doesn't stay behind as a zombie until the server ends.
+    let spawned = std::thread::Builder::new().name("open-browser".into()).spawn(move || {
+        if let Err(error) = command.status() {
+            tracing::debug!(%error, "no browser could be opened");
+        }
+    });
+    if let Err(error) = spawned {
         tracing::debug!(%error, "no browser could be opened");
     }
 }

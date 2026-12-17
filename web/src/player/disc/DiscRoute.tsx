@@ -27,8 +27,11 @@ export default function DiscRoute() {
   const memory = useMemo(() => discMemory(key), [key])
   const prefs = useMemo(() => {
     const p = discPrefsOf(view.prefs)
-    return q.startPref ? { ...p, start: q.startPref } : p
-  }, [view.prefs, q.startPref])
+    const withStart = q.startPref ? { ...p, start: q.startPref } : p
+    // The disc's own insert effect (its "Disc settings", for everyone) wins over the viewer's; drive sounds need it on.
+    if (q.fx === undefined) return withStart
+    return { ...withStart, insertAnimation: q.fx, driveSounds: q.fx && withStart.driveSounds }
+  }, [view.prefs, q.startPref, q.fx])
   const back = () => { if (window.history.length > 1) go(-1); else go('/') }
   const base = moduleBase(module)
   const host = usePlayerHostActions()

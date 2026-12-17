@@ -75,7 +75,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 [profile.release]
 lto = "thin"
 codegen-units = 1
-strip = "debuginfo"
+# Without the symbol table: over a megabyte, and a panic still says its file and line. Keeps the binary in its budget
+# (scripts/rust/budgets.json).
+strip = "symbols"
 
 [profile.dev]
 debug = "line-tables-only"

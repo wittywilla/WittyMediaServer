@@ -373,6 +373,41 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Limits' }
         default: { $ref: '#/components/responses/Problem' }
+  /accounts/{accountId}/screen-time:
+    get:
+      operationId: getScreenTime
+      tags: [accounts]
+      summary: An account's screen time today, as its time rules count it. Anyone may see their own.
+      x-witty-auth: user
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Today's screen time.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScreenTime' }
+        default: { $ref: '#/components/responses/Problem' }
+  /accounts/{accountId}/screen-time/extra:
+    post:
+      operationId: giveExtraTime
+      tags: [accounts]
+      summary: Give an account more time today, and as long past its hours from now.
+      x-witty-auth: adult
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExtraTime' }
+      responses:
+        '200':
+          description: Its screen time now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScreenTime' }
+        default: { $ref: '#/components/responses/Problem' }
   /pairings:
     post:
       operationId: startPairing
@@ -668,17 +703,93 @@ components:
     Limits:
       type: object
       description: >-
-        What an account may see. A limit that is left out isn't there. musicAges is used for music in place of ages, as
-        most songs have no rating. A title outside the limits doesn't exist for
-        that account: not in lists, searches or counts, and not by its address.
+        What an account may see and do. A limit that is left out isn't there. A title outside the limits doesn't exist
+        for that account: not in lists, searches or counts, and not by its address. Titles named in blocked are never
+        allowed; titles named in allowed are, whatever the other limits say.
       additionalProperties: false
       properties:
         ages: { $ref: '#/components/schemas/AgeLimit' }
-        musicAges: { $ref: '#/components/schemas/AgeLimit' }
+        kinds: { $ref: '#/components/schemas/KindAges' }
         libraryIds: { type: array, maxItems: 1000, items: { type: string }, description: Only these libraries. Empty means none. }
         onlyGenres: { type: array, minItems: 1, maxItems: 200, items: { type: string, minLength: 1, maxLength: 60 }, description: Only titles with one of these. }
         blockedGenres: { type: array, maxItems: 200, items: { type: string, minLength: 1, maxLength: 60 } }
+        blockedTags: { type: array, maxItems: 200, items: { type: string, minLength: 1, maxLength: 60 }, description: No videos with any of these tags. }
+        allowed: { $ref: '#/components/schemas/LimitTitles' }
+        blocked: { $ref: '#/components/schemas/LimitTitles' }
+        channels: { $ref: '#/components/schemas/ChannelLimit' }
+        off: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/LimitFeature' }, description: What it may not do. }
+        time: { $ref: '#/components/schemas/TimeRules' }
         keptOnDevice: { type: boolean, description: 'Leaving the account on a device it''s signed in on takes the parents'' PIN, once one is set.' }
+    KindAges:
+      type: object
+      description: Age limits for one kind of title each, in place of ages. Most songs have no rating, so music often has its own.
+      additionalProperties: false
+      properties:
+        film: { $ref: '#/components/schemas/AgeLimit' }
+        tv: { $ref: '#/components/schemas/AgeLimit' }
+        game: { $ref: '#/components/schemas/AgeLimit' }
+        music: { $ref: '#/components/schemas/AgeLimit' }
+        book: { $ref: '#/components/schemas/AgeLimit' }
+    LimitTitles:
+      type: object
+      description: Titles named one by one, by show, or by a collection that lists them. One made from a rule names nothing.
+      additionalProperties: false
+      properties:
+        itemIds: { type: array, maxItems: 5000, items: { type: string } }
+        showIds: { type: array, maxItems: 5000, items: { type: string } }
+        collectionIds: { type: array, maxItems: 500, items: { type: string } }
+    ChannelLimit:
+      type: object
+      description: Which channels it may watch. Left out, every channel.
+      additionalProperties: false
+      required: [library, tuner]
+      properties:
+        library: { type: boolean, description: 'The server''s own channels, made from its libraries.' }
+        tuner: { type: boolean, description: Channels from tuners and internet TV. }
+    LimitFeature:
+      type: string
+      description: >-
+        Something an account can be kept from doing. games also keeps games out of lists. watchParties is starting and
+        joining them, remoteControl playing on other devices, away using the server away from home, editProfile changing
+        its own name and picture, and editLayout rearranging pages for itself.
+      enum: [games, recordings, downloads, sharing, comments, watchParties, remoteControl, away, editProfile, editLayout]
+    TimeRules:
+      type: object
+      description: >-
+        When it may play things, and for how long each day. Times are HH:MM on the server's clock. A bedtime with no
+        earliest time starts the day at 06:00.
+      additionalProperties: false
+      properties:
+        schoolDayMinutes: { type: integer, format: int32, minimum: 0, maximum: 1440, description: Minutes a day Monday to Friday. 0 is no allowance. }
+        weekendMinutes: { type: integer, format: int32, minimum: 0, maximum: 1440, description: Minutes a day at the weekend. 0 is no allowance. }
+        from: { type: string, minLength: 5, maxLength: 5, description: The earliest time of day. }
+        schoolNightUntil: { type: string, minLength: 5, maxLength: 5, description: 'Bedtime before a school day, Sunday to Thursday.' }
+        weekendUntil: { type: string, minLength: 5, maxLength: 5, description: Bedtime on Friday and Saturday. }
+    ScreenTime:
+      type: object
+      description: Whether an account may play now, and its screen time today.
+      additionalProperties: false
+      required: [allowed, usedSeconds, extraSeconds]
+      properties:
+        allowed: { type: boolean }
+        reason: { $ref: '#/components/schemas/ScreenTimeReason' }
+        message: { type: string, description: 'Why not, fit to show.' }
+        allowanceSeconds: { type: integer, format: int64, description: 'Today''s allowance with extra time added. Left out for none.' }
+        usedSeconds: { type: integer, format: int64 }
+        extraSeconds: { type: integer, format: int64, description: Extra time a parent gave today. }
+        remainingSeconds: { type: integer, format: int64, description: How long playing may go on from now. Left out when nothing stops it today. }
+        until: { type: string, format: date-time, description: When playing must stop. }
+        nextAt: { type: string, format: date-time, description: When playing may start again. }
+    ScreenTimeReason:
+      type: string
+      description: allowance is today's time used up, bedtime past the last hour, and early before the first.
+      enum: [allowance, bedtime, early]
+    ExtraTime:
+      type: object
+      additionalProperties: false
+      required: [minutes]
+      properties:
+        minutes: { type: integer, format: int32, minimum: 1, maximum: 1440 }
     AgeLimit:
       type: object
       additionalProperties: false

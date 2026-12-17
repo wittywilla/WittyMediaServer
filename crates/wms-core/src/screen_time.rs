@@ -1,0 +1,723 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Screen time: when an account may play things, for how long each day, and how much it has had.
+//!
+//! It's counted by the server's own clock from the requests playing makes (a stream's parts, a progress report), never
+//! from what an app says it played. Requests less than [`GAP`] apart are one stretch of watching and the time between
+//! them counts; a longer silence is a pause. Two devices playing at once on one account count once.
+
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicI64, Ordering},
+    },
+    time::Duration,
+};
+
+use jiff::{
+    Timestamp, ToSpan, Zoned,
+    civil::{Date, Weekday},
+    tz::TimeZone,
+};
+use serde::{Deserialize, Serialize};
+use wms_db::rusqlite::{Connection, OptionalExtension, params};
+
+use crate::{Core, Error, Viewer, accounts, events::Change};
+
+/// The longest silence that still counts as watching. Apps report where they are every ten seconds, and a stream asks
+/// for a part every few.
+pub const GAP: Duration = Duration::from_secs(90);
+/// How much time is held in memory before it's written down.
+const FLUSH_AFTER_MS: i64 = 5_000;
+/// How many accounts are followed at once. One is an account that played lately.
+const MAX_TRACKED: usize = 512;
+/// How long a day's screen time is kept.
+const KEPT_DAYS: i32 = 400;
+/// A whole day: an allowance can't be more.
+pub const MAX_DAY_MINUTES: u16 = 24 * 60;
+/// When the day starts for an account with a bedtime and no earliest time. Without it, bedtime would end at midnight.
+const DEFAULT_FROM: u16 = 6 * 60;
+
+/// When an account may play things, and for how long each day. The default is no rule at all.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimeRules {
+    /// Minutes a day on school days, Monday to Friday. 0 is no allowance, so only the hours apply.
+    #[serde(default)]
+    pub school_day_minutes: u16,
+    /// Minutes a day at the weekend.
+    #[serde(default)]
+    pub weekend_minutes: u16,
+    /// The earliest time of day, as `07:00`.
+    pub from: Option<String>,
+    /// Bedtime on the evening before a school day, Sunday to Thursday.
+    pub school_night_until: Option<String>,
+    /// Bedtime on Friday and Saturday.
+    pub weekend_until: Option<String>,
+}
+
+/// Minutes into the day of a time written `HH:MM`.
+fn clock(time: &str) -> Option<u16> {
+    let b = time.as_bytes();
+    if b.len() != 5 || b[2] != b':' || ![0, 1, 3, 4].iter().all(|&i| b[i].is_ascii_digit()) {
+        return None;
+    }
+    let digit = |i: usize| u16::from(b[i] - b'0');
+    let (hours, minutes) = (digit(0) * 10 + digit(1), digit(3) * 10 + digit(4));
+    (hours < 24 && minutes < 60).then_some(hours * 60 + minutes)
+}
+
+fn school_day(day: Weekday) -> bool {
+    !matches!(day, Weekday::Saturday | Weekday::Sunday)
+}
+
+/// The moment `minutes` into a day, where the server is. A time skipped when the clocks go forward is read as the
+/// moment after the jump.
+fn at(day: Date, minutes: u16, zone: &TimeZone) -> Timestamp {
+    let time = jiff::civil::time((minutes / 60) as i8, (minutes % 60) as i8, 0, 0);
+    zone.to_ambiguous_timestamp(day.to_datetime(time)).compatible().unwrap_or(Timestamp::MAX)
+}
+
+fn midnight(day: Date, zone: &TimeZone) -> Timestamp {
+    at(day, 0, zone)
+}
+
+impl TimeRules {
+    /// What a child's account starts with: two hours on a school day and three at the weekend, between 7:00 and
+    /// bedtime at 19:30 before a school day and 20:30 before the weekend.
+    pub fn for_kids() -> TimeRules {
+        TimeRules {
+            school_day_minutes: 120,
+            weekend_minutes: 180,
+            from: Some("07:00".into()),
+            school_night_until: Some("19:30".into()),
+            weekend_until: Some("20:30".into()),
+        }
+    }
+
+    /// Whether they limit nothing.
+    pub fn is_empty(&self) -> bool {
+        self.school_day_minutes == 0
+            && self.weekend_minutes == 0
+            && self.from.is_none()
+            && self.school_night_until.is_none()
+            && self.weekend_until.is_none()
+    }
+
+    /// What's wrong with rules someone typed. `field` is where they are in the request.
+    pub fn check(&self, field: &str) -> Result<(), Error> {
+        for (name, minutes) in [("schoolDayMinutes", self.school_day_minutes), ("weekendMinutes", self.weekend_minutes)]
+        {
+            if minutes > MAX_DAY_MINUTES {
+                return Err(Error::invalid(format!("{field}/{name}"), "Minutes a day must be between 0 and 1440."));
+            }
+        }
+        let from = match &self.from {
+            None => DEFAULT_FROM,
+            Some(from) => clock(from)
+                .ok_or_else(|| Error::invalid(format!("{field}/from"), "Write a time of day, such as 07:00."))?,
+        };
+        for (name, until) in [("schoolNightUntil", &self.school_night_until), ("weekendUntil", &self.weekend_until)] {
+            let Some(until) = until else { continue };
+            let until = clock(until)
+                .ok_or_else(|| Error::invalid(format!("{field}/{name}"), "Write a time of day, such as 20:30."))?;
+            if until <= from {
+                return Err(Error::invalid(
+                    format!("{field}/{name}"),
+                    "Bedtime has to be later in the day than the earliest time.",
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// How long it may play on a day, in seconds. `None` is no allowance that day.
+    pub fn allowance(&self, day: Date) -> Option<u32> {
+        let minutes = if school_day(day.weekday()) { self.school_day_minutes } else { self.weekend_minutes };
+        (minutes > 0).then(|| u32::from(minutes) * 60)
+    }
+
+    /// The hours of a day in which playing is allowed. `None` when no hours are set.
+    fn window(&self, day: Date, zone: &TimeZone) -> Option<(Timestamp, Timestamp)> {
+        if self.from.is_none() && self.school_night_until.is_none() && self.weekend_until.is_none() {
+            return None;
+        }
+        let tomorrow = day.tomorrow().ok()?;
+        let bed = if school_day(tomorrow.weekday()) { &self.school_night_until } else { &self.weekend_until };
+        let bed = bed.as_deref().and_then(clock);
+        let start = match self.from.as_deref().and_then(clock) {
+            Some(from) => from,
+            None if bed.is_some() => DEFAULT_FROM,
+            None => 0,
+        };
+        let until = bed.map_or_else(|| midnight(tomorrow, zone), |bed| at(day, bed, zone));
+        Some((at(day, start, zone), until))
+    }
+
+    /// Whether it may play at `now`, having had `usage` today. Extra time counts twice over, as a parent means it to:
+    /// it's added to the day's allowance, and until it runs out the hours don't apply.
+    pub fn verdict(&self, now: &Zoned, usage: Usage) -> Verdict {
+        let mut v = Verdict {
+            allowed: true,
+            reason: None,
+            allowance: None,
+            used: usage.used,
+            extra: usage.extra,
+            remaining: None,
+            until: None,
+            next_at: None,
+        };
+        if self.is_empty() {
+            return v;
+        }
+        let (zone, day, moment) = (now.time_zone(), now.date(), now.timestamp());
+        let seconds = |a: Timestamp, b: Timestamp| (b.as_second() - a.as_second()).clamp(0, i64::from(u32::MAX)) as u32;
+        if let Some(allowance) = self.allowance(day) {
+            let allowance = allowance + usage.extra;
+            v.allowance = Some(allowance);
+            let left = allowance.saturating_sub(usage.used);
+            if left == 0 {
+                let tomorrow = day.tomorrow().unwrap_or(day);
+                let next = self.window(tomorrow, zone).map_or_else(|| midnight(tomorrow, zone), |(from, _)| from);
+                return Verdict {
+                    allowed: false,
+                    reason: Some(Reason::Allowance),
+                    remaining: Some(0),
+                    next_at: Some(next),
+                    ..v
+                };
+            }
+            v.remaining = Some(left);
+            v.until = moment.checked_add(i64::from(left).seconds()).ok();
+        }
+        let Some((from, until)) = self.window(day, zone) else { return v };
+        let past = usage.extra_until > moment; // a parent said: a little longer
+        if moment < from && !past {
+            return Verdict {
+                allowed: false,
+                reason: Some(Reason::Early),
+                remaining: Some(0),
+                until: None,
+                next_at: Some(from),
+                ..v
+            };
+        }
+        if moment >= until && !past {
+            let next = day.tomorrow().ok().and_then(|d| self.window(d, zone)).map(|(from, _)| from);
+            return Verdict {
+                allowed: false,
+                reason: Some(Reason::Bedtime),
+                remaining: Some(0),
+                until: None,
+                next_at: next,
+                ..v
+            };
+        }
+        let stop =
+            if past && (usage.extra_until > until || usage.extra_until < from) { usage.extra_until } else { until };
+        let left = seconds(moment, stop).max(1);
+        if v.remaining.is_none_or(|r| left < r) {
+            v.remaining = Some(left);
+            v.until = Some(stop);
+        }
+        v
+    }
+}
+
+/// Why an account can't play right now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Reason {
+    /// Today's time is used up.
+    Allowance,
+    /// It's past the last hour.
+    Bedtime,
+    /// It's before the first hour.
+    Early,
+}
+
+/// What an account has had today.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Usage {
+    /// Seconds played.
+    pub used: u32,
+    /// Extra seconds a parent gave.
+    pub extra: u32,
+    /// Until when a parent let it go on past its hours.
+    pub extra_until: Timestamp,
+}
+
+/// Whether an account may play, at one moment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Verdict {
+    /// Whether it may.
+    pub allowed: bool,
+    /// Why not.
+    pub reason: Option<Reason>,
+    /// Today's allowance in seconds, extra time included. `None` for none.
+    pub allowance: Option<u32>,
+    /// Seconds played today.
+    pub used: u32,
+    /// Extra seconds a parent gave today.
+    pub extra: u32,
+    /// How long playing may go on from now, whichever limit comes first. `None` when nothing stops it today.
+    pub remaining: Option<u32>,
+    /// When playing must stop.
+    pub until: Option<Timestamp>,
+    /// When playing may start again.
+    pub next_at: Option<Timestamp>,
+}
+
+impl Verdict {
+    /// What the person watching is told when they can't play.
+    pub fn message(&self) -> &'static str {
+        match self.reason {
+            Some(Reason::Allowance) => "That's all the screen time for today. A parent can add more.",
+            Some(Reason::Bedtime) => {
+                "It's past the time this profile can watch tonight. A parent can allow a little longer."
+            }
+            Some(Reason::Early) => "It's too early for this profile to watch. A parent can allow it.",
+            None => "",
+        }
+    }
+}
+
+/// A day of the server's calendar as YYYYMMDD.
+pub fn day_number(day: Date) -> i32 {
+    i32::from(day.year()) * 10_000 + i32::from(day.month()) * 100 + i32::from(day.day())
+}
+
+#[derive(Debug, Default)]
+struct Tracked {
+    day: i32,
+    loaded: bool,
+    /// As written down.
+    usage: Usage,
+    /// Counted, not yet written down.
+    pending_ms: i64,
+    /// The last request that counted, in milliseconds since 1970.
+    mark: Option<i64>,
+}
+
+/// The clock screen time goes by, and what's held of each account's day.
+#[derive(Debug)]
+pub(crate) struct Tracker {
+    zone: TimeZone,
+    /// Seconds the clock is turned, for tests.
+    turned: AtomicI64,
+    tracked: tokio::sync::Mutex<HashMap<i64, Tracked>>,
+}
+
+impl Default for Tracker {
+    fn default() -> Tracker {
+        Tracker { zone: TimeZone::system(), turned: AtomicI64::new(0), tracked: Default::default() }
+    }
+}
+
+impl Tracker {
+    fn now(&self) -> Zoned {
+        let turned = self.turned.load(Ordering::Relaxed);
+        let now = Timestamp::now().checked_add(turned.seconds()).unwrap_or_else(|_| Timestamp::now());
+        now.to_zoned(self.zone.clone())
+    }
+}
+
+fn load(c: &Connection, account: i64, day: i32, today: Date) -> Result<Usage, Error> {
+    let sql = "SELECT seconds, extra_seconds, extra_until FROM screen_time WHERE account_id = ?1 AND day = ?2";
+    let row: Option<(u32, u32, i64)> =
+        c.query_row(sql, params![account, day], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
+    if row.is_none() {
+        // The first look of a day: a good moment to drop what's too old to show.
+        let old = today.checked_sub(KEPT_DAYS.days()).map_or(0, day_number);
+        c.execute("DELETE FROM screen_time WHERE account_id = ?1 AND day < ?2", params![account, old])?;
+    }
+    let (used, extra, until) = row.unwrap_or_default();
+    // More time given late in the evening is kept with that day, and may run past midnight: the new day honours it.
+    let sql = "SELECT IFNULL(MAX(extra_until), 0) FROM screen_time WHERE account_id = ?1 AND day < ?2";
+    let before: i64 = c.query_row(sql, params![account, day], |r| r.get(0))?;
+    let extra_until = Timestamp::from_second(until.max(before)).unwrap_or(Timestamp::UNIX_EPOCH);
+    Ok(Usage { used, extra, extra_until })
+}
+
+impl Core {
+    /// Brings an account's day up to date in `tracked`, loading it the first time and when the day has turned.
+    async fn entry<'a>(&self, tracked: &'a mut HashMap<i64, Tracked>, account: i64, now: &Zoned) -> &'a mut Tracked {
+        let ms = now.timestamp().as_millisecond();
+        if !tracked.contains_key(&account) && tracked.len() >= MAX_TRACKED {
+            // Whoever stopped a while ago has nothing held here.
+            tracked.retain(|_, t| t.mark.is_some_and(|m| ms - m <= GAP.as_millis() as i64) || t.pending_ms >= 1000);
+            if tracked.len() >= MAX_TRACKED {
+                for (id, t) in tracked.iter_mut() {
+                    self.flush_one(*id, t).await;
+                }
+                tracked.clear();
+            }
+        }
+        let day = day_number(now.date());
+        let t = tracked.entry(account).or_default();
+        if t.day != day || !t.loaded {
+            self.flush_one(account, t).await; // what was held belongs to the day it was played on
+            let (today, db) = (now.date(), self.inner.db.clone());
+            let usage = db.read(move |c| load(c, account, day, today)).await;
+            t.day = day;
+            t.pending_ms = 0;
+            t.loaded = usage.is_ok();
+            t.usage = usage.unwrap_or_else(|error| {
+                tracing::warn!(%error, account, "couldn't read an account's screen time");
+                Usage::default()
+            });
+        }
+        t
+    }
+
+    /// Writes down what's held of an account's day. What can't be written is kept, and tried again next time.
+    async fn flush_one(&self, account: i64, t: &mut Tracked) {
+        let seconds = t.pending_ms / 1000;
+        if seconds <= 0 || t.day == 0 {
+            return;
+        }
+        let day = t.day;
+        let add = self.inner.db.write(move |tx| {
+            let sql = "INSERT INTO screen_time (account_id, day, seconds) VALUES (?1, ?2, ?3)
+                       ON CONFLICT (account_id, day) DO UPDATE SET seconds = seconds + excluded.seconds";
+            tx.execute(sql, params![account, day, seconds]).map_err(Error::from)
+        });
+        match add.await {
+            Ok(_) => {
+                t.pending_ms -= seconds * 1000;
+                t.usage.used = t.usage.used.saturating_add(seconds as u32);
+            }
+            Err(error) => tracing::warn!(%error, account, "couldn't write down screen time"),
+        }
+    }
+
+    /// Notes that an account is playing something now, and what it has had today.
+    async fn tick(&self, account: i64) -> (Zoned, Usage) {
+        let now = self.inner.screen.now();
+        let mut tracked = self.inner.screen.tracked.lock().await;
+        let t = self.entry(&mut tracked, account, &now).await;
+        let ms = now.timestamp().as_millisecond();
+        if let Some(mark) = t.mark
+            && ms > mark
+            && ms - mark <= GAP.as_millis() as i64
+        {
+            t.pending_ms += ms - mark;
+        }
+        t.mark = Some(ms);
+        if t.pending_ms >= FLUSH_AFTER_MS {
+            self.flush_one(account, t).await;
+        }
+        let mut usage = t.usage;
+        usage.used = usage.used.saturating_add((t.pending_ms / 1000) as u32);
+        (now, usage)
+    }
+
+    /// What an account has had today, with what isn't written down yet.
+    async fn usage(&self, account: i64) -> (Zoned, Usage) {
+        let now = self.inner.screen.now();
+        let mut tracked = self.inner.screen.tracked.lock().await;
+        let t = self.entry(&mut tracked, account, &now).await;
+        let mut usage = t.usage;
+        usage.used = usage.used.saturating_add((t.pending_ms / 1000) as u32);
+        (now, usage)
+    }
+
+    /// Writes down everything held, as the server stops.
+    pub async fn flush_screen_time(&self) {
+        let mut tracked = self.inner.screen.tracked.lock().await;
+        for (account, t) in tracked.iter_mut() {
+            self.flush_one(*account, t).await;
+        }
+    }
+
+    /// Turns the clock screen time goes by. Only for tests.
+    #[doc(hidden)]
+    pub fn turn_screen_clock(&self, by: Duration) {
+        self.inner.screen.turned.fetch_add(by.as_secs() as i64, Ordering::Relaxed);
+    }
+
+    /// Starts playing something for this person. Refused when their time is up; otherwise counted. Whoever plays
+    /// keeps the [`Playing`], tells it as they send, and stops when [`Playing::ended`] does.
+    pub async fn start_playing(&self, viewer: &Viewer) -> Result<Playing, Error> {
+        let account = viewer.account.id;
+        let rules = viewer.limits.time.clone().filter(|r| !r.is_empty());
+        let Some(rules) = rules else {
+            self.tick(account).await; // counted for the report, though nothing limits it
+            return Ok(Playing::new(self, account, None, None));
+        };
+        let (now, usage) = self.usage(account).await;
+        let verdict = rules.verdict(&now, usage);
+        if !verdict.allowed {
+            tracing::info!(account, reason = ?verdict.reason, "playing refused: the account's screen time is over");
+            return Err(Error::ScreenTime(Box::new(verdict)));
+        }
+        self.tick(account).await;
+        Ok(Playing::new(self, account, Some(rules), verdict.until))
+    }
+
+    /// Notes that this person is watching, from a report of where they are. It's counted, and never refused, so
+    /// where they got to is still kept when their time is up. Says how long they have left, if anything limits it.
+    pub async fn still_watching(&self, viewer: &Viewer) -> Option<Verdict> {
+        let account = viewer.account.id;
+        let rules = viewer.limits.time.as_ref().filter(|r| !r.is_empty());
+        let Some(rules) = rules else {
+            self.tick(account).await;
+            return None;
+        };
+        let (now, usage) = self.usage(account).await;
+        let verdict = rules.verdict(&now, usage);
+        if verdict.allowed {
+            self.tick(account).await;
+        }
+        Some(verdict)
+    }
+
+    /// An account's screen time today: their own, or of an account they look after.
+    pub async fn screen_time(&self, viewer: &Viewer, account: i64) -> Result<Verdict, Error> {
+        let (rules, account) = self.rules_of(viewer, account).await?;
+        let (now, usage) = self.usage(account).await;
+        Ok(rules.unwrap_or_default().verdict(&now, usage))
+    }
+
+    /// Gives an account this person looks after more time today: `minutes` more of its allowance, and that long past
+    /// its hours from now.
+    pub async fn give_extra_time(&self, viewer: &Viewer, account: i64, minutes: u16) -> Result<Verdict, Error> {
+        if minutes == 0 || minutes > MAX_DAY_MINUTES {
+            return Err(Error::invalid("/minutes", "Give between 1 and 1440 minutes."));
+        }
+        if account == viewer.account.id && !viewer.limits.is_none() {
+            return Err(Error::NotAllowed("Only whoever looks after this profile can give it more time."));
+        }
+        let (_, account) = self.rules_of(viewer, account).await?;
+        let now = self.inner.screen.now();
+        let (day, until) = (day_number(now.date()), now.timestamp().as_second() + i64::from(minutes) * 60);
+        let mut tracked = self.inner.screen.tracked.lock().await;
+        if let Some(t) = tracked.get_mut(&account) {
+            self.flush_one(account, t).await;
+            t.loaded = false; // read again, with the extra time
+        }
+        let give = self.inner.db.write(move |tx| {
+            let sql = "INSERT INTO screen_time (account_id, day, extra_seconds, extra_until) VALUES (?1, ?2, ?3, ?4)
+                       ON CONFLICT (account_id, day) DO UPDATE SET extra_seconds = extra_seconds + excluded.extra_seconds,
+                       extra_until = MAX(extra_until, excluded.extra_until)";
+            tx.execute(sql, params![account, day, u32::from(minutes) * 60, until]).map_err(Error::from)
+        });
+        give.await?;
+        drop(tracked);
+        tracing::info!(account, minutes, "extra screen time was given");
+        self.account_changed(account);
+        self.tell(Change::Accounts);
+        self.screen_time(viewer, account).await
+    }
+
+    /// An account's time rules, if this person may see them.
+    async fn rules_of(&self, viewer: &Viewer, account: i64) -> Result<(Option<TimeRules>, i64), Error> {
+        if account == viewer.account.id {
+            return Ok((viewer.limits.time.clone(), account));
+        }
+        let viewer = viewer.clone();
+        let find = self.inner.db.read(move |c| {
+            let account = accounts::looked_after(c, &viewer, account)?;
+            let limits = crate::limits::read(c, &account)?;
+            Ok::<_, Error>((limits.time, account.id))
+        });
+        find.await
+    }
+}
+
+/// Something one account is playing, while its time rules allow.
+#[derive(Debug, Clone)]
+pub struct Playing {
+    inner: Arc<PlayingInner>,
+}
+
+#[derive(Debug)]
+struct PlayingInner {
+    core: Core,
+    account: i64,
+    rules: Option<TimeRules>,
+    /// When to look again, in seconds since 1970. `i64::MAX` for never.
+    until: AtomicI64,
+    /// When it was last counted, in seconds since 1970.
+    counted: AtomicI64,
+    over: AtomicBool,
+}
+
+impl Playing {
+    fn new(core: &Core, account: i64, rules: Option<TimeRules>, until: Option<Timestamp>) -> Playing {
+        let until = until.map_or(i64::MAX, Timestamp::as_second);
+        let counted = core.inner.screen.now().timestamp().as_second();
+        Playing {
+            inner: Arc::new(PlayingInner {
+                core: core.clone(),
+                account,
+                rules,
+                until: AtomicI64::new(until),
+                counted: AtomicI64::new(counted),
+                over: AtomicBool::new(false),
+            }),
+        }
+    }
+
+    /// Tells it that more was sent. Counted at most every five seconds; cheap otherwise. Returns false once the
+    /// account's time is up: stop sending.
+    pub fn sent(&self) -> bool {
+        let inner = &self.inner;
+        if inner.over.load(Ordering::Relaxed) {
+            return false;
+        }
+        let now = inner.core.inner.screen.now().timestamp().as_second();
+        let last = inner.counted.load(Ordering::Relaxed);
+        if now - last >= FLUSH_AFTER_MS / 1000
+            && inner.counted.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_ok()
+        {
+            let this = self.clone();
+            tokio::spawn(async move {
+                this.inner.core.tick(this.inner.account).await;
+            });
+        }
+        true
+    }
+
+    /// Ends when the account's time runs out. A parent may have given more by then, so it asks again rather than
+    /// stopping blindly. Never ends for an account with no time rules.
+    pub async fn ended(&self) {
+        let inner = &self.inner;
+        let Some(rules) = &inner.rules else { return std::future::pending().await };
+        loop {
+            if inner.over.load(Ordering::Relaxed) {
+                return;
+            }
+            let until = inner.until.load(Ordering::Relaxed);
+            let now = inner.core.inner.screen.now().timestamp().as_second();
+            if now < until {
+                // A second late, so the moment has surely passed. Never longer than an hour, so a turned clock is seen.
+                let wait = (until.saturating_sub(now)).clamp(0, 3600) as u64 + 1;
+                tokio::time::sleep(Duration::from_secs(wait)).await;
+                continue;
+            }
+            let (now, usage) = inner.core.usage(inner.account).await;
+            let verdict = rules.verdict(&now, usage);
+            if !verdict.allowed {
+                tracing::info!(account = inner.account, "playing stopped: the account's screen time ran out");
+                inner.over.store(true, Ordering::Relaxed);
+                return;
+            }
+            let next = verdict.until.map_or(now.timestamp().as_second() + 3600, Timestamp::as_second);
+            inner.until.store(next, Ordering::Relaxed);
+        }
+    }
+
+    /// Whether the account's time ran out while it played.
+    pub fn is_over(&self) -> bool {
+        self.inner.over.load(Ordering::Relaxed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn zone() -> TimeZone {
+        TimeZone::get("Europe/Amsterdam").expect("the zone")
+    }
+
+    /// A moment on a day of December 2026 where the server is: the 14th is a Monday.
+    fn on(day: i8, hour: i8, minute: i8) -> Zoned {
+        jiff::civil::date(2026, 12, day).at(hour, minute, 0, 0).to_zoned(zone()).expect("a moment")
+    }
+
+    fn rules() -> TimeRules {
+        TimeRules {
+            school_day_minutes: 60,
+            weekend_minutes: 120,
+            from: Some("08:00".into()),
+            school_night_until: Some("20:00".into()),
+            weekend_until: Some("21:30".into()),
+        }
+    }
+
+    #[test]
+    fn times_are_read_and_checked() {
+        assert_eq!(clock("07:30"), Some(450));
+        assert_eq!(clock("23:59"), Some(1439));
+        for wrong in ["7:30", "24:00", "12:60", "ab:cd", "07-30", ""] {
+            assert_eq!(clock(wrong), None, "{wrong}");
+        }
+        assert!(rules().check("/time").is_ok());
+        assert!(TimeRules::for_kids().check("/time").is_ok());
+        let late = TimeRules { from: Some("21:00".into()), ..rules() };
+        assert!(late.check("/time").is_err(), "bedtime before the earliest time");
+        let early_bed = TimeRules { from: None, weekend_until: Some("05:00".into()), ..TimeRules::default() };
+        assert!(early_bed.check("/time").is_err(), "bedtime before the day starts at 06:00");
+        assert!(TimeRules { weekend_minutes: 1441, ..TimeRules::default() }.check("/time").is_err());
+        assert!(TimeRules::default().is_empty());
+    }
+
+    #[test]
+    fn allowance_by_school_day_and_weekend() {
+        let r = rules();
+        assert_eq!(r.allowance(on(14, 12, 0).date()), Some(3600), "Monday");
+        assert_eq!(r.allowance(on(18, 12, 0).date()), Some(3600), "Friday");
+        assert_eq!(r.allowance(on(19, 12, 0).date()), Some(7200), "Saturday");
+        assert_eq!(TimeRules { school_day_minutes: 0, ..r }.allowance(on(14, 12, 0).date()), None);
+    }
+
+    #[test]
+    fn verdicts() {
+        let r = rules();
+        let fresh = Usage::default();
+        // Monday noon, nothing played: an hour left, which comes before bedtime.
+        let v = r.verdict(&on(14, 12, 0), fresh);
+        assert!(v.allowed);
+        assert_eq!(v.remaining, Some(3600));
+        assert_eq!(v.until, Some(on(14, 13, 0).timestamp()));
+
+        // Used up: may start again at 08:00 tomorrow.
+        let v = r.verdict(&on(14, 12, 0), Usage { used: 3600, ..fresh });
+        assert_eq!((v.allowed, v.reason), (false, Some(Reason::Allowance)));
+        assert_eq!(v.next_at, Some(on(15, 8, 0).timestamp()));
+        assert_eq!(v.message(), "That's all the screen time for today. A parent can add more.");
+
+        // Too early, and bedtime before a school day (Sunday) and before the weekend (Friday).
+        let v = r.verdict(&on(14, 7, 59), fresh);
+        assert_eq!((v.allowed, v.reason, v.next_at), (false, Some(Reason::Early), Some(on(14, 8, 0).timestamp())));
+        assert_eq!(r.verdict(&on(20, 20, 0), fresh).reason, Some(Reason::Bedtime), "Sunday 20:00");
+        assert!(r.verdict(&on(18, 21, 0), fresh).allowed, "Friday 21:00");
+        let v = r.verdict(&on(18, 21, 30), fresh);
+        assert_eq!((v.reason, v.next_at), (Some(Reason::Bedtime), Some(on(19, 8, 0).timestamp())));
+
+        // Near bedtime, bedtime comes first.
+        let v = r.verdict(&on(14, 19, 50), fresh);
+        assert_eq!((v.remaining, v.until), (Some(600), Some(on(14, 20, 0).timestamp())));
+
+        // Extra time: more allowance, and past bedtime until it runs out.
+        let extra = Usage { used: 3600, extra: 1800, extra_until: on(14, 20, 30).timestamp() };
+        let v = r.verdict(&on(14, 20, 10), extra);
+        assert!(v.allowed);
+        assert_eq!((v.allowance, v.remaining), (Some(5400), Some(1200)));
+        assert_eq!(v.until, Some(on(14, 20, 30).timestamp()));
+        assert!(!r.verdict(&on(14, 20, 31), extra).allowed);
+
+        // No rules, no limits.
+        let v = TimeRules::default().verdict(&on(14, 3, 0), Usage { used: 99_999, ..fresh });
+        assert!(v.allowed && v.remaining.is_none() && v.allowance.is_none());
+    }
+
+    #[test]
+    fn a_bedtime_alone_starts_the_day_at_six() {
+        let r = TimeRules { school_night_until: Some("19:00".into()), ..TimeRules::default() };
+        assert_eq!(r.verdict(&on(14, 5, 59), Usage::default()).reason, Some(Reason::Early));
+        assert!(r.verdict(&on(14, 6, 0), Usage::default()).allowed);
+        let r = TimeRules { from: Some("09:00".into()), ..TimeRules::default() };
+        let v = r.verdict(&on(14, 23, 0), Usage::default());
+        assert_eq!(v.until, Some(on(15, 0, 0).timestamp()), "no bedtime ends at midnight");
+    }
+
+    #[test]
+    fn days_are_numbered() {
+        assert_eq!(day_number(on(14, 12, 0).date()), 20261214);
+    }
+}

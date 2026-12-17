@@ -270,7 +270,7 @@ function LimitsForm({ account, base, libraries, close }: Close & { account: Acco
   const { http } = useSession()
   const [ages, setAges] = useState(ageOf(base.ages, false))
   // Songs have almost no rating, so a limit for music lets them through unless told not to.
-  const [music, setMusic] = useState(ageOf(base.musicAges, true))
+  const [music, setMusic] = useState(ageOf(base.kinds?.music, true))
   const [only, setOnly] = useState(base.libraryIds !== undefined)
   const [chosen, setChosen] = useState(new Set(base.libraryIds ?? []))
   const [onlyGenres, setOnlyGenres] = useState(!!base.onlyGenres?.length)
@@ -293,7 +293,9 @@ function LimitsForm({ account, base, libraries, close }: Close & { account: Acco
     const next: Limits = { ...base }
     const age = (a: Age) => ({ age: Number(a.age), unrated: a.unrated })
     if (ages.on) next.ages = age(ages); else delete next.ages
-    if (music.on) next.musicAges = age(music); else delete next.musicAges
+    const kinds = { ...next.kinds }
+    if (music.on) kinds.music = age(music); else delete kinds.music
+    if (Object.keys(kinds).length) next.kinds = kinds; else delete next.kinds
     // Libraries that no longer exist are dropped, and the order stays the server's.
     if (only) next.libraryIds = libraries.filter((l) => chosen.has(l.id)).map((l) => l.id); else delete next.libraryIds
     if (onlyGenres) next.onlyGenres = wanted; else delete next.onlyGenres

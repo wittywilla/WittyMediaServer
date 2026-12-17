@@ -644,6 +644,8 @@ export interface Settings {
   profilesAway: boolean
   /** Whether there's a parents' PIN. The PIN itself is never shown. */
   parentsPinSet: boolean
+  /** Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB. */
+  ratingCountry: string
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -660,6 +662,8 @@ export interface SettingsChange {
   profilesAway?: boolean
   /** Four to twelve digits. Empty takes it away. */
   parentsPin?: string
+  /** One of the countries the server knows the certificates of, such as US or GB. */
+  ratingCountry?: string
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -886,11 +890,15 @@ export const LIMITS = {
   PortChange: {
     port: { minimum: 1, maximum: 65535 },
   },
+  Settings: {
+    ratingCountry: { minLength: 2, maxLength: 2 },
+  },
   SettingsChange: {
     serverName: { minLength: 1, maxLength: 80 },
     nameColouring: { maxLength: 200 },
     nameSpans: { maxItems: 40 },
     parentsPin: { maxLength: 12 },
+    ratingCountry: { minLength: 2, maxLength: 2 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },

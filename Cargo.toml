@@ -49,6 +49,7 @@ bytes = "1"
 data-encoding = "2"
 # Decodes the legacy codepages old subtitle and playlist files are written in (Windows-125x, ISO-8859-x, KOI8, Shift_JIS, EUC, GBK, Big5)
 encoding_rs = "0.8"
+rpassword = "7"
 clap = { version = "4", features = ["derive", "env"] }
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false }
@@ -99,7 +100,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 [profile.release]
 lto = "thin"
 codegen-units = 1
-strip = "debuginfo"
+# Without the symbol table: over a megabyte, and a panic still says its file and line. Keeps the binary in its budget
+# (scripts/rust/budgets.json).
+strip = "symbols"
 
 [profile.dev]
 debug = "line-tables-only"

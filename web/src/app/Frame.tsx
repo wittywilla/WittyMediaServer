@@ -19,6 +19,7 @@ import { why } from './words'
 
 const Settings = lazy(() => import('./settings/Settings'))
 const Switch = lazy(() => import('./Switch'))
+const DiscRoute = lazy(() => import('../player/disc/DiscRoute'))
 
 // Titles come with a later step of the Rust server, so Home says that, and lists what there is: the libraries.
 function Home() {
@@ -92,6 +93,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
             <Route index element={<Home />} />
             <Route path="settings/*" element={<Settings />} />
             <Route path="switch" element={<Switch />} />
+            <Route path="play/disc/:module/:item" element={<DiscRoute />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

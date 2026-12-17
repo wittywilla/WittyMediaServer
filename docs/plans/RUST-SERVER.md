@@ -243,6 +243,21 @@ The design belongs to [MODULE-SYSTEM-0.10.md](https://github.com/wittywilla/Witt
 
 The server adds the registry, the consent screens, the store, and mounting each module's routes at `/api/v2/modules/<id>/…`.
 
+**How RS5 is built, in slices.** A new crate, `wms-modules`, takes `witty-hostkit`, `witty-api`, `witty-manifest` and
+`witty-gen` from WittyModule's `sdk/witty-0.10` as a git dependency pinned to a commit. It does for every installed module
+what `witty-host` does for one: a `Process` per process, one `Signer`, an `Outbox` per subscriber, an `Egress` per
+module, and the Host API served on a local socket by an implementation of `witty_api::host::HostApi` backed by the core.
+The trait's methods have default answers, so each slice fills in more of it.
+
+| Slice | What | Who waits on it |
+|---|---|---|
+| RS5a | Installed modules in `<data>/modules/<id>/<version>` and the `modules` table (version, on, grants). `GET /modules`, `POST /modules` (a package, by an administrator; installed off), `PUT /modules/{id}` (on or off, with the capabilities agreed to). Processes started for modules that are on. `/api/v2/modules/{id}/…` checked by `Routes::allow` and passed on with `routes::forward`, acting for the signed-in person. Host API: `hello`, `renewToken`, `grants` | The disc player (`play/disc/:module/:item`), every module's own pages |
+| RS5b | Host API for libraries and items, every call through a `Viewer`: `listLibraries`, `listItems` (with `ids`), `getItem`, `updateItem`, files and images, tickets | Every module that reads the library |
+| RS5c | Events from the core to subscribers through the outbox, jobs and checks, settings for the server and per person | WittyTV, WittyStats, WittyPhotos |
+| RS5d | Tickets for `ticket` routes, the WebSocket proxy, `native.run` with `POST /v1/native/verify`, `network.ports`, the egress proxy inside the sandbox | WittyTV, the disc modules, WittyPlay |
+| RS5e | Transcode sessions, held libraries, play sessions under screen time and limits, audit rows | The disc modules, WittyTV, WittyPlay |
+| RS5f | The store (catalogue 7, withdrawals), views and their bridge, readers, dialogs, `stats.read`, `files.browse` | WittyStats, the readers, WittyIntegratedFileBrowser |
+
 Asked for by the module rewrites, for RS5:
 
 - **The store** uses witty-hostkit's `read_catalog` (catalogue format 7), `read_withdrawals` and `withdrawn()`, and passes the withdrawals to `install`, which refuses a version withdrawn for security and says when one was withdrawn as broken.

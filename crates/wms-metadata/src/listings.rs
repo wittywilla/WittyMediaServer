@@ -58,7 +58,8 @@ pub enum ListingsError {
 /// does not ask again). Returns the region to keep.
 pub fn validate_request(on: bool, region: &str, accepted: &[String], already_on: bool, has_key: bool) -> std::result::Result<String, ListingsError> {
     let region = region.trim().to_ascii_uppercase();
-    if !region.is_empty() && !(region.len() == 2 && region.chars().all(|c| c.is_ascii_uppercase())) {
+    let two_letters = region.len() == 2 && region.chars().all(|c| c.is_ascii_uppercase());
+    if !region.is_empty() && !two_letters {
         return Err(ListingsError::BadRegion);
     }
     if on {

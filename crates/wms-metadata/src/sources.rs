@@ -394,7 +394,7 @@ impl Sources {
                 break;
             }
         }
-        res.results.sort_by(|a, b| b.score.cmp(&a.score)); // stable: ties keep the source order
+        res.results.sort_by_key(|c| std::cmp::Reverse(c.score)); // stable: ties keep the source order
         res
     }
 

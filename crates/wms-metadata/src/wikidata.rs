@@ -140,7 +140,7 @@ pub fn commons_file_of(raw: &str) -> String {
         let mut out = Vec::with_capacity(b.len());
         let mut k = 0;
         while k < b.len() {
-            if b[k] == b'%' && k + 2 < b.len() + 0 && let Ok(h) = u8::from_str_radix(&raw_name[k + 1..k + 3], 16) {
+            if b[k] == b'%' && k + 2 < b.len() && let Ok(h) = u8::from_str_radix(&raw_name[k + 1..k + 3], 16) {
                 out.push(h);
                 k += 3;
             } else {

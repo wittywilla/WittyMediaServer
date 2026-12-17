@@ -9,6 +9,8 @@
 //! a title with locks, provenance, preview and undo) live in [`matching`], [`clean`] and [`merge`]
 //! and need no network at all.
 
+#![cfg_attr(test, allow(clippy::unwrap_used))]
+
 pub mod agents;
 pub mod anilist;
 pub mod certificate;
@@ -37,3 +39,6 @@ pub use fetch::{Fetch, FetchError, FixtureFetch, Request, Response};
 pub use http::HttpFetch;
 pub use model::{Candidate, CreditIn, Details, EpisodeMeta, Episodes, Kind, LibType, Source};
 pub use sources::{SearchQuery, SearchResult, Sources};
+
+#[cfg(test)]
+mod tests;

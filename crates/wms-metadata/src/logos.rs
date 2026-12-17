@@ -149,7 +149,6 @@ pub struct LogoCandidate {
     pub exact: bool,
 }
 
-static NOISE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[^\p{L}\p{N}]+").expect("a fixed pattern"));
 static SUFFIX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+(inc|llc|ltd|limited|corp|corporation|co|gmbh|sa|plc)$").expect("a fixed pattern"));
 static SHORTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s+(pictures|films?|studios?|entertainment|productions?|animation|television|tv|media|group|company)$").expect("a fixed pattern"));
 static CH_PREFIX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^\s*(?:\[[a-z]{2,3}\]|\([a-z]{2,3}\)|[a-z]{2,3}\s*[:|]|[a-z]{2,3}\s+-)\s*").expect("a fixed pattern"));
@@ -163,7 +162,9 @@ static CH_GENERIC: LazyLock<Regex> = LazyLock::new(|| {
 
 /// How two spellings of a name are told to be the same.
 pub fn brand_key(name: &str) -> String {
-    let k = NOISE.replace_all(&name.to_lowercase(), " ").trim().to_string();
+    // Anything that is not a letter or a digit (in any script) is a space; runs become one.
+    let spaced: String = name.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+    let k = spaced.split_whitespace().collect::<Vec<_>>().join(" ");
     SUFFIX.replace(&k, "").to_string()
 }
 

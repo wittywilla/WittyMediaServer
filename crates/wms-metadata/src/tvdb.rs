@@ -124,7 +124,7 @@ impl Sources {
             }
             cs.push((id, sc));
         }
-        cs.sort_by(|a, b| b.1.cmp(&a.1));
+        cs.sort_by_key(|c| std::cmp::Reverse(c.1));
         Ok(cs.into_iter().map(|(id, _)| id).collect())
     }
 
@@ -215,7 +215,8 @@ impl Sources {
                 _ => {}
             }
         }
-        let (mut posters, mut backdrops): (Vec<(String, f64)>, Vec<(String, f64)>) = (vec![], vec![]);
+        let mut posters: Vec<(String, f64)> = vec![];
+        let mut backdrops: Vec<(String, f64)> = vec![];
         let mut best: std::collections::HashMap<i64, f64> = std::collections::HashMap::new();
         let mut season_best: std::collections::HashMap<i32, f64> = std::collections::HashMap::new();
         for a in art {
@@ -388,10 +389,8 @@ pub fn tvdb_people(chars: &[Value]) -> (Vec<CreditIn>, std::collections::BTreeMa
     }
     // The cast in TheTVDB's order: its sort numbers, or the order it lists them in.
     let any = orders.iter().any(|o| *o > 0);
-    let mut n = 0usize;
-    for c in show.iter_mut().filter(|c| c.role == Role::Cast) {
+    for (n, c) in show.iter_mut().filter(|c| c.role == Role::Cast).enumerate() {
         c.order = if any && n < orders.len() { orders[n] } else { n as i32 };
-        n += 1;
     }
     (show, episodes)
 }

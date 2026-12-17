@@ -2268,10 +2268,12 @@ dependencies = [
  "tempfile",
  "thiserror",
  "time",
+ "tokio",
  "tracing",
  "wms-config",
  "wms-db",
  "wms-log",
+ "zip",
 ]
 
 [[package]]

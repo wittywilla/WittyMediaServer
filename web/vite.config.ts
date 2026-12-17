@@ -23,7 +23,7 @@ function recentChangelog(): Plugin {
   }
 }
 
-// Compresses each script and stylesheet, and keeps only that: the server sends it as it is to
+// Compresses each script, stylesheet and WebAssembly file (the frame), and keeps only that: the server sends it as it is to
 // browsers that take it, with no compressing work of its own, and unpacks it for any that don't
 // (see spa() in internal/server). An install is 5 MB smaller than with both copies.
 function precompress(): Plugin {
@@ -38,7 +38,7 @@ function precompress(): Plugin {
     closeBundle() {
       if (!dir || !existsSync(dir)) return
       for (const f of readdirSync(dir)) {
-        if (!/\.(js|mjs|css)$/.test(f)) continue
+        if (!/\.(js|mjs|css|wasm)$/.test(f)) continue
         const file = path.join(dir, f)
         const raw = readFileSync(file)
         if (raw.length > 1024) {

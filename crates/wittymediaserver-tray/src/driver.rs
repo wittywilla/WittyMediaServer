@@ -46,6 +46,7 @@ impl Cli {
             listen: self.options.listen.clone(),
             log_dir: self.options.log_dir.clone(),
             log_level: self.options.log_level.clone(),
+            ..Options::default()
         }
     }
 

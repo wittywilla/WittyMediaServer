@@ -166,7 +166,9 @@ pub(crate) fn screen_time(v: core::Verdict) -> ScreenTime {
 impl AccountsApi for App {
     async fn create_first_account(&self, caller: Caller, body: FirstAccount) -> Outcome<SignedIn> {
         let code = body.setup_code.unwrap_or_default();
-        let code = (!caller.origin.here).then_some(code.as_str());
+        // At the server's own computer nobody needs it, and nor does the home network when the config file says so.
+        let trusted = caller.origin.here || (self.setup_from_home && caller.origin.home);
+        let code = (!trusted).then_some(code.as_str());
         let password = text(body.password);
         let made = self.core.create_first_account(&body.name, password, body.device, code, caller.origin.address);
         Ok(signed_in(made.await.map_err(problem)?).into())

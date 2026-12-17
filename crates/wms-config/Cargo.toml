@@ -19,3 +19,7 @@ toml.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+# Hidden password prompts on Windows, where the console has to be told to stop echoing.
+[target.'cfg(windows)'.dependencies]
+rpassword.workspace = true

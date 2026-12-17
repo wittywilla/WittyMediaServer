@@ -41,6 +41,7 @@ wms-web = { path = "crates/wms-web" }
 # The Witty generator. Pinned to a commit: a new one may write different code.
 witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "2602be7157303af4b7322fe3e438a87cbb6c1931" }
 
+ab_glyph = { version = "0.2", default-features = false, features = ["std"] } # draws the words of a made title poster
 argon2 = "0.6"
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio"] }
 base64 = "0.22"
@@ -50,6 +51,8 @@ clap = { version = "4", features = ["derive", "env"] }
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false }
 getrandom = "0.4"
+# Reads and writes pictures. Only the four formats a poster comes in, and none of the rest (no threads, no colour tables).
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 hmac = "0.13"
 http = "1"
 http-body-util = "0.1"
@@ -57,6 +60,7 @@ hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
 jsonschema = { version = "0.66", default-features = false }
 mimalloc = { version = "0.1", default-features = false }
+quick-xml = "0.41" # cleans SVG pictures, which can hold scripts
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

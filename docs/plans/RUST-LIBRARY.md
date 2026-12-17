@@ -33,8 +33,9 @@ Made without waiting, as the owner asked. Each with its reason.
    are items with children. One way to list, search, limit and picture everything. (2026-12-16)
 3. **`MediaInfo` is the one shape a probe gives**, whoever read the file (ffprobe or a Rust reader). It is stored as
    JSON per file, so adding a fact needs no migration. (2026-12-16)
-4. **Migrations:** mine are `0005_library.sql` onward. Steps are renumbered at merge if another session adds one first;
-   nothing is released, so the checksums don't bind yet. (2026-12-16)
+4. **Migrations** are on the library's own track: `crates/wms-library/migrations/`, run with
+   `db.steps("library", …)` when `Library::start` runs, as agreed with rust-server. They never collide with another
+   area's numbers, and they don't alter other areas' tables: library options are in `library_options`. (2026-12-16)
 5. **Parallel work:** each area is ported by its own worker in its own git worktree and crate, from the Go source and
    tests, then merged here. Workers never touch another crate. (2026-12-16)
 6. **Extras folders are walked.** Go's walk never entered a folder named `extras`, and extras were attached only by

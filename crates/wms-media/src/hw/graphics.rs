@@ -216,13 +216,11 @@ pub fn graphics_status(probe: &Probe, done: bool, unix_gpu: bool) -> Graphics {
         "No graphics device was found.".to_string()
     };
 
-    // Video encoding: what the encoder tests said.
+    // Video encoding: what the encoder tests said, for every make (0.9.5). A Mac has no device to list, so
+    // VideoToolbox's own test is the only sign of its chip.
     let mut why = Vec::new();
     let mut ok: Option<&HwStatus> = None;
     for h in &probe.status {
-        if !matches!(h.encoder.vendor, "vaapi" | "intel" | "amd" | "nvidia") {
-            continue;
-        }
         if h.working {
             ok = Some(h);
             break;
@@ -378,6 +376,17 @@ mod tests {
             true,
         );
         assert_eq!(g.vaapi.detail, "NVIDIA NVENC: No NVIDIA device is in the container.");
+    }
+
+    /// Port of 0.9.5's TestVideoToolboxIsVideoEncodingOnTheChip: a Mac lists no graphics device, so VideoToolbox
+    /// passing its test encode is what says video encoding is on the chip.
+    #[test]
+    fn video_toolbox_is_video_encoding_on_the_chip() {
+        let mut working = HwStatus::new(*hw_encoder("h264_videotoolbox").unwrap(), true);
+        working.working = true;
+        let g = graphics_status(&Probe { status: vec![working], ..Probe::default() }, true, false);
+        assert!(g.vaapi.ok, "{:?}", g.vaapi);
+        assert_eq!(g.vaapi.detail, "Apple VideoToolbox");
     }
 
     #[test]

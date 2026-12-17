@@ -2,10 +2,12 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // The page at play/disc/:module/:item: a disc played full screen through its module's routes. Item pages start a disc
 // by going here, so the address can be opened again or shared. The address says how to start (see discQuery); the
-// viewer's viewing settings, kept per disc or for everything, are the rest.
-import { useMemo } from 'react'
+// viewer's viewing settings, kept per disc or for everything, are the rest. The player itself is the app's player host's
+// (app/player): this page hands it over, so the disc keeps playing, docked, when the viewer goes back.
+import { useEffect, useMemo } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { t } from '../../i18n'
+import { usePlayerHostActions } from '../../app/player/PlayerHost'
 import { useSession } from '../../app/session'
 import ViewSettings from '../ViewSettings'
 import { discMemory, rememberDisc, useViewPrefs, type DiscMemory } from '../viewPrefs'
@@ -32,7 +34,28 @@ export default function DiscRoute() {
   }, [view.prefs, q.startPref, q.fx])
   const back = () => { if (window.history.length > 1) go(-1); else go('/') }
   const base = moduleBase(module)
-  if (!base || !item) {
+  const host = usePlayerHostActions()
+  const { pathname } = useLocation()
+  const playable = !!base && !!item
+  // Registered on every render: the host draws the latest, and keeps the same player mounted when it is the same disc.
+  useEffect(() => {
+    if (!playable) return
+    host.register({
+      kind: 'disc', id: `${module}/${item}`, route: pathname, to: pathname + search,
+      render: ({ docked, dock, expand, close }) => (
+        <DiscPlayer http={http} base={base} item={item} mini={docked} onMinimize={dock} onExpand={expand} onClose={close}
+          start={q.start} insert={q.insert} prefs={prefs} memory={memory}
+          onPrefs={(c) => view.update(viewChangeOf(c), view.scope)}
+          onMemory={(m: DiscMemory) => rememberDisc(key, m)}
+          angle={q.angle} audioLanguage={q.audioLanguage} subtitleLanguage={q.subtitleLanguage} audioStream={q.audioStream} subtitleStream={q.subtitleStream}
+          settings={(closeSettings) => (
+            <ViewSettings prefs={view.prefs} scope={view.scope} isDisc show3D onClose={closeSettings}
+              onChange={(p) => view.update(p, view.scope)} onScope={view.setScope} />
+          )} />
+      ),
+    })
+  })
+  if (!playable) {
     return (
       <div className="dp-msg" role="alert">
         <div className="box">{t('This isn’t a disc that can be played.')}<br />
@@ -41,15 +64,5 @@ export default function DiscRoute() {
       </div>
     )
   }
-  return (
-    <DiscPlayer http={http} base={base} item={item} onClose={back}
-      start={q.start} insert={q.insert} prefs={prefs} memory={memory}
-      onPrefs={(c) => view.update(viewChangeOf(c), view.scope)}
-      onMemory={(m: DiscMemory) => rememberDisc(key, m)}
-      angle={q.angle} audioLanguage={q.audioLanguage} subtitleLanguage={q.subtitleLanguage} audioStream={q.audioStream} subtitleStream={q.subtitleStream}
-      settings={(close) => (
-        <ViewSettings prefs={view.prefs} scope={view.scope} isDisc show3D onClose={close}
-          onChange={(p) => view.update(p, view.scope)} onScope={view.setScope} />
-      )} />
-  )
+  return null
 }

@@ -45,6 +45,14 @@ axum features each crate uses. Then move the pin, measure against the 16 MB budg
 3. The limits dialog's missing parts (WEB-261: other kinds' ages, always and never titles, collections), the
    activity log (RT4-147), a child asking for extra time (RT2-098), and `GET`/`PUT /me/limits` (SET-227).
 
+**Also owed (SDK sdk/witty-0.10, from SDUI):** when RS5c and RS5f are built, support two SDK forms.
+- **Settings rows (2999231):** `colour` and `folder` rows, both validated by `check_setting`. Folder rows appear only on
+  admin pages and use the server's folder browser. `scope: "device"` settings are never stored by the server: refuse them
+  on write, and leave them out of reads.
+- **Whole-page module presets (7c16b38):** `kind: "page"` with `pageKinds`, served with the other module views.
+
+Move the SDK pin to a commit that has both.
+
 **Open PRs into rust-server-0.10 (2026-12-17):**
 
 | PR | What | State |

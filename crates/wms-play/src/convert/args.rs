@@ -12,7 +12,6 @@ use wms_guard::{Checked, Refused};
 use wms_media::{MediaInfo, file_input};
 
 use super::plan::{Action, Container, Plan, Step, StepKind};
-use super::source::Source;
 use crate::hls::filters::escape_filter_path;
 
 /// The files FFmpeg reads for a conversion, each looked at by the encryption guard (LIB2-107): the file itself and every
@@ -384,7 +383,6 @@ mod tests {
         let srt = dir.path().join("film.en.srt");
         std::fs::write(&film, b"x").unwrap();
         std::fs::write(&srt, b"1\n").unwrap();
-        let s = make_src("film.mkv", 60.0, vec![h264(1080)], vec![]);
         let check = |what: &str, args: &[OsString]| {
             let a = text(args);
             let mut seen = 0;

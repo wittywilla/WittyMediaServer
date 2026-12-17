@@ -23,5 +23,9 @@ tracing.workspace = true
 wms-guard.workspace = true
 wms-media.workspace = true
 
+# Free space on a drive, on Unix; Windows asks the library through the hooks.
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util", "rt-multi-thread"] }

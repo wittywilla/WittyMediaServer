@@ -8,11 +8,13 @@
 pub mod args;
 pub mod control;
 pub mod encoders;
+pub mod engine;
 pub mod estimate;
 pub mod plan;
 pub mod policy;
 pub mod source;
 pub mod state;
+pub mod swap;
 pub mod verify;
 
 pub use args::{Inputs, OutFiles, cover_args, with_range};

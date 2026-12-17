@@ -26,7 +26,7 @@ pub use error::{MediaError, Result};
 pub use formats::{DISC_FORMATS, LIBRARY_FORMATS, concat_input, file_input, library_formats_for, short_formats};
 pub use headers::{read_headers, read_headers_sync};
 pub use info::{AudioFacts, Chapter, Hdr, MediaInfo, Stereo3d, StreamInfo, StreamKind, VideoFacts};
-pub use probe::{last_packet_from, measured_seconds_from, open_gop_from, parse_ffprobe};
+pub use probe::{content_light, mastering_display, last_packet_from, measured_seconds_from, open_gop_from, parse_ffprobe};
 pub use proc::{Child, Output, RunOptions, child_shim};
 pub use redact::redact_args;
 pub use sniff::{Budget, MAX_SNIFF, sniff_video, sniff_video_file};

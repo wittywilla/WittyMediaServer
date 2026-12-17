@@ -322,7 +322,7 @@ fn scaled_pair(sd: &Value, x: &str, y: &str, scale: f64) -> Option<String> {
 
 /// The mastering display in the form x265's `master-display` takes. The numbers are read as numbers, so nothing from
 /// the file reaches a command line as text.
-fn mastering_display(sd: &Value) -> Option<String> {
+pub fn mastering_display(sd: &Value) -> Option<String> {
     let g = scaled_pair(sd, "green_x", "green_y", 50000.0)?;
     let b = scaled_pair(sd, "blue_x", "blue_y", 50000.0)?;
     let r = scaled_pair(sd, "red_x", "red_y", 50000.0)?;
@@ -332,7 +332,7 @@ fn mastering_display(sd: &Value) -> Option<String> {
 }
 
 /// The content light level as x265's `max-cll` takes it.
-fn content_light(sd: &Value) -> Option<String> {
+pub fn content_light(sd: &Value) -> Option<String> {
     let mx = sd.get("max_content")?.as_i64()?;
     let av = sd.get("max_average")?.as_i64()?;
     Some(format!("{mx},{av}"))

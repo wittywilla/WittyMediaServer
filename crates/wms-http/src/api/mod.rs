@@ -50,6 +50,12 @@ pub(crate) fn problem(error: core::Error) -> Problem {
                 .detail(words)
                 .retry_after(wait)
         }
+        core::Error::ScreenTime(_) => {
+            Problem::new(StatusCode::FORBIDDEN, "screen_time", "This profile's screen time is over").detail(words)
+        }
+        core::Error::FeatureOff(_) => {
+            Problem::new(StatusCode::FORBIDDEN, "feature_off", "That's turned off for this profile").detail(words)
+        }
         core::Error::NotAllowed(_) => {
             Problem::new(StatusCode::FORBIDDEN, "not_allowed", "That isn't allowed").detail(words)
         }

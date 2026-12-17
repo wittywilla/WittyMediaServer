@@ -11,25 +11,17 @@ use super::*;
 use crate::{App, Caller};
 
 fn library(l: core::Library) -> Library {
-    let kind = match l.kind {
-        core::LibraryKind::Movies => LibraryKind::Movies,
-        core::LibraryKind::Shows => LibraryKind::Shows,
-        core::LibraryKind::Music => LibraryKind::Music,
-        core::LibraryKind::Videos => LibraryKind::Videos,
-    };
+    // The same words on both sides.
+    let kind = serde_json::from_value(serde_json::Value::from(l.kind.word())).unwrap_or(LibraryKind::Unknown);
     let folders = (!l.folders.is_empty()).then_some(l.folders);
     Library { id: l.id.to_string(), name: l.name, kind, folders, created_at: when(l.created_at) }
 }
 
 fn draft(l: LibraryInput) -> Result<core::LibraryDraft, Problem> {
-    let kind = match l.kind {
-        LibraryKind::Movies => core::LibraryKind::Movies,
-        LibraryKind::Shows => core::LibraryKind::Shows,
-        LibraryKind::Music => core::LibraryKind::Music,
-        LibraryKind::Videos => core::LibraryKind::Videos,
-        // The contract's checks have refused it already.
-        LibraryKind::Unknown => return Err(Problem::not_found()),
-    };
+    let word = serde_json::to_value(l.kind).ok();
+    // The contract's checks have refused a word it doesn't know already.
+    let kind =
+        word.as_ref().and_then(|w| w.as_str()).and_then(core::LibraryKind::from_word).ok_or_else(Problem::not_found)?;
     Ok(core::LibraryDraft { name: l.name, kind, folders: l.folders })
 }
 

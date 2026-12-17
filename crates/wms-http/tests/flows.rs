@@ -7,6 +7,8 @@
 
 mod support;
 
+use std::time::Duration;
+
 use http::StatusCode;
 use support::{IntoSecret, PASSWORD, Server, Wire};
 use witty_client_api::{Client, Error, types::*};
@@ -167,11 +169,18 @@ async fn libraries() {
 
     let renamed = LibraryInput { name: "Movies".into(), ..input.clone() };
     assert_eq!(owner.update_library(&made.id, &renamed).await.unwrap().name, "Movies");
-    let other_kind = LibraryInput { kind: LibraryKind::Music, ..input };
+    let other_kind = LibraryInput { kind: LibraryKind::Music, ..input.clone() };
     assert_eq!(code(owner.update_library(&made.id, &other_kind).await), "invalid");
     owner.delete_library(&made.id).await.unwrap();
     assert_eq!(code(owner.delete_library(&made.id).await), "not_found");
     assert!(folder.path().is_dir(), "the files stay");
+    // Every kind 0.9 had, modules' included, can be made and reads back the same.
+    for kind in [LibraryKind::Musicvideos, LibraryKind::Games, LibraryKind::Podcasts] {
+        let made =
+            owner.create_library(&LibraryInput { name: "Of a kind".into(), kind, ..input.clone() }).await.unwrap();
+        assert_eq!(made.kind, kind);
+        owner.delete_library(&made.id).await.unwrap();
+    }
     assert_eq!(owner.get_limits(&kid_id).await.unwrap().library_ids, Some(vec![]), "a deleted library is in no list");
 }
 
@@ -622,7 +631,7 @@ async fn switching_profile() {
     let owner = server.owner().await;
     add(&owner, "adult", Role::Adult).await;
     let kid = add_child(&owner, "kid").await;
-    add_child(&owner, "sis").await;
+    let sis = add_child(&owner, "sis").await;
 
     // To an account with a password, and the device is signed out of the one it had.
     let to = |name: &str, password: Option<&str>, pin: Option<&str>| ProfileSwitch {
@@ -658,7 +667,9 @@ async fn switching_profile() {
     device.switch_profile(&to("sis", None, Some("2468"))).await.unwrap();
     // Or the password of the account it goes to.
     tapped(&server, "kid").await.switch_profile(&to("adult", Some(PASSWORD), None)).await.unwrap();
-    // A child that isn't kept on the device goes where a tap goes.
+    // A child that isn't kept on the device goes where a tap goes. Children start kept.
+    let free = Limits { kept_on_device: None, ..owner.get_limits(&sis.id).await.unwrap() };
+    owner.set_limits(&sis.id, &free).await.unwrap();
     let sis = tapped(&server, "sis").await;
     sis.switch_profile(&to("kid", None, None)).await.unwrap();
 }
@@ -742,4 +753,51 @@ async fn two_factor_sign_in() {
     owner.reset_two_factor(&kid.id).await.unwrap();
     let second = add(&owner, "second", Role::Admin).await;
     assert_eq!(code(owner.reset_two_factor(&second.id).await), "not_allowed");
+}
+
+#[tokio::test]
+async fn screen_time_is_counted_and_runs_out() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    // A minute a day, and no hours, so the day of the week doesn't matter.
+    let time = TimeRules { school_day_minutes: Some(1), weekend_minutes: Some(1), ..TimeRules::default() };
+    let limits = Limits { time: Some(time), ..owner.get_limits(&kid.id).await.unwrap() };
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    let wrong = TimeRules { from: Some("21:00".into()), weekend_until: Some("20:00".into()), ..TimeRules::default() };
+    let wrong = Limits { time: Some(wrong), ..Limits::default() };
+    assert_eq!(code(owner.set_limits(&kid.id, &wrong).await), "invalid");
+
+    let token = server.token("kid").await;
+    let child = server.client().with_token(token.clone());
+    let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    let playing = server.core.start_playing(&viewer).await.unwrap();
+    server.core.turn_screen_clock(Duration::from_secs(30));
+    assert!(server.core.still_watching(&viewer).await.is_some_and(|v| v.allowed));
+    server.core.turn_screen_clock(Duration::from_secs(40));
+    server.core.still_watching(&viewer).await;
+    let over = child.get_screen_time(&kid.id).await.unwrap();
+    assert_eq!((over.allowed, over.reason, over.used_seconds), (false, Some(ScreenTimeReason::Allowance), 70));
+    assert!(over.message.is_some_and(|m| m.contains("screen time")));
+    assert!(matches!(server.core.start_playing(&viewer).await, Err(wms_core::Error::ScreenTime(_))));
+    tokio::time::timeout(Duration::from_secs(5), playing.ended()).await.expect("playing stops");
+    assert!(playing.is_over() && !playing.sent());
+
+    // Only whoever looks after it can give more.
+    assert_eq!(code(child.give_extra_time(&kid.id, &ExtraTime { minutes: 5 }).await), "forbidden");
+    let more = owner.give_extra_time(&kid.id, &ExtraTime { minutes: 5 }).await.unwrap();
+    assert_eq!((more.allowed, more.allowance_seconds, more.remaining_seconds), (true, Some(360), Some(290)));
+    server.core.start_playing(&viewer).await.unwrap();
+    assert_eq!(code(owner.give_extra_time(&kid.id, &ExtraTime { minutes: 0 }).await), "invalid");
+
+    // Whose certificates titles use.
+    assert_eq!(owner.get_settings().await.unwrap().rating_country, "US");
+    let gb = SettingsChange { rating_country: Some("GB".into()), ..Default::default() };
+    assert_eq!(owner.change_settings(&gb).await.unwrap().rating_country, "GB");
+    let nowhere = SettingsChange { rating_country: Some("XX".into()), ..Default::default() };
+    assert_eq!(code(owner.change_settings(&nowhere).await), "invalid");
+
+    // Nothing limits an adult, but what they play is still counted.
+    let me = owner.get_me().await.unwrap();
+    assert!(owner.get_screen_time(&me.id).await.unwrap().allowed);
 }

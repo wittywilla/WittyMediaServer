@@ -23,7 +23,8 @@ pub enum Role {
 impl Role {
     const ALL: [Role; 4] = [Role::Admin, Role::Adult, Role::Kids, Role::Guest];
 
-    fn word(self) -> &'static str {
+    /// Its word, as the contract and the database say it.
+    pub fn word(self) -> &'static str {
         match self {
             Role::Admin => "admin",
             Role::Adult => "adult",

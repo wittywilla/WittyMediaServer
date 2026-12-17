@@ -22,12 +22,21 @@ todo = "warn"
 unwrap_used = "warn"
 
 [workspace.dependencies]
+# The module system, from WittyModule's SDK, all from the same commit as witty-gen below.
+witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "2602be7157303af4b7322fe3e438a87cbb6c1931" }
+witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "2602be7157303af4b7322fe3e438a87cbb6c1931" }
+witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "2602be7157303af4b7322fe3e438a87cbb6c1931" }
+witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "2602be7157303af4b7322fe3e438a87cbb6c1931" }
+witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "2602be7157303af4b7322fe3e438a87cbb6c1931" }
+witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "2602be7157303af4b7322fe3e438a87cbb6c1931" }
+witty = { git = "https://github.com/wittywilla/WittyModule", rev = "2602be7157303af4b7322fe3e438a87cbb6c1931" }
 witty-client-api = { path = "crates/witty-client-api" }
 wms-api = { path = "crates/wms-api" }
 wms-config = { path = "crates/wms-config" }
 wms-core = { path = "crates/wms-core" }
 wms-db = { path = "crates/wms-db" }
 wms-http = { path = "crates/wms-http" }
+wms-modules = { path = "crates/wms-modules" }
 wms-log = { path = "crates/wms-log" }
 wms-web = { path = "crates/wms-web" }
 

@@ -113,6 +113,14 @@ fn run(cli: Cli) -> Result<Ended, Error> {
 }
 
 async fn start(config: Config, db: Db) -> Result<Ended, Error> {
+    // Without them the server still runs: Settings says why modules aren't.
+    let modules = match wms_modules::Modules::open(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION")).await {
+        Ok(m) => Some(m),
+        Err(error) => {
+            tracing::error!(%error, "modules can't run");
+            None
+        }
+    };
     let core = Core::new(db).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
@@ -155,9 +163,15 @@ async fn start(config: Config, db: Db) -> Result<Ended, Error> {
         }
     };
     let counted = core.clone();
-    wms_http::serve(listener, App::new(core, instance, network).setup_from_home(config.setup_from_home).router(), stop)
-        .await;
+    let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home);
+    if let Some(m) = modules.clone() {
+        app = app.modules(m);
+    }
+    wms_http::serve(listener, app.router(), stop).await;
     jobs.abort();
+    if let Some(m) = modules {
+        m.stop().await;
+    }
     // Screen time held in memory is written down, so a restart doesn't give it back.
     counted.flush_screen_time().await;
     if restart.load(std::sync::atomic::Ordering::Relaxed) {

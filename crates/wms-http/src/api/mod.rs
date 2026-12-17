@@ -12,6 +12,7 @@ use wms_core as core;
 mod accounts;
 mod items;
 mod libraries;
+mod modules;
 mod name;
 mod playback;
 mod screens;

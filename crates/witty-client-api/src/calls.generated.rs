@@ -214,6 +214,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["libraries", library_id, "scan"])?, None::<&()>).await
     }
 
+    /// Every installed module, with what it asks for and what was agreed to.
+    pub async fn list_modules(&self) -> Result<ModuleList, Error> {
+        self.send(Method::GET, path(&["modules"])?, None::<&()>).await
+    }
+
+    /// Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to.
+    pub async fn set_module(&self, module_id: &str, body: &ModuleChange) -> Result<Module, Error> {
+        self.send(Method::PUT, path(&["modules", module_id])?, Some(body)).await
+    }
+
     /// Say what this device can play, and get the best way to play the title on it.
     ///
     /// Planned: the server answers 501 for now.

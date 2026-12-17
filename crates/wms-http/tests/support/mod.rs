@@ -99,11 +99,16 @@ impl Server {
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
         let folder = tempfile::tempdir().unwrap();
-        let core = Core::new(Db::open(folder.path()).unwrap()).await.unwrap();
+        let db = Db::open(folder.path()).unwrap();
+        let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
+        let core = Core::new(db).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
-        let router = App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home).router();
+        let router = App::new(core.clone(), "test".into(), network.clone())
+            .setup_from_home(setup_from_home)
+            .modules(modules)
+            .router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
         Server { address, core, network, _folder: folder }
     }

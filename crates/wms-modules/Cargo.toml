@@ -1,0 +1,35 @@
+[package]
+name = "wms-modules"
+description = "Installed modules: their processes, their routes and the Host API they call"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+jiff.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+witty.workspace = true
+witty-api.workspace = true
+witty-diag.workspace = true
+witty-gen.workspace = true
+witty-hostkit.workspace = true
+witty-manifest.workspace = true
+witty-schemas.workspace = true
+wms-db.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
+witty-engine.workspace = true
+zip = { version = "4", default-features = false, features = ["deflate"] }

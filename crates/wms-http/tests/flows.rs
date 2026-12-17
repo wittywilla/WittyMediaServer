@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use http::StatusCode;
 use support::{IntoSecret, PASSWORD, Server, Wire};
-use witty_client_api::{Client, Error, types::*};
+use witty_client_api::{Client, Error, Transport, types::*};
 
 /// The code of the problem a call ended in.
 fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
@@ -61,6 +61,26 @@ async fn the_home_network_can_skip_the_code_when_the_config_says_so() {
     let server = Server::start_with(true).await;
     assert_eq!(code(server.away().create_first_account(&first(None)).await), "setup_code", "never from outside");
     assert_eq!(server.home().create_first_account(&first(None)).await.unwrap().account.role, Role::Admin);
+}
+
+#[tokio::test]
+async fn modules_are_for_administrators() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert!(owner.list_modules().await.unwrap().modules.is_empty());
+    let change = ModuleChange { enabled: true, grants: vec![] };
+    assert_eq!(code(owner.set_module("echo", &change).await), "not_found");
+
+    // The routes the contract can't describe: a package as the body, and a module's own routes.
+    let raw = async |method: &str, path: &str, body: &'static [u8]| {
+        let r =
+            http::Request::builder().method(method).uri(format!("/api/v2{path}")).body(bytes::Bytes::from_static(body));
+        let a = server.wire().send(r.unwrap()).await.unwrap();
+        (a.status().as_u16(), serde_json::from_slice::<serde_json::Value>(a.body()).unwrap_or_default())
+    };
+    assert_eq!(raw("POST", "/modules/install", b"not a package").await.0, 401, "only for administrators");
+    let (status, answer) = raw("GET", "/modules/echo/hello", b"").await;
+    assert_eq!((status, answer["code"].as_str()), (404, Some("WM5004")), "no such module is on");
 }
 
 #[tokio::test]

@@ -9,6 +9,7 @@ mod describe;
 mod error;
 pub mod formats;
 pub mod headers;
+pub mod hw;
 mod info;
 mod probe;
 pub mod proc;

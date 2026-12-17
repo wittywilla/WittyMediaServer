@@ -266,6 +266,9 @@ pub struct HwSource {
     pub cpu_only: bool,
     /// The codec of the converted picture (`h264`, `hevc`).
     pub target_codec: String,
+    /// A hard limit on the picture's bitrate (`3808k`) that the encoder is told in the way it really obeys; None when the
+    /// engine adds an ordinary `-maxrate` itself or there is no limit.
+    pub cap_rate: Option<String>,
 }
 
 /// What a selector is asked.
@@ -341,7 +344,11 @@ impl EncoderSelector for SoftwareSelector {
     fn choose(&self, req: &ChoiceRequest<'_>) -> HwChoice {
         let ten = req.source.pix_fmt.contains("10") || req.source.pix_fmt.contains("12");
         let target = if req.source.target_codec.is_empty() { "h264" } else { &req.source.target_codec };
-        let enc = EncoderChoice::software(target, req.quality, req.preset, ten && target == "hevc" && req.source.tone_map.is_none());
+        let mut enc = EncoderChoice::software(target, req.quality, req.preset, ten && target == "hevc" && req.source.tone_map.is_none());
+        if let Some(rate) = req.source.cap_rate.as_deref() {
+            let profile = wms_media::hw::Profile { cap_rate: Some(rate), video_args: &req.quality.video_args, ..wms_media::hw::Profile::default() };
+            enc.args = wms_media::hw::encoders::cap_args("libx264", &enc.args, &profile);
+        }
         HwChoice { encoder: enc, pipe: None, placebo: false, level: req.level, key: None }
     }
 }

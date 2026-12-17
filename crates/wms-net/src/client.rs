@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-use std::{sync::Arc, time::Duration};
+use std::{pin::Pin, sync::Arc, time::Duration};
 
+use bytes::Bytes;
 use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header};
-use ureq::{
-    Agent,
-    config::Config,
-    tls::{Certificate, RootCerts, TlsConfig, TlsProvider},
+use http_body_util::Full;
+use hyper_util::rt::TokioIo;
+use rustls::pki_types::ServerName;
+use tokio::{
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+    net::TcpStream,
+    time::timeout,
 };
+use tokio_rustls::TlsConnector;
 
 use crate::{
     body::Body,
     error::Error,
-    proxy::{bypasses_proxy, proxy_from_parts},
+    proxy::{ProxyConfig, ProxyTarget, bare_host},
     redirect::{Redirects, resolve},
+    tls,
 };
 
 /// Where requests go through a proxy.
@@ -25,13 +31,8 @@ pub enum ProxyMode {
     Environment,
     /// Never use a proxy.
     Off,
-    /// This `http://` proxy, except for the hosts in the `NO_PROXY` style list.
-    Fixed {
-        /// The proxy's address, like `http://127.0.0.1:3128`.
-        address: String,
-        /// Comma separated hosts that go straight out.
-        no_proxy: String,
-    },
+    /// These settings, whatever the environment says.
+    Config(ProxyConfig),
 }
 
 /// How a [`Client`] behaves.
@@ -39,9 +40,9 @@ pub enum ProxyMode {
 pub struct Options {
     /// Sent as `User-Agent` on every request.
     pub user_agent: String,
-    /// How long connecting may take.
+    /// How long connecting (including the secure handshake and a proxy's answer) may take.
     pub connect_timeout: Duration,
-    /// How long the other side may stay silent while an answer or body is read.
+    /// How long the other side may stay silent before its answer or between pieces of a body.
     pub read_timeout: Duration,
     /// Where requests go through a proxy.
     pub proxy: ProxyMode,
@@ -152,50 +153,56 @@ impl Response {
     }
 
     /// Reads the whole body, refusing anything larger than `limit` bytes.
-    pub fn read_all(self, limit: u64) -> Result<Vec<u8>, Error> {
-        self.body.read_all(limit)
+    pub async fn read_all(self, limit: u64) -> Result<Vec<u8>, Error> {
+        self.body.read_all(limit).await
     }
 }
 
-/// The client. Cheap to clone; connections are shared between clones.
+/// A connection of either kind.
+trait Io: AsyncRead + AsyncWrite + Send + Unpin {}
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> Io for T {}
+type BoxedIo = Pin<Box<dyn Io>>;
+
+/// The client. Cheap to clone. Each request uses a connection of its own, so nothing sits idle between requests.
 #[derive(Clone)]
 pub struct Client {
-    direct: Agent,
-    proxied: Option<(Agent, Arc<ureq::Proxy>)>,
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    user_agent: HeaderValue,
+    connect_timeout: Duration,
+    read_timeout: Duration,
+    proxy: ProxyConfig,
+    tls: TlsConnector,
 }
 
 impl Client {
     /// Builds a client.
     pub fn new(options: Options) -> Result<Client, Error> {
-        let tls = tls_config(&options);
-        let make = |proxy: Option<ureq::Proxy>| {
-            let config = Config::builder()
-                .user_agent(options.user_agent.clone())
-                .timeout_connect(Some(options.connect_timeout))
-                .timeout_per_read(Some(options.read_timeout))
-                .http_status_as_error(false)
-                .max_redirects(0)
-                .max_redirects_will_error(false)
-                .proxy(proxy)
-                .tls_config(tls.clone())
-                .build();
-            Agent::new_with_config(config)
+        let proxy = match options.proxy {
+            ProxyMode::Off => ProxyConfig::default(),
+            ProxyMode::Environment => ProxyConfig::from_environment(),
+            ProxyMode::Config(c) => c,
         };
-        let proxy = match &options.proxy {
-            ProxyMode::Off => None,
-            ProxyMode::Environment => ureq::Proxy::try_from_env(),
-            ProxyMode::Fixed { address, no_proxy } => Some(proxy_from_parts(address, no_proxy)?),
-        };
-        let proxied = proxy.map(|p| (make(Some(p.clone())), Arc::new(p)));
-        Ok(Client { direct: make(None), proxied })
+        let user_agent = HeaderValue::from_str(&options.user_agent).map_err(|e| Error::BadAddress(e.to_string()))?;
+        Ok(Client {
+            inner: Arc::new(Inner {
+                user_agent,
+                connect_timeout: options.connect_timeout,
+                read_timeout: options.read_timeout,
+                proxy,
+                tls: TlsConnector::from(tls::config(&options.extra_roots)?),
+            }),
+        })
     }
 
-    /// Sends a request and returns the answer, whatever its status. Blocks until the headers are in.
-    pub fn send(&self, request: Request) -> Result<Response, Error> {
+    /// Sends a request and returns the answer, whatever its status, once its headers are in.
+    pub async fn send(&self, request: Request) -> Result<Response, Error> {
         let Request { mut method, mut uri, mut headers, mut body, redirects } = request;
         let mut followed = 0u32;
         loop {
-            let response = self.once(&method, &uri, &headers, &body)?;
+            let response = self.once(&method, &uri, &headers, &body).await?;
             let Some(rules) = redirects.as_ref().filter(|_| response.status().is_redirection()) else {
                 return Ok(response);
             };
@@ -221,52 +228,119 @@ impl Client {
         }
     }
 
-    fn once(
+    async fn once(
         &self,
         method: &Method,
         uri: &Uri,
         headers: &[(HeaderName, HeaderValue)],
         body: &[u8],
     ) -> Result<Response, Error> {
-        if uri.host().is_none() || !matches!(uri.scheme_str(), Some("http" | "https")) {
-            return Err(Error::BadAddress(uri.to_string()));
-        }
-        let agent = match &self.proxied {
-            Some((agent, proxy)) if !bypasses_proxy(proxy, uri) => agent,
-            _ => &self.direct,
+        let inner = &self.inner;
+        let https = match uri.scheme_str() {
+            Some("https") => true,
+            Some("http") => false,
+            _ => return Err(Error::BadAddress(uri.to_string())),
         };
-        let mut builder = http::Request::builder().method(method.clone()).uri(uri.clone());
+        let (Some(host), Some(authority)) = (bare_host(uri), uri.authority()) else {
+            return Err(Error::BadAddress(uri.to_string()));
+        };
+        let port = uri.port_u16().unwrap_or(if https { 443 } else { 80 });
+        let proxy = inner.proxy.proxy_for(uri);
+        let io = timeout(inner.connect_timeout, self.connect(&host, port, https, proxy.as_ref()))
+            .await
+            .map_err(|_| Error::Timeout)??;
+
+        // A plain request through a proxy names the whole address; every other one only the path.
+        let through_plain_proxy = proxy.is_some() && !https;
+        let target = if through_plain_proxy {
+            uri.to_string()
+        } else {
+            uri.path_and_query().map_or("/", |p| p.as_str()).to_owned()
+        };
+        let mut builder = http::Request::builder()
+            .method(method.clone())
+            .uri(target)
+            .header(header::HOST, authority.as_str())
+            .header(header::USER_AGENT, inner.user_agent.clone())
+            .header(header::CONNECTION, "close");
+        if let Some(auth) = proxy.as_ref().filter(|_| through_plain_proxy).and_then(|p| p.auth.as_ref()) {
+            builder = builder.header(header::PROXY_AUTHORIZATION, auth);
+        }
         for (name, value) in headers {
             builder = builder.header(name, value);
         }
-        let request = builder.body(body.to_vec()).map_err(|e| Error::BadAddress(e.to_string()))?;
-        let response = agent.run(request)?;
-        let (parts, body) = response.into_parts();
-        let length = body.content_length();
+        let request =
+            builder.body(Full::new(Bytes::copy_from_slice(body))).map_err(|e| Error::BadAddress(e.to_string()))?;
+
+        let (mut sender, conn) =
+            hyper::client::conn::http1::handshake(TokioIo::new(io)).await.map_err(|e| Error::Network(e.to_string()))?;
+        let task = tokio::spawn(async move {
+            let _ = conn.await;
+        });
+        let sent = timeout(inner.read_timeout, sender.send_request(request)).await;
+        let response = match sent {
+            Ok(Ok(response)) => response,
+            Ok(Err(e)) => {
+                task.abort();
+                return Err(Error::Network(e.to_string()));
+            }
+            Err(_) => {
+                task.abort();
+                return Err(Error::Timeout);
+            }
+        };
+        let (parts, incoming) = response.into_parts();
+        let length =
+            parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
         Ok(Response {
             status: parts.status,
             headers: parts.headers,
             uri: uri.clone(),
-            body: Body::new(body.into_reader(), length),
+            body: Body::new(incoming, length, inner.read_timeout, task),
         })
+    }
+
+    /// Opens the connection: straight, or through a proxy (CONNECT for https), with TLS on top for https.
+    async fn connect(&self, host: &str, port: u16, https: bool, proxy: Option<&ProxyTarget>) -> Result<BoxedIo, Error> {
+        let net = |e: std::io::Error| Error::Network(format!("{host}: {e}"));
+        let mut io: BoxedIo = match proxy {
+            None => Box::pin(TcpStream::connect((host, port)).await.map_err(net)?),
+            Some(p) => {
+                let mut tcp = TcpStream::connect((p.host.as_str(), p.port)).await.map_err(net)?;
+                if https {
+                    tunnel(&mut tcp, host, port, p.auth.as_deref()).await?;
+                }
+                Box::pin(tcp)
+            }
+        };
+        if https {
+            let name = ServerName::try_from(host.to_owned()).map_err(|_| Error::BadAddress(host.to_owned()))?;
+            let secured = self.inner.tls.connect(name, io).await.map_err(|e| Error::Network(format!("{host}: {e}")))?;
+            io = Box::pin(secured);
+        }
+        Ok(io)
     }
 }
 
-/// The TLS setup: the ring crypto, and the system's certificates unless the caller named its own roots.
-fn tls_config(options: &Options) -> TlsConfig {
-    // The ring provider has no post-quantum key exchange yet; the servers this talks to do not need one.
-    #[allow(deprecated)]
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let roots = if options.extra_roots.is_empty() {
-        RootCerts::PlatformVerifier
-    } else {
-        let certs: Vec<Certificate<'static>> =
-            options.extra_roots.iter().map(|der| Certificate::from_der(der).to_owned()).collect();
-        RootCerts::new_with_certs(&certs)
-    };
-    TlsConfig::builder()
-        .provider(TlsProvider::Rustls)
-        .unversioned_rustls_crypto_provider(provider)
-        .root_certs(roots)
-        .build()
+/// Asks a proxy to open a tunnel to `host:port` and waits for its yes.
+async fn tunnel(tcp: &mut TcpStream, host: &str, port: u16, auth: Option<&str>) -> Result<(), Error> {
+    let target = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
+    let mut ask = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n");
+    if let Some(auth) = auth {
+        ask.push_str(&format!("Proxy-Authorization: {auth}\r\n"));
+    }
+    ask.push_str("\r\n");
+    let io = |e: std::io::Error| Error::Proxy(e.to_string());
+    tcp.write_all(ask.as_bytes()).await.map_err(io)?;
+    let mut head = Vec::new();
+    let mut byte = [0u8; 1];
+    while !head.ends_with(b"\r\n\r\n") {
+        if head.len() > 8192 || tcp.read(&mut byte).await.map_err(io)? == 0 {
+            return Err(Error::Proxy("it hung up".to_owned()));
+        }
+        head.push(byte[0]);
+    }
+    let line = String::from_utf8_lossy(&head);
+    let status = line.lines().next().unwrap_or("");
+    if status.split_whitespace().nth(1) == Some("200") { Ok(()) } else { Err(Error::Proxy(status.to_owned())) }
 }

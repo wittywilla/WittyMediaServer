@@ -5,10 +5,7 @@
 //!
 //! Modules' releases use it too, so everything this server installs comes the same way.
 
-use std::{
-    io::Read,
-    time::{Duration, SystemTime},
-};
+use std::time::{Duration, SystemTime};
 
 use http::{StatusCode, Uri};
 use wms_net::{Body, Client, Options, Redirects, Request, Response};
@@ -88,10 +85,7 @@ impl Fetcher {
         if let Some(etag) = etag.filter(|e| !e.is_empty()) {
             request = request.header("if-none-match", etag);
         }
-        let client = self.client.clone();
-        let res = tokio::task::spawn_blocking(move || client.send(request))
-            .await
-            .map_err(|e| Error::Network(e.to_string()))??;
+        let res = self.client.send(request).await?;
         match res.status() {
             StatusCode::OK => Ok(Some(res)),
             StatusCode::NOT_MODIFIED if etag.is_some() => Ok(None),
@@ -139,7 +133,7 @@ impl Fetcher {
     /// Streams a download. The caller reads the body; a file is never held whole in memory.
     pub async fn download(&self, raw: &str) -> Result<Download, Error> {
         let res = self.get(raw, Some("application/octet-stream")).await?;
-        Ok(Download { length: res.content_length(), body: Some(res.into_body()) })
+        Ok(Download { length: res.content_length(), body: res.into_body() })
     }
 }
 
@@ -162,11 +156,8 @@ fn escape(tag: &str) -> String {
 /// A download in progress, read a piece at a time.
 pub struct Download {
     length: Option<u64>,
-    body: Option<Body>,
+    body: Body,
 }
-
-/// How much one read of a download takes.
-const CHUNK: usize = 256 * 1024;
 
 impl Download {
     /// The size the other side announced, when it did.
@@ -174,29 +165,15 @@ impl Download {
         self.length
     }
 
-    /// The next piece, or `None` at the end. Reading waits on a worker thread, so the async caller isn't blocked.
-    pub async fn next_chunk(&mut self) -> Result<Option<Vec<u8>>, Error> {
-        let Some(mut body) = self.body.take() else { return Ok(None) };
-        let (body, piece) = tokio::task::spawn_blocking(move || {
-            let mut buf = vec![0u8; CHUNK];
-            let read = body.read(&mut buf);
-            (body, read.map(|n| (buf, n)))
-        })
-        .await
-        .map_err(|e| Error::Network(e.to_string()))?;
-        let (mut buf, n) = piece.map_err(wms_net::Error::from)?;
-        if n == 0 {
-            return Ok(None);
-        }
-        buf.truncate(n);
-        self.body = Some(body);
-        Ok(Some(buf))
+    /// The next piece, or `None` at the end.
+    pub async fn next_chunk(&mut self) -> Result<Option<bytes::Bytes>, Error> {
+        Ok(self.body.chunk().await?)
     }
 }
 
 /// Reads a body, stopping with an error past `limit`.
 async fn read_limited(res: Response, limit: u64, what: &str) -> Result<Vec<u8>, Error> {
-    match tokio::task::spawn_blocking(move || res.read_all(limit)).await.map_err(|e| Error::Network(e.to_string()))? {
+    match res.read_all(limit).await {
         Err(wms_net::Error::TooLarge) => Err(Error::TooLarge(what.to_owned())),
         other => Ok(other?),
     }

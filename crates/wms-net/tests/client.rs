@@ -15,7 +15,7 @@ use std::{
 };
 
 use http::Uri;
-use wms_net::{Client, Error, Options, ProxyMode, Redirects, Request};
+use wms_net::{Client, Error, Options, ProxyConfig, ProxyMode, Redirects, Request};
 
 /// What a test server saw.
 struct Seen {
@@ -83,110 +83,106 @@ fn client() -> Client {
     Client::new(Options { proxy: ProxyMode::Off, ..Options::new("wms-net-test/1") }).expect("client")
 }
 
-#[test]
-fn get_sends_headers_and_reads_the_body() {
+#[tokio::test]
+async fn get_sends_headers_and_reads_the_body() {
     let port = serve(|seen| {
         assert_eq!(seen.method, "GET");
         assert!(seen.headers.contains("user-agent: wms-net-test/1"));
         assert!(seen.headers.contains("accept: text/plain"));
         reply("200 OK", "etag: \"abc\"\r\n", format!("path={}", seen.path).as_bytes())
     });
-    let res = client().send(Request::get(uri(port, "/hello")).header("Accept", "text/plain")).expect("send");
+    let res = client().send(Request::get(uri(port, "/hello")).header("Accept", "text/plain")).await.expect("send");
     assert_eq!(res.status().as_u16(), 200);
     assert_eq!(res.header("etag"), Some("\"abc\""));
-    assert_eq!(res.read_all(1024).expect("body"), b"path=/hello");
+    assert_eq!(res.read_all(1024).await.expect("body"), b"path=/hello");
 }
 
-#[test]
-fn post_sends_its_body() {
+#[tokio::test]
+async fn post_sends_its_body() {
     let port = serve(|seen| {
         assert_eq!(seen.method, "POST");
         reply("201 Created", "", &seen.body)
     });
-    let res = client().send(Request::post(uri(port, "/p"), b"some bytes".to_vec())).expect("send");
+    let res = client().send(Request::post(uri(port, "/p"), b"some bytes".to_vec())).await.expect("send");
     assert_eq!(res.status().as_u16(), 201);
-    assert_eq!(res.read_all(1024).expect("body"), b"some bytes");
+    assert_eq!(res.read_all(1024).await.expect("body"), b"some bytes");
 }
 
-#[test]
-fn error_statuses_are_answers_not_errors() {
+#[tokio::test]
+async fn error_statuses_are_answers_not_errors() {
     let port = serve(|_| reply("404 Not Found", "", b"nope"));
-    let res = client().send(Request::get(uri(port, "/"))).expect("send");
+    let res = client().send(Request::get(uri(port, "/"))).await.expect("send");
     assert_eq!(res.status().as_u16(), 404);
 }
 
-#[test]
-fn a_body_past_the_limit_is_refused() {
+#[tokio::test]
+async fn a_body_past_the_limit_is_refused() {
     let port = serve(|_| reply("200 OK", "", &[7u8; 100]));
-    let big = client().send(Request::get(uri(port, "/"))).expect("send");
-    assert!(matches!(big.read_all(99), Err(Error::TooLarge)));
-    let fits = client().send(Request::get(uri(port, "/"))).expect("send");
-    assert_eq!(fits.read_all(100).expect("fits").len(), 100);
-    let streamed = client().send(Request::get(uri(port, "/"))).expect("send").into_body().limit(10);
-    let mut sink = Vec::new();
-    let err = {
-        let mut s = streamed;
-        s.read_to_end(&mut sink).expect_err("past the limit")
-    };
-    assert_eq!(sink.len(), 10);
-    assert!(matches!(Error::from(err), Error::TooLarge));
+    let big = client().send(Request::get(uri(port, "/"))).await.expect("send");
+    assert!(matches!(big.read_all(99).await, Err(Error::TooLarge)));
+    let fits = client().send(Request::get(uri(port, "/"))).await.expect("send");
+    assert_eq!(fits.read_all(100).await.expect("fits").len(), 100);
+    let mut streamed = client().send(Request::get(uri(port, "/"))).await.expect("send").into_body().limit(10);
+    assert!(matches!(streamed.chunk().await, Err(Error::TooLarge)), "the first piece is already past the limit");
 }
 
-#[test]
-fn redirects_are_not_followed_unless_asked() {
+#[tokio::test]
+async fn redirects_are_not_followed_unless_asked() {
     let port = serve(|_| reply("302 Found", "location: /next\r\n", b""));
-    let res = client().send(Request::get(uri(port, "/"))).expect("send");
+    let res = client().send(Request::get(uri(port, "/"))).await.expect("send");
     assert_eq!(res.status().as_u16(), 302);
 }
 
-#[test]
-fn redirects_are_followed_within_the_rules() {
+#[tokio::test]
+async fn redirects_are_followed_within_the_rules() {
     let port = serve(|seen| match seen.path.as_str() {
         "/" => reply("302 Found", "location: /a\r\n", b""),
         "/a" => reply("301 Moved Permanently", "location: /b\r\n", b""),
         _ => reply("200 OK", "", seen.path.as_bytes()),
     });
     let rules = Redirects::new(5, |to| to.host() == Some("127.0.0.1"));
-    let res = client().send(Request::get(uri(port, "/")).follow(rules)).expect("send");
+    let res = client().send(Request::get(uri(port, "/")).follow(rules)).await.expect("send");
     assert_eq!(res.uri().path(), "/b");
-    assert_eq!(res.read_all(100).expect("body"), b"/b");
+    assert_eq!(res.read_all(100).await.expect("body"), b"/b");
 }
 
-#[test]
-fn a_redirect_the_rule_refuses_is_an_error() {
+#[tokio::test]
+async fn a_redirect_the_rule_refuses_is_an_error() {
     let port = serve(|_| reply("302 Found", "location: http://elsewhere.test/x\r\n", b""));
     let rules = Redirects::new(5, |to| to.host() == Some("127.0.0.1"));
-    let err = client().send(Request::get(uri(port, "/")).follow(rules)).err().expect("refused");
+    let err = client().send(Request::get(uri(port, "/")).follow(rules)).await.err().expect("refused");
     assert!(matches!(err, Error::RedirectRefused));
 }
 
-#[test]
-fn too_many_redirects_are_refused() {
+#[tokio::test]
+async fn too_many_redirects_are_refused() {
     let hits = Arc::new(AtomicUsize::new(0));
     let counted = hits.clone();
     let port = serve(move |_| {
         counted.fetch_add(1, Ordering::SeqCst);
         reply("302 Found", "location: /again\r\n", b"")
     });
-    let err = client().send(Request::get(uri(port, "/")).follow(Redirects::new(3, |_| true))).err().expect("refused");
+    let err =
+        client().send(Request::get(uri(port, "/")).follow(Redirects::new(3, |_| true))).await.err().expect("refused");
     assert!(matches!(err, Error::RedirectRefused));
     assert_eq!(hits.load(Ordering::SeqCst), 4, "the first answer plus three followed");
 }
 
-#[test]
-fn a_303_after_a_post_becomes_a_get() {
+#[tokio::test]
+async fn a_303_after_a_post_becomes_a_get() {
     let port = serve(|seen| match seen.path.as_str() {
         "/form" => reply("303 See Other", "location: /done\r\n", b""),
         _ => reply("200 OK", "", format!("{} {}", seen.method, seen.body.len()).as_bytes()),
     });
     let res = client()
         .send(Request::post(uri(port, "/form"), b"x".to_vec()).follow(Redirects::new(2, |_| true)))
+        .await
         .expect("send");
-    assert_eq!(res.read_all(100).expect("body"), b"GET 0");
+    assert_eq!(res.read_all(100).await.expect("body"), b"GET 0");
 }
 
-#[test]
-fn a_silent_server_times_out() {
+#[tokio::test]
+async fn a_silent_server_times_out() {
     let port = serve(|_| {
         thread::sleep(Duration::from_secs(3));
         reply("200 OK", "", b"late")
@@ -194,13 +190,13 @@ fn a_silent_server_times_out() {
     let quick =
         Client::new(Options { read_timeout: Duration::from_millis(300), proxy: ProxyMode::Off, ..Options::new("t") })
             .expect("client");
-    let err = quick.send(Request::get(uri(port, "/"))).err().expect("times out");
+    let err = quick.send(Request::get(uri(port, "/"))).await.err().expect("times out");
     assert!(matches!(err, Error::Timeout), "{err}");
 }
 
-#[test]
-fn a_bad_address_is_refused() {
-    let err = client().send(Request::get("/relative".parse().expect("uri"))).err().expect("refused");
+#[tokio::test]
+async fn a_bad_address_is_refused() {
+    let err = client().send(Request::get("/relative".parse().expect("uri"))).await.err().expect("refused");
     assert!(matches!(err, Error::BadAddress(_)));
 }
 
@@ -251,26 +247,30 @@ fn serve_tls(pki: &Pki) -> u16 {
     port
 }
 
-#[test]
-fn https_works_with_a_trusted_test_root() {
+#[tokio::test]
+async fn https_works_with_a_trusted_test_root() {
     let pki = pki(&["localhost"]);
     let port = serve_tls(&pki);
     let trusting =
         Client::new(Options { extra_roots: vec![pki.cert.clone()], proxy: ProxyMode::Off, ..Options::new("t") })
             .expect("client");
-    let res = trusting.send(Request::get(format!("https://localhost:{port}/").parse().expect("uri"))).expect("send");
-    assert_eq!(res.read_all(100).expect("body"), b"secret");
+    let res =
+        trusting.send(Request::get(format!("https://localhost:{port}/").parse().expect("uri"))).await.expect("send");
+    assert_eq!(res.read_all(100).await.expect("body"), b"secret");
 }
 
-#[test]
-fn https_with_another_root_is_refused() {
+#[tokio::test]
+async fn https_with_another_root_is_refused() {
     let server = pki(&["localhost"]);
     let other = pki(&["localhost"]);
     let port = serve_tls(&server);
     let client = Client::new(Options { extra_roots: vec![other.cert], proxy: ProxyMode::Off, ..Options::new("t") })
         .expect("client");
-    let err =
-        client.send(Request::get(format!("https://localhost:{port}/").parse().expect("uri"))).err().expect("refused");
+    let err = client
+        .send(Request::get(format!("https://localhost:{port}/").parse().expect("uri")))
+        .await
+        .err()
+        .expect("refused");
     assert!(matches!(err, Error::Network(_)), "{err}");
 }
 
@@ -315,26 +315,27 @@ fn serve_proxy(target: u16, asked: Arc<std::sync::Mutex<Vec<String>>>) -> u16 {
     port
 }
 
-#[test]
-fn https_goes_through_a_connect_proxy_and_loopback_does_not() {
+#[tokio::test]
+async fn https_goes_through_a_connect_proxy_and_loopback_does_not() {
     let pki = pki(&["secure.test"]);
     let target = serve_tls(&pki);
     let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
     let proxy = serve_proxy(target, asked.clone());
     let client = Client::new(Options {
         extra_roots: vec![pki.cert.clone()],
-        proxy: ProxyMode::Fixed { address: format!("http://127.0.0.1:{proxy}"), no_proxy: "bypass.test".into() },
+        proxy: ProxyMode::Config(ProxyConfig::fixed(&format!("http://127.0.0.1:{proxy}"), "bypass.test")),
         ..Options::new("t")
     })
     .expect("client");
 
-    let res = client.send(Request::get("https://secure.test:4443/".parse().expect("uri"))).expect("through the proxy");
-    assert_eq!(res.read_all(100).expect("body"), b"secret");
+    let res =
+        client.send(Request::get("https://secure.test:4443/".parse().expect("uri"))).await.expect("through the proxy");
+    assert_eq!(res.read_all(100).await.expect("body"), b"secret");
     assert_eq!(asked.lock().expect("lock").as_slice(), ["secure.test:4443"]);
 
     // A loopback address goes straight to the server, never to the proxy.
     let direct = serve(|_| reply("200 OK", "", b"direct"));
-    let res = client.send(Request::get(uri(direct, "/"))).expect("direct");
-    assert_eq!(res.read_all(100).expect("body"), b"direct");
+    let res = client.send(Request::get(uri(direct, "/"))).await.expect("direct");
+    assert_eq!(res.read_all(100).await.expect("body"), b"direct");
     assert_eq!(asked.lock().expect("lock").len(), 1);
 }

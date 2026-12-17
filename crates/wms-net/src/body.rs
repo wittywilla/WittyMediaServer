@@ -1,21 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-use std::io::{self, Read};
+use std::time::Duration;
 
-use crate::error::{Error, LimitReached};
+use bytes::Bytes;
+use http_body_util::BodyExt;
+use hyper::body::Incoming;
 
-/// A response body, read as a stream. Nothing is held in memory unless the caller keeps it.
+use crate::error::Error;
+
+/// A response body, read piece by piece. Nothing is held in memory unless the caller keeps it.
 pub struct Body {
-    inner: Box<dyn Read + Send>,
+    inner: Incoming,
     length: Option<u64>,
     limit: Option<u64>,
     read: u64,
+    wait: Duration,
+    // Keeps the connection's task and, with it, the connection, until the body is dropped.
+    _conn: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for Body {
+    fn drop(&mut self) {
+        self._conn.abort();
+    }
 }
 
 impl Body {
-    pub(crate) fn new(inner: impl Read + Send + 'static, length: Option<u64>) -> Body {
-        Body { inner: Box::new(inner), length, limit: None, read: 0 }
+    pub(crate) fn new(inner: Incoming, length: Option<u64>, wait: Duration, conn: tokio::task::JoinHandle<()>) -> Body {
+        Body { inner, length, limit: None, read: 0, wait, _conn: conn }
     }
 
     /// The length the other side announced, when it did.
@@ -23,50 +36,40 @@ impl Body {
         self.length
     }
 
-    /// Refuses to hand out more than `bytes`: reading past it fails with an error [`Error::TooLarge`] is made from.
+    /// Refuses to hand out more than `bytes` in all: reading past it fails with [`Error::TooLarge`].
     #[must_use]
     pub fn limit(mut self, bytes: u64) -> Body {
         self.limit = Some(bytes);
         self
     }
 
-    /// Reads everything, refusing anything larger than `limit` bytes.
-    pub fn read_all(mut self, limit: u64) -> Result<Vec<u8>, Error> {
-        self.limit = Some(limit);
-        let mut out = Vec::new();
-        self.read_to_end(&mut out)?;
-        Ok(out)
-    }
-}
-
-impl Read for Body {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let Some(limit) = self.limit else { return self.inner.read(buf) };
-        let room = limit - self.read;
-        if room == 0 {
-            // At the limit: more data is an error, the end is fine.
-            let mut probe = [0u8; 1];
-            return match self.inner.read(&mut probe)? {
-                0 => Ok(0),
-                _ => Err(io::Error::other(LimitReached)),
-            };
+    /// The next piece, or `None` at the end.
+    pub async fn chunk(&mut self) -> Result<Option<Bytes>, Error> {
+        loop {
+            let frame = tokio::time::timeout(self.wait, self.inner.frame()).await.map_err(|_| Error::Timeout)?;
+            let Some(frame) = frame else { return Ok(None) };
+            let frame = frame.map_err(|e| Error::Network(e.to_string()))?;
+            let Ok(data) = frame.into_data() else { continue };
+            self.read += data.len() as u64;
+            if self.limit.is_some_and(|limit| self.read > limit) {
+                return Err(Error::TooLarge);
+            }
+            if !data.is_empty() {
+                return Ok(Some(data));
+            }
         }
-        let want = usize::try_from(room).unwrap_or(usize::MAX).min(buf.len());
-        let n = self.inner.read(&mut buf[..want])?;
-        self.read += n as u64;
-        Ok(n)
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stops_past_the_limit_but_not_at_it() {
-        let ok = Body::new(io::Cursor::new(vec![1u8; 10]), Some(10)).read_all(10);
-        assert_eq!(ok.map(|v| v.len()).ok(), Some(10));
-        let err = Body::new(io::Cursor::new(vec![1u8; 11]), None).read_all(10);
-        assert!(matches!(err, Err(Error::TooLarge)));
+    /// Reads everything, refusing anything larger than `limit` bytes.
+    pub async fn read_all(mut self, limit: u64) -> Result<Vec<u8>, Error> {
+        self.limit = Some(limit);
+        if self.length.is_some_and(|n| n > limit) {
+            return Err(Error::TooLarge);
+        }
+        let mut out = Vec::new();
+        while let Some(piece) = self.chunk().await? {
+            out.extend_from_slice(&piece);
+        }
+        Ok(out)
     }
 }

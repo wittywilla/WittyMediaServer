@@ -12,10 +12,18 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
+bytes.workspace = true
 http.workspace = true
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["client"] }
+hyper-util.workspace = true
 rustls.workspace = true
+rustls-platform-verifier.workspace = true
 thiserror.workspace = true
-ureq.workspace = true
+tokio = { workspace = true, features = ["io-util", "net", "rt", "time"] }
+tokio-rustls.workspace = true
 
 [dev-dependencies]
 rcgen.workspace = true
+tokio = { workspace = true, features = ["io-util", "net", "rt", "macros", "time"] }

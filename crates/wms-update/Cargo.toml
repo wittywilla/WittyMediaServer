@@ -23,6 +23,7 @@ clap.workspace = true
 data-encoding.workspace = true
 ed25519-dalek.workspace = true
 flate2.workspace = true
+bytes.workspace = true
 http.workspace = true
 serde.workspace = true
 serde_json.workspace = true

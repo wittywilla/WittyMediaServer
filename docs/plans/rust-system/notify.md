@@ -23,8 +23,8 @@ The server's name is read from the core's `server-name` setting.
 | Decision | Why |
 |---|---|
 | SMTP is hand-written over tokio + `wms_net::tls`, no `lettre` | A notification is one message per connection: EHLO, STARTTLS, AUTH PLAIN, MAIL, RCPT, DATA, QUIT is about 200 lines. `lettre` brings its own address, MIME and pool code and several more crates for a feature we use a tenth of. |
-| Webhook uses hyper's client (http1) over the same rustls connector, not `reqwest` | `reqwest` is not in the workspace and would add a second HTTP stack. hyper and hyper-util are already shipped; only hyper's `client` feature is new. |
-| rustls with the `ring` provider and `webpki-roots` | One TLS stack for both channels, no system library, same on every platform. The roots are built in, so a server with a private authority needs `Sender::trusting(db, certs)`. The ring provider's `default_provider` is deprecated for lacking post-quantum key exchange; a notification does not need it, so the warning is allowed in one place. |
+| Webhooks go through `wms_net::Client`, not `reqwest` | The program's one outgoing HTTP(S) client (RUST-SYSTEM.md decision 7): HTTP/1.1, the system's certificates and the system proxy, as Go did |
+| TLS from `wms_net::tls::connector`: rustls with ring and the system's certificates | One TLS setup for the whole program, nothing bundled. A server with a private authority is trusted when the system trusts it, or through `Sender::trusting(db, roots)` |
 | TLS 1.2 or newer, certificate always checked | As Go (MinVersion 1.2). No option to skip checking. |
 | No encryption only to `localhost` or a loopback address; login only after the line is secure or to this machine | As Go; a password never crosses a network in the clear. A server that does not offer STARTTLS is refused rather than used in the clear. |
 | Login is AUTH PLAIN only, and only when the server offers it | Go's client does the same; LOGIN-only servers are rare. |
@@ -41,10 +41,8 @@ The server's name is read from the core's `server-name` setting.
 
 ## Binary size
 
-Not measured in a release build (the machine was overloaded). New dependencies are rustls (ring provider, the same features the
-update and remote areas use, so they unify), tokio-rustls, webpki-roots (about 200 KB of roots) and hyper's `client` feature;
-hyper, hyper-util, http, http-body-util, hmac, sha2 and time were already shipped. `lettre` and `reqwest` are not used. Re-measure
-when the server depends on this crate.
+Not measured in a release build yet. The crate adds no HTTP or TLS code of its own: it uses `wms-net`. hmac, sha2 and time
+were already shipped. `lettre`, `reqwest` and `webpki-roots` are not used. Re-measure when the server depends on this crate.
 
 ## Partial
 

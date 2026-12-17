@@ -1,5 +1,5 @@
 {
-  "binaryMB": 12,
+  "binaryMB": 16,
   "startMs": 500,
   "idleMB": 20,
   "idleCpuPercent": 0.5,

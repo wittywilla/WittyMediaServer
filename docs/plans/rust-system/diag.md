@@ -2,7 +2,7 @@
 
 Crates: `wms-log` (logging and everything about log files) and `wms-diag` (doctor, storage check, hardware, machine
 readings, metrics, pacing, legal pages, `logs` commands). Rows are in [parity/system.md](../parity/system.md) and
-[parity/settings.md](../parity/settings.md); how the area fits is in [RUST-SYSTEM.md](RUST-SYSTEM.md).
+[parity/settings.md](../parity/settings.md); how the area fits is in [RUST-SYSTEM.md](../RUST-SYSTEM.md).
 
 ## What was built
 

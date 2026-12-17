@@ -131,6 +131,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, path(&["accounts", account_id, "limits"])?, Some(body)).await
     }
 
+    /// An account's screen time today, as its time rules count it. Anyone may see their own.
+    pub async fn get_screen_time(&self, account_id: &str) -> Result<ScreenTime, Error> {
+        self.send(Method::GET, path(&["accounts", account_id, "screen-time"])?, None::<&()>).await
+    }
+
+    /// Give an account more time today, and as long past its hours from now.
+    pub async fn give_extra_time(&self, account_id: &str, body: &ExtraTime) -> Result<ScreenTime, Error> {
+        self.send(Method::POST, path(&["accounts", account_id, "screen-time", "extra"])?, Some(body)).await
+    }
+
     /// Ask for a code that an adult can approve, to sign this device in.
     pub async fn start_pairing(&self, body: &NewPairing) -> Result<Pairing, Error> {
         self.send(Method::POST, path(&["pairings"])?, Some(body)).await

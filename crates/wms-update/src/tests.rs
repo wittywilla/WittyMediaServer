@@ -167,11 +167,16 @@ fn updater(fake: &Fake, current: &str, dir: &Path, protect: &[PathBuf]) -> Updat
         .with_restart_delay(Duration::ZERO)
 }
 
+/// The server program's file name on this system, as the updater looks for it.
+const SERVER: &str = if cfg!(windows) { "wittymediaserver.exe" } else { "wittymediaserver" };
+/// The same, inside a release package.
+const P_SERVER: &str = if cfg!(windows) { "p/bin/wittymediaserver.exe" } else { "p/bin/wittymediaserver" };
+
 /// A program folder as the release package makes one.
 fn install_dir(root: &Path, kind: &str) -> PathBuf {
     let dir = root.join("program");
     std::fs::create_dir_all(dir.join("bin")).expect("bin");
-    std::fs::write(dir.join("bin/wittymediaserver"), "old").expect("exe");
+    std::fs::write(dir.join("bin").join(SERVER), "old").expect("exe");
     std::fs::write(dir.join(MARKER), format!(r#"{{"product":"WittyMediaServer","kind":"{kind}"}}"#)).expect("marker");
     dir
 }
@@ -187,7 +192,7 @@ async fn until(what: &str, mut done: impl FnMut() -> bool) {
 }
 
 const NEW: &[(&str, &[u8], u32)] =
-    &[("p/bin/wittymediaserver", b"new", 0o755), ("p/docs/new.txt", b"n", 0o644), ("p/data/evil.db", b"x", 0o644)];
+    &[(P_SERVER, b"new", 0o755), ("p/docs/new.txt", b"n", 0o644), ("p/data/evil.db", b"x", 0o644)];
 
 #[tokio::test]
 async fn a_newer_release_is_found_and_the_answer_is_reused() {
@@ -308,14 +313,14 @@ async fn an_update_replaces_the_program_keeps_the_data_and_restarts() {
     assert!(st.can_apply && st.method == Some(Method::Apply), "{st:?}");
     assert_eq!(run_update(&fake, &up).await, Phase::Restarting);
     until("the restart", || restarted.load(Ordering::SeqCst) == 1).await;
-    assert_eq!(std::fs::read_to_string(program.join("bin/wittymediaserver")).expect("exe"), "new");
-    assert_eq!(std::fs::read_to_string(program.join("bin/wittymediaserver.old")).expect("old"), "old");
+    assert_eq!(std::fs::read_to_string(program.join("bin").join(SERVER)).expect("exe"), "new");
+    assert_eq!(std::fs::read_to_string(program.join("bin").join(format!("{SERVER}.old"))).expect("old"), "old");
     assert!(program.join("docs/new.txt").exists());
     assert_eq!(std::fs::read_to_string(data.join("server.db")).expect("db"), "mine");
     assert!(!program.join("data").exists(), "a package never brings a data folder");
     // The next start clears what the update set aside.
     up.clean_up();
-    assert!(!program.join("bin/wittymediaserver.old").exists() && !program.join(crate::STAGE_DIR).exists());
+    assert!(!program.join("bin").join(format!("{SERVER}.old")).exists() && !program.join(crate::STAGE_DIR).exists());
 }
 
 #[tokio::test]
@@ -338,7 +343,7 @@ async fn a_bad_signature_a_bad_checksum_and_a_hostile_package_install_nothing() 
             "unsafe" => publish_archive(
                 &fake,
                 "0.10.0",
-                &package(&[("p/bin/wittymediaserver", b"x", 0o755), ("p/../../escaped", b"x", 0o644)]),
+                &package(&[(P_SERVER, b"x", 0o755), ("p/../../escaped", b"x", 0o644)]),
                 &key(),
                 None,
             ),
@@ -348,11 +353,7 @@ async fn a_bad_signature_a_bad_checksum_and_a_hostile_package_install_nothing() 
         assert_eq!(run_update(&fake, &up).await, Phase::Failed, "{what}");
         let error = up.status().error.unwrap_or_default();
         assert!(!error.is_empty(), "{what}");
-        assert_eq!(
-            std::fs::read_to_string(program.join("bin/wittymediaserver")).expect("exe"),
-            "old",
-            "{what}: {error}"
-        );
+        assert_eq!(std::fs::read_to_string(program.join("bin").join(SERVER)).expect("exe"), "old", "{what}: {error}");
         assert!(!dir.path().join("escaped").exists() && !program.parent().expect("p").join("escaped").exists());
         if what == "signature" {
             assert!(error.contains("signature"), "{error}");
@@ -370,7 +371,7 @@ async fn a_copy_without_a_package_marker_cannot_update_itself() {
     let dir = tempfile::tempdir().expect("folder");
     let bare = dir.path().join("bare");
     std::fs::create_dir_all(bare.join("bin")).expect("bin");
-    std::fs::write(bare.join("bin/wittymediaserver"), "x").expect("exe");
+    std::fs::write(bare.join("bin").join(SERVER), "x").expect("exe");
     let up = updater(&fake, "0.9.0", &bare, &[]).with_restart(|| {});
     let st = up.check_now().await;
     assert!(

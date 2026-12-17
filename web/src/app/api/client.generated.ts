@@ -361,8 +361,8 @@ export interface ItemPage {
   nextCursor?: string
 }
 
-/** What a library holds. These are the kinds the server handles itself. RS5 adds the kinds that modules declare. */
-export type LibraryKind = 'movies' | 'shows' | 'music' | 'videos' | (string & {})
+/** What a library holds. Books, photos and games are looked after by modules; radio and games aren't walked on disk, and podcasts, anime and radio may have no folder of their own. */
+export type LibraryKind = 'movies' | 'discs' | 'shows' | 'anime' | 'videos' | 'commercials' | 'music' | 'audiobooks' | 'podcasts' | 'books' | 'photos' | 'shorts' | 'channels' | 'musicvideos' | 'radio' | 'games' | (string & {})
 
 export interface Library {
   id: string

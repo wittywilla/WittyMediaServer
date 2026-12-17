@@ -14,14 +14,26 @@ export const roleName = (role: Role): string => {
   }
 }
 
-export const LIBRARY_KINDS: LibraryKind[] = ['movies', 'shows', 'music', 'videos']
+export const LIBRARY_KINDS: LibraryKind[] = ['movies', 'shows', 'anime', 'discs', 'videos', 'commercials', 'music', 'musicvideos', 'audiobooks', 'podcasts', 'books', 'photos', 'shorts', 'channels', 'radio', 'games']
 
 export const kindName = (kind: LibraryKind): string => {
   switch (kind) {
     case 'movies': return t('Movies')
     case 'shows': return t('TV shows')
     case 'music': return t('Music')
-    case 'videos': return t('Videos')
+    case 'videos': return t('Home videos')
+    case 'anime': return t('Anime')
+    case 'discs': return t('Discs')
+    case 'commercials': return t('Commercials')
+    case 'musicvideos': return t('Music videos')
+    case 'audiobooks': return t('Audiobooks')
+    case 'podcasts': return t('Podcasts')
+    case 'books': return t('Books')
+    case 'photos': return t('Photos')
+    case 'shorts': return t('Vertical videos')
+    case 'channels': return t('Creator videos')
+    case 'radio': return t('Radio')
+    case 'games': return t('Games')
     // A kind a module adds, named by the server.
     default: return kind
   }

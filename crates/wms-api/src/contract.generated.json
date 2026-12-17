@@ -3347,12 +3347,24 @@
       },
       "LibraryKind": {
         "type": "string",
-        "description": "What a library holds. These are the kinds the server handles itself. RS5 adds the kinds that modules declare.",
+        "description": "What a library holds. Books, photos and games are looked after by modules; radio and games aren't walked on disk, and podcasts, anime and radio may have no folder of their own.",
         "enum": [
           "movies",
+          "discs",
           "shows",
+          "anime",
+          "videos",
+          "commercials",
           "music",
-          "videos"
+          "audiobooks",
+          "podcasts",
+          "books",
+          "photos",
+          "shorts",
+          "channels",
+          "musicvideos",
+          "radio",
+          "games"
         ]
       },
       "Library": {

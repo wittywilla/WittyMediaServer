@@ -3295,7 +3295,7 @@ dependencies = [
 [[package]]
 name = "witty-gen"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=2602be7157303af4b7322fe3e438a87cbb6c1931#2602be7157303af4b7322fe3e438a87cbb6c1931"
+source = "git+https://github.com/wittywilla/WittyModule?rev=be2f3e978ce18a373a88588ad407a9f88ab9c5a6#be2f3e978ce18a373a88588ad407a9f88ab9c5a6"
 dependencies = [
  "regex",
  "serde_json",
@@ -3305,7 +3305,7 @@ dependencies = [
 [[package]]
 name = "witty-schemas"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=2602be7157303af4b7322fe3e438a87cbb6c1931#2602be7157303af4b7322fe3e438a87cbb6c1931"
+source = "git+https://github.com/wittywilla/WittyModule?rev=be2f3e978ce18a373a88588ad407a9f88ab9c5a6#be2f3e978ce18a373a88588ad407a9f88ab9c5a6"
 dependencies = [
  "jsonschema",
  "serde_json",
@@ -3316,6 +3316,7 @@ name = "wms-api"
 version = "0.10.0-alpha"
 dependencies = [
  "axum",
+ "bytes",
  "http",
  "http-body-util",
  "serde",
@@ -3431,7 +3432,9 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "image",
  "jsonschema",
+ "serde",
  "serde_json",
  "socket2",
  "tempfile",
@@ -3445,6 +3448,9 @@ dependencies = [
  "wms-config",
  "wms-core",
  "wms-db",
+ "wms-library",
+ "wms-metadata",
+ "wms-pictures",
  "wms-web",
 ]
 
@@ -3646,6 +3652,7 @@ dependencies = [
  "wms-db",
  "wms-http",
  "wms-instance",
+ "wms-library",
  "wms-log",
  "wms-media",
 ]

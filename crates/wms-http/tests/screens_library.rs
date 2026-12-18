@@ -102,7 +102,7 @@ async fn seed(server: &Server) -> Seeded {
                         ("tags", json!("[\"cosy\"]")),
                         ("rating", json!(rating)),
                         ("content_rating", json!("PG")),
-                        ("min_age", json!(age)),
+                        ("min_age", json!(age.unwrap_or(0))),
                         ("runtime_ms", json!(6_000_000)),
                         ("extra", json!("{\"width\":3840,\"height\":2160}")),
                         ("added", json!(added)),

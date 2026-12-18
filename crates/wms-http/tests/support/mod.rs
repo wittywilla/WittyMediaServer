@@ -30,6 +30,8 @@ pub struct Server {
     pub network: wms_http::Network,
     /// The server's data folder.
     pub data: std::path::PathBuf,
+    /// The server's database.
+    pub db: Db,
     _folder: TempDir,
 }
 
@@ -51,7 +53,7 @@ impl Transport for Wire {
 
 impl Wire {
     /// Sends a request, and leaves the answer's body to be read.
-    async fn open(&self, request: Request<Bytes>) -> Result<Response<Incoming>, std::io::Error> {
+    pub async fn open(&self, request: Request<Bytes>) -> Result<Response<Incoming>, std::io::Error> {
         let (mut parts, body) = request.into_parts();
         parts.uri = format!("http://{}{}", self.address, parts.uri).parse().map_err(std::io::Error::other)?;
         for (name, value) in &self.extra {
@@ -94,21 +96,42 @@ impl Listening {
 }
 
 impl Server {
+    /// Sets one of the server's shared settings, as the settings area does.
+    pub async fn set_setting(&self, key: &'static str, value: &'static str) {
+        self.db
+            .write(move |tx| {
+                tx.execute(
+                    "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2",
+                    [key, value],
+                )
+                .map(|_| ())
+                .map_err(wms_db::Error::from)
+            })
+            .await
+            .unwrap();
+    }
+
     pub async fn start() -> Server {
         Server::start_with(false).await
     }
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_app(setup_from_home, None).await
+        Server::start_app(setup_from_home, None, false).await
     }
 
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
-        Server::start_app(false, Some(updater)).await
+        Server::start_app(false, Some(updater), false).await
     }
 
-    async fn start_app(setup_from_home: bool, updater: Option<wms_update::Updater>) -> Server {
+    /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
+    /// program has only one place for it.
+    pub async fn start_diag() -> Server {
+        Server::start_app(false, None, true).await
+    }
+
+    async fn start_app(setup_from_home: bool, updater: Option<wms_update::Updater>, with_diag: bool) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let core = Core::new(db.clone()).await.unwrap();
@@ -118,16 +141,18 @@ impl Server {
         // Uploads leave a megabyte free, so that a test drive is never "full".
         let rules = wms_backup::Rules { protect: Vec::new(), free_floor: 1 << 20 };
         let folders = wms_backup::Folders::new(folder.path());
-        let backups = wms_backup::Service::open(db, folders, "test", rules).await.unwrap();
-        let app = App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home);
-        let app = app.backup(backups);
-        let router = match updater {
-            Some(updater) => app.updater(updater),
-            None => app,
+        let backups = wms_backup::Service::open(db.clone(), folders, "test", rules).await.unwrap();
+        let mut app =
+            App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home).backup(backups);
+        if let Some(updater) = updater {
+            app = app.updater(updater);
         }
-        .router();
+        if with_diag {
+            app = app.diag(diag(&folder, db.clone()).await);
+        }
+        let router = app.router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, network, data: folder.path().to_path_buf(), _folder: folder }
+        Server { address, core, network, data: folder.path().to_path_buf(), db, _folder: folder }
     }
 
     pub fn wire(&self) -> Wire {
@@ -266,4 +291,40 @@ pub fn contract() -> Value {
         }
     }
     contract
+}
+
+/// The one log of this test program, kept for as long as it runs.
+pub struct Logging {
+    pub logger: wms_log::Logger,
+    pub dir: std::path::PathBuf,
+    _log: wms_log::Log,
+    _dir: TempDir,
+}
+
+pub fn logging() -> &'static Logging {
+    use tracing_subscriber::layer::SubscriberExt;
+    static LOGGING: std::sync::OnceLock<Logging> = std::sync::OnceLock::new();
+    LOGGING.get_or_init(|| {
+        let dir = tempfile::tempdir().unwrap();
+        let (log, layer) = wms_log::build(dir.path(), "info", false).unwrap();
+        let logger = log.logger();
+        tracing::subscriber::set_global_default(tracing_subscriber::registry().with(layer)).unwrap();
+        Logging { logger, dir: dir.path().to_path_buf(), _log: log, _dir: dir }
+    })
+}
+
+async fn diag(folder: &TempDir, db: wms_db::Db) -> wms_diag::service::Diag {
+    let log = logging();
+    let setup = wms_diag::service::Setup {
+        logger: log.logger.clone(),
+        db,
+        data_dir: folder.path().to_path_buf(),
+        log_dir: log.dir.clone(),
+        crash_dir: folder.path().join("crash"),
+        folders: Vec::new(),
+        ffmpeg: None,
+        probe_hardware: false,
+        roomy: false,
+    };
+    wms_diag::service::Diag::start(setup).await.unwrap()
 }

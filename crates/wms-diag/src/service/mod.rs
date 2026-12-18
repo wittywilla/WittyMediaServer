@@ -76,7 +76,7 @@ impl From<wms_db::rusqlite::Error> for Error {
 }
 
 /// What the area needs to know about this server.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Setup {
     /// The running logger.
     pub logger: Logger,
@@ -98,13 +98,18 @@ pub struct Setup {
     pub roomy: bool,
 }
 
+impl std::fmt::Debug for Diag {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Diag").finish_non_exhaustive()
+    }
+}
+
 /// The area's handle. Cloning it is cheap.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Diag {
     inner: Arc<Inner>,
 }
 
-#[derive(Debug)]
 pub(crate) struct Inner {
     pub(crate) setup: Setup,
     pub(crate) client: ClientErrors,

@@ -186,8 +186,13 @@ const STREAMS_EACH: usize = 4;
 /// The most streams the server holds open.
 const STREAMS_ALL: usize = 32;
 
+impl std::fmt::Debug for StreamSlot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StreamSlot").finish_non_exhaustive()
+    }
+}
+
 /// One open statistics stream, counted until this is dropped.
-#[derive(Debug)]
 pub struct StreamSlot {
     inner: std::sync::Arc<Inner>,
     account: i64,

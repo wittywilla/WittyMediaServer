@@ -18,7 +18,6 @@ use wms_api::{
     Outcome, Problem,
     server::{LogsApi, SystemApi},
 };
-use wms_core as core;
 use wms_diag::service::{self as diag, Diag};
 
 use super::{problem, unavailable};
@@ -76,16 +75,16 @@ fn flag(v: Option<bool>) -> bool {
 }
 
 impl App {
-    fn diag(&self, what: &str) -> Result<&Diag, Problem> {
+    fn service(&self, what: &str) -> Result<&Diag, Problem> {
         self.diag.as_ref().ok_or_else(|| unavailable(what))
     }
 
     fn logs(&self) -> Result<&Diag, Problem> {
-        self.diag("Logs")
+        self.service("Logs")
     }
 
     fn system(&self) -> Result<&Diag, Problem> {
-        self.diag("The system screen and statistics")
+        self.service("The system screen and statistics")
     }
 
     /// What this account may see of the statistics: whether any, and whether the whole machine.

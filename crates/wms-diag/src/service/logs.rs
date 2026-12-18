@@ -217,7 +217,7 @@ pub struct LogView {
 }
 
 /// How a module is to be logged.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleChange {
     /// Its own level, or empty for the area's.
     pub level: Option<String>,
@@ -462,7 +462,7 @@ impl Diag {
     }
 
     /// Applies what was saved: levels, recorders, modules and the folder.
-    async fn apply_saved(&self) -> Result<(), Error> {
+    pub(super) async fn apply_saved(&self) -> Result<(), Error> {
         let saved = self.load().await?;
         let setup = &self.inner().setup;
         for warning in saved.settings.apply(&setup.logger, setup.roomy) {

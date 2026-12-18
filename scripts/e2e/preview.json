@@ -2,18 +2,18 @@
   "why": "Preview runs: rust-server-0.10 with open branches merged at their pinned commits, so scenarios whose piece isn't merged yet still run end to end. Branches are in groups that are merged and run separately (rs5a-modules and lib/routes both regenerate the API contract, so they can't go in one build yet). In a group, a branch that doesn't merge cleanly is left out and named in the report. build-modules.py --bump moves these pins too.",
   "branches": [
     {
-      "branch": "rs5a-modules",
-      "rev": "a13ebbbc70abd73b078a3d1b9f2f5b551365178d",
-      "pr": 1129,
-      "owner": "core",
-      "gives": "the module host",
+      "branch": "rust-library",
+      "rev": "0f2b3e8bd0b52fa3306d825277ad8dfb4d66585d",
+      "owner": "library",
+      "gives": "scans as tasks, metadata, disc playing",
       "groups": [
+        "library",
         "modules"
       ]
     },
     {
       "branch": "lib/routes",
-      "rev": "63b1b2cbe42d2d446404a365131f930f32d511ba",
+      "rev": "a531184fbdfbe9d285e7fb252eee50ab77be9c84",
       "owner": "library",
       "gives": "item lists and pages",
       "groups": [
@@ -21,31 +21,12 @@
       ]
     },
     {
-      "branch": "lib/scanjob",
-      "rev": "fbc869716846b2d1b133bedd77b817bc4cd44b9d",
-      "owner": "library",
-      "gives": "scans as tasks",
+      "branch": "rs5a-modules",
+      "rev": "a13ebbbc70abd73b078a3d1b9f2f5b551365178d",
+      "pr": 1129,
+      "owner": "core",
+      "gives": "the module host",
       "groups": [
-        "library",
-        "modules"
-      ]
-    },
-    {
-      "branch": "lib/describe",
-      "rev": "485005cce87ea6bbab6bda9c7b7d23379a12ff5c",
-      "owner": "library",
-      "gives": "metadata",
-      "groups": [
-        "library"
-      ]
-    },
-    {
-      "branch": "lib/disc",
-      "rev": "1258a02848a82a22fc16159f6e179614b326151f",
-      "owner": "library",
-      "gives": "disc playing",
-      "groups": [
-        "library",
         "modules"
       ]
     }

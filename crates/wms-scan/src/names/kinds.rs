@@ -313,7 +313,7 @@ pub enum FileClass {
     Video,
     /// An `.iso` or `.img`: a DVD or Blu-ray image.
     DiscImage,
-    /// A `.nrg`, `.mdf` or `.bin`: a disc image only if its content says so.
+    /// A `.nrg`, `.mdf`, `.bin`, `.chd`, or a `.cue`, `.ccd` or `.toc` track sheet: a disc image only if its content says so.
     MaybeDiscImage,
     /// A sound file.
     Audio,
@@ -446,7 +446,7 @@ pub fn classify(name: &str) -> FileClass {
     let e = ext.as_str();
     match e {
         ".iso" | ".img" => return FileClass::DiscImage,
-        ".nrg" | ".mdf" | ".bin" => return FileClass::MaybeDiscImage,
+        ".nrg" | ".mdf" | ".bin" | ".chd" | ".cue" | ".ccd" | ".toc" => return FileClass::MaybeDiscImage,
         _ => {}
     }
     if VIDEO.contains(&e) {

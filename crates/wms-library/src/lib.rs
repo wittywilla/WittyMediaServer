@@ -11,6 +11,7 @@ mod logos;
 mod matching;
 mod modules;
 mod progress;
+mod scan;
 mod search;
 
 use std::time::SystemTime;
@@ -31,6 +32,12 @@ pub use matching::{
 };
 pub use modules::ItemModules;
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
+pub use scan::{
+    DiscKind, Ending, HealthGuard, ModuleFile, ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem,
+    Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules,
+    Scanner, Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection,
+    rescan_due,
+};
 pub use search::fts_query;
 use wms_core::Core;
 use wms_db::Db;
@@ -83,6 +90,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0001_library.sql"),
     include_str!("../migrations/0002_logos.sql"),
     include_str!("../migrations/0003_item_modules.sql"),
+    include_str!("../migrations/0004_scan.sql"),
     include_str!("../migrations/0005_describe.sql"),
 ];
 

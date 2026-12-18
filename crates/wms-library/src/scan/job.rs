@@ -1,0 +1,875 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The scan job: one scan at a time across the server, pause, resume and cancel, carrying on after a restart, giving up
+//! on a scan that stalls, and yielding to people being served (LIB-001 to LIB-009).
+
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc};
+use wms_core::{Change, Core, Viewer};
+use wms_media::Budget;
+use wms_scan::names::LibraryKind as Kind;
+use wms_scan::names::{RuleSet, ScanProfile};
+use wms_scan::walk::{WalkItem, WalkOptions, Walker};
+
+use super::hooks::ScanHooks;
+use super::store::{self, Options, Run};
+use super::types::{Ending, Phase, Problem, Progress, ScanConfig, ScanMode, Started, State, Status};
+use crate::{Error, Library, now};
+
+type Boxed<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+
+/// [`ScanHooks`] with its futures boxed, so a scan can hold any hooks.
+trait DynHooks: Send + Sync {
+    fn describe(&self, library: i64, items: Vec<i64>, full: bool) -> Boxed<()>;
+    fn pictures(&self, library: i64, items: Vec<i64>) -> Boxed<()>;
+    fn finished(&self, library: i64) -> Boxed<()>;
+}
+
+struct Adapter<H>(Arc<H>);
+
+impl<H: ScanHooks> DynHooks for Adapter<H> {
+    fn describe(&self, library: i64, items: Vec<i64>, full: bool) -> Boxed<()> {
+        let h = Arc::clone(&self.0);
+        Box::pin(async move { h.describe(library, items, full).await })
+    }
+    fn pictures(&self, library: i64, items: Vec<i64>) -> Boxed<()> {
+        let h = Arc::clone(&self.0);
+        Box::pin(async move { h.pictures(library, items).await })
+    }
+    fn finished(&self, library: i64) -> Boxed<()> {
+        let h = Arc::clone(&self.0);
+        Box::pin(async move { h.finished(library).await })
+    }
+}
+
+/// Why a scan stopped before its end.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Stop {
+    Cancelled,
+    Stuck(String),
+    Stopping,
+}
+
+/// What ends a scan early: a stop, or an error.
+#[derive(Debug)]
+pub(crate) enum Fail {
+    Stop(Stop),
+    Error(Error),
+}
+
+impl From<Stop> for Fail {
+    fn from(s: Stop) -> Fail {
+        Fail::Stop(s)
+    }
+}
+
+impl<E: Into<Error>> From<E> for Fail {
+    fn from(e: E) -> Fail {
+        Fail::Error(e.into())
+    }
+}
+
+pub(crate) type R<T> = Result<T, Fail>;
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// What one scan is told from outside, and what it says it is doing.
+pub(crate) struct Control {
+    stop: Mutex<Option<Stop>>,
+    paused: AtomicBool,
+    notify: Notify,
+    last: Mutex<Instant>,
+    waiting: AtomicUsize,
+    what: Mutex<String>,
+}
+
+impl Control {
+    fn new() -> Control {
+        Control {
+            stop: Mutex::new(None),
+            paused: AtomicBool::new(false),
+            notify: Notify::new(),
+            last: Mutex::new(Instant::now()),
+            waiting: AtomicUsize::new(0),
+            what: Mutex::new(String::new()),
+        }
+    }
+
+    /// Something moved: the scan isn't stuck.
+    pub(crate) fn moved(&self) {
+        *lock(&self.last) = Instant::now();
+    }
+
+    fn doing(&self, what: String) {
+        *lock(&self.what) = what;
+        self.moved();
+    }
+
+    fn stop_with(&self, why: Stop) {
+        let mut s = lock(&self.stop);
+        if s.is_none() {
+            *s = Some(why);
+        }
+        drop(s);
+        self.notify.notify_waiters();
+    }
+
+    fn stopped(&self) -> Option<Stop> {
+        lock(&self.stop).clone()
+    }
+
+    /// Waits while `f` is true (not counted as stuck), until something changes or `d` passes.
+    async fn nap(&self, d: Duration) {
+        self.waiting.fetch_add(1, Ordering::SeqCst);
+        let n = self.notify.notified();
+        tokio::select! {
+            () = tokio::time::sleep(d) => {}
+            () = n => {}
+        }
+        self.waiting.fetch_sub(1, Ordering::SeqCst);
+        self.moved();
+    }
+}
+
+/// A scan under way, as the others see it.
+pub(crate) struct Handle {
+    pub(crate) ctl: Control,
+    status: Mutex<Status>,
+}
+
+pub(crate) struct Inner {
+    pub(crate) library: Library,
+    pub(crate) viewer: Viewer,
+    hooks: Arc<dyn DynHooks>,
+    pub(crate) cfg: ScanConfig,
+    slot: Arc<Semaphore>,
+    runs: Mutex<HashMap<i64, Arc<Handle>>>,
+    last: Mutex<HashMap<i64, Status>>,
+    stopping: AtomicBool,
+    recovered: Mutex<HashSet<i64>>,
+}
+
+/// The scan job. Cloning it is cheap.
+#[derive(Clone)]
+pub struct Scanner {
+    pub(crate) inner: Arc<Inner>,
+}
+
+impl std::fmt::Debug for Scanner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Scanner").finish_non_exhaustive()
+    }
+}
+
+fn core_error(e: wms_core::Error) -> Error {
+    match e {
+        wms_core::Error::NotFound => Error::NotFound,
+        other => Error::invalid("library", other.to_string()),
+    }
+}
+
+impl Scanner {
+    /// A scan job over the library. `viewer` is an administrator, whose view of the libraries and their folders the
+    /// scan uses.
+    pub fn new(library: Library, viewer: Viewer, hooks: impl ScanHooks, cfg: ScanConfig) -> Scanner {
+        Scanner {
+            inner: Arc::new(Inner {
+                library,
+                viewer,
+                hooks: Arc::new(Adapter(Arc::new(hooks))),
+                cfg,
+                slot: Arc::new(Semaphore::new(1)),
+                runs: Mutex::new(HashMap::new()),
+                last: Mutex::new(HashMap::new()),
+                stopping: AtomicBool::new(false),
+                recovered: Mutex::new(HashSet::new()),
+            }),
+        }
+    }
+
+    /// Starts a scan of a library in the background (LIB-001). The mode says how much is read again (LIB-002). A scan
+    /// a restart cut short carries on instead of starting over, unless a full rescan is asked for over a changes one.
+    pub async fn start(&self, library: i64, mode: ScanMode) -> Result<Started, Error> {
+        let inner = &self.inner;
+        let lib = inner.library.core.library(&inner.viewer, library).await.map_err(core_error)?;
+        let word = lib.kind.word();
+        let kind = Kind::parse(word).unwrap_or(Kind::Videos);
+        let module = inner.cfg.modules.as_ref().and_then(|m| m.scan_module(word));
+        if kind.info().profile == ScanProfile::None && module.is_none() {
+            return Ok(Started::NothingToScan);
+        }
+        if !super::modules::own_scan(word) && module.is_none() {
+            // A kind a module scans, with no module at all: nothing can tell what its files are, and they are kept.
+            return Ok(Started::NothingToScan);
+        }
+        let handle = Arc::new(Handle {
+            ctl: Control::new(),
+            status: Mutex::new(Status {
+                library,
+                state: State::Queued,
+                progress: None,
+                problems: vec![],
+                result: None,
+            }),
+        });
+        {
+            let mut runs = lock(&inner.runs);
+            if runs.contains_key(&library) {
+                return Ok(Started::AlreadyRunning);
+            }
+            runs.insert(library, Arc::clone(&handle));
+        }
+        // Unique per run, so what one run saw is never taken for what the next saw.
+        static RUNS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+        let token = now().saturating_mul(1_000_000) + RUNS.fetch_add(1, Ordering::SeqCst) % 1_000_000;
+        let started = now();
+        let run = inner.library.db.write(move |tx| store::begin_run(tx, library, mode, started, token)).await;
+        let run = match run {
+            Ok(r) => r,
+            Err(e) => {
+                lock(&inner.runs).remove(&library);
+                return Err(e);
+            }
+        };
+        let runner = Runner::new(Arc::clone(inner), handle, lib, kind, run);
+        tokio::spawn(runner.go());
+        Ok(Started::Started)
+    }
+
+    fn handle(&self, library: i64) -> Option<Arc<Handle>> {
+        lock(&self.inner.runs).get(&library).cloned()
+    }
+
+    /// Pauses a scan at the next file or folder; the disk is given up meanwhile (LIB-005, LIB-009). False when there
+    /// is no scan.
+    pub fn pause(&self, library: i64) -> bool {
+        let Some(h) = self.handle(library) else { return false };
+        h.ctl.paused.store(true, Ordering::SeqCst);
+        h.ctl.notify.notify_waiters();
+        true
+    }
+
+    /// Carries on a paused scan.
+    pub fn resume(&self, library: i64) -> bool {
+        let Some(h) = self.handle(library) else { return false };
+        h.ctl.paused.store(false, Ordering::SeqCst);
+        h.ctl.notify.notify_waiters();
+        true
+    }
+
+    /// Ends a scan. What it did stays.
+    pub fn cancel(&self, library: i64) -> bool {
+        let Some(h) = self.handle(library) else { return false };
+        h.ctl.stop_with(Stop::Cancelled);
+        true
+    }
+
+    /// Whether a scan of this library is queued or under way.
+    pub fn running(&self, library: i64) -> bool {
+        lock(&self.inner.runs).contains_key(&library)
+    }
+
+    /// How a library's scan is: under way, or what the last one said.
+    pub fn status(&self, library: i64) -> Status {
+        if let Some(h) = self.handle(library) {
+            return lock(&h.status).clone();
+        }
+        lock(&self.inner.last).get(&library).cloned().unwrap_or(Status {
+            library,
+            state: State::Idle,
+            progress: None,
+            problems: vec![],
+            result: None,
+        })
+    }
+
+    /// The server is stopping: a scan that ends now carries on at the next start (LIB-006).
+    pub fn stopping(&self) {
+        self.inner.stopping.store(true, Ordering::SeqCst);
+        for h in lock(&self.inner.runs).values() {
+            h.ctl.stop_with(Stop::Stopping);
+        }
+    }
+
+    /// Carries on the scans a restart cut short, each with the mode it was asked for. A library that is gone is
+    /// dropped from the list (LIB-006). Gives how many were started.
+    pub async fn resume_unfinished(&self) -> Result<usize, Error> {
+        let runs = self.inner.library.db.read(store::unfinished).await?;
+        let mut n = 0;
+        for (library, mode, _since) in runs {
+            match self.start(library, mode).await {
+                Ok(Started::Started) => n += 1,
+                Ok(_) => {}
+                Err(Error::NotFound) => {
+                    self.inner.library.db.write(move |tx| store::end_run(tx, library)).await?;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(n)
+    }
+
+    /// Waits for the scan's turn at the disk and keeps every scan waiting while the permit is held: for work that
+    /// needs the files and the database to hold still, such as a backup.
+    pub async fn hold(&self) -> OwnedSemaphorePermit {
+        Arc::clone(&self.inner.slot).acquire_owned().await.expect("the slot is never closed")
+    }
+}
+
+/// A scan, running.
+pub(crate) struct Runner {
+    pub(crate) inner: Arc<Inner>,
+    handle: Arc<Handle>,
+    pub(crate) library: i64,
+    pub(crate) kind: Kind,
+    pub(crate) roots: Vec<PathBuf>,
+    pub(crate) run: Run,
+    pub(crate) rules: RuleSet,
+    pub(crate) opts: Options,
+    pub(crate) budget: Budget,
+    pub(crate) offline: Vec<PathBuf>,
+    pub(crate) cache: HashMap<(String, String), i64>,
+    permit: Option<OwnedSemaphorePermit>,
+    pub(crate) done: u64,
+    pub(crate) failed: u64,
+    started: Instant,
+    module: Option<super::modules::ModuleInfo>,
+}
+
+impl Runner {
+    fn new(inner: Arc<Inner>, handle: Arc<Handle>, lib: wms_core::Library, kind: Kind, run: Run) -> Runner {
+        let roots: Vec<PathBuf> = lib.folders.iter().map(PathBuf::from).collect();
+        let module = inner.cfg.modules.as_ref().and_then(|m| m.scan_module(lib.kind.word()));
+        Runner {
+            inner,
+            handle,
+            library: lib.id,
+            kind,
+            rules: RuleSet::default(),
+            roots,
+            run,
+            opts: Options::default(),
+            budget: Budget::default(),
+            offline: Vec::new(),
+            cache: HashMap::new(),
+            permit: None,
+            done: 0,
+            failed: 0,
+            started: Instant::now(),
+            module,
+        }
+    }
+
+    pub(crate) fn ctl(&self) -> &Control {
+        &self.handle.ctl
+    }
+
+    /// Updates what is shown of the scan, which also says it is moving.
+    pub(crate) fn progress(&self, change: impl FnOnce(&mut Progress)) {
+        let snapshot = {
+            let mut s = lock(&self.handle.status);
+            let p = s.progress.get_or_insert_with(|| Progress {
+                library: self.library,
+                phase: Phase::Waiting,
+                current: String::new(),
+                done: 0,
+                total: 0,
+                started_at: self.run.since,
+                mode: self.run.mode,
+                resumed: self.run.resumed,
+            });
+            change(p);
+            let what = if p.current.is_empty() {
+                format!("it was {}", p.phase.words().to_lowercase())
+            } else {
+                format!("it was on {}", p.current)
+            };
+            self.handle.ctl.doing(what);
+            p.clone()
+        };
+        (self.inner.cfg.progress)(&snapshot);
+    }
+
+    pub(crate) fn phase(&self, phase: Phase) {
+        self.progress(|p| {
+            p.phase = phase;
+            p.current.clear();
+            p.done = 0;
+            p.total = 0;
+        });
+    }
+
+    /// Leaves a note for the owner about something that went wrong, without stopping the scan.
+    pub(crate) fn problem(&self, path: &str, message: &str) {
+        tracing::warn!(library = self.library, path, "{message}");
+        let mut s = lock(&self.handle.status);
+        if let Some(p) = s.problems.iter_mut().find(|p| p.message == message && p.path == path) {
+            p.count += 1;
+        } else if s.problems.len() < 200 {
+            s.problems.push(Problem { path: path.to_owned(), message: message.to_owned(), count: 1 });
+        }
+    }
+
+    /// A file couldn't be added; the scan goes on.
+    pub(crate) fn failed_file(&mut self, path: &std::path::Path, what: &str) {
+        self.failed += 1;
+        self.problem(&path.to_string_lossy(), what);
+    }
+
+    /// A point where the scan may be paused, cancelled or told to wait for people being served. Called at every file or
+    /// folder.
+    pub(crate) async fn point(&mut self) -> R<()> {
+        loop {
+            let handle = Arc::clone(&self.handle);
+            let n = handle.ctl.notify.notified();
+            tokio::pin!(n);
+            if let Some(s) = handle.ctl.stopped() {
+                return Err(s.into());
+            }
+            if !handle.ctl.paused.load(Ordering::SeqCst) {
+                break;
+            }
+            // Paused: another library may have the disk meanwhile (LIB-009).
+            self.permit = None;
+            lock(&handle.status).state = State::Paused;
+            handle.ctl.waiting.fetch_add(1, Ordering::SeqCst);
+            n.await;
+            handle.ctl.waiting.fetch_sub(1, Ordering::SeqCst);
+        }
+        if self.permit.is_none() {
+            self.take_slot().await?;
+        }
+        while (self.inner.cfg.busy)() {
+            // Someone is being served: the scan waits its turn, and waiting isn't being stuck (LIB-009).
+            self.ctl().nap(self.inner.cfg.busy_wait).await;
+            if let Some(s) = self.ctl().stopped() {
+                return Err(s.into());
+            }
+        }
+        self.ctl().moved();
+        Ok(())
+    }
+
+    async fn take_slot(&mut self) -> R<()> {
+        lock(&self.handle.status).state = State::Queued;
+        let slot = Arc::clone(&self.inner.slot);
+        self.ctl().waiting.fetch_add(1, Ordering::SeqCst);
+        let got = loop {
+            let n = self.ctl().notify.notified();
+            tokio::pin!(n);
+            if self.ctl().stopped().is_some() {
+                break None;
+            }
+            tokio::select! {
+                p = Arc::clone(&slot).acquire_owned() => break p.ok(),
+                () = &mut n => {}
+            }
+        };
+        self.ctl().waiting.fetch_sub(1, Ordering::SeqCst);
+        match got {
+            Some(p) => {
+                self.permit = Some(p);
+                lock(&self.handle.status).state = State::Running;
+                self.ctl().moved();
+                Ok(())
+            }
+            None => Err(self.ctl().stopped().unwrap_or(Stop::Cancelled).into()),
+        }
+    }
+
+    /// Runs blocking work without keeping a cancelled scan waiting: a share that hangs may never answer.
+    pub(crate) async fn blocking<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> R<T> {
+        let mut task = tokio::task::spawn_blocking(work);
+        loop {
+            let n = self.ctl().notify.notified();
+            tokio::pin!(n);
+            if let Some(s) = self.ctl().stopped() {
+                return Err(s.into());
+            }
+            tokio::select! {
+                r = &mut task => {
+                    return r.map_err(|_| Fail::Error(Error::invalid("scan", "the server hit a fault while reading a folder")));
+                }
+                () = &mut n => {}
+            }
+        }
+    }
+
+    /// Waits for something outside (a module's answer) without keeping a cancelled or stuck scan waiting.
+    pub(crate) async fn raced<T>(&self, work: impl std::future::Future<Output = T>) -> R<T> {
+        tokio::pin!(work);
+        loop {
+            let n = self.ctl().notify.notified();
+            tokio::pin!(n);
+            if let Some(s) = self.ctl().stopped() {
+                return Err(s.into());
+            }
+            tokio::select! {
+                r = &mut work => return Ok(r),
+                () = &mut n => {}
+            }
+        }
+    }
+
+    /// Reads from the database, in the scan's own time.
+    pub(crate) async fn read<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&wms_db::rusqlite::Connection) -> Result<T, Error> + Send + 'static,
+    ) -> R<T> {
+        self.ctl().moved();
+        Ok(self.inner.library.db.read(work).await?)
+    }
+
+    /// Writes to the database, in the scan's own time.
+    pub(crate) async fn write<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&wms_db::rusqlite::Transaction<'_>) -> Result<T, Error> + Send + 'static,
+    ) -> R<T> {
+        self.ctl().moved();
+        Ok(self.inner.library.db.write(work).await?)
+    }
+
+    pub(crate) fn core(&self) -> &Core {
+        &self.inner.library.core
+    }
+
+    // -------------------------------------------------------------------------------------------- the run
+
+    /// The scan from beginning to end, and what becomes of it.
+    async fn go(self) {
+        let inner = Arc::clone(&self.inner);
+        let handle = Arc::clone(&self.handle);
+        let (library, run) = (self.library, self.run);
+        let (check, after) = (inner.cfg.stuck_check, inner.cfg.stuck_after);
+        let watching = {
+            let h = Arc::clone(&handle);
+            tokio::spawn(async move {
+                let mut tick = tokio::time::interval(check);
+                tick.tick().await;
+                loop {
+                    tick.tick().await;
+                    let idle = lock(&h.ctl.last).elapsed();
+                    if h.ctl.waiting.load(Ordering::SeqCst) == 0 && idle >= after {
+                        let what = lock(&h.ctl.what).clone();
+                        let what = if what.is_empty() { "scanning".to_owned() } else { what };
+                        h.ctl.stop_with(Stop::Stuck(format!(
+                            "Nothing moved for {} while {what}, so the scan was stopped as stuck. Scan the library again. \
+                             If it stops at the same place, the log has the details.",
+                            minutes(after)
+                        )));
+                        return;
+                    }
+                }
+            })
+        };
+        let task = tokio::spawn(async move {
+            let mut me = self;
+            let r = me.scan().await;
+            (r, me.problems_count(), me.done)
+        });
+        let (result, problems, files) = match task.await {
+            Ok(x) => x,
+            Err(_) => (Err(Fail::Error(Error::invalid("scan", "the scan stopped on a fault in the server"))), 0, 0),
+        };
+        watching.abort();
+        let _ = problems;
+        let stopping = inner.stopping.load(Ordering::SeqCst);
+        let ending = match result {
+            Ok(_) => Ending::Done,
+            Err(Fail::Stop(Stop::Cancelled)) => Ending::Cancelled,
+            Err(Fail::Stop(Stop::Stuck(m))) => Ending::Stuck(m),
+            Err(Fail::Stop(Stop::Stopping)) => Ending::Stopped,
+            Err(Fail::Error(_)) if stopping => Ending::Stopped,
+            Err(Fail::Error(e)) => Ending::Failed(e.to_string()),
+        };
+        let _ = files;
+        // What a restart cut short carries on at the next start; anything else is over.
+        if ending != Ending::Stopped {
+            let _ = inner.library.db.write(move |tx| store::end_run(tx, library)).await;
+        }
+        let mut status = lock(&handle.status).clone();
+        status.state = State::Idle;
+        status.progress = None;
+        match &ending {
+            Ending::Done => {}
+            Ending::Cancelled => status.result = Some("The scan was cancelled. What it had done is kept.".into()),
+            Ending::Stuck(m) => status.result = Some(m.clone()),
+            Ending::Stopped => {
+                status.result = Some(
+                    "The server stopped during this scan. It carries on where it left off when the server starts again."
+                        .into(),
+                );
+            }
+            Ending::Failed(m) => status.result = Some(m.clone()),
+        }
+        lock(&inner.last).insert(library, status);
+        lock(&inner.runs).remove(&library);
+        (inner.cfg.ended)(library, &ending);
+        if ending == Ending::Done {
+            let _ = run;
+        }
+    }
+
+    fn problems_count(&self) -> u64 {
+        lock(&self.handle.status).problems.iter().map(|p| p.count).sum::<u64>()
+    }
+
+    /// The scan itself.
+    async fn scan(&mut self) -> R<()> {
+        self.progress(|p| p.phase = Phase::Waiting);
+        self.take_slot().await?;
+        self.point().await?;
+        let started = Instant::now();
+        let _ = started;
+        self.recover_conversions().await?;
+        let library = self.library;
+        let opts = self.read(move |c| store::options(c, library)).await?;
+        self.rules = store::rule_set(&opts, &self.roots);
+        self.opts = opts;
+        self.phase(Phase::Looking);
+        if let Some(m) = self.module.clone().filter(|m| m.on) {
+            super::by_module::scan(self, &m).await?;
+        } else if let Some(m) = self.module.clone() {
+            // Without the module nothing can be told to be one, which isn't everything being gone.
+            self.problem("", &format!("{} isn't installed or is turned off, so nothing here can tell what these files are. The library's items are kept as they are.", m.name));
+            return Ok(());
+        } else {
+            self.walk_roots().await?;
+        }
+        self.tidy().await?;
+        self.describe_phase().await?;
+        let (library, at) = (self.library, now());
+        self.write(move |tx| store::touch_last_scan(tx, library, at)).await?;
+        let ids_with_no_pictures = self.items_wanting_pictures().await?;
+        if !ids_with_no_pictures.is_empty() {
+            self.inner.hooks.pictures(library, ids_with_no_pictures).await;
+        }
+        self.core().tell(Change::Items { library });
+        self.permit = None;
+        self.inner.hooks.finished(library).await;
+        let took = self.started.elapsed();
+        let msg = result_words(self.done, self.failed + self.problems_count(), took);
+        lock(&self.handle.status).result = Some(msg);
+        Ok(())
+    }
+
+    /// Finishes conversions a crash left half done, before the first scan after the server starts (LIB2-119).
+    async fn recover_conversions(&mut self) -> R<()> {
+        let Some(engine) = self.inner.cfg.convert.clone() else { return Ok(()) };
+        if !lock(&self.inner.recovered).insert(self.library) {
+            return Ok(());
+        }
+        let roots = self.roots.clone();
+        self.blocking(move || {
+            for root in roots {
+                let _ = engine.recover(&root);
+            }
+        })
+        .await
+    }
+
+    /// Walks each folder of the library, one directory at a time, so what is in memory is a folder, never a library.
+    async fn walk_roots(&mut self) -> R<()> {
+        for root in self.roots.clone() {
+            self.point().await?;
+            self.progress(|p| p.current = root.to_string_lossy().into_owned());
+            // A drive or share that is away (an unmounted mount point reads as an empty folder) is not the same as
+            // every file having been deleted (LIB-010).
+            let probe = root.clone();
+            let listed = self.blocking(move || std::fs::read_dir(&probe).map(|mut d| d.next().is_some())).await?;
+            match listed {
+                Ok(true) => {}
+                other => {
+                    tracing::warn!(library = self.library, dir = %root.display(), "library folder is empty or can't be reached; keeping its items: {other:?}");
+                    self.problem(
+                        &root.to_string_lossy(),
+                        "This folder is empty or can't be reached, so what it held is being kept for now. If it's on a drive or a share, check that it's connected.",
+                    );
+                    self.offline.push(root);
+                    continue;
+                }
+            }
+            let mut walk_opts = WalkOptions::new(self.kind, root.clone());
+            walk_opts.roots = self.roots.clone();
+            walk_opts.playlists = self.kind.is_audio();
+            let (tx, mut rx) = mpsc::channel::<WalkItem>(256);
+            let walker = tokio::task::spawn_blocking(move || {
+                for item in Walker::new(walk_opts) {
+                    if tx.blocking_send(item).is_err() {
+                        break; // the scan stopped listening
+                    }
+                }
+            });
+            let mut dir: Option<PathBuf> = None;
+            let mut group: Vec<WalkItem> = Vec::new();
+            let mut unreadable = 0usize;
+            let result: R<()> = async {
+                loop {
+                    let item = {
+                        let n = self.ctl().notify.notified();
+                        tokio::pin!(n);
+                        if let Some(s) = self.ctl().stopped() {
+                            return Err(s.into());
+                        }
+                        tokio::select! {
+                            i = rx.recv() => i,
+                            () = &mut n => continue,
+                        }
+                    };
+                    self.ctl().moved();
+                    let Some(item) = item else { break };
+                    match &item {
+                        WalkItem::Unreadable { path, error, missing } => {
+                            if !missing {
+                                unreadable += 1;
+                                if unreadable <= 2000 {
+                                    self.offline.push(path.clone());
+                                }
+                                self.problem(
+                                    &path.to_string_lossy(),
+                                    &format!(
+                                        "Some of this folder couldn't be read ({error}). What it held is kept for now."
+                                    ),
+                                );
+                            }
+                            continue;
+                        }
+                        WalkItem::TooDeep(path) => {
+                            self.problem(&path.to_string_lossy(), "This folder is nested too deep to be scanned.");
+                            continue;
+                        }
+                        _ => {}
+                    }
+                    let parent = match &item {
+                        WalkItem::File(f) => f.path.parent().map(PathBuf::from),
+                        WalkItem::Disc(d) => d.path.parent().map(PathBuf::from),
+                        _ => None,
+                    }
+                    .unwrap_or_default();
+                    if dir.as_ref().is_some_and(|d| *d != parent) {
+                        let d = dir.take().unwrap_or_default();
+                        self.group(&d, std::mem::take(&mut group)).await?;
+                    }
+                    dir = Some(parent);
+                    group.push(item);
+                }
+                if let Some(d) = dir.take() {
+                    self.group(&d, std::mem::take(&mut group)).await?;
+                }
+                Ok(())
+            }
+            .await;
+            drop(rx);
+            let _ = walker.await;
+            result?;
+            if unreadable > 2000 {
+                // Too many places to name: nothing under the folder can be called gone.
+                self.offline.push(root);
+            }
+        }
+        Ok(())
+    }
+
+    /// One folder's worth of what the walk found.
+    async fn group(&mut self, dir: &std::path::Path, items: Vec<WalkItem>) -> R<()> {
+        self.point().await?;
+        self.progress(|p| p.current = dir.to_string_lossy().into_owned());
+        match self.kind.info().profile {
+            ScanProfile::Video | ScanProfile::Clips if self.kind.is_episodic() => {
+                super::tv::group(self, dir, items).await
+            }
+            ScanProfile::Video | ScanProfile::Clips | ScanProfile::Creator => {
+                super::video::group(self, dir, items).await
+            }
+            ScanProfile::Audio => super::music::group(self, dir, items).await,
+            ScanProfile::Books => super::books::group(self, dir, items).await,
+            ScanProfile::Photos => super::photos::group(self, dir, items).await,
+            ScanProfile::None => Ok(()),
+        }
+    }
+
+    /// Marks what has gone, puts albums together and reads playlists (LIB-011, LIB-077).
+    pub(crate) async fn tidy(&mut self) -> R<()> {
+        self.phase(Phase::Tidying);
+        self.point().await?;
+        let (library, run, offline) = (self.library, self.run, self.offline.clone());
+        self.write(move |tx| store::mark_missing(tx, library, &run, &offline)).await?;
+        if matches!(self.kind, Kind::Music | Kind::Audiobooks | Kind::Podcasts) {
+            super::music::finish(self).await?;
+        }
+        Ok(())
+    }
+
+    /// Hands what is new to be described: with a full rescan, every item (LIB-003).
+    async fn describe_phase(&mut self) -> R<()> {
+        let (library, run) = (self.library, self.run);
+        if run.full() && !run.queued {
+            self.write(move |tx| store::queue_all(tx, library)).await?;
+            self.run.queued = true;
+        }
+        let total = self.read(move |c| store::describe_count(c, library)).await?;
+        if total == 0 {
+            return Ok(());
+        }
+        self.phase(Phase::Describing);
+        self.progress(|p| p.total = total);
+        let mut after = 0;
+        let mut done = 0u64;
+        loop {
+            self.point().await?;
+            let batch = self.read(move |c| store::to_describe(c, library, after, 50)).await?;
+            let Some(last) = batch.last().copied() else { break };
+            after = last;
+            let hooked = Arc::clone(&self.inner.hooks);
+            hooked.describe(library, batch.clone(), run.full()).await;
+            done += batch.len() as u64;
+            self.write(move |tx| store::described(tx, &batch)).await?;
+            self.progress(|p| p.done = done);
+        }
+        Ok(())
+    }
+
+    async fn items_wanting_pictures(&mut self) -> R<Vec<i64>> {
+        let library = self.library;
+        self.read(move |c| {
+            let mut q = c.prepare(
+                "SELECT id FROM items WHERE library_id = ?1 AND missing = 0 AND hidden = 0
+                   AND NOT EXISTS (SELECT 1 FROM item_pictures p WHERE p.item_id = items.id) LIMIT 5000",
+            )?;
+            let rows = q.query_map([library], |r| r.get::<_, i64>(0))?;
+            Ok(rows.collect::<Result<Vec<_>, _>>()?)
+        })
+        .await
+    }
+}
+
+/// "a minute", "10 minutes".
+fn minutes(d: Duration) -> String {
+    let m = (d.as_secs_f64() / 60.0).round() as u64;
+    match m {
+        0 => format!("{} seconds", d.as_secs()),
+        1 => "a minute".into(),
+        n => format!("{n} minutes"),
+    }
+}
+
+/// How a scan went, in a sentence.
+fn result_words(files: u64, problems: u64, took: Duration) -> String {
+    let plural = |n: u64, one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
+    let s = format!("Looked at {} in {}s", plural(files, "file", "files"), took.as_secs());
+    if problems == 0 {
+        format!("{s}, with no problems.")
+    } else {
+        format!("{s}, with {}.", plural(problems, "problem", "problems"))
+    }
+}

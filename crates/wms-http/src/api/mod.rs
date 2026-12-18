@@ -12,6 +12,8 @@ use wms_core as core;
 pub(crate) use metafolder::Meta;
 
 mod accounts;
+mod convert;
+pub(crate) use convert::Converts;
 mod fs;
 mod health;
 mod items;

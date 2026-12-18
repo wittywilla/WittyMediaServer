@@ -33,7 +33,8 @@ impl StopFlag {
     pub fn stop(&self) {
         self.0.store(true, Ordering::Relaxed);
     }
-    fn stopped(&self) -> bool {
+    /// Whether it was asked to stop.
+    pub fn stopped(&self) -> bool {
         self.0.load(Ordering::Relaxed)
     }
 }

@@ -5,6 +5,7 @@
 //!
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
+mod convert;
 mod credits;
 mod describe;
 mod items;
@@ -23,6 +24,7 @@ mod wittyinfo_play;
 
 use std::time::SystemTime;
 
+pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
 pub use credits::{Heard, Listening};
 pub use describe::backfill::BACKFILL_TITLES;
 pub use describe::forget::ForgetWhat;

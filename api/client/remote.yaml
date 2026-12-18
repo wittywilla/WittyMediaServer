@@ -134,10 +134,6 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
-    RemoteMethod:
-      type: string
-      description: 'How the way in is made: tailscale or netbird (a VPN), router (a forwarded port), proxy (a reverse proxy), vps (a rented server in front). Empty means none is chosen.'
-      enum: ['', tailscale, netbird, router, proxy, vps]
     HttpsMode:
       type: string
       description: 'off: no encrypted port. acme: a certificate from Let''s Encrypt. cert: the certificate and key files you give.'
@@ -165,7 +161,7 @@ components:
         - allowPlainAway
       properties:
         enabled: { type: boolean, description: Devices away from home may connect. }
-        method: { $ref: '#/components/schemas/RemoteMethod' }
+        method: { type: string, description: 'How the way in is made: tailscale or netbird (a VPN), router (a forwarded port), proxy (a reverse proxy), vps (a rented server in front). Empty means none is chosen.' }
         publicUrl: { type: string, description: 'The address people use from away, https only, such as https://media.example.com.' }
         trustedProxies: { type: string, description: 'Reverse proxies whose forwarded addresses are believed: addresses or networks, separated by commas.' }
         homeNets: { type: string, description: 'Extra networks that count as home, separated by commas.' }
@@ -187,7 +183,7 @@ components:
       additionalProperties: false
       properties:
         enabled: { type: boolean }
-        method: { $ref: '#/components/schemas/RemoteMethod' }
+        method: { type: string, maxLength: 20, description: 'One of tailscale, netbird, router, proxy and vps, or empty for none.' }
         publicUrl: { type: string, maxLength: 300 }
         trustedProxies: { type: string, maxLength: 2000 }
         homeNets: { type: string, maxLength: 2000 }

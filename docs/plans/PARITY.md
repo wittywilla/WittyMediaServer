@@ -81,8 +81,8 @@ health, the database, screen time and limits, module pieces, and the web app's S
 | server | 1,701 | this branch (the Rust server) |
 | web | 882 | this branch (the new web app) |
 | module WittyPlay | 694 | the module SDK session, then each module's own work |
-| module WittyTV | 357 | the same; WittyTV is the TV guide and recordings, built into the server in 0.9, moving to its own module |
-| module WittyTuner | 144 | the same |
+| module WittyTV | 353 | the same; WittyTV is the TV guide and recordings, built into the server in 0.9, moving to its own module |
+| module WittyTuner | 148 | the same |
 | client | 130 | the Rust client session (these rows are WittyMediaPlayer's, which the apps replace) |
 | module WittyDVD, WittyBluray, WittyCD, WittyDisc | 346 | the module SDK session (WittyDisc's rows keep their DSC IDs) |
 | sdk | 103 | the module SDK session |

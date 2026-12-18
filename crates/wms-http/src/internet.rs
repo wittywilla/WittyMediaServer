@@ -23,19 +23,35 @@ pub(crate) type LogoService = Logos<LogoRows, WikimediaSource<Internet, SystemCl
 /// HTTP to a logo source, through the same guarded client the metadata services use: it connects only to addresses on
 /// the internet (never this computer or the home network, even when a name leads there), follows at most
 /// [`REDIRECTS`] redirects and looks at each one, speaks only `http` and `https`, and gives up after 20 seconds.
+#[derive(Clone)]
 pub(crate) struct Internet {
-    fetch: Result<HttpFetch, String>,
+    inner: Arc<Inner>,
 }
+
+enum Inner {
+    Real(Result<HttpFetch, String>),
+    Fake(Fake),
+}
+
+/// An answer for each ask, instead of the internet, for tests.
+pub type Fake = Arc<dyn Fn(&HttpRequest) -> Result<HttpReply, TransportError> + Send + Sync>;
 
 impl Internet {
     pub(crate) fn new() -> Internet {
-        Internet { fetch: HttpFetch::new("WittyMediaServer").map_err(|e| e.to_string()) }
+        Internet { inner: Arc::new(Inner::Real(HttpFetch::new("WittyMediaServer").map_err(|e| e.to_string()))) }
+    }
+
+    pub(crate) fn fake(answer: Fake) -> Internet {
+        Internet { inner: Arc::new(Inner::Fake(answer)) }
     }
 }
 
 impl Transport for Internet {
     async fn get(&self, request: HttpRequest) -> Result<HttpReply, TransportError> {
-        let fetch = self.fetch.as_ref().map_err(|e| TransportError(e.clone()))?;
+        let fetch = match &*self.inner {
+            Inner::Fake(answer) => return answer(&request),
+            Inner::Real(fetch) => fetch.as_ref().map_err(|e| TransportError(e.clone()))?,
+        };
         let asked = Request::get(request.url)
             .header("User-Agent", request.user_agent)
             .timeout(TIMEOUT)
@@ -50,8 +66,8 @@ impl Transport for Internet {
 }
 
 /// The logo service over the library's rows, keeping pictures in `dir`. Starts its background work.
-pub(crate) fn logos(library: &Library, dir: PathBuf) -> Arc<LogoService> {
-    let source = WikimediaSource::new(Internet::new(), SystemClock);
+pub(crate) fn logos(library: &Library, dir: PathBuf, internet: Internet) -> Arc<LogoService> {
+    let source = WikimediaSource::new(internet, SystemClock);
     let service = Logos::new(library.logo_rows(), LogoDir::new(dir), source, SystemClock, Duration::from_secs(1));
     service.at_start();
     service

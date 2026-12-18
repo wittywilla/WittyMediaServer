@@ -370,3 +370,41 @@ async fn an_uploaded_logo_is_kept_drawn_and_served() {
     let too_big = Bytes::from(vec![0u8; (8 << 20) + 1]);
     assert_eq!(code(owner.upload_logo(&id, "image/png", too_big).await), "too_large");
 }
+
+#[tokio::test]
+async fn a_preview_is_fetched_by_the_server_and_made_again_from_its_pixels() {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let log = seen.clone();
+    let answer: wms_http::Fake = std::sync::Arc::new(move |asked| {
+        log.lock().unwrap().push(asked.url.clone());
+        let body = if asked.url.ends_with("/page.html") {
+            b"<html>not a picture</html>".to_vec()
+        } else if asked.url.ends_with("/missing.png") {
+            return Ok(wms_pictures::logos::HttpReply { status: 404, body: vec![] });
+        } else {
+            // A picture with something hidden after it.
+            let mut bytes = png().to_vec();
+            bytes.extend_from_slice(b"HIDDEN-TRAILER");
+            bytes
+        };
+        Ok(wms_pictures::logos::HttpReply { status: 200, body })
+    });
+    let server = Server::start_fake(answer).await;
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let preview = |name: &str| format!("/api/v2/logos/preview?src=https%3A%2F%2Fupload.wikimedia.org%2Fx%2F{name}");
+    // Nothing is asked of the internet before the owner agrees.
+    assert_eq!(server.bytes("GET", &preview("a.png"), token.expose()).await.0, 409);
+    assert!(seen.lock().unwrap().is_empty());
+    owner.set_logo_consent(&LogoConsentInput { accepted: true, remove_downloaded: None }).await.unwrap();
+    let (status, headers, body) = server.bytes("GET", &preview("a.png"), token.expose()).await;
+    assert_eq!(status, 200);
+    assert_eq!(headers["content-type"], "image/png");
+    assert!(!body.windows(14).any(|w| w == b"HIDDEN-TRAILER"), "made again from its pixels");
+    let made = image::load_from_memory(&body).unwrap();
+    assert_eq!((made.width(), made.height()), (64, 32));
+    assert!(seen.lock().unwrap().iter().any(|u| u.ends_with("/x/a.png")), "the server asked, not the browser");
+    // What isn't a picture, and what the source hasn't got, is a bad answer from the source.
+    assert_eq!(server.bytes("GET", &preview("page.html"), token.expose()).await.0, 502);
+    assert_eq!(server.bytes("GET", &preview("missing.png"), token.expose()).await.0, 502);
+}

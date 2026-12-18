@@ -99,6 +99,15 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
+        Server::start_all(setup_from_home, None).await
+    }
+
+    /// With the internet answered by `answer`, so nothing leaves the test.
+    pub async fn start_fake(answer: wms_http::Fake) -> Server {
+        Server::start_all(false, Some(answer)).await
+    }
+
+    async fn start_all(setup_from_home: bool, fake: Option<wms_http::Fake>) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let core = Core::new(db.clone()).await.unwrap();
@@ -106,7 +115,7 @@ impl Server {
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
-        let router = App::new(core.clone(), library, folder.path().join("logos"), "test".into(), network.clone())
+        let app = App::new(core.clone(), library, folder.path().join("logos"), "test".into(), network.clone())
             .setup_from_home(setup_from_home)
             .router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
@@ -179,6 +188,14 @@ impl Server {
         let endless = parts.headers.get(header::CONTENT_TYPE).is_some_and(|kind| kind == "text/event-stream");
         let body = if endless { Bytes::new() } else { body.collect().await.unwrap().to_bytes() };
         (parts.status, parts.headers, String::from_utf8_lossy(&body).into_owned())
+    }
+
+    /// One request, with the answer's body as it came.
+    pub async fn bytes(&self, method: &str, path: &str, token: &str) -> (StatusCode, http::HeaderMap, Bytes) {
+        let request =
+            Request::builder().method(method).uri(path).header(header::AUTHORIZATION, format!("Bearer {token}"));
+        let (parts, body) = self.wire().open(request.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
+        (parts.status, parts.headers, body.collect().await.unwrap().to_bytes())
     }
 
     /// One request with these headers and no body, as a browser might send it.

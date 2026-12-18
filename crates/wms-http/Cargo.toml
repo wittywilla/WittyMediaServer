@@ -38,6 +38,7 @@ wms-web.workspace = true
 
 [dev-dependencies]
 image.workspace = true
+wms-pictures.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 http-body-util.workspace = true
 jsonschema.workspace = true

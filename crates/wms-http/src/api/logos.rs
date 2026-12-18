@@ -10,7 +10,7 @@ use wms_api::{Outcome, Problem, rt::Upload, server::LogosApi};
 use wms_pictures::logos::{self as logo, HttpReply, HttpRequest, LogoError, Transport};
 
 use super::*;
-use crate::{App, Caller, internet::Internet};
+use crate::{App, Caller};
 
 /// Where logos are downloaded from, in words, and the page that says what may be done with them.
 const SOURCE: &str = "Wikidata and Wikimedia Commons";
@@ -181,8 +181,7 @@ impl LogosApi for App {
         }
         // Fetched here, so a browser never talks to the source, and written again from its pixels.
         let asked = HttpRequest { url: query.src, user_agent: "WittyMediaServer", max_bytes: logo::MAX_LOGO_BYTES + 1 };
-        let HttpReply { status, body } =
-            Internet::new().get(asked).await.map_err(|e| problem(LogoError::Source(e.0)))?;
+        let HttpReply { status, body } = self.internet.get(asked).await.map_err(|e| problem(LogoError::Source(e.0)))?;
         if status != 200 || body.len() > logo::MAX_LOGO_BYTES {
             return Err(problem(LogoError::Source("the source has no such picture".into())));
         }

@@ -29,6 +29,7 @@ use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 use wms_library::Library;
 
+pub use internet::Fake;
 pub use network::Network;
 pub use serve::{MAX_CONNECTIONS, bind, serve};
 
@@ -40,6 +41,9 @@ pub struct App {
     library: Library,
     /// Logos of studios, networks and services.
     logos: Arc<internet::LogoService>,
+    /// What the server asks of the internet for logos.
+    internet: internet::Internet,
+    logo_dir: PathBuf,
     /// Made fresh at every start.
     instance: String,
     network: Network,
@@ -75,8 +79,16 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
     pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network) -> App {
-        let logos = internet::logos(&library, logo_dir);
-        App { core, library, logos, instance, network, setup_from_home: false }
+        let internet = internet::Internet::new();
+        let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
+        App { core, library, logos, internet, logo_dir, instance, network, setup_from_home: false }
+    }
+
+    /// Answers every ask of the internet for logos with `answer`, so tests never use the network.
+    pub fn with_fake_internet(self, answer: Fake) -> App {
+        let internet = internet::Internet::fake(answer);
+        let logos = internet::logos(&self.library, self.logo_dir.clone(), internet.clone());
+        App { logos, internet, ..self }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.

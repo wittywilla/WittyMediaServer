@@ -637,6 +637,90 @@ export interface WittyInfo {
   /** Which video a new file is for (items only). */
   identity?: Record<string, unknown>
   durationSec?: number
+  match?: WittyInfoMatch
+  /** What is wrong with a file beside the media that can not be used, each with where. */
+  problems?: WittyInfoProblem[]
+  /** For an episode: the season's and the show's files, each as {origin, segments, error?}. */
+  defaults?: Record<string, unknown>
+  /** The video file's own chapters, to copy into scenes. */
+  chapters?: WittyInfoChapter[]
+}
+
+export interface ConvertStart {
+  /** gather puts NFO files, pictures and skips in .wittyinfo files; spread writes them back out. */
+  direction: string
+  libraries?: number[]
+  subtitles?: boolean
+  /** Rename what was converted from to .bak. */
+  retire?: boolean
+  /** wittyinfo (films and shows) or wittyaudio (songs and albums); left out, both. */
+  format?: string
+}
+
+export interface ConvertStarted {
+  task: string
+  libraries: number[]
+  format: string
+}
+
+export interface ConvertCountsAnswer {
+  counts: ConvertCounts
+  canWrite: boolean
+  saveMetadata: boolean
+}
+
+export interface ConvertCounts {
+  titles: number
+  withNfo: number
+  withArt: number
+  withSkips: number
+  withInfo: number
+  shows: number
+  showsWithInfo: number
+  showsWithNfo: number
+  songs: number
+  songsWithLyrics: number
+  songsWithInfo: number
+  albums: number
+  albumsWithArt: number
+  albumsWithInfo: number
+  libraries: number
+  readOnlyLibraries: number
+}
+
+export interface ConvertReport {
+  titles: number
+  shows: number
+  converted: number
+  titlesConverted: number
+  showsConverted: number
+  songs: number
+  songsConverted: number
+  albums: number
+  albumsConverted: number
+  unchanged: number
+  failed: number
+  retired: number
+}
+
+export interface WittyInfoMatch {
+  /** exact, same-cut, unchecked, other-cut, forced or defaults. */
+  result: string
+  /** The file's times are used on this video. */
+  usable: boolean
+  message?: string
+  /** The video's length less the one the file was made for. */
+  deltaSec?: number
+}
+
+export interface WittyInfoProblem {
+  where: string
+  what: string
+}
+
+export interface WittyInfoChapter {
+  start: number
+  title: string
 }
 
 export interface WittyInfoEdit {
@@ -1717,6 +1801,17 @@ export interface GetMusicCandidatesQuery {
   limit?: number
 }
 
+/** What `getConvertCounts` can be asked. */
+export interface GetConvertCountsQuery {
+  /** Library ids separated by commas; left out, every library of films, shows or music. */
+  libraries?: string
+}
+
+/** What `getConvertReport` can be asked. */
+export interface GetConvertReportQuery {
+  task: string
+}
+
 /** What `getWittyinfo` can be asked. */
 export interface GetWittyinfoQuery {
   /** With a show: this season of it. */
@@ -2082,6 +2177,15 @@ export const getMusicLinks = (http: Http, itemId: string, options?: Options): Pr
 
 /** The other side to choose from by hand. */
 export const getMusicCandidates = (http: Http, itemId: string, query?: GetMusicCandidatesQuery, options?: Options): Promise<MusicSideList> => http.json('GET', `/music/links/${segment(itemId)}/candidates${search(query)}`, undefined, options)
+
+/** How much there is to convert between NFO files and pictures and .wittyinfo files. */
+export const getConvertCounts = (http: Http, query?: GetConvertCountsQuery, options?: Options): Promise<ConvertCountsAnswer> => http.json('GET', `/wittyinfo/convert/counts${search(query)}`, undefined, options)
+
+/** What a finished conversion did, counted by kind. */
+export const getConvertReport = (http: Http, query: GetConvertReportQuery, options?: Options): Promise<ConvertReport> => http.json('GET', `/wittyinfo/convert/report${search(query)}`, undefined, options)
+
+/** Gather NFO files, pictures, skips and lyrics into .wittyinfo and .wittyaudio files, or spread them back out. */
+export const convertWittyinfo = (http: Http, body: ConvertStart, options?: Options): Promise<ConvertStarted> => http.json('POST', '/wittyinfo/convert', body, options)
 
 /** What a title's .wittyinfo says, as used and as kept. */
 export const getWittyinfo = (http: Http, target: string, id: string, query?: GetWittyinfoQuery, options?: Options): Promise<WittyInfo> => http.json('GET', `/wittyinfo/${segment(target)}/${segment(id)}${search(query)}`, undefined, options)

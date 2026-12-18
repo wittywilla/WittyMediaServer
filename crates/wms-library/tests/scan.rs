@@ -1381,3 +1381,93 @@ async fn two_shows_in_one_library_each_have_their_own_season_one() {
     assert_ne!(rows[0][1], rows[1][1], "the keys differ");
     assert!(rows.iter().all(|r| r[1].ends_with("\nseason:1") && r[2] == "1"), "{rows:?}");
 }
+
+#[tokio::test]
+async fn a_wittyinfo_is_used_on_the_cut_it_was_made_for_and_its_show_and_season_give_defaults() {
+    // LIB-057: the file says which cut it was made for; another cut is not used unless someone says so; what playing
+    // takes from the files is skips, scenes, filters and where to start; a show's file is the fallback.
+    use wms_scan::sidecars::wittyinfo_edit::Archive;
+    let w = world().await;
+    let root = w.folder("series");
+    big(&root.join("Harbour Nights/Season 1/Harbour Nights S01E01.mkv"), MB6);
+    let id = w.add(LibraryKind::Shows, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let one = |sql: &'static str| {
+        let w = &w;
+        async move { w.rows(sql).await[0][0].parse::<i64>().unwrap() }
+    };
+    let episode = one("SELECT id FROM items WHERE kind = 'episode'").await;
+    let show = one("SELECT id FROM items WHERE kind = 'show'").await;
+    w.exec(format!("UPDATE items SET runtime_ms = 3000000 WHERE id = {episode}")).await;
+    w.exec(format!(
+        "UPDATE media_files SET probe = '{{\"container\":\"matroska\",\"chapters\":[{{\"startMs\":0,\"endMs\":1000,\"title\":\"Start\"}},{{\"startMs\":60000,\"endMs\":90000}}]}}' WHERE item_id = {episode}"
+    ))
+    .await;
+    let chapters = w.library.info_chapters(episode).await.unwrap();
+    assert_eq!(chapters.len(), 2);
+    assert_eq!((chapters[1].start_sec, chapters[0].title.as_str()), (60.0, "Start"));
+
+    let mut file = Archive::new("item");
+    let manifest = serde_json::json!({
+        "identity": {"durationSec": 3000},
+        "segments": [{"type": "intro", "start": 10, "end": 40}],
+        "scenes": [{"title": "One", "start": 0}, {"title": "Two", "start": "10:00", "thumbnailAt": 605}],
+        "filters": [{"category": "violence", "severity": 2, "start": 100, "end": 110, "action": "mute"}],
+        "playback": {"startAt": 5, "volumeDb": 3, "subtitleMode": "forced"}
+    });
+    for (k, v) in manifest.as_object().unwrap() {
+        file.manifest.insert(k.clone(), v.clone());
+    }
+    let at = "2026-12-18T10:00:00Z";
+    w.library.info_save(wms_library::InfoTarget::Item(episode), file, "Someone", "1", at, true).await.unwrap();
+
+    // The same cut: its skips, scenes, filters and start are used.
+    let p = w.library.wittyinfo_playback(episode).await.unwrap();
+    assert_eq!(p.fit.as_ref().map(|m| (m.result.as_str(), m.usable)), Some(("same-cut", true)));
+    assert_eq!(p.segments.len(), 1);
+    assert_eq!(p.segments[0].markers[0].start_ms, 10_000);
+    assert_eq!(p.scenes.len(), 2);
+    assert_eq!((p.scenes[1].start_ms, p.scenes[1].thumbnail_ms), (600_000, Some(605_000)));
+    assert_eq!((p.filters.len(), p.filters[0].action.as_str(), p.filters[0].end_ms), (1, "mute", 110_000));
+    assert_eq!((p.start_at_ms, p.volume_db, p.subtitle_mode.as_str()), (Some(5000), Some(3.0), "forced"));
+    assert!(!p.defaults);
+
+    // Another cut gives nothing, until someone says to use it anyway.
+    w.exec(format!("UPDATE items SET runtime_ms = 3600000 WHERE id = {episode}")).await;
+    let p = w.library.wittyinfo_playback(episode).await.unwrap();
+    let fit = p.fit.unwrap();
+    assert_eq!((fit.result.as_str(), fit.usable), ("other-cut", false));
+    assert!(fit.message.contains("50:00") && fit.message.contains("1:00:00"), "{}", fit.message);
+    assert!(p.segments.is_empty() && p.scenes.is_empty() && p.start_at_ms.is_none());
+    w.library.set_info_force(wms_library::InfoTarget::Item(episode), true).await.unwrap();
+    let p = w.library.wittyinfo_playback(episode).await.unwrap();
+    assert_eq!(p.fit.as_ref().map(|m| (m.result.as_str(), m.usable)), Some(("forced", true)));
+    assert_eq!(p.scenes.len(), 2);
+
+    // A show's file adds times for every episode, after the episode's own.
+    let mut shows = Archive::new("show");
+    shows.manifest.insert("segments".into(), serde_json::json!([{"type": "credits", "start": 2900}]));
+    w.library.info_save(wms_library::InfoTarget::Show(show), shows, "Someone", "1", at, true).await.unwrap();
+    let infos = w.library.item_infos(episode).await.unwrap();
+    assert!(
+        infos.show.as_ref().is_some_and(|l| l.archive.is_some())
+            && infos.season.as_ref().is_some_and(|l| l.archive.is_none())
+    );
+    let p = w.library.wittyinfo_playback(episode).await.unwrap();
+    assert!(p.defaults);
+    assert_eq!(p.segments.iter().map(|l| l.source.as_str()).collect::<Vec<_>>(), vec!["wittyinfo", "wittyinfo-show"]);
+
+    // A file with things wrong is refused with everything that is wrong, each with where.
+    let bad = br#"{"format":"wittyinfo","version":1,"segments":[{"type":"intro","start":9,"end":3}],"playback":{"volumeDb":99}}"#;
+    let error = Archive::read(bad).unwrap_err().0;
+    assert!(
+        error.contains("2 problems") && error.contains("segments[0].end") && error.contains("playback.volumeDb"),
+        "{error}"
+    );
+    let problems = wms_scan::sidecars::wittyinfo::problems_of(bad);
+    assert_eq!(
+        problems.iter().map(|p| p.at.as_str()).collect::<Vec<_>>(),
+        vec!["segments[0].end", "playback.volumeDb"]
+    );
+}

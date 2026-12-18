@@ -56,7 +56,13 @@ impl App {
     }
 
     async fn info_answer(&self, target: &str, t: lib::InfoTarget) -> Result<api::WittyInfo, Problem> {
-        let loaded = self.library.info_load(t).await.map_err(library_problem)?;
+        let (loaded, infos) = match t {
+            lib::InfoTarget::Item(item) => {
+                let infos = self.library.item_infos(item).await.map_err(library_problem)?;
+                (infos.item.clone(), Some(infos))
+            }
+            _ => (self.library.info_load(t).await.map_err(library_problem)?, None),
+        };
         let allowed = self.info_may_write().await?;
         let id = t.id().to_string();
         let season = t.season().and_then(|n| i32::try_from(n).ok());
@@ -80,7 +86,71 @@ impl App {
             }
             _ => None,
         };
+        let (mut fit, mut defaults, mut chapters) = (None, None, None);
+        if let (lib::InfoTarget::Item(item), Some(infos)) = (t, &infos) {
+            fit = infos.fit.as_ref().map(|m| api::WittyInfoMatch {
+                result: m.result.as_str().to_owned(),
+                usable: m.usable,
+                message: Some(m.message.clone()).filter(|s| !s.is_empty()),
+                delta_sec: Some(m.delta_sec).filter(|d| *d != 0.0),
+            });
+            if infos.show.is_some() {
+                let (season, show) = lib::Library::info_summaries(infos);
+                let one = |s: Option<lib::InfoSummary>| {
+                    s.map(|s| {
+                        json!({
+                            "origin": match s.origin {
+                                Some(lib::InfoOrigin::Stored) => "stored",
+                                Some(lib::InfoOrigin::File) => "file",
+                                None => "",
+                            },
+                            "segments": s.segments,
+                            "error": s.error,
+                        })
+                    })
+                };
+                let mut map = Map::new();
+                if let Some(v) = one(show) {
+                    map.insert("show".into(), v);
+                }
+                if let Some(v) = one(season) {
+                    map.insert("season".into(), v);
+                }
+                defaults = Some(map);
+            }
+            let list = self.library.info_chapters(item).await.map_err(library_problem)?;
+            chapters =
+                Some(list.into_iter().map(|c| api::WittyInfoChapter { start: c.start_sec, title: c.title }).collect())
+                    .filter(|l: &Vec<api::WittyInfoChapter>| !l.is_empty());
+        }
+        let problems = match (&loaded.file_error, &loaded.path) {
+            (Some(_), Some(path)) => {
+                let path = path.clone();
+                let bytes = tokio::task::spawn_blocking(move || {
+                    std::fs::File::open(&path).ok().and_then(|f| {
+                        let len = f.metadata().ok()?.len();
+                        wms_scan::sidecars::wittyinfo::read_limited(f, len, wms_scan::sidecars::wittyinfo::MAX_FILE)
+                            .ok()
+                    })
+                })
+                .await
+                .ok()
+                .flatten();
+                let list: Vec<api::WittyInfoProblem> = bytes
+                    .map(|b| wms_scan::sidecars::wittyinfo::problems_of(&b))
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|p| api::WittyInfoProblem { r#where: p.at, what: p.what })
+                    .collect();
+                Some(list).filter(|l| !l.is_empty())
+            }
+            _ => None,
+        };
         Ok(api::WittyInfo {
+            r#match: fit,
+            problems,
+            defaults,
+            chapters,
             kind: if matches!(t, lib::InfoTarget::Item(_)) { "item".into() } else { "show".into() },
             id,
             season,

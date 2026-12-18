@@ -136,8 +136,30 @@ fn place(c: &rusqlite::Connection, t: InfoTarget) -> Result<Place, Error> {
             inp.at.show_dir.as_deref().map(|d| wittyinfo::show_paths(d, Some(n), None)).unwrap_or_default()
         }
     };
-    let runtime_ms: Option<i64> =
-        c.query_row("SELECT runtime_ms FROM items WHERE id = ?1", [t.id()], |r| r.get(0)).optional()?.flatten();
+    // A show's or a season's file holds times for every episode, so the longest of them is its length.
+    let runtime_ms: Option<i64> = match t {
+        InfoTarget::Item(_) => {
+            c.query_row("SELECT runtime_ms FROM items WHERE id = ?1", [t.id()], |r| r.get(0)).optional()?.flatten()
+        }
+        InfoTarget::Show(id) => c
+            .query_row(
+                "SELECT MAX(e.runtime_ms) FROM items e JOIN items s ON s.id = e.parent_id
+                 WHERE s.parent_id = ?1 AND e.kind = 'episode'",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten(),
+        InfoTarget::Season(id, n) => c
+            .query_row(
+                "SELECT MAX(e.runtime_ms) FROM items e JOIN items s ON s.id = e.parent_id
+                 WHERE s.parent_id = ?1 AND s.number = ?2 AND e.kind = 'episode'",
+                params![id, n],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten(),
+    };
     Ok(Place {
         library: inp.title.library_id,
         read_only: inp.lib.read_only,
@@ -378,6 +400,10 @@ impl Library {
                 && md.is_file()
             {
                 id["fileSize"] = serde_json::json!(md.len());
+                let path = m.clone();
+                if let Ok(Ok(fp)) = tokio::task::spawn_blocking(move || wittyinfo::fingerprint_file(&path)).await {
+                    id["fingerprint"] = serde_json::json!({"kind": fp.kind, "value": fp.value});
+                }
             }
         }
         Ok(Some(id))

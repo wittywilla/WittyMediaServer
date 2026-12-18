@@ -17,6 +17,7 @@ use axum::{
     extract::Request,
     middleware::{self, Next},
     response::{IntoResponse, Response},
+    routing,
 };
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts};
 use tower_http::compression::{CompressionLayer, Predicate};
@@ -42,6 +43,8 @@ pub struct App {
     backup: Option<wms_backup::Service>,
     /// Logs, crash reports, system facts and statistics, once the server has started them.
     diag: Option<wms_diag::service::Diag>,
+    /// The installed modules, when they run.
+    modules: Option<wms_modules::Modules>,
 }
 
 /// What a handler is told about the caller.
@@ -78,7 +81,12 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false, updater: None, backup: None, diag: None }
+        App { core, instance, network, setup_from_home: false, modules: None, updater: None, backup: None, diag: None }
+    }
+
+    /// Serves the installed modules: their routes, and installing and turning them on.
+    pub fn modules(self, modules: wms_modules::Modules) -> App {
+        App { modules: Some(modules), ..self }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
@@ -105,8 +113,11 @@ impl App {
 
     /// Everything the server answers.
     pub fn router(self) -> Router {
-        let upload = self.clone();
+        // Two routes the contract can't describe: a package as the body, and a module's own routes (api/client/modules.yaml).
+        let (install, route, upload) = (self.clone(), self.clone(), self.clone());
         let api = wms_api::router(self)
+            .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
+            .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
             .layer(middleware::from_fn_with_state(upload, api::backup::upload_before_router))
             .fallback(async || Problem::not_found())
             .method_not_allowed_fallback(async || {

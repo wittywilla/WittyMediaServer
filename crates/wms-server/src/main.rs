@@ -175,6 +175,14 @@ async fn start(
         async move { backups.serve().await }
     });
     let diag = commands::diag::start(&config, &db, kept).await;
+    // Without them the server still runs: Settings says why modules aren't.
+    let modules = match wms_modules::Modules::open(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION")).await {
+        Ok(m) => Some(m),
+        Err(error) => {
+            tracing::error!(%error, "modules can't run");
+            None
+        }
+    };
     let core = Core::new(db).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
@@ -248,17 +256,21 @@ async fn start(
         }
     };
     let counted = core.clone();
-    let app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
-    let app = match updater {
-        Some(updater) => app.updater(updater),
-        None => app,
-    };
-    let app = match diag {
-        Some(diag) => app.diag(diag),
-        None => app,
-    };
+    let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
+    if let Some(m) = modules.clone() {
+        app = app.modules(m);
+    }
+    if let Some(updater) = updater {
+        app = app.updater(updater);
+    }
+    if let Some(diag) = diag {
+        app = app.diag(diag);
+    }
     wms_http::serve(listener, app.router(), stop).await;
     jobs.abort();
+    if let Some(m) = modules {
+        m.stop().await;
+    }
     if let Some(checks) = checks {
         checks.abort();
     }

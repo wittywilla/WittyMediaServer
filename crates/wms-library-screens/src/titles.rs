@@ -171,7 +171,12 @@ impl LibrarySources {
     }
 
     async fn facets_of(&self, ask: &Ask, library: String, fields: Vec<String>) -> Result<Vec<Facet>, SourceError> {
-        let option = |value: &str, label: &str| ws::EnumOption { value: value.into(), label: label.into() };
+        let option = |value: &str, label: &str| ws::EnumOption {
+            value: value.into(),
+            label: label.into(),
+            hint: String::new(),
+            disabled: false,
+        };
         let min_rating = Facet {
             id: "minRating".into(),
             label: "Score".into(),

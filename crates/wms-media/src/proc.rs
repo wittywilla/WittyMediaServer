@@ -209,7 +209,7 @@ impl Child {
 
 async fn read_limited<R: AsyncRead + Unpin>(mut r: R, limit: usize) -> std::io::Result<(Vec<u8>, bool)> {
     let mut out = Vec::new();
-    let mut buf = [0u8; 16 << 10];
+    let mut buf = vec![0u8; 16 << 10];
     loop {
         let n = r.read(&mut buf).await?;
         if n == 0 {
@@ -223,7 +223,7 @@ async fn read_limited<R: AsyncRead + Unpin>(mut r: R, limit: usize) -> std::io::
 }
 
 async fn read_tail<R: AsyncRead + Unpin>(mut r: R, mut tail: Tail) -> Tail {
-    let mut buf = [0u8; 16 << 10];
+    let mut buf = vec![0u8; 16 << 10];
     while let Ok(n) = r.read(&mut buf).await {
         if n == 0 {
             break;

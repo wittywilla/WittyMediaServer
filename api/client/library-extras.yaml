@@ -322,7 +322,7 @@ paths:
         '200':
           description: The .wittyinfo.
           content:
-            application/vnd.wittyinfo+zip: {}
+            application/octet-stream: {}
         default: { $ref: '#/components/responses/Problem' }
   /wittyinfo/{target}/{id}/import:
     post:
@@ -339,9 +339,6 @@ paths:
       requestBody:
         required: true
         content:
-          application/vnd.wittyinfo+zip: {}
-          application/zip: {}
-          application/json: {}
           application/octet-stream: {}
       responses:
         '200':
@@ -438,7 +435,6 @@ paths:
       requestBody:
         required: true
         content:
-          text/plain: {}
           application/octet-stream: {}
       responses:
         '200':

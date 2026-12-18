@@ -19,6 +19,7 @@ mod health;
 mod items;
 mod libraries;
 mod logos;
+mod meta;
 mod modules;
 mod name;
 mod playback;
@@ -97,6 +98,9 @@ pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
                 .detail(message)
                 .field(format!("/{field}"))
+        }
+        wms_library::Error::Source(words) => {
+            Problem::new(StatusCode::BAD_GATEWAY, "source", "A metadata source didn't help").detail(words)
         }
         e @ (wms_library::Error::Database(_) | wms_library::Error::Db(_)) => Problem::internal(&e),
     }

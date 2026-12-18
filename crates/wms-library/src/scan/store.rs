@@ -198,26 +198,43 @@ pub(crate) fn rebase(c: &Connection, item: i64, old: &str, new: &str) -> Result<
     Ok(())
 }
 
-/// An item that was at `path`'s file id before the file moved here, when the old path is gone from the disk.
+/// An item that was at a file's id before the file moved here, when the old path is gone from the disk. A system
+/// that has no file ids (Windows, where std doesn't offer them) finds it by the file's size and modified time instead:
+/// a rename keeps both, and the move is only taken when exactly one file that is gone from its place fits.
 pub(crate) fn moved_from(
     c: &Connection,
     library: i64,
-    file_id: &str,
+    file_id: Option<&str>,
     size: u64,
+    modified: i64,
 ) -> Result<Option<(i64, String)>, Error> {
-    let mut q = c.prepare_cached(
-        "SELECT m.item_id, m.path FROM media_files m JOIN items i ON i.id = m.item_id
-         WHERE i.library_id = ?1 AND m.file_id = ?2 AND m.size = ?3 LIMIT 4",
-    )?;
-    let rows =
-        q.query_map(params![library, file_id, size as i64], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
-    for row in rows {
-        let (item, old) = row?;
-        if !Path::new(&old).exists() {
-            return Ok(Some((item, old)));
+    let found: Vec<(i64, String)> = match file_id {
+        Some(id) => {
+            let mut q = c.prepare_cached(
+                "SELECT m.item_id, m.path FROM media_files m JOIN items i ON i.id = m.item_id
+                 WHERE i.library_id = ?1 AND m.file_id = ?2 AND m.size = ?3 LIMIT 4",
+            )?;
+            let rows = q.query_map(params![library, id, size as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<Result<_, _>>()?
         }
-    }
-    Ok(None)
+        None => {
+            let mut q = c.prepare_cached(
+                "SELECT m.item_id, m.path FROM media_files m JOIN items i ON i.id = m.item_id
+                 WHERE i.library_id = ?1 AND m.file_id IS NULL AND m.size = ?2 AND m.modified = ?3 AND m.part = 0
+                 LIMIT 8",
+            )?;
+            let rows = q.query_map(params![library, size as i64, modified], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<Result<_, _>>()?
+        }
+    };
+    let mut gone = found.into_iter().filter(|(_, old)| !Path::new(old).exists());
+    let first = gone.next();
+    Ok(match (file_id, first) {
+        (Some(_), first) => first,
+        // By size and time alone, two candidates are two guesses: none is taken.
+        (None, Some(one)) if gone.next().is_none() => Some(one),
+        (None, _) => None,
+    })
 }
 
 // ------------------------------------------------------------------------------------------------ writing items
@@ -316,6 +333,14 @@ fn json_list(v: &[String]) -> String {
 /// Saves an item: adds it, or brings what the scan owns up to date. A title the owner locked, or one that has been
 /// matched, keeps its details; what the scan reads from the files (numbers, files, markers) is always current.
 pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64) -> Result<Saved, Error> {
+    // What sits inside a title belongs where the title is: a show moved to another library keeps its new episodes.
+    let scanning = library;
+    let library = match d.parent {
+        Some(p) => {
+            c.query_row("SELECT library_id FROM items WHERE id = ?1", [p], |r| r.get(0)).optional()?.unwrap_or(library)
+        }
+        None => library,
+    };
     type Row = (
         i64,
         String,
@@ -353,6 +378,12 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
             },
         )
         .optional()?;
+    if existing.is_none()
+        && let Some(id) = moved_away(c, scanning, d)?
+    {
+        // A title that was moved to another library stays there, whatever happened to its files since.
+        return Ok(Saved { id, is_new: false, changed: false });
+    }
     let extra_new = |old: &str| -> String {
         let mut m: Map<String, Value> = serde_json::from_str(old).unwrap_or_default();
         for (k, v) in &d.extra {
@@ -366,6 +397,15 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
     };
     let (id, is_new, mut changed) = match existing {
         None => {
+            // What is new inside a removed show stays out of sight with the rest of it.
+            let hidden = d.hidden
+                || match d.parent {
+                    Some(p) => c
+                        .query_row("SELECT hidden FROM items WHERE id = ?1", [p], |r| r.get::<_, i64>(0))
+                        .optional()?
+                        .is_some_and(|h| h != 0),
+                    None => false,
+                };
             c.execute(
                 "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, number, number_end,
                    disc_number, year, genres, tags, runtime_ms, artist, album_artist, album, content_rating, min_age,
@@ -392,11 +432,21 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
                     d.content_rating,
                     d.min_age,
                     extra_new("{}"),
-                    i64::from(d.hidden),
+                    i64::from(hidden),
                     now,
                 ],
             )?;
-            (c.last_insert_rowid(), true, true)
+            let id = c.last_insert_rowid();
+            if library != scanning {
+                // The files are still in the folders of the library that found them; the new library's scans must
+                // not take them for gone.
+                c.execute(
+                    "INSERT OR IGNORE INTO library_moves (item_id, from_library, to_library, title, moved_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![id, scanning, library, d.title, now],
+                )?;
+            }
+            (id, true, true)
         }
         Some((id, locks, state, extra, was_missing, title, number, number_end, disc, year, sort, album)) => {
             let locks: Vec<String> = serde_json::from_str(&locks).unwrap_or_default();
@@ -510,10 +560,24 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
     if let Some(pics) = &d.pictures {
         save_pictures(c, id, pics)?;
     }
-    if !d.hidden && (is_new || changed) {
+    let hidden_now: bool = c.query_row("SELECT hidden != 0 FROM items WHERE id = ?1", [id], |r| r.get(0))?;
+    if !d.hidden && !hidden_now && (is_new || changed) {
         crate::search::index(c, id)?;
     }
     Ok(Saved { id, is_new, changed })
+}
+
+/// The title this draft is, when it was moved out of `library` into another one.
+fn moved_away(c: &Connection, library: i64, d: &Draft) -> Result<Option<i64>, Error> {
+    let same: Option<i64> = c
+        .query_row(
+            "SELECT i.id FROM items i JOIN library_moves lm ON lm.item_id = i.id
+             WHERE lm.from_library = ?1 AND i.library_id != ?1 AND i.kind = ?2 AND i.key = ?3",
+            params![library, d.kind, d.key],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(same)
 }
 
 fn extra_differs(c: &Connection, id: i64, extra: &Map<String, Value>) -> Result<bool, Error> {
@@ -576,7 +640,8 @@ pub(crate) fn mark_missing(
     {
         let mut q = c.prepare(
             "SELECT m.id, m.path FROM media_files m JOIN items i ON i.id = m.item_id
-             WHERE i.library_id = ?1 AND m.missing = 0 AND m.seen != ?2",
+             WHERE i.library_id = ?1 AND m.missing = 0 AND m.seen != ?2
+               AND NOT EXISTS (SELECT 1 FROM library_moves lm WHERE lm.item_id = i.id AND lm.to_library = ?1)",
         )?;
         for row in q.query_map(params![library, run.token], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))? {
             let (id, path) = row?;

@@ -248,7 +248,8 @@ impl Host for App {
             return Err(Problem::forbidden());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
-        let if_none_match = request.headers.get(http::header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let if_none_match =
+            request.headers.get(http::header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).map(str::to_owned);
         // A player that is told to start somewhere else than the start of a file doesn't ask for the rest of it.
         let range = request.headers.get(header::RANGE).filter(|_| !request.headers.contains_key(header::IF_RANGE));
         let range = range.and_then(|v| v.to_str().ok()).map(str::to_owned);

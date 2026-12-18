@@ -112,6 +112,8 @@ pub struct Scan {
     pub scanner: Scanner,
     shared: Arc<Shared>,
     pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// Ends the search for suggestions that is running, if one is.
+    pub(crate) suggesting: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
 }
 
 impl Scan {
@@ -138,7 +140,7 @@ impl Scan {
         });
         let config = ScanConfig { tools, ..ScanConfig::default() };
         let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
-        Scan { scanner, shared, check: Mutex::new(None) }
+        Scan { scanner, shared, check: Mutex::new(None), suggesting: Mutex::new(None) }
     }
 
     /// What a server runs with: files read with the tools found on this machine, and the metadata services reached
@@ -160,6 +162,11 @@ impl Scan {
     pub(crate) async fn probe(&self, path: &Path) -> Option<Result<wms_media::MediaInfo, String>> {
         let tools = self.shared.tools.as_ref()?;
         Some(tools.probe(path).await.map_err(|e| e.to_string()))
+    }
+
+    /// FFmpeg run with some arguments, when this machine has it.
+    pub(crate) fn ffmpeg(&self) -> Option<Ffmpeg> {
+        self.shared.ffmpeg.clone()
     }
 
     pub(crate) fn give_logos(&self, logos: Arc<LogoService>) {

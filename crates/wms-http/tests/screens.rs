@@ -11,8 +11,10 @@ use http::StatusCode;
 use serde_json::Value;
 use support::Server;
 
-const WEB: &str = r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
-const TV: &str = r#"{"platform":"tvos","formFactor":"tv","width":1920,"height":1080,"scalePercent":200,"locale":"en-GB"}"#;
+const WEB: &str =
+    r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
+const TV: &str =
+    r#"{"platform":"tvos","formFactor":"tv","width":1920,"height":1080,"scalePercent":200,"locale":"en-GB"}"#;
 
 async fn owner_token(server: &Server) -> String {
     server.owner().await;

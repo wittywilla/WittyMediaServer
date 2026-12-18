@@ -40,7 +40,12 @@ impl ws::Resolver for Bridge<'_> {
                 .iter()
                 .filter(|l| kinds.is_empty() || kinds.iter().any(|k| k == library_kind(l.kind)))
                 .take(limit)
-                .map(|l| ws::Each { key: l.id.to_string(), label: l.name.clone(), kind: library_kind(l.kind).into(), id: String::new() })
+                .map(|l| ws::Each {
+                    key: l.id.to_string(),
+                    label: l.name.clone(),
+                    kind: library_kind(l.kind).into(),
+                    id: String::new(),
+                })
                 .collect()),
             other => Err(not_served(other)),
         }

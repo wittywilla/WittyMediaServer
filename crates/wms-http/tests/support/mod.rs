@@ -101,7 +101,7 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_all(setup_from_home, None, false, None).await
+        Server::start_all(setup_from_home, None, false, None, None, false).await
     }
 
     /// A server that can convert video, or nothing where this machine has no FFmpeg.
@@ -118,17 +118,27 @@ impl Server {
 
     /// With the internet answered by `answer`, so nothing leaves the test.
     pub async fn start_fake(answer: wms_http::Fake) -> Server {
-        Server::start_all(false, Some(answer), false, None).await
+        Server::start_all(false, Some(answer), false, None, None, false).await
     }
 
     /// With the first account made already, named `owner`, so a test signs in with `sign_in`.
     pub async fn start_scanning() -> Server {
-        Server::start_all(false, None, true, None).await
+        Server::start_all(false, None, true, None, None, false).await
     }
 
     /// The same, with the metadata services answering from these fixtures.
     pub async fn start_describing(fetch: wms_metadata::FixtureFetch) -> Server {
-        Server::start_all(false, None, true, Some(fetch)).await
+        Server::start_all(false, None, true, Some(fetch), None, false).await
+    }
+
+    /// The same, with TVmaze answering too (from the fixtures), as a second source for shows.
+    pub async fn start_describing_with_maze(fetch: wms_metadata::FixtureFetch) -> Server {
+        Server::start_all(false, None, true, Some(fetch), None, true).await
+    }
+
+    /// The same, with the programs that read and make pictures from video.
+    pub async fn start_describing_with(fetch: wms_metadata::FixtureFetch, tools: Option<wms_media::Tools>) -> Server {
+        Server::start_all(false, None, true, Some(fetch), tools, false).await
     }
 
     async fn start_all(
@@ -136,6 +146,8 @@ impl Server {
         fake: Option<wms_http::Fake>,
         scanning: bool,
         fetch: Option<wms_metadata::FixtureFetch>,
+        tools: Option<wms_media::Tools>,
+        tvmaze: bool,
     ) -> Server {
         Server::start_everything(setup_from_home, fake, scanning, fetch, None, None).await
     }
@@ -163,13 +175,13 @@ impl Server {
         // Nothing here asks the internet: the services answer from fixtures.
         let fetch = std::sync::Arc::new(fetch.unwrap_or_default());
         let base = wms_metadata::Config {
-            tvmaze_on: false,
+            tvmaze_on: tvmaze,
             wikidata_on: false,
             pacing: wms_metadata::config::Pacing::off(),
             ..Default::default()
         };
         let scan =
-            wms_http::Scan::build(core.clone(), library.clone(), &folder.path().join("metadata"), fetch, None, base);
+            wms_http::Scan::build(core.clone(), library.clone(), &folder.path().join("metadata"), fetch, tools, base);
         let mut app =
             App::new(core.clone(), library.clone(), folder.path().join("logos"), "test".into(), network.clone(), scan)
                 .setup_from_home(setup_from_home)
@@ -267,10 +279,16 @@ impl Server {
     }
 
     /// One request with these headers and a JSON body.
-    pub async fn json(&self, path: &str, headers: &[(&str, &str)], body: &str) -> (StatusCode, http::HeaderMap, String) {
+    pub async fn json(
+        &self,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> (StatusCode, http::HeaderMap, String) {
         let request = Request::builder().method("POST").uri(path).header(header::CONTENT_TYPE, "application/json");
         let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
-        let (parts, body) = self.wire().open(request.body(Bytes::from(body.to_owned())).unwrap()).await.unwrap().into_parts();
+        let (parts, body) =
+            self.wire().open(request.body(Bytes::from(body.to_owned())).unwrap()).await.unwrap().into_parts();
         let body = body.collect().await.unwrap().to_bytes();
         (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
     }

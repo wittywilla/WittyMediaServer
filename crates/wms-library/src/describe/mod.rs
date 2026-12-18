@@ -21,6 +21,7 @@ use crate::Error;
 
 pub(crate) mod art;
 pub(crate) mod credits;
+pub mod editor;
 pub mod facts;
 pub mod forget;
 pub mod health;

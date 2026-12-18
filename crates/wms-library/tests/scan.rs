@@ -371,7 +371,7 @@ async fn books_in_several_formats_are_one_book() {
     let rows = w.rows("SELECT kind, title, number, json_extract(extra, '$.format') FROM items ORDER BY title").await;
     assert_eq!(
         rows,
-        vec![vec!["comic", "Paper Lanterns - Night Market", "145", "cbz"], vec!["book", "Moby", "-", "epub"]]
+        vec![vec!["book", "Moby", "-", "epub"], vec!["comic", "Paper Lanterns - Night Market", "145", "cbz"]]
     );
 }
 

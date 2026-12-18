@@ -295,7 +295,6 @@ impl Call {
             Ok(Ok(body)) => Ok(body.to_bytes()),
         }
     }
-    }
 }
 
 /// A JSON body as the operation's input, checked against the contract. Only where the JSON went wrong is told,

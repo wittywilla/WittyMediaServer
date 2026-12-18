@@ -755,41 +755,42 @@ agrees, then S4b above, then `dev --server` with the server session.
   - Tickets for streaming routes, item details, watched state (`history.read`) and a parental check per item.
   - Shared feature contracts live in the SDK under `schemas/7/features/`.
 
-## 21. Resume here (2026-12-17, evening)
+## 21. Resume here (2026-12-18, night)
 
-The SDK has one branch, `sdk/witty-0.10` (WittyModule), at 6b93fe1. It needs Rust 1.96 (SDUI's
-parley 0.14); this Mac's default is 1.95, so build with `cargo +1.100.1`. It has:
+The SDK has one branch, `sdk/witty-0.10` (WittyModule), at 3c0665c (SDUI phase 1 on top of ac2013e).
+Build with Rust 1.96 on windows-pc (`wb`, `wb.ps1`); never cargo on this Mac. Every part number and
+decision is in the shared notes, `module-sdk-state.md`.
 
-- SDUI, host-tv, the readers, x-witty-process, the TypeScript output and the visualizer core;
-- tv-2 and setPlayRoute;
-- sockets (parts 1-11, 18, 19) and the view-bridge batch (parts 12-17, 21-30);
-- the feature-contract rules and the module-ci namespaces;
-- the size work (own JSON Schema validator; the server is at 12.3 MB) and zip 9.9;
-- the Windows socket fixes, checked on windows-pc in my clone D:\WittyDev\Github\sdk-windows-fixes.
+Landed since 6b93fe1, all checked in WSL (fmt, clippy -D warnings, workspace tests, check-lean):
 
-The server pins aaad5d9 until it moves to Rust 1.96. The decisions log and the numbered parts are in
-the shared notes, `module-sdk-state.md`.
+- the live-TV batch, part 20 (sockets between a module's processes), hls.js in the view kit;
+- lean `witty` (miniz zip, ed25519 without pkcs8/pem, raw base64 keys) and `witty key convert`;
+  `scripts/convert-witty-keys.sh` is the owner's one switch-over of the signing secrets;
+- the `libraries` capability and findLibrary; `RequestContext.device`; item pictures;
+  `x-witty-auth: "host"` routes; WM1032 (a route under the server's `files/`/`settings/`);
+- thin generated routers: the Host API (65dadd4, the probe -200 KiB) and the server's client API
+  (ac2013e: the server -0.31 MB, axum out of its top crates);
+- uiCommand page commands, `<module>:<op>` (the colon tells them from the server's dotted ones);
+- readScanFile with the sibling and ASCII-case rules; `Identified.files` names matched the same way;
+- WittyTV recording from a feature source;
+- the Windows first-call freeze (the usage scan ran under a global lock on a tokio worker) and the
+  `witty test` idle check (no host health visits; 5 s);
+- SDUI phase 1 (SDUI's session): the catalogue, secret controls, the `tools` feature.
 
-Landed since: c900f42 (witty test checks named answers under $defs), f187cea (setPlayRoute for
-describing modules, and who set a route), WM1020 (a player's stream takes `item`), and 6b93fe1 (the
-recordings batch: wakes with `wake.due`, activities, folder space, append, disc titles, and
-`x-witty-capability` alternatives with `|`).
+In flight:
 
-Next three:
+1. `sdk/reader-book`: reader modules answer the book half (`extends.readers[].book`, WM1033),
+   readItemFile Range, annotations/settings/define move to the module (`witty.call`), `witty.copy`,
+   `witty.open`, workers from a view's own files, putItemPicture for scan-identified items.
+   Landing with it: the settings.json keywords `x-witty-show-if`, `x-witty-pattern-hint`,
+   `format: uri | uri-template`, and `CommandAnswer` as SDUI's Answer.
+2. `sdk/job-usage`: usage from the Windows job object and from the module's own process tree
+   elsewhere, never a scan of every process.
+3. `parity-modules` (WittyMediaServer): the `sdk` and `module <Name>` rows brought up to date.
 
-1. The live-TV batch for WittyTV (parts 36-41 in the shared notes):
-   - transcode PATCH at a segment boundary;
-   - a promise that each playout entry's audio starts at its video start;
-   - ratings/allowed;
-   - feature events as `<feature>.<type>`, with hyphens allowed in subscriptions;
-   - `GET /v1/server`;
-   - drawn slates.
-   It waits for the weekly usage reset.
-2. Part 20: the socket between a module's two processes (`GET /v1/sockets/{operationId}`), for
-   WittyBluray.
-3. hls.js in `kit/view/`. This needs the owner's OK to vendor a third-party file. After it:
-   WittyComics, WittyPDF and WittyEbook on the reader kit, the parity rows, and a SPEC.md pass (its
-   sandbox paragraph still describes the Go host).
+Next, agreed with the module sessions (designs in the shared notes):
+getLibraryScan (scan progress), `witty.share`, adding files to a library (`library.files.write`),
+`control` for a view that isn't a player, witty_manifest's check-only parts behind a feature, and a
+WittyStudio pass against §14.
 
-Open PRs: none of mine. The SDK branches land by merge into `sdk/witty-0.10`, which lands on `alpha`
-after 0.9.5.
+Owner OK needed: marking any parity row `dropped`; the signing-key switch-over (they run the script).

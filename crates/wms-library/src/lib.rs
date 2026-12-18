@@ -41,8 +41,8 @@ pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, coun
 pub use scan::{
     DiscKind, Ending, HealthGuard, ModuleFile, ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem,
     Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules,
-    Scanner, Started, State, Status, disc_root_of, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title,
-    protection, rescan_due,
+    Scanner, Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection,
+    rescan_due,
 };
 pub use search::fts_query;
 use wms_core::Core;

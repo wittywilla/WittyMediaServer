@@ -4,7 +4,6 @@
 //! Titles: lists, one title, search, and where an account got to. Everything goes through the caller's limits, so a
 //! title they may not see isn't there for them.
 
-use axum::response::Response;
 use wms_api::{Outcome, Problem, server::ItemsApi};
 use wms_core::Change;
 use wms_library as lib;
@@ -170,7 +169,11 @@ impl ItemsApi for App {
         let how = match body.link {
             LinkKind::Extra => lib::Link::Extra,
             LinkKind::Version => lib::Link::Version,
-            _ => return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "That kind of link isn't known")),
+            LinkKind::Unknown => {
+                return Err(Problem::new(http::StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                    .detail("That isn't a way to attach a title.")
+                    .field("/link"));
+            }
         };
         let (extra, label) = (body.extra_type.unwrap_or_default(), body.label.unwrap_or_default());
         self.library.attach(item, main, how, &extra, &label).await.map_err(library_problem)?;
@@ -215,9 +218,5 @@ impl ItemsApi for App {
             ..lib::Query::default()
         };
         Ok(self.item_page(&caller, query).await?.into())
-    }
-
-    async fn stream_item_audio(&self, caller: Caller, item_id: String) -> Outcome<Response> {
-        Ok(self.stream_audio(caller, item_id).await?.into())
     }
 }

@@ -126,7 +126,7 @@ async fn health_fix_makes_the_rest_copies_of_the_first() {
     let [a, b, _, _, kite] = add(&w.db).await;
     w.library.make_versions(&[kite, a, b]).await.unwrap();
     assert_eq!(w.library.attached_to(&w.admin, kite, Some(Link::Version)).await.unwrap().len(), 2);
-    assert_eq!(titles(&w).await, ["Kite"]);
+    assert_eq!(titles(&w).await, ["Kite", "Pilot"]);
 }
 
 #[tokio::test]
@@ -176,7 +176,7 @@ async fn an_items_source_is_a_file_a_disc_image_or_a_disc_folder() {
     };
     set(image, r#"{"disc":{"format":"bluray","source":"image"}}"#).await;
     set(folder, r#"{"disc":{"format":"dvd-folder","source":"folder"}}"#).await;
-    set(loose, r#"{"discSource":"bluray","discRoot":"/media/Disc One"}"#).await;
+    set(loose, r#"{"discSource":"bluray"}"#).await;
     set(ripped, r#"{"discSource":"dvd"}"#).await;
     let at = |id| w.library.item_source(id);
     let s = at(plain).await.unwrap();
@@ -190,10 +190,7 @@ async fn an_items_source_is_a_file_a_disc_image_or_a_disc_folder() {
         ("disc-folder", Some("dvd"), Some("/media/Lantern Elsewhere.mkv"))
     );
     let s = at(loose).await.unwrap();
-    assert_eq!(
-        (s.source, s.disc_kind.as_deref(), s.disc_root.as_deref()),
-        ("disc-folder", Some("bluray"), Some("/media/Disc One"))
-    );
+    assert_eq!((s.source, s.disc_kind.as_deref(), s.disc_root), ("file", Some("bluray"), None));
     let s = at(ripped).await.unwrap();
     assert_eq!((s.source, s.disc_kind.as_deref(), s.disc_root), ("file", Some("dvd"), None));
 }

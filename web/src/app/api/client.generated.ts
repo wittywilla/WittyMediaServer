@@ -1227,18 +1227,10 @@ export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest,
  */
 export const stopPlayback = (http: Http, playbackId: string, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${segment(playbackId)}`, undefined, options)
 
-/**
- * A page built for this person and this device, as an SDUI document. The first page is called home.
- *
- * Not built yet.
- */
+/** A page built for this person and this device, as an SDUI document. The first page is called home. */
 export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
 
-/**
- * The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
- *
- * Not built yet.
- */
+/** The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks). */
 export const renderMenu = (http: Http, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', '/menu', body, options)
 
 /**
@@ -1324,11 +1316,7 @@ export const getPicturePath = (pictureId: string, query: GetPictureQuery): strin
  */
 export const getPicture = (http: Http, pictureId: string, query: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
 
-/**
- * Run a button's command from a page, and answer with what the app should do next.
- *
- * Not built yet.
- */
+/** Run a button's command from a page, and answer with what the app should do next. */
 export const runCommand = (http: Http, op: string, body: CommandRequest, options?: Options): Promise<Response> => http.raw('POST', `/commands/${segment(op)}`, body, options)
 
 /** Whether the server is up. */

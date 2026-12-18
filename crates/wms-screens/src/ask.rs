@@ -74,7 +74,7 @@ fn layout(ask: &Ask) -> ws::Layout {
 }
 
 fn viewport(ask: &Ask) -> ws::Viewport {
-    ws::Viewport { width: ask.width, height: ask.height, ..ws::Viewport::default() }
+    ws::Viewport { width: ask.width, height: ask.height }
 }
 
 /// What a page or the menu is rendered with, before its data sources.

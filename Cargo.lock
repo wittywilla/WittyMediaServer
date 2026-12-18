@@ -5487,11 +5487,13 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "witty-client-api",
+ "witty-screens",
  "wms-api",
  "wms-config",
  "wms-core",
  "wms-db",
  "wms-modules",
+ "wms-screens",
  "wms-web",
 ]
 
@@ -5731,6 +5733,19 @@ dependencies = [
  "tracing",
  "unicode-normalization",
  "wms-media",
+]
+
+[[package]]
+name = "wms-screens"
+version = "0.10.0-alpha"
+dependencies = [
+ "jiff",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "witty-screens",
+ "wms-core",
 ]
 
 [[package]]

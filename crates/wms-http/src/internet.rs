@@ -11,9 +11,6 @@ use wms_pictures::logos::{
     HttpReply, HttpRequest, LogoDir, Logos, SystemClock, Transport, TransportError, WikimediaSource,
 };
 
-/// How many redirects a logo's address may lead through. Every one is checked like the first address.
-const REDIRECTS: usize = 3;
-
 /// How long one ask of a logo source may take.
 const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -21,8 +18,8 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 pub(crate) type LogoService = Logos<LogoRows, WikimediaSource<Internet, SystemClock>, SystemClock>;
 
 /// HTTP to a logo source, through the same guarded client the metadata services use: it connects only to addresses on
-/// the internet (never this computer or the home network, even when a name leads there), follows at most
-/// [`REDIRECTS`] redirects and looks at each one, speaks only `http` and `https`, and gives up after 20 seconds.
+/// the internet (never this computer or the home network, even when a name leads there), follows a
+/// few redirects (https only) and looks at each one, speaks only `http` and `https`, and gives up after 20 seconds.
 #[derive(Clone)]
 pub(crate) struct Internet {
     inner: Arc<Inner>,
@@ -61,8 +58,8 @@ impl Transport for Internet {
         let asked = Request::get(request.url)
             .header("User-Agent", request.user_agent)
             .timeout(TIMEOUT)
-            .max_bytes(request.max_bytes)
-            .max_redirects(REDIRECTS);
+            .limits(wms_metadata::limits::PICTURE)
+            .max_bytes(request.max_bytes);
         match fetch.fetch(asked).await {
             Ok(reply) => Ok(HttpReply { status: reply.status, body: reply.body }),
             Err(FetchError::TooBig) => Err(TransportError("the answer is too big".into())),

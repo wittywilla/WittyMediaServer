@@ -420,7 +420,9 @@ async fn a_persons_photo_is_fetched_once_and_served_by_their_number() {
     assert_eq!(again, body);
     let photo: String = server
         .db
-        .read(move |c| Ok(c.query_row("SELECT photo FROM people WHERE id = ?1", [person], |r| r.get(0))?))
+        .read(move |c| {
+            Ok::<_, wms_db::Error>(c.query_row("SELECT photo FROM people WHERE id = ?1", [person], |r| r.get(0))?)
+        })
         .await
         .unwrap();
     assert!(photo.starts_with("cache:"), "{photo}");

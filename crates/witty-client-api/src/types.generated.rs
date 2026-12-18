@@ -1465,20 +1465,6 @@ impl Validate for ItemKind {
     }
 }
 
-/// `WatchedInput`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct WatchedInput {
-    /// `watched`
-    pub watched: bool,
-}
-
-impl Validate for WatchedInput {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
 /// `ItemSort`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ItemSort {
@@ -1606,6 +1592,19 @@ pub struct Item {
     /// `pictures`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pictures: Option<Pictures>,
+    /// The extras and other copies attached to this title, each played from its own id. Only getItem tells them, and only when there are some.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attached: Option<Vec<Attached>>,
+    /// `attachedTo`
+    #[serde(rename = "attachedTo")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attached_to: Option<AttachedTo>,
+    /// `source`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<ItemSourceKind>,
+    /// `disc`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disc: Option<ItemDisc>,
 }
 
 impl Validate for Item {
@@ -1618,6 +1617,244 @@ impl Validate for Item {
         }
         if let Some(v) = &self.pictures {
             v.validate(&format!("{at}/pictures"))?;
+        }
+        if let Some(v) = &self.attached {
+            {
+                let at = &format!("{at}/attached");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.attached_to {
+            v.validate(&format!("{at}/attachedTo"))?;
+        }
+        if let Some(v) = &self.source {
+            v.validate(&format!("{at}/source"))?;
+        }
+        if let Some(v) = &self.disc {
+            v.validate(&format!("{at}/disc"))?;
+        }
+        Ok(())
+    }
+}
+
+/// Where its file comes from: a plain file, a disc image, or a disc's folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ItemSourceKind {
+    /// `file`
+    #[serde(rename = "file")]
+    File,
+    /// `disc-image`
+    #[serde(rename = "disc-image")]
+    DiscImage,
+    /// `disc-folder`
+    #[serde(rename = "disc-folder")]
+    DiscFolder,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ItemSourceKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::File => "file",
+            Self::DiscImage => "disc-image",
+            Self::DiscFolder => "disc-folder",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ItemSourceKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of file, disc-image, disc-folder")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Set when the title comes off a disc, also when it is a file ripped from one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ItemDisc {
+    /// `kind`
+    pub kind: DiscKind,
+    /// The folder that holds the disc, for a disc folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<String>,
+}
+
+impl Validate for ItemDisc {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// `DiscKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DiscKind {
+    /// `dvd`
+    #[serde(rename = "dvd")]
+    Dvd,
+    /// `bluray`
+    #[serde(rename = "bluray")]
+    Bluray,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl DiscKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Dvd => "dvd",
+            Self::Bluray => "bluray",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for DiscKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of dvd, bluray")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `LinkKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LinkKind {
+    /// `extra`
+    #[serde(rename = "extra")]
+    Extra,
+    /// `version`
+    #[serde(rename = "version")]
+    Version,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl LinkKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Extra => "extra",
+            Self::Version => "version",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for LinkKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of extra, version")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `Attached`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Attached {
+    /// Its own title id: play it, and ask for its progress, by this.
+    pub id: String,
+    /// `title`
+    pub title: String,
+    /// `link`
+    pub link: LinkKind,
+    /// For an extra: trailer, featurette, behind-the-scenes, deleted-scene, interview, short or other.
+    #[serde(rename = "extraType")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_type: Option<String>,
+    /// What tells a version from the main title, such as 4K.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// `runtimeMs`
+    #[serde(rename = "runtimeMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_ms: Option<i64>,
+    /// `width`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i32>,
+    /// `height`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<i32>,
+    /// `sizeBytes`
+    #[serde(rename = "sizeBytes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_bytes: Option<i64>,
+}
+
+impl Validate for Attached {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.link;
+        v.validate(&format!("{at}/link"))?;
+
+        Ok(())
+    }
+}
+
+/// Set when this title is attached to a main one, which is what lists show.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AttachedTo {
+    /// `id`
+    pub id: String,
+    /// `link`
+    pub link: LinkKind,
+    /// `extraType`
+    #[serde(rename = "extraType")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_type: Option<String>,
+    /// `label`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+impl Validate for AttachedTo {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.link;
+        v.validate(&format!("{at}/link"))?;
+
+        Ok(())
+    }
+}
+
+/// `LinkInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkInput {
+    /// `link`
+    pub link: LinkKind,
+    /// The title this is attached to.
+    #[serde(rename = "mainId")]
+    pub main_id: String,
+    /// For an extra: its kind of bonus feature. Anything unknown is other.
+    #[serde(rename = "extraType")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_type: Option<String>,
+    /// What tells a version from the main title, such as 4K.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+impl Validate for LinkInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.link;
+        v.validate(&format!("{at}/link"))?;
+
+        if let Some(v) = &self.label {
+            check::length(v, None, Some(80), &format!("{at}/label"))?;
         }
         Ok(())
     }
@@ -2343,6 +2580,9 @@ pub enum HealthFixKind {
     /// `leave`
     #[serde(rename = "leave")]
     Leave,
+    /// `versions`
+    #[serde(rename = "versions")]
+    Versions,
     /// `open`
     #[serde(rename = "open")]
     Open,
@@ -2371,6 +2611,7 @@ impl HealthFixKind {
             Self::Scan => "scan",
             Self::Match => "match",
             Self::Leave => "leave",
+            Self::Versions => "versions",
             Self::Open => "open",
             Self::Rules => "rules",
             Self::Refresh => "refresh",
@@ -2386,7 +2627,7 @@ impl Validate for HealthFixKind {
         match self {
             Self::Unknown => Err(Invalid::new(
                 at,
-                "must be one of forget, scan, match, leave, open, rules, refresh, probe, setaside",
+                "must be one of forget, scan, match, leave, versions, open, rules, refresh, probe, setaside",
             )),
             _ => Ok(()),
         }
@@ -2547,9 +2788,12 @@ impl Validate for LibraryHealth {
     }
 }
 
-/// forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again.
+/// versions makes the listed copies versions of the first; forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum HealthFixAction {
+    /// `versions`
+    #[serde(rename = "versions")]
+    Versions,
     /// `forget`
     #[serde(rename = "forget")]
     Forget,
@@ -2571,6 +2815,7 @@ impl HealthFixAction {
     /// The word on the wire.
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Versions => "versions",
             Self::Forget => "forget",
             Self::Probe => "probe",
             Self::Setaside => "setaside",
@@ -2583,7 +2828,7 @@ impl HealthFixAction {
 impl Validate for HealthFixAction {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of forget, probe, setaside, bringback")),
+            Self::Unknown => Err(Invalid::new(at, "must be one of versions, forget, probe, setaside, bringback")),
             _ => Ok(()),
         }
     }
@@ -2600,6 +2845,9 @@ pub struct HealthFix {
     /// For forget and probe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
+    /// For versions: the copies, the first being the main one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ids: Option<Vec<String>>,
     /// For setaside and bringback. Without one, bringback shows every problem again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
@@ -2610,6 +2858,9 @@ impl Validate for HealthFix {
         let v = &self.action;
         v.validate(&format!("{at}/action"))?;
 
+        if let Some(v) = &self.ids {
+            check::count(v.len(), Some(2), Some(20), &format!("{at}/ids"))?;
+        }
         Ok(())
     }
 }

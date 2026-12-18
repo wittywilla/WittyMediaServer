@@ -78,7 +78,7 @@ async fn a_copy_leaves_the_lists_and_is_told_under_the_main_title() {
     let w = world().await;
     let [main, copy, ..] = add(&w.db).await;
     assert_eq!(titles(&w).await.len(), 4);
-    w.library.attach(copy, main, Link::Version, \"\", "  4K   cut ").await.unwrap();
+    w.library.attach(copy, main, Link::Version, "", "  4K   cut ").await.unwrap();
     assert!(!titles(&w).await.contains(&"Lantern 4K".to_owned()));
     // A search does not show it beside the main one either, though the copy can still be opened by its own id.
     let found = w.library.items(&w.admin, Query { search: Some("Lantern".into()), ..Query::default() }).await.unwrap();
@@ -103,17 +103,17 @@ async fn the_rules_of_attaching_copies() {
     let w = world().await;
     let [a, b, elsewhere, episode, kite] = add(&w.db).await;
     let invalid = |r: Result<(), wms_library::Error>| matches!(r, Err(wms_library::Error::Invalid { .. }));
-    assert!(invalid(w.library.attach(a, a, Link::Version, \"\", "").await), "not of itself");
-    assert!(invalid(w.library.attach(episode, a, Link::Version, \"\", "").await), "an episode is no copy");
-    assert!(invalid(w.library.attach(a, episode, Link::Version, \"\", "").await), "nor has one");
-    assert!(matches!(w.library.attach(a, 999, Link::Version, \"\", "").await, Err(wms_library::Error::Invalid { .. })));
-    assert!(matches!(w.library.attach(999, a, Link::Version, \"\", "").await, Err(wms_library::Error::NotFound)));
-    w.library.attach(b, a, Link::Version, \"\", "4K").await.unwrap();
+    assert!(invalid(w.library.attach(a, a, Link::Version, "", "").await), "not of itself");
+    assert!(invalid(w.library.attach(episode, a, Link::Version, "", "").await), "an episode is no copy");
+    assert!(invalid(w.library.attach(a, episode, Link::Version, "", "").await), "nor has one");
+    assert!(matches!(w.library.attach(a, 999, Link::Version, "", "").await, Err(wms_library::Error::Invalid { .. })));
+    assert!(matches!(w.library.attach(999, a, Link::Version, "", "").await, Err(wms_library::Error::NotFound)));
+    w.library.attach(b, a, Link::Version, "", "4K").await.unwrap();
     // One level: not a copy of a copy, and not while it has copies of its own.
-    assert!(invalid(w.library.attach(kite, b, Link::Version, \"\", "").await), "b is a copy");
-    assert!(invalid(w.library.attach(a, kite, Link::Version, \"\", "").await), "a has copies");
+    assert!(invalid(w.library.attach(kite, b, Link::Version, "", "").await), "b is a copy");
+    assert!(invalid(w.library.attach(a, kite, Link::Version, "", "").await), "a has copies");
     // Attaching again changes the label.
-    w.library.attach(b, a, Link::Version, \"\", "UHD").await.unwrap();
+    w.library.attach(b, a, Link::Version, "", "UHD").await.unwrap();
     assert_eq!(w.library.attached_to(&w.admin, a, None).await.unwrap()[0].label, "UHD");
     // Making copies at once: two to twenty, in one library.
     assert!(invalid(w.library.make_versions(&[kite]).await));
@@ -133,7 +133,7 @@ async fn health_fix_makes_the_rest_copies_of_the_first() {
 async fn a_copy_goes_when_its_main_title_does() {
     let w = world().await;
     let [a, b, ..] = add(&w.db).await;
-    w.library.attach(b, a, Link::Version, \"\", "").await.unwrap();
+    w.library.attach(b, a, Link::Version, "", "").await.unwrap();
     w.db.write(move |tx| Ok::<_, wms_library::Error>(tx.execute("DELETE FROM items WHERE id = ?1", [a])?))
         .await
         .unwrap();
@@ -165,9 +165,13 @@ async fn an_items_source_is_a_file_a_disc_image_or_a_disc_folder() {
     let set = |id: i64, extra: &'static str| {
         let db = w.db.clone();
         async move {
-            db.write(move |tx| Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET extra = ?2 WHERE id = ?1", wms_db::rusqlite::params![id, extra])?))
-                .await
-                .unwrap();
+            db.write(move |tx| {
+                Ok::<_, wms_library::Error>(
+                    tx.execute("UPDATE items SET extra = ?2 WHERE id = ?1", wms_db::rusqlite::params![id, extra])?,
+                )
+            })
+            .await
+            .unwrap();
         }
     };
     set(image, r#"{"disc":{"format":"bluray","source":"image"}}"#).await;
@@ -181,9 +185,15 @@ async fn an_items_source_is_a_file_a_disc_image_or_a_disc_folder() {
     assert_eq!((s.source, s.disc_kind.as_deref(), s.disc_root), ("disc-image", Some("bluray"), None));
     // A disc folder's root is the folder the item is.
     let s = at(folder).await.unwrap();
-    assert_eq!((s.source, s.disc_kind.as_deref(), s.disc_root.as_deref()), ("disc-folder", Some("dvd"), Some("/media/Lantern Elsewhere.mkv")));
+    assert_eq!(
+        (s.source, s.disc_kind.as_deref(), s.disc_root.as_deref()),
+        ("disc-folder", Some("dvd"), Some("/media/Lantern Elsewhere.mkv"))
+    );
     let s = at(loose).await.unwrap();
-    assert_eq!((s.source, s.disc_kind.as_deref(), s.disc_root.as_deref()), ("disc-folder", Some("bluray"), Some("/media/Disc One")));
+    assert_eq!(
+        (s.source, s.disc_kind.as_deref(), s.disc_root.as_deref()),
+        ("disc-folder", Some("bluray"), Some("/media/Disc One"))
+    );
     let s = at(ripped).await.unwrap();
     assert_eq!((s.source, s.disc_kind.as_deref(), s.disc_root), ("file", Some("dvd"), None));
 }

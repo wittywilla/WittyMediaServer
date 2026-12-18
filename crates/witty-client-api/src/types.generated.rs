@@ -5601,7 +5601,6 @@ impl Validate for Track {
     }
 }
 
-<<<<<<< HEAD
 /// off stops at the end. one plays the same entry again. all starts over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RepeatMode {
@@ -5845,41 +5844,11 @@ impl Validate for QueueSettings {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.repeat {
             v.validate(&format!("{at}/repeat"))?;
-=======
-/// `CommandRequest`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CommandRequest {
-    /// The id of the page the button was pressed on (home for the menu's own buttons).
-    pub screen: String,
-    /// The section of that page the button is in.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub section: Option<String>,
-    /// The item the button is about.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub item: Option<String>,
-    /// The command's parameters, as the page declared them. A confirmation goes in confirm, an upload id in upload.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub params: Option<serde_json::Map<String, serde_json::Value>>,
-}
-
-impl Validate for CommandRequest {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.screen;
-        check::length(v, Some(1), Some(200), &format!("{at}/screen"))?;
-
-        if let Some(v) = &self.section {
-            check::length(v, Some(1), Some(100), &format!("{at}/section"))?;
-        }
-        if let Some(v) = &self.item {
-            check::length(v, Some(1), Some(40), &format!("{at}/item"))?;
->>>>>>> origin/lib/routes
         }
         Ok(())
     }
 }
 
-<<<<<<< HEAD
 /// `QueueDirection`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum QueueDirection {
@@ -6036,8 +6005,38 @@ impl Validate for QueueList {
     }
 }
 
-=======
->>>>>>> origin/lib/routes
+/// `CommandRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CommandRequest {
+    /// The id of the page the button was pressed on (home for the menu's own buttons).
+    pub screen: String,
+    /// The section of that page the button is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
+    /// The item the button is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// The command's parameters, as the page declared them. A confirmation goes in confirm, an upload id in upload.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub params: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+impl Validate for CommandRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.screen;
+        check::length(v, Some(1), Some(200), &format!("{at}/screen"))?;
+
+        if let Some(v) = &self.section {
+            check::length(v, Some(1), Some(100), &format!("{at}/section"))?;
+        }
+        if let Some(v) = &self.item {
+            check::length(v, Some(1), Some(40), &format!("{at}/item"))?;
+        }
+        Ok(())
+    }
+}
+
 /// `PersonalChange`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

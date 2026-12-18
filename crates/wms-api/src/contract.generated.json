@@ -9645,7 +9645,6 @@
           }
         }
       },
-<<<<<<< HEAD
       "RepeatMode": {
         "type": "string",
         "description": "off stops at the end. one plays the same entry again. all starts over.",
@@ -9934,7 +9933,9 @@
             "items": {
               "$ref": "#/components/schemas/QueueSummary"
             }
-=======
+          }
+        }
+      },
       "CommandRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -9963,7 +9964,6 @@
           "params": {
             "type": "object",
             "description": "The command's parameters, as the page declared them. A confirmation goes in confirm, an upload id in upload."
->>>>>>> origin/lib/routes
           }
         }
       },

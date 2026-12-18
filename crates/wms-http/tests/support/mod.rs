@@ -143,7 +143,7 @@ impl Server {
         fetch: Option<wms_metadata::FixtureFetch>,
         tools: Option<wms_media::Tools>,
     ) -> Server {
-        Server::start_everything(setup_from_home, fake, scanning, fetch, None, None).await
+        Server::start_everything(setup_from_home, fake, scanning, fetch, tools, None).await
     }
 
     async fn start_everything(
@@ -173,8 +173,14 @@ impl Server {
             pacing: wms_metadata::config::Pacing::off(),
             ..Default::default()
         };
-        let scan =
-            wms_http::Scan::build(core.clone(), library.clone(), &folder.path().join("metadata"), fetch, tools, base);
+        let scan = wms_http::Scan::build(
+            core.clone(),
+            library.clone(),
+            &folder.path().join("metadata"),
+            fetch,
+            tools.clone(),
+            base,
+        );
         let mut app =
             App::new(core.clone(), library.clone(), folder.path().join("logos"), "test".into(), network.clone(), scan)
                 .setup_from_home(setup_from_home);

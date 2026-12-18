@@ -1540,7 +1540,7 @@ async fn a_part_with_a_line_break_in_its_name_is_refused() {
     let folder = tempfile::tempdir().unwrap();
     let ff = ffmpeg_path().await;
     let first = folder.path().join("part one.mkv");
-    let second = folder.path().join("part\nfile '/etc/passwd'.mkv");
+    let second = folder.path().join("part\nfile 'x'.mkv");
     for part in [&first, &second] {
         ffmpeg(
             &ff,

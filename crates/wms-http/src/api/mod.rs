@@ -10,6 +10,7 @@ use wms_api::Problem;
 use wms_core as core;
 
 mod accounts;
+mod fs;
 mod items;
 mod libraries;
 mod name;

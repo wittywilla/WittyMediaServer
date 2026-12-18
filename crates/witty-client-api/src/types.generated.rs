@@ -1315,6 +1315,79 @@ impl Validate for AgeLimit {
     }
 }
 
+/// `FolderListing`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FolderListing {
+    /// The folder, as the server's computer spells it. Empty when no path was asked for.
+    pub path: String,
+    /// The folder it is in. Left out at the top, and when no path was asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    /// What separates the parts of a path on the server's computer: / or \.
+    pub sep: String,
+    /// Folders first, then files, each by name.
+    pub entries: Vec<FolderEntry>,
+    /// True when the folder has more than the list holds (5000).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more: Option<bool>,
+    /// Where to start: the libraries' folders, the home folder and what is mounted.
+    pub places: Vec<FolderPlace>,
+}
+
+impl Validate for FolderListing {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.entries;
+        {
+            let at = &format!("{at}/entries");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.places;
+        {
+            let at = &format!("{at}/places");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `FolderEntry`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FolderEntry {
+    /// `name`
+    pub name: String,
+    /// Its whole path. For a link, the link's own path.
+    pub path: String,
+    /// Whether it is a folder.
+    pub dir: bool,
+}
+
+impl Validate for FolderEntry {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `FolderPlace`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FolderPlace {
+    /// `name`
+    pub name: String,
+    /// `path`
+    pub path: String,
+}
+
+impl Validate for FolderPlace {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `ItemKind`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ItemKind {
@@ -3380,6 +3453,24 @@ impl Validate for TaskList {
             }
         }
 
+        Ok(())
+    }
+}
+
+/// What `listFolder` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListFolderQuery {
+    /// An absolute path on the server's computer. Left out, it lists only the places to start from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+impl Validate for ListFolderQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.path {
+            check::length(v, None, Some(4096), &format!("{at}/path"))?;
+        }
         Ok(())
     }
 }

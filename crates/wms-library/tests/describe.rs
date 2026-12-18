@@ -921,6 +921,49 @@ async fn frames_make_posters_and_stills_are_kept() {
 }
 
 #[tokio::test]
+async fn an_episode_with_no_still_gets_a_frame_as_its_thumbnail() {
+    let w = world().await;
+    let id = add_film(&w, "Show Night One (2003).mkv").await;
+    w.db.write(move |tx| {
+        Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET kind = 'episode' WHERE id = ?1", [id])?)
+    })
+    .await
+    .unwrap();
+    let (s, _) = sources(&w, FixtureFetch::new(), config());
+    let rows = |role: &'static str| {
+        let db = w.db.clone();
+        async move {
+            db.read(move |c| {
+                Ok::<_, wms_library::Error>(c.query_row(
+                    "SELECT count(*) FROM item_pictures WHERE item_id = ?1 AND role = ?2",
+                    wms_db::rusqlite::params![id, role],
+                    |r| r.get::<_, i64>(0),
+                )?)
+            })
+            .await
+            .unwrap()
+        }
+    };
+    // No FFmpeg: left for next time. With it: a thumbnail, no poster, and not again.
+    assert_eq!(w.library.make_posters(1, &s, None).await.unwrap().left, 1);
+    let r = w.library.make_posters(1, &s, Some(fake_ffmpeg())).await.unwrap();
+    assert_eq!(r.frames, 1);
+    assert_eq!((rows("thumbnail").await, rows("poster").await), (1, 0));
+    assert_eq!(w.library.make_posters(1, &s, Some(fake_ffmpeg())).await.unwrap().frames, 0);
+    // A title card isn't a still: with that setting the episode is left alone.
+    let id2 = add_film(&w, "Show Night Two (2003).mkv").await;
+    w.db.write(move |tx| {
+        Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET kind = 'episode' WHERE id = ?1", [id2])?)
+    })
+    .await
+    .unwrap();
+    let mut s2 = s.clone();
+    s2.settings.no_poster = wms_pictures::NoPoster::Title;
+    let r = w.library.make_posters(1, &s2, Some(fake_ffmpeg())).await.unwrap();
+    assert_eq!((r.titles, r.left), (0, 1));
+}
+
+#[tokio::test]
 async fn thumbnails_small_copies_and_trimming() {
     let w = world().await;
     let (s, _) = sources(&w, FixtureFetch::new(), config());

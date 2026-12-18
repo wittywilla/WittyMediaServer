@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What the server keeps in its data folder, and what of it is ours to remove.
+
+use std::path::{Path, PathBuf};
+
+use super::{DataFacts, Env, Group, Plan, empty_folder_item, exists, file_item, inside, is_dir, size_of};
+
+/// Everything the server creates at the top of its data folder, and only what is on this list is removed. Add a name
+/// here when the server starts using a new one at the top.
+pub const DATA_ENTRIES: &[(&str, &str)] = &[
+    ("server.db", "library, accounts and settings"),
+    ("server.db-wal", "library, accounts and settings"),
+    ("server.db-shm", "library, accounts and settings"),
+    ("server.lock", "what keeps a second server off this folder"),
+    ("config.toml", "the server's settings file"),
+    ("cache", "artwork and other caches"),
+    ("transcode", "temporary video"),
+    ("logs", "logs"),
+    ("crash", "crash reports"),
+    ("diagnostics", "saved diagnostic reports"),
+    ("certs", "HTTPS certificates"),
+    ("branding", "your server's logo"),
+    ("channel-logos", "TV channel logos"),
+    ("clone-guides", "TV guides read for cloning a station"),
+    ("bumpers", "TV bumpers"),
+    ("separator", "the karaoke voice separator"),
+    ("lyrics-corrections", "lyrics you corrected"),
+    ("modules", "downloaded modules"),
+    ("themes", "themes"),
+    ("metadata", "text files for fixing titles by hand"),
+    ("setup-code.txt", "the code for setting up from another network"),
+    ("update-withdrawn.json", "which releases were withdrawn"),
+    ("restore-staged", "a backup on its way back"),
+    ("restore-request.json", "a waiting restore"),
+    ("restore-result.json", "the last restore's result"),
+    ("repair-request.json", "a waiting repair"),
+    ("repair-result.json", "the last repair's result"),
+    ("reset-request.json", "a waiting reset"),
+    ("reset-result.json", "the last reset's result"),
+    ("instance.json", "where the running server is"),
+    ("README.txt", "what each folder is for"),
+    ("move-request.json", "a waiting move to another folder"),
+    ("move-result.json", "the last move's result"),
+    ("moved-from.json", "where the data was moved from"),
+    ("MOVED.txt", "a note saying where the data went"),
+    (".wms-moving", "a move that didn't finish"),
+];
+
+/// Recorded TV is media, and has its own question.
+pub(crate) const RECORDINGS_ENTRY: &str = "recordings";
+/// Backups are the copy someone keeps for when everything else has gone, and have their own question.
+pub(crate) const BACKUPS_ENTRY: &str = "backups";
+
+/// What a data folder's entry is, when it is ours.
+fn data_entry(name: &str) -> Option<&'static str> {
+    if let Some((_, what)) = DATA_ENTRIES.iter().find(|(n, _)| *n == name) {
+        return Some(what);
+    }
+    if name.starts_with("before-reset-") {
+        return Some("a copy kept by an earlier reset");
+    }
+    if name.starts_with("repair-stage-") {
+        return Some("a repair that didn't finish");
+    }
+    None
+}
+
+/// Adds what's ours in a data folder. `named` says the folder is called what the server calls it: any other folder
+/// must hold a database to be taken for one.
+pub(crate) fn plan_data_folder(e: &Env, pl: &mut Plan, dir: &Path, named: bool, admin: bool) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let has_db = exists(&dir.join("server.db"));
+    if !named && !has_db {
+        return;
+    }
+    if !pl.first(dir) {
+        return;
+    }
+    let mut facts = DataFacts::default();
+    if has_db {
+        match (e.libraries)(dir) {
+            Ok(f) => facts = f,
+            Err(_) => pl.keep(
+                "Your library folders",
+                format!(
+                    "the database in {} couldn't be read, so check nothing of yours was kept in that folder",
+                    dir.display()
+                ),
+            ),
+        }
+    }
+    for c in &facts.chosen {
+        pl.keep(c.name.clone(), c.reason.clone());
+    }
+    note_chosen_log_folder(pl, dir);
+    let holds_library =
+        |p: &Path| facts.libraries.iter().find(|l| inside(Path::new(l), p) || inside(p, Path::new(l))).cloned();
+    let mut names: Vec<_> = entries.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    for name in names {
+        let p = dir.join(&name);
+        if let Some(l) = holds_library(&p) {
+            pl.keep(p.to_string_lossy(), format!("your library {l} is in it"));
+            continue;
+        }
+        if name == RECORDINGS_ENTRY || name == BACKUPS_ENTRY {
+            if size_of(&p) == 0 {
+                pl.add(file_item("folder", &p, Group::Data, admin));
+            } else if name == RECORDINGS_ENTRY {
+                pl.add(file_item("recorded TV", &p, Group::Recordings, admin));
+            } else {
+                pl.add(file_item("backups", &p, Group::Backups, admin));
+            }
+            continue;
+        }
+        match data_entry(&name) {
+            Some(what) => pl.add(file_item(what, &p, Group::Data, admin)),
+            None => pl.keep(p.to_string_lossy(), "it wasn't made by WittyMediaServer"),
+        }
+    }
+    pl.add(empty_folder_item(dir, Group::Data, admin));
+}
+
+/// A log folder chosen in `config.toml` outside the data folder is the person's: it's reported and left.
+fn note_chosen_log_folder(pl: &mut Plan, dir: &Path) {
+    let Ok(text) = std::fs::read_to_string(dir.join("config.toml")) else { return };
+    let Ok(value) = text.parse::<toml::Table>() else { return };
+    let Some(log_dir) = value.get("log-dir").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) else { return };
+    let path: PathBuf = if Path::new(log_dir).is_absolute() { log_dir.into() } else { dir.join(log_dir) };
+    if is_dir(&path) && !inside(&path, dir) {
+        pl.keep(path.to_string_lossy(), "you chose it as a log folder: delete it yourself if you no longer want it");
+    }
+}
+
+/// Finds a data folder in a service's command line or unit file: `--data <folder>`, `--data=<folder>` or
+/// `WITTY_DATA_DIR=<folder>`.
+pub(crate) fn data_dir_from_command(text: &str) -> Option<String> {
+    let markers = ["-data ", "-data=", "WITTY_DATA_DIR="];
+    let (at, len) = markers.iter().filter_map(|m| text.find(m).map(|i| (i, m.len()))).min()?;
+    let rest = &text[at + len..];
+    let value = if let Some(quoted) = rest.strip_prefix('"') {
+        quoted.split('"').next().unwrap_or("")
+    } else {
+        rest.split_whitespace().next().unwrap_or("").trim_matches(['"', '\''])
+    };
+    (!value.is_empty()).then(|| value.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_data_folder_is_found_in_a_command() {
+        assert_eq!(
+            data_dir_from_command("ExecStart=/opt/x/bin/wittymediaserver --data /srv/wms --listen :1").as_deref(),
+            Some("/srv/wms")
+        );
+        assert_eq!(
+            data_dir_from_command(r#"BINARY_PATH_NAME : "C:\a b\x.exe" --data "D:\My Data" serve"#).as_deref(),
+            Some(r"D:\My Data")
+        );
+        assert_eq!(data_dir_from_command("Environment=WITTY_DATA_DIR=/var/x").as_deref(), Some("/var/x"));
+        assert_eq!(data_dir_from_command("--data=/a/b").as_deref(), Some("/a/b"));
+        assert_eq!(data_dir_from_command("nothing here"), None);
+    }
+}

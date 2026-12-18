@@ -33,6 +33,7 @@ wms-instance = { path = "crates/wms-instance" }
 wms-log = { path = "crates/wms-log" }
 wms-net = { path = "crates/wms-net" }
 wms-notify = { path = "crates/wms-notify" }
+wms-update = { path = "crates/wms-update" }
 wms-media = { path = "crates/wms-media" }
 wms-guard = { path = "crates/wms-guard" }
 wms-scan = { path = "crates/wms-scan" }
@@ -88,6 +89,7 @@ sha1 = "0.11"
 sha2 = "0.11"
 socket2 = "0.6"
 subtle = "2"
+tar = { version = "0.4", default-features = false }
 tempfile = "3"
 thiserror = "2"
 unicode-general-category = "1"

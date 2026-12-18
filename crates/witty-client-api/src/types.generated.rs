@@ -6742,6 +6742,13 @@ pub struct Playback {
     /// `next`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<NextUp>,
+    /// Content filters from the title's .wittyinfo. Empty when there are none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filters: Option<Vec<PlaybackFilter>>,
+    /// The picture's shape, for a file that says it wrong, from its .wittyinfo.
+    #[serde(rename = "aspectRatio")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aspect_ratio: Option<String>,
     /// Intro, recap, credits and preview, from the title's stored markers. Empty when there are none.
     pub segments: Vec<PlaybackSegment>,
     /// `stereo3d`
@@ -6792,6 +6799,14 @@ impl Validate for Playback {
 
         if let Some(v) = &self.next {
             v.validate(&format!("{at}/next"))?;
+        }
+        if let Some(v) = &self.filters {
+            {
+                let at = &format!("{at}/filters");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
         }
         let v = &self.segments;
         {
@@ -6917,7 +6932,7 @@ impl Validate for PlaybackChapter {
     }
 }
 
-/// `SegmentKind`
+/// commercial is an advert left in a recording, preview is a look at the next episode, postcredits a scene after the credits, and custom is anything else that was marked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SegmentKind {
     /// `intro`
@@ -6932,6 +6947,15 @@ pub enum SegmentKind {
     /// `preview`
     #[serde(rename = "preview")]
     Preview,
+    /// `commercial`
+    #[serde(rename = "commercial")]
+    Commercial,
+    /// `postcredits`
+    #[serde(rename = "postcredits")]
+    Postcredits,
+    /// `custom`
+    #[serde(rename = "custom")]
+    Custom,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -6945,6 +6969,9 @@ impl SegmentKind {
             Self::Recap => "recap",
             Self::Credits => "credits",
             Self::Preview => "preview",
+            Self::Commercial => "commercial",
+            Self::Postcredits => "postcredits",
+            Self::Custom => "custom",
             Self::Unknown => "unknown",
         }
     }
@@ -6953,7 +6980,47 @@ impl SegmentKind {
 impl Validate for SegmentKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of intro, recap, credits, preview")),
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of intro, recap, credits, preview, commercial, postcredits, custom"))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// button shows a skip button while it plays, auto skips it by itself when the viewer allows that, and mark only shows where it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SegmentAction {
+    /// `button`
+    #[serde(rename = "button")]
+    Button,
+    /// `auto`
+    #[serde(rename = "auto")]
+    Auto,
+    /// `mark`
+    #[serde(rename = "mark")]
+    Mark,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SegmentAction {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Button => "button",
+            Self::Auto => "auto",
+            Self::Mark => "mark",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SegmentAction {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of button, auto, mark")),
             _ => Ok(()),
         }
     }
@@ -6970,6 +7037,15 @@ pub struct PlaybackSegment {
     /// `endMs`
     #[serde(rename = "endMs")]
     pub end_ms: i64,
+    /// `action`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<SegmentAction>,
+    /// Where it came from: wittyinfo, manual, skip.json, edl, wittyinfo-season, wittyinfo-show, chapters, detected or show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// `label`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 impl Validate for PlaybackSegment {
@@ -6977,6 +7053,35 @@ impl Validate for PlaybackSegment {
         let v = &self.kind;
         v.validate(&format!("{at}/kind"))?;
 
+        if let Some(v) = &self.action {
+            v.validate(&format!("{at}/action"))?;
+        }
+        Ok(())
+    }
+}
+
+/// Content a viewer may not want, from the title's .wittyinfo. Their own settings decide what is done.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaybackFilter {
+    /// `category`
+    pub category: String,
+    /// 1 mild, 2 moderate, 3 strong, 0 not said.
+    pub severity: i32,
+    /// `startMs`
+    #[serde(rename = "startMs")]
+    pub start_ms: i64,
+    /// `endMs`
+    #[serde(rename = "endMs")]
+    pub end_ms: i64,
+    /// skip, mute or warn.
+    pub action: String,
+    /// `label`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+impl Validate for PlaybackFilter {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

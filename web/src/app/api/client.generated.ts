@@ -1635,6 +1635,10 @@ export interface Playback {
   hasVideo: boolean
   method: PlaybackMethod
   next?: NextUp
+  /** Content filters from the title's .wittyinfo. Empty when there are none. */
+  filters?: PlaybackFilter[]
+  /** The picture's shape, for a file that says it wrong, from its .wittyinfo. */
+  aspectRatio?: string
   /** Intro, recap, credits and preview, from the title's stored markers. Empty when there are none. */
   segments: PlaybackSegment[]
   stereo3d?: Stereo3d
@@ -1669,12 +1673,32 @@ export interface PlaybackChapter {
   picture?: string
 }
 
-export type SegmentKind = 'intro' | 'recap' | 'credits' | 'preview' | (string & {})
+/** commercial is an advert left in a recording, preview is a look at the next episode, postcredits a scene after the credits, and custom is anything else that was marked. */
+export type SegmentKind = 'intro' | 'recap' | 'credits' | 'preview' | 'commercial' | 'postcredits' | 'custom' | (string & {})
+
+/** button shows a skip button while it plays, auto skips it by itself when the viewer allows that, and mark only shows where it is. */
+export type SegmentAction = 'button' | 'auto' | 'mark' | (string & {})
 
 export interface PlaybackSegment {
   kind: SegmentKind
   startMs: number
   endMs: number
+  action?: SegmentAction
+  /** Where it came from: wittyinfo, manual, skip.json, edl, wittyinfo-season, wittyinfo-show, chapters, detected or show. */
+  source?: string
+  label?: string
+}
+
+/** Content a viewer may not want, from the title's .wittyinfo. Their own settings decide what is done. */
+export interface PlaybackFilter {
+  category: string
+  /** 1 mild, 2 moderate, 3 strong, 0 not said. */
+  severity: number
+  startMs: number
+  endMs: number
+  /** skip, mute or warn. */
+  action: string
+  label?: string
 }
 
 /** How a 3D picture is packed. sbs is side by side, tab is top and bottom, and mvc is multi-view. */

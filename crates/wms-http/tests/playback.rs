@@ -1851,3 +1851,82 @@ async fn a_high_dynamic_range_feed_is_left_as_it_is_on_a_small_machine_and_says_
     assert!(!mapped.hdr_left, "a larger machine maps it");
     server.app.stop_stream(viewer.session, &mapped.id).await;
 }
+
+#[tokio::test]
+async fn what_the_titles_wittyinfo_says_is_in_the_playback() {
+    use wms_scan::sidecars::wittyinfo_edit::Archive;
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let ffmpeg = wms_media::Tools::locate(wms_media::Locate::from_env()).await.unwrap().ffmpeg;
+    let (song_file, film_file) = make_media(&ffmpeg, folder.path());
+    let srt = folder.path().join("test film.en.srt");
+    std::fs::write(&srt, "1\n00:00:00,500 --> 00:00:02,000\nA line\n").unwrap();
+    let (_, film, _) = seed_media(&server, &song_file, &film_file, &srt).await;
+    let device = web_device(&server, token).await;
+    // The server found a credits stretch and an intro; the title's own file knows the intro better.
+    server
+        .db
+        .write(move |tx| {
+            for (kind, source, start, end) in [("intro", "detected", 100, 300), ("credits", "detected", 2000, 3000)] {
+                tx.execute(
+                    "INSERT INTO markers (item_id, kind, source, start_ms, end_ms) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    wms_db::rusqlite::params![film, kind, source, start, end],
+                )
+                .unwrap();
+            }
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    let mut file = Archive::new("item");
+    let manifest = json!({
+        "segments": [{"type": "intro", "start": 0.2, "end": 0.6}],
+        "scenes": [{"title": "One", "start": 0}, {"title": "Two", "start": 1}],
+        "filters": [{"category": "violence", "severity": 2, "start": 1, "end": 2, "action": "mute"}],
+        "playback": {"startAt": 1}
+    });
+    for (k, v) in manifest.as_object().unwrap() {
+        file.manifest.insert(k.clone(), v.clone());
+    }
+    server
+        .library
+        .info_save(wms_library::InfoTarget::Item(film), file, "Someone", "1", "2026-12-18T10:00:00Z", true)
+        .await
+        .unwrap();
+
+    let (status, played) =
+        post(&server, &format!("/api/v2/items/{film}/playback"), token, &json!({ "device": device })).await;
+    assert_eq!(status, 201, "{played}");
+    // Each stretch comes from the most trusted source that has it.
+    let segments = played["segments"].as_array().unwrap();
+    let find = |kind: &str| segments.iter().find(|s| s["kind"] == kind).unwrap_or_else(|| panic!("{kind} in {played}"));
+    assert_eq!((find("intro")["source"].as_str(), find("intro")["startMs"].as_i64()), (Some("wittyinfo"), Some(200)));
+    assert_eq!(
+        (find("credits")["source"].as_str(), find("credits")["action"].as_str()),
+        (Some("detected"), Some("button"))
+    );
+    // Its scenes are the chapters, its filters are listed, and the first time it starts where the file says.
+    let chapters = played["chapters"].as_array().unwrap();
+    assert_eq!(
+        (chapters.len(), chapters[1]["title"].as_str(), chapters[1]["startMs"].as_i64()),
+        (2, Some("Two"), Some(1000))
+    );
+    assert_eq!(played["filters"][0]["action"], "mute", "{played}");
+    assert_eq!(played["positionMs"], 1000, "{played}");
+    // Next time, where this account got to counts instead.
+    let (status, _, text) = server
+        .raw(
+            "PUT",
+            &format!("/api/v2/items/{film}/progress"),
+            Some(token),
+            Some(("application/json", &json!({ "positionMs": 2200, "runtimeMs": 3000 }).to_string())),
+        )
+        .await;
+    assert!(status.is_success(), "{status} {text}");
+    let (_, again) =
+        post(&server, &format!("/api/v2/items/{film}/playback"), token, &json!({ "device": device })).await;
+    assert_ne!(again["positionMs"], 1000, "{again}");
+}

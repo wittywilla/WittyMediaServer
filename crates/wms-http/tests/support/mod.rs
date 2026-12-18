@@ -30,6 +30,8 @@ pub struct Server {
     pub app: App,
     pub core: Core,
     pub db: Db,
+    /// The library, for what a test sets up through it.
+    pub library: wms_library::Library,
     pub network: wms_http::Network,
     _folder: TempDir,
 }
@@ -202,7 +204,7 @@ impl Server {
         }
         let router = app.clone().router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, app, core, db, network, _folder: folder }
+        Server { address, app, core, db, library, network, _folder: folder }
     }
 
     /// The image cache the server keeps pictures in.

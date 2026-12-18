@@ -359,6 +359,8 @@ impl App {
             next: None,
             segments: Vec::new(),
             stereo3d: None,
+            filters: None,
+            aspect_ratio: None,
             reasons: vec![PlaybackReason {
                 code: "disc".to_owned(),
                 detail: "A disc is converted as it plays.".to_owned(),
@@ -501,23 +503,60 @@ impl PlaybackApi for App {
     async fn start_playback(&self, caller: Caller, item_id: String, body: PlaybackRequest) -> Outcome<Playback> {
         let collection = body.collection.as_deref().map(number).transpose()?;
         let viewer = caller.viewer()?.clone();
-        let mut playback = self.start_one(caller, item_id.clone(), body).await?.into_value();
-        // The stretches the title has marked: its intro, the credits and so on.
-        let markers = self.library.markers(number(&item_id)?).await.map_err(library_problem)?;
-        playback.segments = markers
-            .iter()
-            .filter_map(|m| {
-                let kind = match m.kind.as_str() {
-                    "intro" => SegmentKind::Intro,
-                    "recap" => SegmentKind::Recap,
-                    "credits" => SegmentKind::Credits,
-                    "preview" => SegmentKind::Preview,
-                    _ => return None,
-                };
-                Some(PlaybackSegment { kind, start_ms: m.start_ms, end_ms: m.end_ms })
-            })
-            .collect();
-        let credits = markers.iter().find(|m| m.kind == "credits").map(|m| m.start_ms);
+        let item = number(&item_id)?;
+        // What the title's own .wittyinfo says: where to start the first time, its scenes, its filters.
+        let info = self.library.wittyinfo_playback(item).await.map_err(library_problem)?;
+        let mut playback = self.start_one(caller, item_id.clone(), body, info.start_at_ms).await?.into_value();
+        // The stretches the title has marked: its intro, the credits and so on, from the most trusted source of each.
+        let stored = self.library.markers(item).await.map_err(library_problem)?;
+        let merged = merge_markers(&info, &stored, playback.runtime_ms);
+        playback.segments = merged.segments.iter().map(segment).collect();
+        let credits = merged.one(wms_scan::markers::Kind::Credits).map(|m| m.start_ms);
+        playback.filters = Some(
+            info.filters
+                .iter()
+                .map(|f| PlaybackFilter {
+                    category: f.category.clone(),
+                    severity: i32::try_from(f.severity).unwrap_or(0),
+                    start_ms: f.start_ms,
+                    end_ms: f.end_ms,
+                    action: f.action.clone(),
+                    label: (!f.label.is_empty()).then(|| f.label.clone()),
+                })
+                .collect(),
+        );
+        playback.aspect_ratio = (!info.aspect_ratio.is_empty()).then(|| info.aspect_ratio.clone());
+        // Scenes stand in for the video's chapters when the title has some; otherwise the file's own.
+        if !info.scenes.is_empty() {
+            let end = playback.runtime_ms.unwrap_or(0);
+            playback.chapters = info
+                .scenes
+                .iter()
+                .enumerate()
+                .map(|(n, s)| PlaybackChapter {
+                    start_ms: s.start_ms,
+                    end_ms: info.scenes.get(n + 1).map_or(end.max(s.start_ms), |next| next.start_ms),
+                    title: (!s.title.is_empty()).then(|| s.title.clone()),
+                    picture: None,
+                })
+                .collect();
+        } else if playback.chapters.is_empty() {
+            let file = self.library.info_chapters(item).await.map_err(library_problem)?;
+            let end = playback.runtime_ms.unwrap_or(0);
+            playback.chapters = file
+                .iter()
+                .enumerate()
+                .map(|(n, c)| {
+                    let start = (c.start_sec * 1000.0) as i64;
+                    PlaybackChapter {
+                        start_ms: start,
+                        end_ms: file.get(n + 1).map_or(end.max(start), |next| (next.start_sec * 1000.0) as i64),
+                        title: (!c.title.is_empty()).then(|| c.title.clone()),
+                        picture: None,
+                    }
+                })
+                .collect();
+        }
         // What plays after it, so a player can offer it before this one ends.
         if let Some(next) = self
             .library
@@ -837,7 +876,13 @@ impl App {
 }
 
 impl App {
-    async fn start_one(&self, caller: Caller, item_id: String, body: PlaybackRequest) -> Outcome<Playback> {
+    async fn start_one(
+        &self,
+        caller: Caller,
+        item_id: String,
+        body: PlaybackRequest,
+        start_at_ms: Option<i64>,
+    ) -> Outcome<Playback> {
         let viewer = caller.viewer()?;
         let item = self.library.item(viewer, number(&item_id)?).await.map_err(library_problem)?;
         let (kind, audio_only) = match item.kind {
@@ -862,6 +907,8 @@ impl App {
                 next: None,
                 segments: Vec::new(),
                 stereo3d: None,
+                filters: None,
+                aspect_ratio: None,
                 reasons: Vec::new(),
                 url: witty_client_api::Secret::new(String::new()),
                 mime_type: String::new(),
@@ -901,6 +948,8 @@ impl App {
                 next: None,
                 segments: Vec::new(),
                 stereo3d: None,
+                filters: None,
+                aspect_ratio: None,
                 reasons: Vec::new(),
                 url: witty_client_api::Secret::new(address(&id, "file")),
                 mime_type: mime.to_owned(),
@@ -939,7 +988,8 @@ impl App {
         };
         let sidecar_chosen = wished.and_then(|n| usize::try_from(n).ok()).filter(|n| *n >= embedded.len());
         let request = PlanRequest {
-            position_ms: body.position_ms.map(|p| p.max(0) as u64),
+            // The first time, where the title's file says to start (past a studio logo).
+            position_ms: body.position_ms.or(start_at_ms.filter(|_| saved.is_none())).map(|p| p.max(0) as u64),
             saved: saved.map(|p| SavedProgress {
                 position_ms: p.position_ms.max(0) as u64,
                 duration_ms: runtime.unwrap_or(0).max(0) as u64,
@@ -1202,6 +1252,8 @@ impl App {
                 next: None,
                 segments: Vec::new(),
                 stereo3d: stereo(Some(&info)),
+                filters: None,
+                aspect_ratio: None,
                 reasons,
                 url: witty_client_api::Secret::new(address(&id, "master.m3u8")),
                 mime_type: HLS_TYPE.to_owned(),
@@ -1227,6 +1279,8 @@ impl App {
             next: None,
             segments: Vec::new(),
             stereo3d: stereo(Some(&info)),
+            filters: None,
+            aspect_ratio: None,
             reasons,
             url: witty_client_api::Secret::new(url),
             mime_type: mime.to_owned(),
@@ -1239,5 +1293,63 @@ impl App {
             chapters: chapters(Some(&info)),
         }
         .into())
+    }
+}
+
+/// What every source knows of a title's marked stretches, the most trusted first (what the file's own `.wittyinfo` says
+/// comes before what the server found).
+fn merge_markers(
+    info: &lib::InfoPlayback,
+    stored: &[lib::Marker],
+    runtime_ms: Option<i64>,
+) -> wms_scan::markers::Merged {
+    use wms_scan::markers::{self, Kind, Layer, Marker, Source};
+    let mut layers: Vec<Layer> = info.segments.clone();
+    for source in [Source::Manual, Source::Chapters, Source::Detected] {
+        let mine: Vec<Marker> = stored
+            .iter()
+            .filter(|m| {
+                let own = match m.source.as_str() {
+                    "manual" => Source::Manual,
+                    "detected" => Source::Detected,
+                    _ => Source::Chapters,
+                };
+                own == source
+            })
+            .filter_map(|m| Some(Marker::new(Kind::parse(&m.kind)?, m.start_ms, m.end_ms, source)))
+            .collect();
+        if !mine.is_empty() {
+            layers.push(Layer::new(source, mine));
+        }
+    }
+    layers.sort_by_key(|l| l.source);
+    let mut merged = markers::merge(&layers);
+    markers::fill_ends(&mut merged, runtime_ms.unwrap_or(0));
+    merged
+}
+
+fn segment(m: &wms_scan::markers::Marker) -> PlaybackSegment {
+    use wms_scan::markers::{Action, Kind};
+    PlaybackSegment {
+        kind: match m.kind {
+            Kind::Intro => SegmentKind::Intro,
+            Kind::Recap => SegmentKind::Recap,
+            Kind::Credits => SegmentKind::Credits,
+            Kind::Commercial => SegmentKind::Commercial,
+            Kind::Preview => SegmentKind::Preview,
+            Kind::PostCredits => SegmentKind::Postcredits,
+            Kind::Custom => SegmentKind::Custom,
+        },
+        start_ms: m.start_ms,
+        end_ms: m.end_ms,
+        action: Some(match m.action {
+            Some(Action::Auto) => SegmentAction::Auto,
+            Some(Action::Mark) => SegmentAction::Mark,
+            Some(Action::Button) => SegmentAction::Button,
+            None if m.kind == Kind::PostCredits => SegmentAction::Mark,
+            None => SegmentAction::Button,
+        }),
+        source: Some(m.source.as_str().to_owned()),
+        label: (!m.label.is_empty()).then(|| m.label.clone()),
     }
 }

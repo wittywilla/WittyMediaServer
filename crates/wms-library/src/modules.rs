@@ -24,6 +24,8 @@ pub struct Marker {
     pub start_ms: i64,
     /// Where it ends.
     pub end_ms: i64,
+    /// Where it came from: `file`, `chapters`, `detected` or `manual`.
+    pub source: String,
 }
 
 impl Library {
@@ -32,11 +34,12 @@ impl Library {
         self.db
             .read(move |c| {
                 let mut q = c.prepare(
-                    "SELECT kind, start_ms, end_ms FROM markers WHERE item_id = ? AND end_ms > start_ms
+                    "SELECT kind, start_ms, end_ms, source FROM markers WHERE item_id = ? AND end_ms > start_ms
                      ORDER BY start_ms, kind",
                 )?;
-                let rows =
-                    q.query_map([item], |r| Ok(Marker { kind: r.get(0)?, start_ms: r.get(1)?, end_ms: r.get(2)? }))?;
+                let rows = q.query_map([item], |r| {
+                    Ok(Marker { kind: r.get(0)?, start_ms: r.get(1)?, end_ms: r.get(2)?, source: r.get(3)? })
+                })?;
                 Ok(rows.collect::<Result<Vec<_>, _>>()?)
             })
             .await

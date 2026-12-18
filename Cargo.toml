@@ -82,7 +82,8 @@ tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
 [profile.release]
-lto = "thin"
+# "fat" is 6% smaller than "thin" (macOS: 12.91 MB to 12.15 MB, 2026-12-17); builds take longer.
+lto = "fat"
 codegen-units = 1
 # Without the symbol table: over a megabyte, and a panic still says its file and line. Keeps the binary in its budget
 # (scripts/rust/budgets.json).

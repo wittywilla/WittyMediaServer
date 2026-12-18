@@ -1,10 +1,286 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Copies to keep on a device. Planned until the maker of copies is built.
+//! Copies of titles to keep on a device: the sizes, asking for one, fetching it, and renewing the licence.
 
-use wms_api::server::OfflineApi;
+use std::path::PathBuf;
+use std::sync::Arc;
 
-use crate::App;
+use axum::{body::Body, response::Response};
+use bytes::Bytes;
+use http::{HeaderMap, HeaderValue, StatusCode, header};
+use wms_api::{Outcome, Problem, server::OfflineApi};
+use wms_core::Feature;
+use wms_library::ItemFile;
+use wms_play::plan::presets_for_source;
 
-impl OfflineApi for App {}
+use super::*;
+use crate::{
+    App, Caller,
+    offline::{Job, LICENCE, Where, read_part},
+};
+
+/// How much of a file is read at a time when it is sent.
+const CHUNK: u64 = 256 * 1024;
+
+/// What a title's file says about its picture and rate: lines, width, and kbit/s, 0 when not known.
+fn facts(file: &ItemFile) -> (u32, u32, u32) {
+    let video = file.info.as_ref().and_then(|i| i.video()).and_then(|s| s.video.as_ref());
+    let (width, height) = video.map_or((0, 0), |v| (v.width, v.height));
+    let from_probe = file.info.as_ref().and_then(|i| i.bitrate).filter(|b| *b > 0).map(|b| b / 1000);
+    let from_size = (file.runtime_sec > 1.0).then(|| (file.size as f64 * 8.0 / 1000.0 / file.runtime_sec) as i64);
+    let kbps = from_probe.or(from_size).map_or(0, |k| u32::try_from(k).unwrap_or(u32::MAX));
+    (width, height, kbps)
+}
+
+/// The quality name copies of a size go by, which is also the name of the file.
+fn quality_of(label: &str) -> String {
+    label.to_ascii_lowercase()
+}
+
+fn bytes_of(kbps: u32, seconds: f64) -> i64 {
+    (f64::from(kbps) * 1000.0 / 8.0 * seconds.max(0.0)) as i64
+}
+
+fn licence_ends() -> String {
+    when(jiff::Timestamp::now().as_second() + i64::try_from(LICENCE.as_secs()).unwrap_or(i64::MAX))
+}
+
+fn copy(here: Where, url: String) -> OfflineCopy {
+    let none = OfflineCopy {
+        state: OfflineState::Queued,
+        progress: None,
+        position: None,
+        url: None,
+        bytes: None,
+        licence_ends_at: None,
+    };
+    match here {
+        Where::Ready(bytes) => OfflineCopy {
+            state: OfflineState::Ready,
+            url: Some(url),
+            bytes: i64::try_from(bytes).ok(),
+            licence_ends_at: Some(licence_ends()),
+            ..none
+        },
+        Where::Making(progress) => OfflineCopy { state: OfflineState::Making, progress: Some(progress), ..none },
+        Where::Queued(n) => OfflineCopy { position: i32::try_from(n).ok(), ..none },
+        Where::Nowhere => none,
+    }
+}
+
+fn url_of(item: i64, quality: &str) -> String {
+    format!("/api/v2/offline/items/{item}/copies/{quality}")
+}
+
+impl App {
+    async fn offline_file(&self, caller: &Caller, item: &str) -> Result<(i64, ItemFile), Problem> {
+        let viewer = caller.viewer()?;
+        viewer.may(Feature::Downloads).map_err(problem)?;
+        let id = number(item)?;
+        let file = self.library.item_file(viewer, id).await.map_err(library_problem)?.ok_or_else(Problem::not_found)?;
+        Ok((id, file))
+    }
+}
+
+impl OfflineApi for App {
+    async fn get_offline_sizes(&self, caller: Caller, item_id: String) -> Outcome<OfflineSizes> {
+        let (_, mut file) = self.offline_file(&caller, &item_id).await?;
+        if file.info.is_none()
+            && let Some(Ok(info)) = self.scan()?.probe(std::path::Path::new(&file.path)).await
+        {
+            file.info = Some(info);
+        }
+        let (width, height, kbps) = facts(&file);
+        let mut sizes = vec![OfflineSize {
+            quality: "original".into(),
+            label: "Original".into(),
+            bytes: i64::try_from(file.size).unwrap_or(i64::MAX),
+            max_bitrate_kbps: None,
+            ready: true,
+        }];
+        let offline = self.scan()?.offline();
+        let id = number(&item_id)?;
+        // Nothing to make copies with: only the file as it is.
+        if offline.can_make() && file.kind != wms_library::ItemKind::Photo {
+            for preset in presets_for_source(width, height, kbps) {
+                let quality = quality_of(preset.name);
+                let ready = match offline.status(id, &quality) {
+                    Where::Ready(bytes) => Some(bytes),
+                    _ => None,
+                };
+                sizes.push(OfflineSize {
+                    bytes: ready.map_or_else(
+                        || bytes_of(preset.kbps, file.runtime_sec),
+                        |b| i64::try_from(b).unwrap_or(i64::MAX),
+                    ),
+                    max_bitrate_kbps: i32::try_from(preset.kbps).ok(),
+                    ready: ready.is_some(),
+                    label: preset.name.into(),
+                    quality,
+                });
+            }
+        }
+        Ok(OfflineSizes { sizes }.into())
+    }
+
+    async fn keep_offline(&self, caller: Caller, item_id: String, body: KeepOffline) -> Outcome<OfflineCopy> {
+        let (id, mut file) = self.offline_file(&caller, &item_id).await?;
+        let viewer = caller.viewer()?;
+        if body.quality == "original" {
+            let url = url_of(id, "original");
+            return Ok(copy(Where::Ready(file.size), url).into());
+        }
+        let invalid = || {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "That isn't a size this title can be kept in")
+                .detail("Ask for one of the sizes getOfflineSizes gives.")
+                .field("/quality")
+        };
+        let offline = self.scan()?.offline();
+        if !offline.can_make() {
+            return Err(Problem::new(StatusCode::CONFLICT, "no_ffmpeg", "FFmpeg isn't installed")
+                .detail("Copies in other sizes than the original are made with FFmpeg."));
+        }
+        if file.info.is_none()
+            && let Some(Ok(info)) = self.scan()?.probe(std::path::Path::new(&file.path)).await
+        {
+            file.info = Some(info);
+        }
+        let (width, height, kbps) = facts(&file);
+        let preset = presets_for_source(width, height, kbps)
+            .into_iter()
+            .find(|p| quality_of(p.name) == body.quality)
+            .ok_or_else(invalid)?;
+        let job = Job {
+            accounts: vec![viewer.account.id],
+            item: id,
+            quality: body.quality.clone(),
+            source: PathBuf::from(&file.path),
+            runtime: file.runtime_sec,
+            height: preset.height,
+            kbps: preset.kbps,
+        };
+        let here = offline.ask(job);
+        Ok(copy(here, url_of(id, &body.quality)).into())
+    }
+
+    async fn get_offline_file(&self, caller: Caller, item_id: String, quality: String) -> Outcome<Response> {
+        let (id, file) = self.offline_file(&caller, &item_id).await?;
+        let path = if quality == "original" {
+            PathBuf::from(&file.path)
+        } else {
+            let offline = self.scan()?.offline();
+            if !quality.chars().all(|c| c.is_ascii_alphanumeric())
+                || !matches!(offline.status(id, &quality), Where::Ready(_))
+            {
+                return Err(Problem::not_found().detail("That copy isn't made."));
+            }
+            offline.path(id, &quality)
+        };
+        let size = std::fs::metadata(&path).map_err(|_| Problem::not_found())?.len();
+        send_range(path, size, caller.range.as_deref())
+    }
+
+    async fn renew_offline(&self, caller: Caller, body: RenewOffline) -> Outcome<OfflineRenewals> {
+        let viewer = caller.viewer()?;
+        let allowed = viewer.limits.can(Feature::Downloads);
+        let mut items = Vec::with_capacity(body.items.len());
+        for text in body.items {
+            let kept = match (allowed, number(&text)) {
+                (true, Ok(id)) => matches!(self.library.item_file(viewer, id).await, Ok(Some(_))),
+                _ => false,
+            };
+            items.push(OfflineRenewal { licence_ends_at: kept.then(licence_ends), revoked: !kept, item_id: text });
+        }
+        Ok(OfflineRenewals { items }.into())
+    }
+}
+
+/// Sends a file, or the part of it a `Range` asked for, reading it a piece at a time so a film is never held whole.
+fn send_range(path: PathBuf, size: u64, range: Option<&str>) -> Outcome<Response> {
+    let mut headers = HeaderMap::new();
+    headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("video/mp4"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    let unsatisfiable = || {
+        let mut h = HeaderMap::new();
+        if let Ok(v) = HeaderValue::from_str(&format!("bytes */{size}")) {
+            h.insert(header::CONTENT_RANGE, v);
+        }
+        (StatusCode::RANGE_NOT_SATISFIABLE, h).into_response_parts()
+    };
+    let (status, start, end) = match range.map(parse_range) {
+        None => (StatusCode::OK, 0, size.saturating_sub(1)),
+        Some(Some((from, to))) => {
+            let (start, end) = match (from, to) {
+                (Some(a), Some(b)) => (a, b.min(size.saturating_sub(1))),
+                (Some(a), None) => (a, size.saturating_sub(1)),
+                (None, Some(n)) => (size.saturating_sub(n), size.saturating_sub(1)),
+                (None, None) => return Ok(unsatisfiable().into()),
+            };
+            if size == 0 || start > end || start >= size {
+                return Ok(unsatisfiable().into());
+            }
+            (StatusCode::PARTIAL_CONTENT, start, end)
+        }
+        // A range that isn't one bytes can give is answered with everything, as the standard allows.
+        Some(None) => (StatusCode::OK, 0, size.saturating_sub(1)),
+    };
+    let length = if size == 0 { 0 } else { end - start + 1 };
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
+    if status == StatusCode::PARTIAL_CONTENT
+        && let Ok(v) = HeaderValue::from_str(&format!("bytes {start}-{end}/{size}"))
+    {
+        headers.insert(header::CONTENT_RANGE, v);
+    }
+    let path = Arc::new(path);
+    let stream = futures_util::stream::unfold((start, length), move |(at, left)| {
+        let path = Arc::clone(&path);
+        async move {
+            if left == 0 {
+                return None;
+            }
+            let want = left.min(CHUNK) as usize;
+            let read = tokio::task::spawn_blocking(move || read_part(&path, at, want)).await;
+            match read {
+                Ok(Ok(bytes)) if !bytes.is_empty() => {
+                    let n = bytes.len() as u64;
+                    Some((Ok::<_, std::io::Error>(Bytes::from(bytes)), (at + n, left - n)))
+                }
+                Ok(Ok(_)) => None,
+                Ok(Err(e)) => Some((Err(e), (at, 0))),
+                Err(e) => Some((Err(std::io::Error::other(e)), (at, 0))),
+            }
+        }
+    });
+    let mut response = Response::new(Body::from_stream(stream));
+    *response.status_mut() = status;
+    *response.headers_mut() = headers;
+    Ok(response.into())
+}
+
+/// `bytes=a-b`, `bytes=a-` or `bytes=-n`. `None` for anything else, and for several ranges.
+fn parse_range(text: &str) -> Option<(Option<u64>, Option<u64>)> {
+    let spec = text.trim().strip_prefix("bytes=")?;
+    if spec.contains(',') {
+        return None;
+    }
+    let (a, b) = spec.split_once('-')?;
+    let (a, b) = (a.trim(), b.trim());
+    let num = |s: &str| if s.is_empty() { Some(None) } else { s.parse().ok().map(Some) };
+    Some((num(a)?, num(b)?))
+}
+
+trait IntoParts {
+    fn into_response_parts(self) -> Response;
+}
+
+impl IntoParts for (StatusCode, HeaderMap) {
+    fn into_response_parts(self) -> Response {
+        let mut response = Response::new(Body::empty());
+        *response.status_mut() = self.0;
+        *response.headers_mut() = self.1;
+        response
+    }
+}

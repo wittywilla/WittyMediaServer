@@ -35,6 +35,7 @@ wms-library.workspace = true
 wms-media.workspace = true
 wms-metadata.workspace = true
 wms-pictures.workspace = true
+wms-play.workspace = true
 wms-scan.workspace = true
 wms-web.workspace = true
 

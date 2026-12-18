@@ -24,6 +24,9 @@ const SAVE_METADATA: &str = "save-metadata";
 /// Whether a `.wittyinfo` file is written beside the media.
 const SAVE_WITTYINFO: &str = "save-wittyinfo";
 const NO_POSTER: &str = "no-poster";
+const OFFLINE_CACHE_GB: &str = "offline-cache-gb";
+/// What the copies kept for devices may take on the disk, when nothing says, in gigabytes.
+pub const OFFLINE_CACHE_DEFAULT_GB: u32 = 20;
 /// The keys of the services titles are looked up at, and of the programme guide. Kept as they were typed: the server
 /// has to send them. They are never shown again, only whether there is one.
 const TMDB_KEY: &str = "tmdb-key";
@@ -71,6 +74,8 @@ pub struct Settings {
     /// What a title with no poster gets: `frame` (a frame of the video), `title` (its name made into a poster) or
     /// `none` (apps draw their own).
     pub no_poster: &'static str,
+    /// The most the copies made for keeping on devices may take of the disk, in gigabytes. The oldest unused go first.
+    pub offline_cache_gb: u32,
     /// Whether there's a TMDB key. The key itself is never shown.
     pub tmdb_key_set: bool,
     /// Whether there's a TheTVDB key.
@@ -133,6 +138,8 @@ pub struct SettingsChange {
     pub save_wittyinfo: Option<bool>,
     /// See [`Settings::no_poster`]: `frame`, `title` or `none`.
     pub no_poster: Option<String>,
+    /// See [`Settings::offline_cache_gb`]: 1 to 100000.
+    pub offline_cache_gb: Option<u32>,
     /// A TMDB key, or empty to take it away.
     pub tmdb_key: Option<String>,
     /// A TheTVDB key, or empty to take it away.
@@ -186,6 +193,10 @@ impl Settings {
                 Some("none") => "none",
                 _ => "frame",
             },
+            offline_cache_gb: get(c, OFFLINE_CACHE_GB)?
+                .and_then(|v| v.parse().ok())
+                .filter(|gb| (1..=100_000).contains(gb))
+                .unwrap_or(OFFLINE_CACHE_DEFAULT_GB),
             tmdb_key_set: has(c, TMDB_KEY)?,
             tvdb_key_set: has(c, TVDB_KEY)?,
             tvdb_pin_set: has(c, TVDB_PIN)?,
@@ -325,6 +336,15 @@ impl Core {
                     ));
                 }
                 set(tx, NO_POSTER, &what)?;
+            }
+            if let Some(gb) = change.offline_cache_gb {
+                if !(1..=100_000).contains(&gb) {
+                    return Err(Error::invalid(
+                        "/offlineCacheGb",
+                        "Copies for devices may take 1 to 100000 gigabytes.",
+                    ));
+                }
+                set(tx, OFFLINE_CACHE_GB, &gb.to_string())?;
             }
             if let Some(on) = change.profiles_away {
                 set(tx, PROFILES_AWAY, yes(on))?;

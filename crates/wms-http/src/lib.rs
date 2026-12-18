@@ -8,6 +8,7 @@ mod events;
 mod folders;
 mod internet;
 mod network;
+mod offline;
 mod pages;
 mod scan;
 mod serve;
@@ -69,6 +70,8 @@ pub struct Caller {
     last_event: Option<String>,
     /// The tags of the answer the caller already holds (`If-None-Match`).
     if_none_match: Option<String>,
+    /// The part of a file the caller asked for (`Range`).
+    range: Option<String>,
 }
 
 impl Caller {
@@ -175,7 +178,8 @@ impl Host for App {
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
         let if_none_match = request.headers.get("if-none-match").and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event, if_none_match })
+        let range = request.headers.get("range").and_then(|v| v.to_str().ok()).map(str::to_owned);
+        Ok(Caller { viewer, origin, token, page, last_event, if_none_match, range })
     }
 }
 

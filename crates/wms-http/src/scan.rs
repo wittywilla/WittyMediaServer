@@ -118,9 +118,13 @@ impl Shared {
         let this = Arc::clone(self);
         tokio::spawn(async move {
             let runner = Arc::clone(&this);
+            let spec = wms_core::TaskSpec {
+                quiet: true,
+                ..wms_core::TaskSpec::new("credits", "Finding credits after a scan")
+            };
             let started = this
                 .core
-                .start_task("credits", "Finding credits after a scan", move |progress| async move {
+                .start_task(spec, move |progress| async move {
                     let mut heard = 0usize;
                     loop {
                         let next =
@@ -133,8 +137,7 @@ impl Shared {
                             runner.work.credits_running.store(false, Ordering::SeqCst);
                             return Err(wms_core::Unfinished::Cancelled);
                         }
-                        progress.report(None, format!("library {library}"));
-                        if let Err(error) = runner.listen_to(library, &ffmpeg).await {
+                        if let Err(error) = runner.listen_to(library, &ffmpeg, &progress).await {
                             tracing::warn!(library, %error, "finding credits stopped");
                             if let Ok(mut q) = runner.work.credits.lock() {
                                 q.clear();
@@ -159,9 +162,18 @@ impl Shared {
         });
     }
 
-    async fn listen_to(&self, library: i64, ffmpeg: &Path) -> Result<(), wms_library::Error> {
+    async fn listen_to(
+        &self,
+        library: i64,
+        ffmpeg: &Path,
+        progress: &wms_core::Progress,
+    ) -> Result<(), wms_library::Error> {
         let run = self.listening();
-        for show in self.library.shows_to_listen(library).await? {
+        let shows = self.library.shows_to_listen(library).await?;
+        let total = i64::try_from(shows.len()).unwrap_or(i64::MAX);
+        for (n, show) in shows.into_iter().enumerate() {
+            // Told only when there is something to listen to, so a task that finds nothing leaves no history.
+            progress.report_count(i64::try_from(n).unwrap_or(i64::MAX), total, "shows");
             if !self.take_listening().await {
                 return Ok(());
             }
@@ -227,13 +239,20 @@ impl ScanHooks for Describing {
         if let Ok(sources) = self.0.sources().await {
             // Titles matched before credits were kept: a bounded batch each scan.
             let (shared, library_id) = (Arc::clone(&self.0), library);
+            let spec =
+                wms_core::TaskSpec { quiet: true, ..wms_core::TaskSpec::new("credits-fill", "Filling in credits") };
             let started = self
                 .0
                 .core
-                .start_task("credits-fill", "Filling in credits", move |progress| async move {
-                    progress.report(None, "in a bounded batch".to_owned());
+                .start_task(spec, move |progress| async move {
                     match shared.library.backfill_credits(library_id, &sources).await {
-                        Ok(n) => Ok(format!("{n} titles had their credits filled in")),
+                        Ok(n) => {
+                            if n > 0 {
+                                let n = i64::try_from(n).unwrap_or(i64::MAX);
+                                progress.report_count(n, n, "titles");
+                            }
+                            Ok(format!("{n} titles had their credits filled in"))
+                        }
                         Err(error) => {
                             tracing::warn!(library = library_id, %error, "credits couldn't be filled in");
                             Err(wms_core::Unfinished::Failed(error.to_string()))

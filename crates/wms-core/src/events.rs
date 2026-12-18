@@ -65,7 +65,7 @@ impl Change {
             Change::Me(account) => *account == viewer.account.id,
             Change::Accounts => viewer.account.role.is_adult(),
             Change::Libraries(library) => viewer.limits.allows_library(*library),
-            Change::Task(_) => viewer.is_admin(),
+            Change::Task(task) => task.is_for(viewer),
             Change::Items { library } => viewer.limits.allows_library(*library),
             Change::Progress { account } => *account == viewer.account.id,
         }

@@ -112,6 +112,9 @@ pub struct InfoPlayback {
     pub audio_language: String,
 }
 
+/// A title's parent, its kind and its number.
+type ParentRow = (Option<i64>, String, Option<i64>);
+
 fn ms(sec: f64) -> i64 {
     (sec * 1000.0).round() as i64
 }
@@ -138,7 +141,7 @@ impl Library {
             .db
             .read(move |c| {
                 // An episode sits in a season, a season in a show.
-                let row = |id: i64| -> rusqlite::Result<Option<(Option<i64>, String, Option<i64>)>> {
+                let row = |id: i64| -> rusqlite::Result<Option<ParentRow>> {
                     c.query_row("SELECT parent_id, kind, number FROM items WHERE id = ?1", [id], |r| {
                         Ok((r.get(0)?, r.get(1)?, r.get(2)?))
                     })

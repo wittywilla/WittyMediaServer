@@ -384,6 +384,7 @@ impl App {
     /// Listens to a show's episodes now (an administrator asked): one run at a time on the whole server.
     pub(super) async fn listen_to_show(
         &self,
+        viewer: &wms_core::Viewer,
         show: &str,
         body: api::IntroRequest,
     ) -> Result<api::IntroStarted, Problem> {
@@ -413,17 +414,26 @@ impl App {
         let (shared, library) = (Arc::clone(&self.scan.shared), self.library.clone());
         let total = episodes;
         let reset = Arc::clone(&shared);
+        let library_id = self.library.library_of(show).await.map_err(library_problem)?;
+        let spec = wms_core::TaskSpec {
+            by: Some(viewer.account.id),
+            library: self.core.library(viewer, library_id).await.ok().map(|l| (l.id, l.name)),
+            ..wms_core::TaskSpec::new("intros", "Finding intros and credits")
+        };
         let started = self
             .core
-            .start_task("intros", "Finding intros and credits", move |progress| async move {
+            .start_task(spec, move |progress| async move {
                 let run = shared.listening();
                 let stop = Arc::clone(&run.stop);
                 let done = std::sync::atomic::AtomicUsize::new(0);
                 let told = progress.clone();
                 let heard_one = move || {
                     let n = done.fetch_add(1, Ordering::SeqCst) + 1;
-                    let percent = u8::try_from((n * 100 / total.max(1)).min(100)).ok();
-                    told.report(percent, format!("{n} of {total} episodes"));
+                    told.report_count(
+                        i64::try_from(n).unwrap_or(i64::MAX),
+                        i64::try_from(total).unwrap_or(i64::MAX),
+                        "episodes",
+                    );
                     if told.check().is_err() {
                         stop.store(true, Ordering::SeqCst);
                     }

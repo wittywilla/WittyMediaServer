@@ -106,7 +106,7 @@ fn build(r: &Runner, u: &Unit, infos: &[Option<MediaInfo>], disc: Option<DiscKin
     }
     let (season_number, season_title) =
         if numbered { (Some(i64::from(ep.season)), season_words(ep.season)) } else { (None, "Episodes".to_owned()) };
-    let season_key = format!("{show_key}\nS{}", season_number.map_or("-".to_owned(), |n| n.to_string()));
+    let season_key = format!("{show_key}\nseason:{}", season_number.map_or("-".to_owned(), |n| n.to_string()));
     let mut season = Draft::new("season", season_key.clone(), season_title);
     season.number = season_number;
     season.describe = true;

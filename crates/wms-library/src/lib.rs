@@ -18,6 +18,7 @@ mod progress;
 mod rules;
 mod scan;
 mod search;
+mod wittyinfo;
 
 use std::time::SystemTime;
 
@@ -50,6 +51,7 @@ pub use scan::{
     rescan_due,
 };
 pub use search::fts_query;
+pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
 use wms_core::Core;
 use wms_db::Db;
 
@@ -119,6 +121,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0006_watch.sql"),
     include_str!("../migrations/0007_links.sql"),
     include_str!("../migrations/0011_music_links.sql"),
+    include_str!("../migrations/0012_wittyinfo.sql"),
 ];
 
 /// Seconds since 1970.

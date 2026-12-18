@@ -10,9 +10,9 @@
   "requestP95Ms": 25,
   "areas": {
     "library": 2.5,
-    "system": 99,
-    "modules": 99,
-    "web": 99,
-    "core": 99
+    "system": 0.9,
+    "modules": 0.1,
+    "web": 0.1,
+    "core": 7.6
   }
 }

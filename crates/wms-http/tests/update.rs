@@ -145,7 +145,7 @@ async fn a_release_is_found_and_its_installer_is_downloaded_checked_and_sent() {
     assert_eq!(before.checked_at, None);
 
     let found = owner.check_for_update().await.unwrap();
-    let latest = found.latest.unwrap();
+    let latest = found.latest.clone().unwrap();
     assert_eq!((latest.version.as_str(), latest.signed, latest.published_at.is_some()), ("0.10.0", true, true));
     assert!(found.checked_at.is_some() && found.check_error.is_none(), "{found:?}");
     assert_eq!(found.method, Some(UpdateMethod::Installer));

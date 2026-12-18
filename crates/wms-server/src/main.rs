@@ -34,6 +34,8 @@ enum Error {
     Command(#[from] commands::Error),
     #[error(transparent)]
     Core(#[from] wms_core::Error),
+    #[error(transparent)]
+    P2p(#[from] wms_p2p::Error),
     #[error("The server can't answer on {address}: {source}. Choose another with --listen.")]
     Listen { address: SocketAddr, source: std::io::Error },
     #[error("The system refused something the server needs: {0}")]
@@ -176,6 +178,8 @@ async fn start(
     });
     let diag = commands::diag::start(&config, &db, kept).await;
     let core = Core::new(db.clone()).await?;
+    // Private connections away from home stay idle, with no helper and no network, until the owner turns them on.
+    let p2p = wms_p2p::Service::start(db.clone(), std::sync::Arc::new(wms_p2p::NoHelper)).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
     let address = listener.local_addr()?;
@@ -213,6 +217,12 @@ async fn start(
         let notify = notify.clone();
         async move { notify.run(std::future::pending()).await }
     });
+    p2p.set_http_port(address.port());
+    p2p.set_port_override(config.p2p_port);
+    match core.settings().await {
+        Ok(settings) => p2p.resume(&settings.server_name).await,
+        Err(error) => tracing::warn!(%error, "private connections couldn't read the server's name"),
+    }
     let jobs = tokio::spawn({
         let core = core.clone();
         async move { core.do_jobs().await }
@@ -266,11 +276,12 @@ async fn start(
     };
     let together = wms_together::Service::new(commands::areas::CoreSwitches(counted.clone()), wms_together::NoItems);
     let together_tasks = together.start();
-    let app = app.notify(notify).remote(remote.clone()).together(together);
+    let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone());
     wms_http::serve(listener, app.router(), stop).await;
     // Closes the encrypted port, and takes back what the router was asked for.
     remote.stop().await;
     sending.abort();
+    p2p.shutdown();
     jobs.abort();
     for task in together_tasks {
         task.abort();

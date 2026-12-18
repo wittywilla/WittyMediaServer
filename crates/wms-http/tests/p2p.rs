@@ -1,0 +1,442 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Private connections away from home, through the same typed client the apps use. The helper is a fake that records
+//! what it is told, so nothing here opens a port, reaches the internet or runs another program.
+
+#![allow(clippy::unwrap_used)]
+
+mod support;
+
+use http::StatusCode;
+use support::{IntoSecret, PASSWORD, Server, Wire};
+use witty_client_api::{Client, Error, types::*};
+use wms_p2p::{DEVICE_HEADER, SECRET_HEADER, Seed};
+
+/// The code of the problem a call ended in.
+fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
+    match result {
+        Err(Error::Problem(problem)) => problem.code,
+        other => panic!("expected a problem, not {other:?}"),
+    }
+}
+
+fn none() -> P2pSettingsChange {
+    P2pSettingsChange {
+        enabled: None,
+        port: None,
+        layers: None,
+        devices_only: None,
+        relay_kbps: None,
+        relay_for_others: None,
+        static_relays: None,
+        share_kbps: None,
+        share_max_height: None,
+        own_relays: None,
+        accept: None,
+    }
+}
+
+fn on() -> P2pSettingsChange {
+    P2pSettingsChange { enabled: Some(true), accept: Some(true), ..none() }
+}
+
+fn query() -> GetP2pQuery {
+    GetP2pQuery { device: None }
+}
+
+fn devices(all: bool) -> ListP2pDevicesQuery {
+    ListP2pDevicesQuery { all: Some(all) }
+}
+
+fn mine() -> P2pInviteRequest {
+    P2pInviteRequest { user_id: None, password: None, two_factor_code: None }
+}
+
+fn new_device(id: &str, name: &str) -> P2pDeviceNew {
+    P2pDeviceNew { id: id.into(), name: Some(name.into()), platform: Some("desktop".into()) }
+}
+
+fn key() -> String {
+    Seed::generate().unwrap().id()
+}
+
+async fn account(owner: &Client<Wire>, name: &str, role: Role) -> Account {
+    if role == Role::Admin {
+        owner.confirm_me(&Confirmation { password: PASSWORD.into_secret(), code: None }).await.unwrap();
+    }
+    let password = (role != Role::Kids).then(|| PASSWORD.into_secret());
+    owner.create_account(&NewAccount { name: name.into(), password, role, picture: None }).await.unwrap()
+}
+
+/// A server with private connections on, and its owner.
+async fn running() -> (Server, Client<Wire>) {
+    let server = Server::start_p2p().await;
+    let owner = server.owner().await;
+    let view = owner.update_p2p_settings(&on()).await.unwrap();
+    assert!(view.running);
+    (server, owner)
+}
+
+#[tokio::test]
+async fn without_the_service_every_operation_says_so() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert_eq!(code(owner.get_p2p(&query()).await), "unavailable");
+    assert_eq!(code(owner.get_p2p_settings().await), "unavailable");
+    assert_eq!(code(owner.list_p2p_devices(&devices(false)).await), "unavailable");
+    assert_eq!(code(owner.create_p2p_invite(&mine()).await), "unavailable");
+}
+
+#[tokio::test]
+async fn while_it_is_off_nothing_runs_and_the_answers_say_so() {
+    let server = Server::start_p2p().await;
+    let owner = server.owner().await;
+    let info = owner.get_p2p(&query()).await.unwrap();
+    assert!(!info.enabled && info.server_id.is_none() && info.addrs.is_none());
+    let settings = owner.get_p2p_settings().await.unwrap();
+    assert!(!settings.running && !settings.settings.enabled && settings.settings.devices_only);
+    assert!(settings.server_id.is_none() && settings.third_parties.is_empty());
+    let status = owner.get_p2p_status().await.unwrap();
+    assert!(!status.running && status.node.is_none() && status.verdict.is_none());
+    assert!(!status.steps.is_empty());
+    assert!(!owner.check_p2p().await.unwrap().checks.is_empty());
+    assert!(owner.list_p2p_devices(&devices(false)).await.unwrap().devices.is_empty());
+    let attempts = owner.list_p2p_attempts(&ListP2pAttemptsQuery { device: None }).await.unwrap();
+    assert!(attempts.attempts.is_empty() && !attempts.steps.is_empty());
+    assert_eq!(code(owner.create_p2p_invite(&mine()).await), "p2p_off");
+    let join = P2pJoinRequest { code: "K7QM-2XHD".into(), user_id: None, password: None, two_factor_code: None };
+    assert_eq!(code(owner.join_p2p(&join).await), "p2p_off");
+    // Nothing started, and nothing was said to a helper.
+    assert!(server.helper.as_ref().unwrap().seen().is_empty());
+}
+
+#[tokio::test]
+async fn the_owner_turns_it_on_after_reading_who_is_contacted() {
+    let server = Server::start_p2p().await;
+    let owner = server.owner().await;
+    let refused = P2pSettingsChange { enabled: Some(true), ..none() };
+    assert_eq!(code(owner.update_p2p_settings(&refused).await), "accept_needed");
+    assert!(!owner.get_p2p_settings().await.unwrap().running);
+    let view = owner.update_p2p_settings(&on()).await.unwrap();
+    assert!(view.running && view.settings.enabled && view.error.is_none());
+    assert!(view.server_id.as_deref().is_some_and(|id| id.starts_with("12D3KooW") && id.len() == 52));
+    assert!(view.settings.port >= 1024, "a port was chosen: {}", view.settings.port);
+    assert!(!view.third_parties.is_empty());
+    let helper = server.helper.as_ref().unwrap();
+    assert_eq!(helper.starts(), 1);
+    assert_eq!(helper.secrets()[0].len(), 43);
+    let told = helper.last_settings().unwrap();
+    assert_eq!(told.id, view.server_id.unwrap());
+    let info = owner.get_p2p(&query()).await.unwrap();
+    assert!(info.enabled && info.devices_only == Some(true) && info.layers.is_some());
+    // Turning it off stops the helper and forgets the address.
+    let off = owner.update_p2p_settings(&P2pSettingsChange { enabled: Some(false), ..none() }).await.unwrap();
+    assert!(!off.running && off.server_id.is_none());
+    assert!(!helper.running());
+    assert!(!owner.get_p2p(&query()).await.unwrap().enabled);
+}
+
+#[tokio::test]
+async fn settings_keep_their_limits_and_relay_keys_stay_in_the_server() {
+    let (server, owner) = running().await;
+    let low = P2pSettingsChange { port: Some(80), ..none() };
+    assert_eq!(code(owner.update_p2p_settings(&low).await), "invalid");
+    let slow = P2pSettingsChange { relay_kbps: Some(100), ..none() };
+    assert_eq!(code(owner.update_p2p_settings(&slow).await), "invalid");
+    let tall = P2pSettingsChange { share_max_height: Some(5000), ..none() };
+    assert_eq!(code(owner.update_p2p_settings(&tall).await), "invalid");
+    let nonsense = P2pSettingsChange { static_relays: Some(vec!["not an address".into()]), ..none() };
+    assert_eq!(code(owner.update_p2p_settings(&nonsense).await), "invalid");
+    let id = key();
+    let addr = format!("/ip4/203.0.113.7/tcp/4001/p2p/{id}");
+    let own = P2pOwnRelayChange { addr: addr.clone(), key: Some("a-relay-access-key".into_secret()) };
+    let change =
+        P2pSettingsChange { own_relays: Some(vec![own]), relay_kbps: Some(2000), share_kbps: Some(0), ..none() };
+    let view = owner.update_p2p_settings(&change).await.unwrap();
+    assert_eq!((view.settings.relay_kbps, view.settings.share_kbps), (2000, 0));
+    assert_eq!(view.settings.own_relays.len(), 1);
+    assert!(view.settings.own_relays[0].has_key && view.settings.own_relays[0].addr == addr);
+    // Neither the answer nor a later read holds the key; the helper has it.
+    let text = serde_json::to_string(&owner.get_p2p_settings().await.unwrap().settings).unwrap();
+    assert!(!text.contains("a-relay-access-key"), "{text}");
+    assert_eq!(server.helper.as_ref().unwrap().last_settings().unwrap().own_relays.len(), 1);
+    // The same address with no key keeps the one saved.
+    let again = P2pOwnRelayChange { addr: addr.clone(), key: None };
+    let view = owner.update_p2p_settings(&P2pSettingsChange { own_relays: Some(vec![again]), ..none() }).await.unwrap();
+    assert!(view.settings.own_relays[0].has_key);
+}
+
+#[tokio::test]
+async fn only_administrators_reach_the_owners_pages() {
+    let (server, owner) = running().await;
+    account(&owner, "ada", Role::Adult).await;
+    let server_ada = server.sign_in("ada").await;
+    assert_eq!(code(server_ada.get_p2p_settings().await), "forbidden");
+    assert_eq!(code(server_ada.update_p2p_settings(&none()).await), "forbidden");
+    assert_eq!(code(server_ada.get_p2p_status().await), "forbidden");
+    assert_eq!(code(server_ada.check_p2p().await), "forbidden");
+    assert_eq!(code(server_ada.test_p2p().await), "forbidden");
+    let confirmation = Confirmation { password: PASSWORD.into_secret(), code: None };
+    assert_eq!(code(server_ada.rotate_p2p(&confirmation).await), "forbidden");
+    assert_eq!(code(server_ada.list_p2p_attempts(&ListP2pAttemptsQuery { device: None }).await), "forbidden");
+    assert_eq!(code(server_ada.check_p2p_relay(&P2pRelayCheck { addr: "x".into() }).await), "forbidden");
+    assert_eq!(code(server_ada.list_p2p_devices(&devices(true)).await), "forbidden");
+    // What anyone signed in may ask.
+    assert!(server_ada.get_p2p(&query()).await.unwrap().enabled);
+    assert!(server_ada.list_p2p_devices(&devices(false)).await.unwrap().devices.is_empty());
+    // And nobody who isn't signed in.
+    let out = server.client();
+    assert_eq!(code(out.get_p2p(&query()).await), "signed_out");
+    assert_eq!(code(out.get_p2p_settings().await), "signed_out");
+    assert_eq!(code(out.create_p2p_invite(&mine()).await), "signed_out");
+}
+
+#[tokio::test]
+async fn what_the_helper_cannot_do_yet_is_planned() {
+    let (_server, owner) = running().await;
+    assert_eq!(code(owner.test_p2p().await), "planned");
+    assert_eq!(code(owner.check_p2p_relay(&P2pRelayCheck { addr: "x".into() }).await), "planned");
+}
+
+#[tokio::test]
+async fn devices_are_listed_added_and_removed_by_whose_they_are() {
+    let (server, owner) = running().await;
+    account(&owner, "ada", Role::Adult).await;
+    let ada = server.sign_in("ada").await;
+    let (mine, theirs) = (key(), key());
+    let added = owner.add_p2p_device(&new_device(&mine, "Laptop")).await.unwrap();
+    assert!(added.mine && added.pending && !added.connected && added.id == mine && added.name == "Laptop");
+    assert!(added.last_seen.is_none() && added.account.is_none());
+    // The same key for someone else is refused, and a made-up one isn't a key.
+    assert_eq!(code(ada.add_p2p_device(&new_device(&mine, "Copy")).await), "conflict");
+    assert_eq!(code(ada.add_p2p_device(&new_device("nonsense", "Bad")).await), "invalid");
+    ada.add_p2p_device(&new_device(&theirs, "Tablet")).await.unwrap();
+    assert_eq!(owner.list_p2p_devices(&devices(false)).await.unwrap().devices.len(), 1);
+    assert_eq!(ada.list_p2p_devices(&devices(false)).await.unwrap().devices[0].id, theirs);
+    let all = owner.list_p2p_devices(&devices(true)).await.unwrap().devices;
+    assert_eq!(all.len(), 2);
+    assert!(all.iter().any(|d| d.id == theirs && !d.mine && d.account.as_deref() == Some("ada")));
+    // The helper is told the list.
+    assert_eq!(server.helper.as_ref().unwrap().last_settings().unwrap().devices.len(), 2);
+    // A device is on the list for whoever it was added for.
+    let asked = owner.get_p2p(&GetP2pQuery { device: Some(mine.clone()) }).await.unwrap();
+    assert_eq!(asked.enrolled, Some(true));
+    assert_eq!(owner.get_p2p(&GetP2pQuery { device: Some(theirs.clone()) }).await.unwrap().enrolled, Some(false));
+    // Someone else's looks like none; an administrator may take any off.
+    assert_eq!(code(ada.remove_p2p_device(&mine).await), "not_found");
+    assert_eq!(code(owner.remove_p2p_device("nonsense").await), "not_found");
+    ada.remove_p2p_device(&theirs).await.unwrap();
+    owner.remove_p2p_device(&mine).await.unwrap();
+    assert!(owner.list_p2p_devices(&devices(true)).await.unwrap().devices.is_empty());
+    assert!(server.helper.as_ref().unwrap().last_settings().unwrap().devices.is_empty());
+}
+
+#[tokio::test]
+async fn a_profile_that_stays_at_home_cannot_add_a_device() {
+    let (server, owner) = running().await;
+    let kid = account(&owner, "kid", Role::Kids).await;
+    let limits = Limits { off: Some(vec![LimitFeature::Away]), ..Limits::default() };
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    let tapped = Credentials { name: "kid".into(), password: None, code: None, device: "test".into() };
+    let kid = server.client().with_token(server.client().create_session(&tapped).await.unwrap().token);
+    assert_eq!(code(kid.add_p2p_device(&new_device(&key(), "TV")).await), "feature_off");
+}
+
+#[tokio::test]
+async fn deleting_an_account_takes_its_devices_off_the_list() {
+    let (server, owner) = running().await;
+    let ada = account(&owner, "ada", Role::Adult).await;
+    let client = server.sign_in("ada").await;
+    client.add_p2p_device(&new_device(&key(), "Phone")).await.unwrap();
+    assert_eq!(owner.list_p2p_devices(&devices(true)).await.unwrap().devices.len(), 1);
+    owner.delete_account(&ada.id).await.unwrap();
+    assert!(owner.list_p2p_devices(&devices(true)).await.unwrap().devices.is_empty());
+    assert!(server.helper.as_ref().unwrap().last_settings().unwrap().devices.is_empty());
+}
+
+#[tokio::test]
+async fn an_invite_is_for_your_own_profile_or_one_you_look_after() {
+    let (server, owner) = running().await;
+    let ada = account(&owner, "ada", Role::Adult).await;
+    let kid = account(&owner, "kid", Role::Kids).await;
+    let me = owner.get_me().await.unwrap();
+    // An administrator's own profile takes the password again.
+    assert_eq!(code(owner.create_p2p_invite(&mine()).await), "confirm_needed");
+    let wrong = P2pInviteRequest { password: Some("not the password".into_secret()), ..mine() };
+    assert_eq!(code(owner.create_p2p_invite(&wrong).await), "wrong_password");
+    let right = P2pInviteRequest { password: Some(PASSWORD.into_secret()), ..mine() };
+    let invite = owner.create_p2p_invite(&right).await.unwrap();
+    assert_eq!(invite.user.id, me.id);
+    assert!(invite.link.starts_with("wittymedia://p2p/12D3KooW"), "{}", invite.link);
+    assert!(invite.link.contains("?s="));
+    assert!(invite.expires_in_sec > 800 && invite.expires_in_sec <= 900);
+    assert_eq!(invite.id_ending.len(), 8);
+    assert!(owner.get_p2p_settings().await.unwrap().server_id.unwrap().ends_with(&invite.id_ending));
+    // The helper knows the invite's key, never its secret.
+    let told = server.helper.as_ref().unwrap().last_settings().unwrap();
+    assert_eq!(told.enrol_ids.len(), 1);
+    let secret = invite.link.split("?s=").nth(1).unwrap().split('&').next().unwrap();
+    assert!(!serde_json::to_string(&told.enrol_ids).unwrap().contains(secret));
+    // A kids' profile, without a password.
+    let for_kid = P2pInviteRequest { user_id: Some(kid.id.clone()), ..mine() };
+    assert_eq!(owner.create_p2p_invite(&for_kid).await.unwrap().user.id, kid.id);
+    // Another adult's profile, or one that isn't there, isn't theirs to give away.
+    let for_ada = P2pInviteRequest { user_id: Some(ada.id.clone()), ..mine() };
+    assert_eq!(code(owner.create_p2p_invite(&for_ada).await), "forbidden");
+    let nobody = P2pInviteRequest { user_id: Some("999".into()), ..mine() };
+    assert_eq!(code(owner.create_p2p_invite(&nobody).await), "not_found");
+    // An adult makes one for their own profile with no password, and cannot for another adult.
+    let adult = server.sign_in("ada").await;
+    assert_eq!(adult.create_p2p_invite(&mine()).await.unwrap().user.id, ada.id);
+    let for_owner = P2pInviteRequest { user_id: Some(me.id.clone()), ..mine() };
+    assert_eq!(code(adult.create_p2p_invite(&for_owner).await), "forbidden");
+    // A kids' profile can't invite at all.
+    let tapped = Credentials { name: "kid".into(), password: None, code: None, device: "test".into() };
+    let kids = server.client().with_token(server.client().create_session(&tapped).await.unwrap().token);
+    assert!(kids.create_p2p_invite(&mine()).await.is_err());
+}
+
+#[tokio::test]
+async fn invites_and_codes_are_limited() {
+    let (_server, owner) = running().await;
+    let kid = account(&owner, "kid", Role::Kids).await;
+    let for_kid = P2pInviteRequest { user_id: Some(kid.id), ..mine() };
+    for _ in 0..10 {
+        owner.create_p2p_invite(&for_kid).await.unwrap();
+    }
+    assert_eq!(code(owner.create_p2p_invite(&for_kid).await), "too_many_tries");
+}
+
+#[tokio::test]
+async fn a_code_typed_in_waits_for_its_device() {
+    let (_server, owner) = running().await;
+    let kid = account(&owner, "kid", Role::Kids).await;
+    let join = |text: &str| P2pJoinRequest {
+        code: text.into(),
+        user_id: Some(kid.id.clone()),
+        password: None,
+        two_factor_code: None,
+    };
+    let joined = owner.join_p2p(&join("k7qm 2xhd")).await.unwrap();
+    assert_eq!(joined.user.id, kid.id);
+    assert!(joined.expires_in_sec > 800 && joined.expires_in_sec <= 900);
+    assert_eq!(code(owner.join_p2p(&join("not a code!")).await), "invalid");
+    // Without the address book, a device that knows only a code can't find the server.
+    let layers = P2pLayers { dht: false, relay: true, hole_punch: true, port_map: true, ipv6: true };
+    owner.update_p2p_settings(&P2pSettingsChange { layers: Some(layers), ..none() }).await.unwrap();
+    assert_eq!(code(owner.join_p2p(&join("PQ4R 8TVW")).await), "conflict");
+}
+
+#[tokio::test]
+async fn a_new_key_ends_every_invite_and_changes_the_id() {
+    let (server, owner) = running().await;
+    let before = owner.get_p2p_settings().await.unwrap().server_id.unwrap();
+    let kid = account(&owner, "kid", Role::Kids).await;
+    owner.create_p2p_invite(&P2pInviteRequest { user_id: Some(kid.id), ..mine() }).await.unwrap();
+    let wrong = Confirmation { password: "nope".into_secret(), code: None };
+    assert_eq!(code(owner.rotate_p2p(&wrong).await), "wrong_password");
+    let view = owner.rotate_p2p(&Confirmation { password: PASSWORD.into_secret(), code: None }).await.unwrap();
+    let after = view.server_id.unwrap();
+    assert!(view.running && after != before && after.starts_with("12D3KooW"));
+    let told = server.helper.as_ref().unwrap().last_settings().unwrap();
+    assert_eq!((told.id, told.enrol_ids.len()), (after, 0));
+}
+
+#[tokio::test]
+async fn what_the_helper_reports_is_shown_to_the_owner() {
+    let (server, owner) = running().await;
+    let service = server.p2p.as_ref().unwrap();
+    let id = key();
+    owner.add_p2p_device(&new_device(&id, "TV")).await.unwrap();
+    let state = wms_p2p::control::State {
+        reachability: "public".into(),
+        dht_peers: 9,
+        devices: vec![wms_p2p::control::Connected { id: id.clone(), path: "direct".into(), limited: false }],
+        ..wms_p2p::control::State::default()
+    };
+    service.event(wms_p2p::control::Event::State(Box::new(state))).await;
+    service
+        .event(wms_p2p::control::Event::Attempt(wms_p2p::control::Attempt {
+            device: id.clone(),
+            kind: "connect".into(),
+            ok: false,
+            step: "dial".into(),
+            code: "timeout".into(),
+            reason: "no answer".into(),
+            ..wms_p2p::control::Attempt::default()
+        }))
+        .await;
+    let status = owner.get_p2p_status().await.unwrap();
+    let node = status.node.unwrap();
+    assert!(status.running && node.reachability == "public" && node.dht_peers == 9 && node.connected == 1);
+    let attempts = owner.list_p2p_attempts(&ListP2pAttemptsQuery { device: Some(id.clone()) }).await.unwrap();
+    assert_eq!(attempts.attempts.len(), 1);
+    let one = &attempts.attempts[0];
+    assert!(!one.ok && one.listed && one.name.as_deref() == Some("TV") && one.short == id[id.len() - 8..]);
+    assert_eq!(one.step.as_deref(), Some("dial"));
+    assert!(one.title.is_some());
+    let other = owner.list_p2p_attempts(&ListP2pAttemptsQuery { device: Some(key()) }).await.unwrap();
+    assert!(other.attempts.is_empty());
+    // Removing the device forgets its tries.
+    owner.remove_p2p_device(&id).await.unwrap();
+    assert!(owner.list_p2p_attempts(&ListP2pAttemptsQuery { device: None }).await.unwrap().attempts.is_empty());
+}
+
+#[tokio::test]
+async fn a_request_that_names_a_device_has_to_come_from_the_helper() {
+    let (server, owner) = running().await;
+    let id = key();
+    owner.add_p2p_device(&new_device(&id, "Laptop")).await.unwrap();
+    let secret = server.helper.as_ref().unwrap().secrets().pop().unwrap();
+    let health = "/api/v2/health";
+    let (status, _, body) = server.send("GET", health, &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // The key alone, a wrong secret, and another device's key with the right secret.
+    let (status, _, body) = server.send("GET", health, &[(DEVICE_HEADER, &id)]).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(body.contains("not_the_helper"), "{body}");
+    let wrong = "x".repeat(secret.len());
+    let (status, ..) = server.send("GET", health, &[(DEVICE_HEADER, &id), (SECRET_HEADER, &wrong)]).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _, body) = server.send("GET", health, &[(DEVICE_HEADER, &key()), (SECRET_HEADER, &secret)]).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(body.contains("device_not_listed"), "{body}");
+    // The helper, for a device on the list.
+    let (status, ..) = server.send("GET", health, &[(DEVICE_HEADER, &id), (SECRET_HEADER, &secret)]).await;
+    assert_eq!(status, StatusCode::OK);
+    // A start of the helper later has a new secret, and the old one is no good.
+    owner.update_p2p_settings(&P2pSettingsChange { enabled: Some(false), ..none() }).await.unwrap();
+    let (status, ..) = server.send("GET", health, &[(DEVICE_HEADER, &id), (SECRET_HEADER, &secret)]).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "off: nobody comes this way");
+    owner.update_p2p_settings(&P2pSettingsChange { enabled: Some(true), accept: Some(true), ..none() }).await.unwrap();
+    let fresh = server.helper.as_ref().unwrap().secrets().pop().unwrap();
+    assert_ne!(fresh, secret);
+    let (status, ..) = server.send("GET", health, &[(DEVICE_HEADER, &id), (SECRET_HEADER, &secret)]).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, ..) = server.send("GET", health, &[(DEVICE_HEADER, &id), (SECRET_HEADER, &fresh)]).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_request_through_the_helper_is_never_from_home() {
+    // Made over loopback, the first account needs no setup code when this server lets the home network do that.
+    let server = Server::start_full(true, true).await;
+    let service = server.p2p.as_ref().unwrap();
+    let change = wms_p2p::SettingsChange {
+        enabled: Some(true),
+        devices_only: Some(false),
+        accept: true,
+        ..wms_p2p::SettingsChange::default()
+    };
+    service.change_settings(change, "Home").await.unwrap();
+    let secret = server.helper.as_ref().unwrap().secrets().pop().unwrap();
+    let id = key();
+    let body = r#"{"name":"owner","password":"correct-horse-battery","device":"test"}"#;
+    let path = "/api/v2/setup/account";
+    let through = [(DEVICE_HEADER, id.as_str()), (SECRET_HEADER, secret.as_str())];
+    let (status, _, text) = server.send_json("POST", path, &through, body).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "from away, the setup code is needed: {text}");
+    let (status, _, text) = server.send_json("POST", path, &[], body).await;
+    assert_eq!(status, StatusCode::OK, "from this computer it is not: {text}");
+}

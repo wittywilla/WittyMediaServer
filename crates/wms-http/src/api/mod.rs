@@ -17,6 +17,7 @@ mod items;
 mod libraries;
 mod name;
 mod notifications;
+mod p2p;
 mod playback;
 pub(crate) mod remote;
 mod remote_control;

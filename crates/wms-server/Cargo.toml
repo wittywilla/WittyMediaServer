@@ -21,6 +21,7 @@ wms-backup.workspace = true
 wms-config.workspace = true
 wms-core.workspace = true
 wms-db.workspace = true
+wms-p2p.workspace = true
 wms-diag.workspace = true
 wms-http.workspace = true
 wms-instance.workspace = true

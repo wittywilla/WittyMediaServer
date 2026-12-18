@@ -359,7 +359,11 @@ async fn an_invite_puts_one_device_on_the_list_once() {
                 let mut rows = s.query([])?;
                 while let Some(row) = rows.next()? {
                     for i in 0..n {
-                        all.push_str(&format!("{:?}|", row.get_ref(i)?));
+                        match row.get_ref(i)? {
+                            wms_db::rusqlite::types::ValueRef::Text(t) => all.push_str(&String::from_utf8_lossy(t)),
+                            other => all.push_str(&format!("{other:?}")),
+                        }
+                        all.push('|');
                     }
                 }
             }
@@ -511,7 +515,7 @@ async fn a_code_typed_in_waits_for_its_device() {
     let (ann, session) = account(&rig.db, "ann", "admin").await;
     assert!(matches!(rig.service.offer_code(ann, session, ann, "K7QM-2XHD").await, Err(Error::Off)));
     turn_on(&rig).await;
-    let nonsense = rig.service.offer_code(ann, session, ann, "not a code").await;
+    let nonsense = rig.service.offer_code(ann, session, ann, "not a code!").await;
     assert!(matches!(nonsense, Err(Error::Invalid { field, .. }) if field == "/code"));
     let offer = rig.service.offer_code(ann, session, ann, "k7qm 2xhd").await.unwrap();
     assert_eq!(offer.expires_in_secs, 900);
@@ -631,7 +635,7 @@ async fn what_the_helper_reports_is_kept_and_served() {
         }))
         .await;
     let view = &rig.service.devices(ann, false)[0];
-    assert_eq!((view.connected, view.path.as_str(), view.pending), (true, "direct", true), "no request yet");
+    assert_eq!((view.connected, view.path.as_str(), view.pending), (false, "direct", true), "no request yet");
     rig.service.seen(&id, "direct");
     let view = &rig.service.devices(ann, false)[0];
     assert!(view.connected && !view.pending && view.device.last_path == "direct");

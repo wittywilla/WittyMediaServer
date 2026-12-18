@@ -45,7 +45,8 @@ pub(crate) async fn device_key(State(p2p): State<Option<Service>>, mut request: 
         headers.remove(name);
         values
     };
-    let (device, secret, path) = (take(headers, DEVICE_HEADER), take(headers, SECRET_HEADER), take(headers, PATH_HEADER));
+    let (device, secret, path) =
+        (take(headers, DEVICE_HEADER), take(headers, SECRET_HEADER), take(headers, PATH_HEADER));
     if device.is_empty() {
         return next.run(request).await;
     }
@@ -62,7 +63,8 @@ pub(crate) async fn device_key(State(p2p): State<Option<Service>>, mut request: 
     let Some(key) = device.to_str().ok().and_then(|k| wms_p2p::identity::check_id(k).ok()) else { return refused() };
     match service.admit(&key) {
         Admit::Listed => {
-            let path = path.first().and_then(|p| p.to_str().ok()).filter(|p| matches!(*p, "local" | "direct" | "relayed"));
+            let path =
+                path.first().and_then(|p| p.to_str().ok()).filter(|p| matches!(*p, "local" | "direct" | "relayed"));
             service.seen(&key, path.unwrap_or(""));
         }
         Admit::Open => {}
@@ -173,7 +175,8 @@ mod tests {
         // Two of either is as bad as none.
         let twice = [(DEVICE_HEADER, device), (DEVICE_HEADER, device), (SECRET_HEADER, rig.secret.as_str())];
         assert_eq!(ask(&rig, "127.0.0.1:1", &twice).await.0, StatusCode::UNAUTHORIZED);
-        let twice = [(DEVICE_HEADER, device), (SECRET_HEADER, rig.secret.as_str()), (SECRET_HEADER, rig.secret.as_str())];
+        let twice =
+            [(DEVICE_HEADER, device), (SECRET_HEADER, rig.secret.as_str()), (SECRET_HEADER, rig.secret.as_str())];
         assert_eq!(ask(&rig, "127.0.0.1:1", &twice).await.0, StatusCode::UNAUTHORIZED);
     }
 
@@ -225,9 +228,14 @@ mod tests {
 
     #[tokio::test]
     async fn without_the_service_a_device_header_is_refused_too() {
-        let router = Router::new().route("/{*rest}", any(behind)).layer(middleware::from_fn_with_state(None, device_key));
-        let mut request =
-            Request::builder().uri("/x").header(DEVICE_HEADER, "k").header(SECRET_HEADER, "s").body(Body::empty()).unwrap();
+        let router =
+            Router::new().route("/{*rest}", any(behind)).layer(middleware::from_fn_with_state(None, device_key));
+        let mut request = Request::builder()
+            .uri("/x")
+            .header(DEVICE_HEADER, "k")
+            .header(SECRET_HEADER, "s")
+            .body(Body::empty())
+            .unwrap();
         request.extensions_mut().insert(Peer("127.0.0.1:1".parse().unwrap()));
         assert_eq!(router.oneshot(request).await.unwrap().status(), StatusCode::UNAUTHORIZED);
     }

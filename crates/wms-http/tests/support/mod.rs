@@ -315,6 +315,22 @@ impl Server {
         (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
     }
 
+    /// One request with these headers and a JSON body.
+    pub async fn send_json(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> (StatusCode, http::HeaderMap, String) {
+        let request = Request::builder().method(method).uri(path).header(header::CONTENT_TYPE, "application/json");
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
+        let (parts, body) =
+            self.wire().open(request.body(Bytes::from(body.to_owned())).unwrap()).await.unwrap().into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
+        (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
+    }
+
     /// Listens to the live events.
     pub async fn listen(&self, token: &Secret, last: Option<&str>) -> Listening {
         let token = format!("Bearer {}", token.expose());

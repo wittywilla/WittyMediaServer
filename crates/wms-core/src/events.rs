@@ -200,6 +200,11 @@ impl Core {
         })
     }
 
+    /// Whether the server is stopping, for a stream of another kind to end with the rest.
+    pub fn is_stopping(&self) -> bool {
+        self.inner.hub.stopping.load(Ordering::Acquire)
+    }
+
     /// Ends every stream and asks every task to stop, because the server is stopping.
     pub fn stop(&self) {
         self.inner.hub.stopping.store(true, Ordering::Release);

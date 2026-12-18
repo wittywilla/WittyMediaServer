@@ -16,6 +16,9 @@ pub enum Error {
     /// A redirect was refused: the caller's rule said no, or there were too many.
     #[error("A redirect was refused.")]
     RedirectRefused,
+    /// The address is one this client was told not to connect to.
+    #[error("Refusing to connect: not an address this client may reach.")]
+    AddressRefused,
     /// The certificate setup could not be made.
     #[error("The certificates could not be set up: {0}")]
     Tls(String),

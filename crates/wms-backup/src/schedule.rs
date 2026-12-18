@@ -18,6 +18,8 @@ pub const SCHEDULE_SETTING: &str = "backup-schedule";
 pub const KEY_SETTING: &str = "backup-key";
 /// The setting that holds when the last scheduled backup was made, in seconds since 1970.
 pub const LAST_SETTING: &str = "backup-last";
+/// The setting that holds why the last scheduled backup failed, or nothing when it worked.
+pub const LAST_ERROR_SETTING: &str = "backup-last-error";
 /// The setting that holds when the schedule was set, which the first backup is counted from.
 pub const SINCE_SETTING: &str = "backup-since";
 
@@ -184,15 +186,26 @@ pub fn run_once(
     Ok(Ran { path, manifest, pruned })
 }
 
+/// How the server shares its one backup slot with the schedule, and learns how a scheduled run went.
+pub trait Jobs: Send + Sync {
+    /// Takes the slot for a scheduled backup, with what reports its progress and lets it be stopped. `None` while
+    /// something else holds it: the schedule looks again in ten minutes.
+    fn begin(&self) -> Option<Hooks>;
+    /// Gives the slot back, with how it went.
+    fn end(&self, outcome: Result<&Ran, &Error>);
+}
+
 /// Runs the schedule for as long as it is awaited. It sleeps until a backup is due; `poke` wakes it when the schedule
-/// changes. `folders` says where, `offset` gives the local time's distance from UTC when asked. A failed backup is tried
-/// again in an hour, and said in the log.
+/// changes, and with no schedule on it sleeps until then, doing nothing. `folders` says where, `offset` gives the local
+/// time's distance from UTC when asked. A failed backup is tried again in an hour, and said in the log and in
+/// [`LAST_ERROR_SETTING`].
 pub async fn serve(
     store: Arc<dyn Store>,
     folders: impl Fn() -> Folders + Send + Sync + 'static,
     server_version: String,
     poke: Arc<Notify>,
     offset: impl Fn() -> i32 + Send + Sync + 'static,
+    jobs: Arc<dyn Jobs>,
 ) {
     let folders = Arc::new(folders);
     loop {
@@ -223,22 +236,34 @@ pub async fn serve(
         let key = store.get(KEY_SETTING).and_then(|t| Key::from_text(&t));
         if schedule.protected && key.is_none() {
             tracing::warn!("the backup key can't be read, so no scheduled backup was made");
-            tokio::time::sleep(Duration::from_secs(3600)).await;
+            let _ = store.set(LAST_ERROR_SETTING, "The saved password can't be read. Set it again.");
+            let _ = store.set(LAST_SETTING, &now().to_string());
             continue;
         }
+        let Some(hooks) = jobs.begin() else {
+            // Something else is running: look again soon.
+            tokio::select! {
+                () = poke.notified() => {}
+                () = tokio::time::sleep(Duration::from_secs(600)) => {}
+            }
+            continue;
+        };
         let (f, version, plan) = (folders(), server_version.clone(), schedule.clone());
-        let made = tokio::task::spawn_blocking(move || run_once(&f, &plan, key, &version, Hooks::default())).await;
+        let made = tokio::task::spawn_blocking(move || run_once(&f, &plan, key, &version, hooks)).await;
+        let made = made.unwrap_or_else(|error| {
+            tracing::error!(%error, "a scheduled backup broke off");
+            Err(Error::Failed("The scheduled backup broke off. The server's log has the details.".into()))
+        });
+        jobs.end(made.as_ref());
         match made {
-            Ok(Ok(ran)) => {
+            Ok(ran) => {
                 tracing::info!(file = %ran.path.display(), pruned = ran.pruned.len(), "a scheduled backup was made");
                 let _ = store.set(LAST_SETTING, &now().to_string());
-            }
-            Ok(Err(error)) => {
-                tracing::warn!(%error, "a scheduled backup failed");
-                tokio::time::sleep(Duration::from_secs(3600)).await;
+                let _ = store.set(LAST_ERROR_SETTING, "");
             }
             Err(error) => {
-                tracing::error!(%error, "a scheduled backup broke off");
+                tracing::warn!(%error, "a scheduled backup failed");
+                let _ = store.set(LAST_ERROR_SETTING, &error.to_string());
                 tokio::time::sleep(Duration::from_secs(3600)).await;
             }
         }

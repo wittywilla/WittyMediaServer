@@ -7,6 +7,7 @@
 
 mod account;
 mod config;
+pub mod diag;
 mod gone;
 mod update;
 
@@ -309,8 +310,8 @@ fn keep(config: &Config, log: wms_log::Log, serving: bool) -> Kept {
             }
         }
     }
-    // What `Settings::apply` does besides the levels: the levels given with `--log` must stay as they are, and the
-    // saved `logLevel`, `logLevels` and `logCategories` join them when the settings store is wired in.
+    // The saved log settings are applied once the database's tables are ready (`diag::start`); until then the
+    // recorders start with their defaults.
     logger.set_flight(true);
     logger.trace().set_on(wms_log::settings::trace_default(pace.class() == wms_diag::pace::MachineClass::Roomy));
     Kept { _log: log, _marker: marker, pace }
@@ -344,9 +345,21 @@ fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error
 }
 
 /// The folders a backup reads and writes.
-fn backup_folders(config: &Config) -> wms_backup::Folders {
+pub fn backup_folders(config: &Config) -> wms_backup::Folders {
     let mut folders = wms_backup::Folders::new(config.data_dir.clone());
     folders.images = config.metadata_dir.clone();
+    folders
+}
+
+/// The folders a backup folder can't be chosen inside.
+pub fn backup_protected(config: &Config) -> Vec<std::path::PathBuf> {
+    let mut folders = vec![
+        config.cache_dir.clone(),
+        config.transcode_dir.clone(),
+        config.metadata_dir.clone(),
+        config.log_dir.clone(),
+    ];
+    folders.extend(std::env::current_exe().ok().and_then(|p| p.parent().map(std::path::Path::to_path_buf)));
     folders
 }
 

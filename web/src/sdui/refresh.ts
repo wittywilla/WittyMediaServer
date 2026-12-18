@@ -4,7 +4,7 @@
 // meta.refreshSec says to ask for it again every so many seconds while it is open. These
 // are the rules; SduiPage keeps the timer.
 
-import type { Document, Node } from './types.ts'
+import type { Document, Node, NodeOf } from './screens.ts'
 
 // A section whose items didn't come (a module's source that failed) is asked for again by itself
 // after these waits, then every 15 s: never in a tight loop, while its error shows once. Retry asks
@@ -27,11 +27,9 @@ export function refreshDelay(doc: Pick<Document, 'meta'> | null | undefined): nu
   return Math.min(MAX_REFRESH_SEC, Math.max(MIN_REFRESH_SEC, n)) * 1000
 }
 
-const words = (n: Node) => {
-  const p = n.props || {}
-  const title = typeof p.title === 'string' ? p.title : ''
-  const end = typeof p.trailing === 'string' && p.trailing !== title ? p.trailing : ''
-  return [title, end].filter(Boolean).join(', ')
+const words = (n: NodeOf<'ListItem'>) => {
+  const { title = '', trailing = '' } = n.props || {}
+  return [title, trailing !== title ? trailing : ''].filter(Boolean).join(', ')
 }
 
 function rows(root: Node, into: Map<string, string>) {

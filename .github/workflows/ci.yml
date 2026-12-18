@@ -86,6 +86,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/frame-wasm
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npx tsc --noEmit -p . && npm run build
       - name: Theme contrast, design tokens and design rules
         run: python3 scripts/theme-contrast.py && python3 scripts/design-tokens.py --check && python3 scripts/design-check.py
@@ -119,6 +120,36 @@ jobs:
         run: python3 scripts/license-headers.py
       - name: Known vulnerabilities in web packages
         run: cd web && npm audit --audit-level=high
+      # The SDUI 9 types are WittyModule's, copied at the commit web/sdui-sdk.json names: nobody edits the copy.
+      - name: The SDUI types are WittyModule's, unedited
+        run: cd web && npm run sdui-sdk:check
+
+  # The browser draws every SDUI 9 golden case the way the Rust apps do: each page is drawn in headless, muted Chrome,
+  # its layout is read off the page, and WittyModule's own `witty screens test` compares it with the case.
+  web-screens:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/frame-wasm
+      - run: cd web && npm ci --ignore-scripts --no-audit --no-fund
+      # WittyModule's own Rust version: its checkout sits inside this repository, whose rust-toolchain.toml names another.
+      - name: Build witty
+        run: |
+          v=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' wittymodule/Cargo.toml | head -1)
+          rustup toolchain install --profile minimal "$v"
+          RUSTUP_TOOLCHAIN="$v" cargo build --quiet --release --bin witty --manifest-path wittymodule/Cargo.toml
+      - name: Every golden case, drawn by the browser
+        run: cd web && WV_BROWSER=$(command -v google-chrome) WITTY_MODULE="$GITHUB_WORKSPACE/wittymodule" WITTY="$GITHUB_WORKSPACE/wittymodule/target/release/witty" npm run test:screens
 
   # Go's checks that run no tests: formatting, vet, vulnerabilities, what the modules may bring in,
   # and the list of modules the server is built with.
@@ -219,6 +250,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/frame-wasm
       # The server embeds web/dist, and some tests read what it serves.
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
       # Before the tests: those that stream through a real FFmpeg skip without it,
@@ -324,6 +356,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/frame-wasm
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
       - name: Install FFmpeg
         run: |
@@ -479,6 +512,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/frame-wasm
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npx tsc --noEmit -p . && npm run build
       - run: go vet ./...
       - name: Install FFmpeg
@@ -582,6 +616,7 @@ jobs:
         run: |
           sudo rm -f /var/lib/man-db/auto-update
           sudo apt-get -o Acquire::Retries=3 update -qq && sudo apt-get -o Acquire::Retries=3 install -y -qq ffmpeg
+      - uses: ./.github/actions/frame-wasm
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
       - name: A catalogue from every module's own repository
         env:
@@ -641,6 +676,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/frame-wasm
       - name: Web app with the guides, and its download budget
         run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build && node scripts/bundle-budget.mjs
       - name: In-app Help reads the guides
@@ -658,7 +694,7 @@ jobs:
 
   # One result for the whole workflow, whichever jobs ran: what failed, or that everything that ran passed.
   summary:
-    needs: [changes, docs, dependencies, executable-bits, web, checks, test, perf-budget, rtl, package, race, macos, with-modules]
+    needs: [changes, docs, dependencies, executable-bits, web, web-screens, checks, test, perf-budget, rtl, package, race, macos, with-modules]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions: {}

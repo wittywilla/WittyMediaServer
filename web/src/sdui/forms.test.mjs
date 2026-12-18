@@ -4,10 +4,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { controlOf, saveAction, withValue } from './formsModel.ts'
 
-test('a control is one of four kinds, else the row is plain', () => {
-  assert.equal(controlOf({ control: { type: 'switch', value: true } }).type, 'switch')
-  assert.equal(controlOf({ control: { type: 'dial' } }), null)
-  assert.equal(controlOf({}), null)
+test('a row\'s control is the one its ListItem props carry, and a row without one is plain', () => {
+  assert.equal(controlOf({ type: 'ListItem', id: 'a', props: { control: { type: 'switch', value: true } } }).type, 'switch')
+  assert.equal(controlOf({ type: 'ListItem', id: 'b', props: { title: 'Plain' } }), undefined)
+  assert.equal(controlOf({ type: 'ListItem', id: 'c' }), undefined)
 })
 
 test('a switch runs its row as the server worked it out; the others add the new value', () => {

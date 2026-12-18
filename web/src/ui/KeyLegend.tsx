@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { legend } from './inputModel'
+import { keyGlyph, legend, type ServerKey } from './inputModel'
 import { useInput } from './useInput'
 import { HELP_EVENT } from './KeyHelp.event'
 import { useTvMode } from '../tvmode/mode'
@@ -26,23 +26,47 @@ export function KeyLegend({ scope = 'screen', className }: { scope?: 'screen' | 
   if (!shown) return null
   const items = legend(kind, family, { scope })
   if (!items.length) return null
-  const hide = () => {
-    setShown(false).catch(() => toast(t('Could not save that'), { tone: 'danger' }))
-    toast(t('Keys hidden. Show them again with ? or in Settings, Appearance.'))
-  }
   return (
     <ul className={'key-legend' + (className ? ' ' + className : '')} aria-label={t('Keys')} data-nav-skip>
       {items.map((i) => (
         <li key={i.action}><kbd>{tx(i.glyph)}</kbd><span>{tx(i.label)}</span></li>
       ))}
       <li className="key-legend-hide">
-        <button type="button" className="key-legend-hide-btn" onClick={hide} aria-label={t('Hide the keys')} title={t('Hide the keys')}>
-          <IconClose size={16} />
-        </button>
+        <HideKeys hide={() => hideKeys(setShown)} />
       </li>
     </ul>
   )
 }
+
+// The keys a server-driven page sends with its Dock: the same words on every app, each with the key, button or remote key
+// of what is in the person's hand. A television never shows a keyboard's. Hidden as the app's own legend is. It is a
+// hint for the eye (assistive technology has its own words for keys), so only its Hide button is announced.
+export function ServerKeyLegend({ entries, ...data }: { entries: { action: ServerKey; label: string }[] } & Record<`data-${string}`, string | undefined>) {
+  const { kind, family } = useInput()
+  const tv = useTvMode()
+  const [shown, setShown] = useKeyLegendShown()
+  if (!shown || !entries.length) return null
+  const input = kind === 'pad' ? 'pad' : tv || kind === 'remote' ? 'remote' : 'keys'
+  return (
+    <div className="key-legend sdui-legend" {...data}>
+      <ul className="key-legend" aria-hidden="true">
+        {entries.map((e) => <li key={e.action}><kbd>{tx(keyGlyph(e.action, input, family))}</kbd><span data-key>{tx(e.label)}</span></li>)}
+      </ul>
+      {!tv && <HideKeys hide={() => hideKeys(setShown)} />}
+    </div>
+  )
+}
+
+function hideKeys(setShown: (on: boolean) => Promise<void>) {
+  setShown(false).catch(() => toast(t('Could not save that'), { tone: 'danger' }))
+  toast(t('Keys hidden. Show them again with ? or in Settings, Appearance.'))
+}
+
+const HideKeys = ({ hide }: { hide: () => void }) => (
+  <button type="button" className="key-legend-hide-btn" data-nav-skip onClick={hide} aria-label={t('Hide the keys')} title={t('Hide the keys')}>
+    <IconClose size={16} />
+  </button>
+)
 
 // The one button a TV shows for the keys: it opens the Keys dialog (ui/KeyHelp.tsx) with the remote's or the pad's.
 export function KeyInfoButton({ className }: { className?: string }) {

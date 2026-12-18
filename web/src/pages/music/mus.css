@@ -58,7 +58,7 @@
 @media (max-width: 899px) {
   html:has(.mus-tabs) { --tabbar-space: calc(var(--tabbar-h, 60px) + var(--sp-4) + env(safe-area-inset-bottom)); }
   /* Music's tabs stand in for the app's bar; the app's menu is still at the top. */
-  body:has(.mus-tabs) .tabbar { display: none; }
+  
   .mus-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: fixed; left: 50%; bottom: calc(var(--sp-2) + env(safe-area-inset-bottom)); z-index: var(--z-tabbar, 40);
     width: min(calc(100vw - 2 * var(--gutter)), 26rem); height: var(--tabbar-h, 60px); padding: var(--sp-1); transform: translateX(-50%);
     border-radius: var(--r-full); background: var(--bg-3); border: 1px solid var(--border-strong); box-shadow: var(--e-3); }

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The diff endpoint's patches, applied to the document a client holds (docs/SDUI.md,
-// "Patch protocol"). Nothing is changed in place: the answer is a new document, or null
+// The diff endpoint's patches, applied to the document a client holds (Patch, in answers.ts). Nothing is changed in place: the answer is a new document, or null
 // when a step can't be carried out, which means "drop the tree and ask for the page".
 
-import type { Document, Node, Patch } from './types.ts'
+import type { Patch } from './answers.ts'
+import type { Document, Node } from './screens.ts'
 
-const FIELDS = ['page', 'layout', 'theme', 'personal', 'screenTime', 'catalog', 'meta']
+// The document's own fields a patch may replace, or take away by giving no value. The page itself always stays.
+const FIELDS = ['page', 'layout', 'theme', 'personal', 'regions', 'screenTime', 'meta']
 
 function clone<T>(v: T): T { return JSON.parse(JSON.stringify(v)) as T }
 
@@ -44,7 +45,7 @@ export function applyPatches(doc: Document, patches: Patch[]): Document | null {
       if (field === 'root') { if (!p.node) return null; out.root = clone(p.node); continue }
       if (!FIELDS.includes(field)) return null
       const bag = out as unknown as Record<string, unknown>
-      if (p.value === null || p.value === undefined) delete bag[field]
+      if (p.value === null || p.value === undefined) { if (field === 'page') return null; delete bag[field] }
       else bag[field] = clone(p.value)
       continue
     }

@@ -105,3 +105,11 @@ are reported and sent to their owners.
 To run a preview locally, make a throwaway worktree and run `python3 scripts/e2e/preview.py library merged.json` in
 it. Build the server there, then pass `--preview merged.json` to `e2e.py`. `build-modules.py --bump` moves these pins
 to the branch heads as well.
+
+## The Rust client's journeys
+
+Scenario `client` runs WittyMediaClient's journey tests (`cargo test -p witty-client --test journey`) against this
+server. It runs at the commit pinned under `client` in `modules.json`, and CI checks the client out beside the server.
+The client gets the server's address, its own accounts and the scanned films as `WITTY_SERVER`, `WITTY_DATA` and
+`WITTY_E2E_*`, which are also written to `<work>/client.env`. Journeys that fail only because the server doesn't
+render screens yet (`POST /screens` answers 501) are pending, not failing. Locally: `e2e.py --client <checkout>`.

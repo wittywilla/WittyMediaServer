@@ -75,6 +75,12 @@ health, backup, connect, touch. Then RS5b–f below.
   pages a section. `GET /looks` lists the looks for the picker. ScreenRequest gains `size` (compact, medium,
   expanded or large, which the client works out from its window) and, for admins, `preview` (a draft's token, for
   the layout editor). The device's chosen layout comes from the session's device, not the request.
+- **Done means (the coordinator, 2026-12-18):** the RS5 PR with renderScreen and renderMenu also sets
+  `__SERVER_SCREENS__` to true (`define` in web/vite.app.config.ts) and deletes the app's fallbacks in the same
+  change: `Home` in web/src/app/Frame.tsx, ScreenRoute's `fallback` prop, the constant's check in
+  web/src/app/screens/ScreenRoute.tsx and its declaration in web/src/globals.d.ts. There's no `features` flag in
+  ServerInfo: the web app ships inside the server. The same PR adds `Change::SessionEnded { session }` (sign-out,
+  switch, expiry, revoke; sent to no viewer), so playback ids die with their session.
 - **Where screens come from (`wms-screens`, built first in RS5):** areas implement `ScreenSource` (`prefixes`,
   `who`, `screen`, `section`, `command`, with boxed futures so it's dyn-compatible) and register it on App.
   renderScreen picks a source by the id's longest prefix and checks `who` before calling it. `Ask` carries the
@@ -93,6 +99,47 @@ health, backup, connect, touch. Then RS5b–f below.
   deleted once used, or after an hour.
 - **Features:** `GET /api/v2/server` lists `features`, including those that enabled modules declare, written as
   `<module>.<feature>`. The web app asks only for WittyTV's `tv-sets`.
+
+**Decided 2026-12-18 with the library, SDK and SDUI sessions:**
+- Calling a feature contract a module provides (RS5b): `modules.providers(feature)` in preference order, then
+  `provider.call(op, &Value, for_person).await`, through the same consent, grants and person scoping as module routes.
+- startPlayback answers an item's `play_route` (as `route`) instead of a plan when it has one.
+- One registry owns every stream: the library's `Playbacks`. The Host API's transcode (RS5e) goes through a
+  `HostMedia` trait in wms-modules (start_disc, start_live, start_file, stop), which wms-http wires to Playbacks.
+  Live channels are `kind: live`.
+- Next core PR: `LibraryKind::Recordings`, `Change::SessionEnded { session }`, `Change::Written { path }` (a
+  transcode that wrote into a folder ended; for no viewer), `DELETE /sessions` (endOtherSessions).
+  `Core::session_alive` stays as the on-access check.
+- The module call context carries `device {kind, platform}` from the app session's client info; it's left out for
+  jobs and events (RS5b).
+- The `libraries` capability and findLibrary (`GET /v1/libraries/{name}`): system locations only, granted names
+  only, never started without an administrator's grant when it's optIn (RS5d).
+- Module settings GET answers `{page, values, set}`. Secrets are never sent; `set` lists the secret keys that have
+  a value, and a screen's secret controls get `hasValue` from it.
+
+**Release signing (Go removal):** `scripts/sign` (Go, PEM, secret WMS_SIGNING_KEY) moves to Rust and the SDK's
+one-line key format, using the SDK's signing code (no second implementation). It switches together with
+`witty catalog sign`. Once it's ready, the owner converts both secrets once with the SDK's
+`scripts/convert-witty-keys.sh`. Its callers are release.yml, build-release.sh and publish-all.sh.
+
+**Module host additions from the SDK (RS5b and RS5e):** routes marked `x-witty-auth: "host"` are never mounted
+under /api/v2/modules/<id>/ and are reached only in-process. `modules.read_feature(feature, route, for_person)` is
+an AsyncRead of a provider's route; dropping it ends the request. The transcode source `{feature: {name, route}}`
+needs the feature in `uses` (403 otherwise; 404 when nothing provides it). Item pictures are
+`{poster?, backdrop?, logo?, thumbnail?}`, using the client API's picture ids.
+
+**Module paths the SDK names (2026-12-18):** `GET /api/v2/extensions` and `POST /api/v2/extensions/run`
+`{module, id, item?, at?}` (RS5f); `GET /api/v2/features` (who provides and uses which feature); module images and
+files at `/api/v2/modules/{id}/files/{path}`. The server owns `files/` and `settings/` under a module, and the
+manifest schema refuses module routes there. Transcodes handed to modules use `/api/v2/playbacks/{session}/index.m3u8`,
+and stills `/api/v2/stills/{id}.jpg` (RS5e).
+
+**Ending a person's other sessions:** `DELETE /api/v2/sessions` (endOtherSessions), in the next core PR; it sends `Change::SessionEnded` for each.
+
+**Module setup steps (RS5c, with module settings):** `GET /api/v2/setup/module-steps` lists the enabled modules'
+setup steps and where each stands. `POST /api/v2/setup/module-steps/skip` and `/done`, with `{module, step}`, record
+a step as put off or done (the catalogue's `setup.skip` and `setup.done` commands; WittyTuner's wizard Finish).
+Administrators only; an unknown module or step gets 422.
 
 **Owed to the client (2026-12-18, the coordinator's decisions):**
 - **Folder browser:** `GET /api/v2/fs?path=`, admin only. Places with no path; canonical paths, folders first, names

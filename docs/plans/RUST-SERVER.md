@@ -65,6 +65,22 @@ The SDK head past aaad5d9 (998c9b5 on) needs Rust 1.96: move rust-toolchain.toml
 
 Move the SDK pin to a commit that has both.
 
+**Owed to the client (2026-12-18, the coordinator's decisions):**
+- **Folder browser:** `GET /api/v2/fs?path=`, admin only. Places with no path; canonical paths, folders first, names
+  only. Being built on `core/fs-browser`.
+- **Module settings pages (RS5c):** `GET /api/v2/modules/{module}/settings/{page}` returns `{page, values}`, with
+  server-scope values plus the caller's profile-scope ones, and never secrets (reported only as set or unset) or
+  device-scope values. `PUT` takes `{scope: server|profile, values}`: every value passes `check_setting`; 422 names a
+  bad or unknown key or scope "device"; 403 for scope "server" from a non-admin; all or nothing; 204.
+- **Module page presets (RS5f):** a module's `kind: "page"` presets, with their pageKinds, are listed beside the stock
+  ones.
+- **Module files (RS5f):** `GET /api/v2/modules/{module}/files/{path}` serves only what witty.json declares
+  (`extends.*` files and declared asset folders), with relative paths only (no `..`, nothing absolute, no symlinks
+  out). Content type by extension (.wgsl and .glsl text/plain). ETag = module version + file hash; immutable
+  caching with `?v=<version>`. Signed-in people only, enabled modules only.
+- **Playback response:** gains `kind` (music, film, episode, clip, recording, live or other, from the item's type)
+  and `hasVideo` (from the probed streams). The client shows the visualizer when there's no video.
+
 **Also owed, from the SDK (2026-12-18):**
 - **RS5e, transcode:** reset the audio encoder's clock at each playout entry, so an entry's audio starts with its
   video (WittyTV #1102). Use `aresample=async=1:first_pts=0` per entry, or fresh priming. The SDK's transcode

@@ -1488,21 +1488,13 @@ export const getP2pStatus = (http: Http, options?: Options): Promise<P2pStatus> 
 /** Check whether a device away from home can reach this server, one thing at a time. */
 export const checkP2p = (http: Http, options?: Options): Promise<P2pCheckResult> => http.json('POST', '/p2p/check', undefined, options)
 
-/**
- * Connect to this server the way an app away from home would, from a second node made for the test.
- *
- * Not built yet.
- */
+/** Connect to this server the way an app away from home would, from a second node made for the test. */
 export const testP2p = (http: Http, options?: Options): Promise<P2pTestResult> => http.json('POST', '/p2p/test', undefined, options)
 
 /** Give the server a new connection key, and so a new ID. */
 export const rotateP2p = (http: Http, body: Confirmation, options?: Options): Promise<P2pSettingsView> => http.json('POST', '/p2p/rotate', body, options)
 
-/**
- * Ask one relay, a WittyRelay or a public one, what it allows, before it is added.
- *
- * Not built yet.
- */
+/** Ask one relay, a WittyRelay or a public one, what it allows, before it is added. */
 export const checkP2pRelay = (http: Http, body: P2pRelayCheck, options?: Options): Promise<P2pRelayCheckResult> => http.json('POST', '/p2p/relay-check', body, options)
 
 /** The tries devices made at connecting from away, the newest first, with the step where each failed. */

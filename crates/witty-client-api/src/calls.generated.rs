@@ -265,8 +265,6 @@ impl<T: Transport> Client<T> {
     }
 
     /// Connect to this server the way an app away from home would, from a second node made for the test.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn test_p2p(&self) -> Result<P2pTestResult, Error> {
         self.send(Method::POST, path(&["p2p", "test"])?, None::<&()>).await
     }
@@ -277,8 +275,6 @@ impl<T: Transport> Client<T> {
     }
 
     /// Ask one relay, a WittyRelay or a public one, what it allows, before it is added.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn check_p2p_relay(&self, body: &P2pRelayCheck) -> Result<P2pRelayCheckResult, Error> {
         self.send(Method::POST, path(&["p2p", "relay-check"])?, Some(body)).await
     }

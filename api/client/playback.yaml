@@ -137,7 +137,8 @@ paths:
       operationId: getPlaybackSubtitles
       tags: [playback]
       summary: The subtitles of a playback, as WebVTT (N.vtt) or as an HLS playlist of that file (N.m3u8).
-      description: N is the index of the subtitle track, as in the playback's subtitleTracks.
+      description: >-
+        N is the index of the subtitle track, as in the playback's subtitleTracks.
         The playback's own address is the only credential here, so a system player needs no headers. It is 128
         random bits from the operating system, looked up whole (never by a part of it), and only fetches this
         playback's file, playlists, pieces and subtitles: it can't start, change or stop anything. It stops working

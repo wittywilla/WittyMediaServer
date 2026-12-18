@@ -1345,6 +1345,15 @@ pub enum ItemKind {
     /// `extra`
     #[serde(rename = "extra")]
     Extra,
+    /// `photo`
+    #[serde(rename = "photo")]
+    Photo,
+    /// `book`
+    #[serde(rename = "book")]
+    Book,
+    /// `comic`
+    #[serde(rename = "comic")]
+    Comic,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -1363,6 +1372,9 @@ impl ItemKind {
             Self::Track => "track",
             Self::Video => "video",
             Self::Extra => "extra",
+            Self::Photo => "photo",
+            Self::Book => "book",
+            Self::Comic => "comic",
             Self::Unknown => "unknown",
         }
     }
@@ -1371,9 +1383,10 @@ impl ItemKind {
 impl Validate for ItemKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => {
-                Err(Invalid::new(at, "must be one of movie, show, season, episode, artist, album, track, video, extra"))
-            }
+            Self::Unknown => Err(Invalid::new(
+                at,
+                "must be one of movie, show, season, episode, artist, album, track, video, extra, photo, book, comic",
+            )),
             _ => Ok(()),
         }
     }

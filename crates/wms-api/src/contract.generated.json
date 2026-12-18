@@ -3923,7 +3923,10 @@
           "album",
           "track",
           "video",
-          "extra"
+          "extra",
+          "photo",
+          "book",
+          "comic"
         ]
       },
       "WatchedInput": {

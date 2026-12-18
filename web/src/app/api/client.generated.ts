@@ -314,7 +314,7 @@ export interface AgeLimit {
   unrated: boolean
 }
 
-export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | 'extra' | (string & {})
+export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | 'extra' | 'photo' | 'book' | 'comic' | (string & {})
 
 export interface WatchedInput {
   watched: boolean

@@ -365,15 +365,18 @@ components:
         reason: { $ref: '#/components/schemas/NextReason' }
         autoplay: { type: boolean, description: Whether to go on to it without being asked. }
         countdownSec: { type: integer, format: int32, minimum: 0, description: How many seconds to count down first. }
+        showAtMs: { type: integer, format: int64, minimum: 0, description: 'When to offer it: the start of the credits, when the title has them. Left out, near the end.' }
     Playback:
       type: object
-      required: [id, kind, hasVideo, method, reasons, url, mimeType, positionMs, audioTracks, subtitleTracks, chapters]
+      required: [id, kind, hasVideo, method, reasons, url, mimeType, positionMs, audioTracks, subtitleTracks, chapters, segments]
       properties:
         id: { type: string }
         kind: { $ref: '#/components/schemas/PlaybackKind' }
         hasVideo: { type: boolean, description: 'False for sound alone, such as a song: show a visualiser, or the cover.' }
         method: { $ref: '#/components/schemas/PlaybackMethod' }
         next: { $ref: '#/components/schemas/NextUp' }
+        segments: { type: array, items: { $ref: '#/components/schemas/PlaybackSegment' }, description: 'Intro, recap, credits and preview, from the title''s stored markers. Empty when there are none.' }
+        stereo3d: { $ref: '#/components/schemas/Stereo3d' }
         route: { type: string, description: 'Set when a module plays this title (a disc, with its menus): the route of that module, relative to the server''s address. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used.' }
         reasons: { type: array, items: { $ref: '#/components/schemas/PlaybackReason' }, description: Why it isn't direct. Empty when it is. }
         url:
@@ -403,6 +406,21 @@ components:
         startMs: { type: integer, format: int64 }
         endMs: { type: integer, format: int64 }
         title: { type: string }
+        picture: { type: string, description: 'The picture id of a still of the chapter, when there is one.' }
+    SegmentKind:
+      type: string
+      enum: [intro, recap, credits, preview]
+    PlaybackSegment:
+      type: object
+      required: [kind, startMs, endMs]
+      properties:
+        kind: { $ref: '#/components/schemas/SegmentKind' }
+        startMs: { type: integer, format: int64 }
+        endMs: { type: integer, format: int64 }
+    Stereo3d:
+      type: string
+      description: How a 3D picture is packed. sbs is side by side, tab is top and bottom, and mvc is multi-view.
+      enum: [sbs, tab, mvc]
     PlaybackRate:
       type: object
       additionalProperties: false

@@ -1561,3 +1561,50 @@ async fn a_part_with_a_line_break_in_its_name_is_refused() {
         post(&server, &format!("/api/v2/items/{id}/playback"), token.expose(), &json!({ "device": device })).await;
     assert_eq!(status, 422, "{body}");
 }
+
+#[tokio::test]
+async fn a_title_says_its_intro_and_credits_and_offers_the_next_at_the_credits() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let (song, _) = seed(&server, folder.path(), 4000).await;
+    let second = server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO items (library_id, kind, key, title, sort_title, runtime_ms, added_at, updated_at)
+                 VALUES (1, 'album', 'Record', 'Record', 'record', 0, 0, 0)",
+                [],
+            )?;
+            let album = tx.last_insert_rowid();
+            tx.execute("UPDATE items SET parent_id = ?1, number = 1 WHERE id = ?2", wms_db::rusqlite::params![album, song])?;
+            tx.execute(
+                "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, number, runtime_ms, added_at, updated_at)
+                 VALUES (1, ?1, 'track', 'Second Song', 'Second Song', 'second song', 2, 1000, 0, 0)",
+                [album],
+            )?;
+            for (kind, source, start, end) in [("intro", "file", 100, 400), ("credits", "detected", 700, 1000), ("other", "file", 5, 6)] {
+                tx.execute(
+                    "INSERT INTO markers (item_id, kind, source, start_ms, end_ms) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    wms_db::rusqlite::params![song, kind, source, start, end],
+                )?;
+            }
+            Ok::<_, wms_library::Error>(tx.last_insert_rowid())
+        })
+        .await
+        .unwrap();
+    let device = web_device(&server, token.expose()).await;
+    let played = start_with(&server, token.expose(), song, &device).await;
+    let segments = played["segments"].as_array().unwrap();
+    assert_eq!(segments.len(), 2, "{played}");
+    assert_eq!((segments[0]["kind"].as_str(), segments[0]["startMs"].as_i64()), (Some("intro"), Some(100)));
+    assert_eq!((segments[1]["kind"].as_str(), segments[1]["endMs"].as_i64()), (Some("credits"), Some(1000)));
+    // The next title is offered from where the credits start.
+    assert_eq!(played["next"]["itemId"], second.to_string(), "{played}");
+    assert_eq!(played["next"]["showAtMs"], 700);
+    // One with no markers has none to show.
+    let again = start_with(&server, token.expose(), second, &device).await;
+    assert_eq!(again["segments"], json!([]));
+    assert!(again.get("stereo3d").is_none_or(Value::is_null));
+}

@@ -357,6 +357,8 @@ impl App {
             method: PlaybackMethod::Transcode,
             route: None,
             next: None,
+            segments: Vec::new(),
+            stereo3d: None,
             reasons: vec![PlaybackReason {
                 code: "disc".to_owned(),
                 detail: "A disc is converted as it plays.".to_owned(),
@@ -460,6 +462,22 @@ impl PlaybackApi for App {
         let collection = body.collection.as_deref().map(number).transpose()?;
         let viewer = caller.viewer()?.clone();
         let mut playback = self.start_one(caller, item_id.clone(), body).await?.into_value();
+        // The stretches the title has marked: its intro, the credits and so on.
+        let markers = self.library.markers(number(&item_id)?).await.map_err(library_problem)?;
+        playback.segments = markers
+            .iter()
+            .filter_map(|m| {
+                let kind = match m.kind.as_str() {
+                    "intro" => SegmentKind::Intro,
+                    "recap" => SegmentKind::Recap,
+                    "credits" => SegmentKind::Credits,
+                    "preview" => SegmentKind::Preview,
+                    _ => return None,
+                };
+                Some(PlaybackSegment { kind, start_ms: m.start_ms, end_ms: m.end_ms })
+            })
+            .collect();
+        let credits = markers.iter().find(|m| m.kind == "credits").map(|m| m.start_ms);
         // What plays after it, so a player can offer it before this one ends.
         if let Some(next) = self
             .library
@@ -482,6 +500,7 @@ impl PlaybackApi for App {
                 },
                 autoplay: next.autoplay,
                 countdown_sec: i32::try_from(next.countdown_sec).unwrap_or(i32::MAX),
+                show_at_ms: credits,
             });
         }
         Ok(playback.into())
@@ -707,11 +726,20 @@ impl PlaybackApi for App {
     }
 }
 
+/// How the picture is packed when it is a 3D one, as the file says.
+fn stereo(info: Option<&MediaInfo>) -> Option<Stereo3d> {
+    match info?.video()?.video.as_ref()?.stereo? {
+        wms_media::Stereo3d::SideBySide => Some(Stereo3d::Sbs),
+        wms_media::Stereo3d::TopBottom => Some(Stereo3d::Tab),
+        wms_media::Stereo3d::MultiView => Some(Stereo3d::Mvc),
+    }
+}
+
 fn chapters(info: Option<&MediaInfo>) -> Vec<PlaybackChapter> {
     info.map(|i| {
         i.chapters
             .iter()
-            .map(|c| PlaybackChapter { start_ms: c.start_ms, end_ms: c.end_ms, title: c.title.clone() })
+            .map(|c| PlaybackChapter { start_ms: c.start_ms, end_ms: c.end_ms, title: c.title.clone(), picture: None })
             .collect()
     })
     .unwrap_or_default()
@@ -785,6 +813,10 @@ impl App {
                 method: PlaybackMethod::Direct,
                 route: Some(route),
                 next: None,
+                segments: Vec::new(),
+                stereo3d: None,
+                segments: Vec::new(),
+                stereo3d: None,
                 reasons: Vec::new(),
                 url: witty_client_api::Secret::new(String::new()),
                 mime_type: String::new(),
@@ -822,6 +854,10 @@ impl App {
                 method: PlaybackMethod::Direct,
                 route: None,
                 next: None,
+                segments: Vec::new(),
+                stereo3d: None,
+                segments: Vec::new(),
+                stereo3d: None,
                 reasons: Vec::new(),
                 url: witty_client_api::Secret::new(address(&id, "file")),
                 mime_type: mime.to_owned(),
@@ -1111,6 +1147,10 @@ impl App {
                 method,
                 route: None,
                 next: None,
+                segments: Vec::new(),
+                stereo3d: None,
+                segments: Vec::new(),
+                stereo3d: None,
                 reasons,
                 url: witty_client_api::Secret::new(address(&id, "master.m3u8")),
                 mime_type: HLS_TYPE.to_owned(),
@@ -1121,6 +1161,8 @@ impl App {
                 audio_tracks,
                 subtitle_tracks,
                 chapters: chapters(Some(&info)),
+                stereo3d: stereo(Some(&info)),
+                stereo3d: stereo(Some(&info)),
             }
             .into());
         };
@@ -1134,6 +1176,8 @@ impl App {
             method,
             route: None,
             next: None,
+            segments: Vec::new(),
+            stereo3d: None,
             reasons,
             url: witty_client_api::Secret::new(url),
             mime_type: mime.to_owned(),
@@ -1144,6 +1188,7 @@ impl App {
             audio_tracks,
             subtitle_tracks,
             chapters: chapters(Some(&info)),
+            stereo3d: stereo(Some(&info)),
         }
         .into())
     }

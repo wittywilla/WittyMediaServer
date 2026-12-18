@@ -15,7 +15,33 @@ pub struct ItemModules {
     pub play_route: Option<String>,
 }
 
+/// A stretch of an item that has a meaning, such as its intro.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Marker {
+    /// `intro`, `recap`, `credits` or `preview` (others are kept but not named).
+    pub kind: String,
+    /// Where it starts, milliseconds.
+    pub start_ms: i64,
+    /// Where it ends.
+    pub end_ms: i64,
+}
+
 impl Library {
+    /// The stored markers of an item, in order of time.
+    pub async fn markers(&self, item: i64) -> Result<Vec<Marker>, Error> {
+        self.db
+            .read(move |c| {
+                let mut q = c.prepare(
+                    "SELECT kind, start_ms, end_ms FROM markers WHERE item_id = ? AND end_ms > start_ms
+                     ORDER BY start_ms, kind",
+                )?;
+                let rows =
+                    q.query_map([item], |r| Ok(Marker { kind: r.get(0)?, start_ms: r.get(1)?, end_ms: r.get(2)? }))?;
+                Ok(rows.collect::<Result<Vec<_>, _>>()?)
+            })
+            .await
+    }
+
     /// Which module identified the item and its play route. `NotFound` when there is no such item.
     pub async fn item_modules(&self, item: i64) -> Result<ItemModules, Error> {
         self.db

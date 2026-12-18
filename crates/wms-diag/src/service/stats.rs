@@ -1,0 +1,390 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The statistics. Nothing is sampled until somebody asks. Then a sample is taken every two seconds while a stream is
+//! open and once a minute for ten minutes after the last ask, so a chart has something to draw; after that the
+//! sampler ends, and nothing wakes up.
+
+use std::{
+    path::PathBuf,
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+use serde::Serialize;
+use tokio::sync::Notify;
+
+use super::{Diag, Error, Inner, STATS_KEEP};
+use crate::{
+    drive_health,
+    gpu::{Gpu, GpuReader},
+    machine::live::Sample,
+    metrics::{Collector, Counts, History, SERIES_NAMES, WatchGuard},
+};
+
+/// Said of the parts that count what is playing, which the server can't do until playback is built.
+const PLAYBACK: &str = "This server doesn't count what is playing yet.";
+/// How often a watched sample is taken.
+const WATCHED: Duration = Duration::from_secs(2);
+/// How often one is taken when nobody is watching but something asked lately.
+const QUIET: Duration = Duration::from_secs(60);
+/// How long what the drives said is kept: asking can start a program and wake a disk.
+const DRIVES_KEEP: Duration = Duration::from_secs(600);
+/// How often the history is written to its file while sampling goes on.
+const SAVE_EVERY: Duration = Duration::from_secs(1800);
+/// The spans a chart can ask for, shortest first.
+pub const RANGES: [(&str, i64); 7] = [
+    ("15m", 900),
+    ("1h", 3600),
+    ("6h", 21_600),
+    ("24h", 86_400),
+    ("7d", 604_800),
+    ("30d", 2_592_000),
+    ("90d", 7_776_000),
+];
+
+pub(crate) struct Stats {
+    pub(crate) collector: Collector,
+    gpu: GpuReader,
+    wake: Notify,
+    last_read: Mutex<Option<Instant>>,
+    running: AtomicBool,
+    loaded: AtomicBool,
+    file: PathBuf,
+    client: Mutex<(i64, usize)>,
+    drives: Mutex<Option<(Instant, Vec<DriveReport>)>>,
+}
+
+impl std::fmt::Debug for Stats {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Stats").field("watchers", &self.collector.watchers()).finish_non_exhaustive()
+    }
+}
+
+impl Stats {
+    pub(crate) fn new(file: PathBuf) -> Stats {
+        Stats {
+            collector: Collector::new(Counts::default),
+            gpu: GpuReader::new(),
+            wake: Notify::new(),
+            last_read: Mutex::new(None),
+            running: AtomicBool::new(false),
+            loaded: AtomicBool::new(false),
+            file,
+            client: Mutex::new((0, 0)),
+            drives: Mutex::new(None),
+        }
+    }
+
+    /// Takes `n` bytes from today's budget for apps' error reports, or says there isn't room.
+    pub(crate) fn spend_client_bytes(&self, n: usize, daily: usize) -> bool {
+        let day = time::OffsetDateTime::now_utc().unix_timestamp() / 86_400;
+        let mut c = self.client.lock().unwrap_or_else(PoisonError::into_inner);
+        if c.0 != day {
+            *c = (day, 0);
+        }
+        if c.1 + n > daily {
+            return false;
+        }
+        c.1 += n;
+        true
+    }
+
+    fn recently_read(&self) -> bool {
+        self.last_read.lock().unwrap_or_else(PoisonError::into_inner).is_some_and(|t| t.elapsed() < STATS_KEEP)
+    }
+
+    fn save(&self) {
+        if let Err(e) = self.collector.save(&self.file) {
+            tracing::warn!(target: "server", "the statistics history couldn't be saved: {e}");
+        }
+    }
+}
+
+/// One part of the statistics screen, and whether this server can fill it.
+#[derive(Debug, Clone, Serialize)]
+pub struct Section {
+    /// Its name.
+    pub id: &'static str,
+    /// What the screen calls it.
+    pub title: &'static str,
+    /// Whether it has anything to show here.
+    pub available: bool,
+    /// Why not, in words to show.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Whether only the whole machine's view has it.
+    pub full: bool,
+}
+
+/// What can be shown here.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Catalog {
+    /// The parts of the screen.
+    pub sections: Vec<Section>,
+    /// The series a chart can ask for.
+    pub series: Vec<&'static str>,
+    /// The spans a chart can ask for.
+    pub ranges: Vec<&'static str>,
+    /// Seconds between readings of a stream.
+    pub every_sec: u32,
+}
+
+/// One series of a chart.
+#[derive(Debug, Clone, Serialize)]
+pub struct SeriesView {
+    /// Its name.
+    pub name: String,
+    /// The average at each time.
+    pub values: Vec<f64>,
+    /// The highest within each point, when a point stands for several readings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub peak: Option<Vec<f64>>,
+}
+
+/// A chart's worth of past readings.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryView {
+    /// The start of the span, in seconds since 1970.
+    pub from: i64,
+    /// The end of the span.
+    pub to: i64,
+    /// Seconds between points.
+    pub step_sec: i64,
+    /// When each point is.
+    pub times: Vec<i64>,
+    /// The series asked for.
+    pub series: Vec<SeriesView>,
+}
+
+/// What one drive said about itself.
+#[derive(Debug, Clone, Serialize)]
+pub struct DriveReport {
+    /// Where it's mounted.
+    pub mount: String,
+    /// Whether the system answered.
+    pub checked: bool,
+    /// Whether what it said is a worry.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub bad: bool,
+    /// What it said.
+    pub lines: Vec<String>,
+    /// Why it wasn't checked.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+
+/// Someone is watching the statistics until this is dropped.
+#[derive(Debug)]
+pub struct MetricsWatch {
+    _guard: WatchGuard,
+}
+
+fn section(id: &'static str, title: &'static str, ok: bool, why: &str, full: bool) -> Section {
+    Section { id, title, available: ok, why: (!ok).then(|| why.to_owned()), full }
+}
+
+impl Diag {
+    /// Notes that someone is looking, and starts the sampler if it isn't running.
+    fn touch(&self) {
+        let st = &self.inner().stats;
+        *st.last_read.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
+        if !st.running.swap(true, Ordering::SeqCst) {
+            tokio::spawn(sampler(self.arc()));
+        }
+    }
+
+    /// Keeps the fast sampler going until the guard is dropped.
+    pub fn watch_metrics(&self) -> MetricsWatch {
+        let guard = self.inner().stats.collector.watch();
+        self.touch();
+        self.inner().stats.wake.notify_one();
+        MetricsWatch { _guard: guard }
+    }
+
+    /// Changes whenever a newer sample is there.
+    pub fn metrics_changed(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.inner().stats.collector.subscribe()
+    }
+
+    /// The newest sample.
+    pub fn latest_sample(&self) -> Sample {
+        self.inner().stats.collector.latest()
+    }
+
+    /// How long the server has been up.
+    pub fn uptime_secs(&self) -> u64 {
+        self.inner().started.elapsed().as_secs()
+    }
+
+    /// One reading of the machine. Speeds need two samples, so when nothing recent is kept, two are taken a moment
+    /// apart.
+    pub async fn reading(&self) -> Sample {
+        self.touch();
+        let st = &self.inner().stats;
+        let now = time::OffsetDateTime::now_utc().unix_timestamp();
+        let last = st.collector.latest();
+        if st.collector.is_watched() || (last.time > 0 && now - last.time <= 5) {
+            return last;
+        }
+        let take = |inner: std::sync::Arc<Inner>| async move {
+            tokio::task::spawn_blocking(move || inner.stats.collector.sample()).await.unwrap_or_default()
+        };
+        take(self.arc()).await;
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        take(self.arc()).await
+    }
+
+    /// The graphics cards' readings.
+    pub async fn gpus(&self) -> Vec<Gpu> {
+        let inner = self.arc();
+        tokio::task::spawn_blocking(move || inner.stats.gpu.read()).await.unwrap_or_default()
+    }
+
+    /// What can be shown. `full` is whether the whole machine may be.
+    pub async fn catalog(&self, full: bool) -> Catalog {
+        let mut sections = vec![
+            section("server", "Server", true, "", false),
+            section("streams", "Streams", false, PLAYBACK, false),
+            section("games", "Game sessions", false, PLAYBACK, false),
+            section("libraries", "Libraries", true, "", false),
+        ];
+        let mut series = Vec::new();
+        if full {
+            let s = self.reading().await;
+            let gpus = self.gpus().await;
+            let os = std::env::consts::OS;
+            let temps = s.cpu.as_ref().is_some_and(|c| !c.temps.is_empty());
+            sections = vec![
+                section("server", "Server", true, "", false),
+                section("cpu", "Processor", s.cpu.is_some(), &format!("Processor use isn't available on {os}."), true),
+                section("temperature", "Temperature", temps, "This system doesn't report temperatures to the server.", true),
+                section("memory", "Memory and swap", true, "", true),
+                section("gpu", "Graphics", !gpus.is_empty(), "No graphics card here reports its use. NVIDIA needs nvidia-smi, and AMD needs Linux.", true),
+                section("disks", "Disks", true, "", true),
+                section("diskio", "Disk speed", !s.disks.is_empty(), &format!("Disk speed isn't available on {os}."), true),
+                section("network", "Network", !s.net.is_empty(), &format!("Network traffic isn't available on {os}."), true),
+                section("process", "This server", true, "", true),
+                section("streams", "Streams", false, PLAYBACK, false),
+                section("games", "Game sessions", false, PLAYBACK, false),
+                section("libraries", "Libraries", true, "", false),
+                section("logs", "Log", true, "", true),
+            ];
+            series = SERIES_NAMES.to_vec();
+        }
+        Catalog { sections, series, ranges: RANGES.iter().map(|(n, _)| *n).collect(), every_sec: 2 }
+    }
+
+    /// Charts' worth of past readings. `range` is one of [`RANGES`]; `series` is empty for all.
+    pub async fn history(&self, range: &str, series: &[String]) -> Result<HistoryView, Error> {
+        let span = RANGES
+            .iter()
+            .find(|(n, _)| *n == range)
+            .map(|(_, s)| *s)
+            .ok_or_else(|| Error::invalid("/range", "The range must be 15m, 1h, 6h, 24h, 7d, 30d or 90d."))?;
+        if let Some(bad) = series.iter().find(|n| !SERIES_NAMES.contains(&n.as_str())) {
+            return Err(Error::invalid("/series", format!("`{bad}` isn't a series. getMetricsCatalog lists them.")));
+        }
+        self.touch();
+        let names: Vec<&str> = series.iter().map(String::as_str).collect();
+        let h: History = self.inner().stats.collector.read(span, &names);
+        let mut peaks = h.peak.unwrap_or_default();
+        let series = h
+            .series
+            .into_iter()
+            .map(|(name, values)| SeriesView { peak: peaks.remove(&name), name, values })
+            .collect();
+        Ok(HistoryView { from: h.from, to: h.to, step_sec: h.step, times: h.times, series })
+    }
+
+    /// What each disk says about itself, kept for ten minutes.
+    pub async fn drives(&self) -> Vec<DriveReport> {
+        {
+            let kept = self.inner().stats.drives.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some((at, list)) = kept.as_ref()
+                && at.elapsed() < DRIVES_KEEP
+            {
+                return list.clone();
+            }
+        }
+        let mounts: Vec<String> = self.reading().await.volumes.into_iter().map(|v| v.mount).collect();
+        let list = tokio::task::spawn_blocking(move || {
+            mounts
+                .into_iter()
+                .map(|mount| {
+                    let h = drive_health::read_drive_health(std::path::Path::new(&mount));
+                    DriveReport { mount, checked: h.checked, bad: h.bad, lines: h.lines, note: h.note }
+                })
+                .collect::<Vec<_>>()
+        })
+        .await
+        .unwrap_or_default();
+        *self.inner().stats.drives.lock().unwrap_or_else(PoisonError::into_inner) =
+            Some((Instant::now(), list.clone()));
+        list
+    }
+
+    /// Who besides administrators may see the statistics: `admins`, `adults` or `everyone`.
+    pub async fn stats_viewers(&self) -> String {
+        let read = self
+            .inner()
+            .setup
+            .db
+            .read(|c| {
+                let mut q = c.prepare_cached("SELECT value FROM settings WHERE key = 'stats-viewers'")?;
+                let found: Option<String> =
+                    wms_db::rusqlite::OptionalExtension::optional(q.query_row([], |r| r.get(0)))?;
+                Ok::<_, Error>(found)
+            })
+            .await;
+        match read {
+            Ok(Some(v)) if matches!(v.as_str(), "adults" | "everyone") => v,
+            _ => "admins".into(),
+        }
+    }
+
+    /// Writes the statistics history to its file.
+    pub async fn save_stats(&self) {
+        let inner = self.arc();
+        let _ = tokio::task::spawn_blocking(move || inner.stats.save()).await;
+    }
+}
+
+async fn sampler(inner: std::sync::Arc<Inner>) {
+    let st = &inner.stats;
+    if !st.loaded.swap(true, Ordering::SeqCst) {
+        let i = inner.clone();
+        let loaded = tokio::task::spawn_blocking(move || i.stats.collector.load(&i.stats.file)).await;
+        if let Ok(Err(e)) = loaded {
+            tracing::warn!(target: "server", "the statistics history couldn't be read: {e}");
+        }
+    }
+    let mut saved = Instant::now();
+    loop {
+        let i = inner.clone();
+        let _ = tokio::task::spawn_blocking(move || i.stats.collector.sample()).await;
+        let watched = st.collector.is_watched();
+        if !watched && !st.recently_read() {
+            st.save();
+            st.running.store(false, Ordering::SeqCst);
+            // Asked just as it ended: take over again rather than leave the asker with no sampler.
+            if (st.recently_read() || st.collector.is_watched()) && !st.running.swap(true, Ordering::SeqCst) {
+                continue;
+            }
+            return;
+        }
+        if saved.elapsed() >= SAVE_EVERY {
+            st.save();
+            saved = Instant::now();
+        }
+        tokio::select! {
+            () = tokio::time::sleep(if watched { WATCHED } else { QUIET }) => {}
+            () = st.wake.notified() => {}
+        }
+    }
+}

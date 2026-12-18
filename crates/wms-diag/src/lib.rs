@@ -16,4 +16,5 @@ pub mod machine;
 pub mod metrics;
 pub mod pace;
 pub mod profiling;
+pub mod service;
 pub mod storage;

@@ -966,6 +966,14 @@ impl App {
                 for part in &files {
                     let part_info = self.info_of(part).await?;
                     let ok = wms_guard::check(&part.path, Some(&part_info)).map_err(protected)?;
+                    // A name with a line break would start a line of its own in the list FFmpeg reads.
+                    if ok.as_path().to_string_lossy().contains(['\n', '\r']) {
+                        return Err(Problem::new(
+                            StatusCode::UNPROCESSABLE_ENTITY,
+                            "unreadable_file",
+                            "A part of that title has a name that can't be played",
+                        ));
+                    }
                     let name = ok.as_path().to_string_lossy().replace('\\', "/").replace('\'', "'\\''");
                     text.push_str(&format!("file '{name}'\n"));
                 }

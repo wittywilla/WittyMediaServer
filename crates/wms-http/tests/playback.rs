@@ -1529,3 +1529,27 @@ async fn starting_a_song_says_what_plays_after_it() {
         assert!(last.get("next").is_none_or(Value::is_null), "{last}");
     }
 }
+
+/// A part whose name has a line break would add a line to the list that joins the parts: it is refused.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_part_with_a_line_break_in_its_name_is_refused() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let ff = ffmpeg_path().await;
+    let first = folder.path().join("part one.mkv");
+    let second = folder.path().join("part\nfile '/etc/passwd'.mkv");
+    for part in [&first, &second] {
+        ffmpeg(
+            &ff,
+            &["-f", "lavfi", "-i", "testsrc=duration=1:size=160x90:rate=10", "-c:v", "libx264", part.to_str().unwrap()],
+        );
+    }
+    let id = seed_film(&server, 2000, &[&first, &second]).await;
+    let device = web_device(&server, token.expose()).await;
+    let (status, body) =
+        post(&server, &format!("/api/v2/items/{id}/playback"), token.expose(), &json!({ "device": device })).await;
+    assert_eq!(status, 422, "{body}");
+}

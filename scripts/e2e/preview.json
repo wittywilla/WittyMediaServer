@@ -3,7 +3,7 @@
   "branches": [
     {
       "branch": "rs5a-modules",
-      "rev": "77cad5a5e8335040b93524c4a362d231c8208db1",
+      "rev": "a13ebbbc70abd73b078a3d1b9f2f5b551365178d",
       "pr": 1129,
       "owner": "core",
       "gives": "the module host",

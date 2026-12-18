@@ -123,6 +123,8 @@ jobs:
       fail-fast: false
       matrix:
         variant: [base, preview-library, preview-modules]
+    # A preview whose branches don't merge or build is reported, not a failed check: only the base is gating.
+    continue-on-error: ${{ matrix.variant != 'base' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

@@ -482,7 +482,7 @@ export interface ForgetResult {
 export type HealthSectionId = 'missing' | 'unmatched' | 'duplicates' | 'names' | 'nfo' | 'artwork' | 'unreadable' | 'endsearly' | (string & {})
 
 /** The fixes a row offers. */
-export type HealthFixKind = 'forget' | 'scan' | 'match' | 'leave' | 'versions' | 'open' | 'rules' | 'refresh' | 'probe' | 'setaside' | (string & {})
+export type HealthFixKind = 'forget' | 'scan' | 'match' | 'leave' | 'open' | 'rules' | 'refresh' | 'probe' | 'setaside' | (string & {})
 
 export interface HealthMember {
   id: string
@@ -531,14 +531,14 @@ export interface LibraryHealth {
   check: HealthCheckState
 }
 
-/** forget removes a title whose file is gone; setaside stops showing a problem; bringback shows one again. */
-export type HealthFixAction = 'forget' | 'setaside' | 'bringback' | (string & {})
+/** forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again. */
+export type HealthFixAction = 'forget' | 'probe' | 'setaside' | 'bringback' | (string & {})
 
 export interface HealthFix {
   action: HealthFixAction
   /** For forget: item or show. */
   target?: string
-  /** For forget. */
+  /** For forget and probe. */
   id?: string
   /** For setaside and bringback. Without one, bringback shows every problem again. */
   key?: string

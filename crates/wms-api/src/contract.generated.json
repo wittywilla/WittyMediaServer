@@ -4862,7 +4862,6 @@
           "scan",
           "match",
           "leave",
-          "versions",
           "open",
           "rules",
           "refresh",
@@ -5034,9 +5033,10 @@
       },
       "HealthFixAction": {
         "type": "string",
-        "description": "forget removes a title whose file is gone; setaside stops showing a problem; bringback shows one again.",
+        "description": "forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again.",
         "enum": [
           "forget",
+          "probe",
           "setaside",
           "bringback"
         ]
@@ -5056,7 +5056,7 @@
           },
           "id": {
             "type": "string",
-            "description": "For forget."
+            "description": "For forget and probe."
           },
           "key": {
             "type": "string",

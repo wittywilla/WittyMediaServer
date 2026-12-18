@@ -2270,9 +2270,6 @@ pub enum HealthFixKind {
     /// `leave`
     #[serde(rename = "leave")]
     Leave,
-    /// `versions`
-    #[serde(rename = "versions")]
-    Versions,
     /// `open`
     #[serde(rename = "open")]
     Open,
@@ -2301,7 +2298,6 @@ impl HealthFixKind {
             Self::Scan => "scan",
             Self::Match => "match",
             Self::Leave => "leave",
-            Self::Versions => "versions",
             Self::Open => "open",
             Self::Rules => "rules",
             Self::Refresh => "refresh",
@@ -2317,7 +2313,7 @@ impl Validate for HealthFixKind {
         match self {
             Self::Unknown => Err(Invalid::new(
                 at,
-                "must be one of forget, scan, match, leave, versions, open, rules, refresh, probe, setaside",
+                "must be one of forget, scan, match, leave, open, rules, refresh, probe, setaside",
             )),
             _ => Ok(()),
         }
@@ -2478,12 +2474,15 @@ impl Validate for LibraryHealth {
     }
 }
 
-/// forget removes a title whose file is gone; setaside stops showing a problem; bringback shows one again.
+/// forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum HealthFixAction {
     /// `forget`
     #[serde(rename = "forget")]
     Forget,
+    /// `probe`
+    #[serde(rename = "probe")]
+    Probe,
     /// `setaside`
     #[serde(rename = "setaside")]
     Setaside,
@@ -2500,6 +2499,7 @@ impl HealthFixAction {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Forget => "forget",
+            Self::Probe => "probe",
             Self::Setaside => "setaside",
             Self::Bringback => "bringback",
             Self::Unknown => "unknown",
@@ -2510,7 +2510,7 @@ impl HealthFixAction {
 impl Validate for HealthFixAction {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of forget, setaside, bringback")),
+            Self::Unknown => Err(Invalid::new(at, "must be one of forget, probe, setaside, bringback")),
             _ => Ok(()),
         }
     }
@@ -2524,7 +2524,7 @@ pub struct HealthFix {
     /// For forget: item or show.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
-    /// For forget.
+    /// For forget and probe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     /// For setaside and bringback. Without one, bringback shows every problem again.

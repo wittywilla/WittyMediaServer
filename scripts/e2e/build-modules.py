@@ -113,7 +113,7 @@ def sdk_rev(folder):
 
 
 def bump(pins):
-    """Every pin to its branch's head. The disc maker follows WittyDVD."""
+    """Every pin to its branch's head. The disc makers follow WittyDVD and WittyBluray."""
     for m in pins["modules"]:
         if not m.get("branch"):
             continue
@@ -136,9 +136,12 @@ def bump(pins):
             print(f"preview {b['branch']}: {b['rev'][:9]} -> {line.split()[0][:9]}")
             b["rev"] = line.split()[0]
     (HERE / "preview.json").write_text(json.dumps(preview, indent=2) + "\n")
-    dvd = next(m for m in pins["modules"] if m["id"] == "wittydvd")
     cargo = HERE / "disc-maker" / "Cargo.toml"
-    cargo.write_text(re.sub(r'(WittyDVD", rev = ")[0-9a-f]+', rf"\g<1>{dvd['rev']}", cargo.read_text()))
+    text = cargo.read_text()
+    for mid, repo in (("wittydvd", "WittyDVD"), ("wittybluray", "WittyBluray")):
+        rev = next(m for m in pins["modules"] if m["id"] == mid)["rev"]
+        text = re.sub(rf'({repo}", rev = ")[0-9a-f]+', rf"\g<1>{rev}", text)
+    cargo.write_text(text)
 
 
 def main():
@@ -219,9 +222,9 @@ def main():
             env = dict(os.environ)
             env.setdefault("CARGO_TARGET_DIR", str(out / ".target" / "disc-maker"))
             run(["cargo", "build", "--release", "--quiet"], cwd=HERE / "disc-maker", env=env)
-            shutil.copy(pathlib.Path(env["CARGO_TARGET_DIR"]) / "release" / f"e2e-disc-maker{EXE}",
-                        out / f"e2e-disc-maker{EXE}")
-            result["discMaker"] = f"e2e-disc-maker{EXE}"
+            for key, name in (("discMaker", "e2e-disc-maker"), ("blurayMaker", "e2e-bluray-maker")):
+                shutil.copy(pathlib.Path(env["CARGO_TARGET_DIR"]) / "release" / f"{name}{EXE}", out / f"{name}{EXE}")
+                result[key] = f"{name}{EXE}"
         except Exception as e:  # noqa: BLE001
             print(f"disc maker: FAILED ({e})", flush=True)
 

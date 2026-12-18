@@ -233,7 +233,8 @@ impl Library {
                      WHERE ({limits_sql}) AND l.main_id = ? {only} AND i.missing = 0 AND i.hidden = 0
                      ORDER BY l.created_at, i.id"
                 );
-                let rows = c.prepare(&sql)?.query_map(params_from_iter(&args), |r| {
+                let mut stmt = c.prepare(&sql)?;
+                let rows = stmt.query_map(params_from_iter(&args), |r| {
                     let word: String = r.get(2)?;
                     Ok(Attached {
                         id: r.get(0)?,

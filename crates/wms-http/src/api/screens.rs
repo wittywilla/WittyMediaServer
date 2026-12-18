@@ -54,17 +54,30 @@ impl ScreensApi for App {
     async fn get_picture(&self, caller: Caller, picture_id: String, query: GetPictureQuery) -> Outcome<Response> {
         let viewer = caller.viewer()?;
         let none = || Problem::not_found().detail("There is no such picture.");
-        // The id is a title and a role: "12-poster", "12-backdrop", "12-logo" or "12-thumbnail".
-        let (item, role) = picture_id.split_once('-').ok_or_else(none)?;
-        let item = number(item).map_err(|_| none())?;
-        let role = ["poster", "backdrop", "logo", "thumbnail"].into_iter().find(|r| *r == role).ok_or_else(none)?;
+        // The id is a title and a role: "12-poster", "12-backdrop", "12-logo" or "12-thumbnail"; or a person: "person-7".
+        let person = match picture_id.strip_prefix("person-") {
+            Some(n) => Some(number(n).map_err(|_| none())?),
+            None => None,
+        };
+        let (item, role) = match person {
+            Some(_) => (0, "poster"),
+            None => {
+                let (item, role) = picture_id.split_once('-').ok_or_else(none)?;
+                let role =
+                    ["poster", "backdrop", "logo", "thumbnail"].into_iter().find(|r| *r == role).ok_or_else(none)?;
+                (number(item).map_err(|_| none())?, role)
+            }
+        };
         let (width, height) = (u32::try_from(query.width).unwrap_or(16), u32::try_from(query.height).unwrap_or(16));
         let scan = self.scan()?;
         let pictures = scan.pictures();
 
-        let file: PathBuf = match self.library.item_picture(viewer, item, role).await.map_err(library_problem)? {
-            Some(found) => {
-                let location = found.location;
+        let stored = match person {
+            Some(id) => self.person_location(viewer, id, scan).await?,
+            None => self.library.item_picture(viewer, item, role).await.map_err(library_problem)?.map(|f| f.location),
+        };
+        let file: PathBuf = match stored {
+            Some(location) => {
                 let original = pictures.path_of(&location).ok_or_else(none)?;
                 let store = scan.pictures_handle();
                 let at = original.clone();
@@ -89,7 +102,7 @@ impl ScreensApi for App {
                 .ok_or_else(none)?
             }
             // A film or an episode with no picture yet shows a frame of itself, as the first server did.
-            None if matches!(role, "poster" | "thumbnail") => {
+            None if person.is_none() && matches!(role, "poster" | "thumbnail") => {
                 let ffmpeg = scan.ffmpeg().ok_or_else(none)?;
                 let of = self.library.item_file(viewer, item).await.map_err(library_problem)?.ok_or_else(none)?;
                 if !matches!(of.kind, ItemKind::Movie | ItemKind::Video | ItemKind::Episode) {
@@ -159,6 +172,25 @@ impl ScreensApi for App {
 }
 
 impl App {
+    /// Where a person's photo is kept. A photo that is still a web address is fetched once, through the guarded
+    /// transport, and kept in the image cache; one beside the media is given only when it lies inside a library folder.
+    async fn person_location(
+        &self,
+        viewer: &wms_core::Viewer,
+        id: i64,
+        scan: &crate::Scan,
+    ) -> Result<Option<String>, Problem> {
+        let Some(photo) = self.library.person_photo(viewer, id).await.map_err(library_problem)? else {
+            return Ok(None);
+        };
+        if !(photo.starts_with("http://") || photo.starts_with("https://")) {
+            return Ok(Some(photo));
+        }
+        let Some(kept) = scan.fetch_picture(&photo).await else { return Ok(None) };
+        self.library.set_person_photo(id, &kept).await.map_err(library_problem)?;
+        Ok(Some(kept))
+    }
+
     /// Runs one of the server's own commands, answering WittyScreens' Answer.
     async fn server_command(&self, caller: &Caller, op: &str, _body: &CommandRequest) -> Result<Value, Problem> {
         let viewer = caller.viewer()?;

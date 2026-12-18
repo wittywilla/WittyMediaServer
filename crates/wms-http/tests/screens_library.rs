@@ -181,7 +181,7 @@ async fn seed(server: &Server) -> Seeded {
                 "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 0, '/books/River Notes.epub', 3145728, 0)",
                 [book],
             )?;
-            tx.execute("INSERT INTO people (name, key, sort_name) VALUES ('Mira Vale', 'mira vale', 'Vale, Mira')", [])?;
+            tx.execute("INSERT INTO people (name, key, sort_name, photo) VALUES ('Mira Vale', 'mira vale', 'Vale, Mira', 'cache:mira')", [])?;
             let person = tx.last_insert_rowid();
             for (role, department, job, character, position) in
                 [("cast", "", "", "The Lamp Maker", 0), ("crew", "Directing", "Director", "", 1)]
@@ -571,6 +571,11 @@ async fn titles_say_what_their_page_is_about() {
     );
     let person = w.sources.subject(&about(&[("person", &w.ids.person.to_string())])).await.unwrap();
     assert_eq!((person.item.title.as_str(), person.item.kind.as_str(), person.item.count), ("Mira Vale", "person", 2));
+    assert_eq!(
+        person.item.images.get("poster").map(String::as_str),
+        Some(format!("/api/v2/pictures/person-{}", w.ids.person).as_str()),
+        "a person with a photo says where it is"
+    );
     let list = w.sources.subject(&about(&[("collection", &w.ids.list.to_string())])).await.unwrap();
     assert_eq!((list.item.title.as_str(), list.item.count, list.media_kind.as_str()), ("Cosy nights", 2, "collection"));
     let album = w

@@ -169,6 +169,8 @@ pub struct Credit {
     pub job: String,
     /// Who they played.
     pub character: String,
+    /// Whether they have a photo (`person-{id}` for getPicture).
+    pub photo: bool,
 }
 
 /// A person.
@@ -186,6 +188,8 @@ pub struct Person {
     pub known_for: String,
     /// How many titles of the viewer's they are in.
     pub titles: i64,
+    /// Whether they have a photo (`person-{id}` for getPicture).
+    pub photo: bool,
 }
 
 /// Placeholders as the number of the value they stand for, so a clause can say where its values are.
@@ -521,7 +525,7 @@ fn default_season(rows: &[SeasonRow]) -> Option<i64> {
 
 fn credits(c: &Connection, viewer: &Viewer, item: i64) -> Result<Vec<Credit>, Error> {
     let found = items::get(c, viewer, item)?;
-    let sql = "SELECT p.id, p.name, cr.role, cr.department, cr.job, cr.character FROM credits cr
+    let sql = "SELECT p.id, p.name, cr.role, cr.department, cr.job, cr.character, coalesce(p.photo, '') != '' FROM credits cr
                JOIN people p ON p.id = cr.person_id WHERE cr.item_id = ?1 ORDER BY cr.role = 'crew', cr.position, p.name";
     Ok(c.prepare(sql)?
         .query_map([found.id], |r| {
@@ -532,6 +536,7 @@ fn credits(c: &Connection, viewer: &Viewer, item: i64) -> Result<Vec<Credit>, Er
                 department: r.get(3)?,
                 job: r.get(4)?,
                 character: r.get(5)?,
+                photo: r.get(6)?,
             })
         })?
         .collect::<Result<_, _>>()?)
@@ -566,8 +571,10 @@ fn person(c: &Connection, viewer: &Viewer, id: i64) -> Result<Person, Error> {
         params_from_iter(&args),
         |r| r.get(0),
     )?;
-    let (name, details): (String, String) = c
-        .query_row("SELECT name, details FROM people WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+    let (name, details, photo): (String, String, bool) = c
+        .query_row("SELECT name, details, coalesce(photo, '') != '' FROM people WHERE id = ?1", [id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })
         .optional()?
         .ok_or(Error::NotFound)?;
     if titles == 0 {
@@ -588,6 +595,7 @@ fn person(c: &Connection, viewer: &Viewer, id: i64) -> Result<Person, Error> {
         died: text("died"),
         known_for: text("knownFor"),
         titles,
+        photo,
     })
 }
 
@@ -998,6 +1006,44 @@ impl Library {
                      GROUP BY {column} COLLATE NOCASE ORDER BY {column} COLLATE NOCASE"
                 );
                 Ok(c.prepare(&sql)?.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<Result<_, _>>()?)
+            })
+            .await
+    }
+}
+
+impl Library {
+    /// Where a person's photo is: a web address, `cache:NAME`, or a file inside one of the libraries' folders. Nothing for
+    /// someone the viewer may not see (they are only in titles it may not), or with no photo.
+    pub async fn person_photo(&self, viewer: &Viewer, id: i64) -> Result<Option<String>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                person(c, &viewer, id)?;
+                let photo: Option<String> =
+                    c.query_row("SELECT photo FROM people WHERE id = ?1", [id], |r| r.get(0))?;
+                let Some(photo) = photo.filter(|p| !p.is_empty()) else { return Ok(None) };
+                if photo.starts_with("http://") || photo.starts_with("https://") || photo.starts_with("cache:") {
+                    return Ok(Some(photo));
+                }
+                let roots: Vec<String> = c
+                    .prepare("SELECT path FROM library_folders")?
+                    .query_map([], |r| r.get(0))?
+                    .collect::<Result<_, _>>()?;
+                let inside = std::fs::canonicalize(&photo).is_ok_and(|real| {
+                    roots.iter().any(|root| std::fs::canonicalize(root).is_ok_and(|r| real.starts_with(r)))
+                });
+                Ok(inside.then_some(photo))
+            })
+            .await
+    }
+
+    /// Keeps a person's photo as the cached picture it was fetched into, so it is not fetched again.
+    pub async fn set_person_photo(&self, id: i64, reference: &str) -> Result<(), Error> {
+        let reference = reference.to_owned();
+        self.db
+            .write(move |c| {
+                c.execute("UPDATE people SET photo = ?2 WHERE id = ?1", wms_db::rusqlite::params![id, reference])?;
+                Ok(())
             })
             .await
     }

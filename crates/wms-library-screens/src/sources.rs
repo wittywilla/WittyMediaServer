@@ -614,6 +614,7 @@ impl LibrarySources {
                 kind: "person".into(),
                 subtitle: if c.character.is_empty() { c.job.clone() } else { c.character.clone() },
                 route: format!("/person/{}", c.person),
+                images: crate::shown::person_images(c.person, c.photo),
                 group,
                 title: c.name,
                 ..ws::Item::default()
@@ -893,6 +894,7 @@ impl LibrarySources {
                     kind: "person".into(),
                     subtitle: p.known_for.clone(),
                     route: format!("/person/{}", p.id),
+                    images: crate::shown::person_images(p.id, p.photo),
                     title: p.name,
                     ..ws::Item::default()
                 })

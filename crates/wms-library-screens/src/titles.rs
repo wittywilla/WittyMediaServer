@@ -36,6 +36,7 @@ impl LibrarySources {
                 known_for: p.known_for,
                 count: p.titles,
                 route: format!("/person/{id}"),
+                images: crate::shown::person_images(id, p.photo),
                 ..Item::default()
             };
             return Ok(subject(item, 0));

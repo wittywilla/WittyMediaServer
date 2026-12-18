@@ -272,19 +272,14 @@ impl Shown<'_> {
     }
 
     fn pictures(&self, i: &Item, out: &mut ws::Item) {
+        // The ids are the ones getPicture takes, as the items API gives them: a title's number and what the picture is for.
+        // The picture route serves a cover as the poster and a poster as the backdrop when there is no other.
         let has = |role: &str| i.pictures.iter().any(|r| r == role);
         let url = |role: &str| format!("/api/v2/pictures/{}-{role}", i.id);
-        let poster = if has("poster") {
-            Some("poster")
-        } else if has("cover") {
-            Some("cover")
-        } else {
-            None
-        };
-        if let Some(role) = poster {
-            out.images.insert("poster".into(), url(role));
+        if has("poster") || has("cover") {
+            out.images.insert("poster".into(), url("poster"));
             if i.kind.is_music() {
-                out.images.insert("square".into(), url(role));
+                out.images.insert("square".into(), url("poster"));
             }
         }
         if has("backdrop") {
@@ -303,4 +298,13 @@ pub(crate) fn unplayable(item: &mut ws::Item) {
     item.play_id.clear();
     item.next_id.clear();
     item.can.retain(|c| !matches!(c.as_str(), "play" | "playOn" | "watchParty"));
+}
+
+/// A person's photo, as the picture ids getPicture takes: `person-{number}`. Nothing when they have none.
+pub(crate) fn person_images(id: i64, photo: bool) -> std::collections::BTreeMap<String, String> {
+    if !photo {
+        return Default::default();
+    }
+    let url = format!("/api/v2/pictures/person-{id}");
+    [("poster".to_owned(), url.clone()), ("square".to_owned(), url)].into()
 }

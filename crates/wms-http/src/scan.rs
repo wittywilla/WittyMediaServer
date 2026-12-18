@@ -193,6 +193,24 @@ impl Scan {
         Some(tools.probe(path).await.map_err(|e| e.to_string()))
     }
 
+    /// A picture at a web address, fetched through the guarded transport and kept in the image cache (`cache:NAME`).
+    pub(crate) async fn fetch_picture(&self, url: &str) -> Option<String> {
+        use wms_pictures::{MAX_PICTURE_BYTES, store_fetched, web_address};
+        let url = web_address(url).ok()?;
+        let req = wms_metadata::Request::get(url)
+            .timeout(std::time::Duration::from_secs(20))
+            .max_bytes(MAX_PICTURE_BYTES + 1);
+        let res = self.shared.fetch.fetch(req).await.ok()?;
+        if res.status != 200 {
+            return None;
+        }
+        let (cache, body) = (self.shared.images.clone(), res.body);
+        tokio::task::spawn_blocking(move || store_fetched(&cache, &body, true).ok().map(|p| p.reference))
+            .await
+            .ok()
+            .flatten()
+    }
+
     /// The pictures served: the image cache, small copies and video stills.
     pub(crate) fn pictures(&self) -> &PictureStore {
         &self.pictures

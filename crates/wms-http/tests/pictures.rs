@@ -377,3 +377,54 @@ async fn only_what_is_inside_the_library_is_read() {
     }
     let _ = &b.outside;
 }
+
+#[tokio::test]
+async fn a_persons_photo_is_fetched_once_and_served_by_their_number() {
+    let poster = render_title_poster(
+        &TitlePoster { title: "Mira Vale".into(), line: String::new(), hue: None, frame: false },
+        None,
+    )
+    .unwrap();
+    let fetch = wms_metadata::FixtureFetch::new().bytes("mira.jpg", poster.clone());
+    let server = Server::start_describing(fetch).await;
+    let s = seed(&server).await;
+    let (open, adult) = (s.open, s.adult);
+    let person = server
+        .db
+        .write(move |tx| {
+            for (name, photo) in [("Mira Vale", "https://pictures.example/mira.jpg"), ("Only Adult", "https://pictures.example/mira.jpg")] {
+                tx.execute(
+                    "INSERT INTO people (name, key, sort_name, photo) VALUES (?1, lower(?1), ?1, ?2)",
+                    wms_db::rusqlite::params![name, photo],
+                )?;
+            }
+            let (mira, grown) = (tx.last_insert_rowid() - 1, tx.last_insert_rowid());
+            for (item, who) in [(open, mira), (adult, grown)] {
+                tx.execute(
+                    "INSERT INTO credits (item_id, person_id, source, role, position) VALUES (?1, ?2, 'test', 'cast', 0)",
+                    wms_db::rusqlite::params![item, who],
+                )?;
+            }
+            Ok::<_, wms_db::Error>(mira)
+        })
+        .await
+        .unwrap();
+    let token = server.token("owner").await;
+    let id = format!("person-{person}");
+    let (status, headers, body) = server.bytes("GET", &asked(&id, 3840, 3840), token.expose()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(read_header(std::io::Cursor::new(body.to_vec())).is_ok());
+    assert_eq!(headers["content-type"], "image/jpeg");
+    // Kept: asked again, it is not fetched again and the photo is a cached picture.
+    let (_, _, again) = server.bytes("GET", &asked(&id, 3840, 3840), token.expose()).await;
+    assert_eq!(again, body);
+    let photo: String = server
+        .db
+        .read(move |c| Ok(c.query_row("SELECT photo FROM people WHERE id = ?1", [person], |r| r.get(0))?))
+        .await
+        .unwrap();
+    assert!(photo.starts_with("cache:"), "{photo}");
+    // Nobody and nothing else: a number that isn't anyone's.
+    let (status, ..) = server.bytes("GET", &asked("person-999", 320, 320), token.expose()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

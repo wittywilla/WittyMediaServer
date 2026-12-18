@@ -934,6 +934,14 @@ export interface Settings {
   saveMetadata: boolean
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo: boolean
+  /** Whether there is a TMDB key. The key itself is never shown. */
+  tmdbKeySet: boolean
+  /** Whether there is a TheTVDB key. The key itself is never shown. */
+  tvdbKeySet: boolean
+  /** Whether there is a TheTVDB PIN. The PIN itself is never shown. */
+  tvdbPinSet: boolean
+  /** Whether there is a programme guide key. The key itself is never shown. */
+  guideKeySet: boolean
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -956,6 +964,14 @@ export interface SettingsChange {
   saveMetadata?: boolean
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo?: boolean
+  /** A TMDB key, a short v3 key or a long v4 read token. Empty takes it away. */
+  tmdbKey?: string
+  /** A TheTVDB key. Empty takes it away. */
+  tvdbKey?: string
+  /** A TheTVDB PIN, for a key a person was given. Empty takes it away. */
+  tvdbPin?: string
+  /** A programme guide key. Empty takes it away. */
+  guideKey?: string
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -1234,6 +1250,10 @@ export const LIMITS = {
     nameSpans: { maxItems: 40 },
     parentsPin: { maxLength: 12 },
     ratingCountry: { minLength: 2, maxLength: 2 },
+    tmdbKey: { maxLength: 512 },
+    tvdbKey: { maxLength: 512 },
+    tvdbPin: { maxLength: 512 },
+    guideKey: { maxLength: 512 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },

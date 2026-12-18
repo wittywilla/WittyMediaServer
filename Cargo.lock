@@ -3449,6 +3449,7 @@ dependencies = [
  "wms-core",
  "wms-db",
  "wms-library",
+ "wms-media",
  "wms-metadata",
  "wms-pictures",
  "wms-scan",

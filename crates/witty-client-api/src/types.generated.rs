@@ -4344,6 +4344,18 @@ pub struct Settings {
     /// Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on.
     #[serde(rename = "saveWittyinfo")]
     pub save_wittyinfo: bool,
+    /// Whether there is a TMDB key. The key itself is never shown.
+    #[serde(rename = "tmdbKeySet")]
+    pub tmdb_key_set: bool,
+    /// Whether there is a TheTVDB key. The key itself is never shown.
+    #[serde(rename = "tvdbKeySet")]
+    pub tvdb_key_set: bool,
+    /// Whether there is a TheTVDB PIN. The PIN itself is never shown.
+    #[serde(rename = "tvdbPinSet")]
+    pub tvdb_pin_set: bool,
+    /// Whether there is a programme guide key. The key itself is never shown.
+    #[serde(rename = "guideKeySet")]
+    pub guide_key_set: bool,
 }
 
 impl Validate for Settings {
@@ -4451,6 +4463,22 @@ pub struct SettingsChange {
     #[serde(rename = "saveWittyinfo")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_wittyinfo: Option<bool>,
+    /// A TMDB key, a short v3 key or a long v4 read token. Empty takes it away.
+    #[serde(rename = "tmdbKey")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tmdb_key: Option<Secret>,
+    /// A TheTVDB key. Empty takes it away.
+    #[serde(rename = "tvdbKey")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tvdb_key: Option<Secret>,
+    /// A TheTVDB PIN, for a key a person was given. Empty takes it away.
+    #[serde(rename = "tvdbPin")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tvdb_pin: Option<Secret>,
+    /// A programme guide key. Empty takes it away.
+    #[serde(rename = "guideKey")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guide_key: Option<Secret>,
 }
 
 impl Validate for SettingsChange {
@@ -4481,6 +4509,18 @@ impl Validate for SettingsChange {
         }
         if let Some(v) = &self.rating_country {
             check::length(v, Some(2), Some(2), &format!("{at}/ratingCountry"))?;
+        }
+        if let Some(v) = &self.tmdb_key {
+            check::length(v.expose(), None, Some(512), &format!("{at}/tmdbKey"))?;
+        }
+        if let Some(v) = &self.tvdb_key {
+            check::length(v.expose(), None, Some(512), &format!("{at}/tvdbKey"))?;
+        }
+        if let Some(v) = &self.tvdb_pin {
+            check::length(v.expose(), None, Some(512), &format!("{at}/tvdbPin"))?;
+        }
+        if let Some(v) = &self.guide_key {
+            check::length(v.expose(), None, Some(512), &format!("{at}/guideKey"))?;
         }
         Ok(())
     }

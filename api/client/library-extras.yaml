@@ -374,7 +374,7 @@ paths:
       operationId: putWittyinfoImage
       tags: [libraries]
       summary: 'Set a picture for a role (JPEG, PNG or WebP as the body).'
-      description: 'It replaces the picture shown for the role; with add it goes after the others. With no body, first names the picture to show first.'
+      description: 'It replaces the picture shown for the role; with add it goes after the others.'
       x-witty-auth: admin
       x-witty-max-body: 16777216
       parameters:
@@ -383,9 +383,8 @@ paths:
         - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
         - { name: role, in: path, required: true, schema: { type: string } }
         - { name: add, in: query, schema: { type: boolean } }
-        - { name: first, in: query, schema: { type: string } }
       requestBody:
-        required: false
+        required: true
         content:
           image/png: {}
           image/jpeg: {}
@@ -408,6 +407,25 @@ paths:
         - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
         - { name: role, in: path, required: true, schema: { type: string } }
         - { name: name, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: The file now in use.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WittyInfo' }
+        default: { $ref: '#/components/responses/Problem' }
+  /wittyinfo/{target}/{id}/images/{role}/first:
+    post:
+      operationId: showWittyinfoImageFirst
+      tags: [libraries]
+      summary: 'Show one of a role''s pictures first.'
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item (a film or an episode) or show.' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: season, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 9999 }, description: 'With a show: this season of it.' }
+        - { name: role, in: path, required: true, schema: { type: string } }
+        - { name: name, in: query, required: true, schema: { type: string } }
       responses:
         '200':
           description: The file now in use.

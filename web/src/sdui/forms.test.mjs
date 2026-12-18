@@ -31,3 +31,18 @@ test('Save sends every named control, a number field as a number and an empty on
   assert.deepEqual(formValues(nodes, {}), { 'rule.yearFrom': 1990, shared: true })
   assert.deepEqual(formValues(nodes, { 'rule.yearFrom': '2001', 'rule.title': 'Old', shared: false }), { 'rule.yearFrom': 2001, 'rule.title': 'Old', shared: false })
 })
+
+test('a stored secret sends nothing unless a new one is typed', () => {
+  const rows = [
+    { type: 'ListItem', id: 'p', props: { control: { type: 'secret', name: 'password', hasValue: true, value: 'never-sent' } } },
+    { type: 'ListItem', id: 'n', props: { control: { type: 'field', name: 'name', value: 'Den' } } },
+  ]
+  assert.deepEqual(formValues(rows, {}), { name: 'Den' })
+  assert.deepEqual(formValues(rows, { password: 'typed' }), { name: 'Den', password: 'typed' })
+})
+
+test('a tick box and a radio run their row as the server worked it out, as a switch does', () => {
+  const a = { type: 'command', op: 'x', params: { on: true } }
+  assert.deepEqual(withValue(a, { type: 'check' }, true), a)
+  assert.deepEqual(withValue(a, { type: 'radio' }, true), a)
+})

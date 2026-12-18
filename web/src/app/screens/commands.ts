@@ -71,3 +71,24 @@ export function stepsOf(answer: Answer): Step[] {
   if (text(answer.message)) out.push({ do: 'message', text: answer.message!, tone: (TONES.has(answer.tone || '') ? answer.tone : 'info') as 'info' })
   return out
 }
+
+/** The section of the page a node is in: the page's own child that holds it (the server checks the command is offered there). */
+export function sectionOf(root: Node, id: string): string | undefined {
+  const holds = (n: Node): boolean => n.id === id || (n.children || []).some(holds)
+  return (root.children || []).find(holds)?.id
+}
+
+/** The page with an Answer's `set` laid on it: each named control takes its new value. */
+export function setControls(root: Node, values: Record<string, unknown>): Node {
+  const walk = (n: Node): Node => {
+    const c = (n.props as { control?: { name?: string } } | undefined)?.control
+    const kids = n.children?.map(walk)
+    const named = c?.name && Object.hasOwn(values, c.name)
+    if (!named && kids === undefined) return n
+    return { ...n, ...(kids ? { children: kids } : {}), ...(named ? { props: { ...n.props, control: { ...c, value: values[c!.name!] } } } : {}) } as Node
+  }
+  return walk(root)
+}
+
+/** What the person must give before a command runs: a yes, their password (and sign-in code), a phrase typed out. */
+export const asksFirst = (a: Action): boolean => !!(a.confirm || a.reauth || a.phrase)

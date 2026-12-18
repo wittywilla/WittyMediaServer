@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { commandRequest, readReply, stepsOf } from './commands.ts'
+import { asksFirst, commandRequest, readReply, sectionOf, setControls, stepsOf } from './commands.ts'
 
 test('a command posts its screen, section, item and params, and nothing empty', () => {
   assert.deepEqual(commandRequest('home', { type: 'command', op: 'watched.set', item: '42' }), { screen: 'home', item: '42' })
@@ -39,4 +39,28 @@ test('an Answer is carried out in its order: set, replace, refresh, go, close, m
 test('errors stop everything else', () => {
   assert.deepEqual(stepsOf({ errors: { name: 'Needed.' }, refresh: true, message: 'Saved' }), [{ do: 'errors', errors: { name: 'Needed.' } }])
   assert.deepEqual(stepsOf({ errors: {}, refresh: true }), [{ do: 'refresh', sections: 'page' }])
+})
+
+test('a command is sent from the section it was pressed in', () => {
+  const root = { id: 'p', type: 'Page', children: [{ id: 's1', type: 'List', children: [{ id: 'r1', type: 'ListItem' }] }, { id: 's2', type: 'Form', children: [{ id: 'l', type: 'List', children: [{ id: 'r2', type: 'ListItem' }] }] }] }
+  assert.equal(sectionOf(root, 'r2'), 's2')
+  assert.equal(sectionOf(root, 'r1'), 's1')
+  assert.equal(sectionOf(root, 'nowhere'), undefined)
+})
+
+test('an Answer sets controls by name and leaves the rest as they were', () => {
+  const other = { id: 'b', type: 'ListItem', props: { control: { type: 'switch', name: 'other', value: true } } }
+  const root = { id: 'p', type: 'Page', children: [{ id: 'a', type: 'ListItem', props: { title: 'Folder', control: { type: 'path', name: 'folder', value: '/old' } } }, other] }
+  const next = setControls(root, { folder: '/new' })
+  assert.equal(next.children[0].props.control.value, '/new')
+  assert.equal(next.children[0].props.title, 'Folder')
+  assert.equal(next.children[1], other, 'an untouched row is the same object')
+  assert.equal(root.children[0].props.control.value, '/old', 'the page it came from is not changed')
+})
+
+test('a command asks first when it has a question, a password or a phrase', () => {
+  assert.equal(asksFirst({ type: 'command', op: 'x' }), false)
+  assert.equal(asksFirst({ type: 'command', op: 'x', confirm: 'Sure?' }), true)
+  assert.equal(asksFirst({ type: 'command', op: 'x', reauth: 'password' }), true)
+  assert.equal(asksFirst({ type: 'command', op: 'x', phrase: 'Den' }), true)
 })

@@ -80,11 +80,11 @@ impl App {
     }
 
     fn logs(&self) -> Result<&Diag, Problem> {
-        self.service("Logs")
+        self.service("Logs aren't available on this server.")
     }
 
     fn system(&self) -> Result<&Diag, Problem> {
-        self.service("The system screen and statistics")
+        self.service("The system screen and statistics aren't available on this server.")
     }
 
     /// What this account may see of the statistics: whether any, and whether the whole machine.

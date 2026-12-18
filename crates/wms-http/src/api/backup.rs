@@ -173,7 +173,7 @@ fn unfinished(error: backup::Error) -> core::Unfinished {
 
 impl App {
     fn backups(&self) -> Result<&backup::Service, Problem> {
-        self.backup.as_ref().ok_or_else(|| unavailable("Backups"))
+        self.backup.as_ref().ok_or_else(|| unavailable("Backups aren't available on this server."))
     }
 
     /// An administrator, or while there is no account someone allowed to make the first one. `None` is the second.

@@ -980,6 +980,481 @@
         }
       }
     },
+    "/backup": {
+      "get": {
+        "operationId": "getBackup",
+        "tags": [
+          "backup"
+        ],
+        "summary": "The backups kept, the folder and schedule, and how the job going is.",
+        "description": "Administrators get everything. While the server has no account, whoever may make the first one (the server's own computer, or anyone with the setup code in the X-Setup-Code header) gets only the parts, the job and what waits for the next start, with firstRun true. A page polls this while a job runs.",
+        "x-witty-auth": "public",
+        "responses": {
+          "200": {
+            "description": "The page's state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/backup/cancel": {
+      "post": {
+        "operationId": "cancelBackup",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Stop the backup or check going now. Fine when nothing runs.",
+        "description": "Administrators, or whoever may restore while the server has no account (X-Setup-Code).",
+        "x-witty-auth": "public",
+        "responses": {
+          "204": {
+            "description": "Asked."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/backup/create": {
+      "post": {
+        "operationId": "createBackup",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Make a backup now, in the background. 409 when a job runs or the backup folder isn't ready.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Started. Follow it in the tasks, and in getBackup's job.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/backup/download": {
+      "get": {
+        "operationId": "downloadBackup",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Download a backup with a link from linkBackup.",
+        "description": "The link is the permission, for a few minutes: no sign-in. Answers the ZIP as an attachment, never kept by a cache, in ranges when asked. 401 once the link has run out.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "st",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The ZIP.",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/backup/estimate": {
+      "get": {
+        "operationId": "estimateBackup",
+        "tags": [
+          "backup"
+        ],
+        "summary": "About how large each part of a backup would be.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The sizes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSizes"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/backup/files/{name}": {
+      "delete": {
+        "operationId": "deleteBackup",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Delete a backup for good. Takes a confirmed session (confirm_needed, then confirmMe).",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/backup/files/{name}/link": {
+      "post": {
+        "operationId": "linkBackup",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Make a short-lived address to download a backup. Takes a confirmed session.",
+        "description": "A backup holds every account's password hash, so this is the one way out of the server and asks for the password again (confirm_needed, then confirmMe).",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupLink"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/backup/folder": {
+      "put": {
+        "operationId": "setBackupFolder",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Choose the folder backups are kept in. Takes a confirmed session.",
+        "description": "An empty folder is the data folder's own. The folder must exist, and not be a program, cache, image, transcode or log folder, or inside a media library (400).",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupFolder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The page's state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/backup/restore/inspect": {
+      "post": {
+        "operationId": "inspectBackup",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Check a kept or uploaded backup from end to end, in the background. Nothing changes.",
+        "description": "Administrators, or whoever may restore while the server has no account (X-Setup-Code). 409 when a job runs. An uploaded file that is refused is removed.",
+        "x-witty-auth": "public",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupInspect"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Started. What it found is in getBackup's inspection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/backup/restore/request": {
+      "delete": {
+        "operationId": "cancelRestore",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Take back a restore that waits for the next start. 409 while it is still being unpacked.",
+        "x-witty-auth": "public",
+        "responses": {
+          "200": {
+            "description": "Whether there was one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cancelled"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/backup/restore/start": {
+      "post": {
+        "operationId": "startRestore",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Restore the checked backup. It is unpacked in the background, and the server restarts to bring it in.",
+        "description": "Takes a confirmed session when signed in. 409 when nothing is checked or a job runs. Administrators, or whoever may restore while the server has no account (X-Setup-Code).",
+        "x-witty-auth": "public",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupRestoreStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/backup/restore/upload": {
+      "post": {
+        "operationId": "uploadBackup",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Upload a backup ZIP, to be checked and restored.",
+        "description": "The body is the raw ZIP (Content-Type application/zip), streamed to a file in the backups folder and never held in memory. It stops at the drive's free space less what the server keeps for itself (507). While the server has no account, at most 3 wait (409). Administrators, or whoever may restore then (X-Setup-Code). The answer is {\"file\": name, \"size\": bytes}: give the name to inspectBackup. This one is served before the router, as the generated code can't hand a handler a body that isn't JSON.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "responses": {
+          "201": {
+            "description": "Kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/backup/schedule": {
+      "put": {
+        "operationId": "setBackupSchedule",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Set the automatic backups.",
+        "description": "The first one is counted from when the schedule was set or its times changed. Keeping fewer than before removes backups at the next run, so it takes a confirmed session.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupScheduleChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule as kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSchedule"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/backup/undo": {
+      "post": {
+        "operationId": "undoRestore",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Put back what a restore replaced, and restart. Takes a confirmed session. 404 when there is no such copy.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupUndo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Restarting"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/reset/restore": {
+      "post": {
+        "operationId": "restoreResetCopy",
+        "tags": [
+          "backup"
+        ],
+        "summary": "Bring back an earlier copy made by a reset, and restart. Takes a confirmed session.",
+        "description": "What is there now becomes a new copy.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupUndo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Restarting"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/logs": {
       "get": {
         "operationId": "getLogSettings",
@@ -2988,6 +3463,131 @@
           }
         }
       }
+    },
+    "/update": {
+      "get": {
+        "operationId": "getUpdate",
+        "tags": [
+          "update"
+        ],
+        "summary": "Where the server's own update stands. What is installed, what is newer, and how an install is going.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/update/check": {
+      "post": {
+        "operationId": "checkForUpdate",
+        "tags": [
+          "update"
+        ],
+        "summary": "Ask GitHub for a new release now. An answer less than a minute old is reused, so this can't flood GitHub.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The status, after the check. A check that failed says why in checkError.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/update/apply": {
+      "post": {
+        "operationId": "applyUpdate",
+        "tags": [
+          "update"
+        ],
+        "summary": "Download, check and install the newest release in the background, then restart. Follow it with getUpdate. 409 with the reason when this copy can't.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "202": {
+            "description": "Started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/update/installer": {
+      "post": {
+        "operationId": "fetchUpdateInstaller",
+        "tags": [
+          "update"
+        ],
+        "summary": "Download the installer for this system in the background and check it against the release's signed checksums, for a copy that can't replace its own files. 409 with the reason when it can't.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "202": {
+            "description": "Started, or already there.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "get": {
+        "operationId": "getUpdateInstaller",
+        "tags": [
+          "update"
+        ],
+        "summary": "The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3996,6 +4596,796 @@
           "unrated": {
             "type": "boolean",
             "description": "Whether titles with no rating are allowed."
+          }
+        }
+      },
+      "BackupJobKind": {
+        "type": "string",
+        "enum": [
+          "create",
+          "inspect",
+          "restore"
+        ]
+      },
+      "BackupFrequency": {
+        "type": "string",
+        "enum": [
+          "off",
+          "daily",
+          "weekly"
+        ]
+      },
+      "BackupPart": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "description",
+          "default",
+          "needs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "default": {
+            "type": "boolean",
+            "description": "Whether it is on unless someone says otherwise."
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The parts whose numbers this one's only match."
+          }
+        }
+      },
+      "BackupFile": {
+        "type": "object",
+        "required": [
+          "name",
+          "size",
+          "createdAt",
+          "auto",
+          "protected",
+          "elsewhere"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "auto": {
+            "type": "boolean",
+            "description": "Made by the schedule."
+          },
+          "protected": {
+            "type": "boolean",
+            "description": "Sealed with a password."
+          },
+          "version": {
+            "type": "string",
+            "description": "The server version that made it, when known."
+          },
+          "elsewhere": {
+            "type": "boolean",
+            "description": "Kept in the chosen folder, not the data folder."
+          }
+        }
+      },
+      "BackupJob": {
+        "type": "object",
+        "required": [
+          "running",
+          "done",
+          "total",
+          "needsPassword",
+          "refused",
+          "problems",
+          "restarting"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/BackupJobKind"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "0 when not known."
+          },
+          "item": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "needsPassword": {
+            "type": "boolean"
+          },
+          "refused": {
+            "type": "boolean",
+            "description": "The backup won't be used."
+          },
+          "file": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "restarting": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BackupSchedule": {
+        "type": "object",
+        "required": [
+          "frequency",
+          "hour",
+          "weekday",
+          "keep",
+          "parts",
+          "protected"
+        ],
+        "properties": {
+          "frequency": {
+            "$ref": "#/components/schemas/BackupFrequency"
+          },
+          "hour": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 23
+          },
+          "weekday": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 6,
+            "description": "0 is Sunday."
+          },
+          "keep": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "protected": {
+            "type": "boolean",
+            "description": "Whether they are sealed with a password."
+          }
+        }
+      },
+      "BackupPartContent": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "description",
+          "files",
+          "bytes",
+          "rows",
+          "needs",
+          "hasFiles"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hasFiles": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BackupAccount": {
+        "type": "object",
+        "required": [
+          "name",
+          "admin",
+          "kind"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "admin": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          }
+        }
+      },
+      "BackupLibrary": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "folders"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "BackupInspection": {
+        "type": "object",
+        "required": [
+          "name",
+          "size",
+          "serverVersion",
+          "createdAt",
+          "protected",
+          "older",
+          "parts",
+          "accounts",
+          "libraries",
+          "addresses",
+          "dropped",
+          "handEdited",
+          "problems",
+          "notes",
+          "needed"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "serverVersion": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "protected": {
+            "type": "boolean"
+          },
+          "older": {
+            "type": "boolean",
+            "description": "Made by an earlier version of the database, which is brought up to date."
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupPartContent"
+            }
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupAccount"
+            }
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupLibrary"
+            }
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Places on the network this backup would make the server contact."
+          },
+          "dropped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What won't be taken from it, and why."
+          },
+          "handEdited": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "needed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Disk space needed to unpack it."
+          }
+        }
+      },
+      "RestoreRequest": {
+        "type": "object",
+        "required": [
+          "mode",
+          "parts",
+          "hasDatabase",
+          "at"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "description": "restore or undo."
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hasDatabase": {
+            "type": "boolean"
+          },
+          "copy": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RestoreResult": {
+        "type": "object",
+        "required": [
+          "ok",
+          "mode",
+          "parts",
+          "notes",
+          "at"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "safety": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SafetyCopy": {
+        "type": "object",
+        "required": [
+          "name",
+          "at"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BackupView": {
+        "type": "object",
+        "required": [
+          "parts",
+          "files",
+          "schedule",
+          "job",
+          "safety",
+          "canRestart",
+          "firstRun"
+        ],
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupPart"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupFile"
+            }
+          },
+          "folder": {
+            "type": "string",
+            "description": "Where new backups go. Left out on first run."
+          },
+          "chosenFolder": {
+            "type": "string"
+          },
+          "defaultFolder": {
+            "type": "string"
+          },
+          "folderProblem": {
+            "type": "string",
+            "description": "Why a backup can't be made there now, such as a drive that isn't plugged in."
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/BackupSchedule"
+          },
+          "lastAuto": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the last scheduled backup was made."
+          },
+          "lastError": {
+            "type": "string",
+            "description": "Why the last scheduled backup failed."
+          },
+          "job": {
+            "$ref": "#/components/schemas/BackupJob"
+          },
+          "inspection": {
+            "$ref": "#/components/schemas/BackupInspection"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/RestoreRequest"
+          },
+          "last": {
+            "$ref": "#/components/schemas/RestoreResult"
+          },
+          "safety": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SafetyCopy"
+            }
+          },
+          "canRestart": {
+            "type": "boolean"
+          },
+          "twoFactor": {
+            "type": "boolean"
+          },
+          "firstRun": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BackupPartSize": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "description",
+          "files",
+          "bytes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "About how large, before compression."
+          }
+        }
+      },
+      "BackupSizes": {
+        "type": "object",
+        "required": [
+          "parts"
+        ],
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupPartSize"
+            }
+          }
+        }
+      },
+      "BackupCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parts"
+        ],
+        "properties": {
+          "parts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 8,
+            "maxLength": 256,
+            "description": "Seals the backup, and keeps secrets in it."
+          }
+        }
+      },
+      "BackupLink": {
+        "type": "object",
+        "required": [
+          "url",
+          "token",
+          "expiresInSeconds"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The address to open, with the server's own path."
+          },
+          "token": {
+            "type": "string"
+          },
+          "expiresInSeconds": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BackupFolder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "folder"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string",
+            "maxLength": 1024
+          }
+        }
+      },
+      "BackupInspect": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "A backup's name, from getBackup or uploadBackup."
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 256
+          }
+        }
+      },
+      "BackupRestoreStart": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "confirm",
+          "parts"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "Must be exactly RESTORE."
+          },
+          "parts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          }
+        }
+      },
+      "BackupScheduleChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "frequency",
+          "hour",
+          "weekday",
+          "keep"
+        ],
+        "properties": {
+          "frequency": {
+            "$ref": "#/components/schemas/BackupFrequency"
+          },
+          "hour": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 23
+          },
+          "weekday": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 6
+          },
+          "keep": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "parts": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "description": "Left out for the usual ones."
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 8,
+            "maxLength": 256,
+            "description": "Seals the scheduled backups."
+          },
+          "clearPassword": {
+            "type": "boolean",
+            "description": "Makes them plain again."
+          }
+        }
+      },
+      "BackupUndo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "copy"
+        ],
+        "properties": {
+          "copy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "The copy to bring back."
+          }
+        }
+      },
+      "Restarting": {
+        "type": "object",
+        "required": [
+          "restarting"
+        ],
+        "properties": {
+          "restarting": {
+            "type": "boolean",
+            "description": "True when the server restarts itself to carry it out."
+          }
+        }
+      },
+      "Cancelled": {
+        "type": "object",
+        "required": [
+          "cancelled"
+        ],
+        "properties": {
+          "cancelled": {
+            "type": "boolean"
           }
         }
       },
@@ -6663,7 +8053,12 @@
           "signInScreen",
           "profilesAway",
           "parentsPinSet",
-          "ratingCountry"
+          "ratingCountry",
+          "updateCheck",
+          "hwEncoders",
+          "remoteControl",
+          "remoteStreaming",
+          "syncplayCreate"
         ],
         "properties": {
           "serverName": {
@@ -6704,6 +8099,24 @@
             "minLength": 2,
             "maxLength": 2,
             "description": "Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB."
+          },
+          "updateCheck": {
+            "type": "boolean",
+            "description": "Whether the server looks for new releases by itself, twice a day. Checking by hand always works."
+          },
+          "hwEncoders": {
+            "type": "string",
+            "description": "Which hardware encoders may be used: auto for every working one, encoder names with commas between them such as h264_nvenc,h264_qsv, or empty for none."
+          },
+          "remoteControl": {
+            "type": "boolean",
+            "description": "Whether this server may play on and steer other devices."
+          },
+          "remoteStreaming": {
+            "$ref": "#/components/schemas/RemoteStreaming"
+          },
+          "syncplayCreate": {
+            "$ref": "#/components/schemas/SyncplayCreate"
           }
         }
       },
@@ -6713,6 +8126,23 @@
         "enum": [
           "profiles",
           "names"
+        ]
+      },
+      "RemoteStreaming": {
+        "type": "string",
+        "description": "How streams are sent to viewers away from home. standard is the usual way. robust copes better with a poor connection.",
+        "enum": [
+          "standard",
+          "robust"
+        ]
+      },
+      "SyncplayCreate": {
+        "type": "string",
+        "description": "Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code.",
+        "enum": [
+          "everyone",
+          "adults",
+          "admins"
         ]
       },
       "SettingsChange": {
@@ -6759,6 +8189,23 @@
             "minLength": 2,
             "maxLength": 2,
             "description": "One of the countries the server knows the certificates of, such as US or GB."
+          },
+          "updateCheck": {
+            "type": "boolean"
+          },
+          "hwEncoders": {
+            "type": "string",
+            "maxLength": 700,
+            "description": "auto, empty, or up to 16 encoder names with commas between them."
+          },
+          "remoteControl": {
+            "type": "boolean"
+          },
+          "remoteStreaming": {
+            "$ref": "#/components/schemas/RemoteStreaming"
+          },
+          "syncplayCreate": {
+            "$ref": "#/components/schemas/SyncplayCreate"
           }
         }
       },
@@ -6959,6 +8406,264 @@
             "items": {
               "$ref": "#/components/schemas/Task"
             }
+          }
+        }
+      },
+      "UpdatePhase": {
+        "type": "string",
+        "description": "Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error).",
+        "enum": [
+          "idle",
+          "downloading",
+          "verifying",
+          "installing",
+          "restarting",
+          "failed"
+        ]
+      },
+      "UpdateMethod": {
+        "type": "string",
+        "description": "How an administrator updates this copy when the server cannot do it itself. apply: the server replaces its own files. installer: download the installer, then run it. docker: pull the new image and recreate the container.",
+        "enum": [
+          "apply",
+          "installer",
+          "docker"
+        ]
+      },
+      "InstallerPhase": {
+        "type": "string",
+        "enum": [
+          "idle",
+          "downloading",
+          "verifying",
+          "ready",
+          "failed"
+        ]
+      },
+      "UpdateRelease": {
+        "type": "object",
+        "required": [
+          "version",
+          "title",
+          "notes",
+          "url",
+          "prerelease",
+          "signed",
+          "size"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "description": "The release notes, in Markdown."
+          },
+          "url": {
+            "type": "string",
+            "description": "The release's page."
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "prerelease": {
+            "type": "boolean"
+          },
+          "signed": {
+            "type": "boolean",
+            "description": "It carries a signed checksum list. Only a signed release is installed."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The package's size in bytes."
+          }
+        }
+      },
+      "UpdateInstaller": {
+        "type": "object",
+        "required": [
+          "name",
+          "size",
+          "phase",
+          "done"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The release file's name."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/InstallerPhase"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes downloaded."
+          },
+          "error": {
+            "type": "string",
+            "description": "Why it failed."
+          },
+          "command": {
+            "type": "string",
+            "description": "For packages a package manager installs: the command that installs it. The server never runs it."
+          }
+        }
+      },
+      "UpdateImpact": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "from",
+          "ready",
+          "line"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "description": "The version in use now."
+          },
+          "to": {
+            "type": "string",
+            "description": "The newest version made for the next server, when one is known."
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "A version made for the next server is ready."
+          },
+          "line": {
+            "type": "string",
+            "description": "One line for a list."
+          }
+        }
+      },
+      "BeforeUpdate": {
+        "type": "object",
+        "description": "The modules the new server would turn off until they are updated, in the words people see.",
+        "required": [
+          "next",
+          "title",
+          "message",
+          "modules",
+          "allReady",
+          "button",
+          "notNow"
+        ],
+        "properties": {
+          "next": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpdateImpact"
+            }
+          },
+          "allReady": {
+            "type": "boolean"
+          },
+          "button": {
+            "type": "string"
+          },
+          "notNow": {
+            "type": "string"
+          }
+        }
+      },
+      "UpdateStatus": {
+        "type": "object",
+        "required": [
+          "current",
+          "phase",
+          "done",
+          "total",
+          "canApply",
+          "page"
+        ],
+        "properties": {
+          "current": {
+            "type": "string",
+            "description": "The running version."
+          },
+          "latest": {
+            "$ref": "#/components/schemas/UpdateRelease"
+          },
+          "withdrawn": {
+            "type": "string",
+            "description": "Why the running version was taken back by the project's signed list."
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the last check ended."
+          },
+          "checkError": {
+            "type": "string",
+            "description": "Why the last check failed."
+          },
+          "phase": {
+            "$ref": "#/components/schemas/UpdatePhase"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes downloaded."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes to download."
+          },
+          "error": {
+            "type": "string",
+            "description": "Why the last install failed."
+          },
+          "canApply": {
+            "type": "boolean",
+            "description": "This copy can replace its own files."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it can't."
+          },
+          "page": {
+            "type": "string",
+            "description": "The releases page."
+          },
+          "method": {
+            "$ref": "#/components/schemas/UpdateMethod"
+          },
+          "installer": {
+            "$ref": "#/components/schemas/UpdateInstaller"
+          },
+          "image": {
+            "type": "string",
+            "description": "For docker: the image to pull."
+          },
+          "beforeUpdate": {
+            "$ref": "#/components/schemas/BeforeUpdate"
           }
         }
       }

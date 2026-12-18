@@ -314,6 +314,227 @@ export interface AgeLimit {
   unrated: boolean
 }
 
+export type BackupJobKind = 'create' | 'inspect' | 'restore' | (string & {})
+
+export type BackupFrequency = 'off' | 'daily' | 'weekly' | (string & {})
+
+export interface BackupPart {
+  id: string
+  label: string
+  description: string
+  /** Whether it is on unless someone says otherwise. */
+  default: boolean
+  /** The parts whose numbers this one's only match. */
+  needs: string[]
+}
+
+export interface BackupFile {
+  name: string
+  size: number
+  createdAt: string
+  /** Made by the schedule. */
+  auto: boolean
+  /** Sealed with a password. */
+  protected: boolean
+  /** The server version that made it, when known. */
+  version?: string
+  /** Kept in the chosen folder, not the data folder. */
+  elsewhere: boolean
+}
+
+export interface BackupJob {
+  kind?: BackupJobKind
+  running: boolean
+  phase?: string
+  done: number
+  /** 0 when not known. */
+  total: number
+  item?: string
+  error?: string
+  needsPassword: boolean
+  /** The backup won't be used. */
+  refused: boolean
+  file?: string
+  result?: string
+  problems: string[]
+  restarting: boolean
+}
+
+export interface BackupSchedule {
+  frequency: BackupFrequency
+  hour: number
+  /** 0 is Sunday. */
+  weekday: number
+  keep: number
+  parts: string[]
+  /** Whether they are sealed with a password. */
+  protected: boolean
+}
+
+export interface BackupPartContent {
+  id: string
+  label: string
+  description: string
+  files: number
+  bytes: number
+  rows: number
+  needs: string[]
+  hasFiles: boolean
+}
+
+export interface BackupAccount {
+  name: string
+  admin: boolean
+  kind: string
+}
+
+export interface BackupLibrary {
+  name: string
+  kind: string
+  folders: string[]
+}
+
+export interface BackupInspection {
+  name: string
+  size: number
+  serverVersion: string
+  createdAt: string
+  protected: boolean
+  /** Made by an earlier version of the database, which is brought up to date. */
+  older: boolean
+  parts: BackupPartContent[]
+  accounts: BackupAccount[]
+  libraries: BackupLibrary[]
+  /** Places on the network this backup would make the server contact. */
+  addresses: string[]
+  /** What won't be taken from it, and why. */
+  dropped: string[]
+  handEdited: string[]
+  problems: string[]
+  notes: string[]
+  /** Disk space needed to unpack it. */
+  needed: number
+}
+
+export interface RestoreRequest {
+  /** restore or undo. */
+  mode: string
+  parts: string[]
+  hasDatabase: boolean
+  copy?: string
+  name?: string
+  at: string
+}
+
+export interface RestoreResult {
+  ok: boolean
+  mode: string
+  name?: string
+  parts: string[]
+  safety?: string
+  error?: string
+  notes: string[]
+  at: string
+}
+
+export interface SafetyCopy {
+  name: string
+  at: string
+}
+
+export interface BackupView {
+  parts: BackupPart[]
+  files: BackupFile[]
+  /** Where new backups go. Left out on first run. */
+  folder?: string
+  chosenFolder?: string
+  defaultFolder?: string
+  /** Why a backup can't be made there now, such as a drive that isn't plugged in. */
+  folderProblem?: string
+  schedule: BackupSchedule
+  /** When the last scheduled backup was made. */
+  lastAuto?: string
+  /** Why the last scheduled backup failed. */
+  lastError?: string
+  job: BackupJob
+  inspection?: BackupInspection
+  pending?: RestoreRequest
+  last?: RestoreResult
+  safety: SafetyCopy[]
+  canRestart: boolean
+  twoFactor?: boolean
+  firstRun: boolean
+}
+
+export interface BackupPartSize {
+  id: string
+  label: string
+  description: string
+  files: number
+  /** About how large, before compression. */
+  bytes: number
+}
+
+export interface BackupSizes {
+  parts: BackupPartSize[]
+}
+
+export interface BackupCreate {
+  parts: string[]
+  /** Seals the backup, and keeps secrets in it. */
+  password?: string
+}
+
+export interface BackupLink {
+  /** The address to open, with the server's own path. */
+  url: string
+  token: string
+  expiresInSeconds: number
+}
+
+export interface BackupFolder {
+  folder: string
+}
+
+export interface BackupInspect {
+  /** A backup's name, from getBackup or uploadBackup. */
+  file: string
+  password?: string
+}
+
+export interface BackupRestoreStart {
+  /** Must be exactly RESTORE. */
+  confirm: string
+  parts: string[]
+}
+
+export interface BackupScheduleChange {
+  frequency: BackupFrequency
+  hour: number
+  weekday: number
+  keep: number
+  /** Left out for the usual ones. */
+  parts?: string[]
+  /** Seals the scheduled backups. */
+  password?: string
+  /** Makes them plain again. */
+  clearPassword?: boolean
+}
+
+export interface BackupUndo {
+  /** The copy to bring back. */
+  copy: string
+}
+
+export interface Restarting {
+  /** True when the server restarts itself to carry it out. */
+  restarting: boolean
+}
+
+export interface Cancelled {
+  cancelled: boolean
+}
+
 /** An area of the log with a level of its own. */
 export interface LogCategory {
   id: string
@@ -1137,10 +1358,24 @@ export interface Settings {
   parentsPinSet: boolean
   /** Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB. */
   ratingCountry: string
+  /** Whether the server looks for new releases by itself, twice a day. Checking by hand always works. */
+  updateCheck: boolean
+  /** Which hardware encoders may be used: auto for every working one, encoder names with commas between them such as h264_nvenc,h264_qsv, or empty for none. */
+  hwEncoders: string
+  /** Whether this server may play on and steer other devices. */
+  remoteControl: boolean
+  remoteStreaming: RemoteStreaming
+  syncplayCreate: SyncplayCreate
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
 export type SignInScreen = 'profiles' | 'names' | (string & {})
+
+/** How streams are sent to viewers away from home. standard is the usual way. robust copes better with a poor connection. */
+export type RemoteStreaming = 'standard' | 'robust' | (string & {})
+
+/** Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code. */
+export type SyncplayCreate = 'everyone' | 'adults' | 'admins' | (string & {})
 
 export interface SettingsChange {
   /** A new name needs its colours chosen again, in the same change, when they were picked by hand. */
@@ -1155,6 +1390,12 @@ export interface SettingsChange {
   parentsPin?: string
   /** One of the countries the server knows the certificates of, such as US or GB. */
   ratingCountry?: string
+  updateCheck?: boolean
+  /** auto, empty, or up to 16 encoder names with commas between them. */
+  hwEncoders?: string
+  remoteControl?: boolean
+  remoteStreaming?: RemoteStreaming
+  syncplayCreate?: SyncplayCreate
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -1217,6 +1458,96 @@ export interface Task {
 
 export interface TaskList {
   tasks: Task[]
+}
+
+/** Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error). */
+export type UpdatePhase = 'idle' | 'downloading' | 'verifying' | 'installing' | 'restarting' | 'failed' | (string & {})
+
+/** How an administrator updates this copy when the server cannot do it itself. apply: the server replaces its own files. installer: download the installer, then run it. docker: pull the new image and recreate the container. */
+export type UpdateMethod = 'apply' | 'installer' | 'docker' | (string & {})
+
+export type InstallerPhase = 'idle' | 'downloading' | 'verifying' | 'ready' | 'failed' | (string & {})
+
+export interface UpdateRelease {
+  version: string
+  title: string
+  /** The release notes, in Markdown. */
+  notes: string
+  /** The release's page. */
+  url: string
+  publishedAt?: string
+  prerelease: boolean
+  /** It carries a signed checksum list. Only a signed release is installed. */
+  signed: boolean
+  /** The package's size in bytes. */
+  size: number
+}
+
+export interface UpdateInstaller {
+  /** The release file's name. */
+  name: string
+  size: number
+  phase: InstallerPhase
+  /** Bytes downloaded. */
+  done: number
+  /** Why it failed. */
+  error?: string
+  /** For packages a package manager installs: the command that installs it. The server never runs it. */
+  command?: string
+}
+
+export interface UpdateImpact {
+  id: string
+  name: string
+  /** The version in use now. */
+  from: string
+  /** The newest version made for the next server, when one is known. */
+  to?: string
+  /** A version made for the next server is ready. */
+  ready: boolean
+  /** One line for a list. */
+  line: string
+}
+
+/** The modules the new server would turn off until they are updated, in the words people see. */
+export interface BeforeUpdate {
+  next: string
+  title: string
+  message: string
+  modules: UpdateImpact[]
+  allReady: boolean
+  button: string
+  notNow: string
+}
+
+export interface UpdateStatus {
+  /** The running version. */
+  current: string
+  latest?: UpdateRelease
+  /** Why the running version was taken back by the project's signed list. */
+  withdrawn?: string
+  /** When the last check ended. */
+  checkedAt?: string
+  /** Why the last check failed. */
+  checkError?: string
+  phase: UpdatePhase
+  /** Bytes downloaded. */
+  done: number
+  /** Bytes to download. */
+  total: number
+  /** Why the last install failed. */
+  error?: string
+  /** This copy can replace its own files. */
+  canApply: boolean
+  /** Why it can't. */
+  reason?: string
+  /** The releases page. */
+  page: string
+  method?: UpdateMethod
+  installer?: UpdateInstaller
+  /** For docker: the image to pull. */
+  image?: string
+  beforeUpdate?: BeforeUpdate
 }
 
 export const LIMITS = {
@@ -1298,6 +1629,36 @@ export const LIMITS = {
   },
   AgeLimit: {
     age: { minimum: 0, maximum: 21 },
+  },
+  BackupSchedule: {
+    hour: { minimum: 0, maximum: 23 },
+    weekday: { minimum: 0, maximum: 6 },
+    keep: { minimum: 1, maximum: 365 },
+  },
+  BackupCreate: {
+    parts: { minItems: 1, maxItems: 20 },
+    password: { minLength: 8, maxLength: 256 },
+  },
+  BackupFolder: {
+    folder: { maxLength: 1024 },
+  },
+  BackupInspect: {
+    file: { minLength: 1, maxLength: 120 },
+    password: { maxLength: 256 },
+  },
+  BackupRestoreStart: {
+    confirm: { maxLength: 20 },
+    parts: { minItems: 1, maxItems: 20 },
+  },
+  BackupScheduleChange: {
+    hour: { minimum: 0, maximum: 23 },
+    weekday: { minimum: 0, maximum: 6 },
+    keep: { minimum: 1, maximum: 365 },
+    parts: { maxItems: 20 },
+    password: { minLength: 8, maxLength: 256 },
+  },
+  BackupUndo: {
+    copy: { minLength: 1, maxLength: 120 },
   },
   ModuleLogChange: {
     topics: { maxItems: 100 },
@@ -1405,6 +1766,7 @@ export const LIMITS = {
     nameSpans: { maxItems: 40 },
     parentsPin: { maxLength: 12 },
     ratingCountry: { minLength: 2, maxLength: 2 },
+    hwEncoders: { maxLength: 700 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },
@@ -1423,6 +1785,11 @@ export const LIMITS = {
     percent: { minimum: 0, maximum: 100 },
   },
 } as const
+
+/** What `downloadBackup` can be asked. */
+export interface DownloadBackupQuery {
+  st: string
+}
 
 /** What `downloadLogBundle` can be asked. */
 export interface DownloadLogBundleQuery {
@@ -1649,6 +2016,58 @@ export const findPairing = (http: Http, body: PairingCode, options?: Options): P
 
 /** Approve the device, which signs it in, or refuse it. */
 export const answerPairing = (http: Http, pairingId: string, body: PairingAnswer, options?: Options): Promise<void> => http.none('POST', `/pairings/${segment(pairingId)}/answer`, body, options)
+
+/** The backups kept, the folder and schedule, and how the job going is. */
+export const getBackup = (http: Http, options?: Options): Promise<BackupView> => http.json('GET', '/backup', undefined, options)
+
+/** Stop the backup or check going now. Fine when nothing runs. */
+export const cancelBackup = (http: Http, options?: Options): Promise<void> => http.none('POST', '/backup/cancel', undefined, options)
+
+/** Make a backup now, in the background. 409 when a job runs or the backup folder isn't ready. */
+export const createBackup = (http: Http, body: BackupCreate, options?: Options): Promise<Task> => http.json('POST', '/backup/create', body, options)
+
+/**
+ * Download a backup with a link from linkBackup.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const downloadBackupPath = (query: DownloadBackupQuery): string => `/backup/download${search(query)}`
+
+/** Download a backup with a link from linkBackup. */
+export const downloadBackup = (http: Http, query: DownloadBackupQuery, options?: Options): Promise<Response> => http.raw('GET', downloadBackupPath(query), undefined, options)
+
+/** About how large each part of a backup would be. */
+export const estimateBackup = (http: Http, options?: Options): Promise<BackupSizes> => http.json('GET', '/backup/estimate', undefined, options)
+
+/** Delete a backup for good. Takes a confirmed session (confirm_needed, then confirmMe). */
+export const deleteBackup = (http: Http, name: string, options?: Options): Promise<void> => http.none('DELETE', `/backup/files/${segment(name)}`, undefined, options)
+
+/** Make a short-lived address to download a backup. Takes a confirmed session. */
+export const linkBackup = (http: Http, name: string, options?: Options): Promise<BackupLink> => http.json('POST', `/backup/files/${segment(name)}/link`, undefined, options)
+
+/** Choose the folder backups are kept in. Takes a confirmed session. */
+export const setBackupFolder = (http: Http, body: BackupFolder, options?: Options): Promise<BackupView> => http.json('PUT', '/backup/folder', body, options)
+
+/** Check a kept or uploaded backup from end to end, in the background. Nothing changes. */
+export const inspectBackup = (http: Http, body: BackupInspect, options?: Options): Promise<Task> => http.json('POST', '/backup/restore/inspect', body, options)
+
+/** Take back a restore that waits for the next start. 409 while it is still being unpacked. */
+export const cancelRestore = (http: Http, options?: Options): Promise<Cancelled> => http.json('DELETE', '/backup/restore/request', undefined, options)
+
+/** Restore the checked backup. It is unpacked in the background, and the server restarts to bring it in. */
+export const startRestore = (http: Http, body: BackupRestoreStart, options?: Options): Promise<Task> => http.json('POST', '/backup/restore/start', body, options)
+
+/** Upload a backup ZIP, to be checked and restored. */
+export const uploadBackup = (http: Http, options?: Options): Promise<Response> => http.raw('POST', '/backup/restore/upload', undefined, options)
+
+/** Set the automatic backups. */
+export const setBackupSchedule = (http: Http, body: BackupScheduleChange, options?: Options): Promise<BackupSchedule> => http.json('PUT', '/backup/schedule', body, options)
+
+/** Put back what a restore replaced, and restart. Takes a confirmed session. 404 when there is no such copy. */
+export const undoRestore = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/backup/undo', body, options)
+
+/** Bring back an earlier copy made by a reset, and restart. Takes a confirmed session. */
+export const restoreResetCopy = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/reset/restore', body, options)
 
 /** The log settings, files and crash reports, and what is being recorded. */
 export const getLogSettings = (http: Http, options?: Options): Promise<LogSettings> => http.json('GET', '/logs', undefined, options)
@@ -1957,3 +2376,25 @@ export const getTask = (http: Http, taskId: string, options?: Options): Promise<
 
 /** Ask a running task to stop. It stops at the next safe place. 409 when it isn't running. */
 export const cancelTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${segment(taskId)}/cancel`, undefined, options)
+
+/** Where the server's own update stands. What is installed, what is newer, and how an install is going. */
+export const getUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('GET', '/update', undefined, options)
+
+/** Ask GitHub for a new release now. An answer less than a minute old is reused, so this can't flood GitHub. */
+export const checkForUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('POST', '/update/check', undefined, options)
+
+/** Download, check and install the newest release in the background, then restart. Follow it with getUpdate. 409 with the reason when this copy can't. */
+export const applyUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('POST', '/update/apply', undefined, options)
+
+/** Download the installer for this system in the background and check it against the release's signed checksums, for a copy that can't replace its own files. 409 with the reason when it can't. */
+export const fetchUpdateInstaller = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('POST', '/update/installer', undefined, options)
+
+/**
+ * The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getUpdateInstallerPath = (): string => '/update/installer'
+
+/** The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked. */
+export const getUpdateInstaller = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getUpdateInstallerPath(), undefined, options)

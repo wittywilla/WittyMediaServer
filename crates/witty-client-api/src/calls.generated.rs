@@ -161,6 +161,85 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::POST, path(&["pairings", pairing_id, "answer"])?, Some(body)).await
     }
 
+    /// The backups kept, the folder and schedule, and how the job going is.
+    pub async fn get_backup(&self) -> Result<BackupView, Error> {
+        self.send(Method::GET, path(&["backup"])?, None::<&()>).await
+    }
+
+    /// Stop the backup or check going now. Fine when nothing runs.
+    pub async fn cancel_backup(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["backup", "cancel"])?, None::<&()>).await
+    }
+
+    /// Make a backup now, in the background. 409 when a job runs or the backup folder isn't ready.
+    pub async fn create_backup(&self, body: &BackupCreate) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["backup", "create"])?, Some(body)).await
+    }
+
+    /// Download a backup with a link from linkBackup.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn download_backup_path(&self, query: &DownloadBackupQuery) -> Result<String, Error> {
+        with_query(path(&["backup", "download"])?, query)
+    }
+
+    /// About how large each part of a backup would be.
+    pub async fn estimate_backup(&self) -> Result<BackupSizes, Error> {
+        self.send(Method::GET, path(&["backup", "estimate"])?, None::<&()>).await
+    }
+
+    /// Delete a backup for good. Takes a confirmed session (confirm_needed, then confirmMe).
+    pub async fn delete_backup(&self, name: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["backup", "files", name])?, None::<&()>).await
+    }
+
+    /// Make a short-lived address to download a backup. Takes a confirmed session.
+    pub async fn link_backup(&self, name: &str) -> Result<BackupLink, Error> {
+        self.send(Method::POST, path(&["backup", "files", name, "link"])?, None::<&()>).await
+    }
+
+    /// Choose the folder backups are kept in. Takes a confirmed session.
+    pub async fn set_backup_folder(&self, body: &BackupFolder) -> Result<BackupView, Error> {
+        self.send(Method::PUT, path(&["backup", "folder"])?, Some(body)).await
+    }
+
+    /// Check a kept or uploaded backup from end to end, in the background. Nothing changes.
+    pub async fn inspect_backup(&self, body: &BackupInspect) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["backup", "restore", "inspect"])?, Some(body)).await
+    }
+
+    /// Take back a restore that waits for the next start. 409 while it is still being unpacked.
+    pub async fn cancel_restore(&self) -> Result<Cancelled, Error> {
+        self.send(Method::DELETE, path(&["backup", "restore", "request"])?, None::<&()>).await
+    }
+
+    /// Restore the checked backup. It is unpacked in the background, and the server restarts to bring it in.
+    pub async fn start_restore(&self, body: &BackupRestoreStart) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["backup", "restore", "start"])?, Some(body)).await
+    }
+
+    /// Upload a backup ZIP, to be checked and restored.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn upload_backup_path(&self) -> Result<String, Error> {
+        path(&["backup", "restore", "upload"])
+    }
+
+    /// Set the automatic backups.
+    pub async fn set_backup_schedule(&self, body: &BackupScheduleChange) -> Result<BackupSchedule, Error> {
+        self.send(Method::PUT, path(&["backup", "schedule"])?, Some(body)).await
+    }
+
+    /// Put back what a restore replaced, and restart. Takes a confirmed session. 404 when there is no such copy.
+    pub async fn undo_restore(&self, body: &BackupUndo) -> Result<Restarting, Error> {
+        self.send(Method::POST, path(&["backup", "undo"])?, Some(body)).await
+    }
+
+    /// Bring back an earlier copy made by a reset, and restart. Takes a confirmed session.
+    pub async fn restore_reset_copy(&self, body: &BackupUndo) -> Result<Restarting, Error> {
+        self.send(Method::POST, path(&["reset", "restore"])?, Some(body)).await
+    }
+
     /// The log settings, files and crash reports, and what is being recorded.
     pub async fn get_log_settings(&self) -> Result<LogSettings, Error> {
         self.send(Method::GET, path(&["logs"])?, None::<&()>).await
@@ -497,5 +576,32 @@ impl<T: Transport> Client<T> {
     /// Ask a running task to stop. It stops at the next safe place. 409 when it isn't running.
     pub async fn cancel_task(&self, task_id: &str) -> Result<(), Error> {
         self.send_empty(Method::POST, path(&["tasks", task_id, "cancel"])?, None::<&()>).await
+    }
+
+    /// Where the server's own update stands. What is installed, what is newer, and how an install is going.
+    pub async fn get_update(&self) -> Result<UpdateStatus, Error> {
+        self.send(Method::GET, path(&["update"])?, None::<&()>).await
+    }
+
+    /// Ask GitHub for a new release now. An answer less than a minute old is reused, so this can't flood GitHub.
+    pub async fn check_for_update(&self) -> Result<UpdateStatus, Error> {
+        self.send(Method::POST, path(&["update", "check"])?, None::<&()>).await
+    }
+
+    /// Download, check and install the newest release in the background, then restart. Follow it with getUpdate. 409 with the reason when this copy can't.
+    pub async fn apply_update(&self) -> Result<UpdateStatus, Error> {
+        self.send(Method::POST, path(&["update", "apply"])?, None::<&()>).await
+    }
+
+    /// Download the installer for this system in the background and check it against the release's signed checksums, for a copy that can't replace its own files. 409 with the reason when it can't.
+    pub async fn fetch_update_installer(&self) -> Result<UpdateStatus, Error> {
+        self.send(Method::POST, path(&["update", "installer"])?, None::<&()>).await
+    }
+
+    /// The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_update_installer_path(&self) -> Result<String, Error> {
+        path(&["update", "installer"])
     }
 }

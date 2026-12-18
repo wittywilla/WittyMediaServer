@@ -25,7 +25,7 @@ impl Scanner {
             .inner
             .library
             .core
-            .libraries(&self.inner.viewer)
+            .libraries_for_server()
             .await
             .map_err(|e| Error::invalid("library", e.to_string()))?;
         let mut started = Vec::new();

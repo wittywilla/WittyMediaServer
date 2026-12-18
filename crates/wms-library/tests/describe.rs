@@ -25,6 +25,7 @@ const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 pub struct World {
     pub dir: tempfile::TempDir,
     pub db: Db,
+    pub core: Core,
     pub library: Library,
     pub media: PathBuf,
 }
@@ -34,10 +35,10 @@ pub async fn world() -> World {
     let db = Db::open(&dir.path().join("data")).unwrap();
     let core = Core::new(db.clone()).await.unwrap();
     core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
-    let library = Library::start(db.clone(), core).await.unwrap();
+    let library = Library::start(db.clone(), core.clone()).await.unwrap();
     let media = dir.path().join("media");
     std::fs::create_dir_all(&media).unwrap();
-    World { dir, db, library, media }
+    World { dir, db, core, library, media }
 }
 
 pub fn png() -> Vec<u8> {
@@ -59,7 +60,7 @@ pub fn config() -> Config {
 
 pub fn sources(w: &World, f: FixtureFetch, cfg: Config) -> (Sources, Arc<FixtureFetch>) {
     let f = Arc::new(f);
-    let meta = Arc::new(wms_metadata::Sources::new(cfg, f.clone()));
+    let meta = Arc::new(wms_metadata::Sources::new(cfg, f.clone()).with_watch_store(w.library.watch_store()));
     let images = ImageCache::new(w.dir.path().join("images"));
     let s = Sources::new(meta, f.clone(), images).with_settings(DescribeSettings {
         save_metadata: false,
@@ -100,7 +101,9 @@ pub async fn add_film(w: &World, file: &str) -> i64 {
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d).unwrap();
     }
-    std::fs::write(&path, b"x").unwrap();
+    if !path.exists() {
+        std::fs::write(&path, b"x").unwrap();
+    }
     let media = w.media.to_string_lossy().into_owned();
     let (path, name) = (path.to_string_lossy().into_owned(), file.to_string());
     w.db.write(move |tx| {
@@ -551,7 +554,7 @@ async fn the_match_queue_filters_scores_and_suggests() {
     let stop = AtomicBool::new(false);
     let rep = w.library.suggest_matches(1, &s, &stop).await.unwrap();
     assert!(rep.looked >= 1 && !rep.stopped);
-    assert!(!wms_library::suggest_status().running);
+    assert!(!w.library.suggest_status().running);
     assert!(w.library.suggestion_count(1).await.unwrap() >= 1);
     let after = w.library.match_queue(q(Some("all"))).await.unwrap();
     assert!(after.rows.iter().all(|r| r.provider.is_some() == (r.id != odd)));
@@ -778,7 +781,7 @@ async fn network_facts_are_filled_once_for_shows_without_them() {
     let (asked, found) = w.library.fill_network_facts(2, &s).await.unwrap();
     assert_eq!((asked, found), (1, 1), "{:?}", f.requests().iter().map(|r| r.url.clone()).collect::<Vec<_>>());
     assert_eq!(fields(&w, show).await["network"], "Coast TV");
-    assert!(!wms_library::network_facts_progress().running);
+    assert!(!w.library.network_facts_progress().running);
     // Nothing is asked again.
     assert_eq!(w.library.fill_network_facts(2, &s).await.unwrap(), (0, 0));
 }
@@ -973,4 +976,162 @@ async fn thumbnails_small_copies_and_trimming() {
     assert!(tiny.trim().removed >= 2);
     assert!(!still.exists());
     assert!(s.images.path_of(stored.trim_start_matches("cache:")).unwrap().exists());
+}
+
+fn listing_fetch() -> FixtureFetch {
+    let providers = json!({"results": {"US": {"flatrate": [{"provider_id": 1, "provider_name": "Lantern Plus"}]}}});
+    FixtureFetch::new()
+        .json("/movie/11/watch/providers", providers)
+        .json("/search/movie", lantern_search())
+        .json("/search/tv", json!({"results": []}))
+        .json("/movie/11", lantern())
+}
+
+#[tokio::test]
+async fn kept_watch_answers_outlive_a_restart() {
+    let w = world().await;
+    let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let (s, f) = sources(&w, listing_fetch(), config());
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    let all: Vec<String> = wms_metadata::listings::ACKNOWLEDGEMENTS.iter().map(|x| (*x).to_string()).collect();
+    w.library.set_listings(true, "US", &all, &s).await.unwrap();
+    assert_eq!(w.library.check_listings(1, 10, &s).await.unwrap(), 1);
+    assert_eq!(f.count("watch/providers"), 1);
+    // Let the write-through finish, then "restart": a new library over the same database and a new transport.
+    for _ in 0..50 {
+        let n: i64 = w
+            .db
+            .read(|c| Ok::<_, wms_library::Error>(c.query_row("SELECT count(*) FROM watch_answers", [], |r| r.get(0))?))
+            .await
+            .unwrap();
+        if n == 1 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let again = Library::start(w.db.clone(), w.core.clone()).await.unwrap();
+    let f2 = Arc::new(listing_fetch());
+    let meta = Arc::new(wms_metadata::Sources::new(config(), f2.clone()).with_watch_store(again.watch_store()));
+    let s2 = Sources::new(meta, f2.clone(), ImageCache::new(w.dir.path().join("images")));
+    // Forget the check, so the title is asked about again; the answer comes from the database, not the service.
+    w.db.write(|tx| Ok::<_, wms_library::Error>(tx.execute("DELETE FROM listing_checks", [])?)).await.unwrap();
+    assert_eq!(again.check_listings(1, 10, &s2).await.unwrap(), 1);
+    assert_eq!(f2.count("watch/providers"), 0, "kept answers are read from the database");
+}
+
+#[tokio::test]
+async fn two_library_instances_share_no_state() {
+    use std::sync::atomic::AtomicBool;
+    let w = world().await;
+    let other = Library::start(w.db.clone(), w.core.clone()).await.unwrap();
+    add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let (s, _) = sources(&w, lantern_fetch(), config());
+    let rep = w.library.suggest_matches(1, &s, &AtomicBool::new(false)).await.unwrap();
+    assert!(rep.looked >= 1);
+    assert_eq!(w.library.suggest_status().done, rep.looked);
+    assert_eq!(other.suggest_status(), Default::default(), "the other instance saw nothing");
+    let (s2, _) = sources(&w, FixtureFetch::new(), config());
+    w.library.health_check_sidecars(Some(1), 10, std::time::Duration::from_secs(5)).await.unwrap();
+    assert!(!other.network_facts_progress().running);
+    let _ = s2;
+}
+
+#[tokio::test]
+async fn a_stop_flag_ends_a_metadata_folder_apply() {
+    let w = world().await;
+    let a = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let (s, _) = sources(&w, lantern_fetch(), config());
+    w.library.describe_items(1, &[a], false, &s).await.unwrap();
+    let out = w.dir.path().join("metafolder");
+    std::fs::create_dir_all(&out).unwrap();
+    let go = StopFlag::default();
+    w.library.metafolder_export(Some(1), &out, &go).await.unwrap();
+    let mut found = vec![];
+    files_under(&out, "json", &mut found);
+    let file = found.iter().find(|p| std::fs::read_to_string(p).unwrap().contains("wittyMetadata")).unwrap().clone();
+    let mut doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    doc["tagline"] = json!("Edited");
+    std::fs::write(&file, doc.to_string()).unwrap();
+    // Stopped before it starts: nothing is applied, and the edit is still waiting.
+    let stop = StopFlag::default();
+    stop.stop();
+    let r = w.library.metafolder_apply(&out, &s, None, &stop).await.unwrap();
+    assert_eq!((r.result.applied, r.batch.as_str()), (0, ""));
+    assert_eq!(fields(&w, a).await["tagline"], "Lit.");
+    assert_eq!(w.library.metafolder_preview(&out).await.unwrap().total, 1);
+    // A stopped export writes nothing either.
+    let stopped_out = w.dir.path().join("other");
+    std::fs::create_dir_all(&stopped_out).unwrap();
+    let e = w.library.metafolder_export(Some(1), &stopped_out, &stop).await.unwrap();
+    assert_eq!(e.written, 0);
+    // Not stopped: it goes through.
+    assert_eq!(w.library.metafolder_apply(&out, &s, None, &go).await.unwrap().result.applied, 1);
+}
+
+fn real_ffmpeg() -> Option<std::path::PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).flat_map(|d| [d.join("ffmpeg"), d.join("ffmpeg.exe")]).find(|p| p.is_file())
+}
+
+#[tokio::test]
+async fn a_real_ffmpeg_makes_a_video_still_and_a_frame_poster() {
+    let Some(ffmpeg) = real_ffmpeg() else {
+        eprintln!("skipped: ffmpeg is not on PATH");
+        return;
+    };
+    let w = world().await;
+    let media = w.media.join("Test Clip (2002).mkv");
+    let made = std::process::Command::new(&ffmpeg)
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=duration=3:size=320x240:rate=10",
+        ])
+        .arg(&media)
+        .status();
+    if !made.is_ok_and(|s| s.success()) {
+        eprintln!("skipped: ffmpeg could not make the test clip");
+        return;
+    }
+    let run: wms_library::Ffmpeg = {
+        let ffmpeg = ffmpeg.clone();
+        Arc::new(move |args: &[String]| {
+            let out = std::process::Command::new(&ffmpeg).args(args).output().map_err(|e| e.to_string())?;
+            if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).into_owned()) }
+        })
+    };
+    let (s, _) = sources(&w, FixtureFetch::new(), config());
+    let store = wms_library::PictureStore::new(w.dir.path().join("cache"), s.images.clone(), 2);
+    let input = vec!["-i".to_string(), media.to_string_lossy().into_owned()];
+    let of = wms_library::StillOf {
+        input: &input,
+        path: &media.to_string_lossy(),
+        mtime: wms_library::mtime_secs(&media),
+        size: std::fs::metadata(&media).unwrap().len(),
+        runtime_sec: 3.0,
+    };
+    let still = store.video_still(&of, 160, &run).unwrap();
+    let (iw, _) = image::image_dimensions(&still).unwrap();
+    assert_eq!(iw, 160);
+    // A frame poster for a film file.
+    let id = add_film(&w, "Test Clip (2002).mkv").await;
+    let r = w.library.make_posters(1, &s, Some(run)).await.unwrap();
+    assert_eq!(r.frames, 1);
+    let loc: String =
+        w.db.read(move |c| {
+            Ok::<_, wms_library::Error>(c.query_row(
+                "SELECT location FROM item_pictures WHERE item_id = ?1 AND role = 'poster'",
+                [id],
+                |r| r.get(0),
+            )?)
+        })
+        .await
+        .unwrap();
+    let path = s.images.path_of(loc.trim_start_matches("cache:")).unwrap();
+    assert!(image::image_dimensions(&path).is_ok());
 }

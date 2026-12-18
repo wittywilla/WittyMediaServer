@@ -292,13 +292,3 @@ pub(crate) fn yes(on: bool) -> &'static str {
 pub(crate) fn word<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_value(v).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default()
 }
-
-/// What a bare `Value` says as text, for a form's parameter.
-pub(crate) fn words(v: &Value) -> String {
-    match v {
-        Value::String(s) => s.clone(),
-        Value::Number(n) => n.to_string(),
-        Value::Bool(b) => b.to_string(),
-        _ => String::new(),
-    }
-}

@@ -65,6 +65,16 @@ The SDK head past aaad5d9 (998c9b5 on) needs Rust 1.96: move rust-toolchain.toml
 
 Move the SDK pin to a commit that has both.
 
+**Also owed, from the SDK (2026-12-18):**
+- **RS5e, transcode:** reset the audio encoder's clock at each playout entry, so an entry's audio starts with its
+  video (WittyTV #1102). Use `aresample=async=1:first_pts=0` per entry, or fresh priming. The SDK's transcode
+  description promises it, and only the server encodes, so test it on a two-entry playout. Also `PATCH
+  /v1/transcode/{session} {maxHeight?, maxKbps?}`: applied at a segment boundary, on one timeline. And drawn playout
+  slates.
+- **RS5b/RS5c:** `POST /v1/ratings/allowed` and `GET /v1/server`. Feature events are delivered as `<feature>.<type>`.
+  `x-witty-capability` may name alternatives with `|`.
+- **From sdk/recordings:** wakes, activities, folder space, append, and disc titles.
+
 **Open PRs into rust-server-0.10 (2026-12-17):**
 
 | PR | What | State |

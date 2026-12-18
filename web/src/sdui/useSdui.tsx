@@ -7,7 +7,6 @@ import { useApp } from '../state'
 import { getTvMode, useTvMode } from '../tvmode/mode'
 import { onPreview, prefetchPage, serverFeatures } from './client'
 import { describe, deviceKey, deviceName, type Device } from './device'
-import { useModuleViews } from '../moduleBundles'
 import { resolve } from './routes'
 import { ownLibraryTab } from './native'
 import { t } from '../i18n'
@@ -31,16 +30,15 @@ function facts() {
 let name = ''
 const ownName = () => (name ||= deviceName(facts().desktopShell, typeof localStorage === 'undefined' ? null : localStorage, () => Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)))
 // This window as the server's look needs it, outside React (theme.ts asks for the look with it).
-export const currentDevice = (): Device => describe(facts(), [], ownName())
+export const currentDevice = (): Device => describe(facts(), ownName())
 
 export function useDevice(): Device {
   const tv = useTvMode()
-  const views = useModuleViews()
-  const [device, setDevice] = useState<Device>(() => describe(facts(), views, ownName()))
+  const [device, setDevice] = useState<Device>(() => describe(facts(), ownName()))
   useEffect(() => {
     let timer = 0
     const check = () => {
-      const next = describe(facts(), views, ownName())
+      const next = describe(facts(), ownName())
       setDevice((was) => (deviceKey(was, Number(was.viewport?.split('x')[0]) || 0) === deviceKey(next, window.innerWidth) ? was : next))
     }
     check()
@@ -49,7 +47,7 @@ export function useDevice(): Device {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
     mq.addEventListener('change', check)
     return () => { window.clearTimeout(timer); window.removeEventListener('resize', later); mq.removeEventListener('change', check) }
-  }, [tv, views])
+  }, [tv])
   return device
 }
 

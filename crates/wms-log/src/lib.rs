@@ -1,18 +1,36 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Logging: readable text for whoever started the server, and a JSON line for each entry in a file.
+//! Logging: readable text for whoever started the server, and a line of JSON for each entry in a file.
 //!
-//! A new file is started each day and the newest [`KEPT`] are kept. Passwords and tokens are held in types that
-//! print as `[hidden]`, so they can't reach a log by accident.
+//! Every entry belongs to an area (a [`Category`]) with its own level, can be an audit record that no level silences,
+//! and passes through [`redact::redact`] so secrets never reach a file. The last minutes of everything are kept in
+//! memory by the flight recorder for crash reports. Support bundles, sanitizing and the viewer's search live here too.
 
-use std::{io::IsTerminal, path::Path};
+pub mod bundle;
+pub mod calls;
+pub mod client_errors;
+pub mod crash;
+pub mod explain;
+mod hub;
+pub mod level;
+pub mod proc;
+pub mod query;
+pub mod record;
+pub mod redact;
+pub mod sanitize;
+pub mod settings;
+pub mod trace;
+pub mod writer;
 
-use tracing_appender::{
-    non_blocking::WorkerGuard,
-    rolling::{RollingFileAppender, Rotation},
-};
-use tracing_subscriber::{EnvFilter, Layer, fmt, layer::SubscriberExt, util::SubscriberInitExt};
+use std::path::Path;
+
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+
+pub use hub::{HubLayer, Logger, ModuleActivity, ModuleLog, logger};
+pub use level::{CATEGORIES, Category, Level};
+pub use record::Record;
+pub use settings::Settings;
 
 /// How many days of log files are kept.
 pub const KEPT: usize = 14;
@@ -36,54 +54,183 @@ pub enum Error {
     Twice,
 }
 
-/// Keeps the log file open. Dropping it writes whatever is still waiting.
-#[derive(Debug)]
+/// Keeps the log going. Dropping it writes whatever is still waiting.
 #[must_use = "the log file is closed when this is dropped"]
 pub struct Log {
-    _file: WorkerGuard,
+    logger: Logger,
+}
+
+impl std::fmt::Debug for Log {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Log")
+    }
+}
+
+impl Log {
+    /// The handle for changing logging while the server runs.
+    pub fn logger(&self) -> Logger {
+        self.logger.clone()
+    }
+}
+
+impl Drop for Log {
+    fn drop(&mut self) {
+        self.logger.stop();
+    }
+}
+
+/// What a filter says: the general level and the levels of single areas.
+pub type Filter = (Level, Vec<(&'static str, Level)>);
+
+/// Reads the level or filter given with `--log`: a level (`debug`, `info`, ...) for the general area, and
+/// `area=level` for others, separated by commas. `debug` as a plain level also makes every area detailed.
+pub fn parse_filter(filter: &str) -> Result<Filter, Error> {
+    let mut general = Level::Info;
+    let mut per = Vec::new();
+    for part in filter.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        match part.split_once('=') {
+            Some((area, level)) => {
+                let l = Level::parse(level).ok_or_else(|| Error::Filter(level.into()))?;
+                if let Some(c) = CATEGORIES.iter().find(|c| c.id == area.trim()) {
+                    per.push((c.id, l));
+                }
+            }
+            None => general = Level::parse(part).ok_or_else(|| Error::Filter(part.into()))?,
+        }
+    }
+    Ok((general, per))
+}
+
+/// Makes the logger without installing it, for tests and for programs that install it themselves.
+pub fn build(folder: &Path, filter: &str, console: bool) -> Result<(Log, HubLayer), Error> {
+    let (general, per) = parse_filter(filter)?;
+    writer::check_dir(folder).map_err(|message| Error::Folder { folder: folder.display().to_string(), message })?;
+    let (logger, layer) = Logger::new(Some(folder), console);
+    logger.set_level(level::DEFAULT_CATEGORY, general);
+    for (c, l) in per {
+        logger.set_level(c, l);
+    }
+    if general == Level::Debug {
+        logger.set_floor(Level::Debug);
+    }
+    Ok((Log { logger }, layer))
 }
 
 /// Starts logging for the whole program.
 pub fn start(folder: &Path, filter: &str) -> Result<Log, Error> {
-    let filter = || EnvFilter::try_new(filter).map_err(|_| Error::Filter(filter.into()));
-    let failed =
-        |e: &dyn std::fmt::Display| Error::Folder { folder: folder.display().to_string(), message: e.to_string() };
-    std::fs::create_dir_all(folder).map_err(|e| failed(&e))?;
-    let file = RollingFileAppender::builder()
-        .rotation(Rotation::DAILY)
-        .filename_prefix("server")
-        .filename_suffix("log")
-        .max_log_files(KEPT)
-        .build(folder)
-        .map_err(|e| failed(&e))?;
-    // Writing happens on its own thread: a slow disk must not hold up a stream.
-    let (file, guard) = tracing_appender::non_blocking(file);
-    let to_file = fmt::layer().json().flatten_event(true).with_writer(file).with_filter(filter()?);
-    let to_screen = fmt::layer()
-        .with_writer(std::io::stderr)
-        .with_ansi(std::io::stderr().is_terminal())
-        .with_target(false)
-        .with_filter(filter()?);
-    tracing_subscriber::registry().with(to_file).with(to_screen).try_init().map_err(|_| Error::Twice)?;
-    Ok(Log { _file: guard })
+    let (log, layer) = build(folder, filter, true)?;
+    tracing_subscriber::registry().with(layer).try_init().map_err(|_| Error::Twice)?;
+    hub::set_active(&log.logger);
+    Ok(log)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn lines(dir: &Path) -> Vec<Record> {
+        let mut out = Vec::new();
+        for e in std::fs::read_dir(dir).expect("folder").flatten() {
+            if let Ok(text) = std::fs::read_to_string(e.path()) {
+                out.extend(text.lines().filter_map(Record::parse));
+            }
+        }
+        out
+    }
+
     #[test]
-    fn entries_reach_the_file_as_json() {
-        let dir = std::env::temp_dir().join(format!("wms-log-{}", std::process::id()));
-        let log = start(&dir, "info").expect("start");
-        tracing::info!(answer = 42, "hello");
-        tracing::debug!("not this");
-        drop(log);
-        let file = std::fs::read_dir(&dir).expect("folder").next().expect("a file").expect("a file").path();
-        let text = std::fs::read_to_string(file).expect("read");
-        std::fs::remove_dir_all(&dir).expect("clean up");
-        assert_eq!(text.lines().count(), 1);
-        let line: serde_json::Value = serde_json::from_str(&text).expect("JSON");
-        assert_eq!((&line["message"], &line["answer"]), (&"hello".into(), &42.into()));
+    fn entries_reach_the_file_as_json_and_levels_apply() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (log, layer) = build(dir.path(), "info", false).expect("start");
+        tracing::subscriber::with_default(tracing_subscriber::registry().with(layer), || {
+            tracing::info!(answer = 42, "hello");
+            tracing::debug!("not this");
+            tracing::info!(target: "auth", "quiet at warn");
+            tracing::warn!(target: "auth", user = "ann", password = "hunter2", "bad sign-in");
+        });
+        log.logger().flush();
+        let got = lines(dir.path());
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert_eq!((got[0].msg.as_str(), got[0].attr("answer")), ("hello", Some("42")));
+        assert_eq!(got[1].cat, "auth");
+        assert_eq!(got[1].attr("password"), Some("[hidden]"));
+    }
+
+    #[test]
+    fn audit_records_are_never_silenced() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (log, layer) = build(dir.path(), "off", false).expect("start");
+        let logger = log.logger();
+        logger.set_level("auth", Level::Off);
+        tracing::subscriber::with_default(tracing_subscriber::registry().with(layer), || {
+            tracing::error!(target: "auth", "silenced");
+            tracing::error!(target: "auth", audit = true, by = "ann", "override set");
+            tracing::error!(crash = true, "a part crashed");
+        });
+        logger.flush();
+        let got = lines(dir.path());
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert!(got[0].audit && got[0].attr("by") == Some("ann"));
+        assert_eq!(got[1].level, Level::Crash);
+    }
+
+    #[test]
+    fn a_bad_level_is_refused() {
+        let dir = tempfile::tempdir().expect("dir");
+        assert!(matches!(build(dir.path(), "loud", false), Err(Error::Filter(_))));
+        let (g, per) = parse_filter("debug,auth=warn").expect("filter");
+        assert_eq!((g, per), (Level::Debug, vec![("auth", Level::Warn)]));
+    }
+
+    #[test]
+    fn the_flight_recorder_keeps_what_levels_threw_away() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (log, layer) = build(dir.path(), "warn", false).expect("start");
+        let logger = log.logger();
+        logger.set_flight(true);
+        tracing::subscriber::with_default(tracing_subscriber::registry().with(layer), || {
+            tracing::debug!("detail");
+            tracing::error!("boom");
+        });
+        logger.flush();
+        assert_eq!(lines(dir.path()).len(), 1);
+        let mut out = Vec::new();
+        assert_eq!(logger.write_flight(&mut out).expect("write"), 2);
+        logger.set_flight(false);
+        assert!(logger.flight_records().is_empty());
+    }
+
+    #[test]
+    fn recording_everything_ends_by_itself() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (log, layer) = build(dir.path(), "warn", false).expect("start");
+        let logger = log.logger();
+        tracing::subscriber::with_default(tracing_subscriber::registry().with(layer), || {
+            assert!(logger.record_everything(std::time::Duration::from_millis(150)).is_some());
+            tracing::debug!("while recording");
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            tracing::debug!("after");
+        });
+        assert!(logger.recording_until().is_none());
+        logger.flush();
+        let msgs: Vec<_> = lines(dir.path()).into_iter().map(|r| r.msg).collect();
+        assert!(msgs.contains(&"while recording".to_string()) && !msgs.contains(&"after".to_string()), "{msgs:?}");
+    }
+
+    #[test]
+    fn what_each_module_logged_lately_is_counted() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (log, layer) = build(dir.path(), "info", false).expect("start");
+        let logger = log.logger();
+        tracing::subscriber::with_default(tracing_subscriber::registry().with(layer), || {
+            tracing::info!(module = "Tuner", "up");
+            tracing::warn!(module = "tuner", "weak signal");
+            tracing::error!(module = "karaoke", "failed");
+        });
+        let a = logger.module_activity();
+        assert_eq!(a["tuner"], ModuleActivity { lines: 2, warnings: 1, errors: 0 });
+        assert_eq!(a["karaoke"].errors, 1);
+        let mine = query::Query { module: Some("tuner".into()), ..query::Query::default() }.run(&logger.recent());
+        assert_eq!(mine.len(), 2);
     }
 }

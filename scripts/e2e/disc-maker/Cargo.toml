@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# Writes a synthetic DVD (a VIDEO_TS folder with no picture or sound in it) for the end-to-end disc scenario, from
+# WittyDVD's own test kit, at the commit scripts/e2e/modules.json pins for wittydvd (build-modules.py --bump keeps
+# them together). Its own workspace: not part of the server's.
+[package]
+name = "e2e-disc-maker"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "AGPL-3.0-or-later"
+
+[dependencies]
+witty-dvd = { git = "https://github.com/wittywilla/WittyDVD", rev = "754c5a13c41763bb554b46da145a3c7383abece3", features = ["testkit"] }
+
+[workspace]

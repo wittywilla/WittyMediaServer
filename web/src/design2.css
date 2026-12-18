@@ -84,7 +84,7 @@ html[data-input="pad"] .key-legend kbd, html[data-input="remote"] .key-legend kb
 .sdui .hub-head h2 { font-size: var(--role-heading-size); letter-spacing: var(--tracking-heading); font-weight: var(--weight-heading); }
 
 /* ---- a grid drawn as a list (the Dock's View) and the letter picker ---- */
-.sdui-grid.as-list { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-s); }
+.sdui-grid.as-list { display: flex; flex-direction: column; row-gap: var(--space-s); }
 .sdui-grid.as-list .sdui-item .card { width: 100%; display: grid; grid-template-columns: 3.5rem 1fr; align-items: center; gap: var(--space-m); }
 .sdui-grid.as-list .sdui-item .card .poster { width: 3.5rem; }
 .sdui-grid.as-list .sdui-item .card .title { margin: 0; }
@@ -121,24 +121,6 @@ html.tv-mode .sdui-widgets { gap: var(--space-l); }
 .brand-badge img, .brand .brand-badge img { inline-size: 100%; block-size: 100%; object-fit: contain; } /* over .brand img and .top-brand img, which size a bare picture */
 
 /* ---- the rail: closed (icons and the mark), open (the full menu, on hover, focus or kept open), and a library's drawer ---- */
-@media (min-width: 901px) {
-  .app.nav-rail .sidebar { z-index: var(--z-drawer); transition: width var(--dur-focus) var(--ease-out); }
-  .app.nav-rail .sidebar:is(:hover, :focus-within), .app.nav-rail .sidebar.keep-open { width: var(--rail-open, 240px); align-items: stretch; box-shadow: var(--elev-3-shadow); }
-  .app.nav-rail .sidebar:is(:hover, :focus-within) :is(.nav-text, .nav-section, .nav-empty), .app.nav-rail .sidebar.keep-open :is(.nav-text, .nav-section, .nav-empty) { display: revert; }
-  .app.nav-rail .sidebar:is(:hover, :focus-within) .nav-link, .app.nav-rail .sidebar.keep-open .nav-link { justify-content: flex-start; padding-inline: var(--sp-3); }
-  .app.nav-rail .sidebar:is(:hover, :focus-within) .brand, .app.nav-rail .sidebar.keep-open .brand { justify-content: flex-start; padding-inline: var(--sp-3); }
-  .app.nav-rail .sidebar.keep-open { box-shadow: none; position: sticky; }
-  .rail-keep { display: none; align-items: center; gap: var(--sp-3); padding: var(--sp-3); margin-top: auto; }
-  .app.nav-rail .sidebar:is(:hover, :focus-within) .rail-keep, .app.nav-rail .sidebar.keep-open .rail-keep { display: flex; }
-}
-.rail-drawer { position: fixed; z-index: calc(var(--z-drawer) - 1); inset-block: 0; inset-inline-start: var(--rail); inline-size: var(--rail-drawer, 360px); padding: var(--sp-6) var(--sp-3); background: var(--elev-1-fill); border-inline-end: 1px solid var(--elev-1-line); display: grid; align-content: start; gap: var(--sp-1); overflow-y: auto; }
-.rail-drawer-head { display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-3) var(--sp-4); }
-.rail-drawer-head h2 { margin: 0; font-size: var(--role-heading-size); letter-spacing: var(--tracking-heading); }
-.rail-drawer-head p { margin: 0; font-size: var(--text-sm); }
-.rail-drawer-ic { display: grid; place-items: center; inline-size: 3rem; block-size: 3rem; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-text); }
-.rail-drawer-ic svg { inline-size: 1.5rem; block-size: 1.5rem; }
-@media (min-width: 901px) { .app.nav-rail .rail-drawer ~ .main { margin-inline-start: var(--rail-drawer, 360px); } }
-@media (prefers-reduced-motion: reduce) { .app.nav-rail .sidebar { transition: none; } }
 
 /* ---- the layout editor ---- */
 .shell-regions { display: grid; gap: var(--space-s); margin-top: var(--space-m); }
@@ -147,42 +129,24 @@ html.tv-mode .sdui-widgets { gap: var(--space-l); }
 .shell-region label { display: flex; align-items: center; gap: var(--space-s); color: var(--fg-2); font-size: var(--text-sm); }
 
 /* ---- regions placed by the layout editor (data-r-* on the frame) ---- */
-.app[data-r-search="hidden"] .topbar .search, .app[data-r-brand="hidden"] :is(.sidebar .brand, .top-brand), .app[data-r-hero="hidden"] .hero, .app[data-r-dock="hidden"] .dock, .app[data-r-legend="hidden"] .key-legend, .app[data-r-clock="hidden"] .clock { display: none; }
-@media (min-width: 901px) { .app[data-r-nav="end"] { flex-direction: row-reverse; } .app[data-r-nav="end"] .sidebar { border-inline-end: 0; border-inline-start: 1px solid var(--border); } }
-.app[data-r-search="floating"] .topbar .search { position: fixed; inset-block-end: var(--space-l); inset-inline-end: var(--space-l); z-index: var(--z-popover); max-inline-size: 22rem; box-shadow: var(--elev-3-shadow); }
-.app[data-r-brand="center"] .topbar .top-brand { margin-inline: auto; }
+.app[data-r-hero="hidden"] .hero, .app[data-r-dock="hidden"] .dock, .app[data-r-legend="hidden"] .key-legend, .app[data-r-clock="hidden"] .clock { display: none; }
+@media (min-width: 901px) { .app[data-r-nav="end"] { flex-direction: row-reverse; }  }
 
 /* ---- finishes of the top-bar nav styles (data-nav-style on the frame), in the theme's own colours ---- */
-.app[data-nav-style="floatingGlassBar"] .topbar { margin: var(--space-s) var(--gutter) 0; border-radius: var(--r-full); background: color-mix(in srgb, var(--elev-2-fill) 86%, transparent); border: 1px solid var(--elev-2-line); box-shadow: var(--elev-3-shadow); background-image: linear-gradient(180deg, color-mix(in srgb, var(--on-image) 14%, transparent), transparent 60%); padding-block: calc(var(--sp-3) - 1px); padding-inline: max(var(--gutter), calc((100% - var(--page-max)) / 2 - var(--gutter))); }
+
 /* The floating bar stands off the top by --space-s. That margin is part of the room the bar measures (--bar-space,
    styles.css), so a picture that opens the page runs up behind the glass to the very top, and anything else starts below. */
 /* Its backing is the pill's own shape: the surface that fades in as the page scrolls under it (::before) takes the
    bar's corners, and the soft edge drawn under a bar at the top of the window (::after) isn't drawn, since a floating
    bar has page all round it, not below it. Doubled class: these beat the phone's and the picture's rules. */
-.app[data-nav-style="floatingGlassBar"] .topbar.topbar::before { border-radius: inherit; }
-.app[data-nav-style="floatingGlassBar"] .topbar.topbar::after { display: none; }
-.app[data-nav-style="cableBar"] .topbar { background: var(--bg-2); color: var(--fg); border-radius: 0; border-block-end: 2px solid var(--accent); }
-.app[data-nav-style="cableBar"] .topnav-link { color: var(--fg); border-radius: 0; border: 1px solid var(--border-strong); }
-.app[data-nav-style="cableBar"] .topnav-link.active { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-.app[data-nav-style="bevelBar"] .topbar { background: linear-gradient(180deg, var(--bg-4), var(--bg-3) 55%, var(--bg-2)); border-bottom: 1px solid var(--border-strong); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--on-image) 22%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--picture-bg) 30%, transparent); }
-.app[data-nav-style="bevelBar"] .topnav-link { border-radius: var(--r-sm); }
-.app[data-nav-style="teleKeys"] .topnav-link { border-radius: 0; border-bottom: 4px solid var(--fg-3); font-weight: 700; text-transform: uppercase; letter-spacing: var(--tracking-label); }
-.app[data-nav-style="teleKeys"] .topnav-link:nth-child(4n+1) { border-bottom-color: var(--danger); }
-.app[data-nav-style="teleKeys"] .topnav-link:nth-child(4n+2) { border-bottom-color: var(--ok); }
-.app[data-nav-style="teleKeys"] .topnav-link:nth-child(4n+3) { border-bottom-color: var(--warn); }
-.app[data-nav-style="teleKeys"] .topnav-link:nth-child(4n) { border-bottom-color: var(--accent); }
-.app[data-nav-style="crossbar"] .topnav { gap: var(--space-m); justify-content: flex-start; min-inline-size: 0; flex: 1 1 0; overflow-x: auto; scrollbar-width: none; }
+
 /* Centred while the categories fit; once they don't, they start at the left and scroll, rather than spilling
    past the left edge where the first one can't be scrolled to (justify-content: center did that). */
-.app[data-nav-style="crossbar"] .topnav > :first-child { margin-inline-start: auto; }
-.app[data-nav-style="crossbar"] .topnav > :last-child { margin-inline-end: auto; }
+
 /* When they don't fit, the row fades out at its end, as a phone's row of sections does, rather than cutting the
    last category off against the search, and the last one can scroll clear of the fade. */
-.app[data-nav-style="crossbar"] .topnav { padding-inline-end: var(--space-l); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--space-l)), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - var(--space-l)), transparent); } /* design-ok: a mask only reads how solid it is */
-.app[data-nav-style="crossbar"] .topnav-link { font-size: var(--role-title-size); background: none; border-radius: 0; border-bottom: 2px solid transparent; color: var(--fg-2); }
-.app[data-nav-style="crossbar"] .topnav-link.active { background: none; color: var(--fg); border-bottom-color: var(--accent); }
-.app[data-nav-style="ornamentTabs"] .topbar { margin: var(--space-m) auto 0; inline-size: fit-content; padding-inline: var(--gutter); /* a pill as wide as its tabs, centred: not on the page column */ max-inline-size: calc(100% - 2 * var(--gutter)); border-radius: var(--r-full); background: var(--elev-2-fill); border: 1px solid var(--elev-2-line); box-shadow: var(--elev-3-shadow); }
-.app[data-nav-style="ornamentTabs"] .topnav-link { min-block-size: 3.75rem; padding-inline: var(--space-l); }
+ /* design-ok: a mask only reads how solid it is */
+
 .ctv-banner-more { margin-top: var(--space-s); }
 
 /* ---- Carousel (Marquee): one big title at a time, centred; the neighbours smaller and quieter; only the centred one says its name ---- */
@@ -245,12 +209,6 @@ html[data-card-set="list"] .sdui-row-text b { text-transform: uppercase; letter-
 .ctv-more h3 { font-size: var(--role-title-size); margin: var(--space-m) 0 var(--space-xs); }
 
 /* The drawer starts where the open rail ends, so it is never under it; its views read from the start. */
-@media (min-width: 901px) {
-  .app.nav-rail .sidebar:is(:hover, :focus-within, .keep-open) ~ .rail-drawer { inset-inline-start: var(--rail-open, 240px); }
-  .app.nav-rail .sidebar:is(:hover, :focus-within, .keep-open) ~ .rail-drawer ~ .main { margin-inline-start: var(--rail-drawer, 360px); }
-}
-.rail-drawer .nav-link { justify-content: flex-start; text-align: start; }
-.nav-count { margin-inline-start: auto; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 
 /* One thing at a time at the foot: a film's mini player sits above the music bar, never across it. */
 .player.mini { inset-block-end: calc(20px + var(--dock-space, 0px)); }
@@ -259,17 +217,13 @@ html[data-card-set="list"] .sdui-row-text b { text-transform: uppercase; letter-
 @media (max-width: 700px), (pointer: coarse) { .btn.sm { min-height: 2.75rem; } }
 /* The drawer's views read from the start (the rail's own rule centres its icons); the music bar clears a pinned rail; a film's
    mini player sits clear of the music bar, controls and all. */
-.app.nav-rail .rail-drawer .nav-link { justify-content: flex-start; padding-inline: var(--sp-3); min-height: var(--control-h); }
-@media (min-width: 901px) {
-  .app.nav-rail:has(.sidebar.keep-open) ~ .audio-bar { left: calc(50% + var(--rail-open, 240px) / 2); width: min(1320px, calc(100% - var(--rail-open, 240px) - 48px)); }
-}
+
 body:has(.audio-bar:not(.full)) .player.mini { inset-block-end: 108px; }
 
 /* Search is last before You, so a bar this wide wraps on a narrow window rather than running off it; the music bar never
    covers the foot of a WittyTV page or its Dock. */
 @media (max-width: 700px) { .tvm-tabs { flex-wrap: wrap; } .tvm-you { margin-left: 0; } }
 body:has(.audio-bar:not(.full)) .ctv-page, body:has(.audio-bar:not(.full)) .tvm-main { padding-bottom: calc(var(--dock-space, 0px) + var(--space-m)); }
-.app[data-nav-style="crossbar"] .topbar .search { flex: 0 1 11rem; min-inline-size: 8rem; }
 
 /* ---- a look's layout wireframe, in the colours of the theme it is drawn for ---- */
 .layout-thumb { display: block; inline-size: 100%; block-size: auto; border-radius: var(--r-sm); overflow: hidden; --lt-bg: var(--bg); --lt-surface: var(--bg-2); --lt-accent: var(--accent); }
@@ -373,7 +327,6 @@ html[data-card-set="row"] .sdui-row:is(:hover, :focus-visible) :is(.muted, .sdui
 /* ---- Marquee (carousel): large posters, names under the middle one. Its heading starts at the edge like every other
    row's: a page inside the app reads from one edge (docs/DESIGN.md, Centring); it was centred, alone on Home. ---- */
 .sdui-carousel .hub-head :is(h2, h3) { font-size: var(--role-title-size); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--fg-2); }
-.sdui-carousel .card { --card-w: clamp(10rem, 19vw, 16rem); }
 .sdui-carousel .sdui-item .card .poster { box-shadow: var(--elev-3-shadow); }
 
 /* With a scene behind the page, a billboard shades only its left for the words; the scene shows through the rest. */

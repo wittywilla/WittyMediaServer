@@ -475,6 +475,22 @@ async fn a_controller_is_told_as_devices_come_change_and_go() {
 }
 
 #[tokio::test]
+async fn an_account_may_have_only_so_many_streams_open() {
+    let w = world(LONG).await;
+    let (_, token) = login(&w.server, "ada").await;
+    let mut open_ones = Vec::new();
+    for _ in 0..8 {
+        open_ones.push(open(&w.server, "/api/v2/remote-control/events", &token).await.unwrap());
+    }
+    let (status, problem) = open(&w.server, "/api/v2/remote-control/events", &token).await.err().unwrap();
+    assert_eq!((status, problem["code"].as_str()), (StatusCode::TOO_MANY_REQUESTS, Some("too_many")));
+    // Closing one makes room.
+    open_ones.pop();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(open(&w.server, "/api/v2/remote-control/events", &token).await.is_ok());
+}
+
+#[tokio::test]
 async fn a_stream_ends_with_the_sign_in_it_was_opened_by() {
     let w = world(LONG).await;
     let (ada, token) = login(&w.server, "ada").await;

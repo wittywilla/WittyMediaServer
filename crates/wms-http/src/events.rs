@@ -70,7 +70,7 @@ fn event(change: Change) -> ServerEvent {
         Change::Items { library } => ServerEvent { id: Some(library.to_string()), ..only(EventKind::Items) },
         Change::Progress { .. } => only(EventKind::Progress),
         Change::Task(task) => {
-            ServerEvent { id: Some(task.id.to_string()), task: Some(api::task(task)), ..only(EventKind::Tasks) }
+            ServerEvent { id: Some(task.id.to_string()), task: Some(api::task(*task)), ..only(EventKind::Tasks) }
         }
     }
 }

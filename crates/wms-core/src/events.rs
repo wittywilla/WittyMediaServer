@@ -45,7 +45,7 @@ pub enum Change {
     /// A library was added, changed or deleted.
     Libraries(i64),
     /// How a task is doing.
-    Task(Task),
+    Task(Box<Task>),
     /// Items in a library were added, changed or removed.
     Items {
         /// The library.
@@ -304,7 +304,7 @@ mod tests {
         let hub = Hub::new("run".into());
         hub.send(Change::Accounts);
         for percent in 0..=100 {
-            hub.send(Change::Task(Task::example(7, percent)));
+            hub.send(Change::Task(Box::new(Task::example(7, percent))));
         }
         assert_eq!(numbers(&hub, "run-0"), Some(vec![1, 102]));
     }

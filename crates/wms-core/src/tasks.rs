@@ -222,7 +222,7 @@ impl Progress {
             due.then(|| task.clone())
         });
         if let Some(task) = news {
-            self.core.tell(Change::Task(task));
+            self.core.tell(Change::Task(Box::new(task)));
         }
     }
 
@@ -309,7 +309,7 @@ impl Core {
                     running.task = Some(task.clone());
                 }
             });
-            core.tell(Change::Task(task.clone()));
+            core.tell(Change::Task(Box::new(task.clone())));
             let id = task.id;
             tokio::spawn(async move {
                 // Its own task once more: if the work panics, the record still ends.
@@ -357,7 +357,7 @@ impl Core {
         match ended {
             Ok(task) => {
                 tracing::info!(task = id, kind, state = state.word(), "a task ended");
-                self.tell(Change::Task(task));
+                self.tell(Change::Task(Box::new(task)));
             }
             Err(error) => tracing::error!(%error, task = id, kind, "a task's end couldn't be kept"),
         }

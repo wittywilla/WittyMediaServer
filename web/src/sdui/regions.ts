@@ -1,13 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The content a page gives the shell's optional regions (document.regions, catalogue revision 7): a status bar's profile, server and
+// The content a page gives the shell's optional regions (document.regions): a status bar's profile, server and
 // text, and a circular system dock's destinations. The page showing sets them and takes them away when it goes, so the shell can
 // draw them. Nothing here touches the page (regions.test.mjs).
 import { useSyncExternalStore } from 'react'
+import type { DockEntry, Document, PageRegions } from './screens.ts'
 
-export type StatusPart = { id: string; kind: 'profile' | 'server' | 'text'; text?: string }
-export type DockEntry = { id: string; label: string; icon?: string; route: string; as?: string }
-export type PageRegions = { statusBar?: StatusPart[]; systemDock?: DockEntry[] }
+
+// The page showing, for the app's frame: its regions and whether it wants a frame at all (page.frame).
+let shown: Document | undefined
+const docListeners = new Set<() => void>()
+export function setPageDocument(d: Document | undefined) {
+  if (d === shown) return
+  shown = d
+  docListeners.forEach((l) => l())
+}
+export const usePageDocument = () => useSyncExternalStore((l) => { docListeners.add(l); return () => { docListeners.delete(l) } }, () => shown, () => undefined)
+
+// How high the page's dock is as drawn at the foot (DockView), for the frame's corner to stand above. 0: none.
+let dockHeight = 0
+const dockListeners = new Set<() => void>()
+export function setPageDock(h: number) {
+  const v = Math.round(h)
+  if (v === dockHeight) return
+  dockHeight = v
+  dockListeners.forEach((l) => l())
+}
+export const usePageDock = () => useSyncExternalStore((l) => { dockListeners.add(l); return () => { dockListeners.delete(l) } }, () => dockHeight, () => 0)
 
 let current: PageRegions | undefined
 const listeners = new Set<() => void>()

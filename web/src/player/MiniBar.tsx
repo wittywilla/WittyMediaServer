@@ -10,7 +10,7 @@ import { t } from '../i18n'
 // draw it, so the mini player looks and works the same whatever is in it.
 export type MiniLine = { label: string; max: number; now: number; text?: string }
 
-export default function MiniBar({ line, title, sub, onExpand, onClose, children, after }: {
+export default function MiniBar({ line, title, sub, onExpand, onClose, children, after, framed }: {
   line?: MiniLine | null
   title: ReactNode
   sub?: ReactNode
@@ -18,6 +18,7 @@ export default function MiniBar({ line, title, sub, onExpand, onClose, children,
   onClose: () => void
   children?: ReactNode // the player's own buttons, before Full player and Stop
   after?: ReactNode    // below the bar, such as the remote's sheet
+  framed?: boolean     // in the app frame's corner, which draws the name, Full player and Stop itself
 }) {
   return (
     <div className="mini-bar" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
@@ -32,8 +33,8 @@ export default function MiniBar({ line, title, sub, onExpand, onClose, children,
       </div>
       <div className="mini-btns">
         {children}
-        <button className="ibtn" onClick={onExpand} title={t('Full player')} aria-label={t('Full player')}><IconExpand /></button>
-        <button className="ibtn" onClick={onClose} title={t('Stop')} aria-label={t('Stop')}><IconClose /></button>
+        {!framed && <button className="ibtn" onClick={onExpand} title={t('Full player')} aria-label={t('Full player')}><IconExpand /></button>}
+        {!framed && <button className="ibtn" onClick={onClose} title={t('Stop')} aria-label={t('Stop')}><IconClose /></button>}
       </div>
       {after}
     </div>

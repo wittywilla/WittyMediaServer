@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// web/tests/credits: the SDUI Credits section drawn by React from the server's conformance fixtures
-// (pkg/sdui/conformance/fixtures), as a film's page and a show's page draw it. Nothing else is needed.
+// web/tests/credits: the SDUI Credits section drawn by React from two of the SDK's golden cases
+// (src/sdui/fixtures), as a film's page and a show's page draw it. Nothing else is needed.
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -30,7 +30,7 @@ await build({
   ssr: { noExternal: true },
   build: { ssr: entry, outDir: dir, rollupOptions: { output: { entryFileNames: 'credits.test.mjs' } } },
 })
-// The test reads the fixtures beside the server's code; it is run from its own folder.
-const r = spawnSync(process.execPath, ['--test', '--test-timeout=30000', join(dir, 'credits.test.mjs')], { stdio: 'inherit', env: { ...process.env, WMS_FIXTURES: join(here, '../../pkg/sdui/conformance/fixtures') } })
+// The test reads the fixtures from the web app's own folder; it is run from its own folder.
+const r = spawnSync(process.execPath, ['--test', '--test-timeout=30000', join(dir, 'credits.test.mjs')], { stdio: 'inherit', env: { ...process.env, WMS_FIXTURES: join(here, '../src/sdui/fixtures') } })
 rmSync(dir, { recursive: true, force: true })
 process.exit(r.status === 0 ? 0 : 1)

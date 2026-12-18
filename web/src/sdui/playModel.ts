@@ -2,35 +2,31 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // What WittyPlay Online's pieces work out, with nothing of the page in it (playModel.test.mjs).
 
-// Presence, from the badge the source sends (docs/GAMING-API.md): playing and online are the same bright dot, away is amber, the rest is dim.
-export const presenceClass = (badge: string): 'on' | 'away' | 'off' => ({ playing: 'on', online: 'on', away: 'away' } as Record<string, 'on' | 'away'>)[badge.trim().toLowerCase()] || 'off'
+import { CARD_STYLES } from './cardStyles.ts'
+import type { Node } from './screens.ts'
 
 // The item the detail panel is about: the one focused, else the first.
 export function focusedOf<T extends { id: string }>(items: T[], focusId: string): T | undefined {
   return items.find((c) => c.id === focusId) || items[0]
 }
 
-// The dot for a badge: the catalogue's own tones for the person style (badgeTones: ok, warn, muted) when the card carries them, else the
-// names this app knows.
-export function dotFor(badge: string, tones?: Record<string, unknown>): 'on' | 'away' | 'off' {
-  const tone = tones?.[badge.trim()] ?? tones?.[badge.trim().toLowerCase()]
-  if (tone === 'ok') return 'on'
-  if (tone === 'warn') return 'away'
-  if (typeof tone === 'string') return 'off'
-  return presenceClass(badge)
+// The dot for whether someone is about, from the badge their card carries: the tone the catalogue gives it (ok, warn, muted).
+export function dotFor(badge: string): 'on' | 'away' | 'off' {
+  const tone = CARD_STYLES.person.badgeTones?.[badge]
+  return tone === 'ok' ? 'on' : tone === 'warn' ? 'away' : 'off'
 }
 
 // The consoles of a games row (each card's props.console), most games first, for the bar over it: none when the row holds fewer than
 // two, where a bar would choose nothing.
-export function consolesOf(items: { props?: Record<string, unknown> }[]): { name: string; count: number }[] {
+export function consolesOf(items: Node[]): { name: string; count: number }[] {
   const n = new Map<string, number>()
-  for (const it of items) { const c = it.props?.console; if (typeof c === 'string' && c) n.set(c, (n.get(c) || 0) + 1) }
+  for (const it of items) { const c = it.type === 'Card' ? it.props?.console : undefined; if (c) n.set(c, (n.get(c) || 0) + 1) }
   if (n.size < 2) return []
   return [...n].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 }
 
 // The row's cards on one console, or all of them with none chosen.
-export const onConsole = <T extends { props?: Record<string, unknown> }>(items: T[], name: string): T[] => (name ? items.filter((it) => it.props?.console === name) : items)
+export const onConsole = (items: Node[], name: string): Node[] => (name ? items.filter((it) => it.type === 'Card' && it.props?.console === name) : items)
 
 // A row of tabs in someone's own order, without those they hid: those named come first in that order, the rest keep theirs after;
 // the tab showing stays, hidden or not.

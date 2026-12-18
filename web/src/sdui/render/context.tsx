@@ -2,8 +2,8 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { createContext, use, useContext } from 'react'
 import type { Device } from '../device'
-import type { View } from '../model'
-import type { Action, Document, Layout } from '../types'
+import type { View, ViewOf } from '../model'
+import type { Action, Document, Layout, Node } from '../screens'
 
 // What every drawn component can ask of the page it is on.
 export type PageCtx = {
@@ -26,7 +26,7 @@ export type PageCtx = {
   failed: (sectionId: string) => boolean
   setQuery: (change: Record<string, string>) => void
   columns: (gridId: string, n: number) => void
-  menu: (card: View, at: { x: number; y: number }) => void
+  menu: (card: ViewOf<'Card'>, at: { x: number; y: number }) => void
 }
 
 export const Ctx = createContext<PageCtx>(null!)
@@ -46,3 +46,13 @@ export function usePress(): PressCtx {
 }
 
 export const px = (points: number, pt: number) => Math.round(points * pt * 100) / 100 + 'px'
+
+// drawn: what marks the element a node is drawn as: its name and type, for what finds it on the page (focus, the
+// conformance check in web/tests/screens), and its theme scope. Its texts are marked data-part.
+export const drawn = (view: Pick<View, 'id' | 'type' | 'scope' | 'cardStyle'>) => ({ 'data-node': view.id, 'data-type': view.type, 'data-scope': view.scope, 'data-card-style': view.cardStyle })
+
+// focusOf: a place focus can be, and whether the page starts there.
+export const focusOf = (node: Pick<Node, 'id' | 'focus'>) => ({ 'data-sdui-focus': node.focus ? node.id : undefined, 'data-focus-default': node.focus?.default ? '' : undefined })
+
+// stop: a thing with buttons of its own (a spotlight, a title's header, the filters) that the page's focus order names.
+export const stop = (view: Pick<View, 'id' | 'node'>) => ({ 'data-sdui-stop': view.id, ...focusOf(view.node), 'data-sdui-section': view.id })

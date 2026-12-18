@@ -17,7 +17,6 @@
 .app:has(~ .audio-bar) .set-nav, .app:has(~ .np) .set-nav { --set-nav-end: 128px; }
 .app:has(~ .audio-bar.collapsed) .set-nav { --set-nav-end: 88px; }
 .app:has(~ .player.mini) .set-nav { --set-nav-end: 260px; }
-body:has(.play-dock) .set-nav { --set-nav-end: calc(4.5rem + var(--text-xs) * 2 + var(--sp-5) * 2 + var(--dock-space, 0px) + env(safe-area-inset-bottom, 0px)); }
 
 /* ---------------------------------------------------------------- page */
 .set-main { min-width: 0; padding-bottom: 96px; }

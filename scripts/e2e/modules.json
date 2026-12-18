@@ -1,0 +1,24 @@
+{
+  "about": "The modules the end-to-end run installs, each pinned to a commit of its Rust branch, as modules pin the SDK. Move a pin with build-modules.py --bump (scripts/e2e/README.md). owner is the area told about its failures (scripts/e2e/harness/owners.py). A module with pending is listed in the report as pending, with why, and isn't built.",
+  "sdk": {
+    "repo": "wittywilla/WittyModule",
+    "rev": "aaad5d970984f03726cc780135fd0bbcae41db5f",
+    "why": "The witty CLI that packs and signs, from the commit the server's module host is built against (Cargo.toml on rs5a-modules)."
+  },
+  "modules": [
+    {"id": "wittydvd", "repo": "wittywilla/WittyDVD", "branch": "rust-0.10", "rev": "754c5a13c41763bb554b46da145a3c7383abece3", "owner": "discs"},
+    {"id": "wittybluray", "repo": "wittywilla/WittyBluray", "branch": "rust-0.10", "rev": "f19f7af8eb00b22576716ecd13cfdab579a16bd4", "owner": "discs"},
+    {"id": "wittycd", "repo": "wittywilla/WittyCD", "branch": "rust-0.10", "rev": "d00eed0c6c82fc38533476b8b907af29bbe00c6b", "owner": "discs"},
+    {"id": "wittyplay", "repo": "wittywilla/WittyPlay", "branch": "rust-0.10", "rev": "1a8f06cfab90dad1e3c9a390271f2834376fa1e5", "owner": "wittyplay"},
+    {"id": "wittytuner", "repo": "wittywilla/WittyTuner", "branch": "rust-0.10", "rev": "0f48727eec0de819e4c0c19fdac0ae91be86c7b0", "owner": "small"},
+    {"id": "wittycouch", "repo": "wittywilla/WittyCouch", "branch": "rust-0.10", "rev": "84f80f2795a790255ea4aa5b60cfb0bf4c6b3248", "owner": "small"},
+    {"id": "wittyrigs", "repo": "wittywilla/WittyRigs", "branch": "rust-0.10", "rev": "1115ea84ce5fc7a2437ede85171a68fe63b57859", "owner": "small"},
+    {"id": "wittyintegratedfilebrowser", "repo": "wittywilla/WittyIntegratedFileBrowser", "branch": "rust-0.10", "rev": "60e6485be5e9f6c3f1583e6ae959aec7538ed572", "owner": "small"},
+    {"id": "wittystats", "repo": "wittywilla/WittyStats", "branch": "rust-0.10", "rev": "ee1fc2f10feb35dc5bbdaf3638f69281f99cb3f0", "owner": "small"},
+    {"id": "wittyvisualizer", "repo": "wittywilla/WittyVisualizer", "branch": "rust-0.10", "rev": "4d570c46eba1fb33b68c626285a6d73fa0c0dad8", "owner": "small"},
+    {"id": "wittyphotos", "repo": "wittywilla/WittyPhotos", "branch": "rust-0.10", "rev": "d0816b03f60ce28d3873da65ef129d1d0af2d48c", "owner": "sdk"},
+    {"id": "wittytv", "repo": "wittywilla/WittyTV", "branch": null, "rev": null, "dir": "crates/wittytv", "owner": "wittytv",
+     "rows": ["BIM-001"],
+     "pending": "WittyTV has no GitHub repository yet, so CI can't fetch it. Locally: build-modules.py --local wittytv=<checkout>."}
+  ]
+}

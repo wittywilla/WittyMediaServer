@@ -453,7 +453,7 @@ if should_run "$SERVER"; then
   note "built from nothing but WittyModule and core libraries"
   if [ $skip_tests = 0 ]; then
     log=$work/$SERVER.log
-    # The server embeds the built web app, so that comes first.
+    # The server embeds the built web app, so that comes first (its build makes the frame first: web/scripts/frame-wasm.mjs).
     (cd "$dir/web" && npm ci --ignore-scripts --no-audit --no-fund && npm run build) >"$log" 2>&1 || { tail -30 "$log" | cut -c1-200; die "the web app didn't build: $log"; }
     note "the web app builds"
     (cd "$dir" && go build ./... && go vet ./...) >>"$log" 2>&1 || { tail -30 "$log" | cut -c1-200; die "the server didn't build: $log"; }

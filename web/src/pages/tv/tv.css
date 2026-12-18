@@ -39,7 +39,7 @@ html.ten-foot .ctv-page .ctv-btn.icon, html.using-controller .ctv-page .ctv-btn.
    not hidden: a box with overflow hidden can still be scrolled by focus, and Tab to the dock scrolled the whole page
    up under the top bar (#679). */
 .main:has(.ctv-page) { height: 100dvh; overflow: clip; }
-.main:has(.ctv-page) .topbar::after { display: none; }
+
 /* Its foot keeps the room for a phone's floating bar (the website's or the app's) and the player's dock, so the page's
    foot sits above them, not behind (#765). */
 .content:has(.ctv-page) { display: flex; flex-direction: column; min-height: 0; padding: 0 0 calc(var(--tabbar-space, 0px) + var(--dock-space, 0px)); overflow: clip; }
@@ -209,7 +209,6 @@ html.tv-mode .ctv-legals.one-line .ctv-legal { white-space: normal; }
 .ctv-count { position: relative; font-size: var(--text-2xs); font-weight: 700; }
 .ctv-cell.group { background: repeating-linear-gradient(90deg, var(--ctv-cell) 0 3px, var(--ctv-cell-2) 3px 6px); }
 .ctv-cell.group.focus { background: var(--ctv-hi); }
-
 
 /* The Dock under the grid (ui/Dock.tsx): the guide's own colours, one row that never moves. */
 .ctv-dock { flex: none; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 18px; padding: 6px var(--ctv-edge); background: linear-gradient(180deg, var(--ctv-panel), var(--ctv-bg)); border-top: 2px solid var(--ctv-line); font-size: var(--text-sm); }

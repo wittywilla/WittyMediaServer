@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/frame-wasm.mjs",
+    "prebuild:app": "node scripts/frame-wasm.mjs",
     "build": "tsc -b && vite build",
     "dev:app": "vite --config vite.app.config.ts",
     "build:app": "tsc -b && vite build --config vite.app.config.ts",
@@ -36,7 +38,9 @@
     "test:layout-pages": "node scripts/test-layout-pages.mjs",
     "test:pointer": "node scripts/test-pointer-choose.mjs",
     "test:touch": "node scripts/test-touch.mjs",
-    "test:visualizer": "node scripts/test-visualizer.mjs"
+    "test:visualizer": "node scripts/test-visualizer.mjs",
+    "sdui-sdk:check": "node scripts/sdui-sdk.mjs --check",
+    "test:screens": "node scripts/test-screens.mjs"
   },
   "dependencies": {
     "hls.js": "^1.7.4",

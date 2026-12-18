@@ -289,7 +289,18 @@ async function more(name, url, film) {
 // WittyTV on a phone: the guide is a list a thumb can use, and two taps start a channel.
 async function guide() {
   await page.go(`${server}/tv`)
-  await page.until(`document.querySelector('.ctv-grid .ctv-cell')`, 60000, 'the guide with its channels')
+  // Expected to fail while the server serves SDUI 8 and the app draws SDUI 9: only when the page shows the app's
+  // "Update the server" screen. SDUI 9 pages come with the Rust server's renderScreen and renderMenu (RS5, core).
+  // Once the guide draws, this mark must go: a guide that shows here fails the run until it does.
+  const update = `/Update the server/.test(document.body.innerText)`
+  await page.until(`document.querySelector('.ctv-grid .ctv-cell') || ${update}`, 60000, 'the guide with its channels')
+  if (await page.eval(update)) {
+    console.log('XFAIL the guide: the Go server serves SDUI 8 and the app draws SDUI 9; SDUI 9 pages come with the Rust server\'s renderScreen and renderMenu (RS5, core)')
+    console.log('::warning title=Smoke: Touch, the guide (expected to fail)::the Go server serves SDUI 8; SDUI 9 pages come with renderScreen and renderMenu (RS5, core)')
+    await shot('touch-guide-update-screen.png').catch(() => {})
+    return
+  }
+  check(false, 'the guide drew: take its expected-to-fail mark away (web/scripts/test-touch.mjs guide)')
   await wait(1500)
   const g = await page.eval(`(() => {
     const cells = [...document.querySelectorAll('.ctv-grid .ctv-cell')]

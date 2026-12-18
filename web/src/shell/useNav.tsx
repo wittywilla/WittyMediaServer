@@ -9,8 +9,10 @@ import { setOwnerNavStyle } from '../navPrefs'
 import { deletePersonal, fetchNavigation, getPersonal, keptNavigation, NAV_PERSONAL, onChange, onPreview, putPersonal } from '../sdui/client'
 import type { Device } from '../sdui/device'
 import { sduiIcon } from '../sdui/render/icons'
-import type { ExperienceChoice, Navigation, Personal, Shell } from '../sdui/types'
+import type { ExperienceChoice, Menu, Personal } from '../sdui/answers'
+import type { Shell } from '../sdui/screens'
 import { useDevice } from '../sdui/useSdui'
+import { VersionError } from '../sdui/version'
 import { useApp } from '../state'
 import { useUserPref } from '../ui/userPrefs'
 import type { NavItem, NavPrefs } from './navModel'
@@ -29,7 +31,7 @@ const sayEntry = (it: NavItem): NavItem => (isLibraryEntry(it.id) ? it : { ...it
 
 // ---------------------------------------------------------------- the server's menu, kept once for every part of the shell
 
-type Kept = { key: string; nav: Navigation | null; personal: Personal | null }
+type Kept = { key: string; nav: Menu | null; personal: Personal | null }
 let kept: Kept = { key: '', nav: null, personal: null }
 const listeners = new Set<() => void>()
 const tell = () => listeners.forEach((l) => l())
@@ -53,11 +55,14 @@ function load(device: Device, key: string, again = false) {
       const p = await getPersonal(NAV_PERSONAL).then((r) => r.personal || {}).catch(() => null)
       if (loading === key && p) { kept = { ...kept, personal: p }; tell() }
     }
-  }).catch(() => { /* the menu as it was stays */ })
+  }).catch((e) => {
+    // The menu as it was stays, unless the server now has another version of it: the pages say so (render/UpdateScreen.tsx).
+    if (e instanceof VersionError && loading === key) { kept = { key, nav: null, personal: null }; tell() }
+  })
 }
 
 // useServerNav: the server's menu for this device; null until it has arrived.
-function useServerNav(): { nav: Navigation | null; personal: Personal | null; device: Device } {
+export function useServerNav(): { nav: Menu | null; personal: Personal | null; device: Device } {
   const device = useDevice()
   const { user } = useApp()
   const key = user ? [serverBase(), getToken(), device.formFactor, device.platform].join(' ') : ''

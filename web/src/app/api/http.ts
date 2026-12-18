@@ -4,7 +4,11 @@
 // Carries the generated calls (client.generated.ts) to the server. The sign-in is a cookie no script can read, so
 // nothing here knows it; only the moment after signing in has a token, to hand it in for that cookie.
 
-export type Options = { signal?: AbortSignal }
+export type Options = {
+  signal?: AbortSignal
+  /** More request headers, such as If-None-Match. */
+  headers?: Record<string, string>
+}
 
 export interface Http {
   json<T>(method: string, path: string, body?: unknown, options?: Options): Promise<T>
@@ -49,7 +53,7 @@ type Settings = {
 /** The server this page came from. */
 export function connect(settings: Settings = {}): Http {
   const raw = async (method: string, path: string, body?: unknown, options?: Options, again = false): Promise<Response> => {
-    const headers: Record<string, string> = { Accept: 'application/json' }
+    const headers: Record<string, string> = { Accept: 'application/json', ...options?.headers }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     if (settings.token) headers.Authorization = 'Bearer ' + settings.token
     const request = { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: options?.signal, credentials: 'same-origin' as const }
@@ -60,7 +64,8 @@ export function connect(settings: Settings = {}): Http {
       if (options?.signal?.aborted) throw e
       throw new Failed('unreachable', 0, '')
     }
-    if (answer.ok) return answer
+    // 304: what was asked for with If-None-Match hasn't changed, which is an answer, not a failure.
+    if (answer.ok || answer.status === 304) return answer
     const said = await answer.json().catch(() => null) as { code?: string; title?: string; detail?: string; fix?: string; field?: string } | null
     if (answer.status === 401) settings.signedOut?.()
     if (answer.status === 403 && said?.code === 'confirm_needed' && !again && settings.confirm && await settings.confirm()) {

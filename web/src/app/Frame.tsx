@@ -13,6 +13,7 @@ import { useChanges } from './events'
 import { useReload } from './forms'
 import { kindName, roleName } from './roles'
 import { useSession } from './session'
+import { ScreenRoute } from './screens/ScreenRoute'
 import { useHeadingFocus, useTitle } from './ui/a11y'
 import { PlayerHost } from './player/PlayerHost'
 import { Brand, BrandMark, LoadFailed, NotFound, Spinner } from './ui/parts'
@@ -93,11 +94,11 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         <PlayerHost>
         <Suspense fallback={<Spinner />}>
           <Routes>
-            <Route index element={<Home />} />
+            <Route index element={<ScreenRoute fallback={<Home />} />} />
             <Route path="settings/*" element={<Settings />} />
             <Route path="switch" element={<Switch />} />
             <Route path="play/disc/:module/:item" element={<DiscRoute />} />
-            <Route path="*" element={<NotFound />} />
+            <Route path="*" element={<ScreenRoute fallback={<NotFound />} />} />
           </Routes>
         </Suspense>
         </PlayerHost>

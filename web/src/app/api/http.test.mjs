@@ -42,3 +42,11 @@ test('an unreachable server and an answer that is no JSON are errors too', async
   await assert.rejects(connect({ fetch }).none('GET', '/me'), (e) => e.code === 'unreachable' && e.status === 0)
   await assert.rejects(connect({ fetch: async () => new Response('<p>', { status: 502 }) }).none('GET', '/me'), (e) => e.code === 'unknown' && e.status === 502)
 })
+
+test('a call can add headers, and 304 is an answer, not a failure', async () => {
+  const { asked, fetch } = answering(304)
+  const r = await connect({ fetch }).raw('POST', '/screens/home', {}, { headers: { 'If-None-Match': '"a1"' } })
+  assert.equal(r.status, 304)
+  assert.equal(asked[0].headers['If-None-Match'], '"a1"')
+  assert.equal(asked[0].headers.Accept, 'application/json')
+})

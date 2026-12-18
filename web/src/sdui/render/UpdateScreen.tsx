@@ -3,7 +3,7 @@
 // Shown in place of a page when this app and the server have different versions of SDUI (version.ts): an app draws
 // one version only, so it says which side is older and what to do about it.
 
-import { EmptyState } from '../../components/common'
+import { EmptyState } from '../../ui/EmptyState'
 import { IconRefresh } from '../../icons'
 import { t } from '../../i18n'
 import { LinkButton } from '../../ui/Button'

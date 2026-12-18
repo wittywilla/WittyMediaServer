@@ -3,52 +3,13 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { origin, useHost } from './host'
-import { getTvMode, useTvMode } from '../tvmode/mode'
 import { onPreview, prefetchPage, serverFeatures } from './client'
-import { describe, deviceKey, deviceName, type Device } from './device'
 import { resolve } from './routes'
+import { useDevice } from './useDevice'
 import { ownLibraryTab } from './native'
 import { t } from '../i18n'
 
 const SduiPage = lazy(() => SduiPageCode())
-
-function facts() {
-  const mq = (q: string) => { try { return window.matchMedia(q).matches } catch { return false } }
-  const shell = typeof (window as unknown as { wittyClient?: { moonlight?: unknown } }).wittyClient?.moonlight === 'object'
-  return {
-    width: window.innerWidth, height: window.innerHeight, tvMode: getTvMode(), desktopShell: shell,
-    touch: mq('(pointer: coarse)') || navigator.maxTouchPoints > 0, pointer: mq('(any-pointer: fine)'),
-    reducedMotion: mq('(prefers-reduced-motion: reduce)'), hdr: mq('(dynamic-range: high)'),
-    locale: navigator.language || '', uhd: window.screen.width * (window.devicePixelRatio || 1) >= 3800,
-  }
-}
-
-// useDevice: what this window is, kept the same object until something a page depends
-// on changes (TV mode, the breakpoint, reduced motion), so a page isn't asked for again
-// on every pixel of a resize.
-let name = ''
-const ownName = () => (name ||= deviceName(facts().desktopShell, typeof localStorage === 'undefined' ? null : localStorage, () => Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)))
-// This window as the server's look needs it, outside React (theme.ts asks for the look with it).
-export const currentDevice = (): Device => describe(facts(), ownName())
-
-export function useDevice(): Device {
-  const tv = useTvMode()
-  const [device, setDevice] = useState<Device>(() => describe(facts(), ownName()))
-  useEffect(() => {
-    let timer = 0
-    const check = () => {
-      const next = describe(facts(), ownName())
-      setDevice((was) => (deviceKey(was, Number(was.viewport?.split('x')[0]) || 0) === deviceKey(next, window.innerWidth) ? was : next))
-    }
-    check()
-    const later = () => { window.clearTimeout(timer); timer = window.setTimeout(check, 200) }
-    window.addEventListener('resize', later)
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    mq.addEventListener('change', check)
-    return () => { window.clearTimeout(timer); window.removeEventListener('resize', later); mq.removeEventListener('change', check) }
-  }, [tv])
-  return device
-}
 
 // What the server could do the last time it was asked, kept on this device so the first
 // page drawn is already the right kind.

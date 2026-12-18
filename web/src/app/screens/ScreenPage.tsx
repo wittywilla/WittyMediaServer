@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// A server-driven page in the app: asked for with renderScreen (wire.ts), drawn by the renderer (sdui/PageView.tsx).
+// Going somewhere, back, a link and a section's further items are the app's to do here. Commands and playing wait for
+// the server's routes and the app's players; until then they say so instead of doing nothing.
+
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { AppSduiHost } from './host'
+import { t } from '../../i18n'
+import { toast } from '../../ui/Toast'
+import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
+import { SduiError } from '../../sdui/errors'
+import { act as actOn } from '../../sdui/frame/act'
+import { applyItems } from '../../sdui/model'
+import { PageView, replaceNode, type Handlers } from '../../sdui/PageView'
+import { UpdateScreen } from '../../sdui/render/UpdateScreen'
+import { plan, withQuery } from '../../sdui/routes'
+import type { Action, Document } from '../../sdui/screens'
+import { useDevice } from '../../sdui/useDevice'
+import { useHost } from '../../sdui/host'
+import { VersionError, type Older } from '../../sdui/version'
+import { LoadFailed, Spinner } from '../ui/parts'
+import { why } from '../words'
+
+type Problem = { status: number; message: string; older?: Older; error: unknown }
+const problemOf = (e: unknown): Problem => ({
+  status: e instanceof SduiError ? e.status : e instanceof VersionError ? 426 : 0,
+  message: (e as Error).message,
+  older: e instanceof VersionError ? e.older : undefined,
+  error: e,
+})
+
+export default function ScreenPageWithHost(props: { page: string; params: Record<string, string>; fallback: ReactNode }) {
+  return <AppSduiHost><ScreenPage {...props} /></AppSduiHost>
+}
+
+function ScreenPage({ page, params, fallback }: { page: string; params: Record<string, string>; fallback: ReactNode }) {
+  const device = useDevice()
+  const { user } = useHost()
+  const nav = useNavigate()
+  const loc = useLocation()
+  const key = JSON.stringify(params)
+  const [doc, setDoc] = useState<Document | null>(() => kept(page, device, params))
+  const [problem, setProblem] = useState<Problem | null>(null)
+  const [busy, setBusy] = useState<Set<string>>(() => new Set())
+  const [failed, setFailed] = useState<Set<string>>(() => new Set())
+  const [n, setN] = useState(0)
+
+  useEffect(() => onChange(() => setN((x) => x + 1)), [])
+  useEffect(() => {
+    const stop = new AbortController()
+    setProblem(null)
+    fetchPage(page, device, params, { signal: stop.signal }).then(setDoc, (e) => { if (!stop.signal.aborted) setProblem(problemOf(e)) })
+    return () => stop.abort()
+  }, [page, key, device, n]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const more = useCallback((sectionId: string, url: string, replace?: boolean) => {
+    setBusy((b) => new Set(b).add(sectionId))
+    fetchItems(url, device).then((answer) => {
+      setFailed((f) => { const x = new Set(f); x.delete(sectionId); return x })
+      setDoc((was) => {
+        if (!was) return was
+        const next = { ...was, root: replaceNode(was.root, sectionId, (node) => applyItems(node, { ...answer, replace: replace || answer.replace })) }
+        remember(page, device, params, next)
+        return next
+      })
+    }, (e) => {
+      if (e instanceof VersionError) setProblem(problemOf(e))
+      else setFailed((f) => new Set(f).add(sectionId))
+    }).finally(() => setBusy((b) => { const x = new Set(b); x.delete(sectionId); return x }))
+  }, [device, page, key]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const act = useCallback((a: Action | undefined) => {
+    const step = plan(a)
+    if (step.do === 'go' || step.do === 'layer' || step.do === 'back' || step.do === 'open') {
+      actOn(a, { go: (to) => nav(to), back: () => nav(-1), open: (url) => window.open(url, '_blank', 'noopener,noreferrer') })
+      return
+    }
+    if (step.do === 'refresh') { setN((x) => x + 1); return }
+    if (step.do === 'nothing') return
+    toast(t('This needs a newer server.'), { tone: 'warn' })
+  }, [nav])
+
+  const handlers = useMemo<Handlers>(() => ({
+    act, more,
+    setQuery: (change) => nav(withQuery(loc.pathname, loc.search, change), { replace: true }),
+    busy: (id) => busy.has(id), failed: (id) => failed.has(id),
+    menu: () => {},
+  }), [act, more, nav, loc.pathname, loc.search, busy, failed])
+
+  if (problem?.older) return <UpdateScreen older={problem.older} admin={!!user?.admin} />
+  if (problem?.status === 501) return <>{fallback}</>
+  if (problem && !doc) return <LoadFailed what={t('This page')} why={why(problem.error)} retry={() => setN((x) => x + 1)} />
+  if (!doc) return <Spinner />
+  return <PageView doc={doc} device={device} handlers={handlers} />
+}

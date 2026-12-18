@@ -11,7 +11,7 @@ use wms_library::{Browse, BrowseSort, Found, ItemKind};
 use wms_screens::Ask;
 
 use crate::shown::{Shown, encode, kinds_for};
-use crate::{Answer, Sources, failed};
+use crate::{Answer, LibrarySources, failed};
 
 /// The source types this answers.
 pub(crate) const TYPES: &[&str] = &[
@@ -124,7 +124,7 @@ fn merged(source: &Props, filter: &std::collections::BTreeMap<String, String>) -
     all
 }
 
-impl Sources {
+impl LibrarySources {
     fn shown<'a>(&'a self, ask: &'a Ask) -> Shown<'a> {
         Shown { library: &self.library, core: &self.core, ask }
     }

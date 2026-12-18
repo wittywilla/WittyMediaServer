@@ -384,6 +384,301 @@ export interface LibraryInput {
   folders: string[]
 }
 
+/** How a device was put on the list. signed-in means an app did it while signed in; invite means it showed an invite or a code. */
+export type P2pHow = 'signed-in' | 'invite' | (string & {})
+
+/** ok is fine, warn works but could be better or isn't known yet, fail doesn't work, off was turned off by the owner. */
+export type P2pCheckState = 'ok' | 'warn' | 'fail' | 'off' | (string & {})
+
+/** wait means it is too soon to say. */
+export type P2pVerdictState = 'ok' | 'warn' | 'fail' | 'wait' | (string & {})
+
+export type P2pTestState = 'ok' | 'warn' | 'fail' | (string & {})
+
+/** What the device was doing. connect is an ordinary connection from a device on the list. */
+export type P2pAttemptKind = 'invite' | 'code' | 'connect' | (string & {})
+
+/** Which routes a connection may take. With all off only addresses already known are tried. */
+export interface P2pLayers {
+  /** Look the server up on the public address book. The server announces its ID and IP address there. */
+  dht: boolean
+  /** Public relays may pass connections. */
+  relay: boolean
+  /** Turn a relayed connection into a direct one. Arranged through a relay, so off when relay is. */
+  holePunch: boolean
+  /** Ask the router to forward the port. */
+  portMap: boolean
+  /** Ask the router to let IPv6 in. */
+  ipv6: boolean
+}
+
+export interface P2pInfo {
+  enabled: boolean
+  /** The server's connection ID, which apps dial. */
+  serverId?: string
+  /** Where the server was last reachable. */
+  addrs?: string[]
+  devicesOnly?: boolean
+  layers?: P2pLayers
+  staticRelays?: string[]
+  serverName?: string
+  /** Whether the device asked about is on the list for this profile. Only with the device query. */
+  enrolled?: boolean
+}
+
+export interface P2pDevice {
+  /** The ID of its key. */
+  id: string
+  accountId: string
+  /** The profile's name. Only when an administrator lists everyone's. */
+  account?: string
+  name: string
+  platform: string
+  how: P2pHow
+  createdAt: string
+  /** Left out until its first request. */
+  lastSeen?: string
+  /** How it last connected: local, direct or relayed. */
+  lastPath?: string
+  /** Requests get through now. */
+  connected: boolean
+  /** How it is connected now: local, direct or relayed. */
+  path?: string
+  /** It has never made a request: showing an invite is not connecting. */
+  pending: boolean
+  /** Why it isn't connected, when there is something to say. */
+  why?: string
+  /** It belongs to whoever asked. */
+  mine: boolean
+}
+
+export interface P2pDeviceList {
+  devices: P2pDevice[]
+}
+
+export interface P2pDeviceNew {
+  /** The ID of the device's key. */
+  id: string
+  name?: string
+  platform?: string
+}
+
+export interface P2pInviteRequest {
+  /** The profile the device will sign in as. Left out for your own. */
+  userId?: string
+  /** Your password again, when the device will sign in as an administrator. */
+  password?: string
+  twoFactorCode?: string
+}
+
+export interface P2pInvite {
+  /** wittymedia://p2p/... For a QR code. It is a way in for fifteen minutes: keep it out of logs. */
+  link: string
+  expiresInSec: number
+  user: Account
+  /** The end of the server's ID, to compare by eye with what the device shows. */
+  idEnding: string
+}
+
+export interface P2pJoinRequest {
+  /** What the device shows: eight letters and digits, in either case, with or without the dash. */
+  code: string
+  userId?: string
+  password?: string
+  twoFactorCode?: string
+}
+
+export interface P2pJoin {
+  expiresInSec: number
+  user: Account
+}
+
+export interface P2pOwnRelay {
+  addr: string
+  /** Whether an access key is kept. It is never sent back. */
+  hasKey: boolean
+}
+
+export interface P2pOwnRelayChange {
+  addr: string
+  /** Left out or empty keeps the one saved for the same address. */
+  key?: string
+}
+
+export interface P2pSettings {
+  enabled: boolean
+  /** UDP and TCP. 0 until it is chosen, once, when this is first turned on. */
+  port: number
+  layers: P2pLayers
+  /** Only devices on the list may connect. Off, anyone who has the server's ID reaches the sign-in page. */
+  devicesOnly: boolean
+  /** The most sent through a relay, in kilobits a second. 0 for no limit. */
+  relayKbps: number
+  /** This server is offered as a relay to others while it can be reached from outside. */
+  relayForOthers: boolean
+  staticRelays: string[]
+  /** What is lent others as a relay, in kilobits a second. 0 for no limit. */
+  shareKbps: number
+  /** The picture size through this server's relay, in lines. 0 for any. */
+  shareMaxHeight: number
+  ownRelays: P2pOwnRelay[]
+}
+
+export interface P2pSettingsChange {
+  enabled?: boolean
+  /** 1024 to 65535, or 0 to keep the one chosen. */
+  port?: number
+  layers?: P2pLayers
+  devicesOnly?: boolean
+  /** 0, or 250 to 1000000. */
+  relayKbps?: number
+  relayForOthers?: boolean
+  /** Each ends in /p2p/ and the relay's ID. */
+  staticRelays?: string[]
+  /** 0, or 500 to 1000000. */
+  shareKbps?: number
+  /** 0, or 144 to 4320. */
+  shareMaxHeight?: number
+  ownRelays?: P2pOwnRelayChange[]
+  /** The owner read who is contacted. Needed to turn it on, and to let any device reach the sign-in page. */
+  accept?: boolean
+}
+
+/** One outside party the feature talks to, and which switch stops it. */
+export interface P2pThirdParty {
+  layer: string
+  who: string
+  sees: string
+}
+
+export interface P2pSettingsView {
+  settings: P2pSettings
+  running: boolean
+  serverId?: string
+  /** Why the helper couldn't be started or told, when it couldn't. */
+  error?: string
+  thirdParties: P2pThirdParty[]
+}
+
+export interface P2pCheck {
+  id: string
+  title: string
+  state: P2pCheckState
+  detail: string
+  /** What to do about it. */
+  next?: string
+}
+
+export interface P2pVerdict {
+  state: P2pVerdictState
+  title: string
+  detail: string
+  todo: string[]
+}
+
+/** What the node has done since it started. */
+export interface P2pCounters {
+  streamsDirect: number
+  streamsRelayed: number
+  refusedNotListed: number
+  refusedTooMany: number
+  enrols: number
+  enrolsRefused: number
+  pathChanges: number
+  relayedBytesSent: number
+  registrations: number
+  registrationsFailed: number
+}
+
+/** What the helper reported about the node. */
+export interface P2pNode {
+  /** unknown, public or private. */
+  reachability: string
+  /** open, strict or unknown. */
+  natUdp: string
+  natTcp: string
+  dhtPeers: number
+  /** How many relays hold a place for this server. */
+  relays: number
+  /** How many devices are connected now. */
+  connected: number
+  startedAt?: string
+}
+
+export interface P2pStatus {
+  running: boolean
+  serverId?: string
+  addrs: string[]
+  error?: string
+  node?: P2pNode
+  counters: P2pCounters
+  steps: P2pCheck[]
+  verdict?: P2pVerdict
+}
+
+export interface P2pCheckResult {
+  checks: P2pCheck[]
+  at: string
+  verdict?: P2pVerdict
+}
+
+export interface P2pTestStep {
+  name: string
+  state: P2pTestState
+  detail: string
+}
+
+export interface P2pTestResult {
+  steps: P2pTestStep[]
+  failed: number
+  verdict?: P2pVerdict
+}
+
+export interface P2pRelayCheck {
+  addr: string
+}
+
+export interface P2pRelayCheckResult {
+  ok: boolean
+  error?: string
+  /** What the relay allows, in words. */
+  allows?: string
+}
+
+export interface P2pStep {
+  id: string
+  title: string
+}
+
+export interface P2pAttempt {
+  /** The latest, when count is above 1. */
+  at: string
+  device: string
+  /** The end of its ID. */
+  short: string
+  /** What it is called on the list, or what it called itself. */
+  name?: string
+  /** It is on the list. */
+  listed: boolean
+  kind: P2pAttemptKind
+  ok: boolean
+  /** The step that failed. */
+  step?: string
+  /** The step that failed, in words. */
+  title?: string
+  /** A stable name for why. */
+  code?: string
+  reason?: string
+  path?: string
+  /** The same try repeated within a minute. */
+  count: number
+}
+
+export interface P2pAttemptList {
+  attempts: P2pAttempt[]
+  steps: P2pStep[]
+}
+
 export interface PlaybackRequest {
   device: PlaybackDevice
   /** Where to start. Left out, where this account got to. */
@@ -818,6 +1113,35 @@ export const LIMITS = {
     name: { minLength: 1, maxLength: 100 },
     folders: { minItems: 1, maxItems: 100 },
   },
+  P2pDeviceNew: {
+    id: { maxLength: 100 },
+    name: { maxLength: 200 },
+    platform: { maxLength: 100 },
+  },
+  P2pInviteRequest: {
+    password: { maxLength: 256 },
+    twoFactorCode: { maxLength: 32 },
+  },
+  P2pJoinRequest: {
+    code: { maxLength: 40 },
+    password: { maxLength: 256 },
+    twoFactorCode: { maxLength: 32 },
+  },
+  P2pOwnRelayChange: {
+    addr: { maxLength: 300 },
+    key: { maxLength: 200 },
+  },
+  P2pSettingsChange: {
+    port: { minimum: 0, maximum: 65535 },
+    relayKbps: { minimum: 0, maximum: 1000000 },
+    staticRelays: { maxItems: 8 },
+    shareKbps: { minimum: 0, maximum: 1000000 },
+    shareMaxHeight: { minimum: 0, maximum: 4320 },
+    ownRelays: { maxItems: 4 },
+  },
+  P2pRelayCheck: {
+    addr: { maxLength: 300 },
+  },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
     maxBitrateKbps: { minimum: 64 },
@@ -931,6 +1255,24 @@ export interface ListItemsQuery {
   limit?: number
   /** The last page's nextCursor. */
   cursor?: string
+}
+
+/** What `getP2p` can be asked. */
+export interface GetP2pQuery {
+  /** A device's connection ID. */
+  device?: string
+}
+
+/** What `listP2pDevices` can be asked. */
+export interface ListP2pDevicesQuery {
+  /** Every profile's devices. Administrators only. */
+  all?: boolean
+}
+
+/** What `listP2pAttempts` can be asked. */
+export interface ListP2pAttemptsQuery {
+  /** Only this device's tries. */
+  device?: string
 }
 
 /** What `getPagePersonal` can be asked. */
@@ -1115,6 +1457,56 @@ export const deleteLibrary = (http: Http, libraryId: string, options?: Options):
  * Not built yet.
  */
 export const startScan = (http: Http, libraryId: string, options?: Options): Promise<Task> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, undefined, options)
+
+/** What an app needs to reach this server from away with a private connection, when that is on. */
+export const getP2p = (http: Http, query?: GetP2pQuery, options?: Options): Promise<P2pInfo> => http.json('GET', `/p2p${search(query)}`, undefined, options)
+
+/** The devices on the list that may connect with a private connection, with how each is connected now. */
+export const listP2pDevices = (http: Http, query?: ListP2pDevicesQuery, options?: Options): Promise<P2pDeviceList> => http.json('GET', `/p2p/devices${search(query)}`, undefined, options)
+
+/** Put the device you are signed in on onto the list, under your profile. */
+export const addP2pDevice = (http: Http, body: P2pDeviceNew, options?: Options): Promise<P2pDevice> => http.json('POST', '/p2p/devices', body, options)
+
+/** Take a device off the list. Its connections close at once. */
+export const removeP2pDevice = (http: Http, deviceId: string, options?: Options): Promise<void> => http.none('DELETE', `/p2p/devices/${segment(deviceId)}`, undefined, options)
+
+/** Make an invite, a link and so a QR code, that puts one device on the list and lets it sign in. */
+export const createP2pInvite = (http: Http, body: P2pInviteRequest, options?: Options): Promise<P2pInvite> => http.json('POST', '/p2p/invite', body, options)
+
+/** Type in the code a device away from home is showing, to sign that device in. */
+export const joinP2p = (http: Http, body: P2pJoinRequest, options?: Options): Promise<P2pJoin> => http.json('POST', '/p2p/join', body, options)
+
+/** The owner's choices for private connections. WittyRelay keys are never sent back. */
+export const getP2pSettings = (http: Http, options?: Options): Promise<P2pSettingsView> => http.json('GET', '/p2p/settings', undefined, options)
+
+/** Change the choices. What is left out stays. */
+export const updateP2pSettings = (http: Http, body: P2pSettingsChange, options?: Options): Promise<P2pSettingsView> => http.json('PUT', '/p2p/settings', body, options)
+
+/** How private connections are doing now, with a checklist in plain words and a verdict. */
+export const getP2pStatus = (http: Http, options?: Options): Promise<P2pStatus> => http.json('GET', '/p2p/status', undefined, options)
+
+/** Check whether a device away from home can reach this server, one thing at a time. */
+export const checkP2p = (http: Http, options?: Options): Promise<P2pCheckResult> => http.json('POST', '/p2p/check', undefined, options)
+
+/**
+ * Connect to this server the way an app away from home would, from a second node made for the test.
+ *
+ * Not built yet.
+ */
+export const testP2p = (http: Http, options?: Options): Promise<P2pTestResult> => http.json('POST', '/p2p/test', undefined, options)
+
+/** Give the server a new connection key, and so a new ID. */
+export const rotateP2p = (http: Http, body: Confirmation, options?: Options): Promise<P2pSettingsView> => http.json('POST', '/p2p/rotate', body, options)
+
+/**
+ * Ask one relay, a WittyRelay or a public one, what it allows, before it is added.
+ *
+ * Not built yet.
+ */
+export const checkP2pRelay = (http: Http, body: P2pRelayCheck, options?: Options): Promise<P2pRelayCheckResult> => http.json('POST', '/p2p/relay-check', body, options)
+
+/** The tries devices made at connecting from away, the newest first, with the step where each failed. */
+export const listP2pAttempts = (http: Http, query?: ListP2pAttemptsQuery, options?: Options): Promise<P2pAttemptList> => http.json('GET', `/p2p/attempts${search(query)}`, undefined, options)
 
 /**
  * Say what this device can play, and get the best way to play the title on it.

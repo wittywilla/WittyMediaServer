@@ -214,6 +214,80 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["libraries", library_id, "scan"])?, None::<&()>).await
     }
 
+    /// What an app needs to reach this server from away with a private connection, when that is on.
+    pub async fn get_p2p(&self, query: &GetP2pQuery) -> Result<P2pInfo, Error> {
+        self.send(Method::GET, with_query(path(&["p2p"])?, query)?, None::<&()>).await
+    }
+
+    /// The devices on the list that may connect with a private connection, with how each is connected now.
+    pub async fn list_p2p_devices(&self, query: &ListP2pDevicesQuery) -> Result<P2pDeviceList, Error> {
+        self.send(Method::GET, with_query(path(&["p2p", "devices"])?, query)?, None::<&()>).await
+    }
+
+    /// Put the device you are signed in on onto the list, under your profile.
+    pub async fn add_p2p_device(&self, body: &P2pDeviceNew) -> Result<P2pDevice, Error> {
+        self.send(Method::POST, path(&["p2p", "devices"])?, Some(body)).await
+    }
+
+    /// Take a device off the list. Its connections close at once.
+    pub async fn remove_p2p_device(&self, device_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["p2p", "devices", device_id])?, None::<&()>).await
+    }
+
+    /// Make an invite, a link and so a QR code, that puts one device on the list and lets it sign in.
+    pub async fn create_p2p_invite(&self, body: &P2pInviteRequest) -> Result<P2pInvite, Error> {
+        self.send(Method::POST, path(&["p2p", "invite"])?, Some(body)).await
+    }
+
+    /// Type in the code a device away from home is showing, to sign that device in.
+    pub async fn join_p2p(&self, body: &P2pJoinRequest) -> Result<P2pJoin, Error> {
+        self.send(Method::POST, path(&["p2p", "join"])?, Some(body)).await
+    }
+
+    /// The owner's choices for private connections. WittyRelay keys are never sent back.
+    pub async fn get_p2p_settings(&self) -> Result<P2pSettingsView, Error> {
+        self.send(Method::GET, path(&["p2p", "settings"])?, None::<&()>).await
+    }
+
+    /// Change the choices. What is left out stays.
+    pub async fn update_p2p_settings(&self, body: &P2pSettingsChange) -> Result<P2pSettingsView, Error> {
+        self.send(Method::PUT, path(&["p2p", "settings"])?, Some(body)).await
+    }
+
+    /// How private connections are doing now, with a checklist in plain words and a verdict.
+    pub async fn get_p2p_status(&self) -> Result<P2pStatus, Error> {
+        self.send(Method::GET, path(&["p2p", "status"])?, None::<&()>).await
+    }
+
+    /// Check whether a device away from home can reach this server, one thing at a time.
+    pub async fn check_p2p(&self) -> Result<P2pCheckResult, Error> {
+        self.send(Method::POST, path(&["p2p", "check"])?, None::<&()>).await
+    }
+
+    /// Connect to this server the way an app away from home would, from a second node made for the test.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn test_p2p(&self) -> Result<P2pTestResult, Error> {
+        self.send(Method::POST, path(&["p2p", "test"])?, None::<&()>).await
+    }
+
+    /// Give the server a new connection key, and so a new ID.
+    pub async fn rotate_p2p(&self, body: &Confirmation) -> Result<P2pSettingsView, Error> {
+        self.send(Method::POST, path(&["p2p", "rotate"])?, Some(body)).await
+    }
+
+    /// Ask one relay, a WittyRelay or a public one, what it allows, before it is added.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn check_p2p_relay(&self, body: &P2pRelayCheck) -> Result<P2pRelayCheckResult, Error> {
+        self.send(Method::POST, path(&["p2p", "relay-check"])?, Some(body)).await
+    }
+
+    /// The tries devices made at connecting from away, the newest first, with the step where each failed.
+    pub async fn list_p2p_attempts(&self, query: &ListP2pAttemptsQuery) -> Result<P2pAttemptList, Error> {
+        self.send(Method::GET, with_query(path(&["p2p", "attempts"])?, query)?, None::<&()>).await
+    }
+
     /// Say what this device can play, and get the best way to play the title on it.
     ///
     /// Planned: the server answers 501 for now.

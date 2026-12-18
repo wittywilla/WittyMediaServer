@@ -110,12 +110,16 @@ impl Server {
         Server::start_full(false, true).await
     }
 
-    async fn start_full(setup_from_home: bool, p2p: bool) -> Server {
+    pub async fn start_full(setup_from_home: bool, p2p: bool) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let core = Core::new(db.clone()).await.unwrap();
         let helper = wms_p2p::FakeHelper::new();
-        let service = if p2p { Some(wms_p2p::Service::start(db, std::sync::Arc::new(helper.clone())).await.unwrap()) } else { None };
+        let service = if p2p {
+            Some(wms_p2p::Service::start(db, std::sync::Arc::new(helper.clone())).await.unwrap())
+        } else {
+            None
+        };
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
@@ -205,6 +209,22 @@ impl Server {
         let request = Request::builder().method(method).uri(path);
         let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
         let (parts, body) = self.wire().open(request.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
+        (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    /// One request with these headers and a JSON body.
+    pub async fn send_json(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> (StatusCode, http::HeaderMap, String) {
+        let request = Request::builder().method(method).uri(path).header(header::CONTENT_TYPE, "application/json");
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
+        let (parts, body) =
+            self.wire().open(request.body(Bytes::from(body.to_owned())).unwrap()).await.unwrap().into_parts();
         let body = body.collect().await.unwrap().to_bytes();
         (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
     }

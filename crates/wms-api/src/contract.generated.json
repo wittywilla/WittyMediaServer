@@ -1339,6 +1339,461 @@
         }
       }
     },
+    "/p2p": {
+      "get": {
+        "operationId": "getP2p",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "What an app needs to reach this server from away with a private connection, when that is on.",
+        "description": "Answers enabled false while it is off. While on it gives the server's connection ID and where it was last reachable. With device (a device's connection ID) it also says whether that device is on the list for the signed-in profile.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "device",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "A device's connection ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "How it is.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/devices": {
+      "get": {
+        "operationId": "listP2pDevices",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "The devices on the list that may connect with a private connection, with how each is connected now.",
+        "description": "Each profile sees its own. all lists every profile's, for an administrator (403 for anyone else).",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "all",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Every profile's devices. Administrators only."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The devices, the newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pDeviceList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addP2pDevice",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Put the device you are signed in on onto the list, under your profile.",
+        "description": "An app does this once, while it can reach the server some other way. A profile that can only be used at home gets 403, and so does a sign-in made by a stream token. A key already on the list for another profile is 409.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/P2pDeviceNew"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The device, now on the list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pDevice"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/devices/{deviceId}": {
+      "delete": {
+        "operationId": "removeP2pDevice",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Take a device off the list. Its connections close at once.",
+        "description": "Your own, or anyone's for an administrator. Someone else's device answers 404, as one that isn't there does.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/invite": {
+      "post": {
+        "operationId": "createP2pInvite",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Make an invite, a link and so a QR code, that puts one device on the list and lets it sign in.",
+        "description": "For this profile, or a kids' or guest profile it looks after. It works once, for fifteen minutes, and only while whoever made it stays signed in. A device that will sign in as an administrator takes that administrator's password again (and two-factor code). 429 after ten invites and codes by one profile in ten minutes, or when sixteen invites are waiting. 409 while private connections are off.",
+        "x-witty-auth": "adult",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/P2pInviteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The invite.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pInvite"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/join": {
+      "post": {
+        "operationId": "joinP2p",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Type in the code a device away from home is showing, to sign that device in.",
+        "description": "For a device with no keyboard and no camera, such as a TV. It is an invite the other way round, and is worth what an invite is worth. The same gates and limits as createP2pInvite. 409 while private connections are off, or while the address book is, since a device that knows only a code finds the server there.",
+        "x-witty-auth": "adult",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/P2pJoinRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The server is waiting for the device.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pJoin"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/settings": {
+      "get": {
+        "operationId": "getP2pSettings",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "The owner's choices for private connections. WittyRelay keys are never sent back.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The choices.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pSettingsView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateP2pSettings",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Change the choices. What is left out stays.",
+        "description": "Turning them on, or letting any device reach the sign-in page, takes accept. The server's helper is started, stopped or told at once. When it can't be, the answer says why in error and the choices are kept.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/P2pSettingsChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The choices now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pSettingsView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/status": {
+      "get": {
+        "operationId": "getP2pStatus",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "How private connections are doing now, with a checklist in plain words and a verdict.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "How it is. running is false while it is off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/check": {
+      "post": {
+        "operationId": "checkP2p",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Check whether a device away from home can reach this server, one thing at a time.",
+        "description": "Read from the saved choices and what the helper has reported, so it is instant and asks nobody outside.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "One line for each thing a device needs, in the order it needs them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pCheckResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/test": {
+      "post": {
+        "operationId": "testP2p",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Connect to this server the way an app away from home would, from a second node made for the test.",
+        "description": "Needs the connection helper's self test, which the helper doesn't have yet.",
+        "x-witty-auth": "admin",
+        "x-witty-status": "planned",
+        "responses": {
+          "200": {
+            "description": "The steps and how many failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pTestResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/rotate": {
+      "post": {
+        "operationId": "rotateP2p",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Give the server a new connection key, and so a new ID.",
+        "description": "Takes the owner's password (and two-factor code) again. Every open invite and code ends, and every device has to learn the new ID before it can connect from away again.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Confirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The choices, with the new ID while it runs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pSettingsView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/relay-check": {
+      "post": {
+        "operationId": "checkP2pRelay",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "Ask one relay, a WittyRelay or a public one, what it allows, before it is added.",
+        "description": "Needs the connection helper's relay check, which the helper doesn't have yet.",
+        "x-witty-auth": "admin",
+        "x-witty-status": "planned",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/P2pRelayCheck"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the relay said.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pRelayCheckResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/p2p/attempts": {
+      "get": {
+        "operationId": "listP2pAttempts",
+        "tags": [
+          "p2p"
+        ],
+        "summary": "The tries devices made at connecting from away, the newest first, with the step where each failed.",
+        "description": "Kept in memory only, and forgotten when the device is removed or the server restarts.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "device",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Only this device's tries."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tries and the steps they go through.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P2pAttemptList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items/{itemId}/playback": {
       "post": {
         "operationId": "startPlayback",
@@ -3438,6 +3893,920 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 4096
+            }
+          }
+        }
+      },
+      "P2pHow": {
+        "type": "string",
+        "description": "How a device was put on the list. signed-in means an app did it while signed in; invite means it showed an invite or a code.",
+        "enum": [
+          "signed-in",
+          "invite"
+        ]
+      },
+      "P2pCheckState": {
+        "type": "string",
+        "description": "ok is fine, warn works but could be better or isn't known yet, fail doesn't work, off was turned off by the owner.",
+        "enum": [
+          "ok",
+          "warn",
+          "fail",
+          "off"
+        ]
+      },
+      "P2pVerdictState": {
+        "type": "string",
+        "description": "wait means it is too soon to say.",
+        "enum": [
+          "ok",
+          "warn",
+          "fail",
+          "wait"
+        ]
+      },
+      "P2pTestState": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "warn",
+          "fail"
+        ]
+      },
+      "P2pAttemptKind": {
+        "type": "string",
+        "description": "What the device was doing. connect is an ordinary connection from a device on the list.",
+        "enum": [
+          "invite",
+          "code",
+          "connect"
+        ]
+      },
+      "P2pLayers": {
+        "type": "object",
+        "description": "Which routes a connection may take. With all off only addresses already known are tried.",
+        "additionalProperties": false,
+        "required": [
+          "dht",
+          "relay",
+          "holePunch",
+          "portMap",
+          "ipv6"
+        ],
+        "properties": {
+          "dht": {
+            "type": "boolean",
+            "description": "Look the server up on the public address book. The server announces its ID and IP address there."
+          },
+          "relay": {
+            "type": "boolean",
+            "description": "Public relays may pass connections."
+          },
+          "holePunch": {
+            "type": "boolean",
+            "description": "Turn a relayed connection into a direct one. Arranged through a relay, so off when relay is."
+          },
+          "portMap": {
+            "type": "boolean",
+            "description": "Ask the router to forward the port."
+          },
+          "ipv6": {
+            "type": "boolean",
+            "description": "Ask the router to let IPv6 in."
+          }
+        }
+      },
+      "P2pInfo": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "serverId": {
+            "type": "string",
+            "description": "The server's connection ID, which apps dial."
+          },
+          "addrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Where the server was last reachable."
+          },
+          "devicesOnly": {
+            "type": "boolean"
+          },
+          "layers": {
+            "$ref": "#/components/schemas/P2pLayers"
+          },
+          "staticRelays": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "serverName": {
+            "type": "string"
+          },
+          "enrolled": {
+            "type": "boolean",
+            "description": "Whether the device asked about is on the list for this profile. Only with the device query."
+          }
+        }
+      },
+      "P2pDevice": {
+        "type": "object",
+        "required": [
+          "id",
+          "accountId",
+          "name",
+          "platform",
+          "how",
+          "createdAt",
+          "connected",
+          "pending",
+          "mine"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The ID of its key."
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string",
+            "description": "The profile's name. Only when an administrator lists everyone's."
+          },
+          "name": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "how": {
+            "$ref": "#/components/schemas/P2pHow"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeen": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Left out until its first request."
+          },
+          "lastPath": {
+            "type": "string",
+            "description": "How it last connected: local, direct or relayed."
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "Requests get through now."
+          },
+          "path": {
+            "type": "string",
+            "description": "How it is connected now: local, direct or relayed."
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "It has never made a request: showing an invite is not connecting."
+          },
+          "why": {
+            "type": "string",
+            "description": "Why it isn't connected, when there is something to say."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "It belongs to whoever asked."
+          }
+        }
+      },
+      "P2pDeviceList": {
+        "type": "object",
+        "required": [
+          "devices"
+        ],
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pDevice"
+            }
+          }
+        }
+      },
+      "P2pDeviceNew": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "The ID of the device's key."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "platform": {
+            "type": "string",
+            "maxLength": 100
+          }
+        }
+      },
+      "P2pInviteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "userId": {
+            "type": "string",
+            "description": "The profile the device will sign in as. Left out for your own."
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 256,
+            "description": "Your password again, when the device will sign in as an administrator."
+          },
+          "twoFactorCode": {
+            "type": "string",
+            "maxLength": 32
+          }
+        }
+      },
+      "P2pInvite": {
+        "type": "object",
+        "required": [
+          "link",
+          "expiresInSec",
+          "user",
+          "idEnding"
+        ],
+        "properties": {
+          "link": {
+            "type": "string",
+            "description": "wittymedia://p2p/... For a QR code. It is a way in for fifteen minutes: keep it out of logs."
+          },
+          "expiresInSec": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "user": {
+            "$ref": "#/components/schemas/Account"
+          },
+          "idEnding": {
+            "type": "string",
+            "description": "The end of the server's ID, to compare by eye with what the device shows."
+          }
+        }
+      },
+      "P2pJoinRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "What the device shows: eight letters and digits, in either case, with or without the dash."
+          },
+          "userId": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 256
+          },
+          "twoFactorCode": {
+            "type": "string",
+            "maxLength": 32
+          }
+        }
+      },
+      "P2pJoin": {
+        "type": "object",
+        "required": [
+          "expiresInSec",
+          "user"
+        ],
+        "properties": {
+          "expiresInSec": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "user": {
+            "$ref": "#/components/schemas/Account"
+          }
+        }
+      },
+      "P2pOwnRelay": {
+        "type": "object",
+        "required": [
+          "addr",
+          "hasKey"
+        ],
+        "properties": {
+          "addr": {
+            "type": "string"
+          },
+          "hasKey": {
+            "type": "boolean",
+            "description": "Whether an access key is kept. It is never sent back."
+          }
+        }
+      },
+      "P2pOwnRelayChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "addr"
+        ],
+        "properties": {
+          "addr": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "key": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 200,
+            "description": "Left out or empty keeps the one saved for the same address."
+          }
+        }
+      },
+      "P2pSettings": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "port",
+          "layers",
+          "devicesOnly",
+          "relayKbps",
+          "relayForOthers",
+          "staticRelays",
+          "shareKbps",
+          "shareMaxHeight",
+          "ownRelays"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "description": "UDP and TCP. 0 until it is chosen, once, when this is first turned on."
+          },
+          "layers": {
+            "$ref": "#/components/schemas/P2pLayers"
+          },
+          "devicesOnly": {
+            "type": "boolean",
+            "description": "Only devices on the list may connect. Off, anyone who has the server's ID reaches the sign-in page."
+          },
+          "relayKbps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The most sent through a relay, in kilobits a second. 0 for no limit."
+          },
+          "relayForOthers": {
+            "type": "boolean",
+            "description": "This server is offered as a relay to others while it can be reached from outside."
+          },
+          "staticRelays": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shareKbps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "What is lent others as a relay, in kilobits a second. 0 for no limit."
+          },
+          "shareMaxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The picture size through this server's relay, in lines. 0 for any."
+          },
+          "ownRelays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pOwnRelay"
+            }
+          }
+        }
+      },
+      "P2pSettingsChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 65535,
+            "description": "1024 to 65535, or 0 to keep the one chosen."
+          },
+          "layers": {
+            "$ref": "#/components/schemas/P2pLayers"
+          },
+          "devicesOnly": {
+            "type": "boolean"
+          },
+          "relayKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "0, or 250 to 1000000."
+          },
+          "relayForOthers": {
+            "type": "boolean"
+          },
+          "staticRelays": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "description": "Each ends in /p2p/ and the relay's ID."
+          },
+          "shareKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "0, or 500 to 1000000."
+          },
+          "shareMaxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 4320,
+            "description": "0, or 144 to 4320."
+          },
+          "ownRelays": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/components/schemas/P2pOwnRelayChange"
+            }
+          },
+          "accept": {
+            "type": "boolean",
+            "description": "The owner read who is contacted. Needed to turn it on, and to let any device reach the sign-in page."
+          }
+        }
+      },
+      "P2pThirdParty": {
+        "type": "object",
+        "description": "One outside party the feature talks to, and which switch stops it.",
+        "required": [
+          "layer",
+          "who",
+          "sees"
+        ],
+        "properties": {
+          "layer": {
+            "type": "string"
+          },
+          "who": {
+            "type": "string"
+          },
+          "sees": {
+            "type": "string"
+          }
+        }
+      },
+      "P2pSettingsView": {
+        "type": "object",
+        "required": [
+          "settings",
+          "running",
+          "thirdParties"
+        ],
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/P2pSettings"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "serverId": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "description": "Why the helper couldn't be started or told, when it couldn't."
+          },
+          "thirdParties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pThirdParty"
+            }
+          }
+        }
+      },
+      "P2pCheck": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "state",
+          "detail"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/P2pCheckState"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string",
+            "description": "What to do about it."
+          }
+        }
+      },
+      "P2pVerdict": {
+        "type": "object",
+        "required": [
+          "state",
+          "title",
+          "detail",
+          "todo"
+        ],
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/P2pVerdictState"
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "todo": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "P2pCounters": {
+        "type": "object",
+        "description": "What the node has done since it started.",
+        "required": [
+          "streamsDirect",
+          "streamsRelayed",
+          "refusedNotListed",
+          "refusedTooMany",
+          "enrols",
+          "enrolsRefused",
+          "pathChanges",
+          "relayedBytesSent",
+          "registrations",
+          "registrationsFailed"
+        ],
+        "properties": {
+          "streamsDirect": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "streamsRelayed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refusedNotListed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refusedTooMany": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "enrols": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "enrolsRefused": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pathChanges": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "relayedBytesSent": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "registrations": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "registrationsFailed": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "P2pNode": {
+        "type": "object",
+        "description": "What the helper reported about the node.",
+        "required": [
+          "reachability",
+          "natUdp",
+          "natTcp",
+          "dhtPeers",
+          "relays",
+          "connected"
+        ],
+        "properties": {
+          "reachability": {
+            "type": "string",
+            "description": "unknown, public or private."
+          },
+          "natUdp": {
+            "type": "string",
+            "description": "open, strict or unknown."
+          },
+          "natTcp": {
+            "type": "string"
+          },
+          "dhtPeers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "relays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many relays hold a place for this server."
+          },
+          "connected": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many devices are connected now."
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "P2pStatus": {
+        "type": "object",
+        "required": [
+          "running",
+          "addrs",
+          "counters",
+          "steps"
+        ],
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "serverId": {
+            "type": "string"
+          },
+          "addrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "error": {
+            "type": "string"
+          },
+          "node": {
+            "$ref": "#/components/schemas/P2pNode"
+          },
+          "counters": {
+            "$ref": "#/components/schemas/P2pCounters"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pCheck"
+            }
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/P2pVerdict"
+          }
+        }
+      },
+      "P2pCheckResult": {
+        "type": "object",
+        "required": [
+          "checks",
+          "at"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pCheck"
+            }
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/P2pVerdict"
+          }
+        }
+      },
+      "P2pTestStep": {
+        "type": "object",
+        "required": [
+          "name",
+          "state",
+          "detail"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/P2pTestState"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "P2pTestResult": {
+        "type": "object",
+        "required": [
+          "steps",
+          "failed"
+        ],
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pTestStep"
+            }
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/P2pVerdict"
+          }
+        }
+      },
+      "P2pRelayCheck": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "addr"
+        ],
+        "properties": {
+          "addr": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      },
+      "P2pRelayCheckResult": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "allows": {
+            "type": "string",
+            "description": "What the relay allows, in words."
+          }
+        }
+      },
+      "P2pStep": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "P2pAttempt": {
+        "type": "object",
+        "required": [
+          "at",
+          "device",
+          "short",
+          "listed",
+          "kind",
+          "ok",
+          "count"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The latest, when count is above 1."
+          },
+          "device": {
+            "type": "string"
+          },
+          "short": {
+            "type": "string",
+            "description": "The end of its ID."
+          },
+          "name": {
+            "type": "string",
+            "description": "What it is called on the list, or what it called itself."
+          },
+          "listed": {
+            "type": "boolean",
+            "description": "It is on the list."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/P2pAttemptKind"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "step": {
+            "type": "string",
+            "description": "The step that failed."
+          },
+          "title": {
+            "type": "string",
+            "description": "The step that failed, in words."
+          },
+          "code": {
+            "type": "string",
+            "description": "A stable name for why."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The same try repeated within a minute."
+          }
+        }
+      },
+      "P2pAttemptList": {
+        "type": "object",
+        "required": [
+          "attempts",
+          "steps"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pAttempt"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/P2pStep"
             }
           }
         }

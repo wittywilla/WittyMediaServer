@@ -1,0 +1,480 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Private connections away from home: the owner's choices, the devices on the list, invites and codes.
+
+use http::StatusCode;
+use witty_client_api::types::*;
+use wms_api::{Outcome, Problem, server::P2pApi};
+use wms_core as core;
+use wms_p2p as p2p;
+
+use super::{unavailable, *};
+use crate::{App, Caller};
+
+/// An error from the area, as the contract says it.
+fn failed(error: p2p::Error) -> Problem {
+    let words = error.to_string();
+    match error {
+        p2p::Error::NotFound => Problem::not_found(),
+        p2p::Error::Invalid { field, .. } => {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words).field(field)
+        }
+        p2p::Error::NeedsAccept(_) => {
+            Problem::new(StatusCode::BAD_REQUEST, "accept_needed", "That needs to be accepted first")
+                .detail(words)
+                .field("/accept")
+        }
+        p2p::Error::Conflict(_) => {
+            Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words)
+        }
+        p2p::Error::Off => Problem::new(StatusCode::CONFLICT, "p2p_off", "Private connections are off").detail(words),
+        p2p::Error::Busy { wait, .. } => {
+            Problem::new(StatusCode::TOO_MANY_REQUESTS, "too_many_tries", "Too many tries")
+                .detail(words)
+                .retry_after(wait)
+        }
+        p2p::Error::Helper(_) | p2p::Error::Database(_) | p2p::Error::Kept(_) | p2p::Error::Crypto(_) => {
+            Problem::internal(&words)
+        }
+    }
+}
+
+fn admin_only() -> Problem {
+    Problem::forbidden().detail("Only an administrator can do that.")
+}
+
+fn layers(l: p2p::Layers) -> P2pLayers {
+    P2pLayers { dht: l.dht, relay: l.relay, hole_punch: l.hole_punch, port_map: l.port_map, ipv6: l.ipv6 }
+}
+
+fn layers_of(l: P2pLayers) -> p2p::Layers {
+    p2p::Layers { dht: l.dht, relay: l.relay, hole_punch: l.hole_punch, port_map: l.port_map, ipv6: l.ipv6 }
+}
+
+fn settings(s: p2p::Settings) -> P2pSettings {
+    P2pSettings {
+        enabled: s.enabled,
+        port: s.port.into(),
+        layers: layers(s.layers),
+        devices_only: s.devices_only,
+        relay_kbps: number32(s.relay_kbps),
+        relay_for_others: s.relay_for_others,
+        static_relays: s.static_relays,
+        share_kbps: number32(s.share_kbps),
+        share_max_height: number32(s.share_max_height),
+        // The keys stay in the server.
+        own_relays: s
+            .own_relays
+            .into_iter()
+            .map(|r| P2pOwnRelay { has_key: !r.key.is_empty(), addr: r.addr })
+            .collect(),
+    }
+}
+
+/// The contract keeps these to a million, so nothing is lost.
+fn number32(v: u32) -> i32 {
+    i32::try_from(v).unwrap_or(i32::MAX)
+}
+
+fn unsigned<T: TryFrom<i32>>(v: i32) -> Result<T, Problem> {
+    T::try_from(v).map_err(|_| Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right"))
+}
+
+/// Who is contacted when each switch is on, in plain words. Shown beside the switches.
+fn third_parties(s: &p2p::Settings) -> Vec<P2pThirdParty> {
+    let mut out = Vec::new();
+    let mut add = |layer: &str, who: &str, sees: &str| {
+        out.push(P2pThirdParty { layer: layer.into(), who: who.into(), sees: sees.into() });
+    };
+    if s.layers.dht {
+        add(
+            "dht",
+            "Other computers that keep the public address book, and the bootstrap nodes that introduce them",
+            "This server's connection ID and its public IP address",
+        );
+    }
+    if s.layers.relay {
+        add(
+            "relay",
+            "The public relays this server holds a place on, and your own WittyRelays",
+            "That this server is online, its IP address, and how much a connection carries. Never what it carries",
+        );
+    }
+    if s.layers.hole_punch {
+        add(
+            "holePunch",
+            "The device that is connecting, through a relay",
+            "Each other's public IP addresses, to make a direct connection",
+        );
+    }
+    if s.layers.port_map {
+        add("portMap", "Your router", "That this computer asks for its port to be forwarded");
+    }
+    if s.layers.ipv6 {
+        add("ipv6", "Your router", "That this computer asks for its IPv6 port to be opened");
+    }
+    for relay in &s.static_relays {
+        add("relay", relay, "That this server is online, and its IP address");
+    }
+    out
+}
+
+fn seconds_since(at: i64) -> String {
+    when(at)
+}
+
+fn device(d: p2p::DeviceView, names: &[(i64, String)], with_account: bool) -> P2pDevice {
+    let id = d.device;
+    let how = if id.how == "invite" { P2pHow::Invite } else { P2pHow::SignedIn };
+    let account =
+        with_account.then(|| names.iter().find(|(n, _)| *n == id.account_id).map(|(_, n)| n.clone())).flatten();
+    P2pDevice {
+        id: id.id,
+        account_id: id.account_id.to_string(),
+        account,
+        name: id.name,
+        platform: id.platform,
+        how,
+        created_at: when(id.created_at),
+        last_seen: (id.last_seen > 0).then(|| seconds_since(id.last_seen)),
+        last_path: Some(id.last_path).filter(|p| !p.is_empty()),
+        connected: d.connected,
+        path: Some(d.path).filter(|p| !p.is_empty()),
+        pending: d.pending,
+        why: Some(d.why).filter(|w| !w.is_empty()),
+        mine: d.mine,
+    }
+}
+
+fn check(c: p2p::describe::Check) -> P2pCheck {
+    let state = match c.state {
+        p2p::describe::Say::Ok => P2pCheckState::Ok,
+        p2p::describe::Say::Warn => P2pCheckState::Warn,
+        p2p::describe::Say::Fail => P2pCheckState::Fail,
+        p2p::describe::Say::Off => P2pCheckState::Off,
+    };
+    P2pCheck {
+        id: c.id.into(),
+        title: c.title.into(),
+        state,
+        detail: c.detail,
+        next: Some(c.next).filter(|n| !n.is_empty()),
+    }
+}
+
+fn verdict(v: p2p::describe::Verdict) -> P2pVerdict {
+    let state = match v.state {
+        "ok" => P2pVerdictState::Ok,
+        "warn" => P2pVerdictState::Warn,
+        "wait" => P2pVerdictState::Wait,
+        _ => P2pVerdictState::Fail,
+    };
+    P2pVerdict { state, title: v.title, detail: v.detail, todo: v.todo }
+}
+
+fn count(v: u64) -> i64 {
+    i64::try_from(v).unwrap_or(i64::MAX)
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
+}
+
+impl App {
+    fn service(&self) -> Result<&p2p::Service, Problem> {
+        self.p2p.as_ref().ok_or_else(|| unavailable("Private connections away from home aren't part of this server."))
+    }
+
+    async fn server_name(&self) -> Result<String, Problem> {
+        Ok(self.core.settings().await.map_err(problem)?.server_name)
+    }
+
+    async fn settings_view(&self, service: &p2p::Service, error: Option<String>) -> Result<P2pSettingsView, Problem> {
+        let current = service.settings().await.map_err(failed)?;
+        let server_id = service.server_id().await.map_err(failed)?.filter(|_| service.running());
+        let third_parties = third_parties(&current);
+        Ok(P2pSettingsView { settings: settings(current), running: service.running(), server_id, error, third_parties })
+    }
+
+    /// The profile a device will sign in as: their own, or a kids' or guest profile they look after. An administrator's
+    /// profile needs their password again.
+    async fn pairing_target(
+        &self,
+        caller: &Caller,
+        user_id: Option<&str>,
+        password: Option<&witty_client_api::Secret>,
+        two_factor_code: Option<String>,
+    ) -> Result<core::Account, Problem> {
+        let viewer = caller.viewer()?;
+        viewer.may(core::Feature::Away).map_err(problem)?;
+        if !viewer.account.role.is_adult() {
+            return Err(Problem::forbidden().detail("Only an adult's profile can invite a device."));
+        }
+        let wanted = match user_id.filter(|u| !u.is_empty() && *u != "0") {
+            None => viewer.account.id,
+            Some(id) => number(id)?,
+        };
+        let target = if wanted == viewer.account.id {
+            viewer.account.clone()
+        } else {
+            let looked_after = self.core.accounts(viewer).await.map_err(problem)?;
+            let found = looked_after.into_iter().find(|a| a.id == wanted).ok_or_else(Problem::not_found)?;
+            if !matches!(found.role, core::Role::Kids | core::Role::Guest) {
+                return Err(
+                    Problem::forbidden().detail("A device can sign in as your own profile or one you look after.")
+                );
+            }
+            found
+        };
+        if target.role == core::Role::Admin {
+            let Some(password) = password else {
+                return Err(Problem::new(StatusCode::FORBIDDEN, "confirm_needed", "Your password is needed again")
+                    .detail("A device that signs in as an administrator takes the administrator's password again.")
+                    .field("/password"));
+            };
+            let confirmed =
+                self.core.confirm(viewer, text(password.clone()), two_factor_code, caller.origin.address).await;
+            confirmed.map_err(problem)?;
+        }
+        Ok(target)
+    }
+}
+
+impl P2pApi for App {
+    async fn get_p2p(&self, caller: Caller, query: GetP2pQuery) -> Outcome<P2pInfo> {
+        let service = self.service()?;
+        let viewer = caller.viewer()?;
+        let enrolled = query.device.map(|id| service.device(&id).is_some_and(|d| d.account_id == viewer.account.id));
+        let Some(info) = service.info() else {
+            return Ok(P2pInfo {
+                enabled: false,
+                server_id: None,
+                addrs: None,
+                devices_only: None,
+                layers: None,
+                static_relays: None,
+                server_name: None,
+                enrolled,
+            }
+            .into());
+        };
+        let s = info.settings;
+        Ok(P2pInfo {
+            enabled: true,
+            server_id: Some(info.server_id),
+            addrs: Some(info.addrs),
+            devices_only: Some(s.devices_only),
+            layers: Some(layers(s.layers)),
+            static_relays: Some(s.static_relays),
+            server_name: Some(self.server_name().await?),
+            enrolled,
+        }
+        .into())
+    }
+
+    async fn list_p2p_devices(&self, caller: Caller, query: ListP2pDevicesQuery) -> Outcome<P2pDeviceList> {
+        let service = self.service()?;
+        let viewer = caller.viewer()?;
+        let all = query.all.unwrap_or(false);
+        if all && !viewer.is_admin() {
+            return Err(admin_only());
+        }
+        let names: Vec<(i64, String)> = if all {
+            let accounts = self.core.accounts(viewer).await.map_err(problem)?;
+            accounts.into_iter().map(|a| (a.id, a.display_name.unwrap_or(a.name))).collect()
+        } else {
+            Vec::new()
+        };
+        let devices = service.devices(viewer.account.id, all).into_iter().map(|d| device(d, &names, all)).collect();
+        Ok(P2pDeviceList { devices }.into())
+    }
+
+    async fn add_p2p_device(&self, caller: Caller, body: P2pDeviceNew) -> Outcome<P2pDevice> {
+        let service = self.service()?;
+        let viewer = caller.viewer()?;
+        viewer.may(core::Feature::Away).map_err(problem)?;
+        let name = body.name.unwrap_or_default();
+        let platform = body.platform.unwrap_or_default();
+        let added = service.add_device(viewer.account.id, &body.id, &name, &platform).await.map_err(failed)?;
+        tracing::info!(target: "p2p", audit = true, by = viewer.account.id, device = %added.id, "a device was put on the list");
+        let view = service.devices(viewer.account.id, false).into_iter().find(|d| d.device.id == added.id);
+        let view = view.ok_or_else(|| Problem::internal(&"a device that was just added isn't listed"))?;
+        Ok(device(view, &[], false).into())
+    }
+
+    async fn remove_p2p_device(&self, caller: Caller, device_id: String) -> Outcome<()> {
+        let service = self.service()?;
+        let viewer = caller.viewer()?;
+        let removed = service.remove_device(&device_id, viewer.account.id, viewer.is_admin()).await.map_err(failed)?;
+        tracing::info!(
+            target: "p2p", audit = true, by = viewer.account.id, owner = removed.account_id, device = %removed.id,
+            "a device was taken off the list"
+        );
+        Ok(().into())
+    }
+
+    async fn create_p2p_invite(&self, caller: Caller, body: P2pInviteRequest) -> Outcome<P2pInvite> {
+        let service = self.service()?;
+        let viewer = caller.viewer()?;
+        let target =
+            self.pairing_target(&caller, body.user_id.as_deref(), body.password.as_ref(), body.two_factor_code).await?;
+        service.require_running().map_err(failed)?;
+        service.pair_allowed(viewer.account.id).map_err(failed)?;
+        let invite = service.make_invite(viewer.account.id, viewer.session, target.id).await.map_err(failed)?;
+        let info = service.info().ok_or_else(|| failed(p2p::Error::Off))?;
+        let own: Vec<String> = info.settings.own_relays.iter().map(|r| r.addr.clone()).collect();
+        let addrs = p2p::invite_addrs(&info.addrs, &own);
+        let link = invite.link(&info.server_id, &self.server_name().await?, &addrs);
+        tracing::info!(target: "p2p", audit = true, by = viewer.account.id, "for" = target.id, "an invite was made");
+        let expires = i32::try_from((invite.expires_at - now()).max(0)).unwrap_or(0);
+        Ok(P2pInvite { link, expires_in_sec: expires, user: account(target), id_ending: service.id_ending() }.into())
+    }
+
+    async fn join_p2p(&self, caller: Caller, body: P2pJoinRequest) -> Outcome<P2pJoin> {
+        let service = self.service()?;
+        let viewer = caller.viewer()?;
+        let target =
+            self.pairing_target(&caller, body.user_id.as_deref(), body.password.as_ref(), body.two_factor_code).await?;
+        service.can_take_codes().map_err(failed)?;
+        service.pair_allowed(viewer.account.id).map_err(failed)?;
+        let offer =
+            service.offer_code(viewer.account.id, viewer.session, target.id, &body.code).await.map_err(failed)?;
+        tracing::info!(target: "p2p", audit = true, by = viewer.account.id, "for" = target.id, "a join code was typed in");
+        let expires = i32::try_from(offer.expires_in_secs).unwrap_or(0);
+        Ok(P2pJoin { expires_in_sec: expires, user: account(target) }.into())
+    }
+
+    async fn get_p2p_settings(&self, _: Caller) -> Outcome<P2pSettingsView> {
+        let service = self.service()?;
+        Ok(self.settings_view(service, None).await?.into())
+    }
+
+    async fn update_p2p_settings(&self, caller: Caller, body: P2pSettingsChange) -> Outcome<P2pSettingsView> {
+        let service = self.service()?;
+        let relays = body.own_relays.map(|list| {
+            list.into_iter()
+                .map(|r| p2p::OwnRelayChange { addr: r.addr, key: r.key.map(|k| k.expose().to_owned()) })
+                .collect()
+        });
+        let change = p2p::SettingsChange {
+            enabled: body.enabled,
+            port: body.port.map(unsigned).transpose()?,
+            layers: body.layers.map(layers_of),
+            devices_only: body.devices_only,
+            relay_kbps: body.relay_kbps.map(unsigned).transpose()?,
+            relay_for_others: body.relay_for_others,
+            static_relays: body.static_relays,
+            share_kbps: body.share_kbps.map(unsigned).transpose()?,
+            share_max_height: body.share_max_height.map(unsigned).transpose()?,
+            own_relays: relays,
+            accept: body.accept.unwrap_or(false),
+        };
+        let changed = service.change_settings(change, &self.server_name().await?).await.map_err(failed)?;
+        tracing::info!(target: "p2p", audit = true, by = caller.viewer()?.account.id, "the private connection settings were changed");
+        let mut view = self.settings_view(service, changed.error).await?;
+        view.settings = settings(changed.settings);
+        Ok(view.into())
+    }
+
+    async fn get_p2p_status(&self, _: Caller) -> Outcome<P2pStatus> {
+        let service = self.service()?;
+        let status = service.status().await.map_err(failed)?;
+        let c = status.counters;
+        let counters = P2pCounters {
+            streams_direct: count(c.streams_direct),
+            streams_relayed: count(c.streams_relayed),
+            refused_not_listed: count(c.refused_not_listed),
+            refused_too_many: count(c.refused_too_many),
+            enrols: count(c.enrols),
+            enrols_refused: count(c.enrols_refused),
+            path_changes: count(c.path_changes),
+            relayed_bytes_sent: count(c.relayed_bytes_sent),
+            registrations: count(c.registrations),
+            registrations_failed: count(c.registrations_failed),
+        };
+        let s = &status.state;
+        let node = status.running.then(|| P2pNode {
+            reachability: s.reachability.clone(),
+            nat_udp: s.nat_udp.clone(),
+            nat_tcp: s.nat_tcp.clone(),
+            dht_peers: i32::try_from(s.dht_peers).unwrap_or(i32::MAX),
+            relays: i32::try_from(s.relays.len()).unwrap_or(i32::MAX),
+            connected: i32::try_from(s.devices.len()).unwrap_or(i32::MAX),
+            started_at: (s.started > 0).then(|| when(s.started)),
+        });
+        Ok(P2pStatus {
+            running: status.running,
+            server_id: Some(status.server_id).filter(|id| !id.is_empty()),
+            addrs: status.addrs,
+            error: Some(status.error).filter(|e| !e.is_empty()),
+            node,
+            counters,
+            steps: status.checks.into_iter().map(check).collect(),
+            verdict: status.verdict.map(verdict),
+        }
+        .into())
+    }
+
+    async fn check_p2p(&self, _: Caller) -> Outcome<P2pCheckResult> {
+        let service = self.service()?;
+        let status = service.status().await.map_err(failed)?;
+        Ok(P2pCheckResult {
+            checks: status.checks.into_iter().map(check).collect(),
+            at: when(now()),
+            verdict: status.verdict.map(verdict),
+        }
+        .into())
+    }
+
+    async fn rotate_p2p(&self, caller: Caller, body: Confirmation) -> Outcome<P2pSettingsView> {
+        let service = self.service()?;
+        let viewer = caller.viewer()?;
+        let confirmed = self.core.confirm(viewer, text(body.password), body.code, caller.origin.address).await;
+        confirmed.map_err(problem)?;
+        let error = match service.rotate(&self.server_name().await?).await {
+            Ok(failed_to_start) => failed_to_start,
+            Err(e) => return Err(failed(e)),
+        };
+        tracing::warn!(target: "p2p", audit = true, by = viewer.account.id, "the server's connection key was replaced");
+        Ok(self.settings_view(service, error).await?.into())
+    }
+
+    async fn list_p2p_attempts(&self, _: Caller, query: ListP2pAttemptsQuery) -> Outcome<P2pAttemptList> {
+        let service = self.service()?;
+        let attempts = service
+            .attempts(query.device.as_deref().unwrap_or(""))
+            .into_iter()
+            .map(|a| {
+                let kind = match a.kind.as_str() {
+                    "invite" => P2pAttemptKind::Invite,
+                    "code" => P2pAttemptKind::Code,
+                    _ => P2pAttemptKind::Connect,
+                };
+                let listed = service.device(&a.device).is_some();
+                P2pAttempt {
+                    at: when(a.at),
+                    short: p2p::identity::short(&a.device).to_owned(),
+                    listed,
+                    kind,
+                    ok: a.ok,
+                    title: Some(p2p::history::step_title(&a.step).to_owned()).filter(|_| !a.step.is_empty()),
+                    step: Some(a.step).filter(|s| !s.is_empty()),
+                    name: Some(a.name).filter(|n| !n.is_empty()),
+                    code: Some(a.code).filter(|c| !c.is_empty()),
+                    reason: Some(a.reason).filter(|r| !r.is_empty()),
+                    path: Some(a.path).filter(|p| !p.is_empty()),
+                    count: i32::try_from(a.count).unwrap_or(i32::MAX),
+                    device: a.device,
+                }
+            })
+            .collect();
+        let steps = p2p::history::STEPS
+            .iter()
+            .map(|(id, title)| P2pStep { id: (*id).into(), title: (*title).into() })
+            .collect();
+        Ok(P2pAttemptList { attempts, steps }.into())
+    }
+}

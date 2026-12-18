@@ -1742,6 +1742,1069 @@ impl Validate for LibraryInput {
     }
 }
 
+/// How a device was put on the list. signed-in means an app did it while signed in; invite means it showed an invite or a code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum P2pHow {
+    /// `signed-in`
+    #[serde(rename = "signed-in")]
+    SignedIn,
+    /// `invite`
+    #[serde(rename = "invite")]
+    Invite,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl P2pHow {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SignedIn => "signed-in",
+            Self::Invite => "invite",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for P2pHow {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of signed-in, invite")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// ok is fine, warn works but could be better or isn't known yet, fail doesn't work, off was turned off by the owner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum P2pCheckState {
+    /// `ok`
+    #[serde(rename = "ok")]
+    Ok,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `fail`
+    #[serde(rename = "fail")]
+    Fail,
+    /// `off`
+    #[serde(rename = "off")]
+    Off,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl P2pCheckState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Warn => "warn",
+            Self::Fail => "fail",
+            Self::Off => "off",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for P2pCheckState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ok, warn, fail, off")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// wait means it is too soon to say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum P2pVerdictState {
+    /// `ok`
+    #[serde(rename = "ok")]
+    Ok,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `fail`
+    #[serde(rename = "fail")]
+    Fail,
+    /// `wait`
+    #[serde(rename = "wait")]
+    Wait,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl P2pVerdictState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Warn => "warn",
+            Self::Fail => "fail",
+            Self::Wait => "wait",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for P2pVerdictState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ok, warn, fail, wait")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `P2pTestState`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum P2pTestState {
+    /// `ok`
+    #[serde(rename = "ok")]
+    Ok,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `fail`
+    #[serde(rename = "fail")]
+    Fail,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl P2pTestState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Warn => "warn",
+            Self::Fail => "fail",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for P2pTestState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ok, warn, fail")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// What the device was doing. connect is an ordinary connection from a device on the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum P2pAttemptKind {
+    /// `invite`
+    #[serde(rename = "invite")]
+    Invite,
+    /// `code`
+    #[serde(rename = "code")]
+    Code,
+    /// `connect`
+    #[serde(rename = "connect")]
+    Connect,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl P2pAttemptKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Invite => "invite",
+            Self::Code => "code",
+            Self::Connect => "connect",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for P2pAttemptKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of invite, code, connect")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Which routes a connection may take. With all off only addresses already known are tried.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct P2pLayers {
+    /// Look the server up on the public address book. The server announces its ID and IP address there.
+    pub dht: bool,
+    /// Public relays may pass connections.
+    pub relay: bool,
+    /// Turn a relayed connection into a direct one. Arranged through a relay, so off when relay is.
+    #[serde(rename = "holePunch")]
+    pub hole_punch: bool,
+    /// Ask the router to forward the port.
+    #[serde(rename = "portMap")]
+    pub port_map: bool,
+    /// Ask the router to let IPv6 in.
+    pub ipv6: bool,
+}
+
+impl Validate for P2pLayers {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `P2pInfo`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pInfo {
+    /// `enabled`
+    pub enabled: bool,
+    /// The server's connection ID, which apps dial.
+    #[serde(rename = "serverId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_id: Option<String>,
+    /// Where the server was last reachable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub addrs: Option<Vec<String>>,
+    /// `devicesOnly`
+    #[serde(rename = "devicesOnly")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devices_only: Option<bool>,
+    /// `layers`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layers: Option<P2pLayers>,
+    /// `staticRelays`
+    #[serde(rename = "staticRelays")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub static_relays: Option<Vec<String>>,
+    /// `serverName`
+    #[serde(rename = "serverName")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_name: Option<String>,
+    /// Whether the device asked about is on the list for this profile. Only with the device query.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enrolled: Option<bool>,
+}
+
+impl Validate for P2pInfo {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.layers {
+            v.validate(&format!("{at}/layers"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pDevice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pDevice {
+    /// The ID of its key.
+    pub id: String,
+    /// `accountId`
+    #[serde(rename = "accountId")]
+    pub account_id: String,
+    /// The profile's name. Only when an administrator lists everyone's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    /// `name`
+    pub name: String,
+    /// `platform`
+    pub platform: String,
+    /// `how`
+    pub how: P2pHow,
+    /// `createdAt`
+    #[serde(rename = "createdAt")]
+    pub created_at: String,
+    /// Left out until its first request.
+    #[serde(rename = "lastSeen")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_seen: Option<String>,
+    /// How it last connected: local, direct or relayed.
+    #[serde(rename = "lastPath")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_path: Option<String>,
+    /// Requests get through now.
+    pub connected: bool,
+    /// How it is connected now: local, direct or relayed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// It has never made a request: showing an invite is not connecting.
+    pub pending: bool,
+    /// Why it isn't connected, when there is something to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// It belongs to whoever asked.
+    pub mine: bool,
+}
+
+impl Validate for P2pDevice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.how;
+        v.validate(&format!("{at}/how"))?;
+
+        Ok(())
+    }
+}
+
+/// `P2pDeviceList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pDeviceList {
+    /// `devices`
+    pub devices: Vec<P2pDevice>,
+}
+
+impl Validate for P2pDeviceList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.devices;
+        {
+            let at = &format!("{at}/devices");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `P2pDeviceNew`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct P2pDeviceNew {
+    /// The ID of the device's key.
+    pub id: String,
+    /// `name`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `platform`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+}
+
+impl Validate for P2pDeviceNew {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.id;
+        check::length(v, None, Some(100), &format!("{at}/id"))?;
+
+        if let Some(v) = &self.name {
+            check::length(v, None, Some(200), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.platform {
+            check::length(v, None, Some(100), &format!("{at}/platform"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pInviteRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct P2pInviteRequest {
+    /// The profile the device will sign in as. Left out for your own.
+    #[serde(rename = "userId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
+    /// Your password again, when the device will sign in as an administrator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<Secret>,
+    /// `twoFactorCode`
+    #[serde(rename = "twoFactorCode")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub two_factor_code: Option<String>,
+}
+
+impl Validate for P2pInviteRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.password {
+            check::length(v.expose(), None, Some(256), &format!("{at}/password"))?;
+        }
+        if let Some(v) = &self.two_factor_code {
+            check::length(v, None, Some(32), &format!("{at}/twoFactorCode"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pInvite`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pInvite {
+    /// wittymedia://p2p/... For a QR code. It is a way in for fifteen minutes: keep it out of logs.
+    pub link: String,
+    /// `expiresInSec`
+    #[serde(rename = "expiresInSec")]
+    pub expires_in_sec: i32,
+    /// `user`
+    pub user: Account,
+    /// The end of the server's ID, to compare by eye with what the device shows.
+    #[serde(rename = "idEnding")]
+    pub id_ending: String,
+}
+
+impl Validate for P2pInvite {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.user;
+        v.validate(&format!("{at}/user"))?;
+
+        Ok(())
+    }
+}
+
+/// `P2pJoinRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct P2pJoinRequest {
+    /// What the device shows: eight letters and digits, in either case, with or without the dash.
+    pub code: String,
+    /// `userId`
+    #[serde(rename = "userId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
+    /// `password`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<Secret>,
+    /// `twoFactorCode`
+    #[serde(rename = "twoFactorCode")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub two_factor_code: Option<String>,
+}
+
+impl Validate for P2pJoinRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.code;
+        check::length(v, None, Some(40), &format!("{at}/code"))?;
+
+        if let Some(v) = &self.password {
+            check::length(v.expose(), None, Some(256), &format!("{at}/password"))?;
+        }
+        if let Some(v) = &self.two_factor_code {
+            check::length(v, None, Some(32), &format!("{at}/twoFactorCode"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pJoin`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pJoin {
+    /// `expiresInSec`
+    #[serde(rename = "expiresInSec")]
+    pub expires_in_sec: i32,
+    /// `user`
+    pub user: Account,
+}
+
+impl Validate for P2pJoin {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.user;
+        v.validate(&format!("{at}/user"))?;
+
+        Ok(())
+    }
+}
+
+/// `P2pOwnRelay`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pOwnRelay {
+    /// `addr`
+    pub addr: String,
+    /// Whether an access key is kept. It is never sent back.
+    #[serde(rename = "hasKey")]
+    pub has_key: bool,
+}
+
+impl Validate for P2pOwnRelay {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `P2pOwnRelayChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct P2pOwnRelayChange {
+    /// `addr`
+    pub addr: String,
+    /// Left out or empty keeps the one saved for the same address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<Secret>,
+}
+
+impl Validate for P2pOwnRelayChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.addr;
+        check::length(v, None, Some(300), &format!("{at}/addr"))?;
+
+        if let Some(v) = &self.key {
+            check::length(v.expose(), None, Some(200), &format!("{at}/key"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pSettings`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pSettings {
+    /// `enabled`
+    pub enabled: bool,
+    /// UDP and TCP. 0 until it is chosen, once, when this is first turned on.
+    pub port: i32,
+    /// `layers`
+    pub layers: P2pLayers,
+    /// Only devices on the list may connect. Off, anyone who has the server's ID reaches the sign-in page.
+    #[serde(rename = "devicesOnly")]
+    pub devices_only: bool,
+    /// The most sent through a relay, in kilobits a second. 0 for no limit.
+    #[serde(rename = "relayKbps")]
+    pub relay_kbps: i32,
+    /// This server is offered as a relay to others while it can be reached from outside.
+    #[serde(rename = "relayForOthers")]
+    pub relay_for_others: bool,
+    /// `staticRelays`
+    #[serde(rename = "staticRelays")]
+    pub static_relays: Vec<String>,
+    /// What is lent others as a relay, in kilobits a second. 0 for no limit.
+    #[serde(rename = "shareKbps")]
+    pub share_kbps: i32,
+    /// The picture size through this server's relay, in lines. 0 for any.
+    #[serde(rename = "shareMaxHeight")]
+    pub share_max_height: i32,
+    /// `ownRelays`
+    #[serde(rename = "ownRelays")]
+    pub own_relays: Vec<P2pOwnRelay>,
+}
+
+impl Validate for P2pSettings {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.layers;
+        v.validate(&format!("{at}/layers"))?;
+
+        let v = &self.own_relays;
+        {
+            let at = &format!("{at}/ownRelays");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `P2pSettingsChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct P2pSettingsChange {
+    /// `enabled`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    /// 1024 to 65535, or 0 to keep the one chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<i32>,
+    /// `layers`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layers: Option<P2pLayers>,
+    /// `devicesOnly`
+    #[serde(rename = "devicesOnly")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devices_only: Option<bool>,
+    /// 0, or 250 to 1000000.
+    #[serde(rename = "relayKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_kbps: Option<i32>,
+    /// `relayForOthers`
+    #[serde(rename = "relayForOthers")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_for_others: Option<bool>,
+    /// Each ends in /p2p/ and the relay's ID.
+    #[serde(rename = "staticRelays")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub static_relays: Option<Vec<String>>,
+    /// 0, or 500 to 1000000.
+    #[serde(rename = "shareKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share_kbps: Option<i32>,
+    /// 0, or 144 to 4320.
+    #[serde(rename = "shareMaxHeight")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share_max_height: Option<i32>,
+    /// `ownRelays`
+    #[serde(rename = "ownRelays")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_relays: Option<Vec<P2pOwnRelayChange>>,
+    /// The owner read who is contacted. Needed to turn it on, and to let any device reach the sign-in page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept: Option<bool>,
+}
+
+impl Validate for P2pSettingsChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.port {
+            check::range(i64::from(*v), Some(0), Some(65535), &format!("{at}/port"))?;
+        }
+        if let Some(v) = &self.layers {
+            v.validate(&format!("{at}/layers"))?;
+        }
+        if let Some(v) = &self.relay_kbps {
+            check::range(i64::from(*v), Some(0), Some(1000000), &format!("{at}/relayKbps"))?;
+        }
+        if let Some(v) = &self.static_relays {
+            check::count(v.len(), None, Some(8), &format!("{at}/staticRelays"))?;
+            {
+                let at = &format!("{at}/staticRelays");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, None, Some(300), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.share_kbps {
+            check::range(i64::from(*v), Some(0), Some(1000000), &format!("{at}/shareKbps"))?;
+        }
+        if let Some(v) = &self.share_max_height {
+            check::range(i64::from(*v), Some(0), Some(4320), &format!("{at}/shareMaxHeight"))?;
+        }
+        if let Some(v) = &self.own_relays {
+            check::count(v.len(), None, Some(4), &format!("{at}/ownRelays"))?;
+            {
+                let at = &format!("{at}/ownRelays");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// One outside party the feature talks to, and which switch stops it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pThirdParty {
+    /// `layer`
+    pub layer: String,
+    /// `who`
+    pub who: String,
+    /// `sees`
+    pub sees: String,
+}
+
+impl Validate for P2pThirdParty {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `P2pSettingsView`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pSettingsView {
+    /// `settings`
+    pub settings: P2pSettings,
+    /// `running`
+    pub running: bool,
+    /// `serverId`
+    #[serde(rename = "serverId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_id: Option<String>,
+    /// Why the helper couldn't be started or told, when it couldn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// `thirdParties`
+    #[serde(rename = "thirdParties")]
+    pub third_parties: Vec<P2pThirdParty>,
+}
+
+impl Validate for P2pSettingsView {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.settings;
+        v.validate(&format!("{at}/settings"))?;
+
+        let v = &self.third_parties;
+        {
+            let at = &format!("{at}/thirdParties");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `P2pCheck`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pCheck {
+    /// `id`
+    pub id: String,
+    /// `title`
+    pub title: String,
+    /// `state`
+    pub state: P2pCheckState,
+    /// `detail`
+    pub detail: String,
+    /// What to do about it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+impl Validate for P2pCheck {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// `P2pVerdict`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pVerdict {
+    /// `state`
+    pub state: P2pVerdictState,
+    /// `title`
+    pub title: String,
+    /// `detail`
+    pub detail: String,
+    /// `todo`
+    pub todo: Vec<String>,
+}
+
+impl Validate for P2pVerdict {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// What the node has done since it started.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pCounters {
+    /// `streamsDirect`
+    #[serde(rename = "streamsDirect")]
+    pub streams_direct: i64,
+    /// `streamsRelayed`
+    #[serde(rename = "streamsRelayed")]
+    pub streams_relayed: i64,
+    /// `refusedNotListed`
+    #[serde(rename = "refusedNotListed")]
+    pub refused_not_listed: i64,
+    /// `refusedTooMany`
+    #[serde(rename = "refusedTooMany")]
+    pub refused_too_many: i64,
+    /// `enrols`
+    pub enrols: i64,
+    /// `enrolsRefused`
+    #[serde(rename = "enrolsRefused")]
+    pub enrols_refused: i64,
+    /// `pathChanges`
+    #[serde(rename = "pathChanges")]
+    pub path_changes: i64,
+    /// `relayedBytesSent`
+    #[serde(rename = "relayedBytesSent")]
+    pub relayed_bytes_sent: i64,
+    /// `registrations`
+    pub registrations: i64,
+    /// `registrationsFailed`
+    #[serde(rename = "registrationsFailed")]
+    pub registrations_failed: i64,
+}
+
+impl Validate for P2pCounters {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What the helper reported about the node.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pNode {
+    /// unknown, public or private.
+    pub reachability: String,
+    /// open, strict or unknown.
+    #[serde(rename = "natUdp")]
+    pub nat_udp: String,
+    /// `natTcp`
+    #[serde(rename = "natTcp")]
+    pub nat_tcp: String,
+    /// `dhtPeers`
+    #[serde(rename = "dhtPeers")]
+    pub dht_peers: i32,
+    /// How many relays hold a place for this server.
+    pub relays: i32,
+    /// How many devices are connected now.
+    pub connected: i32,
+    /// `startedAt`
+    #[serde(rename = "startedAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<String>,
+}
+
+impl Validate for P2pNode {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `P2pStatus`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pStatus {
+    /// `running`
+    pub running: bool,
+    /// `serverId`
+    #[serde(rename = "serverId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_id: Option<String>,
+    /// `addrs`
+    pub addrs: Vec<String>,
+    /// `error`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// `node`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<P2pNode>,
+    /// `counters`
+    pub counters: P2pCounters,
+    /// `steps`
+    pub steps: Vec<P2pCheck>,
+    /// `verdict`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<P2pVerdict>,
+}
+
+impl Validate for P2pStatus {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.node {
+            v.validate(&format!("{at}/node"))?;
+        }
+        let v = &self.counters;
+        v.validate(&format!("{at}/counters"))?;
+
+        let v = &self.steps;
+        {
+            let at = &format!("{at}/steps");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.verdict {
+            v.validate(&format!("{at}/verdict"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pCheckResult`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pCheckResult {
+    /// `checks`
+    pub checks: Vec<P2pCheck>,
+    /// `at`
+    pub at: String,
+    /// `verdict`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<P2pVerdict>,
+}
+
+impl Validate for P2pCheckResult {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.checks;
+        {
+            let at = &format!("{at}/checks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.verdict {
+            v.validate(&format!("{at}/verdict"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pTestStep`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pTestStep {
+    /// `name`
+    pub name: String,
+    /// `state`
+    pub state: P2pTestState,
+    /// `detail`
+    pub detail: String,
+}
+
+impl Validate for P2pTestStep {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// `P2pTestResult`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pTestResult {
+    /// `steps`
+    pub steps: Vec<P2pTestStep>,
+    /// `failed`
+    pub failed: i32,
+    /// `verdict`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<P2pVerdict>,
+}
+
+impl Validate for P2pTestResult {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.steps;
+        {
+            let at = &format!("{at}/steps");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.verdict {
+            v.validate(&format!("{at}/verdict"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pRelayCheck`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct P2pRelayCheck {
+    /// `addr`
+    pub addr: String,
+}
+
+impl Validate for P2pRelayCheck {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.addr;
+        check::length(v, None, Some(300), &format!("{at}/addr"))?;
+
+        Ok(())
+    }
+}
+
+/// `P2pRelayCheckResult`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pRelayCheckResult {
+    /// `ok`
+    pub ok: bool,
+    /// `error`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// What the relay allows, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allows: Option<String>,
+}
+
+impl Validate for P2pRelayCheckResult {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `P2pStep`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pStep {
+    /// `id`
+    pub id: String,
+    /// `title`
+    pub title: String,
+}
+
+impl Validate for P2pStep {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `P2pAttempt`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pAttempt {
+    /// The latest, when count is above 1.
+    pub at: String,
+    /// `device`
+    pub device: String,
+    /// The end of its ID.
+    pub short: String,
+    /// What it is called on the list, or what it called itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// It is on the list.
+    pub listed: bool,
+    /// `kind`
+    pub kind: P2pAttemptKind,
+    /// `ok`
+    pub ok: bool,
+    /// The step that failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
+    /// The step that failed, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// A stable name for why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// `reason`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// `path`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// The same try repeated within a minute.
+    pub count: i32,
+}
+
+impl Validate for P2pAttempt {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// `P2pAttemptList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pAttemptList {
+    /// `attempts`
+    pub attempts: Vec<P2pAttempt>,
+    /// `steps`
+    pub steps: Vec<P2pStep>,
+}
+
+impl Validate for P2pAttemptList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.attempts;
+        {
+            let at = &format!("{at}/attempts");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.steps;
+        {
+            let at = &format!("{at}/steps");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// `PlaybackRequest`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -3424,6 +4487,57 @@ impl Validate for ListItemsQuery {
         }
         if let Some(v) = &self.cursor {
             check::length(v, None, Some(500), &format!("{at}/cursor"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getP2p` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetP2pQuery {
+    /// A device's connection ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+}
+
+impl Validate for GetP2pQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.device {
+            check::length(v, None, Some(100), &format!("{at}/device"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `listP2pDevices` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListP2pDevicesQuery {
+    /// Every profile's devices. Administrators only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all: Option<bool>,
+}
+
+impl Validate for ListP2pDevicesQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `listP2pAttempts` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListP2pAttemptsQuery {
+    /// Only this device's tries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+}
+
+impl Validate for ListP2pAttemptsQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.device {
+            check::length(v, None, Some(100), &format!("{at}/device"))?;
         }
         Ok(())
     }

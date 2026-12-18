@@ -13,6 +13,7 @@ mod accounts;
 mod items;
 mod libraries;
 mod name;
+mod p2p;
 mod playback;
 mod screens;
 mod server;
@@ -67,6 +68,11 @@ pub(crate) fn problem(error: core::Error) -> Problem {
         }
         core::Error::Database(_) | core::Error::Crypto(_) | core::Error::Kept(_) => Problem::internal(&words),
     }
+}
+
+/// What a service that isn't there answers.
+pub(crate) fn unavailable(what: &str) -> Problem {
+    Problem::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", "That isn't available").detail(what)
 }
 
 /// An id from an address. One that isn't a number leads nowhere, like one nobody has.

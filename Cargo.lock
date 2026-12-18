@@ -4834,6 +4834,7 @@ dependencies = [
  "wms-config",
  "wms-core",
  "wms-db",
+ "wms-p2p",
  "wms-web",
 ]
 
@@ -5092,6 +5093,7 @@ dependencies = [
  "wms-instance",
  "wms-log",
  "wms-media",
+ "wms-p2p",
  "wms-update",
 ]
 

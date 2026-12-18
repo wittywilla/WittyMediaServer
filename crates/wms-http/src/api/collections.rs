@@ -61,7 +61,9 @@ fn rule_in(r: CollectionRule) -> lib::CollectionRule {
 
 fn rule_out(r: lib::CollectionRule) -> CollectionRule {
     let text = |t: String| (!t.is_empty()).then_some(t);
-    let list = |l: Vec<_>| (!l.is_empty()).then_some(l);
+    fn list<T>(l: Vec<T>) -> Option<Vec<T>> {
+        (!l.is_empty()).then_some(l)
+    }
     let number = |n: i64| i32::try_from(n).ok().filter(|n| *n != 0);
     let float = |f: f64| (f != 0.0).then_some(f);
     CollectionRule {

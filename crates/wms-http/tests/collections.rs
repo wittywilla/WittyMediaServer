@@ -336,13 +336,13 @@ async fn creators_are_followed_by_those_who_may() {
     assert_eq!(owner.list_creators(&found).await.unwrap().creators.len(), 1);
     // Following.
     let parent = server.sign_in("Parent").await;
-    assert!(parent.subscribe_to_creator("1", &SubscribeInput { on: true }).await.unwrap().subscribed);
+    assert!(parent.subscribe_to_creator("1", &SubscribeInput { on: Some(true) }).await.unwrap().subscribed);
     let mine = ListCreatorsQuery { library: None, search: None, subscribed: Some(true) };
     assert_eq!(parent.list_creators(&mine).await.unwrap().creators[0].subscribers, 1);
     assert!(owner.list_creators(&mine).await.unwrap().creators.is_empty());
-    assert!(!parent.subscribe_to_creator("1", &SubscribeInput { on: false }).await.unwrap().subscribed);
+    assert!(!parent.subscribe_to_creator("1", &SubscribeInput { on: Some(false) }).await.unwrap().subscribed);
     let guest = server.sign_in("Visitor").await;
-    assert_eq!(code(guest.subscribe_to_creator("1", &SubscribeInput { on: true }).await), "not_allowed");
+    assert_eq!(code(guest.subscribe_to_creator("1", &SubscribeInput { on: Some(true) }).await), "not_allowed");
     // Only an administrator edits one.
     let change = CreatorChange {
         name: Some("Kite Master".into()),

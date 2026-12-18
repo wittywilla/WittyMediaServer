@@ -28,6 +28,8 @@ pub struct Server {
     pub address: SocketAddr,
     pub core: Core,
     pub network: wms_http::Network,
+    /// The server's data folder.
+    pub data: std::path::PathBuf,
     _folder: TempDir,
 }
 
@@ -99,13 +101,19 @@ impl Server {
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
         let folder = tempfile::tempdir().unwrap();
-        let core = Core::new(Db::open(folder.path()).unwrap()).await.unwrap();
+        let db = Db::open(folder.path()).unwrap();
+        let core = Core::new(db.clone()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
-        let router = App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home).router();
+        // Uploads leave a megabyte free, so that a test drive is never "full".
+        let rules = wms_backup::Rules { protect: Vec::new(), free_floor: 1 << 20 };
+        let folders = wms_backup::Folders::new(folder.path());
+        let backups = wms_backup::Service::open(db, folders, "test", rules).await.unwrap();
+        let app = App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home);
+        let router = app.backup(backups).router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, network, _folder: folder }
+        Server { address, core, network, data: folder.path().to_path_buf(), _folder: folder }
     }
 
     pub fn wire(&self) -> Wire {
@@ -174,6 +182,25 @@ impl Server {
         let endless = parts.headers.get(header::CONTENT_TYPE).is_some_and(|kind| kind == "text/event-stream");
         let body = if endless { Bytes::new() } else { body.collect().await.unwrap().to_bytes() };
         (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    /// One request with a body of bytes, and what came back as bytes.
+    pub async fn bytes(
+        &self,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        headers: &[(&str, &str)],
+        body: Bytes,
+    ) -> (StatusCode, http::HeaderMap, Bytes) {
+        let request = Request::builder().method(method).uri(path);
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
+        let request = match token {
+            Some(token) => request.header(header::AUTHORIZATION, format!("Bearer {token}")),
+            None => request,
+        };
+        let (parts, body) = self.wire().open(request.body(body).unwrap()).await.unwrap().into_parts();
+        (parts.status, parts.headers, body.collect().await.unwrap().to_bytes())
     }
 
     /// One request with these headers and no body, as a browser might send it.

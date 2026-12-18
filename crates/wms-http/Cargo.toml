@@ -22,12 +22,13 @@ hyper-util.workspace = true
 serde_json.workspace = true
 socket2.workspace = true
 time.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util"] }
 tower.workspace = true
-tower-http.workspace = true
+tower-http = { workspace = true }
 tracing.workspace = true
 witty-client-api.workspace = true
 wms-api.workspace = true
+wms-backup.workspace = true
 wms-config.workspace = true
 wms-core.workspace = true
 wms-web.workspace = true

@@ -20,8 +20,8 @@ use tokio::{io::AsyncWriteExt, sync::Notify};
 use wms_db::Db;
 
 use crate::{
-    Error, FolderRules, Folders, Hooks, Info, Inspection, Options, Part, PartSize, Request, RestoreResult,
-    SafetyCopy, StageOptions, Step,
+    Error, FolderRules, Folders, Hooks, Info, Inspection, Options, Part, PartSize, Request, RestoreResult, SafetyCopy,
+    StageOptions, Step,
     schedule::{self, Change, Jobs, Ran, Schedule, Store},
 };
 
@@ -271,9 +271,8 @@ impl Service {
             let mut found = Vec::new();
             let mut query = c.prepare_cached("SELECT value FROM settings WHERE key = ?1")?;
             for key in KEPT {
-                let value: Option<String> = wms_db::rusqlite::OptionalExtension::optional(
-                    query.query_row([key], |r| r.get::<_, String>(0)),
-                )?;
+                let value: Option<String> =
+                    wms_db::rusqlite::OptionalExtension::optional(query.query_row([key], |r| r.get::<_, String>(0)))?;
                 if let Some(value) = value {
                     found.push((key.to_owned(), value));
                 }
@@ -334,7 +333,9 @@ impl Service {
     /// About how large each part is.
     pub async fn estimate(&self) -> Result<Vec<PartSize>, Error> {
         let f = self.folders();
-        tokio::task::spawn_blocking(move || crate::estimate(&f)).await.map_err(|_| Error::Failed("It broke off.".into()))
+        tokio::task::spawn_blocking(move || crate::estimate(&f))
+            .await
+            .map_err(|_| Error::Failed("It broke off.".into()))
     }
 
     /// Finds a backup by name.
@@ -383,7 +384,12 @@ impl Service {
     }
 
     /// Makes a backup. The slot is let go when it's done.
-    pub async fn create(&self, slot: Slot, request: CreateRequest, observer: Option<Observer>) -> Result<String, Error> {
+    pub async fn create(
+        &self,
+        slot: Slot,
+        request: CreateRequest,
+        observer: Option<Observer>,
+    ) -> Result<String, Error> {
         let (folders, version, hooks) = (self.folders(), self.inner.version.clone(), slot.hooks(observer));
         let work = tokio::task::spawn_blocking(move || {
             crate::create(Options {
@@ -395,7 +401,8 @@ impl Service {
                 ..Options::default()
             })
         });
-        let made = work.await.unwrap_or_else(|_| Err(Error::Failed("It broke off. The server's log has the details.".into())));
+        let made =
+            work.await.unwrap_or_else(|_| Err(Error::Failed("It broke off. The server's log has the details.".into())));
         match made {
             Ok((path, manifest)) => {
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -433,7 +440,8 @@ impl Service {
         slot.update(|job| job.file = file.to_owned());
         let (folders, hooks) = (self.folders(), slot.hooks(observer));
         let work = tokio::task::spawn_blocking(move || crate::inspect(&path, password.as_deref(), &folders, &hooks));
-        let checked = work.await.unwrap_or_else(|_| Err(Error::Failed("It broke off. The server's log has the details.".into())));
+        let checked =
+            work.await.unwrap_or_else(|_| Err(Error::Failed("It broke off. The server's log has the details.".into())));
         match checked {
             Ok(inspection) => {
                 lock(&self.inner.state).inspection = Some((Arc::new(inspection), Instant::now()));
@@ -474,7 +482,8 @@ impl Service {
         };
         let (folders, hooks) = (self.folders(), slot.hooks(observer));
         let work = tokio::task::spawn_blocking(move || inspection.stage(&folders, &StageOptions { parts, hooks }));
-        let staged = work.await.unwrap_or_else(|_| Err(Error::Failed("It broke off. The server's log has the details.".into())));
+        let staged =
+            work.await.unwrap_or_else(|_| Err(Error::Failed("It broke off. The server's log has the details.".into())));
         match staged {
             Ok(request) => {
                 lock(&self.inner.state).inspection = None;
@@ -542,7 +551,8 @@ impl Service {
             Ok::<_, wms_db::Error>(rows.filter_map(Result::ok).map(PathBuf::from).collect::<Vec<_>>())
         });
         let media = read.await.unwrap_or_default();
-        let rules = FolderRules { data: Some(self.inner.base.data.clone()), protect: self.inner.rules.protect.clone(), media };
+        let rules =
+            FolderRules { data: Some(self.inner.base.data.clone()), protect: self.inner.rules.protect.clone(), media };
         let typed = folder.to_owned();
         let checked = tokio::task::spawn_blocking(move || crate::check_folder(&typed, &rules))
             .await
@@ -675,6 +685,11 @@ impl Slot {
     /// Ends the job well.
     pub fn finish(mut self, change: impl FnOnce(&mut Job)) {
         self.end(change);
+    }
+
+    /// Gives the slot back as if the job had never been asked for.
+    pub fn abandon(mut self) {
+        self.end(|job| *job = Job::default());
     }
 
     /// Ends the job with why it didn't work.

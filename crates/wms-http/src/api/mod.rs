@@ -10,6 +10,7 @@ use wms_api::Problem;
 use wms_core as core;
 
 mod accounts;
+pub(crate) mod backup;
 mod items;
 mod libraries;
 mod name;
@@ -143,4 +144,10 @@ pub(crate) fn task(t: core::Task) -> Task {
 
 fn text(secret: Secret) -> String {
     secret.expose().to_owned()
+}
+
+/// An area this server wasn't started with. `what` names it for a person, such as "Backups".
+pub(crate) fn unavailable(what: &str) -> Problem {
+    Problem::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", "That isn't available on this server")
+        .detail(format!("{what} aren't available on this server."))
 }

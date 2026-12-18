@@ -242,9 +242,21 @@ fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error
 }
 
 /// The folders a backup reads and writes.
-fn backup_folders(config: &Config) -> wms_backup::Folders {
+pub fn backup_folders(config: &Config) -> wms_backup::Folders {
     let mut folders = wms_backup::Folders::new(config.data_dir.clone());
     folders.images = config.metadata_dir.clone();
+    folders
+}
+
+/// The folders a backup folder can't be chosen inside.
+pub fn backup_protected(config: &Config) -> Vec<std::path::PathBuf> {
+    let mut folders = vec![
+        config.cache_dir.clone(),
+        config.transcode_dir.clone(),
+        config.metadata_dir.clone(),
+        config.log_dir.clone(),
+    ];
+    folders.extend(std::env::current_exe().ok().and_then(|p| p.parent().map(std::path::Path::to_path_buf)));
     folders
 }
 

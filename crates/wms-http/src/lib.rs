@@ -18,7 +18,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts};
-use tower_http::compression::CompressionLayer;
+use tower_http::compression::{CompressionLayer, Predicate};
 use witty_client_api::{BASE_PATH, Secret};
 use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
@@ -35,6 +35,8 @@ pub struct App {
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
+    /// Backups, when the server has them.
+    backup: Option<wms_backup::Service>,
 }
 
 /// What a handler is told about the caller.
@@ -48,6 +50,10 @@ pub struct Caller {
     page: Option<String>,
     /// The last live event the device saw.
     last_event: Option<String>,
+    /// The setup code a request carried in `X-Setup-Code`, for the few things allowed before there is an account.
+    setup_code: Option<String>,
+    /// The byte range a download asked for.
+    range: Option<String>,
 }
 
 impl Caller {
@@ -65,7 +71,7 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false }
+        App { core, instance, network, setup_from_home: false, backup: None }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
@@ -73,17 +79,27 @@ impl App {
         App { setup_from_home: on, ..self }
     }
 
+    /// Gives the server its backups: the routes under `/backup` answer through this.
+    pub fn backup(mut self, service: wms_backup::Service) -> App {
+        self.backup = Some(service);
+        self
+    }
+
     /// Everything the server answers.
     pub fn router(self) -> Router {
-        let api =
-            wms_api::router(self).fallback(async || Problem::not_found()).method_not_allowed_fallback(async || {
+        let upload = self.clone();
+        let api = wms_api::router(self)
+            .layer(middleware::from_fn_with_state(upload, api::backup::upload_before_router))
+            .fallback(async || Problem::not_found())
+            .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
-        Router::new()
-            .nest(BASE_PATH, api)
-            .fallback(pages::answer)
-            .layer(middleware::from_fn(every_answer))
-            .layer(CompressionLayer::new())
+        Router::new().nest(BASE_PATH, api).fallback(pages::answer).layer(middleware::from_fn(every_answer)).layer(
+            CompressionLayer::new().compress_when(
+                tower_http::compression::DefaultPredicate::new()
+                    .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip")),
+            ),
+        )
     }
 }
 
@@ -121,7 +137,9 @@ impl Host for App {
             return Err(Problem::forbidden());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event })
+        let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let (setup_code, range) = (header("x-setup-code"), header("range"));
+        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range })
     }
 }
 

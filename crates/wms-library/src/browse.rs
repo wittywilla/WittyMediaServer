@@ -980,21 +980,6 @@ impl Library {
             .await
     }
 
-    /// The group of credits a credit is in, by the words a page lists them under.
-    pub fn credit_group(credit: &Credit) -> &'static str {
-        match credit.role.as_str() {
-            "cast" => "cast",
-            "guest" => "guests",
-            _ => {
-                let department = credit.department.to_lowercase();
-                DEPARTMENTS
-                    .iter()
-                    .find(|(_, held)| held.contains(&department.as_str()))
-                    .map_or("crew", |(word, _)| *word)
-            }
-        }
-    }
-
     /// The series, or the authors, of the books and comics in a library the viewer may see, by name.
     pub async fn book_groups(&self, viewer: &Viewer, library: i64, authors: bool) -> Result<Vec<String>, Error> {
         let viewer = viewer.clone();
@@ -1015,5 +1000,17 @@ impl Library {
                 Ok(c.prepare(&sql)?.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<Result<_, _>>()?)
             })
             .await
+    }
+}
+
+/// The group of credits a credit is in, by the words a page lists them under.
+pub fn credit_group(credit: &Credit) -> &'static str {
+    match credit.role.as_str() {
+        "cast" => "cast",
+        "guest" => "guests",
+        _ => {
+            let department = credit.department.to_lowercase();
+            DEPARTMENTS.iter().find(|(_, held)| held.contains(&department.as_str())).map_or("crew", |(word, _)| *word)
+        }
     }
 }

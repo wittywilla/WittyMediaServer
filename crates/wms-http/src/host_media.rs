@@ -402,6 +402,7 @@ impl App {
         let (height, mut height_changes) = tokio::sync::watch::channel(options.max_height);
         let (ffmpeg, task_dir) = (engine.tools.ffmpeg.clone(), dir.clone());
         let (retry, slate) = (options.retry, options.slate.clone());
+        let segment_sec = spec.segment();
         let task = tokio::spawn(async move {
             let mut feed = first;
             let mut restart = false;
@@ -437,8 +438,6 @@ impl App {
                 };
                 if changed {
                     let _ = child.kill().await;
-                    restart = true;
-                    // What fed the run is let go, and the stream opened again for the next.
                 }
                 let ran_well = started.elapsed() >= live::RAN_WELL;
                 // A playout that has run through is over; a stream of a module that stopped is opened again.
@@ -475,13 +474,7 @@ impl App {
                 restart = true;
             }
         });
-        let run = Arc::new(LiveRun {
-            dir,
-            playlist,
-            segment_sec: spec.segment(),
-            height,
-            task: tokio::sync::Mutex::new(Some(task)),
-        });
+        let run = Arc::new(LiveRun { dir, playlist, segment_sec, height, task: tokio::sync::Mutex::new(Some(task)) });
         let stopper: Stopper = {
             let run = run.clone();
             Arc::new(move || {

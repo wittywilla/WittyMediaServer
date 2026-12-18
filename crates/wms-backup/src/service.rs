@@ -312,6 +312,8 @@ impl Service {
         let (files, pending, last, safety, folder_problem, f) =
             blocking.await.map_err(|_| Error::Failed("It broke off.".into()))?;
         let cache = &self.inner.cache;
+        let job = lock(&self.inner.state).job.clone();
+        let inspection = self.inspection();
         Ok(View {
             parts: crate::parts(),
             files,
@@ -322,8 +324,8 @@ impl Service {
             schedule: schedule::load(cache.as_ref()),
             last_auto: cache.get(schedule::LAST_SETTING).and_then(|v| v.parse().ok()).filter(|n: &i64| *n > 0),
             last_error: cache.get(schedule::LAST_ERROR_SETTING).filter(|v| !v.is_empty()),
-            job: lock(&self.inner.state).job.clone(),
-            inspection: self.inspection(),
+            job,
+            inspection,
             pending,
             last,
             safety,

@@ -6,7 +6,7 @@ default-members = ["crates/wms-server"]
 [workspace.package]
 version = "0.10.0-alpha"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.96"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/wittywilla/WittyMediaServer"
 publish = false
@@ -23,13 +23,13 @@ unwrap_used = "warn"
 
 [workspace.dependencies]
 # The module system, from WittyModule's SDK, all from the same commit as witty-gen below.
-witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "aaad5d970984f03726cc780135fd0bbcae41db5f" }
-witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "aaad5d970984f03726cc780135fd0bbcae41db5f" }
-witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "aaad5d970984f03726cc780135fd0bbcae41db5f" }
-witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "aaad5d970984f03726cc780135fd0bbcae41db5f" }
-witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "aaad5d970984f03726cc780135fd0bbcae41db5f" }
-witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "aaad5d970984f03726cc780135fd0bbcae41db5f" }
-witty = { git = "https://github.com/wittywilla/WittyModule", rev = "aaad5d970984f03726cc780135fd0bbcae41db5f" }
+witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "367664da8f44bd17abef7a02647db4cdbe39bed9" }
+witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "367664da8f44bd17abef7a02647db4cdbe39bed9" }
+witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "367664da8f44bd17abef7a02647db4cdbe39bed9" }
+witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "367664da8f44bd17abef7a02647db4cdbe39bed9" }
+witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "367664da8f44bd17abef7a02647db4cdbe39bed9" }
+witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "367664da8f44bd17abef7a02647db4cdbe39bed9" }
+witty = { git = "https://github.com/wittywilla/WittyModule", rev = "367664da8f44bd17abef7a02647db4cdbe39bed9" }
 witty-client-api = { path = "crates/witty-client-api" }
 wms-api = { path = "crates/wms-api" }
 wms-config = { path = "crates/wms-config" }
@@ -48,7 +48,7 @@ wms-library = { path = "crates/wms-library" }
 wms-web = { path = "crates/wms-web" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
-witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "aaad5d970984f03726cc780135fd0bbcae41db5f" }
+witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "367664da8f44bd17abef7a02647db4cdbe39bed9" }
 
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] } # draws the words of a made title poster
 argon2 = "0.6"

@@ -726,7 +726,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2253,7 +2253,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2309,7 +2309,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2774,7 +2774,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3447,7 +3447,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3779,7 +3779,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "witty"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=aaad5d970984f03726cc780135fd0bbcae41db5f#aaad5d970984f03726cc780135fd0bbcae41db5f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=367664da8f44bd17abef7a02647db4cdbe39bed9#367664da8f44bd17abef7a02647db4cdbe39bed9"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -3797,7 +3797,7 @@ dependencies = [
 [[package]]
 name = "witty-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=aaad5d970984f03726cc780135fd0bbcae41db5f#aaad5d970984f03726cc780135fd0bbcae41db5f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=367664da8f44bd17abef7a02647db4cdbe39bed9#367664da8f44bd17abef7a02647db4cdbe39bed9"
 dependencies = [
  "axum",
  "http-body-util",
@@ -3826,7 +3826,7 @@ dependencies = [
 [[package]]
 name = "witty-diag"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=aaad5d970984f03726cc780135fd0bbcae41db5f#aaad5d970984f03726cc780135fd0bbcae41db5f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=367664da8f44bd17abef7a02647db4cdbe39bed9#367664da8f44bd17abef7a02647db4cdbe39bed9"
 dependencies = [
  "serde",
  "serde_json",
@@ -3835,7 +3835,7 @@ dependencies = [
 [[package]]
 name = "witty-engine"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=aaad5d970984f03726cc780135fd0bbcae41db5f#aaad5d970984f03726cc780135fd0bbcae41db5f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=367664da8f44bd17abef7a02647db4cdbe39bed9#367664da8f44bd17abef7a02647db4cdbe39bed9"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -3864,7 +3864,7 @@ dependencies = [
 [[package]]
 name = "witty-gen"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=aaad5d970984f03726cc780135fd0bbcae41db5f#aaad5d970984f03726cc780135fd0bbcae41db5f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=367664da8f44bd17abef7a02647db4cdbe39bed9#367664da8f44bd17abef7a02647db4cdbe39bed9"
 dependencies = [
  "regex",
  "serde_json",
@@ -3874,7 +3874,7 @@ dependencies = [
 [[package]]
 name = "witty-host"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=aaad5d970984f03726cc780135fd0bbcae41db5f#aaad5d970984f03726cc780135fd0bbcae41db5f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=367664da8f44bd17abef7a02647db4cdbe39bed9#367664da8f44bd17abef7a02647db4cdbe39bed9"
 dependencies = [
  "axum",
  "jiff",
@@ -3896,7 +3896,7 @@ dependencies = [
 [[package]]
 name = "witty-hostkit"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=aaad5d970984f03726cc780135fd0bbcae41db5f#aaad5d970984f03726cc780135fd0bbcae41db5f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=367664da8f44bd17abef7a02647db4cdbe39bed9#367664da8f44bd17abef7a02647db4cdbe39bed9"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -3930,7 +3930,7 @@ dependencies = [
 [[package]]
 name = "witty-manifest"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=aaad5d970984f03726cc780135fd0bbcae41db5f#aaad5d970984f03726cc780135fd0bbcae41db5f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=367664da8f44bd17abef7a02647db4cdbe39bed9#367664da8f44bd17abef7a02647db4cdbe39bed9"
 dependencies = [
  "regex",
  "semver",
@@ -3944,7 +3944,7 @@ dependencies = [
 [[package]]
 name = "witty-schemas"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=aaad5d970984f03726cc780135fd0bbcae41db5f#aaad5d970984f03726cc780135fd0bbcae41db5f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=367664da8f44bd17abef7a02647db4cdbe39bed9#367664da8f44bd17abef7a02647db4cdbe39bed9"
 dependencies = [
  "regex",
  "serde_json",
@@ -3953,7 +3953,7 @@ dependencies = [
 [[package]]
 name = "witty-screens"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=aaad5d970984f03726cc780135fd0bbcae41db5f#aaad5d970984f03726cc780135fd0bbcae41db5f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=367664da8f44bd17abef7a02647db4cdbe39bed9#367664da8f44bd17abef7a02647db4cdbe39bed9"
 dependencies = [
  "jiff",
  "regex",
@@ -3967,7 +3967,7 @@ dependencies = [
 [[package]]
 name = "witty-screens-kit"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=aaad5d970984f03726cc780135fd0bbcae41db5f#aaad5d970984f03726cc780135fd0bbcae41db5f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=367664da8f44bd17abef7a02647db4cdbe39bed9#367664da8f44bd17abef7a02647db4cdbe39bed9"
 dependencies = [
  "axum",
  "clap",

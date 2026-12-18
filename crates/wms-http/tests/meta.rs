@@ -557,8 +557,16 @@ async fn what_is_new_inside_a_removed_show_stays_hidden_until_it_is_restored() {
     let (_server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();
     let (library, show) = show_library(&owner, root.path()).await;
-    let episodes =
-        || ListItemsQuery { library: Some(library.clone()), kind: Some(ItemKind::Episode), ..Default::default() };
+    let seasons = owner
+        .list_items(&ListItemsQuery {
+            library: Some(library.clone()),
+            kind: Some(ItemKind::Season),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let season = seasons.items[0].id.clone();
+    let episodes = || ListItemsQuery { parent: Some(season.clone()), ..Default::default() };
     assert_eq!(owner.list_items(&episodes()).await.unwrap().total, 2);
     let gone = owner.remove_title("show", &show).await.unwrap();
     assert_eq!(owner.list_items(&episodes()).await.unwrap().total, 0);

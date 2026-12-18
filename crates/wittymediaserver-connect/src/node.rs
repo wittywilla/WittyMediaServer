@@ -387,7 +387,7 @@ impl Node {
         {
             for (id, addr) in BOOTSTRAP {
                 if let (Ok(peer), Ok(addr)) = (id.parse::<PeerId>(), addr.parse::<Multiaddr>()) {
-                    k.add_address(&peer, addr);
+                    let _ = k.add_address(&peer, addr);
                 }
             }
             let _ = k.bootstrap();

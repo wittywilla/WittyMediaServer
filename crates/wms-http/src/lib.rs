@@ -10,6 +10,7 @@ mod network;
 mod pages;
 mod reach;
 mod serve;
+mod trust;
 
 use std::net::{IpAddr, SocketAddr};
 
@@ -49,6 +50,8 @@ pub struct App {
     remote: Option<wms_remote::service::Service>,
     /// Remote control and watch parties. Without it their operations answer 503.
     together: Option<wms_together::Service>,
+    /// Private connections away from home. Without it their operations answer 503.
+    p2p: Option<wms_p2p::Service>,
 }
 
 /// What a handler is told about the caller.
@@ -102,6 +105,7 @@ impl App {
             notify: None,
             remote: None,
             together: None,
+            p2p: None,
         }
     }
 
@@ -143,10 +147,16 @@ impl App {
         App { together: Some(service), ..self }
     }
 
+    /// Adds private connections away from home. The service stays idle until the owner turns them on.
+    pub fn p2p(self, service: wms_p2p::Service) -> App {
+        App { p2p: Some(service), ..self }
+    }
+
     /// Everything the server answers.
     pub fn router(self) -> Router {
         let upload = self.clone();
         let remote = self.remote.clone();
+        let p2p = self.p2p.clone();
         let reaching = self.clone();
         let api = wms_api::router(self)
             .route(
@@ -160,7 +170,13 @@ impl App {
             .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
-        let router = Router::new().nest(BASE_PATH, api).fallback(pages::answer).layer(middleware::from_fn(every_answer)).layer(
+        let router = Router::new()
+            .nest(BASE_PATH, api)
+            .fallback(pages::answer)
+            // Inside the answer headers, so a refusal gets them too.
+            .layer(middleware::from_fn_with_state(p2p, trust::device_key))
+            .layer(middleware::from_fn(every_answer))
+            .layer(
             CompressionLayer::new().compress_when(
                 tower_http::compression::DefaultPredicate::new()
                     .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip")),
@@ -181,7 +197,13 @@ impl Host for App {
         let Some(Peer(peer)) = request.extensions.get::<Peer>() else {
             return Err(Problem::internal(&"a request came without the address it's from"));
         };
-        let origin = origin_of(*peer, &request.headers);
+        // A request that came through the connection helper comes from this computer's own port, whichever route the
+        // device took. Where it is from is never read off that: it is from away, always.
+        let origin = if request.extensions.get::<trust::DeviceKey>().is_some() {
+            Origin { address: wms_p2p::AWAY_ADDRESS, here: false, home: false }
+        } else {
+            origin_of(*peer, &request.headers)
+        };
         let page = own_page(&request.headers).map(str::to_owned);
         let token = bearer(&request.headers).map(Secret::new);
         let cookie = match token {

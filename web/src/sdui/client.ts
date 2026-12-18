@@ -12,9 +12,28 @@ import type { Menu, Patch, Personal, SectionItems } from './answers'
 import type { Document } from './screens'
 import { checkVersion, VersionError } from './version'
 
-type Answer<T> = { status: number; etag: string; data: T | null }
+export type Answer<T> = { status: number; etag: string; data: T | null }
+export type AskOptions = { body?: unknown; headers?: Record<string, string>; signal?: AbortSignal }
+export type Ask = <T>(method: string, path: string, opts?: AskOptions) => Promise<Answer<T>>
+type Call = { method: string; path: string; body?: unknown }
 
-async function ask<T>(method: string, path: string, opts: { body?: unknown; headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<Answer<T>> {
+// Where pages come from. The old shell's wire, below, asks the Go server's /api/v1/sdui; the app (web/src/app) sets its
+// own over /api/v2 (app/screens/wire.ts) with setWire. Everything else here (keeping pages, their items, personal
+// changes) is the same for both.
+export type Wire = {
+  ask: Ask
+  /** Who is asking, and of which server: part of every kept page's key. */
+  who: () => string
+  page: (page: string, device: Device, params: Record<string, string>, preview: string) => Call
+  /** The address of what changed since an ETag, when the server has one. */
+  diff: ((page: string, device: Device, params: Record<string, string>, preview: string, since: string) => string) | null
+  menu: (device: Device, preview: string) => Call
+  menuPersonal: string
+  /** A personal change as the server takes it. */
+  personalBody: (p: Personal) => unknown
+}
+
+async function askV1<T>(method: string, path: string, opts: AskOptions = {}): Promise<Answer<T>> {
   const headers: Record<string, string> = { ...(opts.headers || {}) }
   const tok = getToken()
   if (tok) headers.Authorization = 'Bearer ' + tok
@@ -36,13 +55,26 @@ async function ask<T>(method: string, path: string, opts: { body?: unknown; head
 
 const BASE = '/api/v1/sdui'
 
+const v1: Wire = {
+  ask: askV1,
+  who: () => getToken() + ' ' + serverBase(),
+  page: (page, device, params, preview) => ({ method: 'GET', path: `${BASE}/pages/${encodeURIComponent(page)}?${query(device, { ...params, preview: preview || undefined })}` }),
+  diff: (page, device, params, preview, since) => `${BASE}/pages/${encodeURIComponent(page)}/diff?${query(device, { ...params, preview: preview || undefined })}&since=${encodeURIComponent(since)}`,
+  menu: (device, preview) => ({ method: 'GET', path: `${BASE}/navigation?${query(device, { preview: preview || undefined })}` }),
+  menuPersonal: `${BASE}/navigation/personal`,
+  personalBody: (p) => p,
+}
+let wire = v1
+const ask: Ask = (method, path, opts) => wire.ask(method, path, opts)
+export function setWire(w: Wire) { wire = w; pages.clear(); nav = null; early.clear(); inFlight.clear() }
+
 // ---------------------------------------------------------------- features
 
 let asked: { key: string; answer: Promise<Set<string>> } | null = null
 
 // What this server can do, by name (/capabilities). Asked once per server and sign-in.
 export function serverFeatures(): Promise<Set<string>> {
-  const key = serverBase() + ' ' + getToken()
+  const key = wire.who()
   if (asked?.key !== key) {
     const answer = ask<{ features?: string[] }>('GET', '/api/v1/capabilities').then((r) => new Set(r.data?.features || [])).catch(() => { if (asked?.key === key) asked = null; return new Set<string>() })
     asked = { key, answer }
@@ -82,7 +114,7 @@ export const pageKey = (page: string, device: Device, params: Record<string, str
 
 // kept: the page as it was last drawn, to show at once while it is asked for again.
 export function kept(page: string, device: Device, params: Record<string, string>, over?: { preview?: string }): Document | null {
-  return pages.get(getToken() + ' ' + pageKey(page, device, params, over))?.doc || null
+  return pages.get(wire.who() + ' ' + pageKey(page, device, params, over))?.doc || null
 }
 
 function keep(key: string, doc: Document, etag: string) {
@@ -98,18 +130,18 @@ function keep(key: string, doc: Document, etag: string) {
 // the kept tree and asks for the page.
 export async function fetchPage(page: string, device: Device, params: Record<string, string>, opts: { signal?: AbortSignal; diff?: boolean; preview?: string } = {}): Promise<Document> {
   const q = pageQuery(device, params, opts)
-  const key = getToken() + ' ' + page + '?' + q
+  const key = wire.who() + ' ' + page + '?' + q
+  const pre = opts.preview ?? preview
   // Asked for already while the page's code was still arriving (prefetchPage): that answer.
   const ahead = early.get(key)
   if (ahead) {
     early.delete(key)
     try { return await ahead } catch (e) { if (e instanceof VersionError || (e instanceof ApiError && e.status !== 0)) throw e }
   }
-  const path = `${BASE}/pages/${encodeURIComponent(page)}`
   const had = pages.get(key)
-  if (had?.etag && opts.diff !== false) {
+  if (had?.etag && opts.diff !== false && wire.diff) {
     try {
-      const r = await ask<{ etag: string; patches?: Patch[]; document?: Document }>('GET', `${path}/diff?${q}&since=${encodeURIComponent(had.etag)}`, { signal: opts.signal })
+      const r = await ask<{ etag: string; patches?: Patch[]; document?: Document }>('GET', wire.diff(page, device, params, pre, had.etag), { signal: opts.signal })
       if (r.status === 304 || !r.data) { had.at = Date.now(); return had.doc }
       if (r.data.document) return keep(key, r.data.document, r.data.etag)
       const next = applyPatches(had.doc, r.data.patches || [])
@@ -121,7 +153,8 @@ export async function fetchPage(page: string, device: Device, params: Record<str
     }
     pages.delete(key)
   }
-  const r = await ask<Document>('GET', `${path}?${q}`, { signal: opts.signal, headers: had?.etag ? { 'If-None-Match': had.etag } : undefined })
+  const call = wire.page(page, device, params, pre)
+  const r = await ask<Document>(call.method, call.path, { body: call.body, signal: opts.signal, headers: had?.etag ? { 'If-None-Match': had.etag } : undefined })
   if (r.status === 304 && had) { pages.set(key, had); had.at = Date.now(); return had.doc }
   if (!r.data) throw new ApiError(0, t('The server sent no page.'))
   return keep(key, r.data, r.etag)
@@ -132,7 +165,7 @@ export async function fetchPage(page: string, device: Device, params: Record<str
 // takes this answer instead of asking again; one not taken within a minute is dropped.
 const early = new Map<string, Promise<Document>>()
 export function prefetchPage(page: string, device: Device, params: Record<string, string>) {
-  const key = getToken() + ' ' + page + '?' + pageQuery(device, params)
+  const key = wire.who() + ' ' + page + '?' + pageQuery(device, params)
   if (early.has(key) || pages.has(key)) return
   const p = fetchPage(page, device, params)
   p.catch(() => {})
@@ -142,7 +175,7 @@ export function prefetchPage(page: string, device: Device, params: Record<string
 
 // update: the page as the renderer has it now (more items arrived), kept for next time.
 export function remember(page: string, device: Device, params: Record<string, string>, doc: Document) {
-  const key = getToken() + ' ' + pageKey(page, device, params)
+  const key = wire.who() + ' ' + pageKey(page, device, params)
   const had = pages.get(key)
   // Its ETag no longer names this tree, so the next ask is for the whole page.
   if (had) pages.set(key, { doc, etag: '', at: had.at })
@@ -160,7 +193,7 @@ export function fetchItems(url: string, device: Device): Promise<SectionItems> {
   const q = new URLSearchParams(had)
   for (const [k, v] of new URLSearchParams(pageQuery(device, {}))) if (!q.has(k)) q.set(k, v)
   const full = path + '?' + q.toString()
-  const key = getToken() + ' ' + full
+  const key = wire.who() + ' ' + full
   const going = inFlight.get(key)
   if (going) return going
   const p = ask<SectionItems>('GET', full).then((r) => { checkVersion(r.data); return r.data! }).finally(() => inFlight.delete(key))
@@ -173,12 +206,13 @@ export function fetchItems(url: string, device: Device): Promise<SectionItems> {
 let nav: { key: string; etag: string; data: Menu } | null = null
 
 export const keptNavigation = (device: Device): Menu | null => (nav && nav.key === navKey(device) ? nav.data : null)
-const navKey = (device: Device) => getToken() + ' ' + serverBase() + ' ' + query(device, { preview: preview || undefined })
+const navKey = (device: Device) => wire.who() + ' ' + query(device, { preview: preview || undefined })
 
 export async function fetchNavigation(device: Device): Promise<Menu> {
   const key = navKey(device)
   const had = nav?.key === key ? nav : null
-  const r = await ask<Menu>('GET', `${BASE}/navigation?${query(device, { preview: preview || undefined })}`, { headers: had?.etag ? { 'If-None-Match': had.etag } : undefined })
+  const call = wire.menu(device, preview)
+  const r = await ask<Menu>(call.method, call.path, { body: call.body, headers: had?.etag ? { 'If-None-Match': had.etag } : undefined })
   if (r.status === 304 && had) return had.data
   if (!r.data) throw new ApiError(0, t('The server sent no menu.'))
   checkVersion(r.data)
@@ -198,7 +232,7 @@ export async function getPersonal(url: string): Promise<PersonalAnswer> {
 }
 
 export async function putPersonal(url: string, p: Personal): Promise<void> {
-  await ask('PUT', personalPath(url), { body: p })
+  await ask('PUT', personalPath(url), { body: wire.personalBody(p) })
   bump(); nav = null
 }
 
@@ -214,6 +248,6 @@ export async function deletePersonal(url: string): Promise<void> {
   bump(); nav = null
 }
 
-export const NAV_PERSONAL = `${BASE}/navigation/personal`
+export const navPersonal = () => wire.menuPersonal
 export const pagePersonal = (page: string) => `${BASE}/pages/${encodeURIComponent(page)}/personal`
 export { ask as sduiAsk, BASE as SDUI_BASE }

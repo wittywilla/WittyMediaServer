@@ -5417,6 +5417,157 @@ impl Validate for LogoDrawing {
     }
 }
 
+/// `ModuleAsk`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleAsk {
+    /// Such as library.read.
+    pub capability: String,
+    /// Why the module says it needs it.
+    pub why: String,
+    /// Whether the module works without it.
+    pub optional: bool,
+}
+
+impl Validate for ModuleAsk {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// How the module's main process is, while it's on. stopped starts at the next call; waiting is after a crash, before it starts again; disabled crashed too often, and stays off until it is turned on again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ModuleState {
+    /// `stopped`
+    #[serde(rename = "stopped")]
+    Stopped,
+    /// `starting`
+    #[serde(rename = "starting")]
+    Starting,
+    /// `running`
+    #[serde(rename = "running")]
+    Running,
+    /// `waiting`
+    #[serde(rename = "waiting")]
+    Waiting,
+    /// `disabled`
+    #[serde(rename = "disabled")]
+    Disabled,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ModuleState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Stopped => "stopped",
+            Self::Starting => "starting",
+            Self::Running => "running",
+            Self::Waiting => "waiting",
+            Self::Disabled => "disabled",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ModuleState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of stopped, starting, running, waiting, disabled")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `Module`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Module {
+    /// `id`
+    pub id: String,
+    /// `version`
+    pub version: String,
+    /// `name`
+    pub name: String,
+    /// `summary`
+    pub summary: String,
+    /// `enabled`
+    pub enabled: bool,
+    /// `asks`
+    pub asks: Vec<ModuleAsk>,
+    /// The capabilities agreed to.
+    pub grants: Vec<String>,
+    /// `state`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<ModuleState>,
+    /// Why it is in that state, when that says more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+impl Validate for Module {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.asks;
+        {
+            let at = &format!("{at}/asks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.state {
+            v.validate(&format!("{at}/state"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `ModuleList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleList {
+    /// `modules`
+    pub modules: Vec<Module>,
+}
+
+impl Validate for ModuleList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.modules;
+        {
+            let at = &format!("{at}/modules");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ModuleChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModuleChange {
+    /// `enabled`
+    pub enabled: bool,
+    /// `grants`
+    pub grants: Vec<String>,
+}
+
+impl Validate for ModuleChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.grants;
+        check::count(v.len(), None, Some(64), &format!("{at}/grants"))?;
+        {
+            let at = &format!("{at}/grants");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, None, Some(64), &format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// `OfflineSize`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OfflineSize {
@@ -7846,6 +7997,9 @@ pub struct Settings {
     /// `noPoster`
     #[serde(rename = "noPoster")]
     pub no_poster: NoPosterChoice,
+    /// The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set.
+    #[serde(rename = "offlineCacheGb")]
+    pub offline_cache_gb: i32,
     /// Whether there is a TMDB key. The key itself is never shown.
     #[serde(rename = "tmdbKeySet")]
     pub tmdb_key_set: bool,
@@ -7881,6 +8035,9 @@ impl Validate for Settings {
 
         let v = &self.no_poster;
         v.validate(&format!("{at}/noPoster"))?;
+
+        let v = &self.offline_cache_gb;
+        check::range(i64::from(*v), Some(1), Some(100000), &format!("{at}/offlineCacheGb"))?;
 
         Ok(())
     }
@@ -7972,6 +8129,10 @@ pub struct SettingsChange {
     #[serde(rename = "noPoster")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_poster: Option<NoPosterChoice>,
+    /// The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set.
+    #[serde(rename = "offlineCacheGb")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offline_cache_gb: Option<i32>,
     /// A TMDB key, a short v3 key or a long v4 read token. Empty takes it away.
     #[serde(rename = "tmdbKey")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8021,6 +8182,9 @@ impl Validate for SettingsChange {
         }
         if let Some(v) = &self.no_poster {
             v.validate(&format!("{at}/noPoster"))?;
+        }
+        if let Some(v) = &self.offline_cache_gb {
+            check::range(i64::from(*v), Some(1), Some(100000), &format!("{at}/offlineCacheGb"))?;
         }
         if let Some(v) = &self.tmdb_key {
             check::length(v.expose(), None, Some(512), &format!("{at}/tmdbKey"))?;

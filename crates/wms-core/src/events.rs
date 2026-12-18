@@ -63,6 +63,13 @@ pub enum Change {
         /// The account.
         account: i64,
     },
+    /// A copy for keeping on a device is ready.
+    Offline {
+        /// The account that asked for it.
+        account: i64,
+        /// The title.
+        item: i64,
+    },
 }
 
 impl Change {
@@ -74,7 +81,9 @@ impl Change {
             Change::Libraries(library) => viewer.limits.allows_library(*library),
             Change::Task(_) => viewer.is_admin(),
             Change::Items { library } => viewer.limits.allows_library(*library),
-            Change::Progress { account } | Change::Queue { account, .. } => *account == viewer.account.id,
+            Change::Progress { account } | Change::Queue { account, .. } | Change::Offline { account, .. } => {
+                *account == viewer.account.id
+            }
         }
     }
 }

@@ -11,6 +11,7 @@ mod internet;
 mod live;
 pub use live::{Audio, LiveOptions, SmallMachine, ToneMapPolicy};
 mod network;
+mod offline;
 mod pages;
 mod play;
 mod scan;
@@ -27,6 +28,7 @@ use axum::{
     extract::Request,
     middleware::{self, Next},
     response::{IntoResponse, Response},
+    routing,
 };
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts};
 use tower_http::compression::CompressionLayer;
@@ -71,6 +73,8 @@ pub struct App {
     module_reader: Arc<std::sync::OnceLock<Arc<dyn host_media::ModuleReader>>>,
     /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
     scan: Arc<Scan>,
+    /// The installed modules, when they run.
+    modules: Option<wms_modules::Modules>,
 }
 
 /// What a handler is told about the caller.
@@ -88,6 +92,8 @@ pub struct Caller {
     range: Option<String>,
     /// The tags of the answer the caller already holds (`If-None-Match`).
     if_none_match: Option<String>,
+    /// The part of a file the caller asked for (`Range`).
+    range: Option<String>,
 }
 
 impl Caller {
@@ -128,6 +134,7 @@ impl App {
             subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
             engine: Arc::default(),
             module_reader: Arc::default(),
+            modules: None,
         }
     }
 
@@ -148,6 +155,11 @@ impl App {
         let logos = internet::logos(&self.library, self.logo_dir.clone(), internet.clone());
         self.scan.give_logos(logos.clone());
         App { logos, internet, ..self }
+    }
+
+    /// Serves the installed modules: their routes, and installing and turning them on.
+    pub fn modules(self, modules: wms_modules::Modules) -> App {
+        App { modules: Some(modules), ..self }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
@@ -194,8 +206,13 @@ impl App {
 
     /// Everything the server answers.
     pub fn router(self) -> Router {
-        let api =
-            wms_api::router(self).fallback(async || Problem::not_found()).method_not_allowed_fallback(async || {
+        // Two routes the contract can't describe: a package as the body, and a module's own routes (api/client/modules.yaml).
+        let (install, route) = (self.clone(), self.clone());
+        let api = wms_api::router(self)
+            .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
+            .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
+            .fallback(async || Problem::not_found())
+            .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
         Router::new()

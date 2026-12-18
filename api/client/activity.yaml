@@ -258,7 +258,7 @@ components:
       type: object
       additionalProperties: false
       properties:
-        seconds: { type: number, minimum: 0 }
+        seconds: { type: number }
         completed: { type: boolean }
         skipped: { type: boolean }
     RecentSearches:

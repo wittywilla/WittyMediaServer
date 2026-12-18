@@ -39,7 +39,7 @@ pub struct HealthQuery {
 
 /// The kinds of problem the page lists, in the order it shows them.
 pub fn problem_kinds() -> &'static [&'static str] {
-    &SECTIONS
+    &health::SECTIONS
 }
 
 static LAST_CHECK: Mutex<BTreeMap<i64, SidecarCheck>> = Mutex::new(BTreeMap::new());

@@ -157,6 +157,14 @@ impl Builder {
     }
 }
 
+impl std::fmt::Debug for Screens {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut sources: Vec<&str> = self.0.sources.keys().copied().collect();
+        sources.sort_unstable();
+        f.debug_struct("Screens").field("sources", &sources).field("titles", &self.0.titles.is_some()).finish_non_exhaustive()
+    }
+}
+
 impl Screens {
     /// Starts putting them together.
     pub fn builder(core: Core) -> Builder {

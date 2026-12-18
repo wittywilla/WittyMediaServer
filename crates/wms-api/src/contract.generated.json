@@ -7796,7 +7796,7 @@
         "required": [
           "platforms",
           "region",
-          true,
+          "enabled",
           "attribution"
         ],
         "properties": {
@@ -7814,7 +7814,7 @@
           "region": {
             "type": "string"
           },
-          "on": {
+          "enabled": {
             "type": "boolean",
             "description": "Listings are turned on."
           },

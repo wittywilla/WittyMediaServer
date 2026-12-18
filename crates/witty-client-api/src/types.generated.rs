@@ -4334,8 +4334,7 @@ pub struct TitleListings {
     /// `region`
     pub region: String,
     /// Listings are turned on.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub on: Option<bool>,
+    pub enabled: bool,
     /// `attribution`
     pub attribution: String,
 }

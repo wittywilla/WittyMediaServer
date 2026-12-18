@@ -976,7 +976,7 @@ export interface TitleListings {
   asOf?: string
   region: string
   /** Listings are turned on. */
-  on?: boolean
+  enabled: boolean
   attribution: string
 }
 

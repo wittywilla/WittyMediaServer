@@ -5,18 +5,11 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::{
-    collections::{HashMap, HashSet},
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
-    },
-    time::Duration,
-};
+use std::{collections::HashSet, sync::Arc, time::Duration};
 
 use wms_together::{
     Engine, ManualClock, MemberState, Options, PartyCommand as Command, PartyConfig as Config, PartyError, Policy,
-    Report, RoomSettings, RoomView, User, party::cmd,
+    Report, RoomSettings, User, party::cmd,
 };
 
 mod support;

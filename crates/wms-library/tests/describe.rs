@@ -1144,3 +1144,20 @@ fn describing_can_move_between_threads(library: &Library, sources: &Sources) {
     fn send<T: Send>(_: T) {}
     send(library.describe_items(1, &[1], false, sources));
 }
+
+/// The describe calls are polled in place on a worker with a small stack: their futures stay small, so a big local
+/// held across an await shows here and not as an overflow in a debug build.
+#[tokio::test]
+async fn the_describe_futures_stay_small() {
+    const LIMIT: usize = 16 << 10;
+    let w = world().await;
+    let (s, _) = sources(&w, FixtureFetch::new(), config());
+    let sizes = [
+        ("describe_items", std::mem::size_of_val(&w.library.describe_items(1, &[1], false, &s))),
+        ("match_apply", std::mem::size_of_val(&w.library.match_apply(1, Source::Tmdb, "1", None, None, &s))),
+        ("refresh_item", std::mem::size_of_val(&w.library.refresh_item(1, None, &s))),
+    ];
+    for (name, size) in sizes {
+        assert!(size <= LIMIT, "{name} is {size} bytes as a future");
+    }
+}

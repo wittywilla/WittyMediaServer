@@ -14,7 +14,7 @@ use std::time::Duration;
 use support::{IntoSecret, Server};
 use witty_client_api::types::*;
 
-const STACK: usize = 1 << 20;
+const STACK: usize = 512 << 10;
 
 fn services() -> wms_metadata::FixtureFetch {
     let search = serde_json::json!({"results": [

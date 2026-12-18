@@ -71,7 +71,8 @@ struct Row {
 }
 
 fn rows(c: &Connection, library: Option<i64>) -> Result<Vec<Row>, Error> {
-    let ids: Vec<(i64, String, String, Option<(String, i64)>, String)> = c
+    type Head = (i64, String, String, Option<(String, i64)>, String);
+    let ids: Vec<Head> = c
         .prepare(
             "SELECT i.id, l.name, coalesce(f.path, i.key),
                 CASE WHEN i.kind = 'episode' THEN g.title WHEN i.kind = 'show' THEN i.title END,

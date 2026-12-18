@@ -95,7 +95,6 @@ pub(crate) struct LibCtx {
     pub read_only: bool,
     pub read_foreign_nfo: bool,
     pub country: String,
-    pub options: Value,
 }
 
 impl LibCtx {
@@ -131,6 +130,5 @@ pub(crate) fn lib_ctx(c: &Connection, library: i64, default_country: &str) -> Re
         read_only: flag("readOnly", false),
         read_foreign_nfo: flag("readNfo", true),
         country: store::country_of(&options, default_country),
-        options,
     })
 }

@@ -229,7 +229,7 @@ pub(crate) fn load(c: &Connection, id: i64) -> Result<Title, Error> {
             }
         }
     }
-    drop(put);
+    let _ = &mut put;
     let locks: BTreeSet<String> = serde_json::from_str::<Vec<String>>(&row.21).unwrap_or_default().into_iter().collect();
     let mut meta = TitleMeta { locks, sources, ..TitleMeta::default() };
     let m: Option<(String, String, String, String, i64, String)> = c
@@ -265,10 +265,10 @@ pub(crate) fn load(c: &Connection, id: i64) -> Result<Title, Error> {
     st.meta = meta;
     // What a person owns stands even if something rewrote the row since (a rescan): LIB-044.
     for (f, v) in &owned {
-        if st.meta.locks.contains(f) || st.meta.sources.get(f) == Some(&Source::You) {
-            if field_names(kind).contains(&f.as_str()) {
-                st.fields.insert(f.clone(), v.clone());
-            }
+        if (st.meta.locks.contains(f) || st.meta.sources.get(f) == Some(&Source::You))
+            && field_names(kind).contains(&f.as_str())
+        {
+            st.fields.insert(f.clone(), v.clone());
         }
     }
     let ids: BTreeMap<String, String> = serde_json::from_str(&row.19).unwrap_or_default();
@@ -344,10 +344,10 @@ pub(crate) fn save(c: &Connection, t: &mut Title, country: &str) -> Result<(), E
     let sources: BTreeMap<String, String> = t.state.meta.sources.iter().map(|(k, v)| (k.clone(), v.as_str())).collect();
     let locks: Vec<&String> = t.state.meta.locks.iter().collect();
     let provider = t.state.provider.clone();
-    if let Some((s, id)) = &provider {
-        if !id.is_empty() {
-            t.ids.insert(id_key(s), id.clone());
-        }
+    if let Some((s, id)) = &provider
+        && !id.is_empty()
+    {
+        t.ids.insert(id_key(s), id.clone());
     }
     let word = match (t.state.meta.match_state, &provider) {
         (MatchState::Manual, _) => "manual",
@@ -359,21 +359,21 @@ pub(crate) fn save(c: &Connection, t: &mut Title, country: &str) -> Result<(), E
     t.match_word = word.to_string();
     // The season an episode sits in follows its season number.
     let mut parent = t.parent_id;
-    if kind == TitleKind::Episode {
-        if let Some(n) = opt_int(&f("season")) {
-            let (show, current): (Option<i64>, Option<i64>) = match t.parent_id {
-                Some(p) => c.query_row(
-                    "SELECT CASE WHEN kind = 'season' THEN parent_id ELSE id END, number FROM items WHERE id = ?1",
-                    [p],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )?,
-                None => (None, None),
-            };
-            if let Some(show) = show
-                && current != Some(n)
-            {
-                parent = Some(season_of(c, show, t.library_id, n)?);
-            }
+    if kind == TitleKind::Episode
+        && let Some(n) = opt_int(&f("season"))
+    {
+        let (show, current): (Option<i64>, Option<i64>) = match t.parent_id {
+            Some(p) => c.query_row(
+                "SELECT CASE WHEN kind = 'season' THEN parent_id ELSE id END, number FROM items WHERE id = ?1",
+                [p],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?,
+            None => (None, None),
+        };
+        if let Some(show) = show
+            && current != Some(n)
+        {
+            parent = Some(season_of(c, show, t.library_id, n)?);
         }
     }
     let numbers = (kind == TitleKind::Episode).then(|| (opt_int(&f("episode")), opt_int(&f("episodeEnd"))));

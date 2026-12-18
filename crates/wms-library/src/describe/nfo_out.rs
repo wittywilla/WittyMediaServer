@@ -116,17 +116,17 @@ fn picture_bytes(s: &Sources, t: &Title, field: &str) -> Option<Vec<u8>> {
     s.images.read(name).ok()
 }
 
+/// Where a title's files go and who is in it.
+struct Place<'a> {
+    media: Option<&'a Path>,
+    show_dir: Option<&'a Path>,
+    show_title: &'a str,
+    list: &'a [StoredCredit],
+}
+
 /// Writes the files of one title. Runs on a blocking thread.
-fn write_title(
-    c: &Connection,
-    s: &Sources,
-    lib: &LibCtx,
-    t: &Title,
-    media: Option<&Path>,
-    show_dir: Option<&Path>,
-    show_title: &str,
-    list: &[StoredCredit],
-) -> Result<SaveReport, Error> {
+fn write_title(c: &Connection, s: &Sources, lib: &LibCtx, t: &Title, at: Place<'_>) -> Result<SaveReport, Error> {
+    let Place { media, show_dir, show_title, list } = at;
     let mut rep = SaveReport::default();
     let settings = SaveSettings { save_metadata: s.settings.save_metadata, read_only: lib.read_only };
     if !settings.may_write() {
@@ -266,7 +266,13 @@ impl Library {
                         .unwrap_or_default(),
                     _ => String::new(),
                 };
-                write_title(tx, &s, &inp.lib, &inp.title, inp.at.media.as_deref(), inp.at.show_dir.as_deref(), &show_title, &list)
+                write_title(
+                    tx,
+                    &s,
+                    &inp.lib,
+                    &inp.title,
+                    Place { media: inp.at.media.as_deref(), show_dir: inp.at.show_dir.as_deref(), show_title: &show_title, list: &list },
+                )
             })
             .await
     }

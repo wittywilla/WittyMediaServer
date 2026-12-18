@@ -62,17 +62,18 @@ pub(crate) fn read(kind: TitleKind, lib: &LibCtx, at: &Where) -> Local {
     };
     let Some(dir) = dir else { return out };
     // A title's own JSON, the lowest layer.
-    if kind != TitleKind::Show && json_sidecars_read(lib.kind) {
-        if let Some(media) = &at.media {
-            for p in metadata_json_paths(media, kind == TitleKind::Film) {
-                match wms_scan::sidecars::json::read_file(&p) {
-                    Ok(Some(j)) => {
-                        out.layers.push(Layer { source: Source::Local, facts: j.facts(&dir) });
-                        break;
-                    }
-                    Ok(None) => {}
-                    Err(p) => out.problems.push(p),
+    if kind != TitleKind::Show
+        && json_sidecars_read(lib.kind)
+        && let Some(media) = &at.media
+    {
+        for p in metadata_json_paths(media, kind == TitleKind::Film) {
+            match wms_scan::sidecars::json::read_file(&p) {
+                Ok(Some(j)) => {
+                    out.layers.push(Layer { source: Source::Local, facts: j.facts(&dir) });
+                    break;
                 }
+                Ok(None) => {}
+                Err(p) => out.problems.push(p),
             }
         }
     }

@@ -1351,6 +1351,8 @@ export interface Settings {
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo: boolean
   noPoster: NoPosterChoice
+  /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
+  offlineCacheGb: number
   /** Whether there is a TMDB key. The key itself is never shown. */
   tmdbKeySet: boolean
   /** Whether there is a TheTVDB key. The key itself is never shown. */
@@ -1382,6 +1384,8 @@ export interface SettingsChange {
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo?: boolean
   noPoster?: NoPosterChoice
+  /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
+  offlineCacheGb?: number
   /** A TMDB key, a short v3 key or a long v4 read token. Empty takes it away. */
   tmdbKey?: string
   /** A TheTVDB key. Empty takes it away. */
@@ -1689,6 +1693,7 @@ export const LIMITS = {
   },
   Settings: {
     ratingCountry: { minLength: 2, maxLength: 2 },
+    offlineCacheGb: { minimum: 1, maximum: 100000 },
   },
   SettingsChange: {
     serverName: { minLength: 1, maxLength: 80 },
@@ -1696,6 +1701,7 @@ export const LIMITS = {
     nameSpans: { maxItems: 40 },
     parentsPin: { maxLength: 12 },
     ratingCountry: { minLength: 2, maxLength: 2 },
+    offlineCacheGb: { minimum: 1, maximum: 100000 },
     tmdbKey: { maxLength: 512 },
     tvdbKey: { maxLength: 512 },
     tvdbPin: { maxLength: 512 },

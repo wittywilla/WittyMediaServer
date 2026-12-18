@@ -5810,6 +5810,9 @@ pub struct Settings {
     /// `noPoster`
     #[serde(rename = "noPoster")]
     pub no_poster: NoPosterChoice,
+    /// The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set.
+    #[serde(rename = "offlineCacheGb")]
+    pub offline_cache_gb: i32,
     /// Whether there is a TMDB key. The key itself is never shown.
     #[serde(rename = "tmdbKeySet")]
     pub tmdb_key_set: bool,
@@ -5845,6 +5848,9 @@ impl Validate for Settings {
 
         let v = &self.no_poster;
         v.validate(&format!("{at}/noPoster"))?;
+
+        let v = &self.offline_cache_gb;
+        check::range(i64::from(*v), Some(1), Some(100000), &format!("{at}/offlineCacheGb"))?;
 
         Ok(())
     }
@@ -5936,6 +5942,10 @@ pub struct SettingsChange {
     #[serde(rename = "noPoster")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_poster: Option<NoPosterChoice>,
+    /// The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set.
+    #[serde(rename = "offlineCacheGb")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offline_cache_gb: Option<i32>,
     /// A TMDB key, a short v3 key or a long v4 read token. Empty takes it away.
     #[serde(rename = "tmdbKey")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5985,6 +5995,9 @@ impl Validate for SettingsChange {
         }
         if let Some(v) = &self.no_poster {
             v.validate(&format!("{at}/noPoster"))?;
+        }
+        if let Some(v) = &self.offline_cache_gb {
+            check::range(i64::from(*v), Some(1), Some(100000), &format!("{at}/offlineCacheGb"))?;
         }
         if let Some(v) = &self.tmdb_key {
             check::length(v.expose(), None, Some(512), &format!("{at}/tmdbKey"))?;

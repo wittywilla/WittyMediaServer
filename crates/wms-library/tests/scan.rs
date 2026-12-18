@@ -413,6 +413,25 @@ async fn disc_folders_are_one_disc_and_not_disc_images_are_refused() {
 }
 
 #[tokio::test]
+async fn a_disc_in_a_shows_library_is_one_disc_with_its_menus_and_no_episodes() {
+    // LIB-100: a series on DVD is a disc, not episodes.
+    let w = world().await;
+    let root = w.folder("series");
+    big(&root.join("Harbour Nights S01/VIDEO_TS/VIDEO_TS.IFO"), 2000);
+    big(&root.join("Harbour Nights S01/VIDEO_TS/VTS_01_1.VOB"), MB6);
+    big(&root.join("Harbour Nights/Season 1/Harbour Nights S01E01.mkv"), MB6);
+    let id = w.add(LibraryKind::Shows, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let discs = w.rows("SELECT kind, json_extract(extra, '$.disc.format') FROM items WHERE json_extract(extra, '$.disc.format') IS NOT NULL").await;
+    assert_eq!(discs.len(), 1, "{discs:?}");
+    assert_eq!(discs[0][1], "dvd-folder");
+    assert_ne!(discs[0][0], "episode", "the disc is not an episode");
+    let episodes = w.rows("SELECT count(*) FROM items WHERE kind = 'episode'").await;
+    assert_eq!(episodes, vec![vec!["1"]], "only the loose file is an episode");
+}
+
+#[tokio::test]
 async fn videos_copied_from_a_disc_take_the_discs_remote() {
     // LIB-023: a VOB or M2TS copied out of a disc's folders, or a rip named for its disc, keeps the disc's kind so
     // players give it that disc's remote. A VIDEO_TS or BDMV folder that isn't a whole disc is no disc (LIB-021).
@@ -743,6 +762,72 @@ impl ScanModules for Hangs {
 
 mod wms_library_boxed {
     pub type Boxed<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
+}
+
+/// A module that says every file it is shown is a rom, and one more that is nowhere in the library.
+struct Plays(Mutex<Vec<ModuleFile>>, bool);
+
+impl ScanModules for Plays {
+    fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
+        (kind == "games").then(|| ModuleInfo { id: "play".into(), name: "The play module".into(), on: self.1 })
+    }
+    fn identify<'a>(
+        &'a self,
+        _module: &'a str,
+        _library: i64,
+        files: Vec<ModuleFile>,
+        done: bool,
+    ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        let seen = {
+            let mut held = self.0.lock().unwrap();
+            held.extend(files);
+            if done { held.clone() } else { Vec::new() }
+        };
+        Box::pin(async move {
+            let mut items: Vec<ModuleItem> = seen
+                .iter()
+                .map(|f| ModuleItem {
+                    kind: "rom".into(),
+                    title: f.path.file_stem().unwrap().to_string_lossy().into_owned(),
+                    files: vec![f.path.clone()],
+                    size: f.size,
+                    mtime: f.mtime,
+                    container: "ROM".into(),
+                    ..ModuleItem::default()
+                })
+                .collect();
+            if done {
+                items.push(ModuleItem {
+                    kind: "rom".into(),
+                    title: "Elsewhere".into(),
+                    files: vec![PathBuf::from("/nowhere/else.rom")],
+                    ..ModuleItem::default()
+                });
+            }
+            Ok(items)
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_library_a_module_scans_is_kept_as_the_module_says_and_only_inside_its_folders() {
+    // LIB-001: the server walks, the module says what the files are; nothing off the library is believed, and a
+    // module that is off leaves the items as they were.
+    let w = world().await;
+    let games = w.folder("games");
+    big(&games.join("Harbour Run.rom"), 100);
+    let id = w.add(LibraryKind::Games, &[&games]).await;
+    let s =
+        w.scanner(ScanConfig { modules: Some(Arc::new(Plays(Mutex::new(Vec::new()), true))), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w.rows("SELECT title, json_extract(extra, '$.moduleKind'), identified_by FROM items").await;
+    assert_eq!(rows, vec![vec!["Harbour Run", "rom", "play"]], "{rows:?}");
+
+    let off = w
+        .scanner(ScanConfig { modules: Some(Arc::new(Plays(Mutex::new(Vec::new()), false))), ..ScanConfig::default() });
+    scan(&off, id, ScanMode::Full).await;
+    assert_eq!(w.rows("SELECT count(*) FROM items WHERE missing = 0").await, vec![vec!["1"]], "kept as they are");
+    assert!(off.status(id).problems.iter().any(|p| p.message.contains("isn't installed or is turned off")));
 }
 
 #[tokio::test]

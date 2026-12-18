@@ -161,6 +161,85 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::POST, path(&["pairings", pairing_id, "answer"])?, Some(body)).await
     }
 
+    /// The backups kept, the folder and schedule, and how the job going is.
+    pub async fn get_backup(&self) -> Result<BackupView, Error> {
+        self.send(Method::GET, path(&["backup"])?, None::<&()>).await
+    }
+
+    /// Stop the backup or check going now. Fine when nothing runs.
+    pub async fn cancel_backup(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["backup", "cancel"])?, None::<&()>).await
+    }
+
+    /// Make a backup now, in the background. 409 when a job runs or the backup folder isn't ready.
+    pub async fn create_backup(&self, body: &BackupCreate) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["backup", "create"])?, Some(body)).await
+    }
+
+    /// Download a backup with a link from linkBackup.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn download_backup_path(&self, query: &DownloadBackupQuery) -> Result<String, Error> {
+        with_query(path(&["backup", "download"])?, query)
+    }
+
+    /// About how large each part of a backup would be.
+    pub async fn estimate_backup(&self) -> Result<BackupSizes, Error> {
+        self.send(Method::GET, path(&["backup", "estimate"])?, None::<&()>).await
+    }
+
+    /// Delete a backup for good. Takes a confirmed session (confirm_needed, then confirmMe).
+    pub async fn delete_backup(&self, name: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["backup", "files", name])?, None::<&()>).await
+    }
+
+    /// Make a short-lived address to download a backup. Takes a confirmed session.
+    pub async fn link_backup(&self, name: &str) -> Result<BackupLink, Error> {
+        self.send(Method::POST, path(&["backup", "files", name, "link"])?, None::<&()>).await
+    }
+
+    /// Choose the folder backups are kept in. Takes a confirmed session.
+    pub async fn set_backup_folder(&self, body: &BackupFolder) -> Result<BackupView, Error> {
+        self.send(Method::PUT, path(&["backup", "folder"])?, Some(body)).await
+    }
+
+    /// Check a kept or uploaded backup from end to end, in the background. Nothing changes.
+    pub async fn inspect_backup(&self, body: &BackupInspect) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["backup", "restore", "inspect"])?, Some(body)).await
+    }
+
+    /// Take back a restore that waits for the next start. 409 while it is still being unpacked.
+    pub async fn cancel_restore(&self) -> Result<Cancelled, Error> {
+        self.send(Method::DELETE, path(&["backup", "restore", "request"])?, None::<&()>).await
+    }
+
+    /// Restore the checked backup. It is unpacked in the background, and the server restarts to bring it in.
+    pub async fn start_restore(&self, body: &BackupRestoreStart) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["backup", "restore", "start"])?, Some(body)).await
+    }
+
+    /// Upload a backup ZIP, to be checked and restored.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn upload_backup_path(&self) -> Result<String, Error> {
+        path(&["backup", "restore", "upload"])
+    }
+
+    /// Set the automatic backups.
+    pub async fn set_backup_schedule(&self, body: &BackupScheduleChange) -> Result<BackupSchedule, Error> {
+        self.send(Method::PUT, path(&["backup", "schedule"])?, Some(body)).await
+    }
+
+    /// Put back what a restore replaced, and restart. Takes a confirmed session. 404 when there is no such copy.
+    pub async fn undo_restore(&self, body: &BackupUndo) -> Result<Restarting, Error> {
+        self.send(Method::POST, path(&["backup", "undo"])?, Some(body)).await
+    }
+
+    /// Bring back an earlier copy made by a reset, and restart. Takes a confirmed session.
+    pub async fn restore_reset_copy(&self, body: &BackupUndo) -> Result<Restarting, Error> {
+        self.send(Method::POST, path(&["reset", "restore"])?, Some(body)).await
+    }
+
     /// Titles, filtered and sorted by the server.
     ///
     /// Planned: the server answers 501 for now.

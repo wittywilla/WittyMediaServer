@@ -314,6 +314,227 @@ export interface AgeLimit {
   unrated: boolean
 }
 
+export type BackupJobKind = 'create' | 'inspect' | 'restore' | (string & {})
+
+export type BackupFrequency = 'off' | 'daily' | 'weekly' | (string & {})
+
+export interface BackupPart {
+  id: string
+  label: string
+  description: string
+  /** Whether it is on unless someone says otherwise. */
+  default: boolean
+  /** The parts whose numbers this one's only match. */
+  needs: string[]
+}
+
+export interface BackupFile {
+  name: string
+  size: number
+  createdAt: string
+  /** Made by the schedule. */
+  auto: boolean
+  /** Sealed with a password. */
+  protected: boolean
+  /** The server version that made it, when known. */
+  version?: string
+  /** Kept in the chosen folder, not the data folder. */
+  elsewhere: boolean
+}
+
+export interface BackupJob {
+  kind?: BackupJobKind
+  running: boolean
+  phase?: string
+  done: number
+  /** 0 when not known. */
+  total: number
+  item?: string
+  error?: string
+  needsPassword: boolean
+  /** The backup won't be used. */
+  refused: boolean
+  file?: string
+  result?: string
+  problems: string[]
+  restarting: boolean
+}
+
+export interface BackupSchedule {
+  frequency: BackupFrequency
+  hour: number
+  /** 0 is Sunday. */
+  weekday: number
+  keep: number
+  parts: string[]
+  /** Whether they are sealed with a password. */
+  protected: boolean
+}
+
+export interface BackupPartContent {
+  id: string
+  label: string
+  description: string
+  files: number
+  bytes: number
+  rows: number
+  needs: string[]
+  hasFiles: boolean
+}
+
+export interface BackupAccount {
+  name: string
+  admin: boolean
+  kind: string
+}
+
+export interface BackupLibrary {
+  name: string
+  kind: string
+  folders: string[]
+}
+
+export interface BackupInspection {
+  name: string
+  size: number
+  serverVersion: string
+  createdAt: string
+  protected: boolean
+  /** Made by an earlier version of the database, which is brought up to date. */
+  older: boolean
+  parts: BackupPartContent[]
+  accounts: BackupAccount[]
+  libraries: BackupLibrary[]
+  /** Places on the network this backup would make the server contact. */
+  addresses: string[]
+  /** What won't be taken from it, and why. */
+  dropped: string[]
+  handEdited: string[]
+  problems: string[]
+  notes: string[]
+  /** Disk space needed to unpack it. */
+  needed: number
+}
+
+export interface RestoreRequest {
+  /** restore or undo. */
+  mode: string
+  parts: string[]
+  hasDatabase: boolean
+  copy?: string
+  name?: string
+  at: string
+}
+
+export interface RestoreResult {
+  ok: boolean
+  mode: string
+  name?: string
+  parts: string[]
+  safety?: string
+  error?: string
+  notes: string[]
+  at: string
+}
+
+export interface SafetyCopy {
+  name: string
+  at: string
+}
+
+export interface BackupView {
+  parts: BackupPart[]
+  files: BackupFile[]
+  /** Where new backups go. Left out on first run. */
+  folder?: string
+  chosenFolder?: string
+  defaultFolder?: string
+  /** Why a backup can't be made there now, such as a drive that isn't plugged in. */
+  folderProblem?: string
+  schedule: BackupSchedule
+  /** When the last scheduled backup was made. */
+  lastAuto?: string
+  /** Why the last scheduled backup failed. */
+  lastError?: string
+  job: BackupJob
+  inspection?: BackupInspection
+  pending?: RestoreRequest
+  last?: RestoreResult
+  safety: SafetyCopy[]
+  canRestart: boolean
+  twoFactor?: boolean
+  firstRun: boolean
+}
+
+export interface BackupPartSize {
+  id: string
+  label: string
+  description: string
+  files: number
+  /** About how large, before compression. */
+  bytes: number
+}
+
+export interface BackupSizes {
+  parts: BackupPartSize[]
+}
+
+export interface BackupCreate {
+  parts: string[]
+  /** Seals the backup, and keeps secrets in it. */
+  password?: string
+}
+
+export interface BackupLink {
+  /** The address to open, with the server's own path. */
+  url: string
+  token: string
+  expiresInSeconds: number
+}
+
+export interface BackupFolder {
+  folder: string
+}
+
+export interface BackupInspect {
+  /** A backup's name, from getBackup or uploadBackup. */
+  file: string
+  password?: string
+}
+
+export interface BackupRestoreStart {
+  /** Must be exactly RESTORE. */
+  confirm: string
+  parts: string[]
+}
+
+export interface BackupScheduleChange {
+  frequency: BackupFrequency
+  hour: number
+  weekday: number
+  keep: number
+  /** Left out for the usual ones. */
+  parts?: string[]
+  /** Seals the scheduled backups. */
+  password?: string
+  /** Makes them plain again. */
+  clearPassword?: boolean
+}
+
+export interface BackupUndo {
+  /** The copy to bring back. */
+  copy: string
+}
+
+export interface Restarting {
+  /** True when the server restarts itself to carry it out. */
+  restarting: boolean
+}
+
+export interface Cancelled {
+  cancelled: boolean
+}
+
 export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | (string & {})
 
 export type ItemSort = 'title' | 'added' | 'released' | 'rating' | 'runtime' | (string & {})
@@ -808,6 +1029,36 @@ export const LIMITS = {
   AgeLimit: {
     age: { minimum: 0, maximum: 21 },
   },
+  BackupSchedule: {
+    hour: { minimum: 0, maximum: 23 },
+    weekday: { minimum: 0, maximum: 6 },
+    keep: { minimum: 1, maximum: 365 },
+  },
+  BackupCreate: {
+    parts: { minItems: 1, maxItems: 20 },
+    password: { minLength: 8, maxLength: 256 },
+  },
+  BackupFolder: {
+    folder: { maxLength: 1024 },
+  },
+  BackupInspect: {
+    file: { minLength: 1, maxLength: 120 },
+    password: { maxLength: 256 },
+  },
+  BackupRestoreStart: {
+    confirm: { maxLength: 20 },
+    parts: { minItems: 1, maxItems: 20 },
+  },
+  BackupScheduleChange: {
+    hour: { minimum: 0, maximum: 23 },
+    weekday: { minimum: 0, maximum: 6 },
+    keep: { minimum: 1, maximum: 365 },
+    parts: { maxItems: 20 },
+    password: { minLength: 8, maxLength: 256 },
+  },
+  BackupUndo: {
+    copy: { minLength: 1, maxLength: 120 },
+  },
   Progress: {
     positionMs: { minimum: 0 },
   },
@@ -917,6 +1168,11 @@ export const LIMITS = {
     percent: { minimum: 0, maximum: 100 },
   },
 } as const
+
+/** What `downloadBackup` can be asked. */
+export interface DownloadBackupQuery {
+  st: string
+}
 
 /** What `listItems` can be asked. */
 export interface ListItemsQuery {
@@ -1072,6 +1328,58 @@ export const findPairing = (http: Http, body: PairingCode, options?: Options): P
 
 /** Approve the device, which signs it in, or refuse it. */
 export const answerPairing = (http: Http, pairingId: string, body: PairingAnswer, options?: Options): Promise<void> => http.none('POST', `/pairings/${segment(pairingId)}/answer`, body, options)
+
+/** The backups kept, the folder and schedule, and how the job going is. */
+export const getBackup = (http: Http, options?: Options): Promise<BackupView> => http.json('GET', '/backup', undefined, options)
+
+/** Stop the backup or check going now. Fine when nothing runs. */
+export const cancelBackup = (http: Http, options?: Options): Promise<void> => http.none('POST', '/backup/cancel', undefined, options)
+
+/** Make a backup now, in the background. 409 when a job runs or the backup folder isn't ready. */
+export const createBackup = (http: Http, body: BackupCreate, options?: Options): Promise<Task> => http.json('POST', '/backup/create', body, options)
+
+/**
+ * Download a backup with a link from linkBackup.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const downloadBackupPath = (query: DownloadBackupQuery): string => `/backup/download${search(query)}`
+
+/** Download a backup with a link from linkBackup. */
+export const downloadBackup = (http: Http, query: DownloadBackupQuery, options?: Options): Promise<Response> => http.raw('GET', downloadBackupPath(query), undefined, options)
+
+/** About how large each part of a backup would be. */
+export const estimateBackup = (http: Http, options?: Options): Promise<BackupSizes> => http.json('GET', '/backup/estimate', undefined, options)
+
+/** Delete a backup for good. Takes a confirmed session (confirm_needed, then confirmMe). */
+export const deleteBackup = (http: Http, name: string, options?: Options): Promise<void> => http.none('DELETE', `/backup/files/${segment(name)}`, undefined, options)
+
+/** Make a short-lived address to download a backup. Takes a confirmed session. */
+export const linkBackup = (http: Http, name: string, options?: Options): Promise<BackupLink> => http.json('POST', `/backup/files/${segment(name)}/link`, undefined, options)
+
+/** Choose the folder backups are kept in. Takes a confirmed session. */
+export const setBackupFolder = (http: Http, body: BackupFolder, options?: Options): Promise<BackupView> => http.json('PUT', '/backup/folder', body, options)
+
+/** Check a kept or uploaded backup from end to end, in the background. Nothing changes. */
+export const inspectBackup = (http: Http, body: BackupInspect, options?: Options): Promise<Task> => http.json('POST', '/backup/restore/inspect', body, options)
+
+/** Take back a restore that waits for the next start. 409 while it is still being unpacked. */
+export const cancelRestore = (http: Http, options?: Options): Promise<Cancelled> => http.json('DELETE', '/backup/restore/request', undefined, options)
+
+/** Restore the checked backup. It is unpacked in the background, and the server restarts to bring it in. */
+export const startRestore = (http: Http, body: BackupRestoreStart, options?: Options): Promise<Task> => http.json('POST', '/backup/restore/start', body, options)
+
+/** Upload a backup ZIP, to be checked and restored. */
+export const uploadBackup = (http: Http, options?: Options): Promise<Response> => http.raw('POST', '/backup/restore/upload', undefined, options)
+
+/** Set the automatic backups. */
+export const setBackupSchedule = (http: Http, body: BackupScheduleChange, options?: Options): Promise<BackupSchedule> => http.json('PUT', '/backup/schedule', body, options)
+
+/** Put back what a restore replaced, and restart. Takes a confirmed session. 404 when there is no such copy. */
+export const undoRestore = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/backup/undo', body, options)
+
+/** Bring back an earlier copy made by a reset, and restart. Takes a confirmed session. */
+export const restoreResetCopy = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/reset/restore', body, options)
 
 /**
  * Titles, filtered and sorted by the server.

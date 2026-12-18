@@ -652,7 +652,7 @@ mod tests {
     fn archives_of_one_second_list_newest_first() {
         let mut names =
             ["wms-backup-20260101-000000.zip", "wms-backup-20260101-000000-3.zip", "wms-backup-20260101-000000-2.zip"];
-        names.sort_by(|a, b| copy_number(b).cmp(&copy_number(a)));
+        names.sort_by_key(|n| std::cmp::Reverse(copy_number(n)));
         assert_eq!(
             names,
             ["wms-backup-20260101-000000-3.zip", "wms-backup-20260101-000000-2.zip", "wms-backup-20260101-000000.zip"]

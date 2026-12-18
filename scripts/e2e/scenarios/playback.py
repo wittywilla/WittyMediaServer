@@ -16,6 +16,14 @@ HLS_ONLY = {
     "subtitles": [{"format": "webvtt"}],
     "hls": True,
 }
+# A device that plays FLAC files as they are (a music player).
+FLAC_DEVICE = {
+    "containers": [{"name": "flac"}],
+    "video": [],
+    "audio": [{"codec": "flac"}],
+    "subtitles": [],
+    "hls": False,
+}
 # A device that opens MP4 files with H.264 and AAC.
 MP4_DEVICE = {
     "containers": [{"name": "mp4"}, {"name": "mov"}],
@@ -101,6 +109,7 @@ def playback(t):
         film, c = t.wants("film"), t.wants("adult")
         p = start(c, film, MP4_DEVICE)
         assert p["method"] == "direct" and p["reasons"] == [], p
+        assert p.get("hasVideo") is True, f"a film plays with a picture: {p}"
         a = fetch(c, p["url"], headers={"Range": "bytes=0-1023"})
         assert a.status == 206 and len(a.body) == 1024, a
         c.delete(f"/playbacks/{p['id']}")
@@ -130,6 +139,22 @@ def playback(t):
         c.put(f"/items/{ep['id']}/progress", {"positionMs": 2000}, what="saving progress")
         p = start(c, ep, HLS_ONLY)
         assert p["positionMs"] == 2000, p
+        c.delete(f"/playbacks/{p['id']}")
+
+    @t.step(["RT1-168", "LIB2-001"], "a song plays as sound alone, sent as it is to a player that opens FLAC")
+    def _():
+        t.wants("scanned", "the scan didn't finish")
+        c = t.wants("adult")
+        found = c.get("/items?search=" + urllib.parse.quote(t.ctx.media.get("songTitle", "Witty Test Song"))).json
+        song = next((i for i in found["items"] if i["kind"] in ("track", "song")), None)
+        assert song, f"the test song isn't found: {found['items']}"
+        p = start(c, song, FLAC_DEVICE)
+        assert p.get("hasVideo") is False, f"a song has no picture: {p}"
+        assert p["method"] == "direct", p
+        a = fetch(c, p["url"])
+        assert a.status in (200, 206), a
+        streams = probe(t, a.body, "song.flac")
+        assert [s["codec_name"] for s in streams if s["codec_type"] == "audio"] == ["flac"], streams
         c.delete(f"/playbacks/{p['id']}")
 
     @t.step(["RT1-168"], "playing needs someone signed in")

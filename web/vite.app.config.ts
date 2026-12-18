@@ -3,7 +3,7 @@
 // The web app on the Rust server's API (docs/plans/RUST-SERVER.md). `npm run build:app` writes web/dist-app, which
 // becomes part of the server's program (crates/wms-web). `npm run dev:app` serves it against a server of your own:
 //   WMS_API=http://127.0.0.1:9890 npm run dev:app
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
@@ -24,6 +24,11 @@ function finish(): Plugin {
     apply: 'build',
     closeBundle() {
       for (const name of PUBLIC) cpSync(path.join(here, 'public', name), path.join(out, name), { recursive: true })
+      // Every file the page names (a preload, an icon, the manifest, a script) must be in what the server sends: a
+      // missing one is a 404 and an error on every page load.
+      const page = readFileSync(path.join(out, 'index.html'), 'utf8')
+      const missing = [...page.matchAll(/\b(?:href|src)="(\/[^"/][^"]*)"/g)].map((m) => m[1].split(/[?#]/)[0]).filter((p) => !existsSync(path.join(out, p)))
+      if (missing.length) throw new Error(`app/index.html names files the build doesn't have: ${missing.join(', ')}`)
       // Only the compressed copy is kept: the server sends it as it is.
       const assets = path.join(out, 'assets')
       mkdirSync(assets, { recursive: true })
@@ -68,6 +73,8 @@ export default defineConfig(({ command }) => ({
   root: path.join(here, 'app'),
   publicDir: command === 'build' ? false : path.join(here, 'public'),
   plugins: [words(), react(), finish()],
+  // The server draws no pages until RS5: the app uses its own (app/screens/ScreenRoute.tsx). RS5 sets this true.
+  define: { __SERVER_SCREENS__: 'false' },
   build: { outDir: out, emptyOutDir: true, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'] },
   server: {
     port: 5174,

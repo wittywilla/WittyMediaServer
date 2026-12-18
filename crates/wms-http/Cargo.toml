@@ -42,3 +42,4 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
 rcgen.workspace = true
 wms-db.workspace = true
+wms-net.workspace = true

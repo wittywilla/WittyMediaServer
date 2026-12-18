@@ -84,6 +84,24 @@ for (const name of readdirSync(join(sdk, pin.cases)).filter((f) => f.endsWith('.
   } catch (e) { failed++; console.error(`${id} (app): ${e.message.split('\n').slice(0, 4).join('\n  ')}`) }
 }
 console.log(`The app drew ${appDrawn} cases the same as the renderer, through /api/v2.`)
+// The app's frame: the server's menu, asked for through the app's wire and drawn by ServerFrame, the same as useFrame
+// and FrameView draw it straight. One menu for each look and form factor the cases have.
+const shells = new Map()
+for (const name of readdirSync(join(sdk, pin.cases)).filter((f) => f.endsWith('.json')).sort()) {
+  const l = JSON.parse(readFileSync(join(sdk, pin.cases, name), 'utf8')).expected?.document?.layout
+  if (l?.shell && (!only || name.includes(only))) shells.set(`${l.shell.experience}/${l.formFactor}`, { shell: l.shell, formFactor: l.formFactor, width: l.canvas?.width || WIDTHS[l.breakpoint] || 1440, height: l.canvas?.height || 900 })
+}
+let menus = 0
+for (const [key, m] of shells) {
+  await page.send('Emulation.setDeviceMetricsOverride', { width: m.width, height: m.height, deviceScaleFactor: 1, mobile: false })
+  try {
+    const r = await page.eval(`window.sduiAppMenu(${JSON.stringify(m.shell)}, ${JSON.stringify(m.formFactor)})`)
+    if (!r.same) { let i = 0; while (i < r.direct.length && r.direct[i] === r.app[i]) i++; failed++; console.error(`menu ${key}: the app's frame differs from the renderer's, from character ${i}${r.said.length ? ` (Frame said: ${r.said.slice(0, 2).join(' | ')})` : ''}:\n  renderer: …${r.direct.slice(Math.max(0, i - 120), i + 200)}\n  app:      …${r.app.slice(Math.max(0, i - 120), i + 200)}`) }
+    else if (JSON.stringify(r.asked) !== JSON.stringify(['/api/v2/menu'])) { failed++; console.error(`menu ${key}: the app asked ${JSON.stringify(r.asked)}, not POST /api/v2/menu once.`) }
+    else menus++
+  } catch (e) { failed++; console.error(`menu ${key} (app): ${e.message.split('\n').slice(0, 4).join('\n  ')}`) }
+}
+console.log(`The app's frame drew ${menus} of ${shells.size} menus the same as the renderer, through /api/v2.`)
 // The golden frames: each laid out by Frame's test build in the page, drawn by the app's frame painter and read back
 // (tests/screens/frame.ts) as <id>.frame.json.
 const frames = join(sdk, dirname(pin.cases), 'frames')

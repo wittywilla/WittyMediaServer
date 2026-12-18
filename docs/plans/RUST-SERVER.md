@@ -117,6 +117,12 @@ health, backup, connect, touch. Then RS5b–f below.
 - Module settings GET answers `{page, values, set}`. Secrets are never sent; `set` lists the secret keys that have
   a value, and a screen's secret controls get `hasValue` from it.
 
+**Commands (runCommand, `POST /commands/{op}`):** a form's field errors come back as `Answer.errors {name: message}`
+in a 200, for server and module ops alike. There's no 422 with field errors, so fix runCommand's description when RS5
+regenerates. A module op `<module>:<op>` goes to the module's `uiCommand` (`POST /v1/ui/commands/{command}`,
+prefix stripped) and its Answer is forwarded as is. A module's 404 stays 404; 501 is only for a declared server op
+that isn't built yet.
+
 **Release signing (Go removal):** `scripts/sign` (Go, PEM, secret WMS_SIGNING_KEY) moves to Rust and the SDK's
 one-line key format, using the SDK's signing code (no second implementation). It switches together with
 `witty catalog sign`. Once it's ready, the owner converts both secrets once with the SDK's

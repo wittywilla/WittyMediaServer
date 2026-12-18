@@ -23,6 +23,9 @@ import { why } from './words'
 const Settings = lazy(() => import('./settings/Settings'))
 const Switch = lazy(() => import('./Switch'))
 const DiscRoute = lazy(() => import('../player/disc/DiscRoute'))
+// Built in only once the server draws pages (__SERVER_SCREENS__): until then none of the renderer or its frame code
+// is in the app the server embeds.
+const ServerFrame = __SERVER_SCREENS__ ? lazy(() => import('./screens/ServerFrame')) : null
 
 // Titles come with a later step of the Rust server, so Home says that, and lists what there is: the libraries.
 function Home() {
@@ -75,6 +78,21 @@ export default function Frame({ arrived }: { arrived: boolean }) {
     { kind: 'separator', key: 'sep' },
     { key: 'out', label: t('Sign out'), icon: <IconLogout />, onSelect: out },
   ]
+  const routes = (
+    <PlayerHost>
+    <Suspense fallback={<Spinner />}>
+      <Routes>
+        <Route index element={<ScreenRoute fallback={<Home />} />} />
+        <Route path="settings/*" element={<Settings />} />
+        <Route path="switch" element={<Switch />} />
+        <Route path="play/disc/:module/:item" element={<DiscRoute />} />
+        <Route path="*" element={<ScreenRoute fallback={<NotFound />} />} />
+      </Routes>
+    </Suspense>
+    </PlayerHost>
+  )
+  // Once the server draws pages, its menu is the frame (ServerFrame); until then, the app's own bar.
+  if (ServerFrame) return <Suspense fallback={<Spinner />}><ServerFrame>{routes}</ServerFrame></Suspense>
   return (
     <div className="app-frame">
       <a className="app-skip" href="#main">{t('Skip to content')}</a>
@@ -91,17 +109,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         )} />
       </header>
       <main id="main" tabIndex={-1} className="app-content">
-        <PlayerHost>
-        <Suspense fallback={<Spinner />}>
-          <Routes>
-            <Route index element={<ScreenRoute fallback={<Home />} />} />
-            <Route path="settings/*" element={<Settings />} />
-            <Route path="switch" element={<Switch />} />
-            <Route path="play/disc/:module/:item" element={<DiscRoute />} />
-            <Route path="*" element={<ScreenRoute fallback={<NotFound />} />} />
-          </Routes>
-        </Suspense>
-        </PlayerHost>
+        {routes}
       </main>
     </div>
   )

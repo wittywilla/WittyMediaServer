@@ -200,7 +200,7 @@ impl App {
                 .collect(),
             you: RemoteYou {
                 place: place(place_of(&caller.origin)),
-                via: "http".into(),
+                via: if caller.secure { "https" } else { "http" }.into(),
                 ip: caller.origin.address.to_string(),
             },
             vpns: s.vpns.into_iter().map(|v| RemoteVpn { kind: v.kind, ip: v.ip }).collect(),

@@ -84,6 +84,7 @@ pub(crate) fn https_handler(router: Router) -> wms_remote::https::Handler {
             let _guard = guard;
             let router = router.map_request(move |mut request: Request<Incoming>| {
                 request.extensions_mut().insert(Peer(peer));
+                request.extensions_mut().insert(crate::Secure);
                 request.map(Body::new)
             });
             let connection = http.serve_connection_with_upgrades(TokioIo::new(stream), TowerToHyperService::new(router));

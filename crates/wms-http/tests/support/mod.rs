@@ -27,6 +27,10 @@ pub const PASSWORD: &str = "correct-horse-battery";
 pub struct Server {
     pub address: SocketAddr,
     pub core: Core,
+    pub db: wms_core::Db,
+    /// The areas' services, when this server has them.
+    pub notify: Option<wms_notify::Service>,
+    pub remote: Option<wms_remote::service::Service>,
     pub network: wms_http::Network,
     _folder: TempDir,
 }
@@ -98,14 +102,47 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
+        Server::launch(setup_from_home, true).await
+    }
+
+    /// Without the areas' services (notifications, remote access): what they answer is 503.
+    pub async fn start_bare() -> Server {
+        Server::launch(false, false).await
+    }
+
+    async fn launch(setup_from_home: bool, areas: bool) -> Server {
         let folder = tempfile::tempdir().unwrap();
-        let core = Core::new(Db::open(folder.path()).unwrap()).await.unwrap();
+        let db = Db::open(folder.path()).unwrap();
+        let core = Core::new(db.clone()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
-        let router = App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home).router();
-        tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, network, _folder: folder }
+        let mut app = App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home);
+        let (mut notify, mut remote) = (None, None);
+        if areas {
+            db.steps(wms_notify::AREA, wms_notify::STEPS).await.unwrap();
+            let service = wms_notify::Service::new(db.clone());
+            app = app.notify(service.clone());
+            notify = Some(service);
+            let service = wms_remote::service::Service::new(
+                db.clone(),
+                folder.path(),
+                address,
+                wms_remote::settings::RemoteConfig::default(),
+            );
+            service.start().await.unwrap();
+            // Nothing in a test asks the network for a router.
+            let none: wms_remote::service::Finder = std::sync::Arc::new(|| {
+                Box::pin(async {
+                    wms_remote::portmap::Probe { error: "no router in a test".into(), ..Default::default() }
+                })
+            });
+            service.set_router_finder(none);
+            app = app.remote(service.clone());
+            remote = Some(service);
+        }
+        tokio::spawn(wms_http::serve(listener, app.router(), std::future::pending()));
+        Server { address, core, db, notify, remote, network, _folder: folder }
     }
 
     pub fn wire(&self) -> Wire {

@@ -160,7 +160,7 @@ async fn start(
 ) -> Result<Ended, Error> {
     // Registered first, so that a stop asked for while the server starts isn't lost.
     let mut signals = wms_instance::signals::StopSignals::new(config.started.windows_service)?;
-    let core = Core::new(db).await?;
+    let core = Core::new(db.clone()).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
     let address = listener.local_addr()?;
@@ -191,6 +191,13 @@ async fn start(
     }) {
         tracing::warn!(%error, "programs on this computer won't find where the server answers");
     }
+    let notify = commands::areas::notifications(&db).await?;
+    let remote = commands::areas::remote(&db, &config.data_dir, address).await?;
+    // Sends on what is queued for administrators' channels; asleep while nothing is.
+    let sending = tokio::spawn({
+        let notify = notify.clone();
+        async move { notify.run(std::future::pending()).await }
+    });
     let jobs = tokio::spawn({
         let core = core.clone();
         async move { core.do_jobs().await }
@@ -229,8 +236,11 @@ async fn start(
         }
     };
     let counted = core.clone();
-    wms_http::serve(listener, App::new(core, instance, network).setup_from_home(config.setup_from_home).router(), stop)
-        .await;
+    let app = App::new(core, instance, network).setup_from_home(config.setup_from_home);
+    wms_http::serve(listener, app.notify(notify).remote(remote.clone()).router(), stop).await;
+    // Closes the encrypted port, and takes back what the router was asked for.
+    remote.stop().await;
+    sending.abort();
     jobs.abort();
     if let Some(checks) = checks {
         checks.abort();

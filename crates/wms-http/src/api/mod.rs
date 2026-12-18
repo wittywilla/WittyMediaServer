@@ -15,7 +15,7 @@ mod libraries;
 mod name;
 mod notifications;
 mod playback;
-mod remote;
+pub(crate) mod remote;
 mod screens;
 mod server;
 mod settings;

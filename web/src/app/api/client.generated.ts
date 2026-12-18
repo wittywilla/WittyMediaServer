@@ -1026,6 +1026,34 @@ export interface MetricsReport {
   logs?: ReportLogHour[]
 }
 
+export interface FolderListing {
+  /** The folder, as the server's computer spells it. Empty when no path was asked for. */
+  path: string
+  /** The folder it is in. Left out at the top, and when no path was asked for. */
+  parent?: string
+  /** What separates the parts of a path on the server's computer: / or \. */
+  sep: string
+  /** Folders first, then files, each by name. */
+  entries: FolderEntry[]
+  /** True when the folder has more than the list holds (5000). */
+  more?: boolean
+  /** Where to start: the libraries' folders, the home folder and what is mounted. */
+  places: FolderPlace[]
+}
+
+export interface FolderEntry {
+  name: string
+  /** Its whole path. For a link, the link's own path. */
+  path: string
+  /** Whether it is a folder. */
+  dir: boolean
+}
+
+export interface FolderPlace {
+  name: string
+  path: string
+}
+
 export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | (string & {})
 
 export type ItemSort = 'title' | 'added' | 'released' | 'rating' | 'runtime' | (string & {})
@@ -1862,6 +1890,12 @@ export interface StreamMetricsQuery {
   sections?: string
 }
 
+/** What `listFolder` can be asked. */
+export interface ListFolderQuery {
+  /** An absolute path on the server's computer. Left out, it lists only the places to start from. */
+  path?: string
+}
+
 /** What `listItems` can be asked. */
 export interface ListItemsQuery {
   /** Only this library. */
@@ -2169,6 +2203,9 @@ export const streamMetricsPath = (query?: StreamMetricsQuery): string => `/syste
 
 /** A reading every two seconds for as long as the connection stays open, as server-sent events. */
 export const streamMetrics = (http: Http, query?: StreamMetricsQuery, options?: Options): Promise<Response> => http.raw('GET', streamMetricsPath(query), undefined, options)
+
+/** The folders and files in a folder of the server's computer, to pick a library's folders from. */
+export const listFolder = (http: Http, query?: ListFolderQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/fs${search(query)}`, undefined, options)
 
 /**
  * Titles, filtered and sorted by the server.

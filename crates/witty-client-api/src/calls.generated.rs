@@ -360,6 +360,11 @@ impl<T: Transport> Client<T> {
         with_query(path(&["system", "metrics", "stream"])?, query)
     }
 
+    /// The folders and files in a folder of the server's computer, to pick a library's folders from.
+    pub async fn list_folder(&self, query: &ListFolderQuery) -> Result<FolderListing, Error> {
+        self.send(Method::GET, with_query(path(&["fs"])?, query)?, None::<&()>).await
+    }
+
     /// Titles, filtered and sorted by the server.
     ///
     /// Planned: the server answers 501 for now.

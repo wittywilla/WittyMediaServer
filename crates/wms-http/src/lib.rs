@@ -5,8 +5,8 @@
 
 mod api;
 mod events;
-mod internet;
 mod folders;
+mod internet;
 mod network;
 mod pages;
 mod play;

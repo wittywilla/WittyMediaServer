@@ -337,6 +337,17 @@ impl Playbacks {
         Ok(entry)
     }
 
+    /// Ends every playback that a sign-in (session) started, and what converts them.
+    // TODO: call this from the `core.subscribe()` match arm for `Change::SessionEnded { session }` when core adds it. Until
+    // then `App::playback` asks core whether the sign-in is still good each time an address is used.
+    #[allow(dead_code)]
+    pub(crate) fn end_session(&self, session: i64) -> usize {
+        let mut map = self.map();
+        let before = map.len();
+        map.retain(|_, e| e.login != session);
+        before - map.len()
+    }
+
     pub(crate) fn remove(&self, id: &str) -> Option<Arc<Entry>> {
         self.map().remove(id)
     }
@@ -432,6 +443,25 @@ mod tests {
     }
 
     use super::redact;
+
+    /// What a sign-in started ends with it, and nothing else does.
+    #[tokio::test]
+    async fn ending_a_sign_in_ends_what_it_started() {
+        let folder = tempfile::tempdir().unwrap();
+        let core = wms_core::Core::new(wms_db::Db::open(folder.path()).unwrap()).await.unwrap();
+        let here = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+        let made = core.create_first_account("owner", "a long enough password".into(), "one".into(), None, here).await;
+        let token = made.unwrap().token;
+        let viewer = core.viewer(&token).await.unwrap().unwrap();
+        let playbacks = Playbacks::default();
+        for (id, login) in [("v-a", viewer.session), ("v-b", viewer.session), ("v-c", viewer.session + 1)] {
+            let playing = core.start_playing(&viewer).await.unwrap();
+            playbacks.insert(id.into(), Entry::new(1, login, How::Hls, PathBuf::new(), playing));
+        }
+        assert_eq!(playbacks.end_session(viewer.session), 2);
+        assert!(playbacks.get("v-a").is_err() && playbacks.get("v-b").is_err());
+        assert!(playbacks.get("v-c").is_ok(), "another sign-in's playback goes on");
+    }
 
     #[test]
     fn a_playback_address_is_hidden_in_logs() {

@@ -58,7 +58,14 @@ fn installer(i: up::installer::Installer) -> UpdateInstaller {
         P::Failed => InstallerPhase::Failed,
     };
     // Where the file is on the server's computer is nobody's business but the server's.
-    UpdateInstaller { name: i.name, size: count(i.size), phase, done: count(i.done), error: i.error, command: i.command }
+    UpdateInstaller {
+        name: i.name,
+        size: count(i.size),
+        phase,
+        done: count(i.done),
+        error: i.error,
+        command: i.command,
+    }
 }
 
 fn before_update(b: up::before_update::BeforeUpdate) -> BeforeUpdate {
@@ -168,7 +175,8 @@ impl UpdateApi for App {
             }
         });
         let quoted = name.replace(['"', '\\', '\r', '\n'], "_");
-        let disposition = HeaderValue::from_str(&format!("attachment; filename=\"{quoted}\"")).map_err(|_| nothing())?;
+        let disposition =
+            HeaderValue::from_str(&format!("attachment; filename=\"{quoted}\"")).map_err(|_| nothing())?;
         let mut response = Response::new(Body::from_stream(pieces));
         let headers = response.headers_mut();
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));

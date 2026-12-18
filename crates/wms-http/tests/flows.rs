@@ -319,7 +319,10 @@ async fn remote_control_is_on_until_turned_off() {
     let off = SettingsChange { remote_control: Some(false), ..Default::default() };
     assert!(!owner.change_settings(&off).await.unwrap().remote_control);
     let other = adult(&server, &owner).await;
-    assert_eq!(code(other.change_settings(&SettingsChange { remote_control: Some(true), ..Default::default() }).await), "forbidden");
+    assert_eq!(
+        code(other.change_settings(&SettingsChange { remote_control: Some(true), ..Default::default() }).await),
+        "forbidden"
+    );
     assert!(!owner.get_settings().await.unwrap().remote_control);
 }
 

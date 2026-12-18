@@ -576,7 +576,8 @@ pub(crate) fn mark_missing(
     {
         let mut q = c.prepare(
             "SELECT m.id, m.path FROM media_files m JOIN items i ON i.id = m.item_id
-             WHERE i.library_id = ?1 AND m.missing = 0 AND m.seen != ?2",
+             WHERE i.library_id = ?1 AND m.missing = 0 AND m.seen != ?2
+               AND NOT EXISTS (SELECT 1 FROM library_moves lm WHERE lm.item_id = i.id AND lm.to_library = ?1)",
         )?;
         for row in q.query_map(params![library, run.token], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))? {
             let (id, path) = row?;

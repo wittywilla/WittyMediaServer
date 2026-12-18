@@ -577,7 +577,7 @@ components:
         movedFromName: { type: string }
     TitleEditor:
       type: object
-      required: [target, id, libraryId, name, file, kind, updatedAt, fields, matching, move, introAuto, canDelete]
+      required: [target, id, libraryId, name, file, kind, updatedAt, fields, matching, moveInfo, introAuto, canDelete]
       properties:
         target: { type: string, description: item or show. }
         id: { type: string }
@@ -592,7 +592,7 @@ components:
           description: In the order the editor shows them.
           items: { $ref: '#/components/schemas/TitleField' }
         matching: { $ref: '#/components/schemas/TitleMatching' }
-        move: { $ref: '#/components/schemas/MoveInfo' }
+        moveInfo: { $ref: '#/components/schemas/MoveInfo' }
         introAuto: { type: boolean, description: The intro's end was found by the server. }
         canDelete: { type: boolean }
     EditorResult:

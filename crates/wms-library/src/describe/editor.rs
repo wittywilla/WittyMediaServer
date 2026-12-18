@@ -790,3 +790,128 @@ impl Library {
         Ok(list)
     }
 }
+
+/// A library a title can be moved to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MoveOption {
+    /// The library.
+    pub id: i64,
+    /// Its name.
+    pub name: String,
+    /// Its kind.
+    pub kind: String,
+}
+
+/// Where a title can go, or why it can't.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MoveInfo {
+    /// There is somewhere to go.
+    pub can: bool,
+    /// Why not, in words.
+    pub why: String,
+    /// The libraries it can go to.
+    pub options: Vec<MoveOption>,
+    /// It was moved here, from this library.
+    pub moved_from: Option<(i64, String)>,
+}
+
+/// Which kinds of library hold the same kind of title.
+fn family(kind: &str) -> &str {
+    match kind {
+        "movies" | "discs" | "videos" | "commercials" => "film",
+        "shows" | "anime" => "tv",
+        other => other,
+    }
+}
+
+fn move_info(c: &Connection, item: i64) -> Result<MoveInfo, Error> {
+    let none = |why: &str| MoveInfo { can: false, why: why.to_owned(), options: Vec::new(), moved_from: None };
+    let (kind, library): (String, i64) =
+        c.query_row("SELECT kind, library_id FROM items WHERE id = ?1", [item], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    if kind == "episode" {
+        return Ok(none("This is an episode, so it stays with its show. Move the show instead."));
+    }
+    let version: bool =
+        c.query_row("SELECT EXISTS (SELECT 1 FROM item_versions WHERE item_id = ?1)", [item], |r| r.get(0))?;
+    let attached = version || kind == "extra";
+    if attached {
+        return Ok(none("This is attached to another title, so it goes where that goes."));
+    }
+    let mut stmt = c.prepare("SELECT id, name, kind FROM libraries ORDER BY name COLLATE NOCASE")?;
+    let libs: Vec<(i64, String, String)> =
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?;
+    let Some(current) = libs.iter().find(|l| l.0 == library) else {
+        return Ok(none("The library it's in has gone."));
+    };
+    let options: Vec<MoveOption> = libs
+        .iter()
+        .filter(|l| l.0 != library && family(&l.2) == family(&current.2))
+        .map(|l| MoveOption { id: l.0, name: l.1.clone(), kind: l.2.clone() })
+        .collect();
+    let from: Option<i64> =
+        c.query_row("SELECT from_library FROM library_moves WHERE item_id = ?1", [item], |r| r.get(0)).optional()?;
+    let moved_from = from.and_then(|f| libs.iter().find(|l| l.0 == f).map(|l| (l.0, l.1.clone())));
+    let can = !options.is_empty();
+    let why = if can {
+        String::new()
+    } else {
+        let words = if family(&current.2) == "film" { "film or video" } else if family(&current.2) == "tv" { "TV" } else { &current.2 };
+        format!("There's no other {words} library to move it to.")
+    };
+    Ok(MoveInfo { can, why, options, moved_from })
+}
+
+impl Library {
+    /// Where a title can move to, or why it can't.
+    pub async fn move_options(&self, item: i64) -> Result<MoveInfo, Error> {
+        self.db.read(move |c| move_info(c, item)).await
+    }
+
+    /// Puts a title, and what is inside it, in another library of the same kind. Its files stay where they are: the
+    /// libraries' scans are told to leave it with the library that now holds it.
+    pub async fn move_title(&self, item: i64, to: i64) -> Result<(), Error> {
+        let libs = self
+            .db
+            .write(move |tx| {
+                let info = move_info(tx, item)?;
+                if !info.options.iter().any(|o| o.id == to) {
+                    return Err(Error::invalid(
+                        "library",
+                        if info.why.is_empty() { "It can't move to that library." } else { &info.why },
+                    ));
+                }
+                let from: i64 = tx.query_row("SELECT library_id FROM items WHERE id = ?1", [item], |r| r.get(0))?;
+                let ids: Vec<i64> = tx
+                    .prepare(
+                        "WITH RECURSIVE under (id) AS (SELECT ?1 UNION SELECT i.id FROM items i JOIN under u ON i.parent_id = u.id)
+                         SELECT id FROM under",
+                    )?
+                    .query_map([item], |r| r.get(0))?
+                    .collect::<Result<_, _>>()?;
+                for id in ids {
+                    let origin: i64 = tx
+                        .query_row("SELECT from_library FROM library_moves WHERE item_id = ?1", [id], |r| r.get(0))
+                        .optional()?
+                        .unwrap_or(from);
+                    tx.execute("UPDATE items SET library_id = ?2 WHERE id = ?1", params![id, to])?;
+                    tx.execute("UPDATE library_moves SET to_library = ?2 WHERE item_id = ?1", params![id, to])?;
+                    if origin == to {
+                        tx.execute("DELETE FROM library_moves WHERE item_id = ?1", [id])?;
+                    } else {
+                        tx.execute(
+                            "INSERT INTO library_moves (item_id, from_library, to_library, title, moved_at)
+                             VALUES (?1, ?2, ?3, (SELECT title FROM items WHERE id = ?1), ?4)
+                             ON CONFLICT (item_id) DO UPDATE SET to_library = ?3, moved_at = ?4",
+                            params![id, origin, to, now()],
+                        )?;
+                    }
+                }
+                Ok::<_, Error>([from, to])
+            })
+            .await?;
+        for library in libs {
+            self.core.tell(Change::Items { library });
+        }
+        Ok(())
+    }
+}

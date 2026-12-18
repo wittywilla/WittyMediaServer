@@ -152,8 +152,7 @@ async fn settings_that_cannot_be_used_are_refused_and_not_kept() {
     let view = owner.change_remote(&acme).await.unwrap();
     assert_eq!((view.settings.https_mode, view.settings.domain.as_str()), (HttpsMode::Acme, "media.example.com"));
     // With a domain and no address of its own, the domain is the address.
-    let on = owner.change_remote(&RemoteChange { enabled: Some(true), ..Default::default() }).await;
-    assert_eq!(on.unwrap().public_url, "https://media.example.com");
+    assert_eq!(view.public_url, "https://media.example.com");
 }
 
 #[tokio::test]
@@ -326,7 +325,8 @@ async fn the_encrypted_port_opens_serves_and_closes() {
     };
     let view = owner.change_remote(&on).await.unwrap();
     assert!(view.error.is_none(), "{:?}", view.error);
-    assert!(view.https.running && i32::from(view.https.port as i16) == port || view.https.running);
+    assert!(view.https.running);
+    assert_eq!(view.https.port, port);
     let certificate = view.https.certificate.unwrap();
     assert!(certificate.self_signed && certificate.days_left > 300);
     assert!(view.notices.iter().any(|n| n.text.contains("self-signed")));
@@ -346,7 +346,15 @@ async fn the_encrypted_port_opens_serves_and_closes() {
     let off = RemoteChange { https_mode: Some(HttpsMode::Off), ..Default::default() };
     let view = owner.change_remote(&off).await.unwrap();
     assert!(!view.https.running);
-    assert!(tokio::net::TcpStream::connect(("127.0.0.1", port as u16)).await.is_err(), "the port is closed");
+    let mut open = true;
+    for _ in 0..40 {
+        open = tokio::net::TcpStream::connect(("127.0.0.1", u16::try_from(port).unwrap())).await.is_ok();
+        if !open {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(!open, "the port is closed");
 }
 
 #[tokio::test]

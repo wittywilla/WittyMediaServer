@@ -75,6 +75,12 @@ health, backup, connect, touch. Then RS5b–f below.
   pages a section. `GET /looks` lists the looks for the picker. ScreenRequest gains `size` (compact, medium,
   expanded or large, which the client works out from its window) and, for admins, `preview` (a draft's token, for
   the layout editor). The device's chosen layout comes from the session's device, not the request.
+- **Where screens come from (`wms-screens`, built first in RS5):** areas implement `ScreenSource` (`prefixes`,
+  `who`, `screen`, `section`, `command`, with boxed futures so it's dyn-compatible) and register it on App.
+  renderScreen picks a source by the id's longest prefix and checks `who` before calling it. `Ask` carries the
+  Viewer, the size class and `upload(&params)`, which takes the single-use upload bound to that screen and action.
+  The SDUI 9 types come from WittyModule's witty-screens. rust-system's ids: admin/settings/<section>,
+  admin/backup, admin/logs, admin/health, admin/update, admin/connect, admin/notifications.
 - **Section paging:** `POST /screens/{id}/sections/{s}/items`. With no cursor it answers the whole section, which an
   Answer's `refresh: [sectionIds]` relies on. For Tables it takes `?sort=<key>&dir=asc|desc`, and a key that isn't
   one of the table's declared sortable columns gets 422.

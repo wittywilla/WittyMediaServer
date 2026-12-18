@@ -45,13 +45,15 @@ axum features each crate uses. Then move the pin, measure against the 16 MB budg
 3. The limits dialog's missing parts (WEB-261: other kinds' ages, always and never titles, collections), the
    activity log (RT4-147), a child asking for extra time (RT2-098), and `GET`/`PUT /me/limits` (SET-227).
 
-**Status at the usage limit (2026-12-17):** #1129 is pinned at SDK a514288 (sockets); clippy and the module and
-HTTP tests pass. Mark it ready once Linux CI is green, then merge it. #1117 has both must-fixes (db4cc5db) and is
-approved; merge it when green, then #1126. Program size is 12.31 MB on macOS: bring the budget back toward 12 MB
-(owner: low-end hardware comes first). Measure lto "fat" and find the remaining 0.31 MB, then lower `binaryMB`.
-Sockets' server side (WebSockets to views, fixed ports, verifyNative, media addresses, binary bodies, setup steps,
-log topics, settingsPages, x-witty-group, extends.visualizer) goes into RS5d/RS5f; see WittyModule
-`docs/reference/host-api.md` and `errors.md`.
+**Status (2026-12-17, evening):** #1129 (01533a11, SDK a514288) is blocked on two things.
+1. **The SDK's zip 4.6.1:** six RustSec advisories, and witty-hostkit opens module packages with it. The SDK session is
+   asked to move to a fixed zip (9.x); then move the pin.
+2. **Size:** the Linux musl release measured 17.03 MB against a budget of 16 (macOS: 12.91 MB thin, 12.15 fat).
+   01533a11 switches to lto "fat"; read its Linux number. If it is still over, find what makes Linux about 4 MB bigger
+   than macOS (asked of the SDK session), rather than raising the budget. The goal is back toward 12 MB.
+01533a11 also carries #1116's deny.toml change (ISC, Unlicense, RUSTSEC-2026-0620).
+#1117 (head fb3f0518) is approved with both must-fixes; merge it when green. Then retarget #1126 to rust-server-0.10
+and merge it. Sockets' server side goes into RS5d and RS5f (WittyModule `docs/reference/host-api.md`, `errors.md`).
 
 **Also owed (SDK sdk/witty-0.10, from SDUI):** when RS5c and RS5f are built, support two SDK forms.
 - **Settings rows (2999231):** `colour` and `folder` rows, both validated by `check_setting`. Folder rows appear only on

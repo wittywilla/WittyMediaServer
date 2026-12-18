@@ -422,7 +422,7 @@ async fn a_request_that_names_a_device_has_to_come_from_the_helper() {
 #[tokio::test]
 async fn a_request_through_the_helper_is_never_from_home() {
     // Made over loopback, the first account needs no setup code when this server lets the home network do that.
-    let server = Server::start_full(true, true).await;
+    let server = Server::start_with(true).await;
     let service = server.p2p.as_ref().unwrap();
     let change = wms_p2p::SettingsChange {
         enabled: Some(true),

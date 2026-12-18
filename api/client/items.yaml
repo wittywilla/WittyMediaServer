@@ -23,6 +23,29 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ItemPage' }
         default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/motion:
+    get:
+      operationId: getItemMotion
+      tags: [items]
+      summary: The short clip of a live photo, for a page to play muted.
+      description: >-
+        A player can't always send a header, so the clip is fetched with the signed address Item.motion gives: it
+        works for one account and one hour at most, and the title's limits are checked again each time. 403 for an
+        address that is wrong or has run out, 404 for a title with no clip. Range requests are answered.
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: a, in: query, required: true, schema: { type: string } }
+        - { name: exp, in: query, required: true, schema: { type: string } }
+        - { name: sig, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The clip, or the part asked for (206) when the request has a Range.
+          content:
+            video/mp4: {}
+            video/quicktime: {}
+        default: { $ref: '#/components/responses/Problem' }
   /items/{itemId}:
     get:
       operationId: getItem
@@ -180,6 +203,7 @@ components:
         attachedTo: { $ref: '#/components/schemas/AttachedTo' }
         source: { $ref: '#/components/schemas/ItemSourceKind' }
         disc: { $ref: '#/components/schemas/ItemDisc' }
+        motion: { type: string, description: 'The address of the clip of a live photo, good for an hour and for this account only. Ask for the title again for a new one.' }
     ItemSourceKind:
       type: string
       description: 'Where its file comes from: a plain file, a disc image, or a disc''s folder.'

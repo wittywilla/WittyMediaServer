@@ -475,6 +475,43 @@ pub struct ItemFile {
 }
 
 impl Library {
+    /// The clip of a live photo the viewer may see: the file paired with the picture, when it is inside the library's
+    /// folders as the disk has them now.
+    pub async fn item_motion(&self, viewer: &Viewer, id: i64) -> Result<Option<String>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                let item = get(c, &viewer, id)?;
+                let extra: Option<String> = c.query_row("SELECT extra FROM items WHERE id = ?1", [id], |r| r.get(0))?;
+                let extra: serde_json::Value =
+                    extra.and_then(|e| serde_json::from_str(&e).ok()).unwrap_or(serde_json::Value::Null);
+                if extra["pair"].as_str() != Some("motion") {
+                    return Ok(None);
+                }
+                let Some(part) = extra["parts"].as_array().and_then(|p| p.iter().position(|r| r == "clip")) else {
+                    return Ok(None);
+                };
+                let path: Option<String> = c
+                    .query_row(
+                        "SELECT path FROM media_files WHERE item_id = ?1 AND part = ?2 AND missing = 0",
+                        wms_db::rusqlite::params![id, part as i64],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                let Some(path) = path else { return Ok(None) };
+                let mut roots: Vec<String> = Vec::new();
+                let mut q = c.prepare("SELECT path FROM library_folders WHERE library_id = ?1")?;
+                for r in q.query_map([item.library_id], |r| r.get::<_, String>(0))? {
+                    roots.push(r?);
+                }
+                let inside = std::fs::canonicalize(&path).is_ok_and(|real| {
+                    roots.iter().any(|root| std::fs::canonicalize(root).is_ok_and(|r| real.starts_with(r)))
+                });
+                Ok(inside.then_some(path))
+            })
+            .await
+    }
+
     /// A picture of a title the viewer may see, by role (`poster`, `backdrop`, `logo` or `thumbnail`). A backdrop
     /// falls back to the poster, as the first server did. One beside the media is given only when it lies inside the
     /// library's own folders. Nothing for a title the viewer may not see, as for one with no such picture.

@@ -4,6 +4,7 @@
 //! The server's rules, with no HTTP: accounts and their limits, signing in, libraries, settings, tasks and live events.
 
 mod accounts;
+mod address;
 mod events;
 mod guessing;
 mod libraries;
@@ -135,6 +136,8 @@ struct Inner {
     screen: screen_time::Tracker,
     setup_code: String,
     server_id: String,
+    /// What signs addresses that work for a while (`address.rs`).
+    address_key: Vec<u8>,
     /// Whether automatic update checks are on; kept by the settings.
     update_check: AtomicBool,
 }
@@ -143,14 +146,23 @@ impl Core {
     /// Starts the rules on an open database.
     pub async fn new(db: Db) -> Result<Core, Error> {
         let fresh = token(16)?;
-        let server_id = db
+        let fresh_key = token(32)?;
+        let (server_id, address_key) = db
             .write(move |tx| {
                 tx.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('server-id', ?1)", [fresh])?;
+                // The key that signs short-lived addresses is made with the identity, once, and stays a secret.
+                tx.execute(
+                    "INSERT OR IGNORE INTO settings (key, value) VALUES (?1, ?2)",
+                    [address::ADDRESS_KEY, fresh_key.as_str()],
+                )?;
                 let id = tx.query_row("SELECT value FROM settings WHERE key = 'server-id'", [], |r| r.get(0))?;
+                let key =
+                    tx.query_row("SELECT value FROM settings WHERE key = ?1", [address::ADDRESS_KEY], |r| r.get(0))?;
                 tasks::tidy(tx)?;
-                Ok::<String, Error>(id)
+                Ok::<(String, String), Error>((id, key))
             })
             .await?;
+        let address_key = address::decode_key(&address_key)?;
         let update_check = db.read(settings::Settings::read).await?.update_check;
         Ok(Core {
             inner: Arc::new(Inner {
@@ -163,6 +175,7 @@ impl Core {
                 screen: screen_time::Tracker::default(),
                 setup_code: setup::code()?,
                 server_id,
+                address_key,
                 update_check: AtomicBool::new(update_check),
             }),
         })

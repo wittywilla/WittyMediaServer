@@ -11,6 +11,9 @@ use wms_library as lib;
 use super::*;
 use crate::{App, Caller};
 
+/// Where the API is served, as the addresses it gives are signed with it.
+const API: &str = "/api/v2";
+
 fn kind(k: lib::ItemKind) -> ItemKind {
     // The same words on both sides.
     same(&k.word()).unwrap_or(ItemKind::Unknown)
@@ -161,7 +164,29 @@ impl ItemsApi for App {
             kind: if k == "dvd" { DiscKind::Dvd } else { DiscKind::Bluray },
             root: from.disc_root,
         });
+        // A live photo's clip comes with an address that works for an hour, for this account.
+        if self.library.item_motion(viewer, id).await.map_err(library_problem)?.is_some() {
+            let path = format!("{API}/items/{id}/motion");
+            let query = self.core.sign_address(&path, viewer.account.id, std::time::Duration::from_secs(3600));
+            shown.motion = Some(format!("{path}?{query}"));
+        }
         Ok(shown.into())
+    }
+
+    async fn get_item_motion(&self, caller: Caller, item_id: String, query: GetItemMotionQuery) -> Outcome<Response> {
+        // Not signed in: the address is what says who is asking, and for how long.
+        let id = number(&item_id)?;
+        let path = format!("{API}/items/{id}/motion");
+        let signed = format!("a={}&exp={}&sig={}", query.a, query.exp, query.sig);
+        let viewer = self.core.address_viewer(&path, &signed).await.map_err(problem)?;
+        let clip = self.library.item_motion(&viewer, id).await.map_err(library_problem)?;
+        let clip = std::path::PathBuf::from(clip.ok_or_else(|| Problem::not_found().detail("There is no clip."))?);
+        let size = std::fs::metadata(&clip).map_err(|_| Problem::not_found())?.len();
+        let mime = match clip.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
+            Some("mov") => "video/quicktime",
+            _ => "video/mp4",
+        };
+        super::offline::send_range(clip, size, caller.range.as_deref(), mime)
     }
 
     async fn attach_item(&self, _: Caller, item_id: String, body: LinkInput) -> Outcome<()> {

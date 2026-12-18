@@ -178,7 +178,7 @@ impl OfflineApi for App {
             offline.path(id, &quality)
         };
         let size = std::fs::metadata(&path).map_err(|_| Problem::not_found())?.len();
-        send_range(path, size, caller.range.as_deref())
+        send_range(path, size, caller.range.as_deref(), "video/mp4")
     }
 
     async fn renew_offline(&self, caller: Caller, body: RenewOffline) -> Outcome<OfflineRenewals> {
@@ -197,12 +197,13 @@ impl OfflineApi for App {
 }
 
 /// Sends a file, or the part of it a `Range` asked for, reading it a piece at a time so a film is never held whole.
-fn send_range(path: PathBuf, size: u64, range: Option<&str>) -> Outcome<Response> {
+pub(super) fn send_range(path: PathBuf, size: u64, range: Option<&str>, mime: &'static str) -> Outcome<Response> {
     let mut headers = HeaderMap::new();
     headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("video/mp4"));
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
     let unsatisfiable = || {
         let mut h = HeaderMap::new();
         if let Ok(v) = HeaderValue::from_str(&format!("bytes */{size}")) {

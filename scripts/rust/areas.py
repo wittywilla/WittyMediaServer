@@ -44,6 +44,9 @@ def main():
         sizes[area_of(m.group(1) if m else "")] += int(parts[1], 16)
     limits = json.loads((pathlib.Path(__file__).parent / "budgets.json").read_text())["areas"]
     failed = False
+    # The areas share the binary budget: about 1.5 MB of the file (headers, unwind tables) is no area's, so the
+    # limits add up to binaryMB less that, and one area's room is another's.
+    print(f"areas    {sum(sizes[a] for a in limits) / 1e6:6.2f} MB  of {sum(limits.values()):.1f} shared")
     for area, limit in limits.items():
         mb = sizes[area] / 1e6
         over = mb > limit

@@ -84,6 +84,17 @@ def screen_time(t):
         p = t.wants("kid").post(f"/items/{film['id']}/playback", {"device": HLS_ONLY}, expect=201).json
         t.wants("kid").delete(f"/playbacks/{p['id']}")
 
+    @t.step(["LIB-134", "LIB-135"], "what was played today and the extra minutes are kept when the server starts again")
+    def _():
+        before = state()
+        t.need(before.get("usedSeconds", 0) >= 50, "nothing was played today (playing didn't run)")
+        from harness.api import Client
+        from scenarios.client import clients
+        t.server.restart(clients(t.shared, Client))
+        after = state()
+        assert after["usedSeconds"] >= before["usedSeconds"] - 1, f"played time forgotten: {before} then {after}"
+        assert after["extraSeconds"] == before["extraSeconds"], f"extra minutes forgotten: {before} then {after}"
+
     @t.step(["LIB-135"], "taking the limits off lets it play freely again")
     def _():
         t.admin.put(f"/accounts/{kid_id()}/limits", {})

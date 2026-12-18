@@ -17,22 +17,32 @@ EPISODES = [(1, 1, 6), (1, 2, 6)]
 SONGS = [("Witty Test Band", "Witty Test Album", 1, "Witty Test Song", 4)]
 
 
+# A video file under 5 MB is a sample to the scanner and never a title (LIB-016), as it was in Go. Each test video is
+# made a little over that: a test picture with moving grain, which doesn't compress, at a fixed rate.
+VIDEO_BYTES = 5 * 1024 * 1024
+
+
 def ffmpeg_video(ffmpeg, out, seconds, colour_shift=0):
     out.parent.mkdir(parents=True, exist_ok=True)
-    if out.exists():
+    if out.exists() and out.stat().st_size > VIDEO_BYTES:
         return
+    rate = (VIDEO_BYTES * 8 * 13 // 10) // seconds  # bits a second for 30% over, before the sound and the container
     cmd = [
         ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-        "-f", "lavfi", "-i", f"testsrc2=size=320x180:rate=25,hue=h={colour_shift}",
+        "-f", "lavfi", "-i", f"testsrc2=size=640x360:rate=25,hue=h={colour_shift},noise=alls=60:allf=t+u",
         "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
         "-t", str(seconds),
         "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "50",
+        "-b:v", str(rate), "-minrate", str(rate), "-maxrate", str(rate), "-bufsize", str(rate),
+        "-x264-params", "nal-hrd=cbr",
         "-c:a", "aac", "-b:a", "64k",
         "-metadata", f"title={out.stem}",
     ]
     if out.suffix == ".mp4":
         cmd += ["-movflags", "+faststart"]
     subprocess.run(cmd + [str(out)], check=True)
+    size = out.stat().st_size
+    assert size > VIDEO_BYTES, f"{out.name} came out {size} bytes: the scanner would take it for a sample"
 
 
 def ffmpeg_song(ffmpeg, out, seconds, artist, album, title, track):

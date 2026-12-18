@@ -140,7 +140,7 @@ fn run(cli: Cli) -> Result<Ended, Error> {
         .thread_keep_alive(std::time::Duration::from_secs(5))
         .enable_all()
         .build()?
-        .block_on(start(config, db, updating, &started, &recorder));
+        .block_on(start(config, db, updating, &started, &recorder, &_log));
     recorder.log_stopping();
     if let Err(error) = &ended {
         recorder.stop_on_error("the server", error);
@@ -157,9 +157,32 @@ async fn start(
     updating: Option<commands::Updating>,
     started: &wms_instance::start::Started,
     recorder: &wms_instance::RunRecorder,
+    kept: &commands::Kept,
 ) -> Result<Ended, Error> {
     // Registered first, so that a stop asked for while the server starts isn't lost.
     let mut signals = wms_instance::signals::StopSignals::new(config.started.windows_service)?;
+    // Backups: the schedule sleeps until a backup is due, and does nothing at all when there is none.
+    let backups = wms_backup::Service::open(
+        db.clone(),
+        commands::backup_folders(&config),
+        env!("CARGO_PKG_VERSION"),
+        wms_backup::Rules::new(commands::backup_protected(&config)),
+    )
+    .await
+    .map_err(|e| std::io::Error::other(e.to_string()))?;
+    let schedule = tokio::spawn({
+        let backups = backups.clone();
+        async move { backups.serve().await }
+    });
+    let diag = commands::diag::start(&config, &db, kept).await;
+    // Without them the server still runs: Settings says why modules aren't.
+    let modules = match wms_modules::Modules::open(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION")).await {
+        Ok(m) => Some(m),
+        Err(error) => {
+            tracing::error!(%error, "modules can't run");
+            None
+        }
+    };
     let core = Core::new(db).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
@@ -198,12 +221,16 @@ async fn start(
     let network = Network::new(address, config.set_by, config.file.clone());
     let restart = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     // The checks sleep until due; the updater asks for a restart once new files are in place.
-    let (checks, updated) = match updating {
+    let (checks, updater, updated) = match updating {
         Some(commands::Updating { updater, restarter }) => {
-            let checks = tokio::spawn(async move { updater.run(|| true).await });
-            (Some(checks), restarter)
+            // The setting is a flag the settings keep up to date: turning checks off needs no polling.
+            let checks = tokio::spawn({
+                let (updater, core) = (updater.clone(), core.clone());
+                async move { updater.run(move || core.update_check_enabled()).await }
+            });
+            (Some(checks), Some(updater), restarter)
         }
-        None => (None, wms_instance::restart::Restarter::new()),
+        None => (None, None, wms_instance::restart::Restarter::new()),
     };
     let tray = tray_stop(config.watch_stdin, recorder.clone());
     let after_update = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -229,12 +256,25 @@ async fn start(
         }
     };
     let counted = core.clone();
-    wms_http::serve(listener, App::new(core, instance, network).setup_from_home(config.setup_from_home).router(), stop)
-        .await;
+    let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
+    if let Some(m) = modules.clone() {
+        app = app.modules(m);
+    }
+    if let Some(updater) = updater {
+        app = app.updater(updater);
+    }
+    if let Some(diag) = diag {
+        app = app.diag(diag);
+    }
+    wms_http::serve(listener, app.router(), stop).await;
     jobs.abort();
+    if let Some(m) = modules {
+        m.stop().await;
+    }
     if let Some(checks) = checks {
         checks.abort();
     }
+    schedule.abort();
     // Screen time held in memory is written down, so a restart doesn't give it back.
     counted.flush_screen_time().await;
     if after_update.load(std::sync::atomic::Ordering::Relaxed) {

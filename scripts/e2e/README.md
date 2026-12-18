@@ -95,12 +95,11 @@ server's module host is built against.
 
 ## The preview runs
 
-CI also runs the scenarios on two **preview** builds, `preview-library` and `preview-modules`. Each one is the base
-with one group of the open branches in `preview.json` merged at their pinned commits. Their pieces are then tested
-end to end before they land. The branches are in groups because some of them can't go into one build yet (for
-example, the module host and the library routes both regenerate the API contract). Within a group, a branch that
-doesn't merge cleanly is left out and named in the report. Only the base run fails the job. The previews' failures
-are reported and sent to their owners.
+CI also runs the scenarios on **preview** builds, one per group in `preview.json` (now `preview-library`). Each is
+the base with that group's open branches merged at their pinned commits, so their pieces are tested end to end before
+they land. Groups keep apart branches that can't go into one build. When a group empties, take its leg out of the
+workflow's `variant` lists. Within a group, a branch that doesn't merge cleanly is left out and named in the report.
+Only the base run fails the job. The previews' failures are reported and sent to their owners.
 
 To run a preview locally, make a throwaway worktree and run `python3 scripts/e2e/preview.py library merged.json` in
 it. Build the server there, then pass `--preview merged.json` to `e2e.py`. `build-modules.py --bump` moves these pins

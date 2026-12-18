@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use http::StatusCode;
 use support::{IntoSecret, PASSWORD, Server, Wire};
-use witty_client_api::{Client, Error, types::*};
+use witty_client_api::{Client, Error, Transport, types::*};
 
 /// The code of the problem a call ended in.
 fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
@@ -61,6 +61,26 @@ async fn the_home_network_can_skip_the_code_when_the_config_says_so() {
     let server = Server::start_with(true).await;
     assert_eq!(code(server.away().create_first_account(&first(None)).await), "setup_code", "never from outside");
     assert_eq!(server.home().create_first_account(&first(None)).await.unwrap().account.role, Role::Admin);
+}
+
+#[tokio::test]
+async fn modules_are_for_administrators() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert!(owner.list_modules().await.unwrap().modules.is_empty());
+    let change = ModuleChange { enabled: true, grants: vec![] };
+    assert_eq!(code(owner.set_module("echo", &change).await), "not_found");
+
+    // The routes the contract can't describe: a package as the body, and a module's own routes.
+    let raw = async |method: &str, path: &str, body: &'static [u8]| {
+        let r =
+            http::Request::builder().method(method).uri(format!("/api/v2{path}")).body(bytes::Bytes::from_static(body));
+        let a = server.wire().send(r.unwrap()).await.unwrap();
+        (a.status().as_u16(), serde_json::from_slice::<serde_json::Value>(a.body()).unwrap_or_default())
+    };
+    assert_eq!(raw("POST", "/modules/install", b"not a package").await.0, 401, "only for administrators");
+    let (status, answer) = raw("GET", "/modules/echo/hello", b"").await;
+    assert_eq!((status, answer["code"].as_str()), (404, Some("WM5004")), "no such module is on");
 }
 
 #[tokio::test]
@@ -273,6 +293,83 @@ async fn settings_change_together_or_not_at_all() {
     let now = owner.change_settings(&both(" The den ")).await.unwrap();
     assert_eq!((now.server_name.as_str(), now.adults_manage_kids), ("The den", false));
     assert_eq!(server.client().get_server().await.unwrap().name, "The den");
+}
+
+/// A plain adult may read nothing of the settings and change none of them.
+async fn adult(server: &Server, owner: &Client<Wire>) -> Client<Wire> {
+    add(owner, "adult", Role::Adult).await;
+    server.sign_in("adult").await
+}
+
+#[tokio::test]
+async fn update_check_is_on_until_an_administrator_turns_it_off() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert!(owner.get_settings().await.unwrap().update_check);
+    assert!(server.core.update_check_enabled());
+    let off = SettingsChange { update_check: Some(false), ..Default::default() };
+    assert!(!owner.change_settings(&off).await.unwrap().update_check);
+    assert!(!server.core.update_check_enabled(), "the scheduler's flag follows at once");
+    assert!(!owner.get_settings().await.unwrap().update_check);
+    let other = adult(&server, &owner).await;
+    let on = SettingsChange { update_check: Some(true), ..Default::default() };
+    assert_eq!(code(other.change_settings(&on).await), "forbidden");
+    assert!(!server.core.update_check_enabled());
+}
+
+#[tokio::test]
+async fn hardware_encoders_are_auto_or_a_list() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert_eq!(owner.get_settings().await.unwrap().hw_encoders, "auto");
+    let list = |l: &str| SettingsChange { hw_encoders: Some(l.into()), ..Default::default() };
+    assert_eq!(owner.change_settings(&list("h264_nvenc, h264_qsv")).await.unwrap().hw_encoders, "h264_nvenc,h264_qsv");
+    assert_eq!(owner.change_settings(&list("")).await.unwrap().hw_encoders, "", "none at all");
+    assert_eq!(code(owner.change_settings(&list("nvenc; rm")).await), "invalid");
+    assert_eq!(owner.get_settings().await.unwrap().hw_encoders, "");
+    let other = adult(&server, &owner).await;
+    assert_eq!(code(other.change_settings(&list("auto")).await), "forbidden");
+}
+
+#[tokio::test]
+async fn remote_control_is_on_until_turned_off() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert!(owner.get_settings().await.unwrap().remote_control);
+    let off = SettingsChange { remote_control: Some(false), ..Default::default() };
+    assert!(!owner.change_settings(&off).await.unwrap().remote_control);
+    let other = adult(&server, &owner).await;
+    assert_eq!(
+        code(other.change_settings(&SettingsChange { remote_control: Some(true), ..Default::default() }).await),
+        "forbidden"
+    );
+    assert!(!owner.get_settings().await.unwrap().remote_control);
+}
+
+#[tokio::test]
+async fn remote_streaming_is_standard_or_robust() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert_eq!(owner.get_settings().await.unwrap().remote_streaming, RemoteStreaming::Standard);
+    let robust = SettingsChange { remote_streaming: Some(RemoteStreaming::Robust), ..Default::default() };
+    assert_eq!(owner.change_settings(&robust).await.unwrap().remote_streaming, RemoteStreaming::Robust);
+    let other = adult(&server, &owner).await;
+    let standard = SettingsChange { remote_streaming: Some(RemoteStreaming::Standard), ..Default::default() };
+    assert_eq!(code(other.change_settings(&standard).await), "forbidden");
+    assert_eq!(owner.get_settings().await.unwrap().remote_streaming, RemoteStreaming::Robust);
+}
+
+#[tokio::test]
+async fn who_may_start_a_watch_party_is_chosen() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert_eq!(owner.get_settings().await.unwrap().syncplay_create, SyncplayCreate::Everyone);
+    let admins = SettingsChange { syncplay_create: Some(SyncplayCreate::Admins), ..Default::default() };
+    assert_eq!(owner.change_settings(&admins).await.unwrap().syncplay_create, SyncplayCreate::Admins);
+    let other = adult(&server, &owner).await;
+    let adults = SettingsChange { syncplay_create: Some(SyncplayCreate::Adults), ..Default::default() };
+    assert_eq!(code(other.change_settings(&adults).await), "forbidden");
+    assert_eq!(owner.get_settings().await.unwrap().syncplay_create, SyncplayCreate::Admins);
 }
 
 #[tokio::test]

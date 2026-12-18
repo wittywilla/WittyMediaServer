@@ -16,8 +16,18 @@ export interface Problem {
   detail?: string
   /** What to do about it, when there is something. */
   fix?: string
-  /** The field of the request that is wrong, as a JSON Pointer. */
+  /** The first field of the request that is wrong, as a JSON Pointer. errors lists them all. */
   field?: string
+  /** Every field of the request that is wrong, in the order they come, so a form can mark them all at once. Always there when field is. */
+  errors?: FieldError[]
+}
+
+/** One wrong field of a request. */
+export interface FieldError {
+  /** The field, as a JSON Pointer. */
+  field: string
+  /** What is wrong with it, in plain words that can be shown as they are. */
+  detail: string
 }
 
 /** What an account is. admin runs the server, adult has no limits of its own, and kids and guest are limited. */
@@ -314,6 +324,718 @@ export interface AgeLimit {
   unrated: boolean
 }
 
+export type BackupJobKind = 'create' | 'inspect' | 'restore' | (string & {})
+
+export type BackupFrequency = 'off' | 'daily' | 'weekly' | (string & {})
+
+export interface BackupPart {
+  id: string
+  label: string
+  description: string
+  /** Whether it is on unless someone says otherwise. */
+  default: boolean
+  /** The parts whose numbers this one's only match. */
+  needs: string[]
+}
+
+export interface BackupFile {
+  name: string
+  size: number
+  createdAt: string
+  /** Made by the schedule. */
+  auto: boolean
+  /** Sealed with a password. */
+  protected: boolean
+  /** The server version that made it, when known. */
+  version?: string
+  /** Kept in the chosen folder, not the data folder. */
+  elsewhere: boolean
+}
+
+export interface BackupJob {
+  kind?: BackupJobKind
+  running: boolean
+  phase?: string
+  done: number
+  /** 0 when not known. */
+  total: number
+  item?: string
+  error?: string
+  needsPassword: boolean
+  /** The backup won't be used. */
+  refused: boolean
+  file?: string
+  result?: string
+  problems: string[]
+  restarting: boolean
+}
+
+export interface BackupSchedule {
+  frequency: BackupFrequency
+  hour: number
+  /** 0 is Sunday. */
+  weekday: number
+  keep: number
+  parts: string[]
+  /** Whether they are sealed with a password. */
+  protected: boolean
+}
+
+export interface BackupPartContent {
+  id: string
+  label: string
+  description: string
+  files: number
+  bytes: number
+  rows: number
+  needs: string[]
+  hasFiles: boolean
+}
+
+export interface BackupAccount {
+  name: string
+  admin: boolean
+  kind: string
+}
+
+export interface BackupLibrary {
+  name: string
+  kind: string
+  folders: string[]
+}
+
+export interface BackupInspection {
+  name: string
+  size: number
+  serverVersion: string
+  createdAt: string
+  protected: boolean
+  /** Made by an earlier version of the database, which is brought up to date. */
+  older: boolean
+  parts: BackupPartContent[]
+  accounts: BackupAccount[]
+  libraries: BackupLibrary[]
+  /** Places on the network this backup would make the server contact. */
+  addresses: string[]
+  /** What won't be taken from it, and why. */
+  dropped: string[]
+  handEdited: string[]
+  problems: string[]
+  notes: string[]
+  /** Disk space needed to unpack it. */
+  needed: number
+}
+
+export interface RestoreRequest {
+  /** restore or undo. */
+  mode: string
+  parts: string[]
+  hasDatabase: boolean
+  copy?: string
+  name?: string
+  at: string
+}
+
+export interface RestoreResult {
+  ok: boolean
+  mode: string
+  name?: string
+  parts: string[]
+  safety?: string
+  error?: string
+  notes: string[]
+  at: string
+}
+
+export interface SafetyCopy {
+  name: string
+  at: string
+}
+
+export interface BackupView {
+  parts: BackupPart[]
+  files: BackupFile[]
+  /** Where new backups go. Left out on first run. */
+  folder?: string
+  chosenFolder?: string
+  defaultFolder?: string
+  /** Why a backup can't be made there now, such as a drive that isn't plugged in. */
+  folderProblem?: string
+  schedule: BackupSchedule
+  /** When the last scheduled backup was made. */
+  lastAuto?: string
+  /** Why the last scheduled backup failed. */
+  lastError?: string
+  job: BackupJob
+  inspection?: BackupInspection
+  pending?: RestoreRequest
+  last?: RestoreResult
+  safety: SafetyCopy[]
+  canRestart: boolean
+  twoFactor?: boolean
+  firstRun: boolean
+}
+
+export interface BackupPartSize {
+  id: string
+  label: string
+  description: string
+  files: number
+  /** About how large, before compression. */
+  bytes: number
+}
+
+export interface BackupSizes {
+  parts: BackupPartSize[]
+}
+
+export interface BackupCreate {
+  parts: string[]
+  /** Seals the backup, and keeps secrets in it. */
+  password?: string
+}
+
+export interface BackupLink {
+  /** The address to open, with the server's own path. */
+  url: string
+  token: string
+  expiresInSeconds: number
+}
+
+export interface BackupFolder {
+  folder: string
+}
+
+export interface BackupInspect {
+  /** A backup's name, from getBackup or uploadBackup. */
+  file: string
+  password?: string
+}
+
+export interface BackupRestoreStart {
+  /** Must be exactly RESTORE. */
+  confirm: string
+  parts: string[]
+}
+
+export interface BackupScheduleChange {
+  frequency: BackupFrequency
+  hour: number
+  weekday: number
+  keep: number
+  /** Left out for the usual ones. */
+  parts?: string[]
+  /** Seals the scheduled backups. */
+  password?: string
+  /** Makes them plain again. */
+  clearPassword?: boolean
+}
+
+export interface BackupUndo {
+  /** The copy to bring back. */
+  copy: string
+}
+
+export interface Restarting {
+  /** True when the server restarts itself to carry it out. */
+  restarting: boolean
+}
+
+export interface Cancelled {
+  cancelled: boolean
+}
+
+/** An area of the log with a level of its own. */
+export interface LogCategory {
+  id: string
+  label: string
+  description: string
+  /** The level it starts at. */
+  default: string
+}
+
+/** One area and its level. */
+export interface LogLevel {
+  area: string
+  /** debug, info, warn, error or off. */
+  level: string
+}
+
+/** Whether the log folder works. */
+export interface LogHealth {
+  dir: string
+  /** Why the folder can't be used, when it can't. */
+  problem?: string
+  /** Lines lost because the queue was full. */
+  dropped: number
+  waiting: number
+}
+
+/** One log file. */
+export interface LogFile {
+  name: string
+  size: number
+  modified: string
+}
+
+/** How one module is logged, and what it wrote lately. */
+export interface LogModule {
+  id: string
+  /** Its own level, when it has one. */
+  level?: string
+  topics: string[]
+  lines: number
+  warnings: number
+  errors: number
+}
+
+/** A kind of work whose lines can be followed from start to end. */
+export interface SessionKind {
+  id: string
+  label: string
+  prefix: string
+  cats: string[]
+}
+
+/** One crash report. */
+export interface Crash {
+  id: string
+  /** panic, unclean stop or saved. */
+  kind: string
+  time: string
+  summary: string
+  version: string
+  size: number
+  seen: boolean
+  /** flight or trace, when kept. */
+  parts: string[]
+}
+
+/** The crash reports. */
+export interface CrashList {
+  crashes: Crash[]
+}
+
+/** The log settings and what the log holds. */
+export interface LogSettings {
+  /** The folder log files go in. */
+  dir: string
+  /** The general level. */
+  level: string
+  categories: LogCategory[]
+  levels: LogLevel[]
+  /** The areas at the most detailed level. */
+  on?: string[]
+  /** Areas the --log flag fixed: they keep their level until the next start. */
+  fixed: string[]
+  files: LogFile[]
+  /** Whether this request came from the server's own computer, where the folder can be opened. */
+  canOpen: boolean
+  health: LogHealth
+  crashes: Crash[]
+  modules: LogModule[]
+  /** When recording everything ends, if it is on. */
+  recordingUntil?: string
+  /** Whether the last minutes are kept in memory for when something goes wrong. */
+  flight: boolean
+  /** Whether the execution trace of the last seconds is kept. */
+  trace: boolean
+  kinds: SessionKind[]
+}
+
+/** How to log one module. Both left out takes its own settings away. */
+export interface ModuleLogChange {
+  id: string
+  /** debug, info, warn, error or off; empty follows the area. */
+  level?: string
+  /** The advanced options to turn on. */
+  topics?: string[]
+}
+
+/** Changes to the log settings. What is left out stays. */
+export interface LogSettingsChange {
+  /** The areas to record in full detail; the rest go back to their starting level. */
+  on?: string[]
+  /** The general level: debug, info, warn or error. */
+  level?: string
+  /** The folder for log files, as a full path. Empty goes back to the default. */
+  dir?: string
+  levels?: LogLevel[]
+  modules?: ModuleLogChange[]
+  /** An administrator has seen the modules there are. */
+  modulesSeen?: boolean
+  /** Record everything for this long. 0 stops. */
+  recordMinutes?: number
+  flight?: boolean
+  trace?: boolean
+}
+
+/** One detail of a log entry. */
+export interface LogAttr {
+  key: string
+  value: string
+}
+
+/** One line of the log. */
+export interface LogEntry {
+  seq: number
+  time: string
+  level: string
+  cat: string
+  msg: string
+  attrs: LogAttr[]
+  session?: string
+  module?: string
+  audit: boolean
+}
+
+/** What a search of the log found. */
+export interface LogPage {
+  entries: LogEntry[]
+  health: LogHealth
+  /** The newest number in memory, to ask after with next time. */
+  newest: number
+}
+
+/** One file in a support bundle. */
+export interface BundlePart {
+  name: string
+  description: string
+  size: number
+}
+
+/** What sanitizing changed, by kind. */
+export interface BundleReplaced {
+  kind: string
+  count: number
+}
+
+/** What a support bundle would hold. */
+export interface BundlePreview {
+  parts: BundlePart[]
+  total: number
+  sanitized: boolean
+  replaced: BundleReplaced[]
+  leftOut: number
+}
+
+/** One thing that went wrong in an app. */
+export interface ClientEvent {
+  /** error, warn or info. error when left out. */
+  level?: string
+  /** js, request, player, game, crash... */
+  kind?: string
+  /** What went wrong. Cut at 1000 characters. */
+  message: string
+  /** Cut at 4000 characters. */
+  stack?: string
+  page?: string
+  session?: string
+  request?: string
+  module?: string
+  count?: number
+  /** When, by the app's clock. */
+  time?: string
+}
+
+/** Errors from an app. */
+export interface ClientReport {
+  app?: string
+  version?: string
+  device?: string
+  events: ClientEvent[]
+}
+
+/** What to say about why it was saved. */
+export interface SaveRequest {
+  /** Put with the report. */
+  note?: string
+}
+
+/** What a support report knows about the machine. */
+export interface SystemInfo {
+  os: string
+  arch: string
+  release: string
+  cpu?: string
+  cores: number
+  memoryMB?: number
+  freeMemoryMB?: number
+  gpus?: string[]
+  container?: boolean
+}
+
+/** One folder the server uses, and its space. */
+export interface FolderSpace {
+  role: string
+  path: string
+  free?: number
+  total?: number
+  error?: string
+}
+
+/** How many libraries of one kind. */
+export interface KindCount {
+  kind: string
+  count: number
+}
+
+/** What a support report starts with. */
+export interface LogSummary {
+  time: string
+  version: string
+  uptimeSec: number
+  system: SystemInfo
+  folders: FolderSpace[]
+  libraries: KindCount[]
+  log: LogHealth
+  logLevels: LogLevel[]
+}
+
+/** A hardware video encoder and whether it works. */
+export interface HardwareEncoder {
+  name: string
+  label: string
+  vendor: string
+  compiled: boolean
+  tested: boolean
+  working: boolean
+  error?: string
+  reason?: string
+  device?: string
+  noCap?: boolean
+  capReason?: string
+}
+
+/** A graphics device the server could use. */
+export interface GraphicsDevice {
+  path: string
+  vendor?: string
+  driver?: string
+  group: number
+  mode?: string
+  usable: boolean
+  problem?: string
+  fix?: string
+}
+
+/** The machine and the server. */
+export interface SystemFacts {
+  /** Addresses other devices on the home network can open. */
+  lanUrls: string[]
+  /** The address this computer has on the home network, even while the server listens on this computer only. */
+  lanGuess: string
+  /** Whether the server listens on this computer only. */
+  localOnly: boolean
+  version: string
+  os: string
+  arch: string
+  hostname: string
+  dataDir: string
+  ffmpeg: string
+  /** The hardware encoders this FFmpeg has. */
+  encoders: string[]
+  hardware: HardwareEncoder[]
+  hwTested: boolean
+  hwProblem?: string
+  gpus: GraphicsDevice[]
+  graphics: string
+  container: boolean
+  smartAppControl?: string
+}
+
+/** A part of the statistics screen. */
+export interface MetricsSection {
+  id: string
+  title: string
+  available: boolean
+  why?: string
+  /** Whether only the whole machine's view has it. */
+  full: boolean
+}
+
+/** What this account gets. */
+export interface MetricsAccess {
+  visible: boolean
+  /** The whole machine, not only the server's own. */
+  full: boolean
+}
+
+/** What can be shown here. */
+export interface MetricsCatalog {
+  access: MetricsAccess
+  sections: MetricsSection[]
+  series: string[]
+  ranges: string[]
+  everySec: number
+}
+
+/** What one disk says about itself. */
+export interface DriveHealth {
+  mount: string
+  checked: boolean
+  bad?: boolean
+  lines: string[]
+  note?: string
+}
+
+/** The disks. */
+export interface DriveList {
+  drives: DriveHealth[]
+}
+
+/** One series of a chart. */
+export interface MetricsSeries {
+  name: string
+  values: number[]
+  /** The highest within each point. */
+  peak?: number[]
+}
+
+/** A chart's worth of past readings. */
+export interface MetricsHistory {
+  from: number
+  to: number
+  stepSec: number
+  times: number[]
+  series: MetricsSeries[]
+}
+
+/** One temperature reading. */
+export interface Temperature {
+  name: string
+  celsius: number
+}
+
+/** The processor. */
+export interface CpuNow {
+  percent: number
+  cores: number[]
+  temps?: Temperature[]
+}
+
+/** Memory and swap, in bytes. */
+export interface MemoryNow {
+  total: number
+  used: number
+  available: number
+  swapTotal: number
+  swapUsed: number
+}
+
+/** One network interface. */
+export interface NetworkNow {
+  name: string
+  up: boolean
+  speedMbps?: number
+  rxRate: number
+  txRate: number
+  rxBytes: number
+  txBytes: number
+  rxErrs: number
+  txErrs: number
+}
+
+/** One disk's speed. */
+export interface DiskNow {
+  name: string
+  readRate: number
+  writeRate: number
+  busyPercent: number
+}
+
+/** One mounted volume. */
+export interface VolumeNow {
+  mount: string
+  device?: string
+  type?: string
+  kind: string
+  total: number
+  free: number
+}
+
+/** This server. */
+export interface ProcessNow {
+  cpuPercent: number
+  rss: number
+  threads?: number
+  handles?: number
+  uptimeSec: number
+}
+
+/** One graphics card. */
+export interface GpuNow {
+  name: string
+  percent?: number
+  encoderPercent?: number
+  decoderPercent?: number
+  memoryUsed?: number
+  memoryTotal?: number
+  celsius?: number
+  encoderSessions?: number
+  encoderFps?: number
+}
+
+/** The server itself. */
+export interface ServerNow {
+  name?: string
+  version: string
+  os: string
+  arch: string
+  uptimeSec: number
+}
+
+/** The state of things at one moment. A part that was not asked for, or that this account or system does not have, is left out. */
+export interface MetricsNow {
+  time: number
+  server?: ServerNow
+  cpu?: CpuNow
+  memory?: MemoryNow
+  gpu?: GpuNow[]
+  disks?: DiskNow[]
+  volumes?: VolumeNow[]
+  net?: NetworkNow[]
+  process?: ProcessNow
+}
+
+/** A library this account may open. */
+export interface ReportLibrary {
+  id: string
+  name: string
+  kind: string
+}
+
+/** The size of the server's database. */
+export interface ReportDatabase {
+  bytes: number
+  walBytes: number
+}
+
+/** One folder of things the server can make again. */
+export interface ReportCache {
+  name: string
+  bytes: number
+  files: number
+  /** Too many to finish counting. */
+  partial?: boolean
+}
+
+/** How much went wrong in one hour. */
+export interface ReportLogHour {
+  hour: number
+  warnings: number
+  errors: number
+}
+
+/** The libraries and the server's upkeep. */
+export interface MetricsReport {
+  generatedAt: number
+  libraries: ReportLibrary[]
+  database?: ReportDatabase
+  caches?: ReportCache[]
+  logs?: ReportLogHour[]
+}
+
 export interface FolderListing {
   /** The folder, as the server's computer spells it. Empty when no path was asked for. */
   path: string
@@ -410,6 +1132,41 @@ export interface LibraryInput {
   kind: LibraryKind
   /** Full paths of folders on the server's computer. */
   folders: string[]
+}
+
+export interface ModuleAsk {
+  /** Such as library.read. */
+  capability: string
+  /** Why the module says it needs it. */
+  why: string
+  /** Whether the module works without it. */
+  optional: boolean
+}
+
+/** How the module's main process is, while it's on. stopped starts at the next call; waiting is after a crash, before it starts again; disabled crashed too often, and stays off until it is turned on again. */
+export type ModuleState = 'stopped' | 'starting' | 'running' | 'waiting' | 'disabled' | (string & {})
+
+export interface Module {
+  id: string
+  version: string
+  name: string
+  summary: string
+  enabled: boolean
+  asks: ModuleAsk[]
+  /** The capabilities agreed to. */
+  grants: string[]
+  state?: ModuleState
+  /** Why it is in that state, when that says more. */
+  why?: string
+}
+
+export interface ModuleList {
+  modules: Module[]
+}
+
+export interface ModuleChange {
+  enabled: boolean
+  grants: string[]
 }
 
 export interface PlaybackRequest {
@@ -685,10 +1442,24 @@ export interface Settings {
   parentsPinSet: boolean
   /** Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB. */
   ratingCountry: string
+  /** Whether the server looks for new releases by itself, twice a day. Checking by hand always works. */
+  updateCheck: boolean
+  /** Which hardware encoders may be used: auto for every working one, encoder names with commas between them such as h264_nvenc,h264_qsv, or empty for none. */
+  hwEncoders: string
+  /** Whether this server may play on and steer other devices. */
+  remoteControl: boolean
+  remoteStreaming: RemoteStreaming
+  syncplayCreate: SyncplayCreate
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
 export type SignInScreen = 'profiles' | 'names' | (string & {})
+
+/** How streams are sent to viewers away from home. standard is the usual way. robust copes better with a poor connection. */
+export type RemoteStreaming = 'standard' | 'robust' | (string & {})
+
+/** Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code. */
+export type SyncplayCreate = 'everyone' | 'adults' | 'admins' | (string & {})
 
 export interface SettingsChange {
   /** A new name needs its colours chosen again, in the same change, when they were picked by hand. */
@@ -703,6 +1474,12 @@ export interface SettingsChange {
   parentsPin?: string
   /** One of the countries the server knows the certificates of, such as US or GB. */
   ratingCountry?: string
+  updateCheck?: boolean
+  /** auto, empty, or up to 16 encoder names with commas between them. */
+  hwEncoders?: string
+  remoteControl?: boolean
+  remoteStreaming?: RemoteStreaming
+  syncplayCreate?: SyncplayCreate
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -765,6 +1542,96 @@ export interface Task {
 
 export interface TaskList {
   tasks: Task[]
+}
+
+/** Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error). */
+export type UpdatePhase = 'idle' | 'downloading' | 'verifying' | 'installing' | 'restarting' | 'failed' | (string & {})
+
+/** How an administrator updates this copy when the server cannot do it itself. apply: the server replaces its own files. installer: download the installer, then run it. docker: pull the new image and recreate the container. */
+export type UpdateMethod = 'apply' | 'installer' | 'docker' | (string & {})
+
+export type InstallerPhase = 'idle' | 'downloading' | 'verifying' | 'ready' | 'failed' | (string & {})
+
+export interface UpdateRelease {
+  version: string
+  title: string
+  /** The release notes, in Markdown. */
+  notes: string
+  /** The release's page. */
+  url: string
+  publishedAt?: string
+  prerelease: boolean
+  /** It carries a signed checksum list. Only a signed release is installed. */
+  signed: boolean
+  /** The package's size in bytes. */
+  size: number
+}
+
+export interface UpdateInstaller {
+  /** The release file's name. */
+  name: string
+  size: number
+  phase: InstallerPhase
+  /** Bytes downloaded. */
+  done: number
+  /** Why it failed. */
+  error?: string
+  /** For packages a package manager installs: the command that installs it. The server never runs it. */
+  command?: string
+}
+
+export interface UpdateImpact {
+  id: string
+  name: string
+  /** The version in use now. */
+  from: string
+  /** The newest version made for the next server, when one is known. */
+  to?: string
+  /** A version made for the next server is ready. */
+  ready: boolean
+  /** One line for a list. */
+  line: string
+}
+
+/** The modules the new server would turn off until they are updated, in the words people see. */
+export interface BeforeUpdate {
+  next: string
+  title: string
+  message: string
+  modules: UpdateImpact[]
+  allReady: boolean
+  button: string
+  notNow: string
+}
+
+export interface UpdateStatus {
+  /** The running version. */
+  current: string
+  latest?: UpdateRelease
+  /** Why the running version was taken back by the project's signed list. */
+  withdrawn?: string
+  /** When the last check ended. */
+  checkedAt?: string
+  /** Why the last check failed. */
+  checkError?: string
+  phase: UpdatePhase
+  /** Bytes downloaded. */
+  done: number
+  /** Bytes to download. */
+  total: number
+  /** Why the last install failed. */
+  error?: string
+  /** This copy can replace its own files. */
+  canApply: boolean
+  /** Why it can't. */
+  reason?: string
+  /** The releases page. */
+  page: string
+  method?: UpdateMethod
+  installer?: UpdateInstaller
+  /** For docker: the image to pull. */
+  image?: string
+  beforeUpdate?: BeforeUpdate
 }
 
 export const LIMITS = {
@@ -847,6 +1714,51 @@ export const LIMITS = {
   AgeLimit: {
     age: { minimum: 0, maximum: 21 },
   },
+  BackupSchedule: {
+    hour: { minimum: 0, maximum: 23 },
+    weekday: { minimum: 0, maximum: 6 },
+    keep: { minimum: 1, maximum: 365 },
+  },
+  BackupCreate: {
+    parts: { minItems: 1, maxItems: 20 },
+    password: { minLength: 8, maxLength: 256 },
+  },
+  BackupFolder: {
+    folder: { maxLength: 1024 },
+  },
+  BackupInspect: {
+    file: { minLength: 1, maxLength: 120 },
+    password: { maxLength: 256 },
+  },
+  BackupRestoreStart: {
+    confirm: { maxLength: 20 },
+    parts: { minItems: 1, maxItems: 20 },
+  },
+  BackupScheduleChange: {
+    hour: { minimum: 0, maximum: 23 },
+    weekday: { minimum: 0, maximum: 6 },
+    keep: { minimum: 1, maximum: 365 },
+    parts: { maxItems: 20 },
+    password: { minLength: 8, maxLength: 256 },
+  },
+  BackupUndo: {
+    copy: { minLength: 1, maxLength: 120 },
+  },
+  ModuleLogChange: {
+    topics: { maxItems: 100 },
+  },
+  LogSettingsChange: {
+    on: { maxItems: 100 },
+    levels: { maxItems: 100 },
+    modules: { maxItems: 1000 },
+    recordMinutes: { minimum: 0, maximum: 240 },
+  },
+  ClientReport: {
+    events: { minItems: 1, maxItems: 25 },
+  },
+  SaveRequest: {
+    note: { maxLength: 500 },
+  },
   Progress: {
     positionMs: { minimum: 0 },
   },
@@ -856,6 +1768,9 @@ export const LIMITS = {
   LibraryInput: {
     name: { minLength: 1, maxLength: 100 },
     folders: { minItems: 1, maxItems: 100 },
+  },
+  ModuleChange: {
+    grants: { maxItems: 64 },
   },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
@@ -943,6 +1858,7 @@ export const LIMITS = {
     nameSpans: { maxItems: 40 },
     parentsPin: { maxLength: 12 },
     ratingCountry: { minLength: 2, maxLength: 2 },
+    hwEncoders: { maxLength: 700 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },
@@ -961,6 +1877,82 @@ export const LIMITS = {
     percent: { minimum: 0, maximum: 100 },
   },
 } as const
+
+/** What `downloadBackup` can be asked. */
+export interface DownloadBackupQuery {
+  st: string
+}
+
+/** What `downloadLogBundle` can be asked. */
+export interface DownloadLogBundleQuery {
+  /** How many days back. 3 when left out. */
+  days?: number
+  /** Hide paths, addresses and known names. On when left out; only false turns it off. */
+  sanitize?: boolean
+}
+
+/** What `previewLogBundle` can be asked. */
+export interface PreviewLogBundleQuery {
+  /** How many days back. 3 when left out. */
+  days?: number
+  /** Hide paths, addresses and known names. On when left out; only false turns it off. */
+  sanitize?: boolean
+}
+
+/** What `getCrash` can be asked. */
+export interface GetCrashQuery {
+  /** Send it as a file to save. */
+  download?: boolean
+}
+
+/** What `searchLogEntries` can be asked. */
+export interface SearchLogEntriesQuery {
+  /** The least serious level: debug, info, warn or error. */
+  level?: string
+  /** Areas, separated by commas. */
+  cat?: string
+  /** Only this session. Looks in the files too. */
+  session?: string
+  module?: string
+  /** A kind of work from LogSettings.kinds, or audit. */
+  kind?: string
+  /** Text to look for. */
+  q?: string
+  /** Only what came after this number: to follow the log. */
+  after?: number
+  /** Only what is older than this. */
+  before?: string
+  /** How many, the newest. 200 when left out. */
+  limit?: number
+  /** Look in the log files too. */
+  history?: boolean
+}
+
+/** What `getMetricsHistory` can be asked. */
+export interface GetMetricsHistoryQuery {
+  /** 15m, 1h, 6h, 24h, 7d, 30d or 90d. */
+  range: string
+  /** Series, separated by commas. All when left out. */
+  series?: string
+}
+
+/** What `getMetricsNow` can be asked. */
+export interface GetMetricsNowQuery {
+  /** Sections to include, separated by commas. */
+  sections?: string
+}
+
+/** What `getMetricsReport` can be asked. */
+export interface GetMetricsReportQuery {
+  /** Skip the short cache. */
+  fresh?: boolean
+}
+
+/** What `streamMetrics` can be asked. */
+export interface StreamMetricsQuery {
+  /** Sections to include, separated by commas. */
+  sections?: string
+}
 
 /** What `listFolder` can be asked. */
 export interface ListFolderQuery {
@@ -1123,6 +2115,159 @@ export const findPairing = (http: Http, body: PairingCode, options?: Options): P
 /** Approve the device, which signs it in, or refuse it. */
 export const answerPairing = (http: Http, pairingId: string, body: PairingAnswer, options?: Options): Promise<void> => http.none('POST', `/pairings/${segment(pairingId)}/answer`, body, options)
 
+/** The backups kept, the folder and schedule, and how the job going is. */
+export const getBackup = (http: Http, options?: Options): Promise<BackupView> => http.json('GET', '/backup', undefined, options)
+
+/** Stop the backup or check going now. Fine when nothing runs. */
+export const cancelBackup = (http: Http, options?: Options): Promise<void> => http.none('POST', '/backup/cancel', undefined, options)
+
+/** Make a backup now, in the background. 409 when a job runs or the backup folder isn't ready. */
+export const createBackup = (http: Http, body: BackupCreate, options?: Options): Promise<Task> => http.json('POST', '/backup/create', body, options)
+
+/**
+ * Download a backup with a link from linkBackup.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const downloadBackupPath = (query: DownloadBackupQuery): string => `/backup/download${search(query)}`
+
+/** Download a backup with a link from linkBackup. */
+export const downloadBackup = (http: Http, query: DownloadBackupQuery, options?: Options): Promise<Response> => http.raw('GET', downloadBackupPath(query), undefined, options)
+
+/** About how large each part of a backup would be. */
+export const estimateBackup = (http: Http, options?: Options): Promise<BackupSizes> => http.json('GET', '/backup/estimate', undefined, options)
+
+/** Delete a backup for good. Takes a confirmed session (confirm_needed, then confirmMe). */
+export const deleteBackup = (http: Http, name: string, options?: Options): Promise<void> => http.none('DELETE', `/backup/files/${segment(name)}`, undefined, options)
+
+/** Make a short-lived address to download a backup. Takes a confirmed session. */
+export const linkBackup = (http: Http, name: string, options?: Options): Promise<BackupLink> => http.json('POST', `/backup/files/${segment(name)}/link`, undefined, options)
+
+/** Choose the folder backups are kept in. Takes a confirmed session. */
+export const setBackupFolder = (http: Http, body: BackupFolder, options?: Options): Promise<BackupView> => http.json('PUT', '/backup/folder', body, options)
+
+/** Check a kept or uploaded backup from end to end, in the background. Nothing changes. */
+export const inspectBackup = (http: Http, body: BackupInspect, options?: Options): Promise<Task> => http.json('POST', '/backup/restore/inspect', body, options)
+
+/** Take back a restore that waits for the next start. 409 while it is still being unpacked. */
+export const cancelRestore = (http: Http, options?: Options): Promise<Cancelled> => http.json('DELETE', '/backup/restore/request', undefined, options)
+
+/** Restore the checked backup. It is unpacked in the background, and the server restarts to bring it in. */
+export const startRestore = (http: Http, body: BackupRestoreStart, options?: Options): Promise<Task> => http.json('POST', '/backup/restore/start', body, options)
+
+/** Upload a backup ZIP, to be checked and restored. */
+export const uploadBackup = (http: Http, options?: Options): Promise<Response> => http.raw('POST', '/backup/restore/upload', undefined, options)
+
+/** Set the automatic backups. */
+export const setBackupSchedule = (http: Http, body: BackupScheduleChange, options?: Options): Promise<BackupSchedule> => http.json('PUT', '/backup/schedule', body, options)
+
+/** Put back what a restore replaced, and restart. Takes a confirmed session. 404 when there is no such copy. */
+export const undoRestore = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/backup/undo', body, options)
+
+/** Bring back an earlier copy made by a reset, and restart. Takes a confirmed session. */
+export const restoreResetCopy = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/reset/restore', body, options)
+
+/** The log settings, files and crash reports, and what is being recorded. */
+export const getLogSettings = (http: Http, options?: Options): Promise<LogSettings> => http.json('GET', '/logs', undefined, options)
+
+/** Change the log settings. They take effect at once, and are kept for the next start. */
+export const changeLogSettings = (http: Http, body: LogSettingsChange, options?: Options): Promise<LogSettings> => http.json('PUT', '/logs', body, options)
+
+/**
+ * Download a support bundle, a ZIP of recent logs and crash reports, made now.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const downloadLogBundlePath = (query?: DownloadLogBundleQuery): string => `/logs/bundle${search(query)}`
+
+/** Download a support bundle, a ZIP of recent logs and crash reports, made now. */
+export const downloadLogBundle = (http: Http, query?: DownloadLogBundleQuery, options?: Options): Promise<Response> => http.raw('GET', downloadLogBundlePath(query), undefined, options)
+
+/** What the support bundle would hold, and how much sanitizing changes. */
+export const previewLogBundle = (http: Http, query?: PreviewLogBundleQuery, options?: Options): Promise<BundlePreview> => http.json('GET', `/logs/bundle/preview${search(query)}`, undefined, options)
+
+/** Errors from the web app or an app, to go in the log. */
+export const reportClientErrors = (http: Http, body: ClientReport, options?: Options): Promise<void> => http.none('POST', '/logs/client', body, options)
+
+/** The crash reports, newest first. */
+export const listCrashes = (http: Http, options?: Options): Promise<CrashList> => http.json('GET', '/logs/crashes', undefined, options)
+
+/**
+ * One crash report as text, with secrets taken out.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getCrashPath = (crashId: string, query?: GetCrashQuery): string => `/logs/crashes/${segment(crashId)}${search(query)}`
+
+/** One crash report as text, with secrets taken out. */
+export const getCrash = (http: Http, crashId: string, query?: GetCrashQuery, options?: Options): Promise<Response> => http.raw('GET', getCrashPath(crashId, query), undefined, options)
+
+/** Delete one crash report, and what was kept beside it. */
+export const deleteCrash = (http: Http, crashId: string, options?: Options): Promise<void> => http.none('DELETE', `/logs/crashes/${segment(crashId)}`, undefined, options)
+
+/** Mark a crash report as seen, so the banner stops pointing at it. */
+export const markCrashSeen = (http: Http, crashId: string, options?: Options): Promise<void> => http.none('POST', `/logs/crashes/${segment(crashId)}/seen`, undefined, options)
+
+/**
+ * Download what was kept beside a crash report: flight (the last minutes of the log) or trace (what the server was doing).
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const downloadCrashPartPath = (crashId: string, part: string): string => `/logs/crashes/${segment(crashId)}/${segment(part)}`
+
+/** Download what was kept beside a crash report: flight (the last minutes of the log) or trace (what the server was doing). */
+export const downloadCrashPart = (http: Http, crashId: string, part: string, options?: Options): Promise<Response> => http.raw('GET', downloadCrashPartPath(crashId, part), undefined, options)
+
+/** Search and follow the log. */
+export const searchLogEntries = (http: Http, query?: SearchLogEntriesQuery, options?: Options): Promise<LogPage> => http.json('GET', `/logs/entries${search(query)}`, undefined, options)
+
+/**
+ * Download one log file, with secrets taken out.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const downloadLogFilePath = (name: string): string => `/logs/files/${segment(name)}`
+
+/** Download one log file, with secrets taken out. */
+export const downloadLogFile = (http: Http, name: string, options?: Options): Promise<Response> => http.raw('GET', downloadLogFilePath(name), undefined, options)
+
+/** Show the log folder on the server's own screen. */
+export const openLogFolder = (http: Http, options?: Options): Promise<void> => http.none('POST', '/logs/open', undefined, options)
+
+/** Something just went wrong: save the last minutes as a crash report. */
+export const saveLogEvidence = (http: Http, body: SaveRequest, options?: Options): Promise<Crash> => http.json('POST', '/logs/save', body, options)
+
+/** What a support report starts with: the version, system, disk space and settings that matter, without secrets. */
+export const getLogSummary = (http: Http, options?: Options): Promise<LogSummary> => http.json('GET', '/logs/summary', undefined, options)
+
+/** The machine and the server, for the system screen. */
+export const getSystem = (http: Http, options?: Options): Promise<SystemFacts> => http.json('GET', '/system', undefined, options)
+
+/** Which statistics this account may see, and the ranges and series there are. */
+export const getMetricsCatalog = (http: Http, options?: Options): Promise<MetricsCatalog> => http.json('GET', '/system/metrics', undefined, options)
+
+/** What each disk says about its own health. */
+export const getMetricsDrives = (http: Http, options?: Options): Promise<DriveList> => http.json('GET', '/system/metrics/drives', undefined, options)
+
+/** Charts' worth of past readings. */
+export const getMetricsHistory = (http: Http, query: GetMetricsHistoryQuery, options?: Options): Promise<MetricsHistory> => http.json('GET', `/system/metrics/history${search(query)}`, undefined, options)
+
+/** One reading of how things are. */
+export const getMetricsNow = (http: Http, query?: GetMetricsNowQuery, options?: Options): Promise<MetricsNow> => http.json('GET', `/system/metrics/now${search(query)}`, undefined, options)
+
+/** The libraries and the server's upkeep, in one report. */
+export const getMetricsReport = (http: Http, query?: GetMetricsReportQuery, options?: Options): Promise<MetricsReport> => http.json('GET', `/system/metrics/report${search(query)}`, undefined, options)
+
+/**
+ * A reading every two seconds for as long as the connection stays open, as server-sent events.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const streamMetricsPath = (query?: StreamMetricsQuery): string => `/system/metrics/stream${search(query)}`
+
+/** A reading every two seconds for as long as the connection stays open, as server-sent events. */
+export const streamMetrics = (http: Http, query?: StreamMetricsQuery, options?: Options): Promise<Response> => http.raw('GET', streamMetricsPath(query), undefined, options)
+
 /** The folders and files in a folder of the server's computer, to pick a library's folders from. */
 export const listFolder = (http: Http, query?: ListFolderQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/fs${search(query)}`, undefined, options)
 
@@ -1168,6 +2313,12 @@ export const deleteLibrary = (http: Http, libraryId: string, options?: Options):
  * Not built yet.
  */
 export const startScan = (http: Http, libraryId: string, options?: Options): Promise<Task> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, undefined, options)
+
+/** Every installed module, with what it asks for and what was agreed to. */
+export const listModules = (http: Http, options?: Options): Promise<ModuleList> => http.json('GET', '/modules', undefined, options)
+
+/** Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to. */
+export const setModule = (http: Http, moduleId: string, body: ModuleChange, options?: Options): Promise<Module> => http.json('PUT', `/modules/${segment(moduleId)}`, body, options)
 
 /**
  * Say what this device can play, and get the best way to play the title on it.
@@ -1339,3 +2490,25 @@ export const getTask = (http: Http, taskId: string, options?: Options): Promise<
 
 /** Ask a running task to stop. It stops at the next safe place. 409 when it isn't running. */
 export const cancelTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${segment(taskId)}/cancel`, undefined, options)
+
+/** Where the server's own update stands. What is installed, what is newer, and how an install is going. */
+export const getUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('GET', '/update', undefined, options)
+
+/** Ask GitHub for a new release now. An answer less than a minute old is reused, so this can't flood GitHub. */
+export const checkForUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('POST', '/update/check', undefined, options)
+
+/** Download, check and install the newest release in the background, then restart. Follow it with getUpdate. 409 with the reason when this copy can't. */
+export const applyUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('POST', '/update/apply', undefined, options)
+
+/** Download the installer for this system in the background and check it against the release's signed checksums, for a copy that can't replace its own files. 409 with the reason when it can't. */
+export const fetchUpdateInstaller = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('POST', '/update/installer', undefined, options)
+
+/**
+ * The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getUpdateInstallerPath = (): string => '/update/installer'
+
+/** The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked. */
+export const getUpdateInstaller = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getUpdateInstallerPath(), undefined, options)

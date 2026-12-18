@@ -6,7 +6,7 @@ default-members = ["crates/wms-server"]
 [workspace.package]
 version = "0.10.0-alpha"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.96"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/wittywilla/WittyMediaServer"
 publish = false
@@ -22,6 +22,15 @@ todo = "warn"
 unwrap_used = "warn"
 
 [workspace.dependencies]
+# The module system, from WittyModule's SDK, all from the same commit as witty-gen below.
+witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-doc = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
 witty-client-api = { path = "crates/witty-client-api" }
 wms-api = { path = "crates/wms-api" }
 wms-backup = { path = "crates/wms-backup" }
@@ -31,6 +40,7 @@ wms-db = { path = "crates/wms-db" }
 wms-diag = { path = "crates/wms-diag" }
 wms-http = { path = "crates/wms-http" }
 wms-instance = { path = "crates/wms-instance" }
+wms-modules = { path = "crates/wms-modules" }
 wms-log = { path = "crates/wms-log" }
 wms-net = { path = "crates/wms-net" }
 wms-notify = { path = "crates/wms-notify" }
@@ -47,11 +57,11 @@ wms-library = { path = "crates/wms-library" }
 wms-web = { path = "crates/wms-web" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
-witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "2602be7157303af4b7322fe3e438a87cbb6c1931" }
+witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
 
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] } # draws the words of a made title poster
 argon2 = "0.6"
-axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 base64 = "0.22"
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
 bytes = "1"
@@ -72,8 +82,8 @@ http-body = "1"
 http-body-util = "0.1"
 if-addrs = "0.16"
 instant-acme = { version = "0.8", default-features = false, features = ["ring", "rcgen"] }
-hyper = { version = "1", features = ["http1", "http2", "server"] }
-hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["http1", "server", "server-graceful", "service", "tokio"] }
 jsonschema = { version = "0.66", default-features = false }
 pin-project-lite = "0.2"
 mimalloc = { version = "0.1", default-features = false }
@@ -82,9 +92,6 @@ rustls-platform-verifier = "0.7"
 regex-lite = "0.1"
 quick-xml = "0.41" # cleans SVG pictures, which can hold scripts
 # Small regular expressions for reading file names (no Unicode tables, linear time like the Go server's)
-# HTTP client for the online metadata services: rustls with the small `ring` provider (installed by wms-metadata),
-# no JSON feature (answers are read with serde_json), no HTTP/2 or system proxy, to stay light on a weak PC.
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
@@ -113,18 +120,34 @@ tray-icon = { version = "0.28", default-features = false }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["compression-gzip"] }
 tracing = "0.1"
-# Reading and building web addresses (already pulled in by reqwest)
+# Reading and building web addresses with form encoding (wms-net itself uses http::Uri)
 url = "2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 
 [profile.release]
+# Optimised for size: it has to fit a small PC (scripts/rust/budgets.json). Measured on the library's build, "z" is
+# about 30% smaller than 3 and uses less memory, with requests still well within the p95 budget. The crates where speed
+# shows are optimised for speed below, each kept only while the budgets job shows it pays.
+opt-level = "z"
 # Whole-program optimisation across every crate: a smaller and no slower program, for a longer release build.
 lto = "fat"
 codegen-units = 1
 # Without the symbol table: over a megabyte, and a panic still says its file and line. Keeps the binary in its budget
 # (scripts/rust/budgets.json).
 strip = "symbols"
+
+# Signing in hashes passwords on purpose slowly; sessions and backups hash and encrypt; SQLite runs every query.
+[profile.release.package.argon2]
+opt-level = 3
+[profile.release.package.blake2]
+opt-level = 3
+[profile.release.package.chacha20poly1305]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.libsqlite3-sys]
+opt-level = 3
 
 [profile.dev]
 debug = "line-tables-only"

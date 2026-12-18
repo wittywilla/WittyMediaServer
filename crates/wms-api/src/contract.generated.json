@@ -6563,7 +6563,7 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          true
+          "on"
         ],
         "properties": {
           "on": {

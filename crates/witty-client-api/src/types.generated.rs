@@ -2328,12 +2328,11 @@ impl Validate for CreatorChange {
 }
 
 /// `SubscribeInput`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SubscribeInput {
     /// True follows, false stops following.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub on: Option<bool>,
+    pub on: bool,
 }
 
 impl Validate for SubscribeInput {

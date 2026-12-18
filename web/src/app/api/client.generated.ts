@@ -587,7 +587,7 @@ export interface CreatorChange {
 
 export interface SubscribeInput {
   /** True follows, false stops following. */
-  on?: boolean
+  on: boolean
 }
 
 export interface Subscription {

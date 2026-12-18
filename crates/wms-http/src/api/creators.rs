@@ -110,7 +110,7 @@ impl CreatorsApi for App {
     ) -> Outcome<Subscription> {
         let viewer = caller.viewer()?;
         not_guest(viewer)?;
-        let on = body.on.unwrap_or(true);
+        let on = body.on;
         self.library.subscribe(viewer, number(&creator_id)?, on).await.map_err(library_problem)?;
         Ok(Subscription { subscribed: on }.into())
     }

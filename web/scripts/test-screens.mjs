@@ -78,7 +78,7 @@ for (const name of readdirSync(join(sdk, pin.cases)).filter((f) => f.endsWith('.
   try {
     const app = await page.eval(`window.sduiAppCase(${JSON.stringify(expected.document)})`)
     const want = [{ path: '/api/v2/screens/home', width, height }]
-    if (!app.same) { failed++; console.error(`${id}: the app draws it differently from the renderer.\n  renderer: ${app.direct.slice(0, 300)}\n  app:      ${app.app.slice(0, 300)}`) }
+    if (!app.same) { failed++; { let i = 0; while (i < app.direct.length && app.direct[i] === app.app[i]) i++; const at = Math.max(0, i - 120); console.error(`${id}: the app draws it differently from the renderer, from character ${i}:\n  renderer: …${app.direct.slice(at, i + 200)}\n  app:      …${app.app.slice(at, i + 200)}`) } }
     else if (JSON.stringify(app.asked) !== JSON.stringify(want)) { failed++; console.error(`${id}: the app asked ${JSON.stringify(app.asked)}, not ${JSON.stringify(want)}.`) }
     else appDrawn++
   } catch (e) { failed++; console.error(`${id} (app): ${e.message.split('\n').slice(0, 4).join('\n  ')}`) }

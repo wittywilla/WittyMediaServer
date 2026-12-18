@@ -30,6 +30,7 @@ import { AudioProvider } from '../../src/audio/player'
 import { SduiHostProvider, setAddresses, type SduiHost } from '../../src/sdui/host'
 import { setCommandSpecs } from '../../src/sdui/routes'
 import { readPage } from './read'
+import { setWire, type Wire } from '../../src/sdui/client'
 import { currentDevice } from '../../src/sdui/useDevice'
 import { SessionProvider } from '../../src/app/session'
 import { ScreenRoute } from '../../src/app/screens/ScreenRoute'
@@ -54,6 +55,10 @@ const acted = { take: () => { const a = done.at(-1); done.length = 0; return a }
 const fetched = window.fetch.bind(window)
 window.fetch = async (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  if (/\/personal(\?|$)/.test(url)) {
+    if ((init?.method || 'GET').toUpperCase() === 'PUT') saved++
+    return new Response(JSON.stringify({ editable: true, personal: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
   // The app's own server, for sduiAppCase: who it is, nobody signed in, no libraries, and the case's page.
   if (url.startsWith('/api/v2/')) {
     const path = url.split('?')[0]
@@ -63,11 +68,19 @@ window.fetch = async (input, init) => {
     if (path.startsWith('/api/v2/screens/') && appDoc) { asked.push({ path, body: JSON.parse(String(init?.body || '{}')) }); return json(appDoc, 200, { ETag: '"case"' }) }
     return json({ title: 'Not here', status: 404 }, 404)
   }
-  if (/\/personal(\?|$)/.test(url)) {
-    if ((init?.method || 'GET').toUpperCase() === 'PUT') saved++
-    return new Response(JSON.stringify({ editable: true, personal: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-  }
   return fetched(input, init)
+}
+
+// The renderer's wire for the straight pass: plain requests to this page's own server, which finds nothing but the
+// personal answers above. (sduiAppCase's app sets its own, so each pass sets the one it needs.)
+const testWire: Wire = {
+  ask: async (method, path, opts = {}) => {
+    const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', ...opts.headers }, body: opts.body === undefined ? undefined : JSON.stringify(opts.body), signal: opts.signal })
+    const text = await r.text()
+    return { status: r.status, etag: r.headers.get('ETag') || '', data: text ? JSON.parse(text) : null }
+  },
+  who: () => '', page: (p) => ({ method: 'GET', path: '/none/' + p }), diff: null, menu: () => ({ method: 'GET', path: '/none/menu' }),
+  menuPersonal: '/none/menu/personal', personalBody: (p) => p,
 }
 
 const deviceOf = (doc: Document): Device => {
@@ -92,6 +105,7 @@ async function sduiCase(doc: Document) {
   const layout = buildPage(doc).layout
   const tv = layout.formFactor === 'tv'
   localStorage.clear()
+  setWire(testWire)
   setTvMode(tv)
   setCommandSpecs([...commandsIn(doc.root)].map((op) => ({ op, method: 'POST', path: '/api/v1/x' })))
   const handlers = {
@@ -191,6 +205,7 @@ async function sduiAppCase(doc: Document) {
   localStorage.clear()
   setTvMode(layout.formFactor === 'tv')
   setCommandSpecs([...commandsIn(doc.root)].map((op) => ({ op, method: 'POST', path: '/api/v1/x' })))
+  setWire(testWire)
   const device = currentDevice()
   const handlers = { act: () => {}, more: () => {}, busy: () => false, failed: () => false, menu: () => {}, setQuery: () => {} }
   const style = { padding: `0 ${sideMargin(layout)}px`, margin: 0, maxWidth: 'none' }

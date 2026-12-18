@@ -70,6 +70,85 @@ foreach ($r in 'WittyMediaServer','WittyMediaClient','WittyModule','WittyModuleC
 - Long Rust `target\` folders: set `CARGO_TARGET_DIR` to one folder on the large drive, and turn on Windows long
   paths (`git config --global core.longpaths true`).
 
+## 3a. The Windows PC as the shared build machine (set up 2026-12-18)
+
+The owner's Windows 11 PC is the project's shared build and test machine. It has 64 GB of RAM, 20 threads and about 680 GB free on D:. It runs Windows builds natively and Linux builds in WSL. Any session can use it. Send heavy builds, full test runs, Windows checks and Linux/musl checks here instead of the Mac.
+
+### Connection
+
+- SSH alias `windows-pc`, defined in `~/.ssh/config` on the Mac: 192.168.1.224, user `WittyWilla`, key `~/.ssh/witty_windows`, with keepalives every 30 s so long builds don't drop.
+- Access is by key only. The key is in `C:\ProgramData\ssh\administrators_authorized_keys`. Nobody types a password.
+- The default SSH shell on the PC is `cmd.exe`. It mangles nested quotes, `$`, `|` and `&&`. **Don't hand-quote commands through it.** Use the two helpers below.
+
+### The helpers (on the Mac, `/Volumes/WittyDev/shared/bin/`)
+
+| Command | Runs | How |
+|---|---|---|
+| `wsl-run 'cmd'` or `wsl-run < script.sh` | bash in WSL (distro `witty-linux`, user `witty`, login shell) | The script goes over stdin to `wsl -d witty-linux -- bash -ls`, so no Windows shell parses it. |
+| `pc-run 'ps code'` or `pc-run < script.ps1` | PowerShell on Windows | The script is copied to `D:\WittyDev\tmp\` and run with `-File`, then deleted. |
+
+Both pass the exit code back, and both accept a heredoc:
+
+```bash
+/Volumes/WittyDev/shared/bin/wsl-run <<'EOF'
+wb WittyMediaServer rust-server-0.10 core "cargo test --workspace"
+EOF
+```
+
+### Building pushed code
+
+Both build helpers check out a **pushed** branch or sha from GitHub, so push first. Each repo has one mirror, and each session (`<name>`) gets its own worktree and target dir. Each target dir is touched by only one session, so builds never collide.
+
+**Linux (WSL), `wb`:**
+
+```bash
+/Volumes/WittyDev/shared/bin/wsl-run 'wb <Repo> <branch|sha> <name> "cargo test --workspace"'
+```
+
+- Mirror `~/mirrors/<Repo>.git`, worktree `~/wt/<name>/<Repo>`, target `~/cache/<name>-<Repo>`.
+- Toolchains: Rust 1.96 (default) with `x86_64-unknown-linux-musl`, plus any version a repo's `rust-toolchain.toml` pins, which rustup fetches on first use.
+- Tools: sccache (shared, 150 GB, on via `~/.profile`), cargo-bloat, ffmpeg, clang/lld, musl-tools.
+- Resources: 48 GB of RAM, 20 cores and 16 GB of swap (`C:\Users\WittyWilla\.wslconfig`). The distro's disk is `D:\WittyDev\wsl\ubuntu`.
+- git signs in through Windows `gh.exe` (`credential.helper`), so private repos work.
+
+**Windows (native), `wb.ps1`:**
+
+```bash
+/Volumes/WittyDev/shared/bin/pc-run 'D:\WittyDev\bin\wb.ps1 -Repo <Repo> -Ref <branch|sha> -Name <name> -Cmd "cargo +1.96 test --workspace"'
+```
+
+- Mirror `D:\WittyDev\mirrors\<Repo>.git`, worktree `D:\WittyDev\wt\<name>\<Repo>`, target `D:\WittyDev\cache\<name>-<Repo>`.
+- Toolchains: MSVC 1.95, 1.96 and 1.100.1, with the VS 2022 Build Tools.
+- sccache for Windows is in `D:\WittyDev\cache\sccache` on **port 4227**. The WSL sccache uses the default 4226, and WSL2 shares localhost ports with Windows, so the two must differ.
+
+### Testing code that isn't pushed
+
+Make a bundle, copy it over and build from it:
+
+```bash
+git bundle create /tmp/x.bundle HEAD
+scp /tmp/x.bundle windows-pc:D:/WittyDev/tmp/
+```
+
+Then, in WSL, run `git clone /mnt/d/WittyDev/tmp/x.bundle ~/wt/<name>/<Repo>` and build there.
+
+### Rules
+
+- Don't change Windows system or security settings, drivers, the firewall, or the OpenSSH `DefaultShell`. Dev tools via winget or apt are fine.
+- Don't run anything that plays sound. Mute media, and use `-an` or a null audio sink in ffmpeg tests.
+- Never touch port 9797.
+- Clean up your own worktree and target dir when your branch merges.
+
+### Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `The system cannot find the path specified.` / `'{' is not recognized` | cmd.exe parsed your quoting | Use `wsl-run` or `pc-run`. |
+| `sccache: Server startup failed: Address in use` | The Windows and WSL sccache servers share a port | `wb.ps1` sets `SCCACHE_SERVER_PORT=4227`. Set it in your own Windows commands too. |
+| A WSL change to `/etc/wsl.conf` has no effect | The distro is still running | `ssh windows-pc "wsl --terminate witty-linux"`. |
+| `gh auth status` invalid over SSH | The Windows credential vault can't be read over key-based SSH | The token is in `%APPDATA%\GitHub CLI\hosts.yml`, set with `gh auth login --insecure-storage`. |
+| SSH times out | The PC is asleep or off | Ask the owner. Don't retry in a loop. |
+
 ## 4. The workstreams, and where each one's notes are
 
 **Mac-only state:** a session's local branches, worktrees and unpushed commits exist only on the Mac until pushed.

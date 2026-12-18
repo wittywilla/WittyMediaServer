@@ -610,25 +610,20 @@ pub(crate) fn rank_feed(candidates: Vec<Candidate>, taste: &Taste, seed: i64, no
     diversify(out)
 }
 
-/// Keeps one creator from filling the screen: a video of the creator just shown waits behind the next one by someone
-/// else.
+/// Keeps one creator from filling the screen: no creator shows three times in a row while someone else has a video
+/// left.
 fn diversify(list: Vec<Ranked>) -> Vec<Ranked> {
-    let mut out: Vec<Ranked> = Vec::with_capacity(list.len());
-    let mut waiting: std::collections::VecDeque<Ranked> = std::collections::VecDeque::new();
-    fn recent(out: &[Ranked], creator: i64) -> bool {
-        out.iter().rev().take(2).any(|v| v.candidate.creator == creator)
+    let mut left: std::collections::VecDeque<Ranked> = list.into();
+    let mut out: Vec<Ranked> = Vec::with_capacity(left.len());
+    while !left.is_empty() {
+        // The best one that doesn't make three of one creator in a row; when only such are left, the best of those.
+        let run = match out.as_slice() {
+            [.., a, b] if a.candidate.creator == b.candidate.creator => Some(b.candidate.creator),
+            _ => None,
+        };
+        let at = left.iter().position(|v| Some(v.candidate.creator) != run).unwrap_or(0);
+        out.extend(left.remove(at));
     }
-    for v in list {
-        while waiting.front().is_some_and(|w| !recent(&out, w.candidate.creator)) {
-            out.extend(waiting.pop_front());
-        }
-        if recent(&out, v.candidate.creator) {
-            waiting.push_back(v);
-        } else {
-            out.push(v);
-        }
-    }
-    out.extend(waiting);
     out
 }
 

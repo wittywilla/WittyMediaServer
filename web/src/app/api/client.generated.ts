@@ -746,6 +746,61 @@ export interface LogoDrawing {
   cut?: number
 }
 
+export interface OfflineSize {
+  /** original, or a step of the playback ladder, as playback names it. */
+  quality: string
+  /** What to show, such as 1080p. */
+  label: string
+  /** The size of the file, or an estimate until it is made. */
+  bytes: number
+  /** The most the copy uses a second. Not given for original. */
+  maxBitrateKbps?: number
+  ready: boolean
+}
+
+export interface OfflineSizes {
+  sizes: OfflineSize[]
+}
+
+export interface KeepOffline {
+  /** One of the qualities getOfflineSizes gave. */
+  quality: string
+}
+
+/** ready: the file can be fetched. making: it is being made now. queued: it waits for its turn. */
+export type OfflineState = 'ready' | 'making' | 'queued' | (string & {})
+
+export interface OfflineCopy {
+  state: OfflineState
+  /** How much is made, from 0 to 1, while making. */
+  progress?: number
+  /** Its place in the queue, 1 for next, while queued. */
+  position?: number
+  /** Where to fetch the file, in this API; answers Range requests. Given when ready. */
+  url?: string
+  /** The size of the file. Given when ready. */
+  bytes?: number
+  /** When the copy stops being valid unless renewed. Given when ready. */
+  licenceEndsAt?: string
+}
+
+export interface RenewOffline {
+  /** The ids of titles held offline. */
+  items: string[]
+}
+
+export interface OfflineRenewal {
+  itemId: string
+  /** The new end. Not given when revoked. */
+  licenceEndsAt?: string
+  /** True when the copy must be deleted from the device. */
+  revoked: boolean
+}
+
+export interface OfflineRenewals {
+  items: OfflineRenewal[]
+}
+
 export interface PlaybackRequest {
   device: PlaybackDevice
   /** Where to start. Left out, where this account got to. */
@@ -966,8 +1021,8 @@ export interface ServerInfo {
   setupRequired: boolean
 }
 
-/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. */
-export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | (string & {})
+/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. offline is a copy for keeping on a device that became ready, with the title's id. */
+export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | 'offline' | (string & {})
 
 export interface ServerEvent {
   kind: EventKind
@@ -1268,6 +1323,20 @@ export const LIMITS = {
   },
   LogoDrawing: {
     cut: { minimum: 0, maximum: 255 },
+  },
+  OfflineSize: {
+    bytes: { minimum: 0 },
+    maxBitrateKbps: { minimum: 0 },
+  },
+  KeepOffline: {
+    quality: { minLength: 1, maxLength: 40 },
+  },
+  OfflineCopy: {
+    position: { minimum: 1 },
+    bytes: { minimum: 0 },
+  },
+  RenewOffline: {
+    items: { maxItems: 500 },
   },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
@@ -1732,6 +1801,43 @@ export const uploadOwnLogoVariant = (http: Http, logoId: string, variant: string
 
 /** Back to the drawn version. */
 export const removeOwnLogoVariant = (http: Http, logoId: string, variant: string, options?: Options): Promise<Logo> => http.json('DELETE', `/logos/${segment(logoId)}/own/${segment(variant)}`, undefined, options)
+
+/**
+ * The sizes a title can be kept offline in, and how big each would be.
+ *
+ * Not built yet.
+ */
+export const getOfflineSizes = (http: Http, itemId: string, options?: Options): Promise<OfflineSizes> => http.json('GET', `/offline/items/${segment(itemId)}`, undefined, options)
+
+/**
+ * Ask for a copy to keep on the device, in one of the sizes.
+ *
+ * Not built yet.
+ */
+export const keepOffline = (http: Http, itemId: string, body: KeepOffline, options?: Options): Promise<OfflineCopy> => http.json('POST', `/offline/items/${segment(itemId)}`, body, options)
+
+/**
+ * The file of a copy that is ready. Range requests are answered, so a download can carry on.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ *
+ * Not built yet.
+ */
+export const getOfflineFilePath = (itemId: string, quality: string): string => `/offline/items/${segment(itemId)}/copies/${segment(quality)}`
+
+/**
+ * The file of a copy that is ready. Range requests are answered, so a download can carry on.
+ *
+ * Not built yet.
+ */
+export const getOfflineFile = (http: Http, itemId: string, quality: string, options?: Options): Promise<Response> => http.raw('GET', getOfflineFilePath(itemId, quality), undefined, options)
+
+/**
+ * Extend the licence of the copies a device holds.
+ *
+ * Not built yet.
+ */
+export const renewOffline = (http: Http, body: RenewOffline, options?: Options): Promise<OfflineRenewals> => http.json('POST', '/offline/renew', body, options)
 
 /**
  * Say what this device can play, and get the best way to play the title on it.

@@ -3494,6 +3494,207 @@ impl Validate for LogoDrawing {
     }
 }
 
+/// `OfflineSize`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OfflineSize {
+    /// original, or a step of the playback ladder, as playback names it.
+    pub quality: String,
+    /// What to show, such as 1080p.
+    pub label: String,
+    /// The size of the file, or an estimate until it is made.
+    pub bytes: i64,
+    /// The most the copy uses a second. Not given for original.
+    #[serde(rename = "maxBitrateKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_bitrate_kbps: Option<i32>,
+    /// `ready`
+    pub ready: bool,
+}
+
+impl Validate for OfflineSize {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.bytes;
+        check::range(*v, Some(0), None, &format!("{at}/bytes"))?;
+
+        if let Some(v) = &self.max_bitrate_kbps {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/maxBitrateKbps"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `OfflineSizes`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OfflineSizes {
+    /// `sizes`
+    pub sizes: Vec<OfflineSize>,
+}
+
+impl Validate for OfflineSizes {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.sizes;
+        {
+            let at = &format!("{at}/sizes");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `KeepOffline`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeepOffline {
+    /// One of the qualities getOfflineSizes gave.
+    pub quality: String,
+}
+
+impl Validate for KeepOffline {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.quality;
+        check::length(v, Some(1), Some(40), &format!("{at}/quality"))?;
+
+        Ok(())
+    }
+}
+
+/// ready: the file can be fetched. making: it is being made now. queued: it waits for its turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum OfflineState {
+    /// `ready`
+    #[serde(rename = "ready")]
+    Ready,
+    /// `making`
+    #[serde(rename = "making")]
+    Making,
+    /// `queued`
+    #[serde(rename = "queued")]
+    Queued,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl OfflineState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Making => "making",
+            Self::Queued => "queued",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for OfflineState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ready, making, queued")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `OfflineCopy`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OfflineCopy {
+    /// `state`
+    pub state: OfflineState,
+    /// How much is made, from 0 to 1, while making.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<f64>,
+    /// Its place in the queue, 1 for next, while queued.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<i32>,
+    /// Where to fetch the file, in this API; answers Range requests. Given when ready.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// The size of the file. Given when ready.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<i64>,
+    /// When the copy stops being valid unless renewed. Given when ready.
+    #[serde(rename = "licenceEndsAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub licence_ends_at: Option<String>,
+}
+
+impl Validate for OfflineCopy {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        if let Some(v) = &self.position {
+            check::range(i64::from(*v), Some(1), None, &format!("{at}/position"))?;
+        }
+        if let Some(v) = &self.bytes {
+            check::range(*v, Some(0), None, &format!("{at}/bytes"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `RenewOffline`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RenewOffline {
+    /// The ids of titles held offline.
+    pub items: Vec<String>,
+}
+
+impl Validate for RenewOffline {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.items;
+        check::count(v.len(), None, Some(500), &format!("{at}/items"))?;
+
+        Ok(())
+    }
+}
+
+/// `OfflineRenewal`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OfflineRenewal {
+    /// `itemId`
+    #[serde(rename = "itemId")]
+    pub item_id: String,
+    /// The new end. Not given when revoked.
+    #[serde(rename = "licenceEndsAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub licence_ends_at: Option<String>,
+    /// True when the copy must be deleted from the device.
+    pub revoked: bool,
+}
+
+impl Validate for OfflineRenewal {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `OfflineRenewals`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OfflineRenewals {
+    /// `items`
+    pub items: Vec<OfflineRenewal>,
+}
+
+impl Validate for OfflineRenewals {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.items;
+        {
+            let at = &format!("{at}/items");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// `PlaybackRequest`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -4463,7 +4664,7 @@ impl Validate for ServerInfo {
     }
 }
 
-/// resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays.
+/// resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. offline is a copy for keeping on a device that became ready, with the title's id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum EventKind {
     /// `resync`
@@ -4490,6 +4691,9 @@ pub enum EventKind {
     /// `progress`
     #[serde(rename = "progress")]
     Progress,
+    /// `offline`
+    #[serde(rename = "offline")]
+    Offline,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -4507,6 +4711,7 @@ impl EventKind {
             Self::Tasks => "tasks",
             Self::Items => "items",
             Self::Progress => "progress",
+            Self::Offline => "offline",
             Self::Unknown => "unknown",
         }
     }
@@ -4515,9 +4720,10 @@ impl EventKind {
 impl Validate for EventKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => {
-                Err(Invalid::new(at, "must be one of resync, me, server, accounts, libraries, tasks, items, progress"))
-            }
+            Self::Unknown => Err(Invalid::new(
+                at,
+                "must be one of resync, me, server, accounts, libraries, tasks, items, progress, offline",
+            )),
             _ => Ok(()),
         }
     }

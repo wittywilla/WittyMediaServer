@@ -375,6 +375,36 @@ impl<T: Transport> Client<T> {
         self.send(Method::DELETE, path(&["logos", logo_id, "own", variant])?, None::<&()>).await
     }
 
+    /// The sizes a title can be kept offline in, and how big each would be.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn get_offline_sizes(&self, item_id: &str) -> Result<OfflineSizes, Error> {
+        self.send(Method::GET, path(&["offline", "items", item_id])?, None::<&()>).await
+    }
+
+    /// Ask for a copy to keep on the device, in one of the sizes.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn keep_offline(&self, item_id: &str, body: &KeepOffline) -> Result<OfflineCopy, Error> {
+        self.send(Method::POST, path(&["offline", "items", item_id])?, Some(body)).await
+    }
+
+    /// The file of a copy that is ready. Range requests are answered, so a download can carry on.
+    ///
+    /// Planned: the server answers 501 for now.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_offline_file_path(&self, item_id: &str, quality: &str) -> Result<String, Error> {
+        path(&["offline", "items", item_id, "copies", quality])
+    }
+
+    /// Extend the licence of the copies a device holds.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn renew_offline(&self, body: &RenewOffline) -> Result<OfflineRenewals, Error> {
+        self.send(Method::POST, path(&["offline", "renew"])?, Some(body)).await
+    }
+
     /// Say what this device can play, and get the best way to play the title on it.
     ///
     /// Planned: the server answers 501 for now.

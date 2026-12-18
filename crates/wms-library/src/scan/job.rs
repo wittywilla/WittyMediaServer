@@ -489,6 +489,19 @@ impl Runner {
 
     /// Runs blocking work without keeping a cancelled scan waiting: a share that hangs may never answer.
     pub(crate) async fn blocking<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> R<T> {
+        let work: Box<dyn FnOnce() -> Box<dyn std::any::Any + Send> + Send> = Box::new(move || Box::new(work()));
+        let made = self.blocking_dyn(work).await?;
+        made.downcast::<T>()
+            .map(|b| *b)
+            .map_err(|_| Fail::Error(Error::invalid("scan", "the server hit a fault while reading a folder")))
+    }
+
+    /// What `blocking` does, once for every kind of answer.
+    #[inline(never)]
+    async fn blocking_dyn(
+        &self,
+        work: Box<dyn FnOnce() -> Box<dyn std::any::Any + Send> + Send>,
+    ) -> R<Box<dyn std::any::Any + Send>> {
         let mut task = tokio::task::spawn_blocking(work);
         loop {
             let n = self.ctl().notify.notified();
@@ -506,8 +519,19 @@ impl Runner {
     }
 
     /// Waits for something outside (a module's answer) without keeping a cancelled or stuck scan waiting.
-    pub(crate) async fn raced<T>(&self, work: impl std::future::Future<Output = T>) -> R<T> {
-        tokio::pin!(work);
+    pub(crate) async fn raced<T: Send>(&self, work: impl std::future::Future<Output = T> + Send) -> R<T> {
+        let mut answer = None;
+        let slot = &mut answer;
+        self.raced_unit(Box::pin(async move { *slot = Some(work.await) })).await?;
+        answer.ok_or_else(|| Fail::Error(Error::invalid("scan", "the server hit a fault while waiting")))
+    }
+
+    /// What `raced` does, once for every kind of answer.
+    #[inline(never)]
+    async fn raced_unit(
+        &self,
+        mut work: std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>>,
+    ) -> R<()> {
         loop {
             let n = self.ctl().notify.notified();
             tokio::pin!(n);
@@ -515,7 +539,7 @@ impl Runner {
                 return Err(s.into());
             }
             tokio::select! {
-                r = &mut work => return Ok(r),
+                () = &mut work => return Ok(()),
                 () = &mut n => {}
             }
         }
@@ -631,27 +655,27 @@ impl Runner {
         self.point().await?;
         let started = Instant::now();
         let _ = started;
-        self.recover_conversions().await?;
+        Box::pin(self.recover_conversions()).await?;
         let library = self.library;
         let opts = self.read(move |c| store::options(c, library)).await?;
         self.rules = store::rule_set(&opts, &self.roots);
         self.opts = opts;
         self.phase(Phase::Looking);
         if let Some(m) = self.module.clone().filter(|m| m.on) {
-            super::by_module::scan(self, &m).await?;
+            Box::pin(super::by_module::scan(self, &m)).await?;
         } else if let Some(m) = self.module.clone() {
             // Without the module nothing can be told to be one, which isn't everything being gone.
             self.problem("", &format!("{} isn't installed or is turned off, so nothing here can tell what these files are. The library's items are kept as they are.", m.name));
             return Ok(());
         } else {
-            self.walk_roots().await?;
+            Box::pin(self.walk_roots()).await?;
         }
-        self.tidy().await?;
-        self.fill_sounds().await?;
-        self.describe_phase().await?;
+        Box::pin(self.tidy()).await?;
+        Box::pin(self.fill_sounds()).await?;
+        Box::pin(self.describe_phase()).await?;
         let (library, at) = (self.library, now());
         self.write(move |tx| store::touch_last_scan(tx, library, at)).await?;
-        let ids_with_no_pictures = self.items_wanting_pictures().await?;
+        let ids_with_no_pictures = Box::pin(self.items_wanting_pictures()).await?;
         if !ids_with_no_pictures.is_empty() {
             self.inner.hooks.pictures(library, ids_with_no_pictures).await;
         }
@@ -759,13 +783,13 @@ impl Runner {
                     .unwrap_or_default();
                     if dir.as_ref().is_some_and(|d| *d != parent) {
                         let d = dir.take().unwrap_or_default();
-                        self.group(&d, std::mem::take(&mut group)).await?;
+                        Box::pin(self.group(&d, std::mem::take(&mut group))).await?;
                     }
                     dir = Some(parent);
                     group.push(item);
                 }
                 if let Some(d) = dir.take() {
-                    self.group(&d, std::mem::take(&mut group)).await?;
+                    Box::pin(self.group(&d, std::mem::take(&mut group))).await?;
                 }
                 Ok(())
             }
@@ -787,14 +811,14 @@ impl Runner {
         self.progress(|p| p.current = dir.to_string_lossy().into_owned());
         match self.kind.info().profile {
             ScanProfile::Video | ScanProfile::Clips if self.kind.is_episodic() => {
-                super::tv::group(self, dir, items).await
+                Box::pin(super::tv::group(self, dir, items)).await
             }
             ScanProfile::Video | ScanProfile::Clips | ScanProfile::Creator => {
-                super::video::group(self, dir, items).await
+                Box::pin(super::video::group(self, dir, items)).await
             }
-            ScanProfile::Audio => super::music::group(self, dir, items).await,
-            ScanProfile::Books => super::books::group(self, dir, items).await,
-            ScanProfile::Photos => super::photos::group(self, dir, items).await,
+            ScanProfile::Audio => Box::pin(super::music::group(self, dir, items)).await,
+            ScanProfile::Books => Box::pin(super::books::group(self, dir, items)).await,
+            ScanProfile::Photos => Box::pin(super::photos::group(self, dir, items)).await,
             ScanProfile::None => Ok(()),
         }
     }
@@ -806,7 +830,7 @@ impl Runner {
         let (library, run, offline) = (self.library, self.run, self.offline.clone());
         self.write(move |tx| store::mark_missing(tx, library, &run, &offline)).await?;
         if matches!(self.kind, Kind::Music | Kind::Audiobooks | Kind::Podcasts) {
-            super::music::finish(self).await?;
+            Box::pin(super::music::finish(self)).await?;
         }
         Ok(())
     }

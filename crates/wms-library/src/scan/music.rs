@@ -116,7 +116,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         })
         .await?;
     }
-    let cands = super::disc::without_sheet_tracks(r.candidates(songs).await?);
+    let cands = super::disc::without_sheet_tracks(Box::pin(r.candidates(songs)).await?);
     let mut cands: Vec<Cand> = cands
         .into_iter()
         .filter(|c| !c.name().starts_with("._") && (c.class == FileClass::Audio || c.folder.is_none()))
@@ -145,10 +145,10 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
     for i in drop.into_iter().rev() {
         cands.remove(i);
     }
-    let known = r.known(&cands).await?;
+    let known = Box::pin(r.known(&cands)).await?;
     let (same, todo) = r.tell_apart(cands, &known);
     r.done += (same.len() + todo.len()) as u64;
-    r.commit(Vec::new(), same).await?;
+    Box::pin(r.commit(Vec::new(), same)).await?;
     let cover_dir = album_folder(&dir.join("x"));
     let mut cover: Option<Option<PathBuf>> = None;
     let window = (r.inner.cfg.lookahead * 2).max(2);
@@ -164,7 +164,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         });
         let probe_paths: Vec<PathBuf> =
             chunk.iter().filter(|c| c.class == FileClass::Audio).map(|c| c.path.clone()).collect();
-        let infos = r.probe_window(probe_paths.clone()).await;
+        let infos = Box::pin(r.probe_window(probe_paths.clone())).await;
         let mut by_path: HashMap<PathBuf, Option<MediaInfo>> = probe_paths.into_iter().zip(infos).collect();
         let mut jobs = Vec::new();
         for c in chunk {
@@ -200,7 +200,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
             });
             jobs.push(track_job(r, &c, info.as_ref(), &tags, embedded, dir_cover));
         }
-        r.commit(jobs, Vec::new()).await?;
+        Box::pin(r.commit(jobs, Vec::new())).await?;
     }
     Ok(())
 }

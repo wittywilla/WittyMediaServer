@@ -151,7 +151,7 @@ fn build(r: &Runner, u: &Unit, infos: &[Option<MediaInfo>], disc: Option<DiscKin
 
 /// One folder of a show.
 pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R<()> {
-    let cands = r.candidates(items).await?;
+    let cands = Box::pin(r.candidates(items)).await?;
     let units = r.units(dir, cands);
     process(r, dir, units, build).await
 }

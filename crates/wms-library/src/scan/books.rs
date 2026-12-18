@@ -355,7 +355,7 @@ pub fn protection(path: &Path) -> Option<Protection> {
 
 /// One folder of books.
 pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R<()> {
-    let cands = r.candidates(items).await?;
+    let cands = Box::pin(r.candidates(items)).await?;
     // The best format of each name in the folder.
     let mut best: BTreeMap<String, (u8, Cand, Vec<String>)> = BTreeMap::new();
     let mut others: BTreeMap<String, Vec<(u8, Cand)>> = BTreeMap::new();
@@ -412,10 +412,10 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
     }
     let cands: Vec<Cand> = best.values().map(|(_, c, _)| c.clone()).collect();
     let formats: BTreeMap<String, Vec<String>> = best.iter().map(|(k, v)| (k.clone(), v.2.clone())).collect();
-    let known = r.known(&cands).await?;
+    let known = Box::pin(r.known(&cands)).await?;
     let (same, todo) = r.tell_apart(cands, &known);
     r.done += (same.len() + todo.len()) as u64;
-    r.commit(Vec::new(), same).await?;
+    Box::pin(r.commit(Vec::new(), same)).await?;
     let mut jobs = Vec::new();
     for c in todo {
         r.point().await?;
@@ -461,7 +461,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         }
         jobs.push(Job::of(d));
     }
-    r.commit(jobs, Vec::new()).await?;
+    Box::pin(r.commit(jobs, Vec::new())).await?;
     Ok(())
 }
 

@@ -232,7 +232,7 @@ impl Runner {
 
 /// One folder of a film, video, commercial or creator library.
 pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R<()> {
-    let cands = r.candidates(items).await?;
+    let cands = Box::pin(r.candidates(items)).await?;
     // A canvas goes with a title and isn't a title (LIB-104): "canvas.mp4" goes with the folder, "Film.canvas.mp4" with
     // the film beside it.
     let stems: std::collections::HashSet<String> =
@@ -260,7 +260,7 @@ where
     F: Fn(&Runner, &Unit, &[Option<MediaInfo>], Option<DiscKind>, &FolderPictures) -> Job,
 {
     let all: Vec<Cand> = units.iter().flat_map(|u| u.cands.clone()).collect();
-    let known = r.known(&all).await?;
+    let known = Box::pin(r.known(&all)).await?;
     let mut same = Vec::new();
     let mut todo = Vec::new();
     for u in units {
@@ -275,7 +275,7 @@ where
         }
     }
     r.done += (same.len() + todo.iter().map(|u| u.cands.len()).sum::<usize>()) as u64;
-    r.commit(Vec::new(), same).await?;
+    Box::pin(r.commit(Vec::new(), same)).await?;
     let pics = FolderPictures::read(dir);
     let window = (r.inner.cfg.lookahead * 2).max(2);
     while !todo.is_empty() {
@@ -296,7 +296,7 @@ where
                 }
             }
         }
-        let infos = r.probe_window(paths.clone()).await;
+        let infos = Box::pin(r.probe_window(paths.clone())).await;
         let mut by_path: HashMap<PathBuf, Option<MediaInfo>> = paths.into_iter().zip(infos).collect();
         let mut jobs = Vec::new();
         for u in chunk {
@@ -328,7 +328,7 @@ where
             job.draft.extra.insert("endsEarly".into(), Value::Null);
             jobs.push(job);
         }
-        r.commit(jobs, Vec::new()).await?;
+        Box::pin(r.commit(jobs, Vec::new())).await?;
     }
     Ok(())
 }

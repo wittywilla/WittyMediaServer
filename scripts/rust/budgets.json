@@ -7,5 +7,7 @@
   "listeningCpuPercent": 0.5,
   "busyMB": 40,
   "signInFloodMB": 80,
-  "requestP95Ms": 25
+  "requestP95Ms": 25,
+  "connectBinaryMB": 14,
+  "connectIdleMB": 20
 }

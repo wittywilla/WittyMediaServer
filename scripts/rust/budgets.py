@@ -3,9 +3,11 @@
 # Copyright (C) 2026 WittyWilla and contributors
 """Measures the Rust server against its budgets (budgets.json beside this file), and fails when one is broken.
 
-  cargo build --release -p wms-server
-  python3 scripts/rust/budgets.py target/release/wittymediaserver
+  cargo build --release -p wms-server -p wittymediaserver-connect
+  python3 scripts/rust/budgets.py target/release/wittymediaserver [target/release/wittymediaserver-connect]
 
+With the second program it also measures the peer to peer helper: its size, and its memory once it listens with nothing
+connected (no address book and no relay, so that a test never needs the internet).
 CI runs it on one processor core with 256 MB of memory. It starts its own server, on a free port and in a new
 folder. Memory is measured on Linux and macOS.
 """
@@ -73,10 +75,50 @@ def call(connection, method, path, body=None, token=None):
     return answer.status, answer.read()
 
 
+def measure_connect(binary):
+    """The helper's size, and its memory and processor time once it is up and nothing is connected."""
+    import socket
+
+    keygen = subprocess.check_output([binary, "keygen"], text=True).split()
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    settings = {
+        "type": "settings", "key": keygen[0], "id": keygen[1], "name": "Budget", "port": port, "httpPort": 1,
+        "layers": {"dht": False, "relay": False, "holePunch": False, "portMap": False, "ipv6": False},
+        "devicesOnly": True, "relayKbps": 0, "relayForOthers": False, "shareKbps": 0, "shareMaxHeight": 0,
+        "staticRelays": [], "ownRelays": [], "devices": [], "enrolIds": [], "joins": [],
+        "limits": {"enrolSecs": 15, "joinSecs": 20, "enrolTriesPerKey": 5, "enrolTriesAll": 60,
+                   "enrolTriesPerAddress": 10, "streamsPerDevice": 48, "relayDevices": 1024},
+    }
+    helper = subprocess.Popen([binary, "server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        helper.stdin.write("budget-secret\n" + json.dumps(settings) + "\n")
+        helper.stdin.flush()
+        assert json.loads(helper.stdout.readline())["type"] in ("ready", "state", "addrs"), "the helper didn't start"
+        time.sleep(7)
+        idle, before = memory_mb(helper.pid), cpu_seconds(helper.pid)
+        time.sleep(10)
+        return idle, (cpu_seconds(helper.pid) - before) * 10
+    finally:
+        helper.stdin.close()
+        try:
+            helper.wait(10)
+        except subprocess.TimeoutExpired:
+            helper.kill()
+
+
 def main():
     binary = pathlib.Path(sys.argv[1]).resolve()
+    connect = pathlib.Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
     budgets = json.loads(pathlib.Path(__file__).with_name("budgets.json").read_text())
     found = {"binaryMB": binary.stat().st_size / 1e6}
+    if connect:
+        found["connectBinaryMB"] = connect.stat().st_size / 1e6
+        found["connectIdleMB"], helper_cpu = measure_connect(connect)
+        print(f"the helper used {helper_cpu:.2f}% of a core while idle")
+    else:
+        budgets = {k: v for k, v in budgets.items() if not k.startswith("connect")}
     with tempfile.TemporaryDirectory() as folder:
         begin = time.perf_counter()
         server = subprocess.Popen(

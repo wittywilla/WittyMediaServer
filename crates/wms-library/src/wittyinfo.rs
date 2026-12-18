@@ -342,11 +342,9 @@ impl Library {
     pub async fn library_of(&self, item: i64) -> Result<i64, Error> {
         self.db
             .read(move |c| {
-                Ok::<_, Error>(
-                    c.query_row("SELECT library_id FROM items WHERE id = ?1", [item], |r| r.get(0))
-                        .optional()?
-                        .ok_or(Error::NotFound)?,
-                )
+                let id: Option<i64> =
+                    c.query_row("SELECT library_id FROM items WHERE id = ?1", [item], |r| r.get(0)).optional()?;
+                id.ok_or(Error::NotFound)
             })
             .await
     }

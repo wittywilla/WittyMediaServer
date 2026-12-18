@@ -624,16 +624,20 @@ fn expand(c: &Connection, viewer: &Viewer, wanted: &[i64]) -> Result<(Vec<i64>, 
          ORDER BY i.number, i.sort_title, i.id",
         items::FROM
     );
+    struct Sql<'a> {
+        one: &'a str,
+        kids: &'a str,
+        args: &'a [Value],
+    }
     fn walk(
         c: &Connection,
-        one: &str,
-        kids: &str,
-        args: &[Value],
+        sql: &Sql<'_>,
         id: i64,
         kind: Option<String>,
         depth: u8,
         out: &mut Vec<i64>,
     ) -> Result<(), Error> {
+        let (one, kids, args) = (sql.one, sql.kids, sql.args);
         if out.len() > MAX_ENTRIES {
             return Ok(());
         }
@@ -658,18 +662,19 @@ fn expand(c: &Connection, viewer: &Viewer, wanted: &[i64]) -> Result<(Vec<i64>, 
                     .query_map(params_from_iter(&with), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
                     .collect::<Result<Vec<_>, _>>()?;
                 for (child, kind) in found {
-                    walk(c, one, kids, args, child, Some(kind), depth + 1, out)?;
+                    walk(c, sql, child, Some(kind), depth + 1, out)?;
                 }
             }
             _ => {}
         }
         Ok(())
     }
+    let sql = Sql { one: &one, kids: &kids, args: &limit_args };
     let mut out = Vec::new();
     let mut starts = Vec::with_capacity(wanted.len());
     for id in wanted {
         starts.push(out.len());
-        walk(c, &one, &kids, &limit_args, *id, None, 0, &mut out)?;
+        walk(c, &sql, *id, None, 0, &mut out)?;
     }
     Ok((out, starts))
 }
@@ -922,10 +927,10 @@ impl Library {
                     }
                 }
                 if target != from || state.repeat != Repeat::One {
-                    if direction == Direction::Next {
-                        if let Some(old) = state.index_of(from) {
-                            state.entries[old].played = true;
-                        }
+                    if direction == Direction::Next
+                        && let Some(old) = state.index_of(from)
+                    {
+                        state.entries[old].played = true;
                     }
                     if let Some(new) = state.index_of(target) {
                         state.entries[new].played = false;
@@ -977,10 +982,10 @@ impl Library {
         if let Some((entry, next)) = from_queue {
             return self.up_next(&viewer, next, Some(entry), Reason::Queue).await;
         }
-        if let Some(list) = collection {
-            if let Some(next) = self.next_in_collection(&viewer, list, item).await? {
-                return self.up_next(&viewer, next, None, Reason::Collection).await;
-            }
+        if let Some(list) = collection
+            && let Some(next) = self.next_in_collection(&viewer, list, item).await?
+        {
+            return self.up_next(&viewer, next, None, Reason::Collection).await;
         }
         let after = {
             let viewer = viewer.clone();
@@ -1027,10 +1032,10 @@ impl Library {
             .write(move |tx| {
                 let mut state = ensure(tx, &who)?;
                 // A session's first change starts from the copy it was given, which counts as version 0 here.
-                if let Some(wanted) = if_match {
-                    if wanted != state.version {
-                        return Err(Error::Stale(Box::new(view(tx, &who, &state)?)));
-                    }
+                if let Some(wanted) = if_match
+                    && wanted != state.version
+                {
+                    return Err(Error::Stale(Box::new(view(tx, &who, &state)?)));
                 }
                 let (value, changed) = change(tx, &who, &mut state)?;
                 if changed {
@@ -1087,8 +1092,10 @@ fn next_sibling(c: &Connection, viewer: &Viewer, item: i64) -> Result<Option<(i6
         let up: Option<(String, Option<i64>)> = c
             .query_row("SELECT kind, parent_id FROM items WHERE id = ?1", [parent], |r| Ok((r.get(0)?, r.get(1)?)))
             .optional()?;
-        if let Some((up_kind, Some(show))) = up {
-            if up_kind == "season" {
+        if let Some((up_kind, Some(show))) = up
+            && up_kind == "season"
+        {
+            {
                 let (n, s): (Option<i64>, String) =
                     c.query_row("SELECT number, sort_title FROM items WHERE id = ?1", [parent], |r| {
                         Ok((r.get(0)?, r.get(1)?))
@@ -1105,10 +1112,10 @@ fn next_sibling(c: &Connection, viewer: &Viewer, item: i64) -> Result<Option<(i6
                     .query_map(params_from_iter(&args), |r| r.get(0))?
                     .collect::<Result<_, _>>()?;
                 for season in seasons {
-                    if order(season)? > (n, s.clone(), parent) {
-                        if let Some(first) = siblings(c, season)?.first() {
-                            return Ok(Some((*first, Reason::Episode)));
-                        }
+                    if order(season)? > (n, s.clone(), parent)
+                        && let Some(first) = siblings(c, season)?.first()
+                    {
+                        return Ok(Some((*first, Reason::Episode)));
                     }
                 }
             }

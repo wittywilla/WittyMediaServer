@@ -637,7 +637,6 @@ fn tone(seed: u64, sec: f64, notes: bool) -> Vec<i16> {
 #[cfg(unix)]
 #[tokio::test]
 async fn episodes_of_a_season_are_listened_to_and_what_they_share_is_kept_once() {
-    use std::os::unix::fs::PermissionsExt;
     let w = world().await;
     let root = w.folder("shows");
     let id = w.add(LibraryKind::Shows, &[&root]).await;
@@ -648,15 +647,14 @@ async fn episodes_of_a_season_are_listened_to_and_what_they_share_is_kept_once()
     std::fs::write(bin.join("a.pcm"), bytes(vec![tone(10, 8.0, false), theme.clone(), tone(11, 20.0, false)])).unwrap();
     std::fs::write(bin.join("b.pcm"), bytes(vec![tone(20, 14.0, false), theme, tone(21, 10.0, false)])).unwrap();
     let script = bin.join("ffmpeg");
-    std::fs::write(
+    wms_media::proc::write_program(
         &script,
-        format!(
+        &format!(
             "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in\n*/a.mkv) cat {d}/a.pcm; exit 0;;\n*/b.mkv) cat {d}/b.pcm; exit 0;;\nesac; done\nexit 1\n",
             d = bin.display()
         ),
     )
     .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     let sql = format!(
         "INSERT INTO items (id, library_id, parent_id, kind, key, title, sort_title, number, added_at, updated_at) VALUES
            (100, {id}, NULL, 'show', 'show', 'A Show', 'a show', NULL, 1, 1),

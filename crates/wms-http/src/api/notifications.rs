@@ -3,6 +3,8 @@
 
 //! Each profile's notifications, and an administrator's channels for them.
 
+use http::StatusCode;
+use time::OffsetDateTime;
 use witty_client_api::{Secret, types::*};
 use wms_api::{Outcome, Problem, server::NotificationsApi};
 use wms_notify as notify;
@@ -218,9 +220,7 @@ impl NotificationsApi for App {
                 from: m.from.unwrap_or_default(),
                 password: m.password.unwrap_or_else(|| Secret::new("")),
             };
-            sender.set_smtp(smtp, m.clear_password.unwrap_or(false)).await.map_err(|e| match fail(e) {
-                p => p.field("/smtp"),
-            })?;
+            sender.set_smtp(smtp, m.clear_password.unwrap_or(false)).await.map_err(|e| fail(e).field("/smtp"))?;
             tracing::info!(cat = "notify", by = %viewer.account.name, %host, "the mail server for notifications was changed");
         }
         let c = body.channel;

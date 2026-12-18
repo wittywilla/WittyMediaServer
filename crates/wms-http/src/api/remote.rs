@@ -3,8 +3,10 @@
 
 //! Remote access: the way in from away from home, and how it stands.
 
+use http::StatusCode;
 use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::RemoteApi};
+use wms_core as core;
 use wms_remote as remote;
 use wms_remote::{
     service::{self, RouteKind, StepState},
@@ -32,7 +34,7 @@ fn fail(error: service::Error) -> Problem {
         service::Error::NotAcme => Problem::new(StatusCode::BAD_REQUEST, "not_acme", "HTTPS with Let's Encrypt is off")
             .detail(words)
             .fix("Choose Let's Encrypt for HTTPS in the remote access settings."),
-        service::Error::Db(_) | service::Error::Sqlite(_) | service::Error::Random(_) => Problem::internal(&words),
+        service::Error::Db(_) | service::Error::Sqlite(_) | service::Error::Random(_) | service::Error::Https(_) => Problem::internal(&words),
     }
 }
 

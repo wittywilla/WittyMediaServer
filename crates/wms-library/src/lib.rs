@@ -18,6 +18,10 @@ mod versions;
 
 use std::time::SystemTime;
 
+pub use describe::editor::{
+    ArtChoice, ArtChoices, BulkEdit, BulkReport, HistoryEntry, MAX_BULK, RemovedTitle, TitleEdit, TitleInfo,
+    TitleListings, UndoneBatch,
+};
 pub use describe::forget::ForgetWhat;
 pub use describe::health::{HealthQuery, problem_kinds};
 pub use describe::listings::{ListedService, ListingSettings};
@@ -59,6 +63,9 @@ pub enum Error {
         /// What's wrong, in plain words.
         message: String,
     },
+    /// A metadata source couldn't answer, or refused.
+    #[error("{0}")]
+    Source(String),
     /// The database failed.
     #[error(transparent)]
     Database(#[from] wms_db::rusqlite::Error),
@@ -107,6 +114,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0005_describe.sql"),
     include_str!("../migrations/0006_watch.sql"),
     include_str!("../migrations/0007_versions.sql"),
+    include_str!("../migrations/0009_removed.sql"),
 ];
 
 /// Seconds since 1970.

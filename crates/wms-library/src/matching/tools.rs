@@ -32,6 +32,10 @@ pub struct FieldRow {
     pub source_label: Option<String>,
     /// A person owns it: nothing changes it but them.
     pub locked: bool,
+    /// What a service said before a person typed over it: Revert puts it back.
+    pub revert_to: Option<String>,
+    /// Who said it, in words.
+    pub revert_from: Option<String>,
 }
 
 /// A title's details for the match page.
@@ -66,11 +70,15 @@ pub struct MatchApplied {
     pub applied: Vec<String>,
     /// Episodes filled from the show's list.
     pub episodes: usize,
+    /// The group of changes this was, which undo takes back together.
+    pub batch: String,
 }
 
 /// What a refresh did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefreshReport {
+    /// The group of changes this was, which undo takes back together.
+    pub batch: String,
     /// The service it asked.
     pub source: Source,
     /// The title's id there.
@@ -88,6 +96,11 @@ pub struct UndoneStep {
     pub action: String,
     /// How many titles it put back (a show's episodes go with it).
     pub titles: usize,
+}
+
+/// A source's failure as the library says it: no such title is "not found", anything else is the source's trouble.
+pub(crate) fn source_error(e: wms_metadata::Error) -> Error {
+    if e.is_not_found() { Error::NotFound } else { Error::Source(e.to_string()) }
 }
 
 fn episode_ids(c: &wms_db::rusqlite::Connection, show: i64) -> Result<Vec<i64>, Error> {
@@ -116,6 +129,8 @@ impl Library {
                             source: src.as_ref().map(Source::as_str),
                             source_label: src.as_ref().map(Source::label),
                             locked: t.state.meta.locks.contains(*f),
+                            revert_to: t.state.meta.baseline.get(*f).map(|b| b.value.clone()),
+                            revert_from: t.state.meta.baseline.get(*f).map(|b| b.source.as_ref().map_or_else(|| "A service".into(), Source::label)),
                         }
                     })
                     .collect();
@@ -171,7 +186,7 @@ impl Library {
     /// its episodes the service knows.
     pub async fn match_preview(&self, item: i64, source: Source, id: &str, s: &Sources) -> Result<MatchPreview, Error> {
         let inp = self.db.read(move |c| read_inputs(c, item)).await?;
-        let d = s.meta.details(&source, id).await.map_err(|e| Error::invalid("match", e.to_string()))?;
+        let d = s.meta.details(&source, id).await.map_err(source_error)?;
         let mut episodes = None;
         if inp.title.state.kind == TitleKind::Show && !inp.episodes.is_empty() {
             let listed = s.meta.series_episodes(inp.lib.lib, Some(&source), id).await.unwrap_or_default();
@@ -194,7 +209,7 @@ impl Library {
     ) -> Result<MatchApplied, Error> {
         let inp = self.db.read(move |c| read_inputs(c, item)).await?;
         merge::check_match_source(inp.title.state.kind, Some(&source)).map_err(|e| Error::invalid("match", e.0))?;
-        let mut d = s.meta.details(&source, id).await.map_err(|e| Error::invalid("match", e.to_string()))?;
+        let mut d = s.meta.details(&source, id).await.map_err(source_error)?;
         let diff = merge::diff_details(&inp.title.state, &d);
         let take: BTreeSet<String> = diff
             .iter()
@@ -243,7 +258,7 @@ impl Library {
                 if let Some(list) = &eps {
                     filled = fill_episodes(tx, item, &source, list, &batch, account, &country)?;
                 }
-                Ok::<_, Error>(MatchApplied { applied: rep.applied, episodes: filled })
+                Ok::<_, Error>(MatchApplied { applied: rep.applied, episodes: filled, batch })
             })
             .await?;
         self.core.tell(Change::Items { library: lib });
@@ -252,12 +267,13 @@ impl Library {
 
     /// Takes a title's match away (LIB-048): what a service gave goes, what a person set stays, and the title is left
     /// as its file name suggests. It is marked "no match", and no lookup is made for it until someone chooses one.
-    pub async fn match_remove(&self, item: i64, account: Option<i64>) -> Result<(), Error> {
+    pub async fn match_remove(&self, item: i64, account: Option<i64>) -> Result<String, Error> {
         let inp = self.db.read(move |c| read_inputs(c, item)).await?;
         let (name, year) = (inp.file_name.clone(), inp.file_year);
         let lib = inp.lib.id;
         let country = inp.lib.country.clone();
-        self.db
+        let batch = self
+            .db
             .write(move |tx| {
                 let mut t = store::load(tx, item)?;
                 let batch = history::new_batch();
@@ -275,11 +291,11 @@ impl Library {
                         credits::drop_other_services(tx, eid, "")?;
                     }
                 }
-                Ok::<_, Error>(())
+                Ok::<_, Error>(batch)
             })
             .await?;
         self.core.tell(Change::Items { library: lib });
-        Ok(())
+        Ok(batch)
     }
 
     /// Undoes the last change to a title's details (LIB-047). A show's episodes that changed with it go back with it.
@@ -393,7 +409,7 @@ impl Library {
         let inp = self.db.read(move |c| read_inputs(c, item)).await?;
         let q = crate::describe::run::query_for(&inp);
         let (source, id) = s.meta.refresh_target(&inp.title.state, &q).await.map_err(|m| Error::invalid("match", m))?;
-        let mut d = s.meta.details(&source, &id).await.map_err(|e| Error::invalid("match", e.to_string()))?;
+        let mut d = s.meta.details(&source, &id).await.map_err(source_error)?;
         let wanted: BTreeSet<String> =
             ART_FIELDS.iter().filter(|f| inp.title.state.has_field(f)).map(|f| (*f).to_string()).collect();
         let art_credits = art::localize(s, &mut d, &inp.title.state, &wanted).await;
@@ -404,7 +420,7 @@ impl Library {
         };
         let (lib, country) = (inp.lib.id, inp.lib.country.clone());
         let src2 = source.clone();
-        let (applied, episodes) = self
+        let (applied, episodes, batch) = self
             .db
             .write(move |tx| {
                 let mut t = store::load(tx, item)?;
@@ -428,11 +444,11 @@ impl Library {
                 if let Some(list) = &eps {
                     filled = fill_episodes(tx, item, &src2, list, &batch, account, &country)?;
                 }
-                Ok::<_, Error>((rep.applied, filled))
+                Ok::<_, Error>((rep.applied, filled, batch))
             })
             .await?;
         self.core.tell(Change::Items { library: lib });
-        Ok(RefreshReport { source, id, applied, episodes })
+        Ok(RefreshReport { batch, source, id, applied, episodes })
     }
 }
 

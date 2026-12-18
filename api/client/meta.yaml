@@ -1,0 +1,953 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+# The administrator's metadata editor: editing a title, fixing its match, its pictures, and the history of changes.
+paths:
+  /meta/{target}/{id}:
+    get:
+      operationId: getTitleEditor
+      tags: [meta]
+      summary: "Everything the metadata editor needs for one title: its fields with where each came from, its match, and where it can move."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleEditor' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: editTitle
+      tags: [meta]
+      summary: "Change a title's fields and locks. Each changed field becomes the administrator's and, unless keepUnlocked, locked."
+      description: "A picture field takes a web address (fetched and kept by the server), a picture staged with stageTitleArt, or a file of a library."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TitleEdit' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EditorResult' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: removeTitle
+      tags: [meta]
+      summary: "Take a title out of its library. Its files stay, and a scan leaves it out until it is restored."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleRemoved' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/{target}/{id}/match:
+    post:
+      operationId: matchTitle
+      tags: [meta]
+      summary: "Choose a metadata source's entry for a title. With fields, only those change."
+      description: "A source that does not know the entry is 404; one that cannot answer is 502."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MatchChoice' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EditorResult' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: unmatchTitle
+      tags: [meta]
+      summary: "Wrong film or show: take the match away and keep only what a person typed."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EditorResult' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/{target}/{id}/revert:
+    post:
+      operationId: revertTitleField
+      tags: [meta]
+      summary: "Put one field back to what the source said."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FieldRevert' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EditorResult' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/{target}/{id}/search:
+    post:
+      operationId: searchTitleMatches
+      tags: [meta]
+      summary: "Search the metadata sources for a title. An empty query searches by the title's own name."
+      description: "502 when no source could answer."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MatchSearch' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchSearchResult' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/{target}/{id}/preview:
+    post:
+      operationId: previewTitleMatch
+      tags: [meta]
+      summary: "What choosing an entry would change, or with no source what a refresh would change. Nothing is changed."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MatchPreviewInput' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchPreview' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/{target}/{id}/refresh:
+    post:
+      operationId: refreshTitle
+      tags: [meta]
+      summary: "Fetch a title's details again from its match."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshInput' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EditorResult' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/{target}/{id}/suggest:
+    post:
+      operationId: suggestTitleMatches
+      tags: [meta]
+      summary: "Search for likely matches to one title and keep the best as its suggestions."
+      description: "502 when no source could answer."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchSuggestions' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/{target}/{id}/leave:
+    post:
+      operationId: leaveTitle
+      tags: [meta]
+      summary: "Stop matching a title, or keep what it has and only stop asking."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaveInput' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BatchRef' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/{target}/{id}/artwork:
+    get:
+      operationId: listTitleArtwork
+      tags: [meta]
+      summary: "Pictures a title could use for one kind of picture: its own, those beside its file and its source's, once each."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: kind, in: query, required: true, schema: { $ref: '#/components/schemas/ArtKind' } }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArtChoices' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/{target}/{id}/art/{kind}:
+    put:
+      operationId: uploadTitleArt
+      tags: [meta]
+      summary: "Use a picture of the administrator's own for a title. The body is the picture, up to 20 MB; it is written again from its pixels."
+      x-witty-auth: admin
+      x-witty-max-body: 20971520
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: kind, in: path, required: true, schema: { type: string }, description: poster, backdrop, banner or logo. }
+      requestBody:
+        required: true
+        content:
+          image/png: {}
+          image/jpeg: {}
+          image/gif: {}
+          image/webp: {}
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EditorResult' }
+        default: { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: getTitleArt
+      tags: [meta]
+      summary: "A title's banner or logo."
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: kind, in: path, required: true, schema: { type: string }, description: banner or logo. }
+      responses:
+        '200':
+          description: The picture.
+          content:
+            image/png: {}
+            image/jpeg: {}
+            image/webp: {}
+            image/gif: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/{target}/{id}/art/{kind}/staged:
+    put:
+      operationId: stageTitleArt
+      tags: [meta]
+      summary: "Keep a picture for the artwork picker to show, without changing the title. Answers its address, which editTitle takes."
+      x-witty-auth: admin
+      x-witty-max-body: 20971520
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: kind, in: path, required: true, schema: { type: string }, description: poster, backdrop, banner or logo. }
+      requestBody:
+        required: true
+        content:
+          image/png: {}
+          image/jpeg: {}
+          image/gif: {}
+          image/webp: {}
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StagedPicture' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/{target}/{id}/frame:
+    post:
+      operationId: grabTitleFrame
+      tags: [meta]
+      summary: "Take a picture from a film or episode for the artwork picker. Nothing changes until it is applied."
+      description: "A show has no video of its own (400). 422 when no picture can be taken."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StagedPicture' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/{target}/{id}/titleposter:
+    post:
+      operationId: makeTitlePoster
+      tags: [meta]
+      summary: "Make a poster from words, on a colour or over a frame from the video, for the artwork picker. Nothing changes until it is applied."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TitlePosterInput' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StagedPicture' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/{target}/{id}/listings:
+    get:
+      operationId: getTitleListings
+      tags: [meta]
+      summary: "Which streaming services list a title."
+      x-witty-auth: user
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleListings' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/{target}/{id}/move:
+    post:
+      operationId: moveTitle
+      tags: [meta]
+      summary: "Move a title to another library of the same kind. Its file stays; scans of both libraries are told."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MoveInput' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleEditor' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/bulk:
+    post:
+      operationId: bulkEditTitles
+      tags: [meta]
+      summary: "Change many titles at once, as one group that one undo takes back."
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BulkEditInput' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BulkResult' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/history:
+    get:
+      operationId: listMetaHistory
+      tags: [meta]
+      summary: "Recent groups of metadata changes, newest first."
+      x-witty-auth: admin
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 200 }, description: 50 when left out. }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MetaHistory' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/removed:
+    get:
+      operationId: listRemovedTitles
+      tags: [meta]
+      summary: "Titles taken out of libraries."
+      x-witty-auth: admin
+      parameters:
+        - { name: library, in: query, schema: { type: string }, description: Only this library. }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemovedTitles' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/removed/restore:
+    post:
+      operationId: restoreRemovedTitle
+      tags: [meta]
+      summary: "Bring a removed title back."
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RestoreInput' }
+      responses:
+        '204': { description: Done. }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/undo:
+    post:
+      operationId: undoMetaBatch
+      tags: [meta]
+      summary: "Put back a group of changes. 404 when no group has that name, 409 when it was undone."
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UndoInput' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UndoResult' }
+        default: { $ref: '#/components/responses/Problem' }
+  /meta/{target}/{id}/episodes:
+    get:
+      operationId: getEpisodeMap
+      tags: [meta]
+      summary: "A show's files beside what its source says each number is."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EpisodeMap' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: remapEpisodes
+      tags: [meta]
+      summary: "Renumber some of a show's files; the numbers are locked so a scan keeps them."
+      x-witty-auth: admin
+      parameters:
+        - { name: target, in: path, required: true, schema: { type: string }, description: show. }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EpisodeRemap' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemapResult' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    TitleKind:
+      type: string
+      enum: [movie, show, episode]
+    MatchMode:
+      type: string
+      description: 'auto is whatever a lookup found; manual is a person''s choice, which lookups leave alone; none says the title has no match.'
+      enum: [auto, manual, none]
+    ArtKind:
+      type: string
+      enum: [poster, backdrop, banner, logo]
+    TitleField:
+      type: object
+      required: [name, label, value, locked, canRevert]
+      properties:
+        name: { type: string }
+        label: { type: string, description: The field's name for people. }
+        value: { type: string, description: 'As text. A list is joined with |. A picture is a cache: picture, a file of a library or empty.' }
+        source: { type: string, description: 'Where it came from: you, file, nfo, tmdb and so on.' }
+        sourceLabel: { type: string }
+        locked: { type: boolean, description: 'A person owns it: nothing changes it but them.' }
+        canRevert: { type: boolean }
+        revertTo: { type: string, description: What a service said before it was typed over. }
+        revertFrom: { type: string }
+    FieldValue:
+      type: object
+      additionalProperties: false
+      required: [name, value]
+      properties:
+        name: { type: string, maxLength: 60 }
+        value: { type: string, maxLength: 20000 }
+    MatchCandidate:
+      type: object
+      required: [source, id, kind, title, overview, poster, url, score, reasons]
+      properties:
+        source: { type: string }
+        id: { type: string }
+        kind: { type: string, description: movie or show. }
+        title: { type: string }
+        year: { type: integer, format: int32 }
+        rating: { type: number }
+        overview: { type: string }
+        poster: { type: string }
+        url: { type: string }
+        score: { type: integer, format: int32, description: 0 to 100. }
+        reasons:
+          type: array
+          items: { type: string }
+    TitleMatching:
+      type: object
+      required: [mode, confidence, reasons, suggestions, canUndo]
+      properties:
+        source: { type: string }
+        sourceLabel: { type: string }
+        id: { type: string, description: The entry's id at the source. }
+        url: { type: string }
+        mode: { $ref: '#/components/schemas/MatchMode' }
+        confidence: { type: integer, format: int32 }
+        reasons:
+          type: array
+          items: { type: string }
+        suggestions:
+          type: array
+          items: { $ref: '#/components/schemas/MatchCandidate' }
+        canUndo: { type: boolean }
+    MoveOption:
+      type: object
+      required: [id, name, kind]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind: { type: string, description: The library's kind. }
+    MoveInfo:
+      type: object
+      required: [can, options]
+      properties:
+        can: { type: boolean }
+        why: { type: string, description: Why it can't move, in words. }
+        options:
+          type: array
+          items: { $ref: '#/components/schemas/MoveOption' }
+        movedFromId: { type: string }
+        movedFromName: { type: string }
+    TitleEditor:
+      type: object
+      required: [target, id, libraryId, name, file, kind, updatedAt, fields, matching, move, introAuto, canDelete]
+      properties:
+        target: { type: string, description: item or show. }
+        id: { type: string }
+        libraryId: { type: string }
+        name: { type: string }
+        file: { type: string }
+        kind: { $ref: '#/components/schemas/TitleKind' }
+        updatedAt: { type: string, format: date-time }
+        runtimeMs: { type: integer, format: int64 }
+        fields:
+          type: array
+          description: In the order the editor shows them.
+          items: { $ref: '#/components/schemas/TitleField' }
+        matching: { $ref: '#/components/schemas/TitleMatching' }
+        move: { $ref: '#/components/schemas/MoveInfo' }
+        introAuto: { type: boolean, description: The intro's end was found by the server. }
+        canDelete: { type: boolean }
+    EditorResult:
+      type: object
+      required: [editor, batch]
+      properties:
+        editor: { $ref: '#/components/schemas/TitleEditor' }
+        batch: { type: string, description: 'The group of changes, for undoMetaBatch.' }
+    BatchRef:
+      type: object
+      required: [batch]
+      properties:
+        batch: { type: string }
+    TitleEdit:
+      type: object
+      additionalProperties: false
+      properties:
+        fields:
+          type: array
+          maxItems: 40
+          items: { $ref: '#/components/schemas/FieldValue' }
+        lock:
+          type: array
+          maxItems: 40
+          items: { type: string }
+        unlock:
+          type: array
+          maxItems: 40
+          items: { type: string }
+        lockAll: { type: boolean }
+        unlockAll: { type: boolean }
+        keepUnlocked: { type: boolean, description: 'A change that doesn''t lock what it changes. Locked when left out.' }
+    TitleRemoved:
+      type: object
+      required: [path, libraryId]
+      properties:
+        path: { type: string }
+        libraryId: { type: string }
+    MatchChoice:
+      type: object
+      additionalProperties: false
+      required: [source, id]
+      properties:
+        source: { type: string, maxLength: 40 }
+        id: { type: string, maxLength: 200 }
+        fields:
+          type: array
+          maxItems: 40
+          description: When given, only these fields are filled.
+          items: { type: string }
+    FieldRevert:
+      type: object
+      additionalProperties: false
+      required: [field]
+      properties:
+        field: { type: string, maxLength: 60 }
+    MatchSearch:
+      type: object
+      additionalProperties: false
+      required: [query]
+      properties:
+        query: { type: string, maxLength: 500 }
+        year: { type: integer, format: int32 }
+    MatchSearchResult:
+      type: object
+      required: [results, warnings, sources, exact]
+      properties:
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/MatchCandidate' }
+        warnings:
+          type: array
+          description: Sources that couldn't answer.
+          items: { type: string }
+        sources:
+          type: array
+          items: { type: string }
+        exact: { type: boolean }
+    MatchPreviewInput:
+      type: object
+      additionalProperties: false
+      properties:
+        source: { type: string, maxLength: 40, description: Leave out to preview a refresh. }
+        id: { type: string, maxLength: 200 }
+    FieldChange:
+      type: object
+      required: [field, label, current, incoming, locked, change, apply, note]
+      properties:
+        field: { type: string }
+        label: { type: string }
+        current: { type: string }
+        incoming: { type: string }
+        source: { type: string }
+        locked: { type: boolean }
+        change: { type: boolean }
+        apply: { type: boolean, description: It changes unless someone unticks it. }
+        note: { type: string }
+    EpisodePreview:
+      type: object
+      required: [total, known, unknown]
+      properties:
+        total: { type: integer, format: int32 }
+        known: { type: integer, format: int32 }
+        unknown:
+          type: array
+          items: { type: string }
+    MatchPreview:
+      type: object
+      required: [id, url, sourceLabel, title, changes, unchanged]
+      properties:
+        source: { type: string }
+        id: { type: string }
+        kind: { type: string }
+        url: { type: string }
+        sourceLabel: { type: string }
+        title: { type: string }
+        changes:
+          type: array
+          items: { $ref: '#/components/schemas/FieldChange' }
+        unchanged: { type: integer, format: int32 }
+        episodes: { $ref: '#/components/schemas/EpisodePreview' }
+    RefreshInput:
+      type: object
+      additionalProperties: false
+      properties:
+        fields:
+          type: array
+          maxItems: 40
+          description: When given, only these fields are refreshed.
+          items: { type: string }
+    MatchSuggestions:
+      type: object
+      required: [suggestions]
+      properties:
+        suggestions:
+          type: array
+          items: { $ref: '#/components/schemas/MatchCandidate' }
+    LeaveInput:
+      type: object
+      additionalProperties: false
+      required: [keep]
+      properties:
+        keep: { type: boolean, description: 'true keeps what it has and only stops asking; false stops matching and says it has no match.' }
+    ArtChoice:
+      type: object
+      required: [url, source, sourceLabel, selected]
+      properties:
+        url: { type: string }
+        source: { type: string }
+        sourceLabel: { type: string }
+        selected: { type: boolean }
+    ArtChoices:
+      type: object
+      required: [candidates, warnings]
+      properties:
+        candidates:
+          type: array
+          items: { $ref: '#/components/schemas/ArtChoice' }
+        warnings:
+          type: array
+          items: { type: string }
+    StagedPicture:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, description: 'A picture kept by the server. editTitle takes it as a field''s value.' }
+    TitlePosterInput:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: { type: string, maxLength: 120 }
+        line: { type: string, maxLength: 60 }
+        hue: { type: integer, format: int32, minimum: -1, maximum: 359, description: -1 for the title's own colour. }
+        frame: { type: boolean, description: 'Over a picture from the video. Films and episodes only.' }
+    ListingPlatform:
+      type: object
+      required: [key, name]
+      properties:
+        key: { type: string }
+        name: { type: string }
+    TitleListings:
+      type: object
+      required: [platforms, region, on, attribution]
+      properties:
+        platforms:
+          type: array
+          items: { $ref: '#/components/schemas/ListingPlatform' }
+        asOf: { type: string, format: date-time, description: When the title was last asked about. }
+        region: { type: string }
+        on: { type: boolean, description: Listings are turned on. }
+        attribution: { type: string }
+    MoveInput:
+      type: object
+      additionalProperties: false
+      required: [library]
+      properties:
+        library: { type: string }
+    BulkTitle:
+      type: object
+      additionalProperties: false
+      required: [target, id]
+      properties:
+        target: { type: string }
+        id: { type: string }
+    BulkEditInput:
+      type: object
+      additionalProperties: false
+      required: [titles]
+      properties:
+        titles:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: { $ref: '#/components/schemas/BulkTitle' }
+        set:
+          type: array
+          maxItems: 40
+          items: { $ref: '#/components/schemas/FieldValue' }
+        addGenres:
+          type: array
+          maxItems: 50
+          items: { type: string }
+        removeGenres:
+          type: array
+          maxItems: 50
+          items: { type: string }
+        addTags:
+          type: array
+          maxItems: 50
+          items: { type: string }
+        removeTags:
+          type: array
+          maxItems: 50
+          items: { type: string }
+        lock:
+          type: array
+          maxItems: 40
+          items: { type: string }
+        unlock:
+          type: array
+          maxItems: 40
+          items: { type: string }
+    BulkResult:
+      type: object
+      required: [done, failed, batch]
+      properties:
+        done: { type: integer, format: int32 }
+        failed:
+          type: array
+          items: { type: string }
+        batch: { type: string }
+    HistoryEntry:
+      type: object
+      required: [batch, at, action, title, count, undone]
+      properties:
+        batch: { type: string }
+        at: { type: string, format: date-time }
+        user: { type: string, description: The account that made it. }
+        action: { type: string }
+        title: { type: string }
+        count: { type: integer, format: int32 }
+        undone: { type: boolean }
+    MetaHistory:
+      type: object
+      required: [history]
+      properties:
+        history:
+          type: array
+          items: { $ref: '#/components/schemas/HistoryEntry' }
+    RemovedTitle:
+      type: object
+      required: [path, title, libraryId, at]
+      properties:
+        path: { type: string }
+        title: { type: string }
+        libraryId: { type: string }
+        at: { type: string, format: date-time }
+    RemovedTitles:
+      type: object
+      required: [removed]
+      properties:
+        removed:
+          type: array
+          items: { $ref: '#/components/schemas/RemovedTitle' }
+    RestoreInput:
+      type: object
+      additionalProperties: false
+      required: [path]
+      properties:
+        path: { type: string, maxLength: 4096 }
+    UndoInput:
+      type: object
+      additionalProperties: false
+      required: [batch]
+      properties:
+        batch: { type: string, maxLength: 100 }
+    UndoResult:
+      type: object
+      required: [undone]
+      properties:
+        undone: { type: integer, format: int32, description: How many titles were put back. }
+    EpisodeRow:
+      type: object
+      required: [id, file, title, locked]
+      properties:
+        id: { type: string }
+        file: { type: string }
+        title: { type: string }
+        season: { type: integer, format: int32 }
+        episode: { type: integer, format: int32 }
+        episodeEnd: { type: integer, format: int32 }
+        locked: { type: boolean }
+        known: { type: string, description: What the source calls this number. }
+    EpisodeListing:
+      type: object
+      required: [season, episode, title, aired]
+      properties:
+        season: { type: integer, format: int32 }
+        episode: { type: integer, format: int32 }
+        title: { type: string }
+        aired: { type: string }
+    EpisodeMap:
+      type: object
+      required: [rows, listed]
+      properties:
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/EpisodeRow' }
+        listed:
+          type: array
+          items: { $ref: '#/components/schemas/EpisodeListing' }
+        source: { type: string }
+        note: { type: string, description: 'Why there is nothing to compare with, when there isn''t.' }
+    EpisodeNumber:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: { type: string }
+        season: { type: integer, format: int32, minimum: 0, maximum: 9999 }
+        episode: { type: integer, format: int32, minimum: 0, maximum: 99999 }
+        episodeEnd: { type: integer, format: int32, minimum: 0, maximum: 99999 }
+    EpisodeRemap:
+      type: object
+      additionalProperties: false
+      required: [episodes]
+      properties:
+        episodes:
+          type: array
+          minItems: 1
+          maxItems: 5000
+          items: { $ref: '#/components/schemas/EpisodeNumber' }
+    RemapResult:
+      type: object
+      required: [changed]
+      properties:
+        changed: { type: integer, format: int32 }

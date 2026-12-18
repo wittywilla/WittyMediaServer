@@ -346,8 +346,10 @@ async fn an_uploaded_logo_is_kept_drawn_and_served() {
         .raw("GET", &format!("/api/v2/logos/{id}/image"), Some(server.token("Little").await.expose()), None)
         .await;
     assert_eq!(status, 200);
-    let credits = kid.get_logo_credits().await.unwrap();
+    // No title this child may see has that studio, so only the owner is credited it.
+    let credits = owner.get_logo_credits().await.unwrap();
     assert_eq!((credits.logos.len(), credits.channels.len()), (1, 0));
+    assert!(kid.get_logo_credits().await.unwrap().logos.is_empty());
     // How it is drawn, and a version of the administrator's own.
     let drawn = owner.set_logo_drawing(&id, &LogoDrawing { draw: LogoDraw::Shape, cut: Some(10) }).await.unwrap();
     assert_eq!((drawn.draw, drawn.cut), (Some(LogoDraw::Shape), Some(10)));

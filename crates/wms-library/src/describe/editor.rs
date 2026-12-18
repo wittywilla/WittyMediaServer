@@ -915,3 +915,20 @@ impl Library {
         Ok(())
     }
 }
+
+impl Library {
+    /// Where a title's picture of this role is kept: a `cache:` reference or a path. `None` when it has none.
+    pub async fn art_location(&self, item: i64, role: &str) -> Result<Option<String>, Error> {
+        let role = role.to_owned();
+        self.db
+            .read(move |c| {
+                Ok(c.query_row(
+                    "SELECT location FROM item_pictures WHERE item_id = ?1 AND role = ?2",
+                    params![item, role],
+                    |r| r.get(0),
+                )
+                .optional()?)
+            })
+            .await
+    }
+}

@@ -9,7 +9,7 @@ paths:
       summary: "Everything the metadata editor needs for one title: its fields with where each came from, its match, and where it can move."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         '200':
@@ -25,7 +25,7 @@ paths:
       description: "A picture field takes a web address (fetched and kept by the server), a picture staged with stageTitleArt, or a file of a library."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
@@ -45,7 +45,7 @@ paths:
       summary: "Take a title out of its library. Its files stay, and a scan leaves it out until it is restored."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         '200':
@@ -62,7 +62,7 @@ paths:
       description: "A source that does not know the entry is 404; one that cannot answer is 502."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
@@ -82,7 +82,7 @@ paths:
       summary: "Wrong film or show: take the match away and keep only what a person typed."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         '200':
@@ -98,7 +98,7 @@ paths:
       summary: "Put one field back to what the source said."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
@@ -120,7 +120,7 @@ paths:
       description: "502 when no source could answer."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
@@ -141,7 +141,7 @@ paths:
       summary: "What choosing an entry would change, or with no source what a refresh would change. Nothing is changed."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
@@ -162,7 +162,7 @@ paths:
       summary: "Fetch a title's details again from its match."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
@@ -184,7 +184,7 @@ paths:
       description: "502 when no source could answer."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         '200':
@@ -200,7 +200,7 @@ paths:
       summary: "Stop matching a title, or keep what it has and only stop asking."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
@@ -221,7 +221,7 @@ paths:
       summary: "Pictures a title could use for one kind of picture: its own, those beside its file and its source's, once each."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: kind, in: query, required: true, schema: { $ref: '#/components/schemas/ArtKind' } }
       responses:
@@ -239,9 +239,9 @@ paths:
       x-witty-auth: admin
       x-witty-max-body: 20971520
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
-        - { name: kind, in: path, required: true, schema: { type: string }, description: poster, backdrop, banner or logo. }
+        - { name: kind, in: path, required: true, schema: { type: string }, description: 'poster, backdrop, banner or logo.' }
       requestBody:
         required: true
         content:
@@ -263,9 +263,9 @@ paths:
       x-witty-auth: user
       x-witty-raw: true
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
-        - { name: kind, in: path, required: true, schema: { type: string }, description: banner or logo. }
+        - { name: kind, in: path, required: true, schema: { type: string }, description: 'banner or logo.' }
       responses:
         '200':
           description: The picture.
@@ -283,9 +283,9 @@ paths:
       x-witty-auth: admin
       x-witty-max-body: 20971520
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
-        - { name: kind, in: path, required: true, schema: { type: string }, description: poster, backdrop, banner or logo. }
+        - { name: kind, in: path, required: true, schema: { type: string }, description: 'poster, backdrop, banner or logo.' }
       requestBody:
         required: true
         content:
@@ -308,7 +308,7 @@ paths:
       description: "A show has no video of its own (400). 422 when no picture can be taken."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         '200':
@@ -324,7 +324,7 @@ paths:
       summary: "Make a poster from words, on a colour or over a frame from the video, for the artwork picker. Nothing changes until it is applied."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
@@ -345,7 +345,7 @@ paths:
       summary: "Which streaming services list a title."
       x-witty-auth: user
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         '200':
@@ -361,7 +361,7 @@ paths:
       summary: "Move a title to another library of the same kind. Its file stays; scans of both libraries are told."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: item or show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'item or show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
@@ -400,7 +400,7 @@ paths:
       summary: "Recent groups of metadata changes, newest first."
       x-witty-auth: admin
       parameters:
-        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 200 }, description: 50 when left out. }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 200 }, description: '50 when left out.' }
       responses:
         '200':
           description: Done.
@@ -415,7 +415,7 @@ paths:
       summary: "Titles taken out of libraries."
       x-witty-auth: admin
       parameters:
-        - { name: library, in: query, schema: { type: string }, description: Only this library. }
+        - { name: library, in: query, schema: { type: string }, description: 'Only this library.' }
       responses:
         '200':
           description: Done.
@@ -462,7 +462,7 @@ paths:
       summary: "A show's files beside what its source says each number is."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         '200':
@@ -477,7 +477,7 @@ paths:
       summary: "Renumber some of a show's files; the numbers are locked so a scan keeps them."
       x-witty-auth: admin
       parameters:
-        - { name: target, in: path, required: true, schema: { type: string }, description: show. }
+        - { name: target, in: path, required: true, schema: { type: string }, description: 'show.' }
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
@@ -508,13 +508,13 @@ components:
       required: [name, label, value, locked, canRevert]
       properties:
         name: { type: string }
-        label: { type: string, description: The field's name for people. }
+        label: { type: string, description: 'The field''s name for people.' }
         value: { type: string, description: 'As text. A list is joined with |. A picture is a cache: picture, a file of a library or empty.' }
         source: { type: string, description: 'Where it came from: you, file, nfo, tmdb and so on.' }
         sourceLabel: { type: string }
         locked: { type: boolean, description: 'A person owns it: nothing changes it but them.' }
         canRevert: { type: boolean }
-        revertTo: { type: string, description: What a service said before it was typed over. }
+        revertTo: { type: string, description: 'What a service said before it was typed over.' }
         revertFrom: { type: string }
     FieldValue:
       type: object
@@ -529,14 +529,14 @@ components:
       properties:
         source: { type: string }
         id: { type: string }
-        kind: { type: string, description: movie or show. }
+        kind: { type: string, description: 'movie or show.' }
         title: { type: string }
         year: { type: integer, format: int32 }
         rating: { type: number }
         overview: { type: string }
         poster: { type: string }
         url: { type: string }
-        score: { type: integer, format: int32, description: 0 to 100. }
+        score: { type: integer, format: int32, description: '0 to 100.' }
         reasons:
           type: array
           items: { type: string }
@@ -546,7 +546,7 @@ components:
       properties:
         source: { type: string }
         sourceLabel: { type: string }
-        id: { type: string, description: The entry's id at the source. }
+        id: { type: string, description: 'The entry''s id at the source.' }
         url: { type: string }
         mode: { $ref: '#/components/schemas/MatchMode' }
         confidence: { type: integer, format: int32 }
@@ -563,13 +563,13 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
-        kind: { type: string, description: The library's kind. }
+        kind: { type: string, description: 'The library''s kind.' }
     MoveInfo:
       type: object
       required: [can, options]
       properties:
         can: { type: boolean }
-        why: { type: string, description: Why it can't move, in words. }
+        why: { type: string, description: 'Why it can''t move, in words.' }
         options:
           type: array
           items: { $ref: '#/components/schemas/MoveOption' }
@@ -579,7 +579,7 @@ components:
       type: object
       required: [target, id, libraryId, name, file, kind, updatedAt, fields, matching, moveInfo, introAuto, canDelete]
       properties:
-        target: { type: string, description: item or show. }
+        target: { type: string, description: 'item or show.' }
         id: { type: string }
         libraryId: { type: string }
         name: { type: string }
@@ -593,7 +593,7 @@ components:
           items: { $ref: '#/components/schemas/TitleField' }
         matching: { $ref: '#/components/schemas/TitleMatching' }
         moveInfo: { $ref: '#/components/schemas/MoveInfo' }
-        introAuto: { type: boolean, description: The intro's end was found by the server. }
+        introAuto: { type: boolean, description: 'The intro''s end was found by the server.' }
         canDelete: { type: boolean }
     EditorResult:
       type: object
@@ -675,7 +675,7 @@ components:
       type: object
       additionalProperties: false
       properties:
-        source: { type: string, maxLength: 40, description: Leave out to preview a refresh. }
+        source: { type: string, maxLength: 40, description: 'Leave out to preview a refresh.' }
         id: { type: string, maxLength: 200 }
     FieldChange:
       type: object
@@ -688,7 +688,7 @@ components:
         source: { type: string }
         locked: { type: boolean }
         change: { type: boolean }
-        apply: { type: boolean, description: It changes unless someone unticks it. }
+        apply: { type: boolean, description: 'It changes unless someone unticks it.' }
         note: { type: string }
     EpisodePreview:
       type: object
@@ -766,7 +766,7 @@ components:
       properties:
         title: { type: string, maxLength: 120 }
         line: { type: string, maxLength: 60 }
-        hue: { type: integer, format: int32, minimum: -1, maximum: 359, description: -1 for the title's own colour. }
+        hue: { type: integer, format: int32, minimum: -1, maximum: 359, description: '-1 for the title''s own colour.' }
         frame: { type: boolean, description: 'Over a picture from the video. Films and episodes only.' }
     ListingPlatform:
       type: object
@@ -781,9 +781,9 @@ components:
         platforms:
           type: array
           items: { $ref: '#/components/schemas/ListingPlatform' }
-        asOf: { type: string, format: date-time, description: When the title was last asked about. }
+        asOf: { type: string, format: date-time, description: 'When the title was last asked about.' }
         region: { type: string }
-        on: { type: boolean, description: Listings are turned on. }
+        on: { type: boolean, description: 'Listings are turned on.' }
         attribution: { type: string }
     MoveInput:
       type: object
@@ -851,7 +851,7 @@ components:
       properties:
         batch: { type: string }
         at: { type: string, format: date-time }
-        user: { type: string, description: The account that made it. }
+        user: { type: string, description: 'The account that made it.' }
         action: { type: string }
         title: { type: string }
         count: { type: integer, format: int32 }
@@ -894,7 +894,7 @@ components:
       type: object
       required: [undone]
       properties:
-        undone: { type: integer, format: int32, description: How many titles were put back. }
+        undone: { type: integer, format: int32, description: 'How many titles were put back.' }
     EpisodeRow:
       type: object
       required: [id, file, title, locked]
@@ -906,7 +906,7 @@ components:
         episode: { type: integer, format: int32 }
         episodeEnd: { type: integer, format: int32 }
         locked: { type: boolean }
-        known: { type: string, description: What the source calls this number. }
+        known: { type: string, description: 'What the source calls this number.' }
     EpisodeListing:
       type: object
       required: [season, episode, title, aired]

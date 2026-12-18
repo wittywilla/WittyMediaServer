@@ -43,6 +43,7 @@ wms-scan = { path = "crates/wms-scan" }
 wms-metadata = { path = "crates/wms-metadata" }
 wms-pictures = { path = "crates/wms-pictures" }
 wms-play = { path = "crates/wms-play" }
+wms-together = { path = "crates/wms-together" }
 wms-library = { path = "crates/wms-library" }
 wms-web = { path = "crates/wms-web" }
 

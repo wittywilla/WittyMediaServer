@@ -1260,6 +1260,209 @@ export interface Track {
   url?: string
 }
 
+export interface RemoteControlInfo {
+  /** Whether the server has remote control on. */
+  enabled: boolean
+  /** Whether this profile may play on and steer devices. False when the server has it off, or the profile's limits do. */
+  canControl: boolean
+  /** The protocol version the server speaks. */
+  v: number
+  /** The oldest it accepts. */
+  minV: number
+  /** Whether this account may control devices signed in as other accounts. */
+  controlOthers: boolean
+  /** The kinds of device. */
+  kinds: string[]
+  /** The features a device can say it has. */
+  features: string[]
+  /** The kinds of item a device can say it plays. */
+  mediaKinds: string[]
+  /** The keys a navigate command can press. */
+  navigateKeys: string[]
+  limits: RemoteLimits
+}
+
+export interface RemoteLimits {
+  devicesPerAccount: number
+  /** How many controllers an account may have watching. */
+  watchersPerAccount: number
+  /** How many commands may wait for one device. */
+  commandQueue: number
+  stateBytes: number
+  commandBytes: number
+  /** The shortest time between a device's reports, on average. */
+  stateEveryMs: number
+  /** The shortest time between an account's commands, on average. */
+  commandEveryMs: number
+  /** How often a device must report. */
+  heartbeatSec: number
+  /** How long a device may be quiet before it is forgotten. */
+  idleSec: number
+  /** How long a device has to open its channel, or to come back to it. */
+  reconnectSec: number
+  /** How long a command waits for the device's answer. */
+  ackTimeoutMs: number
+  /** The most items in a queue. */
+  queueItems: number
+}
+
+export interface RemoteAccount {
+  id: string
+  name: string
+  /** What other people are shown for it. */
+  displayName: string
+  role: Role
+  controlOthers: boolean
+}
+
+export interface RemoteAccountList {
+  enabled: boolean
+  accounts: RemoteAccount[]
+}
+
+export interface RemoteAccountChange {
+  controlOthers: boolean
+}
+
+/** What a device can do. A word the server doesn't know is left out of what is agreed. */
+export interface RemoteCapabilities {
+  mediaKinds?: string[]
+  features?: string[]
+}
+
+export interface RemoteAnnounce {
+  /** The protocol version it speaks. Left out means the server's. */
+  v?: number
+  /** The id it had before, to come back as the same device. */
+  deviceId?: string
+  /** What to call it. Left out means a name made from the request. */
+  name?: string
+  /** web, tv, phone, tablet, desktop or other. */
+  kind?: string
+  capabilities?: RemoteCapabilities
+}
+
+export interface RemoteAnnounced {
+  v: number
+  minV: number
+  deviceId: string
+  name: string
+  kind: string
+  capabilities: RemoteCapabilities
+  heartbeatSec: number
+  openWithinSec: number
+  serverTimeMs: number
+}
+
+export interface RemoteTrack {
+  id: string
+  label?: string
+  lang?: string
+}
+
+/** What a device is doing. A report is tidied, never refused for being a little wrong. A field a newer protocol adds is ignored. */
+export interface RemoteDeviceState {
+  v?: number
+  /** idle, playing, paused or buffering. */
+  status?: string
+  /** What it is playing. */
+  itemId?: string
+  positionSec?: number
+  durationSec?: number
+  rate?: number
+  /** 0 to 1, when it has a volume. */
+  volume?: number
+  muted?: boolean
+  /** The sound track in use. */
+  audio?: string
+  /** The subtitle track in use. */
+  subtitle?: string
+  audioTracks?: RemoteTrack[]
+  subtitleTracks?: RemoteTrack[]
+  queue?: string[]
+  queueIndex?: number
+  /** Where in its interface it is, when it isn't playing. */
+  screen?: string
+}
+
+export interface RemoteDevice {
+  id: string
+  name: string
+  kind: string
+  /** The account it is signed in as. */
+  userId: string
+  /** That account's name, as others are shown it. */
+  userName: string
+  v: number
+  capabilities: RemoteCapabilities
+  /** Its channel is open, so a command can reach it. */
+  online: boolean
+  state: RemoteDeviceState
+  /** When it reported, in server milliseconds. A controller works out where a playing device is now from this and the state. */
+  stateAt: number
+  /** It is signed in as the caller's own account. */
+  mine: boolean
+  /** And from this very sign-in, which is how an app finds itself in the list. */
+  thisSession: boolean
+  /** What it is playing, when the caller may see that. */
+  title?: string
+  itemKind?: string
+  /** It is playing something the caller may not see. The state then says only how it is. */
+  hidden?: boolean
+}
+
+export interface RemoteDeviceList {
+  devices: RemoteDevice[]
+  serverTimeMs: number
+}
+
+export interface RemoteStateTaken {
+  serverTimeMs: number
+}
+
+export interface RemoteAnswer {
+  /** The command's id, as the channel gave it. */
+  id: string
+  ok: boolean
+  /** Why it couldn't, when it couldn't. */
+  error?: string
+}
+
+/** One thing a device is asked to do. type is play, pause, resume, stop, seek, next, previous, volume, mute, audio, subtitle, rate, navigate or cast. Which other fields matter depends on it. The server fills in the rest. */
+export interface RemoteCommand {
+  v?: number
+  type: string
+  /** play: the item. */
+  itemId?: string
+  /** play: the queue. */
+  queue?: string[]
+  /** play: where in the queue to start. */
+  queueIndex?: number
+  /** play and seek: where, in seconds from the start. */
+  positionSec?: number
+  /** seek: this far from where it is now. */
+  bySec?: number
+  /** play and audio: a track's id. */
+  audio?: string
+  /** play and subtitle: a track's id, or off. */
+  subtitle?: string
+  /** volume: 0 to 1. */
+  level?: number
+  /** mute: on or off. */
+  muted?: boolean
+  /** rate: 1 is normal speed, 0.25 to 4. */
+  rate?: number
+  /** navigate: up, down, left, right, select, back, home, menu or playpause. */
+  key?: string
+  /** cast: the device to take over from. */
+  from?: string
+}
+
+export interface RemoteCommandDone {
+  /** cast: whether the device that was taken over from stopped. When it didn't, the hand-over still happened. */
+  sourceStopped?: boolean
+}
+
 export interface PersonalChange {
   /** WittyScreens' Personal, which replaces what was kept. Its schema belongs to WittyScreens; the server checks it with the witty-screens crate. */
   personal: Record<string, unknown>
@@ -1457,6 +1660,11 @@ export interface NameMark {
   kind: NameMarkKind
   /** For text: one or two characters. */
   text?: string
+}
+
+export interface SyncSeat {
+  /** The caller's seat in the room, as joining gave it. */
+  member: string
 }
 
 /** The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself. */
@@ -1947,6 +2155,12 @@ export interface GetPictureQuery {
   height: number
 }
 
+/** What `closeSyncRoom` can be asked. */
+export interface CloseSyncRoomQuery {
+  /** The caller's seat in the room. An administrator needs none. */
+  member?: string
+}
+
 const search = (query: object | undefined): string => {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query ?? {})) {
@@ -2264,6 +2478,53 @@ export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest,
  */
 export const stopPlayback = (http: Http, playbackId: string, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${segment(playbackId)}`, undefined, options)
 
+/** What remote control offers this profile: the protocol's versions, its limits and what the profile may do. */
+export const getRemoteControl = (http: Http, options?: Options): Promise<RemoteControlInfo> => http.json('GET', '/remote-control', undefined, options)
+
+/** Every account, and whether it may control devices that are signed in as other accounts. */
+export const listRemoteControlAccounts = (http: Http, options?: Options): Promise<RemoteAccountList> => http.json('GET', '/remote-control/accounts', undefined, options)
+
+/** Allow or stop an account controlling other accounts' devices. Open streams of that account see it at once. */
+export const setRemoteControlAccount = (http: Http, accountId: string, body: RemoteAccountChange, options?: Options): Promise<RemoteAccount> => http.json('PUT', `/remote-control/accounts/${segment(accountId)}`, body, options)
+
+/** The devices this profile may see and control. */
+export const listRemoteDevices = (http: Http, options?: Options): Promise<RemoteDeviceList> => http.json('GET', '/remote-control/devices', undefined, options)
+
+/** A device says it can be controlled. Announcing again with the same deviceId comes back as the same device. */
+export const announceRemoteDevice = (http: Http, body: RemoteAnnounce, options?: Options): Promise<RemoteAnnounced> => http.json('POST', '/remote-control/devices', body, options)
+
+/** A device asks to be forgotten. A device of another sign-in answers like one that isn't there. */
+export const forgetRemoteDevice = (http: Http, deviceId: string, options?: Options): Promise<void> => http.none('DELETE', `/remote-control/devices/${segment(deviceId)}`, undefined, options)
+
+/**
+ * The channel a device keeps open to receive commands, as server-sent events.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const openRemoteChannelPath = (deviceId: string): string => `/remote-control/devices/${segment(deviceId)}/channel`
+
+/** The channel a device keeps open to receive commands, as server-sent events. */
+export const openRemoteChannel = (http: Http, deviceId: string, options?: Options): Promise<Response> => http.raw('GET', openRemoteChannelPath(deviceId), undefined, options)
+
+/** A device says what it is playing and how it is. It is also the device's heartbeat. */
+export const reportRemoteState = (http: Http, deviceId: string, body: RemoteDeviceState, options?: Options): Promise<RemoteStateTaken> => http.json('POST', `/remote-control/devices/${segment(deviceId)}/state`, body, options)
+
+/** A device answers a command it was sent, done or not. */
+export const answerRemoteCommand = (http: Http, deviceId: string, body: RemoteAnswer, options?: Options): Promise<void> => http.none('POST', `/remote-control/devices/${segment(deviceId)}/ack`, body, options)
+
+/** Ask a device to do something, and wait for its answer. 200 means the device said it did it. */
+export const sendRemoteCommand = (http: Http, deviceId: string, body: RemoteCommand, options?: Options): Promise<RemoteCommandDone> => http.json('POST', `/remote-control/devices/${segment(deviceId)}/commands`, body, options)
+
+/**
+ * For controllers: the devices this profile may control, as server-sent events.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const streamRemoteEventsPath = (): string => '/remote-control/events'
+
+/** For controllers: the devices this profile may control, as server-sent events. */
+export const streamRemoteEvents = (http: Http, options?: Options): Promise<Response> => http.raw('GET', streamRemoteEventsPath(), undefined, options)
+
 /**
  * A page built for this person and this device, as an SDUI document. The first page is called home.
  *
@@ -2401,6 +2662,12 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
+
+/** End a watch party for everyone. The host may, and so may an administrator. */
+export const closeSyncRoom = (http: Http, roomId: string, query?: CloseSyncRoomQuery, options?: Options): Promise<void> => http.none('DELETE', `/syncplay/rooms/${segment(roomId)}${search(query)}`, undefined, options)
+
+/** Leave a watch party and give up the seat. The room goes on without you; it closes when it is empty. */
+export const leaveSyncRoom = (http: Http, roomId: string, body: SyncSeat, options?: Options): Promise<void> => http.none('POST', `/syncplay/rooms/${segment(roomId)}/leave`, body, options)
 
 /** The work the server is doing and has done lately, the newest first. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)

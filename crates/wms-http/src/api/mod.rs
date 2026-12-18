@@ -19,9 +19,11 @@ mod name;
 mod notifications;
 mod playback;
 pub(crate) mod remote;
+mod remote_control;
 mod screens;
 mod server;
 mod settings;
+mod syncplay;
 mod tasks;
 mod update;
 

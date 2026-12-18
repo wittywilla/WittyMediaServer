@@ -47,6 +47,8 @@ pub struct App {
     notify: Option<wms_notify::Service>,
     /// Remote access. Without it its operations answer 503.
     remote: Option<wms_remote::service::Service>,
+    /// Remote control and watch parties. Without it their operations answer 503.
+    together: Option<wms_together::Service>,
 }
 
 /// What a handler is told about the caller.
@@ -99,6 +101,7 @@ impl App {
             diag: None,
             notify: None,
             remote: None,
+            together: None,
         }
     }
 
@@ -133,6 +136,11 @@ impl App {
     pub fn diag(mut self, service: wms_diag::service::Diag) -> App {
         self.diag = Some(service);
         self
+    }
+
+    /// Adds remote control and watch parties. The service's own tasks are started by whoever builds it.
+    pub fn together(self, service: wms_together::Service) -> App {
+        App { together: Some(service), ..self }
     }
 
     /// Everything the server answers.

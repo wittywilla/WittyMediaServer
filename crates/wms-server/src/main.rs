@@ -264,11 +264,17 @@ async fn start(
         Some(diag) => app.diag(diag),
         None => app,
     };
-    wms_http::serve(listener, app.notify(notify).remote(remote.clone()).router(), stop).await;
+    let together = wms_together::Service::new(commands::areas::CoreSwitches(counted.clone()), wms_together::NoItems);
+    let together_tasks = together.start();
+    let app = app.notify(notify).remote(remote.clone()).together(together);
+    wms_http::serve(listener, app.router(), stop).await;
     // Closes the encrypted port, and takes back what the router was asked for.
     remote.stop().await;
     sending.abort();
     jobs.abort();
+    for task in together_tasks {
+        task.abort();
+    }
     if let Some(checks) = checks {
         checks.abort();
     }

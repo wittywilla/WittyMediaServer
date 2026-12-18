@@ -120,23 +120,28 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_app(setup_from_home, None, false, true).await
+        Server::start_app(setup_from_home, None, false, true, |app| app).await
     }
 
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
-        Server::start_app(false, Some(updater), false, true).await
+        Server::start_app(false, Some(updater), false, true, |app| app).await
     }
 
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
-        Server::start_app(false, None, true, true).await
+        Server::start_app(false, None, true, true, |app| app).await
     }
 
     /// Without the areas' services (notifications, remote access): what they answer is 503.
     pub async fn start_bare() -> Server {
-        Server::start_app(false, None, false, false).await
+        Server::start_app(false, None, false, false, |app| app).await
+    }
+
+    /// With the app built further by `build`, such as an area's own service put in the place of the one it has.
+    pub async fn start_built(build: impl FnOnce(App) -> App) -> Server {
+        Server::start_app(false, None, false, true, build).await
     }
 
     async fn start_app(
@@ -144,6 +149,7 @@ impl Server {
         updater: Option<wms_update::Updater>,
         with_diag: bool,
         areas: bool,
+        build: impl FnOnce(App) -> App,
     ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
@@ -185,8 +191,11 @@ impl Server {
             service.set_router_finder(none);
             app = app.remote(service.clone());
             remote = Some(service);
+            let together = wms_together::Service::new(wms_together::Fixed::default(), wms_together::NoItems);
+            together.start();
+            app = app.together(together);
         }
-        let router = app.router();
+        let router = build(app).router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
         Server { address, core, notify, remote, network, data: folder.path().to_path_buf(), db, _folder: folder }
     }

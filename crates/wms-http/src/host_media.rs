@@ -89,11 +89,26 @@ impl std::fmt::Debug for LiveSource {
     }
 }
 
+/// How soon a source that dropped is opened again, and how long to wait between tries at most: it doubles each time.
+#[derive(Debug, Clone, Copy)]
+pub struct Backoff {
+    /// The wait before the first try.
+    pub first: Duration,
+    /// The longest wait.
+    pub max: Duration,
+}
+
+impl Default for Backoff {
+    fn default() -> Self {
+        Backoff { first: Duration::from_secs(2), max: Duration::from_secs(30) }
+    }
+}
+
 /// How a live stream is made.
 #[derive(Debug, Clone)]
 pub struct LiveOptions {
-    /// Whether it has a picture; false for radio.
-    pub has_video: bool,
+    /// When the stream of a module drops, how it is opened again.
+    pub retry: Backoff,
     /// The length of each piece, seconds.
     pub segment_sec: u32,
     /// How many pieces the playlist holds: how far back a player can go.
@@ -102,7 +117,7 @@ pub struct LiveOptions {
 
 impl Default for LiveOptions {
     fn default() -> Self {
-        LiveOptions { has_video: true, segment_sec: 4, window: 6 }
+        LiveOptions { retry: Backoff::default(), segment_sec: 4, window: 6 }
     }
 }
 
@@ -140,6 +155,8 @@ pub struct FileOptions {
     pub append: bool,
     /// When to stop on its own.
     pub until: Option<SystemTime>,
+    /// When the stream of a module drops, how it is opened again (to add to the same file, until `until`).
+    pub retry: Backoff,
 }
 
 /// A started stream.
@@ -172,14 +189,111 @@ impl Drop for Announce {
     }
 }
 
+/// What a module's stream starts with, and the rest of it.
+struct Feed {
+    head: Vec<u8>,
+    body: ModuleBody,
+}
+
+/// How to open a module's stream again for the same person.
+struct Reopen {
+    reader: Arc<dyn ModuleReader>,
+    viewer: Viewer,
+    feature: String,
+    route: String,
+}
+
+enum Opening {
+    /// The guard refused it: that is final.
+    Refused,
+}
+
+impl Reopen {
+    /// Opens it and reads the start, which the guard looks at before FFmpeg is given anything.
+    async fn open(&self) -> Result<Feed, Problem> {
+        let feed = self.read().await?;
+        wms_guard::check_stream("pipe:0", &feed.head, None).map_err(protected)?;
+        Ok(feed)
+    }
+
+    async fn read(&self) -> Result<Feed, Problem> {
+        if !self.route.starts_with('/') || self.route.len() > 512 || self.route.contains("..") {
+            return Err(Problem::new(http::StatusCode::BAD_REQUEST, "invalid", "That route isn't allowed"));
+        }
+        let mut body =
+            self.reader.read_feature(&self.feature, &self.route, Some(&self.viewer)).await.map_err(|e| match e {
+                ReadError::NotFound => Problem::new(
+                    http::StatusCode::FAILED_DEPENDENCY,
+                    "no_provider",
+                    "No installed module provides that stream",
+                ),
+                ReadError::Failed(_) => Problem::new(
+                    http::StatusCode::BAD_GATEWAY,
+                    "source_unavailable",
+                    "The module's stream can't be read right now",
+                ),
+            })?;
+        let mut head = vec![0u8; HEAD];
+        let mut have = 0;
+        let read = async {
+            while have < head.len() {
+                match body.read(&mut head[have..]).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => have += n,
+                }
+            }
+        };
+        let _ = tokio::time::timeout(Duration::from_secs(10), read).await;
+        head.truncate(have);
+        if head.is_empty() {
+            return Err(Problem::new(
+                http::StatusCode::BAD_GATEWAY,
+                "source_unavailable",
+                "The module's stream is empty",
+            ));
+        }
+        Ok(Feed { head, body })
+    }
+
+    /// Opens it again after a drop, waiting before each try and longer each time, as long as it takes.
+    async fn again(&self, backoff: Backoff) -> Result<Feed, Opening> {
+        let mut wait = backoff.first;
+        loop {
+            tokio::time::sleep(wait).await;
+            match self.read().await {
+                Ok(feed) if wms_guard::check_stream("pipe:0", &feed.head, None).is_err() => {
+                    return Err(Opening::Refused);
+                }
+                Ok(feed) => return Ok(feed),
+                Err(_) => wait = (wait * 2).min(backoff.max),
+            }
+        }
+    }
+}
+
+/// Sends the start and the rest of a stream to FFmpeg, until either ends. The read is let go when this returns.
+async fn pump(feed: Feed, mut stdin: tokio::process::ChildStdin) {
+    let Feed { head, mut body } = feed;
+    if stdin.write_all(&head).await.is_ok() {
+        let _ = tokio::io::copy(&mut body, &mut stdin).await;
+    }
+    drop(body);
+    let _ = stdin.shutdown().await;
+}
+
+fn base_args() -> Vec<std::ffi::OsString> {
+    ["-nostdin", "-hide_banner", "-loglevel", "error"].map(Into::into).into()
+}
+
 impl App {
     /// Lets the server read routes of modules, for the sources that name a feature.
     pub fn with_module_reader(&self, reader: Arc<dyn ModuleReader>) {
         let _ = self.module_reader.set(reader);
     }
 
-    fn reader(&self) -> Result<&Arc<dyn ModuleReader>, Problem> {
-        self.module_reader.get().ok_or_else(|| Problem::internal(&"no module reads are set up"))
+    fn reopen(&self, viewer: &Viewer, feature: String, route: String) -> Result<Reopen, Problem> {
+        let reader = self.module_reader.get().ok_or_else(|| Problem::internal(&"no module reads are set up"))?.clone();
+        Ok(Reopen { reader, viewer: viewer.clone(), feature, route })
     }
 
     /// Whether a running session is writing this file.
@@ -202,7 +316,9 @@ impl App {
         self.playbacks.remove(id);
     }
 
-    /// Starts a live stream for this sign-in.
+    /// Starts a live stream for this sign-in. Whether it has a picture is what the stream's start shows, so radio is
+    /// sound only. A stream of a module that drops is opened again with the same address, and the playlist marks the
+    /// break.
     ///
     /// # Errors
     /// A [`Problem`] when the account's time is up, the source can't be read, or this server can't convert video.
@@ -217,7 +333,7 @@ impl App {
         let id = new_id()?;
         let dir = engine.dir.join(format!("live-{}", id.trim_start_matches("v-")));
         tokio::fs::create_dir_all(&dir).await.map_err(|e| Problem::internal(&e))?;
-        let (input, feed) = match source {
+        let (input, first, again, has_video) = match source {
             LiveSource::Playout { items } => {
                 let list = dir.join("playout.ffconcat");
                 let mut text = String::from("ffconcat version 1.0\n");
@@ -232,74 +348,104 @@ impl App {
                     }
                 }
                 tokio::fs::write(&list, text).await.map_err(|e| Problem::internal(&e))?;
-                (Input::parts(wms_guard::check(&list, None).map_err(protected)?), None)
+                let has_video = match items.first() {
+                    Some(item) => engine.tools.probe(&item.path).await.map(|i| i.video().is_some()).unwrap_or(true),
+                    None => true,
+                };
+                (Input::parts(wms_guard::check(&list, None).map_err(protected)?), None, None, has_video)
             }
             LiveSource::Feature { name, route } => {
-                let (head, body) = self.head_of(viewer, &name, &route).await?;
-                let checked = wms_guard::check_stream("pipe:0", &head, None).map_err(protected)?;
-                (Input::file(checked), Some((head, body)))
+                let again = self.reopen(viewer, name, route)?;
+                let feed = again.open().await?;
+                let has_video = engine
+                    .tools
+                    .probe_bytes(&feed.head, Some("mpegts"))
+                    .await
+                    .map(|i| i.video().is_some())
+                    .unwrap_or(true);
+                let checked = wms_guard::check_stream("pipe:0", &feed.head, None).map_err(protected)?;
+                (Input::file(checked), Some(feed), Some(again), has_video)
             }
         };
-        let realtime = feed.is_none();
         let playlist = dir.join("live.m3u8");
-        let mut args: Vec<std::ffi::OsString> =
-            ["-nostdin", "-hide_banner", "-loglevel", "error"].map(Into::into).into();
-        if realtime {
-            args.push("-re".into());
-        }
-        if feed.is_some() {
-            args.extend(PIPE_FORMAT.map(Into::into));
-        }
-        args.extend(input.args());
-        let video = if options.has_video {
-            ["-map", "0:v:0?", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p"]
-        } else {
-            ["-vn", "", "", "", "", "", "", ""]
-        };
-        args.extend(video.iter().filter(|a| !a.is_empty()).map(Into::into));
-        args.extend(["-map", "0:a:0?", "-c:a", "aac", "-ac", "2"].map(Into::into));
-        let flags = "delete_segments+independent_segments+omit_endlist";
-        args.extend(
-            [
-                "-f".to_owned(),
-                "hls".into(),
-                "-hls_time".into(),
-                options.segment_sec.max(1).to_string(),
-                "-hls_list_size".into(),
-                options.window.max(2).to_string(),
-                "-hls_flags".into(),
-                flags.into(),
-                "-hls_segment_filename".into(),
-                dir.join("seg%05d.ts").to_string_lossy().into_owned(),
-                playlist.to_string_lossy().into_owned(),
-            ]
-            .map(Into::into),
-        );
-        let mut child = Child::spawn_with_stdin(
-            &engine.tools.ffmpeg,
-            &args,
-            false,
-            if feed.is_some() { Stdio::piped() } else { Stdio::null() },
-            Stdio::null(),
-            Stdio::null(),
-        )
-        .map_err(|e| Problem::internal(&e))?;
-        let stdin = child.inner_mut().stdin.take();
-        let task = tokio::spawn(async move {
-            let mut child = child;
-            let pump = async {
-                if let (Some((head, mut body)), Some(mut stdin)) = (feed, stdin) {
-                    if stdin.write_all(&head).await.is_ok() {
-                        let _ = tokio::io::copy(&mut body, &mut stdin).await;
-                    }
-                    // The read is over: what FFmpeg has, it finishes.
-                    drop(body);
-                    let _ = stdin.shutdown().await;
+        let ffmpeg = engine.tools.ffmpeg.clone();
+        let args_for = {
+            let (dir, playlist, options) = (dir.clone(), playlist.clone(), options.clone());
+            let realtime = first.is_none();
+            move |restart: bool| {
+                let mut args = base_args();
+                if realtime {
+                    args.push("-re".into());
+                } else {
+                    args.extend(PIPE_FORMAT.map(Into::into));
                 }
-            };
-            let (_, _) = tokio::join!(pump, async {
-                let _ = child.wait().await;
-            });
+                args.extend(input.args());
+                if has_video {
+                    args.extend(
+                        ["-map", "0:v:0?", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p"]
+                            .map(Into::into),
+                    );
+                } else {
+                    args.push("-vn".into());
+                }
+                args.extend(["-map", "0:a:0?", "-c:a", "aac", "-ac", "2"].map(Into::into));
+                // After a drop the list goes on from where it was, and says that the picture jumps.
+                let mut flags = String::from("delete_segments+independent_segments+omit_endlist");
+                if restart {
+                    flags.push_str("+append_list+discont_start");
+                }
+                args.extend(
+                    [
+                        "-f".to_owned(),
+                        "hls".into(),
+                        "-hls_time".into(),
+                        options.segment_sec.max(1).to_string(),
+                        "-hls_list_size".into(),
+                        options.window.max(2).to_string(),
+                        "-hls_flags".into(),
+                        flags,
+                        "-hls_segment_filename".into(),
+                        dir.join("seg%05d.ts").to_string_lossy().into_owned(),
+                        playlist.to_string_lossy().into_owned(),
+                    ]
+                    .map(Into::into),
+                );
+                args
+            }
+        };
+        let retry = options.retry;
+        let task = tokio::spawn(async move {
+            let mut feed = first;
+            let mut restart = false;
+            loop {
+                let piped = feed.is_some();
+                let spawned = Child::spawn_with_stdin(
+                    &ffmpeg,
+                    &args_for(restart),
+                    false,
+                    if piped { Stdio::piped() } else { Stdio::null() },
+                    Stdio::null(),
+                    Stdio::null(),
+                );
+                let Ok(mut child) = spawned else { return };
+                let stdin = child.inner_mut().stdin.take();
+                let feeding = async {
+                    if let (Some(feed), Some(stdin)) = (feed.take(), stdin) {
+                        pump(feed, stdin).await;
+                    }
+                };
+                let waiting = async {
+                    let _ = child.wait().await;
+                };
+                tokio::join!(feeding, waiting);
+                // A playout that has run through is over; a stream of a module that stopped is opened again.
+                let Some(again) = &again else { return };
+                match again.again(retry).await {
+                    Ok(next) => feed = Some(next),
+                    Err(_) => return,
+                }
+                restart = true;
+            }
         });
         let run = Arc::new(LiveRun { dir, playlist, task: tokio::sync::Mutex::new(Some(task)) });
         let stopper: Stopper = {
@@ -312,10 +458,11 @@ impl App {
         let entry =
             Entry::new(viewer.account.id, viewer.session, How::Live(run), PathBuf::new(), playing).stopping(stopper);
         self.playbacks.insert(id.clone(), entry);
-        Ok(StartedStream { url: Some(address(&id, "master.m3u8")), id, has_video: options.has_video })
+        Ok(StartedStream { url: Some(address(&id, "master.m3u8")), id, has_video })
     }
 
-    /// Writes a source to a file for this sign-in, with no picture shown and no screen time counted.
+    /// Writes a source to a file for this sign-in, with no picture shown and no screen time counted. When a module's
+    /// stream drops it is opened again and added to the same file, until the stop time.
     ///
     /// # Errors
     /// A [`Problem`] when the source can't be read, the file can't be opened, or this server can't convert video.
@@ -333,73 +480,95 @@ impl App {
         if let Some(folder) = options.output.parent() {
             tokio::fs::create_dir_all(folder).await.map_err(|e| Problem::internal(&e))?;
         }
-        let mut file = tokio::fs::OpenOptions::new()
-            .create(true)
-            .write(true)
-            .append(options.append)
-            .truncate(!options.append)
-            .open(&options.output)
-            .await
-            .map_err(|e| Problem::internal(&e))?;
-        let (input, feed) = match source {
-            FileSource::Path(path) => (Input::file(wms_guard::check(&path, None).map_err(protected)?), None),
+        let open = |append: bool| {
+            tokio::fs::OpenOptions::new()
+                .create(true)
+                .write(true)
+                .append(append)
+                .truncate(!append)
+                .open(&options.output)
+        };
+        let file = open(options.append).await.map_err(|e| Problem::internal(&e))?;
+        let (input, first, again) = match source {
+            FileSource::Path(path) => (Input::file(wms_guard::check(&path, None).map_err(protected)?), None, None),
             FileSource::Feature { name, route } => {
-                let (head, body) = self.head_of(viewer, &name, &route).await?;
-                let checked = wms_guard::check_stream("pipe:0", &head, None).map_err(protected)?;
-                (Input::file(checked), Some((head, body)))
+                let again = self.reopen(viewer, name, route)?;
+                let feed = again.open().await?;
+                let checked = wms_guard::check_stream("pipe:0", &feed.head, None).map_err(protected)?;
+                (Input::file(checked), Some(feed), Some(again))
             }
         };
-        let mut args: Vec<std::ffi::OsString> =
-            ["-nostdin", "-hide_banner", "-loglevel", "error"].map(Into::into).into();
-        if feed.is_some() {
+        let mut args = base_args();
+        if first.is_some() {
             args.extend(PIPE_FORMAT.map(Into::into));
         }
         args.extend(input.args());
         args.extend(["-map", "0", "-c", "copy", "-f", "mpegts", "pipe:1"].map(Into::into));
-        let mut child = Child::spawn_with_stdin(
-            &engine.tools.ffmpeg,
-            &args,
-            true,
-            if feed.is_some() { Stdio::piped() } else { Stdio::null() },
-            Stdio::piped(),
-            Stdio::null(),
-        )
-        .map_err(|e| Problem::internal(&e))?;
-        let stdin = child.inner_mut().stdin.take();
-        let mut out = child.inner_mut().stdout.take().ok_or_else(|| Problem::internal(&"no output"))?;
+        let ffmpeg = engine.tools.ffmpeg.clone();
         let until = options.until.and_then(|t| t.duration_since(SystemTime::now()).ok());
         let announce = Announce(options.output.clone());
         let playbacks = self.playbacks.clone();
         let key = id.clone();
+        let (output, retry) = (options.output.clone(), options.retry);
         let task = tokio::spawn(async move {
             let _announce = announce;
-            let _child = child;
-            let feeding = async {
-                if let (Some((head, mut body)), Some(mut stdin)) = (feed, stdin) {
-                    if stdin.write_all(&head).await.is_ok() {
-                        let _ = tokio::io::copy(&mut body, &mut stdin).await;
+            let mut file = file;
+            let mut feed = first;
+            let session = async {
+                loop {
+                    let piped = feed.is_some();
+                    let spawned = Child::spawn_with_stdin(
+                        &ffmpeg,
+                        &args,
+                        true,
+                        if piped { Stdio::piped() } else { Stdio::null() },
+                        Stdio::piped(),
+                        Stdio::null(),
+                    );
+                    let Ok(mut child) = spawned else { return };
+                    let stdin = child.inner_mut().stdin.take();
+                    let Some(mut out) = child.inner_mut().stdout.take() else { return };
+                    let feeding = async {
+                        if let (Some(feed), Some(stdin)) = (feed.take(), stdin) {
+                            pump(feed, stdin).await;
+                        }
+                    };
+                    let writing = async {
+                        let mut buffer = vec![0u8; 64 * 1024];
+                        loop {
+                            match out.read(&mut buffer).await {
+                                Ok(0) | Err(_) => return true,
+                                Ok(n) => {
+                                    if file.write_all(&buffer[..n]).await.is_err() {
+                                        return false;
+                                    }
+                                }
+                            }
+                        }
+                    };
+                    let (_, wrote) = tokio::join!(feeding, writing);
+                    let _ = file.flush().await;
+                    let _ = child.wait().await;
+                    // Not the stream but the file: opening the stream again can't help a disk that is full.
+                    let Some(again) = &again else { return };
+                    if !wrote {
+                        return;
                     }
-                    drop(body);
-                    let _ = stdin.shutdown().await;
-                }
-            };
-            let writing = async {
-                let mut buffer = vec![0u8; 64 * 1024];
-                while let Ok(n) = out.read(&mut buffer).await {
-                    if n == 0 || file.write_all(&buffer[..n]).await.is_err() {
-                        break;
+                    match again.again(retry).await {
+                        Ok(next) => feed = Some(next),
+                        Err(_) => return,
+                    }
+                    match tokio::fs::OpenOptions::new().append(true).open(&output).await {
+                        Ok(f) => file = f,
+                        Err(_) => return,
                     }
                 }
-                let _ = file.flush().await;
-            };
-            let both = async {
-                tokio::join!(feeding, writing);
             };
             match until {
                 Some(limit) => {
-                    let _ = tokio::time::timeout(limit, both).await;
+                    let _ = tokio::time::timeout(limit, session).await;
                 }
-                None => both.await,
+                None => session.await,
             }
             // It is over, however it ended: nothing writes the file any more.
             playbacks.remove(&key);
@@ -421,44 +590,5 @@ impl App {
             Entry::writing(viewer.account.id, viewer.session, How::Write, options.output.clone()).stopping(stopper);
         self.playbacks.insert(id.clone(), entry);
         Ok(StartedStream { id, url: None, has_video: false })
-    }
-
-    /// Opens a module's stream and reads the start of it, which the guard looks at before FFmpeg is given anything.
-    async fn head_of(&self, viewer: &Viewer, feature: &str, route: &str) -> Result<(Vec<u8>, ModuleBody), Problem> {
-        if !route.starts_with('/') || route.len() > 512 || route.contains("..") {
-            return Err(Problem::new(http::StatusCode::BAD_REQUEST, "invalid", "That route isn't allowed"));
-        }
-        let mut body = self.reader()?.read_feature(feature, route, Some(viewer)).await.map_err(|e| match e {
-            ReadError::NotFound => Problem::new(
-                http::StatusCode::FAILED_DEPENDENCY,
-                "no_provider",
-                "No installed module provides that stream",
-            ),
-            ReadError::Failed(_) => Problem::new(
-                http::StatusCode::BAD_GATEWAY,
-                "source_unavailable",
-                "The module's stream can't be read right now",
-            ),
-        })?;
-        let mut head = vec![0u8; HEAD];
-        let mut have = 0;
-        let read = async {
-            while have < head.len() {
-                match body.read(&mut head[have..]).await {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => have += n,
-                }
-            }
-        };
-        let _ = tokio::time::timeout(Duration::from_secs(10), read).await;
-        head.truncate(have);
-        if head.is_empty() {
-            return Err(Problem::new(
-                http::StatusCode::BAD_GATEWAY,
-                "source_unavailable",
-                "The module's stream is empty",
-            ));
-        }
-        Ok((head, body))
     }
 }

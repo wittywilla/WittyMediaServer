@@ -1204,6 +1204,9 @@ struct FakeModules {
     hold: bool,
     seen: Arc<std::sync::Mutex<Vec<Seen>>>,
     released: Arc<std::sync::atomic::AtomicUsize>,
+    /// How many times it was opened; with `drops`, the first that many end by themselves instead of holding.
+    opened: Arc<std::sync::atomic::AtomicUsize>,
+    drops: usize,
 }
 
 struct Held {
@@ -1243,9 +1246,10 @@ impl wms_http::ModuleReader for FakeModules {
         Box<dyn std::future::Future<Output = Result<wms_http::ModuleBody, wms_http::ReadError>> + Send + 'a>,
     > {
         self.seen.lock().unwrap().push((feature.into(), route.into(), for_person.map(|v| v.account.id)));
+        let n = self.opened.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let found = (feature == "tv.tuner").then(|| Held {
             data: std::io::Cursor::new(self.bytes.to_vec()),
-            hold: self.hold,
+            hold: self.hold && n >= self.drops,
             released: self.released.clone(),
         });
         Box::pin(async move {
@@ -1290,12 +1294,20 @@ async fn a_live_stream_from_a_module_slides_and_ends_with_its_stop() {
     let token = server.token("owner").await;
     let folder = tempfile::tempdir().unwrap();
     let bytes = transport_stream(folder.path(), 6).await;
-    let fake = FakeModules { bytes: Arc::new(bytes), hold: true, seen: Arc::default(), released: Arc::default() };
+    let fake = FakeModules {
+        bytes: Arc::new(bytes),
+        hold: true,
+        seen: Arc::default(),
+        released: Arc::default(),
+        opened: Arc::default(),
+        drops: 0,
+    };
     server.app.with_module_reader(Arc::new(fake.clone()));
     let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
     let source = wms_http::LiveSource::Feature { name: "tv.tuner".into(), route: "/stream/slot1".into() };
     let options = wms_http::LiveOptions { segment_sec: 1, window: 3, ..wms_http::LiveOptions::default() };
     let started = server.app.start_live(&viewer, source, &options).await.unwrap();
+    assert!(started.has_video, "the start of the stream shows a picture");
     assert_eq!(
         fake.seen.lock().unwrap()[0],
         ("tv.tuner".to_owned(), "/stream/slot1".to_owned(), Some(viewer.account.id))
@@ -1337,16 +1349,19 @@ async fn a_recording_appends_and_says_it_is_writing_while_it_runs() {
     let _owner = server.owner().await;
     let token = server.token("owner").await;
     let folder = tempfile::tempdir().unwrap();
-    let bytes = transport_stream(folder.path(), 2).await;
-    let fake = FakeModules { bytes: Arc::new(bytes), hold: false, seen: Arc::default(), released: Arc::default() };
-    server.app.with_module_reader(Arc::new(fake.clone()));
+    transport_stream(folder.path(), 2).await;
     let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
     let output = folder.path().join("dvr").join("show.ts");
-    let source = || wms_http::FileSource::Feature { name: "tv.tuner".into(), route: "/stream/slot1".into() };
-    let options = wms_http::FileOptions { output: output.clone(), append: true, until: None };
+    let options = wms_http::FileOptions {
+        output: output.clone(),
+        append: true,
+        until: None,
+        retry: wms_http::Backoff::default(),
+    };
     let mut sizes = Vec::new();
     for _ in 0..2 {
-        server.app.start_file(&viewer, source(), &options).await.unwrap();
+        let source = wms_http::FileSource::Path(folder.path().join("plain.ts"));
+        server.app.start_file(&viewer, source, &options).await.unwrap();
         for _ in 0..200 {
             if !server.app.writing(&output) {
                 break;
@@ -1358,4 +1373,113 @@ async fn a_recording_appends_and_says_it_is_writing_while_it_runs() {
     }
     assert!(sizes[0] > 10_000, "{sizes:?}");
     assert!(sizes[1] > sizes[0] * 3 / 2, "a second session adds to the same file: {sizes:?}");
+}
+
+#[tokio::test]
+async fn a_recording_whose_stream_drops_opens_it_again_and_adds_to_the_file() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let bytes = transport_stream(folder.path(), 2).await;
+    let fake = FakeModules {
+        bytes: Arc::new(bytes),
+        hold: false,
+        seen: Arc::default(),
+        released: Arc::default(),
+        opened: Arc::default(),
+        drops: 0,
+    };
+    server.app.with_module_reader(Arc::new(fake.clone()));
+    let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    let output = folder.path().join("dvr").join("drops.ts");
+    let source = wms_http::FileSource::Feature { name: "tv.tuner".into(), route: "/stream/slot1".into() };
+    let options = wms_http::FileOptions {
+        output: output.clone(),
+        append: false,
+        until: Some(std::time::SystemTime::now() + Duration::from_secs(5)),
+        retry: wms_http::Backoff { first: Duration::from_millis(50), max: Duration::from_millis(200) },
+    };
+    server.app.start_file(&viewer, source, &options).await.unwrap();
+    assert!(server.app.writing(&output));
+    for _ in 0..150 {
+        if !server.app.writing(&output) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(!server.app.writing(&output), "it ended at its stop time");
+    let opened = fake.opened.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(opened >= 2, "opened {opened} times");
+    let one = fake.bytes.len() as u64;
+    assert!(std::fs::metadata(&output).unwrap().len() > one * 3 / 2, "every opening added to the one file");
+    assert_eq!(fake.released.load(std::sync::atomic::Ordering::SeqCst), opened, "every read was let go");
+}
+
+#[tokio::test]
+async fn a_live_stream_that_drops_goes_on_at_the_same_address_with_a_break_marked() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let bytes = transport_stream(folder.path(), 4).await;
+    let fake = FakeModules {
+        bytes: Arc::new(bytes),
+        hold: true,
+        seen: Arc::default(),
+        released: Arc::default(),
+        opened: Arc::default(),
+        drops: 1,
+    };
+    server.app.with_module_reader(Arc::new(fake.clone()));
+    let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    let source = wms_http::LiveSource::Feature { name: "tv.tuner".into(), route: "/stream/slot1".into() };
+    let options = wms_http::LiveOptions {
+        segment_sec: 1,
+        window: 10,
+        retry: wms_http::Backoff { first: Duration::from_millis(50), max: Duration::from_millis(200) },
+    };
+    let started = server.app.start_live(&viewer, source, &options).await.unwrap();
+    let base = started.url.clone().unwrap().strip_suffix("master.m3u8").unwrap().to_owned();
+    // The first opening ends by itself; the stream is opened again and the list says the picture jumps.
+    let list = playlist_when(&server, &format!("{base}playlist.m3u8"), |t| t.contains("#EXT-X-DISCONTINUITY\n")).await;
+    assert!(fake.opened.load(std::sync::atomic::Ordering::SeqCst) >= 2, "{list}");
+    assert!(!list.contains("ENDLIST"), "{list}");
+    // The first opening was let go when it dropped; the second is held until the stop.
+    assert_eq!(fake.released.load(std::sync::atomic::Ordering::SeqCst), 1);
+    server.app.stop_stream(viewer.session, &started.id).await;
+    for _ in 0..50 {
+        if fake.released.load(std::sync::atomic::Ordering::SeqCst) == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(fake.released.load(std::sync::atomic::Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn a_stream_with_sound_alone_is_radio() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let ts = folder.path().join("radio.ts");
+    ffmpeg(
+        &ffmpeg_path().await,
+        &["-f", "lavfi", "-i", "sine=duration=6:frequency=440", "-c:a", "aac", "-f", "mpegts", ts.to_str().unwrap()],
+    );
+    let fake = FakeModules {
+        bytes: Arc::new(std::fs::read(&ts).unwrap()),
+        hold: true,
+        seen: Arc::default(),
+        released: Arc::default(),
+        opened: Arc::default(),
+        drops: 0,
+    };
+    server.app.with_module_reader(Arc::new(fake.clone()));
+    let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    let source = wms_http::LiveSource::Feature { name: "tv.tuner".into(), route: "/stream/radio".into() };
+    let started = server.app.start_live(&viewer, source, &wms_http::LiveOptions::default()).await.unwrap();
+    assert!(!started.has_video);
+    server.app.stop_stream(viewer.session, &started.id).await;
 }

@@ -35,7 +35,8 @@ use wms_library::Library;
 
 pub use api::StartedDisc;
 pub use host_media::{
-    FileOptions, FileSource, LiveOptions, LiveSource, ModuleBody, ModuleReader, PlayoutItem, ReadError, StartedStream,
+    Backoff, FileOptions, FileSource, LiveOptions, LiveSource, ModuleBody, ModuleReader, PlayoutItem, ReadError,
+    StartedStream,
 };
 pub use internet::Fake;
 pub use network::Network;

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
 //! The folder end to end, against a small in-memory library: export, edit, preview, apply, undo.
 
 use std::cell::RefCell;

@@ -429,9 +429,14 @@ mod tests {
     #[cfg(unix)]
     pub(crate) fn fake_ffmpeg(dir: &Path, script: &str) -> PathBuf {
         use std::os::unix::fs::PermissionsExt as _;
+        // Written under another name and renamed, then a short wait: a test forking in another thread can hold the
+        // write handle for a moment, and running the script then fails with "text file busy" on Linux.
         let p = dir.join("ffmpeg");
-        std::fs::write(&p, format!("#!/bin/sh\n{script}\n")).unwrap();
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let part = dir.join("ffmpeg.part");
+        std::fs::write(&part, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::rename(&part, &p).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(50));
         p
     }
 
@@ -530,7 +535,12 @@ mod tests {
             "no NVIDIA device: not started: {:?}",
             st("h264_nvenc")
         );
-        assert!(st("h264_qsv").working && !st("h264_qsv").no_cap && st("h264_vaapi").working);
+        assert!(
+            st("h264_qsv").working && !st("h264_qsv").no_cap && st("h264_vaapi").working,
+            "{:?} {:?}",
+            st("h264_qsv"),
+            st("h264_vaapi")
+        );
         assert!(!st("h264_amf").tested && st("h264_amf").reason.contains("No AMD"), "{:?}", st("h264_amf"));
         assert!(!st("h264_videotoolbox").tested, "VideoToolbox is for a Mac");
         let ran = std::fs::read_to_string(&log).unwrap();

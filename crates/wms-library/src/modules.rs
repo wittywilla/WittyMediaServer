@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
 //! What modules have to do with an item: which module's scan hook identified it, and the play route a module set.
 
 use rusqlite::{OptionalExtension, params};

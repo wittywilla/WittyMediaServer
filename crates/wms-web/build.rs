@@ -34,8 +34,10 @@ fn main() -> io::Result<()> {
         bytes.hash(&mut hash);
         let (name, gzip) = name.strip_suffix(".gz").map_or((name.as_str(), false), |n| (n, true));
         let tag = format!("\"{:016x}\"", hash.finish());
-        writeln!(statics, "static F{n}: [u8; {}] = *include_bytes!({path:?});", bytes.len()).map_err(io::Error::other)?;
-        writeln!(list, "File {{ name: {name:?}, gzip: {gzip}, tag: {tag:?}, bytes: &F{n} }},").map_err(io::Error::other)?;
+        writeln!(statics, "static F{n}: [u8; {}] = *include_bytes!({path:?});", bytes.len())
+            .map_err(io::Error::other)?;
+        writeln!(list, "File {{ name: {name:?}, gzip: {gzip}, tag: {tag:?}, bytes: &F{n} }},")
+            .map_err(io::Error::other)?;
     }
     let code = format!("{{\n{statics}&[\n{list}]\n}}");
     fs::write(Path::new(&env::var_os("OUT_DIR").unwrap_or_default()).join("files.rs"), code)

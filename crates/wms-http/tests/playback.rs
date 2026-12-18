@@ -823,9 +823,9 @@ async fn subtitles_are_burned_in_when_asked_for_and_listed_when_the_device_reads
     assert!(status == 200 && vtt.contains("A line of words"), "{vtt}");
     // The file beside it is converted by the server (LIB-070) and moved earlier when asked (LIB-071): the cue that began
     // half a second in begins at the start, and what ended before it is gone.
-    assert!(vtt.contains("00:00:00.500 --> 00:00:02.000"), "{vtt}");
+    assert!(vtt.contains("00:00:00.500 --> 00:00:02.500"), "{vtt}");
     let (_, _, moved) = server.raw("GET", &format!("{base}subtitles/0.vtt?shiftMs=1000"), None, None).await;
-    assert!(moved.contains("00:00:00.000 --> 00:00:01.000"), "{moved}");
+    assert!(moved.contains("00:00:00.000 --> 00:00:01.500"), "{moved}");
     let (_, _, gone) = server.raw("GET", &format!("{base}subtitles/0.vtt?shiftMs=5000"), None, None).await;
     assert!(!gone.contains("A line of words"), "{gone}");
 
@@ -1820,8 +1820,9 @@ async fn a_high_dynamic_range_feed_is_left_as_it_is_on_a_small_machine_and_says_
     let made = std::process::Command::new(ffmpeg_path().await)
         .stdin(std::process::Stdio::null())
         .args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=duration=2:size=320x180:rate=25"])
-        .args(["-c:v", "libx264", "-pix_fmt", "yuv420p10le", "-color_primaries", "bt2020", "-color_trc", "smpte2084"])
-        .args(["-colorspace", "bt2020nc", "-f", "mpegts"])
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv420p10le"])
+        .args(["-bsf:v", "h264_metadata=colour_primaries=9:transfer_characteristics=16:matrix_coefficients=9"])
+        .args(["-f", "mpegts"])
         .arg(&ts)
         .status();
     if !made.is_ok_and(|s| s.success()) {

@@ -21,6 +21,15 @@ def git(*args, check=True):
     return r
 
 
+def workspace_error():
+    r = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline"], capture_output=True,
+                       text=True)
+    if r.returncode == 0:
+        return None
+    lines = [x.strip() for x in r.stderr.splitlines() if x.strip()]
+    return " ".join(lines[:6])[-400:]
+
+
 def main():
     group = sys.argv[1]
     out = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -31,6 +40,7 @@ def main():
         entry = {k: b[k] for k in ("branch", "rev", "owner", "gives") if k in b}
         try:
             git("fetch", "-q", "origin", b["rev"])
+            before = git("rev-parse", "HEAD").stdout.strip()
             r = git(*ident, "merge", "--no-edit", "-q", "FETCH_HEAD", check=False)
             conflicts = git("diff", "--name-only", "--diff-filter=U", check=False).stdout.split()
             if r.returncode != 0 and conflicts and all(c.endswith("Cargo.lock") for c in conflicts):
@@ -45,7 +55,15 @@ def main():
                 entry["why"] = "conflicts in " + ", ".join(conflicts[:8]) if conflicts else r.stderr.strip()[-400:]
                 done["left out"].append(entry)
             else:
-                done["merged"].append(entry)
+                # A merge git calls clean can still break the workspace (both sides adding the same dependency in
+                # different places: a duplicate key). Then that branch is left out too.
+                broken = workspace_error()
+                if broken:
+                    git("reset", "-q", "--hard", before)
+                    entry["why"] = "merges, but the workspace doesn't load: " + broken
+                    done["left out"].append(entry)
+                else:
+                    done["merged"].append(entry)
         except RuntimeError as e:
             entry["why"] = str(e)[-400:]
             done["left out"].append(entry)

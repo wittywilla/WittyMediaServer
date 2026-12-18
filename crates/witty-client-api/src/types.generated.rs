@@ -3864,6 +3864,9 @@ pub struct Item {
     /// `disc`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disc: Option<ItemDisc>,
+    /// The address of the clip of a live photo, good for an hour and for this account only. Ask for the title again for a new one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion: Option<String>,
 }
 
 impl Validate for Item {
@@ -9736,6 +9739,24 @@ impl Validate for ListItemsQuery {
         if let Some(v) = &self.cursor {
             check::length(v, None, Some(500), &format!("{at}/cursor"))?;
         }
+        Ok(())
+    }
+}
+
+/// What `getItemMotion` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetItemMotionQuery {
+    /// `a`
+    pub a: String,
+    /// `exp`
+    pub exp: String,
+    /// `sig`
+    pub sig: String,
+}
+
+impl Validate for GetItemMotionQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

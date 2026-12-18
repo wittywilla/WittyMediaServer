@@ -370,6 +370,13 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["items"])?, query)?, None::<&()>).await
     }
 
+    /// The short clip of a live photo, for a page to play muted.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_item_motion_path(&self, item_id: &str, query: &GetItemMotionQuery) -> Result<String, Error> {
+        with_query(path(&["items", item_id, "motion"])?, query)
+    }
+
     /// One title.
     pub async fn get_item(&self, item_id: &str) -> Result<Item, Error> {
         self.send(Method::GET, path(&["items", item_id])?, None::<&()>).await

@@ -208,6 +208,11 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("item_reactions", USERS),
     ("item_comments", USERS),
     ("creator_subs", USERS),
+    // Which version of each installed module runs and what it was allowed: it goes with the modules' files.
+    ("modules", MODULES),
+    ("log_settings", SETTINGS),
+    // What each account turned off being told.
+    ("notify_muted", USERS),
 ];
 
 /// Tables that stay out of every backup, for a reason:
@@ -216,6 +221,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
 /// - migrations and sqlite's own: the new database has its own.
 /// - queues: each belongs to a sign-in, and sign-ins never come back.
 /// - scans in progress and answers kept from other services: they belong to this machine's run, and are asked again.
+/// - notifications: what this machine had to say about itself, then.
+/// - notification channels: an administrator's own, which can hold the keys of the services they go through.
 pub const NEVER_TABLES: &[&str] = &[
     "sessions",
     "tasks",
@@ -226,6 +233,8 @@ pub const NEVER_TABLES: &[&str] = &[
     "library_scans",
     "watch_answers",
     "listing_checks",
+    "notifications",
+    "notify_channels",
 ];
 
 pub(crate) fn table_part(table: &str) -> Option<&'static str> {

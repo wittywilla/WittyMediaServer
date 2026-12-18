@@ -87,4 +87,4 @@ Contract `api/client/remote.yaml` (tag `remote`), handlers in `crates/wms-http/s
 - The router forwarding asks for the same port outside as inside (the holder has one port in a `Want`). `externalPort` is kept, and used for the address a Let's Encrypt domain gives, but a different outside port isn't asked for yet.
 - The connection limits (`ConnLimit`) aren't shared with the encrypted port, and `Policy::resolve` isn't yet what decides a request's place (`you.place` is machine, home or internet from the HTTP layer's own rules; `vpn` isn't found). Both belong to the request pipeline.
 - The start-up keys are read from the environment only (`WITTY_REMOTE_ACCESS`, `WITTY_TRUSTED_PROXIES`); the flags and the config file keys need `wms-config`.
-- `lanDiscovery` and the mDNS service aren't started by the server yet (not a route).
+- The mDNS and UDP service is started by `wms-server` (`commands/areas.rs`, `Discovery`) after the port is bound, follows `lanDiscovery` and the server's name, and says goodbye at shutdown. The API toggle for `lanDiscovery` is still the HTTP wave; until then the setting is read from the database row.

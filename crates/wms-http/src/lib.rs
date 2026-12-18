@@ -92,8 +92,6 @@ pub struct Caller {
     range: Option<String>,
     /// The tags of the answer the caller already holds (`If-None-Match`).
     if_none_match: Option<String>,
-    /// The part of a file the caller asked for (`Range`).
-    range: Option<String>,
 }
 
 impl Caller {

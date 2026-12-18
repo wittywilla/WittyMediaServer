@@ -628,10 +628,10 @@ mod tests {
 
     /// Workers have small stacks, and a debug build polls these in place: a future that grows past this has a
     /// buffer or a big local held across an await again (a 16 KB array did that once, and the scan overflowed).
-    #[test]
-    fn what_reads_a_file_stays_small_as_a_future() {
+    #[tokio::test]
+    async fn what_reads_a_file_stays_small_as_a_future() {
         const LIMIT: usize = 8 << 10;
-        let t = tools();
+        let Some(t) = tools().await else { return };
         let path = Path::new("a.mkv");
         let input = [OsString::from("a.mkv")];
         let sizes = [

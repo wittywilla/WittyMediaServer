@@ -19,7 +19,7 @@ FILE = ROOT / "crates" / "wms-diag" / "data" / "libraries.json"
 def main() -> int:
     meta = json.loads(
         subprocess.run(
-            ["cargo", "metadata", "--format-version", "1", "--locked"],
+            ["cargo", "metadata", "--format-version", "1", "--locked", "--all-features"],
             cwd=ROOT,
             check=True,
             capture_output=True,

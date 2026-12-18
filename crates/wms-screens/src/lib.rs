@@ -150,8 +150,7 @@ impl Builder {
 
     /// The screens.
     pub fn build(self) -> Screens {
-        // The catalogue is read on first use; read it now rather than in someone's first page.
-        let _ = ws::catalogue::catalogue();
+        // The catalogue is read on first use, not here: a server nobody asks for a page keeps its memory.
         Screens(Arc::new(Inner {
             core: self.core,
             sources: self.sources,

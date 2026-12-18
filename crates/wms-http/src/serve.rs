@@ -14,11 +14,13 @@ use axum::{Router, body::Body};
 use hyper::{Request, body::Incoming, server::conn::http1};
 use hyper_util::{
     rt::{TokioIo, TokioTimer},
-    server::graceful::GracefulShutdown,
     service::TowerToHyperService,
 };
 use socket2::{Domain, Protocol, Socket, Type};
-use tokio::{net::TcpListener, sync::Semaphore};
+use tokio::{
+    net::TcpListener,
+    sync::{Semaphore, watch},
+};
 use tower::ServiceExt;
 
 use crate::Peer;
@@ -64,7 +66,9 @@ pub async fn serve(listener: TcpListener, router: Router, stop: impl Future<Outp
     // Someone who opens a connection and says nothing doesn't keep it. The buffers are what a connection costs in
     // memory, so they're small: headers fit, and bodies are streamed through them.
     http.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(15)).max_buf_size(32 << 10);
-    let open = GracefulShutdown::new();
+    // Stopping: every open connection is told to finish what it's answering and close. Each holds a place in `room`
+    // until it's gone, so all the places coming back means everything finished.
+    let (closing, _) = watch::channel(false);
     let room = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     let mut stop = pin!(stop);
     loop {
@@ -92,16 +96,27 @@ pub async fn serve(listener: TcpListener, router: Router, stop: impl Future<Outp
         });
         let connection =
             http.serve_connection(TokioIo::new(stream), TowerToHyperService::new(router)).with_upgrades();
-        let connection = open.watch(connection);
+        let mut told = closing.subscribe();
         tokio::spawn(async move {
             let _place = place;
-            if let Err(error) = connection.await {
+            let mut connection = pin!(connection);
+            let ended = tokio::select! {
+                ended = connection.as_mut() => ended,
+                // It only ever changes to "stop" (or goes away with the server), so any change means stop.
+                _ = told.changed() => {
+                    connection.as_mut().graceful_shutdown();
+                    connection.await
+                }
+            };
+            if let Err(error) = ended {
                 tracing::debug!(%error, "a connection ended badly");
             }
         });
     }
     drop(listener);
-    if tokio::time::timeout(GOODBYE, open.shutdown()).await.is_err() {
+    closing.send_replace(true);
+    let all = room.acquire_many(MAX_CONNECTIONS as u32);
+    if tokio::time::timeout(GOODBYE, all).await.is_err() {
         tracing::warn!("some requests were cut off");
     }
 }

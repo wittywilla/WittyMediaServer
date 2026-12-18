@@ -202,20 +202,20 @@ components:
         id: { type: string, description: 'The title or show, when the line is one.' }
         name: { type: string }
         sub: { type: string }
-        seconds: { type: number, format: double }
+        seconds: { type: number }
     YearReview:
       type: object
       required: [year, seconds, items, days, longestRun, byType, byMonth, topTitles, topShows, topArtists, topCreators, topGenres, years]
       properties:
         year: { type: integer, format: int32 }
-        seconds: { type: number, format: double }
+        seconds: { type: number }
         items: { type: integer, format: int64, description: How many titles. }
         days: { type: integer, format: int64, description: On how many days. }
         longestRun: { type: integer, format: int64, description: The most days in a row. }
         busiestDay: { type: integer, format: int32, description: 'YYYYMMDD.' }
-        busiestSeconds: { type: number, format: double }
+        busiestSeconds: { type: number }
         byType: { type: array, items: { $ref: '#/components/schemas/ReviewEntry' }, description: Time by kind of library. }
-        byMonth: { type: array, items: { type: number, format: double }, description: 'Twelve numbers, January first.' }
+        byMonth: { type: array, items: { type: number }, description: 'Twelve numbers, January first.' }
         topTitles: { type: array, items: { $ref: '#/components/schemas/ReviewEntry' } }
         topShows: { type: array, items: { $ref: '#/components/schemas/ReviewEntry' } }
         topArtists: { type: array, items: { $ref: '#/components/schemas/ReviewEntry' } }
@@ -228,7 +228,7 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
-        seconds: { type: number, format: double }
+        seconds: { type: number }
         people: { type: integer, format: int64, description: How many accounts watched it. }
         titles: { type: integer, format: int64, description: How many titles of it were watched. }
     WatchStats:
@@ -258,7 +258,7 @@ components:
       type: object
       additionalProperties: false
       properties:
-        seconds: { type: number, format: double, minimum: 0 }
+        seconds: { type: number, minimum: 0 }
         completed: { type: boolean }
         skipped: { type: boolean }
     RecentSearches:

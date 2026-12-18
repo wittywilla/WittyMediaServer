@@ -198,9 +198,9 @@ components:
         artist: { type: string, maxLength: 200, description: 'An artist, album artist or studio.' }
         yearFrom: { type: integer, format: int32, minimum: 0 }
         yearTo: { type: integer, format: int32, minimum: 0 }
-        ratingMin: { type: number, format: double, minimum: 0 }
-        runtimeMinSec: { type: number, format: double, minimum: 0 }
-        runtimeMaxSec: { type: number, format: double, minimum: 0 }
+        ratingMin: { type: number, minimum: 0 }
+        runtimeMinSec: { type: number, minimum: 0 }
+        runtimeMaxSec: { type: number, minimum: 0 }
         watched: { type: string, maxLength: 20, description: 'yes, no or started: what this account has watched. Left out is either.' }
         liked: { type: boolean, description: Only what this account liked. }
         addedWithinDays: { type: integer, format: int32, minimum: 0 }

@@ -201,8 +201,9 @@ async fn where_you_got_to_is_kept_for_you_alone() {
     // It shows in the title and in lists.
     assert_eq!(owner.get_item(&film).await.unwrap().progress, Some(Progress { position_ms: 120_000, watched: false }));
     let list = owner.list_items(&ListItemsQuery::default()).await.unwrap();
-    assert_eq!(list.items[0].progress.as_ref().map(|p| p.position_ms), Some(120_000));
-    assert_eq!(list.items[1].progress, None);
+    let started = list.items.iter().find(|i| i.id == film).unwrap();
+    assert_eq!(started.progress.as_ref().map(|p| p.position_ms), Some(120_000));
+    assert!(list.items.iter().filter(|i| i.id != film).all(|i| i.progress.is_none()));
     // Near the end counts as watched, and starts over.
     owner.save_progress(&film, &ProgressInput { position_ms: 3_500_000, watched: None }).await.unwrap();
     assert_eq!(owner.get_progress(&film).await.unwrap(), Progress { position_ms: 0, watched: true });

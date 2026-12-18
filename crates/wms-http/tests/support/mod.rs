@@ -178,7 +178,7 @@ impl Server {
         let (parts, body) = self.wire().open(request.body(body).unwrap()).await.unwrap().into_parts();
         let endless = parts.headers.get(header::CONTENT_TYPE).is_some_and(|kind| kind == "text/event-stream");
         let body = if endless { Bytes::new() } else { body.collect().await.unwrap().to_bytes() };
-        (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
+        (parts.status, parts.headers, String::from_utf8_lossy(&body).into_owned())
     }
 
     /// One request with these headers and no body, as a browser might send it.

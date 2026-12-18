@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { fitWidth, sized } from '../../api'
 import { useArtColour } from '../../audio/art'
-import { Placeholder } from '../../components/common'
+import { Placeholder } from '../../ui/Placeholder'
 import { Art } from './ui'
 import { t } from '../../i18n'
 import { useSubBar } from '../../shell/useSubBar'

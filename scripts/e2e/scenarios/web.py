@@ -57,4 +57,4 @@ def web(t):
     def _():
         t.need(seen, "the web check didn't run")
         assert not seen.get("failed"), seen["failed"]
-        assert not seen.get("consoleErrors"), seen["consoleErrors"][:10]
+        assert not seen.get("consoleErrors"), {"console": seen["consoleErrors"][:10], "404": seen.get("missing", [])[:10]}

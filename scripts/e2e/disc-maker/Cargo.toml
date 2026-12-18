@@ -12,6 +12,6 @@ publish = false
 license = "AGPL-3.0-or-later"
 
 [dependencies]
-witty-dvd = { git = "https://github.com/wittywilla/WittyDVD", rev = "754c5a13c41763bb554b46da145a3c7383abece3", features = ["testkit"] }
+witty-dvd = { git = "https://github.com/wittywilla/WittyDVD", rev = "ba641604537a7abcd8826a3c3d233c84fab05ce7", features = ["testkit"] }
 
 [workspace]

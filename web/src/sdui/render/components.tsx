@@ -6,17 +6,15 @@
 // parts, their line limits, the picture, the role and label. Nothing here works out what
 // to show.
 
-import { Fragment, lazy, memo, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, memo, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { mediaUrl, serverBase } from '../../api'
-import { Placeholder } from '../../components/common'
+import { media, origin, poster, slot, useHost } from '../host'
+import { Placeholder } from '../../ui/Placeholder'
 import { QrCode } from '../../components/QrCode'
 import { countWords } from '../../libraryNouns'
-import { useApp } from '../../state'
-import { useAudio } from '../../audio/player'
 import { IconCheck, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRight, IconSearch, IconStar } from '../../icons'
 import { listen, voiceSearchAvailable } from '../../voice'
-import { Pop } from '../../audio/controls'
+import { Pop } from '../../ui/Pop'
 import { tokenVar } from '../../themeOverrides'
 import { Tabs as TabStrip } from '../../ui/Choice'
 import { Select } from '../../ui/Field'
@@ -51,8 +49,6 @@ setWords(t, tn, tx, bidi)
 // With every card drawn the browser counts them itself.
 const placeIn = (i: number, drawn: number, total?: number) => (total && total > drawn ? { 'aria-posinset': i + 1, 'aria-setsize': total } : {})
 
-const NativeViewHost = lazy(() => import('./NativeViewHost'))
-const DetailExtras = lazy(() => import('../extras/DetailExtras'))
 
 type CardDrawn = ViewOf<'Card'>
 type CollectionView = ViewOf<'Shelf' | 'Carousel' | 'Grid'>
@@ -77,11 +73,11 @@ const clamp = (lines: number | undefined): CSSProperties | undefined => (lines &
 const clampClass = (lines: number | undefined) => (lines && lines > 0 ? ' sdui-clamp' : '')
 
 // The picture a card or block asks for: the address as the server wrote it.
-const picture = (image: PictureRef | undefined) => (image?.url.startsWith('/api/') ? mediaUrl(image.url) : '')
+const picture = (image: PictureRef | undefined) => (image?.url.startsWith('/api/') ? media(image.url) : '')
 // A game's cover for drawing it in its case: the card's own picture when that is the cover, else the game's cover (a wide row such as
 // Jump back in sends a backdrop, which isn't what goes on a cartridge's label).
 const coverOf = (p: ComponentProps['Card']) =>
-  (p.image?.kind === 'poster' ? picture(p.image) : mediaUrl(`/api/items/${encodeURIComponent(p.itemId || '')}/poster?w=480`))
+  (p.image?.kind === 'poster' ? picture(p.image) : poster(p.itemId || '', 480))
 
 // Without a picture, a titled thing gets the colour of its own the app's other pages give
 // it (Placeholder); a thing with an icon, or no title, gets that icon on a plain ground.
@@ -134,7 +130,7 @@ const SHAPE_CLASS: Record<string, string> = { poster: '', landscape: ' wide', sq
 
 export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
   const p = view.node.props || {}
-  const { libraries } = useApp()
+  const { libraries } = useHost()
   const { style = '', shape = 'poster' } = p
   const shows = view.shows || []
   const { text, lines } = view
@@ -519,7 +515,7 @@ function QrView({ view }: { view: ViewOf<'QR'> }) {
   const page = usePage()
   const { value = '', isRoute, size = 'm' } = view.node.props || {}
   if (!value) return null
-  const address = isRoute ? (serverBase() || window.location.origin).replace(/\/+$/, '') + value : value
+  const address = isRoute ? origin().replace(/\/+$/, '') + value : value
   const side = { s: 112, m: 160, l: 224 }[size]
   return (
     <figure className="sdui-qr" data-sdui-section={view.id} style={{ '--qr-size': px(side, page.pt), ...scopeStyle(view.node) } as CSSProperties} {...drawn(view)}>
@@ -628,8 +624,6 @@ function HeroView({ view }: { view: ViewOf<'Hero'> }) {
 
 // The looping video behind a title (canvas/): a film's or an episode's own, the one of
 // what a show plays next, or an album's from its songs. Drawn only where one exists.
-const TitleCanvas = lazy(() => import('../../canvas/CanvasVideo').then((m) => ({ default: m.TitleCanvas })))
-const AlbumCanvas = lazy(() => import('../../canvas/CanvasVideo').then((m) => ({ default: m.AlbumCanvas })))
 export function trackIdsOf(root: Node): number[] {
   const out: number[] = []
   const walk = (n: Node) => {
@@ -639,16 +633,26 @@ export function trackIdsOf(root: Node): number[] {
   walk(root)
   return out
 }
+// The app's own parts of a page (host.tsx, Slots), where it has them.
+function Extras(p: { place: 'tools' | 'below'; header: ViewOf<'DetailHeader'>['node']; doc: Document }) {
+  const C = slot('detailExtras')
+  return C ? <Suspense fallback={null}><C {...p} /></Suspense> : null
+}
+function Native({ children, ...p }: { view: string; library: string; inert: boolean; children: ReactNode }) {
+  const C = slot('nativeView')
+  return C ? <C {...p}>{children}</C> : <>{children}</>
+}
 function HeaderCanvas({ header, doc }: { header: ViewOf<'DetailHeader'>['node']; doc: Document }) {
   const p = header.props || {}
+  const AlbumCanvas = slot('albumCanvas'), TitleCanvas = slot('titleCanvas')
   if (p.kind === 'album') {
     const ids = trackIdsOf(doc.root)
-    return ids.length ? <Suspense fallback={null}><AlbumCanvas trackIds={ids} /></Suspense> : null
+    return ids.length && AlbumCanvas ? <Suspense fallback={null}><AlbumCanvas trackIds={ids} /></Suspense> : null
   }
   const own = p.itemId || ''
   const plays = p.actions?.find((b) => b.action.type === 'play')?.action.item || ''
   const id = /^\d+$/.test(own) ? Number(own) : /^\d+$/.test(plays) ? Number(plays) : 0
-  return id ? <Suspense fallback={null}><TitleCanvas itemId={id} /></Suspense> : null
+  return id && TitleCanvas ? <Suspense fallback={null}><TitleCanvas itemId={id} /></Suspense> : null
 }
 
 // Titles whose cover is square: what stands in for a missing one is square too.
@@ -721,7 +725,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
                 )}
               </div>
             )}
-            {!page.inert && <Suspense fallback={null}><DetailExtras place="tools" header={view.node} doc={page.doc} /></Suspense>}
+            {!page.inert && <Extras place="tools" header={view.node} doc={page.doc} />}
           </div>
           {overview && (
             <div className="sdui-overview">
@@ -729,7 +733,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
               {overview.length > 280 && <button type="button" className="btn sm ghost" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? t('Less') : t('More')}</button>}
             </div>
           )}
-          {!page.inert && <Suspense fallback={null}><DetailExtras place="below" header={view.node} doc={page.doc} /></Suspense>}
+          {!page.inert && <Extras place="below" header={view.node} doc={page.doc} />}
         </div>
       </div>
     </div>
@@ -1011,7 +1015,7 @@ function EpisodeRow({ view, compact, synopsis, picture }: { view: CardDrawn; com
 
 function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
   const page = usePage()
-  const { current, playing } = useAudio()
+  const { current, playing } = useHost().audio
   const waiting = loading(view, page.busy(view.id))
   const { showNumbers = true, discs: discCount = 0 } = view.node.props || {}
   const songs = view.children.filter((c): c is ViewOf<'Track'> => c.type === 'Track')
@@ -1422,7 +1426,7 @@ export function Draw({ view, depth }: { view: View; depth: number }): ReactNode 
     case 'NativeView': return (
       <section {...drawn(view)} className="sdui-stack" role="group" aria-label={view.label} data-sdui-section={depth === 1 ? view.id : undefined} style={scopeStyle(view.node)}>
         <Suspense fallback={<div className="loading-box" role="status" aria-label={t('Loading')}><div className="spinner" /></div>}>
-          <NativeViewHost view={view.node.props?.view || ''} library={String(view.node.props?.library ?? '')} inert={!!page.inert}><Inside view={view} depth={depth} /></NativeViewHost>
+          <Native view={view.node.props?.view || ''} library={String(view.node.props?.library ?? '')} inert={!!page.inert}><Inside view={view} depth={depth} /></Native>
         </Suspense>
       </section>
     )

@@ -795,7 +795,8 @@ async fn the_relay_check_gives_what_the_relay_said() {
         let said = RelayChecked { reference, ok: true, error: String::new(), allows: "A film at 720 lines.".into() };
         rig.service.event(Event::RelayChecked(said)).await;
     };
-    let (checked, ()) = tokio::join!(rig.service.relay_check(&format!(" {addr} ")), feed);
+    let pasted = format!(" {addr} ");
+    let (checked, ()) = tokio::join!(rig.service.relay_check(&pasted), feed);
     let checked = checked.unwrap();
     assert!(checked.ok && checked.allows == "A film at 720 lines.");
     assert!(matches!(rig.service.relay_check("  ").await, Err(Error::Invalid { .. })));

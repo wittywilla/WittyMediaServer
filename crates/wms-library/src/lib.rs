@@ -5,16 +5,30 @@
 //!
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
+mod describe;
 mod items;
 mod logos;
+mod matching;
 mod modules;
 mod progress;
 mod search;
 
 use std::time::SystemTime;
 
+pub use describe::facts::network_facts_progress;
+pub use describe::forget::ForgetWhat;
+pub use describe::health::{HealthQuery, problem_kinds};
+pub use describe::listings::{ListedService, ListingSettings};
+pub use describe::metafolder::{Applied, StopFlag};
+pub use describe::nfo_out::SaveReport;
+pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
+pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
 pub use items::{Item, ItemKind, Page, Query, Sort};
 pub use logos::LogoRows;
+pub use matching::{
+    EpisodeListing, EpisodeMap, EpisodeRow, FieldRow, MatchApplied, MatchPage, MatchQueue, QueueQuery, QueueRow,
+    RefreshReport, SuggestReport, SuggestStatus, UndoneStep, suggest_status,
+};
 pub use modules::ItemModules;
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use search::fts_query;
@@ -52,9 +66,8 @@ impl Error {
 /// The library, over the server's database. Cloning it is cheap.
 #[derive(Debug, Clone)]
 pub struct Library {
-    db: Db,
-    #[allow(dead_code, reason = "used by scans to tell devices what changed")]
-    core: Core,
+    pub(crate) db: Db,
+    pub(crate) core: Core,
 }
 
 impl Library {
@@ -70,6 +83,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0001_library.sql"),
     include_str!("../migrations/0002_logos.sql"),
     include_str!("../migrations/0003_item_modules.sql"),
+    include_str!("../migrations/0005_describe.sql"),
 ];
 
 /// Seconds since 1970.

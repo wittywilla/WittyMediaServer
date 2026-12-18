@@ -198,8 +198,7 @@ impl PlaybackApi for App {
             lib::ItemKind::Video | lib::ItemKind::Extra => (PlaybackKind::Clip, false),
             _ => {
                 return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "That can't be played")
-                    .detail("Only songs, films, episodes and videos play.")
-                    .into());
+                    .detail("Only songs, films, episodes and videos play."));
             }
         };
         let files = self.library.media_files(viewer, item.id).await.map_err(library_problem)?;
@@ -327,8 +326,7 @@ impl PlaybackApi for App {
                     "unreadable_file",
                     "That file has no length",
                 )
-                .detail("The server can't tell how long it is, so it can't convert it.")
-                .into());
+                .detail("The server can't tell how long it is, so it can't convert it."));
             }
             let checked = wms_guard::check(&file.path, Some(&info)).map_err(|e| {
                 Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "protected", "That file can't be played")

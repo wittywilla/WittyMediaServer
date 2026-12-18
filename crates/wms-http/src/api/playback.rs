@@ -628,7 +628,12 @@ impl PlaybackApi for App {
                 spec = spec.with_burn(Burn { index: 0, text: true, file: Some(b.path.clone()) });
             }
             let mut renditions = Vec::new();
-            if chosen.subtitle.delivery == SubtitleDelivery::Hls {
+            // The plan only knows the file's own tracks: a track from a file beside it is listed when the device reads them there.
+            let beside_listed = sidecar_chosen.is_some()
+                && body.burn_subtitles != Some(true)
+                && device.hls
+                && device.subtitles.iter().any(|e| e.hls == Some(true));
+            if chosen.subtitle.delivery == SubtitleDelivery::Hls || beside_listed {
                 for (n, sub) in subtitles.iter().enumerate().filter(|(_, s)| s.text) {
                     let t = &subtitle_tracks[n];
                     renditions.push((

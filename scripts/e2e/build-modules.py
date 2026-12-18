@@ -52,17 +52,25 @@ def fetch(repo, rev, into):
 
 
 def toolchain(folder, env, log):
-    """The compiler the module asks for: its rust-toolchain file, else the rust-version its Cargo.toml declares
-    (never whatever happens to be the default here). Linux packages are static (musl): that target too."""
+    """The compiler the module asks for, always named explicitly (RUSTUP_TOOLCHAIN): its rust-toolchain file's
+    channel, else the rust-version its Cargo.toml declares, else stable. Never a toolchain file found further up, such
+    as this repository's when the module is fetched inside it. Linux packages are static (musl): that target too."""
     if not shutil.which("rustup"):
         return
-    pinned = any((folder / f).exists() for f in ("rust-toolchain.toml", "rust-toolchain"))
-    if not pinned and (folder / "Cargo.toml").exists():
+    chosen = None
+    for name in ("rust-toolchain.toml", "rust-toolchain"):
+        f = folder / name
+        if f.exists():
+            text = f.read_text()
+            found = re.search(r'^\s*channel\s*=\s*"([^"]+)"', text, re.M)
+            chosen = found.group(1) if found else text.strip().splitlines()[0].strip()
+            break
+    if not chosen and (folder / "Cargo.toml").exists():
         found = re.search(r'^rust-version\s*=\s*"([0-9.]+)"', (folder / "Cargo.toml").read_text(), re.M)
-        if found:
-            env["RUSTUP_TOOLCHAIN"] = found.group(1)
-            run(["rustup", "toolchain", "install", "--profile", "minimal", found.group(1)], cwd=folder, env=env,
-                log=log)
+        chosen = found.group(1) if found else None
+    env["RUSTUP_TOOLCHAIN"] = chosen or "stable"
+    run(["rustup", "toolchain", "install", "--profile", "minimal", env["RUSTUP_TOOLCHAIN"]], cwd=folder, env=env,
+        log=log)
     if sys.platform.startswith("linux"):
         run(["rustup", "target", "add", f"{platform.machine()}-unknown-linux-musl"], cwd=folder, env=env, log=log)
 

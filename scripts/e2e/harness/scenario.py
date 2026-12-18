@@ -34,14 +34,14 @@ def scenario(name, owner, needs=(), summary=""):
 
 
 class Step:
-    def __init__(self, scenario, rows, what, owner):
-        self.scenario, self.rows, self.what, self.owner = scenario, rows, what, owner
+    def __init__(self, scenario, rows, what, owner, gating=True):
+        self.scenario, self.rows, self.what, self.owner, self.gating = scenario, rows, what, owner, gating
         self.outcome, self.detail, self.seconds = None, "", 0.0
 
     def as_json(self):
         return {
             "scenario": self.scenario, "rows": self.rows, "what": self.what, "owner": self.owner,
-            "outcome": self.outcome, "detail": self.detail, "seconds": round(self.seconds, 2),
+            "outcome": self.outcome, "detail": self.detail, "seconds": round(self.seconds, 2), "gating": self.gating,
         }
 
 
@@ -73,16 +73,18 @@ class Run:
         if not condition:
             raise Pending(why)
 
-    def step(self, rows, what, owner=None, chain=False):
+    def step(self, rows, what, owner=None, chain=False, gating=True):
         """Runs the function at once. A step that needs something from an earlier one asks for it with wants(), and
-        is blocked when it isn't there. With chain=True it is also blocked when any earlier step didn't pass."""
+        is blocked when it isn't there. With chain=True it is also blocked when any earlier step didn't pass.
+        gating=False: a failure is reported and sent to its owner but doesn't fail the run (a module's own pin that
+        doesn't build is that module's failure, not this server's)."""
         rows = [rows] if isinstance(rows, str) else list(rows)
         for r in rows:
             if r not in self.known:
                 raise SystemExit(f"{self.sc.name}: step {what!r} names {r}, which no parity page has")
 
         def run(fn):
-            s = Step(self.sc.name, rows, what, owner or self.sc.owner)
+            s = Step(self.sc.name, rows, what, owner or self.sc.owner, gating)
             self.steps.append(s)
             if self.whole or (self.broken and chain):
                 s.outcome, s.detail = "blocked", self.whole or self.broken

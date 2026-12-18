@@ -12,7 +12,7 @@ It starts its own server on a new data folder and a free port (never 9797), make
 names the parity rows it proves. The report (e2e-report.md and .json) says which rows are proven end to end, which
 fail, which are pending because their piece isn't in this build, and who owns each failure.
 
-Exit status: 0 when no step failed (pending is not failure), 1 when one did, 2 when the run itself couldn't start.
+Exit status: 0 when no gating step failed (pending is not failure; a module's own build failing is reported but not gating), 1 when one did, 2 when the run itself couldn't start.
 """
 import argparse
 import datetime
@@ -176,7 +176,7 @@ def main():
         print("\n".join(text.splitlines()[4:5]))
     if not a.work:
         shutil.rmtree(work, ignore_errors=True)
-    return 1 if any(s.outcome == "failed" for s in steps) else 0
+    return 1 if any(s.outcome == "failed" and s.gating for s in steps) else 0
 
 
 if __name__ == "__main__":

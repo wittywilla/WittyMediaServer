@@ -32,8 +32,15 @@ def main():
         try:
             git("fetch", "-q", "origin", b["rev"])
             r = git(*ident, "merge", "--no-edit", "-q", "FETCH_HEAD", check=False)
-            if r.returncode != 0:
-                conflicts = git("diff", "--name-only", "--diff-filter=U", check=False).stdout.split()
+            conflicts = git("diff", "--name-only", "--diff-filter=U", check=False).stdout.split()
+            if r.returncode != 0 and conflicts and all(c.endswith("Cargo.lock") for c in conflicts):
+                # Only the lock file: keep ours, and cargo settles it in the build (the preview builds unlocked).
+                git("checkout", "--ours", "--", *conflicts)
+                git("add", "--", *conflicts)
+                git(*ident, "commit", "--no-edit", "-q")
+                entry["note"] = "Cargo.lock conflict settled by cargo"
+                r = None
+            if r is not None and r.returncode != 0:
                 git("merge", "--abort", check=False)
                 entry["why"] = "conflicts in " + ", ".join(conflicts[:8]) if conflicts else r.stderr.strip()[-400:]
                 done["left out"].append(entry)

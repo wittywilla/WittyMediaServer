@@ -74,7 +74,8 @@ def write(folder, meta, steps, known):
             L.append(f"### {OWNERS.get(owner, owner)}")
             L.append("")
             for s in (s for s in failed if s.owner == owner):
-                L.append(f"- **{s.scenario}: {s.what}** ({', '.join(s.rows) or 'no row'})")
+                note = "" if getattr(s, "gating", True) else ", not gating: the module's own pin"
+                L.append(f"- **{s.scenario}: {s.what}** ({', '.join(s.rows) or 'no row'}{note})")
                 L.append("")
                 L.append("  ```")
                 for line in s.detail.strip().splitlines()[:12]:

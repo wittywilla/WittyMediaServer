@@ -28,6 +28,7 @@ pub struct Server {
     pub address: SocketAddr,
     pub core: Core,
     pub network: wms_http::Network,
+    pub db: Db,
     _folder: TempDir,
 }
 
@@ -49,7 +50,7 @@ impl Transport for Wire {
 
 impl Wire {
     /// Sends a request, and leaves the answer's body to be read.
-    async fn open(&self, request: Request<Bytes>) -> Result<Response<Incoming>, std::io::Error> {
+    pub async fn open(&self, request: Request<Bytes>) -> Result<Response<Incoming>, std::io::Error> {
         let (mut parts, body) = request.into_parts();
         parts.uri = format!("http://{}{}", self.address, parts.uri).parse().map_err(std::io::Error::other)?;
         for (name, value) in &self.extra {
@@ -92,20 +93,50 @@ impl Listening {
 }
 
 impl Server {
+    /// Sets one of the server's shared settings, as the settings area does.
+    pub async fn set_setting(&self, key: &'static str, value: &'static str) {
+        self.db
+            .write(move |tx| {
+                tx.execute(
+                    "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2",
+                    [key, value],
+                )
+                .map(|_| ())
+                .map_err(wms_db::Error::from)
+            })
+            .await
+            .unwrap();
+    }
+
     pub async fn start() -> Server {
         Server::start_with(false).await
     }
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
+        Server::start_full(setup_from_home, false).await
+    }
+
+    /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
+    /// program has only one place for it.
+    pub async fn start_diag() -> Server {
+        Server::start_full(false, true).await
+    }
+
+    async fn start_full(setup_from_home: bool, with_diag: bool) -> Server {
         let folder = tempfile::tempdir().unwrap();
-        let core = Core::new(Db::open(folder.path()).unwrap()).await.unwrap();
+        let db = Db::open(folder.path()).unwrap();
+        let core = Core::new(db.clone()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
-        let router = App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home).router();
+        let mut app = App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home);
+        if with_diag {
+            app = app.diag(diag(&folder, db.clone()).await);
+        }
+        let router = app.router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, network, _folder: folder }
+        Server { address, core, network, db, _folder: folder }
     }
 
     pub fn wire(&self) -> Wire {
@@ -225,4 +256,40 @@ pub fn contract() -> Value {
         }
     }
     contract
+}
+
+/// The one log of this test program, kept for as long as it runs.
+pub struct Logging {
+    pub logger: wms_log::Logger,
+    pub dir: std::path::PathBuf,
+    _log: wms_log::Log,
+    _dir: TempDir,
+}
+
+pub fn logging() -> &'static Logging {
+    use tracing_subscriber::layer::SubscriberExt;
+    static LOGGING: std::sync::OnceLock<Logging> = std::sync::OnceLock::new();
+    LOGGING.get_or_init(|| {
+        let dir = tempfile::tempdir().unwrap();
+        let (log, layer) = wms_log::build(dir.path(), "info", false).unwrap();
+        let logger = log.logger();
+        tracing::subscriber::set_global_default(tracing_subscriber::registry().with(layer)).unwrap();
+        Logging { logger, dir: dir.path().to_path_buf(), _log: log, _dir: dir }
+    })
+}
+
+async fn diag(folder: &TempDir, db: wms_db::Db) -> wms_diag::service::Diag {
+    let log = logging();
+    let setup = wms_diag::service::Setup {
+        logger: log.logger.clone(),
+        db,
+        data_dir: folder.path().to_path_buf(),
+        log_dir: log.dir.clone(),
+        crash_dir: folder.path().join("crash"),
+        folders: Vec::new(),
+        ffmpeg: None,
+        probe_hardware: false,
+        roomy: false,
+    };
+    wms_diag::service::Diag::start(setup).await.unwrap()
 }

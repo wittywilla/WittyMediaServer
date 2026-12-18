@@ -96,7 +96,8 @@ impl Diag {
                 return u.clone();
             }
         }
-        let (data, logs, crash) = (self.inner().setup.data_dir.clone(), self.log_dir(), self.inner().setup.crash_dir.clone());
+        let (data, logs, crash) =
+            (self.inner().setup.data_dir.clone(), self.log_dir(), self.inner().setup.crash_dir.clone());
         let recent = self.inner().setup.logger.recent();
         let made = tokio::task::spawn_blocking(move || {
             let size = |name: &str| std::fs::metadata(data.join(name)).map_or(0, |m| m.len());
@@ -116,7 +117,11 @@ impl Diag {
             }
         })
         .await
-        .unwrap_or_else(|_| Upkeep { database: DatabaseSize { bytes: 0, wal_bytes: 0 }, caches: Vec::new(), logs: Vec::new() });
+        .unwrap_or_else(|_| Upkeep {
+            database: DatabaseSize { bytes: 0, wal_bytes: 0 },
+            caches: Vec::new(),
+            logs: Vec::new(),
+        });
         *self.inner().upkeep.lock().unwrap_or_else(PoisonError::into_inner) = Some((Instant::now(), made.clone()));
         made
     }

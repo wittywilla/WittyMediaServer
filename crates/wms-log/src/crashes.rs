@@ -160,7 +160,8 @@ mod tests {
     #[test]
     fn reports_are_listed_read_marked_and_deleted() {
         let d = tempfile::tempdir().expect("dir");
-        let path = crash::write_report(d.path(), "panic", "sig-a", "Message: it broke\nplace x").expect("w").expect("p");
+        let path =
+            crash::write_report(d.path(), "panic", "sig-a", "Message: it broke\nplace x").expect("w").expect("p");
         let all = list(d.path());
         assert_eq!(all.len(), 1);
         let c = &all[0];

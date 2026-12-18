@@ -186,8 +186,13 @@ const STREAMS_EACH: usize = 4;
 /// The most streams the server holds open.
 const STREAMS_ALL: usize = 32;
 
+impl std::fmt::Debug for StreamSlot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StreamSlot").finish_non_exhaustive()
+    }
+}
+
 /// One open statistics stream, counted until this is dropped.
-#[derive(Debug)]
 pub struct StreamSlot {
     inner: std::sync::Arc<Inner>,
     account: i64,
@@ -299,12 +304,36 @@ impl Diag {
             sections = vec![
                 section("server", "Server", true, "", false),
                 section("cpu", "Processor", s.cpu.is_some(), &format!("Processor use isn't available on {os}."), true),
-                section("temperature", "Temperature", temps, "This system doesn't report temperatures to the server.", true),
+                section(
+                    "temperature",
+                    "Temperature",
+                    temps,
+                    "This system doesn't report temperatures to the server.",
+                    true,
+                ),
                 section("memory", "Memory and swap", true, "", true),
-                section("gpu", "Graphics", !gpus.is_empty(), "No graphics card here reports its use. NVIDIA needs nvidia-smi, and AMD needs Linux.", true),
+                section(
+                    "gpu",
+                    "Graphics",
+                    !gpus.is_empty(),
+                    "No graphics card here reports its use. NVIDIA needs nvidia-smi, and AMD needs Linux.",
+                    true,
+                ),
                 section("disks", "Disks", true, "", true),
-                section("diskio", "Disk speed", !s.disks.is_empty(), &format!("Disk speed isn't available on {os}."), true),
-                section("network", "Network", !s.net.is_empty(), &format!("Network traffic isn't available on {os}."), true),
+                section(
+                    "diskio",
+                    "Disk speed",
+                    !s.disks.is_empty(),
+                    &format!("Disk speed isn't available on {os}."),
+                    true,
+                ),
+                section(
+                    "network",
+                    "Network",
+                    !s.net.is_empty(),
+                    &format!("Network traffic isn't available on {os}."),
+                    true,
+                ),
                 section("process", "This server", true, "", true),
                 section("streams", "Streams", false, PLAYBACK, false),
                 section("games", "Game sessions", false, PLAYBACK, false),
@@ -330,11 +359,8 @@ impl Diag {
         let names: Vec<&str> = series.iter().map(String::as_str).collect();
         let h: History = self.inner().stats.collector.read(span, &names);
         let mut peaks = h.peak.unwrap_or_default();
-        let series = h
-            .series
-            .into_iter()
-            .map(|(name, values)| SeriesView { peak: peaks.remove(&name), name, values })
-            .collect();
+        let series =
+            h.series.into_iter().map(|(name, values)| SeriesView { peak: peaks.remove(&name), name, values }).collect();
         Ok(HistoryView { from: h.from, to: h.to, step_sec: h.step, times: h.times, series })
     }
 

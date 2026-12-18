@@ -40,3 +40,6 @@ http-body-util.workspace = true
 jsonschema.workspace = true
 tempfile.workspace = true
 wms-db.workspace = true
+wms-diag.workspace = true
+wms-log.workspace = true
+tracing-subscriber.workspace = true

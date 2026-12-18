@@ -100,7 +100,11 @@ pub struct BundlePreview {
 
 fn preview_of(s: bundle::BundleSummary) -> BundlePreview {
     BundlePreview {
-        parts: s.parts.into_iter().map(|p| PartView { name: p.name, description: p.description, size: p.size }).collect(),
+        parts: s
+            .parts
+            .into_iter()
+            .map(|p| PartView { name: p.name, description: p.description, size: p.size })
+            .collect(),
         total: s.total,
         sanitized: s.sanitized,
         replaced: s.replaced.into_iter().map(|(kind, count)| Replaced { kind, count }).collect(),
@@ -213,7 +217,7 @@ pub struct LogView {
 }
 
 /// How a module is to be logged.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleChange {
     /// Its own level, or empty for the area's.
     pub level: Option<String>,
@@ -458,7 +462,7 @@ impl Diag {
     }
 
     /// Applies what was saved: levels, recorders, modules and the folder.
-    async fn apply_saved(&self) -> Result<(), Error> {
+    pub(super) async fn apply_saved(&self) -> Result<(), Error> {
         let saved = self.load().await?;
         let setup = &self.inner().setup;
         for warning in saved.settings.apply(&setup.logger, setup.roomy) {
@@ -567,7 +571,8 @@ impl Diag {
                 if !path.is_absolute() {
                     return Err(Error::invalid("/dir", "The log folder must be a full path."));
                 }
-                writer::check_dir(&path).map_err(|e| Error::invalid("/dir", format!("That folder can't be used: {e}")))?;
+                writer::check_dir(&path)
+                    .map_err(|e| Error::invalid("/dir", format!("That folder can't be used: {e}")))?;
                 Some((path, Some(d.to_owned())))
             }
         };
@@ -645,7 +650,10 @@ impl Diag {
             rows.push(("logModulesSeen", Some("1".into())));
         }
         if let Some((path, kept)) = dir {
-            setup.logger.set_dir(&path).map_err(|e| Error::invalid("/dir", format!("That folder can't be used: {e}")))?;
+            setup
+                .logger
+                .set_dir(&path)
+                .map_err(|e| Error::invalid("/dir", format!("That folder can't be used: {e}")))?;
             rows.push(("logDir", kept));
         }
         self.store(rows).await?;
@@ -675,9 +683,9 @@ impl Diag {
             None => None,
         };
         let before = match &a.before {
-            Some(t) => Some(
-                OffsetDateTime::parse(t, &Rfc3339).map_err(|_| Error::invalid("/before", "That isn't a time."))?,
-            ),
+            Some(t) => {
+                Some(OffsetDateTime::parse(t, &Rfc3339).map_err(|_| Error::invalid("/before", "That isn't a time."))?)
+            }
             None => None,
         };
         let session = a.session.as_deref().map(|s| plain("/session", s)).transpose()?;
@@ -760,7 +768,9 @@ impl Diag {
 
     /// Where a kept part of a crash report is.
     pub fn crash_part(&self, id: &str, part: &str) -> Result<CrashPart, Error> {
-        crashes::part_path(&self.inner().setup.crash_dir, id, part).map(|path| CrashPart { path }).ok_or(Error::NotFound)
+        crashes::part_path(&self.inner().setup.crash_dir, id, part)
+            .map(|path| CrashPart { path })
+            .ok_or(Error::NotFound)
     }
 
     /// "Something just went wrong": saves a report with the flight recorder and the trace beside it. Once in ten
@@ -811,7 +821,9 @@ impl Diag {
         .await
         .map_err(|e| Error::System(e.to_string()))?
         .map_err(|e| Error::System(format!("The bundle couldn't be made: {e}")))?;
-        let stamp = OffsetDateTime::now_utc().format(time::macros::format_description!("[year][month][day]-[hour][minute][second]")).unwrap_or_default();
+        let stamp = OffsetDateTime::now_utc()
+            .format(time::macros::format_description!("[year][month][day]-[hour][minute][second]"))
+            .unwrap_or_default();
         let name = format!("wittymediaserver-logs-{}{stamp}.zip", if sanitized { "sanitized-" } else { "" });
         tracing::info!(target: "server", days, sanitized, "support bundle made");
         Ok((name, zip))
@@ -848,14 +860,21 @@ impl Diag {
         let libraries = libraries.into_iter().map(|(kind, count)| KindCount { kind, count }).collect();
         let made = tokio::task::spawn_blocking(move || {
             let space = |role: &str, path: &Path| {
-                let mut f = FolderSpace { role: role.into(), path: path.display().to_string(), free: None, total: None, error: None };
+                let mut f = FolderSpace {
+                    role: role.into(),
+                    path: path.display().to_string(),
+                    free: None,
+                    total: None,
+                    error: None,
+                };
                 match crate::machine::info::disk_usage(path) {
                     Ok(d) => (f.free, f.total) = (Some(d.free), Some(d.total)),
                     Err(e) => f.error = Some(e.to_string()),
                 }
                 f
             };
-            let mut folders = vec![space("data", &setup.data_dir), space("logs", &log_dir), space("crash", &setup.crash_dir)];
+            let mut folders =
+                vec![space("data", &setup.data_dir), space("logs", &log_dir), space("crash", &setup.crash_dir)];
             folders.extend(setup.folders.iter().map(|p| space("other", p)));
             (crate::machine::info::read_info(), folders)
         })

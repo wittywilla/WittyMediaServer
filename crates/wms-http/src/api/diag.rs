@@ -18,7 +18,6 @@ use wms_api::{
     Outcome, Problem,
     server::{LogsApi, SystemApi},
 };
-use wms_core as core;
 use wms_diag::service::{self as diag, Diag};
 
 use super::{problem, unavailable};
@@ -35,9 +34,11 @@ fn failed(error: diag::Error) -> Problem {
         diag::Error::Busy => Problem::new(StatusCode::TOO_MANY_REQUESTS, "busy", "Another search is running")
             .detail(words)
             .retry_after(std::time::Duration::from_secs(5)),
-        diag::Error::TooSoon(_) => Problem::new(StatusCode::TOO_MANY_REQUESTS, "too_soon", "That was done a moment ago")
-            .detail(words)
-            .retry_after(std::time::Duration::from_secs(10)),
+        diag::Error::TooSoon(_) => {
+            Problem::new(StatusCode::TOO_MANY_REQUESTS, "too_soon", "That was done a moment ago")
+                .detail(words)
+                .retry_after(std::time::Duration::from_secs(10))
+        }
         diag::Error::Limited(_) => Problem::new(StatusCode::TOO_MANY_REQUESTS, "too_many", "Too many")
             .detail(words)
             .retry_after(std::time::Duration::from_secs(60)),
@@ -74,16 +75,16 @@ fn flag(v: Option<bool>) -> bool {
 }
 
 impl App {
-    fn diag(&self, what: &str) -> Result<&Diag, Problem> {
+    fn service(&self, what: &str) -> Result<&Diag, Problem> {
         self.diag.as_ref().ok_or_else(|| unavailable(what))
     }
 
     fn logs(&self) -> Result<&Diag, Problem> {
-        self.diag("Logs")
+        self.service("Logs")
     }
 
     fn system(&self) -> Result<&Diag, Problem> {
-        self.diag("The system screen and statistics")
+        self.service("The system screen and statistics")
     }
 
     /// What this account may see of the statistics: whether any, and whether the whole machine.
@@ -114,7 +115,9 @@ impl App {
         let diag = self.system()?;
         let asked: Vec<&str> = sections.as_deref().unwrap_or_default().split(',').filter(|s| !s.is_empty()).collect();
         let want = |id: &str| (full || id == "server") && (asked.is_empty() || asked.contains(&id));
-        let sample = if full && ["cpu", "temperature", "memory", "disks", "diskio", "network", "process"].iter().any(|s| want(s)) {
+        let sample = if full
+            && ["cpu", "temperature", "memory", "disks", "diskio", "network", "process"].iter().any(|s| want(s))
+        {
             Some(diag.reading().await)
         } else {
             None
@@ -334,7 +337,10 @@ impl LogsApi for App {
     async fn search_log_entries(&self, _: Caller, query: SearchLogEntriesQuery) -> Outcome<LogPage> {
         let asked = diag::EntriesAsked {
             level: query.level,
-            cat: query.cat.map(|c| c.split(',').filter(|s| !s.is_empty()).map(str::to_owned).collect()).unwrap_or_default(),
+            cat: query
+                .cat
+                .map(|c| c.split(',').filter(|s| !s.is_empty()).map(str::to_owned).collect())
+                .unwrap_or_default(),
             session: query.session,
             module: query.module,
             kind: query.kind,
@@ -367,11 +373,16 @@ impl LogsApi for App {
     async fn open_log_folder(&self, caller: Caller) -> Outcome<()> {
         let diag = self.logs()?;
         if !caller.origin.here {
-            return Err(Problem::new(StatusCode::NOT_IMPLEMENTED, "not_here", "The folder can only be opened on the server's own screen")
-                .detail("Open it from the server's own computer, or download the logs instead."));
+            return Err(Problem::new(
+                StatusCode::NOT_IMPLEMENTED,
+                "not_here",
+                "The folder can only be opened on the server's own screen",
+            )
+            .detail("Open it from the server's own computer, or download the logs instead."));
         }
         open_folder(&diag.log_dir()).map_err(|e| {
-            Problem::new(StatusCode::NOT_IMPLEMENTED, "cannot_open", "The folder couldn't be opened").detail(e.to_string())
+            Problem::new(StatusCode::NOT_IMPLEMENTED, "cannot_open", "The folder couldn't be opened")
+                .detail(e.to_string())
         })?;
         Ok(().into())
     }
@@ -442,7 +453,8 @@ impl SystemApi for App {
             })).collect::<Vec<_>>(),
         });
         if full {
-            let upkeep = serde_json::to_value(diag.upkeep(flag(query.fresh)).await).map_err(|e| Problem::internal(&e))?;
+            let upkeep =
+                serde_json::to_value(diag.upkeep(flag(query.fresh)).await).map_err(|e| Problem::internal(&e))?;
             for key in ["database", "caches", "logs"] {
                 report[key] = upkeep[key].clone();
             }

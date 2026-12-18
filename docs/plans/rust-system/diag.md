@@ -61,9 +61,8 @@ The program (`crates/wms-server/src/commands/mod.rs`) now reaches both crates; `
 `Kept` replaces the bare log in `Prepared::_log`, so the `let Prepared { .. }` in `main.rs` still compiles. The new `run_code`
 functions (and `doctor::run_with`) give a plain number, which `Error::Exit` carries to the program's exit code.
 
-Not wired yet: `Settings::apply` with the saved `logLevel`, `logLevels`, `logCategories`, `logFlight` and `logTrace` (it
-resets every level, which would wipe what `--log` set; it needs the settings store, which belongs to the settings area), the
-doctor hooks, `GET/PUT /api/logs`, and using `Pace` in the scanners and module host.
+Not wired yet: the doctor hooks, and using `Pace` in the scanners and module host. The saved log settings are applied at
+start by `Diag::start` (see Routes), and `--log` levels stay fixed.
 
 The zip crate is version 9 (`deflate-flate2` only); `libraries.json` was regenerated from `Cargo.lock` and `cargo metadata`
 (keeping the existing entries and the web list) after the dependency changes.
@@ -74,8 +73,40 @@ The zip crate is version 9 (`deflate-flate2` only); `libraries.json` was regener
   module host must implement.
 - SYS-193: a panic writes its report at once; the next start reports an unclean stop. Capturing a crashed process's
   standard error to a file is left to the service wrapper (Rust has no safe way to redirect it).
-- SET-179: all logic is here; the `GET/PUT /api/logs` route comes with the HTTP wave.
+- SET-179: done by the Routes below, except the log folder is not checked against allowed paths yet.
 - Not mine: SYS-174 (instance area); SET-067 was in the task text but is about module forks (module area).
+
+## Routes
+
+The routes are in `api/client/diag.yaml` (tags `logs` and `system`), the handlers in `crates/wms-http/src/api/diag.rs`, and the
+rules in `wms_diag::service` (`Diag`), so the handlers only translate. `Diag::start` makes the area's table (`log_settings`),
+loads the saved settings and applies them, which closes the old gap that saved settings were not applied at start. The server
+builds it in `crates/wms-server/src/commands/diag.rs`; without it every operation answers 503 `unavailable`.
+
+Built: RT2-057 to RT2-071 and RT4-071 to RT4-077. Not built: RT3-141 to RT3-145 (`/api/repair*`, the doctor), which belong to
+the repair area and need hooks that do not exist yet.
+
+| Decision | Why |
+|---|---|
+| Saved settings use their own table, not the shared settings store | The area owns its data. |
+| `--log` levels are pinned: a change from the API or a saved value never undoes them, and `fixed` lists them | A flag is the owner's stronger word, and `Settings::apply` used to wipe it. |
+| The statistics sampler runs only while a stream is open or a history or reading request came in lately, and then stops | Nothing wakes when nobody looks (Go ticked every minute all day). History is kept in `statistics.json` when the sampler stops and every 30 minutes. |
+| `GET /api/system/metrics/stream` is built, as server-sent events (Go's plan was to drop it) | Same as the other streams; 4 per account, 32 in all, 429 beyond. |
+| Crash parts are `flight` and `trace` as text | There are no goroutines in Rust; the trace is what the server was doing. |
+| Maps are arrays in the contract (`levels` is a list of area and level; modules a list with id) | Open maps do not fit the contract's closed objects. |
+| Too many events in a client report get 400 at 25 (Go cut them); long messages are cut, not refused | Cutting a message loses little; silently dropping events does too much. |
+| Client reports have a daily byte budget per server (8 MB) | Keeps a broken app from filling the log. |
+| Changing the log folder moves new lines at once | No restart. |
+| `GET /api/logs/entries` answers 429 `busy` if a search is running | Keeps one slow search from piling up. |
+| The bundle is built in memory and holds no `doctor.json` or `features.json` | The hooks for them do not exist yet. |
+| Statistics access reads the shared `stats-viewers` setting (admins by default, adults, everyone) | The settings area (SET-147) owns the key. |
+| `streams` and `games` sections say they are unavailable, and library item statistics (codecs, duplicates, savings, scans, most watched, bandwidth, peak) are absent | Playback and the libraries do not exist in Rust yet. |
+| The encoders list holds only the hardware encoders this build can use | The Go list named ones the server could not run. |
+| `POST /api/logs/open` only runs from the server's own screen, 501 `not_here` otherwise; tests never open a folder | It starts a program on the owner's machine. |
+| Module topics are not listed yet | Waits for the module host. |
+
+Partial: RT2-058 (folder not checked against allowed paths), RT2-059 (no `doctor.json`, `features.json`), RT4-071 (encoders),
+RT4-072 and RT4-075 (no streams or games sections), RT4-076 (no library item statistics).
 
 ## Windows handoff
 

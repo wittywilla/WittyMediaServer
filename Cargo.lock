@@ -3374,12 +3374,14 @@ dependencies = [
  "tower",
  "tower-http 0.7.1",
  "tracing",
+ "tracing-subscriber",
  "witty-client-api",
  "wms-api",
  "wms-config",
  "wms-core",
  "wms-db",
  "wms-diag",
+ "wms-log",
  "wms-web",
 ]
 

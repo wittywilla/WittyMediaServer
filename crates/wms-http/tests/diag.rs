@@ -91,10 +91,16 @@ async fn entries_summary_and_bundle_are_for_admins() {
     let preview = owner.preview_log_bundle(&PreviewLogBundleQuery::default()).await.unwrap();
     assert!(preview.total >= 0);
     assert_eq!(code(bea.preview_log_bundle(&PreviewLogBundleQuery::default()).await), "forbidden");
-    let (status, headers, _) = server.raw("GET", "/api/v2/logs/bundle", Some(&a), None).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(headers["content-type"], "application/zip");
-    assert!(headers["content-disposition"].to_str().unwrap().starts_with("attachment"));
+    let request = http::Request::get("/api/v2/logs/bundle")
+        .header(http::header::AUTHORIZATION, format!("Bearer {a}"))
+        .body(bytes::Bytes::new())
+        .unwrap();
+    let answer = server.wire().open(request).await.unwrap();
+    assert_eq!(answer.status(), StatusCode::OK);
+    assert_eq!(answer.headers()["content-type"], "application/zip");
+    assert!(answer.headers()["content-disposition"].to_str().unwrap().starts_with("attachment"));
+    let zip = answer.into_body().collect().await.unwrap().to_bytes();
+    assert!(zip.starts_with(b"PK"));
     assert_eq!(server.raw("GET", "/api/v2/logs/bundle", Some(&b), None).await.0, StatusCode::FORBIDDEN);
     assert_eq!(server.raw("GET", "/api/v2/logs/bundle?days=99", Some(&a), None).await.0, StatusCode::BAD_REQUEST);
 }
@@ -142,7 +148,7 @@ async fn log_files_are_downloaded_by_name_only() {
         assert!(headers["content-disposition"].to_str().unwrap().contains(&file.name));
     }
     assert_eq!(server.raw("GET", "/api/v2/logs/files/missing.log", Some(&a), None).await.0, StatusCode::NOT_FOUND);
-    assert_eq!(server.raw("GET", "/api/v2/logs/files/..%2Fsecret", Some(&a), None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(server.raw("GET", "/api/v2/logs/files/..%2Fsecret", Some(&a), None).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(server.raw("GET", "/api/v2/logs/files/missing.log", Some(&b), None).await.0, StatusCode::FORBIDDEN);
 }
 
@@ -182,7 +188,7 @@ async fn devices_report_their_errors_within_limits() {
     };
     bea.report_client_errors(&report).await.unwrap();
     owner.report_client_errors(&report).await.unwrap();
-    assert_eq!(code(server.client().report_client_errors(&report).await), "unauthorized");
+    assert_eq!(code(server.client().report_client_errors(&report).await), "signed_out");
     let empty = ClientReport { events: Vec::new(), ..report.clone() };
     bea.report_client_errors(&empty).await.ok();
     let page = owner
@@ -193,13 +199,13 @@ async fn devices_report_their_errors_within_limits() {
 }
 
 #[tokio::test]
-async fn the_system_screen_is_for_everyone_signed_in() {
+async fn the_system_screen_is_for_admins() {
     let server = Server::start_diag().await;
     let (owner, bea, ..) = people(&server).await;
     let facts = owner.get_system().await.unwrap();
     assert!(!facts.version.is_empty());
-    bea.get_system().await.unwrap();
-    assert_eq!(code(server.client().get_system().await), "unauthorized");
+    assert_eq!(code(bea.get_system().await), "forbidden");
+    assert_eq!(code(server.client().get_system().await), "signed_out");
 }
 
 #[tokio::test]

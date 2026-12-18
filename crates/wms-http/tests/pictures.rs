@@ -350,7 +350,7 @@ async fn an_animated_picture_named_jpg_is_read_by_its_bytes_and_shrunk_from_its_
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["content-type"], "image/jpeg");
     let small = read_header(std::io::Cursor::new(body.to_vec())).unwrap();
-    assert!(small.width <= 320 && small.width < 400, "{}x{}", small.width, small.height);
+    assert!(small.width <= 320, "{}x{}", small.width, small.height);
     // Asked for no smaller than it is, it is sent whole, as the picture its bytes say it is.
     let (_, headers, whole) = server.bytes("GET", &asked(&id, 3840, 3840), token.expose()).await;
     assert_eq!(headers["content-type"], "image/png");

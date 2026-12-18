@@ -44,6 +44,9 @@ export type DiscQuery = {
   startPref?: DiscPrefs['start']
   /** The "insert the disc" animation: only on a fresh open, never when resuming or when a title or chapter is named. */
   insert: boolean
+  /** The disc's own insert effect, set for everyone in its "Disc settings" (fx=on|off): it wins over the viewer's
+   *  choice. None: the viewer's choice. */
+  fx?: boolean
   angle?: number
   /** A sound track or subtitle track named by its number on the disc (what a remote sends), or by language. */
   audioStream?: number
@@ -55,7 +58,7 @@ export type DiscQuery = {
 const MENUS = ['root', 'title', 'audio', 'subpicture', 'angle', 'chapter'] as const
 const whole = (v: string | null): number | undefined => (v != null && /^\d+$/.test(v.trim()) ? Number(v) : undefined)
 
-/** Reads the address: ?mode=menu|title, menu, menuVts, ttn, chapter, episode, t (seconds in), resume, angle, audio and
+/** Reads the address: ?mode=menu|title, fx=on|off, menu, menuVts, ttn, chapter, episode, t (seconds in), resume, angle, audio and
  *  subtitle (a track's number, a language, or "off" for subtitles). Without a mode, a named title is played and
  *  anything else follows the viewer's start choice. */
 export function discQuery(search: string): DiscQuery {
@@ -75,6 +78,9 @@ export function discQuery(search: string): DiscQuery {
     else if (sec !== undefined) out.start = { mode: 'from', ttn, chapter: chapter ?? 1, sec }
     else out.start = chapter !== undefined ? { mode: 'title', ttn, chapter } : { mode: 'title', ttn }
   } else if (mode === 'title') out.startPref = 'title'
+
+  const fx = q.get('fx')
+  if (fx === 'on' || fx === 'off') out.fx = fx === 'on'
 
   const angle = whole(q.get('angle'))
   if (angle) out.angle = angle

@@ -1180,6 +1180,45 @@
         }
       }
     },
+    "/items/{itemId}/stream": {
+      "get": {
+        "operationId": "streamItemAudio",
+        "tags": [
+          "items"
+        ],
+        "summary": "The sound of a song, as the file holds it, for a player that asks for pieces.",
+        "description": "For audio titles only; a video is played through startPlayback. Answers a Range request with the piece asked for (206), so a player can seek and a download can go on. It counts as playing for the account's screen time, and ends when that time is up. A browser sends its sign-in cookie, so an audio element needs no headers.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, or with a Range header the piece asked for (206), or 416 with Content-Range saying how long it is.",
+            "content": {
+              "audio/mpeg": {},
+              "audio/flac": {},
+              "audio/mp4": {},
+              "audio/aac": {},
+              "audio/ogg": {},
+              "audio/wav": {},
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items/{itemId}/watched": {
       "put": {
         "operationId": "markWatched",
@@ -5405,7 +5444,9 @@
           "signInScreen",
           "profilesAway",
           "parentsPinSet",
-          "ratingCountry"
+          "ratingCountry",
+          "saveMetadata",
+          "saveWittyinfo"
         ],
         "properties": {
           "serverName": {
@@ -5446,6 +5487,14 @@
             "minLength": 2,
             "maxLength": 2,
             "description": "Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB."
+          },
+          "saveMetadata": {
+            "type": "boolean",
+            "description": "Whether NFO files and pictures are written beside the media."
+          },
+          "saveWittyinfo": {
+            "type": "boolean",
+            "description": "Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on."
           }
         }
       },
@@ -5501,6 +5550,14 @@
             "minLength": 2,
             "maxLength": 2,
             "description": "One of the countries the server knows the certificates of, such as US or GB."
+          },
+          "saveMetadata": {
+            "type": "boolean",
+            "description": "Whether NFO files and pictures are written beside the media."
+          },
+          "saveWittyinfo": {
+            "type": "boolean",
+            "description": "Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on."
           }
         }
       },

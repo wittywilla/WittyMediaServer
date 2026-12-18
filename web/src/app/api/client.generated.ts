@@ -774,6 +774,10 @@ export interface Settings {
   parentsPinSet: boolean
   /** Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB. */
   ratingCountry: string
+  /** Whether NFO files and pictures are written beside the media. */
+  saveMetadata: boolean
+  /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
+  saveWittyinfo: boolean
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -792,6 +796,10 @@ export interface SettingsChange {
   parentsPin?: string
   /** One of the countries the server knows the certificates of, such as US or GB. */
   ratingCountry?: string
+  /** Whether NFO files and pictures are written beside the media. */
+  saveMetadata?: boolean
+  /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
+  saveWittyinfo?: boolean
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -1272,6 +1280,16 @@ export const getProgress = (http: Http, itemId: string, options?: Options): Prom
 
 /** Keep where this account got to. Send it every 10 seconds and when stopping. */
 export const saveProgress = (http: Http, itemId: string, body: ProgressInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/progress`, body, options)
+
+/**
+ * The sound of a song, as the file holds it, for a player that asks for pieces.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const streamItemAudioPath = (itemId: string): string => `/items/${segment(itemId)}/stream`
+
+/** The sound of a song, as the file holds it, for a player that asks for pieces. */
+export const streamItemAudio = (http: Http, itemId: string, options?: Options): Promise<Response> => http.raw('GET', streamItemAudioPath(itemId), undefined, options)
 
 /** Mark a title watched or not watched by hand. For a show, a season, an artist or an album, every title in it. */
 export const markWatched = (http: Http, itemId: string, body: WatchedInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/watched`, body, options)

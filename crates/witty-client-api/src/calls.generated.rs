@@ -181,6 +181,13 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::PUT, path(&["items", item_id, "progress"])?, Some(body)).await
     }
 
+    /// The sound of a song, as the file holds it, for a player that asks for pieces.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn stream_item_audio_path(&self, item_id: &str) -> Result<String, Error> {
+        path(&["items", item_id, "stream"])
+    }
+
     /// Mark a title watched or not watched by hand. For a show, a season, an artist or an album, every title in it.
     pub async fn mark_watched(&self, item_id: &str, body: &WatchedInput) -> Result<(), Error> {
         self.send_empty(Method::PUT, path(&["items", item_id, "watched"])?, Some(body)).await

@@ -1012,3 +1012,197 @@ async fn a_disc_folder_plays_through_the_same_routes_and_can_start_past_a_seam()
     let (status, ..) = server.raw("GET", &format!("{base}segments/1.m4s"), None, None).await;
     assert_eq!(status, 200);
 }
+
+// ---- more discs, and answers that end with their sign-in ----
+
+#[tokio::test]
+async fn a_blu_ray_folder_plays_its_biggest_clip() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let ff = ffmpeg_path().await;
+    let disc = folder.path().join("Made Bluray");
+    let clips = disc.join("BDMV").join("STREAM");
+    std::fs::create_dir_all(&clips).unwrap();
+    std::fs::create_dir_all(disc.join("BDMV").join("PLAYLIST")).unwrap();
+    std::fs::write(disc.join("BDMV").join("index.bdmv"), b"").unwrap();
+    let clip = |name: &str, seconds: &str| {
+        let to = clips.join(name);
+        let source = "testsrc=size=320x180:rate=25";
+        ffmpeg(
+            &ff,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                source,
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=r=48000:cl=stereo",
+                "-t",
+                seconds,
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "ac3",
+                "-f",
+                "mpegts",
+                to.to_str().unwrap(),
+            ],
+        );
+    };
+    clip("00000.m2ts", "1"); // a menu loop
+    clip("00001.m2ts", "5"); // the film
+    let id = seed_film(&server, 5000, &[&disc]).await;
+    let device = web_device(&server, token).await;
+    let (status, played) =
+        post(&server, &format!("/api/v2/items/{id}/playback"), token, &json!({ "device": device })).await;
+    assert_eq!(status, 201, "{played}");
+    assert_eq!(played["method"], "transcode");
+    assert_eq!(played["audioTracks"].as_array().unwrap().len(), 1, "{played}");
+    let base = played["url"].as_str().unwrap().strip_suffix("master.m3u8").unwrap().to_owned();
+    let list = playlist_when(&server, &format!("{base}playlist.m3u8"), |t| t.contains("#EXT-X-ENDLIST")).await;
+    let seconds = listed(&list);
+    assert!((seconds - 5.0).abs() < 1.0, "the long clip, not the short one: {seconds} s\n{list}");
+    let (status, ..) = server.raw("GET", &format!("{base}segments/0.m4s"), None, None).await;
+    assert_eq!(status, 200);
+}
+
+/// One ISO 9660 directory record.
+fn record(name: &[u8], lba: u32, size: u32, folder: bool) -> Vec<u8> {
+    let mut r = vec![0u8; 33 + name.len() + usize::from(name.len() % 2 == 0)];
+    r[0] = r.len() as u8;
+    r[2..6].copy_from_slice(&lba.to_le_bytes());
+    r[6..10].copy_from_slice(&lba.to_be_bytes());
+    r[10..14].copy_from_slice(&size.to_le_bytes());
+    r[14..18].copy_from_slice(&size.to_be_bytes());
+    r[25] = if folder { 2 } else { 0 };
+    r[32] = name.len() as u8;
+    r[33..33 + name.len()].copy_from_slice(name);
+    r
+}
+
+/// A DVD image of the two files of `make_disc`, in ISO 9660: system area, volume descriptor, root, VIDEO_TS, the files.
+fn make_image(ff: &Path, folder: &Path) -> std::path::PathBuf {
+    let disc = make_disc(ff, folder);
+    let titles = disc.join("VIDEO_TS");
+    let files: Vec<(String, Vec<u8>)> = ["VTS_01_1.VOB", "VTS_01_2.VOB"]
+        .iter()
+        .map(|n| (format!("{n};1"), std::fs::read(titles.join(n)).unwrap()))
+        .collect();
+    let sector = 2048usize;
+    let mut image = vec![0u8; 20 * sector];
+    // Volume descriptor.
+    let pvd = 16 * sector;
+    image[pvd] = 1;
+    image[pvd + 1..pvd + 6].copy_from_slice(b"CD001");
+    image[pvd + 6] = 1;
+    image[pvd + 156..pvd + 156 + 34].copy_from_slice(&record(&[0], 18, sector as u32, true)[..34]);
+    image[17 * sector] = 255;
+    image[17 * sector + 1..17 * sector + 6].copy_from_slice(b"CD001");
+    // Root holds VIDEO_TS; VIDEO_TS holds the files.
+    let root = record(b"VIDEO_TS", 19, sector as u32, true);
+    image[18 * sector..18 * sector + root.len()].copy_from_slice(&root);
+    let mut at = 20u32;
+    let mut entries = Vec::new();
+    for (name, data) in &files {
+        entries.extend(record(name.as_bytes(), at, data.len() as u32, false));
+        at += (data.len() / sector) as u32;
+    }
+    image[19 * sector..19 * sector + entries.len()].copy_from_slice(&entries);
+    for (_, data) in &files {
+        image.extend_from_slice(data);
+    }
+    let to = folder.join("Made Image.iso");
+    std::fs::write(&to, image).unwrap();
+    to
+}
+
+#[tokio::test]
+async fn a_dvd_image_plays_and_one_without_a_file_system_it_can_read_says_so() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let ff = ffmpeg_path().await;
+    let image = make_image(&ff, folder.path());
+    let id = seed_film(&server, 6000, &[&image]).await;
+    let device = web_device(&server, token).await;
+    let (status, played) =
+        post(&server, &format!("/api/v2/items/{id}/playback"), token, &json!({ "device": device })).await;
+    assert_eq!(status, 201, "{played}");
+    let base = played["url"].as_str().unwrap().strip_suffix("master.m3u8").unwrap().to_owned();
+    let list = playlist_when(&server, &format!("{base}playlist.m3u8"), |t| t.contains("#EXT-X-ENDLIST")).await;
+    let seconds = listed(&list);
+    assert!((seconds - 6.0).abs() < 0.8, "both files, read out of the image: {seconds} s\n{list}");
+
+    // A Blu-ray image is UDF only, and the host leaves reading it to a disc module. That is said, not guessed at.
+    let udf = folder.path().join("Made Bluray.iso");
+    std::fs::write(&udf, vec![0u8; 40 * 2048]).unwrap();
+    let id = server
+        .db
+        .write({
+            let path = udf.to_string_lossy().into_owned();
+            move |tx| {
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, runtime_ms, added_at, updated_at)
+                     VALUES (1, 'movie', 'bd', 'Blu', 'blu', 5000, 0, 0)",
+                    [],
+                )?;
+                let id = tx.last_insert_rowid();
+                tx.execute(
+                    "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 0, ?2, 1, 0)",
+                    wms_db::rusqlite::params![id, path],
+                )?;
+                Ok::<_, wms_library::Error>(id)
+            }
+        })
+        .await
+        .unwrap();
+    let (status, refused) =
+        post(&server, &format!("/api/v2/items/{id}/playback"), token, &json!({ "device": device })).await;
+    assert_eq!((status.as_u16(), refused["code"].as_str()), (422, Some("unsupported_disc")), "{refused}");
+}
+
+#[tokio::test]
+async fn a_piece_being_sent_ends_when_the_sign_in_does() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let folder = tempfile::tempdir().unwrap();
+    let size = 40_000_000usize;
+    let (song, _) = seed(&server, folder.path(), size).await;
+    let mine = server.token("owner").await;
+    let device = web_device(&server, mine.expose()).await;
+    let played = start_with(&server, mine.expose(), song, &device).await;
+    let url = played["url"].as_str().unwrap().to_owned();
+
+    let mut socket = tokio::net::TcpStream::connect(server.address).await.unwrap();
+    let request = format!("GET {url} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    socket.write_all(request.as_bytes()).await.unwrap();
+    let mut got = 0usize;
+    let mut buffer = vec![0u8; 64 * 1024];
+    while got < 200_000 {
+        got += socket.read(&mut buffer).await.unwrap();
+    }
+    // Signed out in the middle of it, and the server notices on its next look.
+    let viewer = server.core.viewer(mine.expose()).await.unwrap().unwrap();
+    server.core.sign_out(&viewer, viewer.session).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    let rest = tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            match socket.read(&mut buffer).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => got += n,
+            }
+        }
+    });
+    rest.await.expect("the answer ended");
+    assert!(got < size / 2, "{got} of {size} bytes went out: it was cut where the sign-in ended");
+}

@@ -5,7 +5,7 @@
 // The table is the catalogue's; this copy is what the app starts with, and
 // GET /sdui/catalog replaces it when a server has more.
 
-import type { Action } from './types.ts'
+import type { Action } from './screens.ts'
 
 export type RouteRule = { route: string; page?: string; native?: string; params?: Record<string, string> }
 

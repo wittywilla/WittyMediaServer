@@ -147,9 +147,8 @@ fn new_name(f: &Folders, auto: bool, at: i64) -> String {
 
 /// `20260102-030405`, in UTC.
 pub(crate) fn stamp(at: i64) -> String {
-    let t = time::OffsetDateTime::from_unix_timestamp(at).unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
-    let format = time::macros::format_description!("[year][month][day]-[hour][minute][second]");
-    t.format(&format).unwrap_or_default()
+    let t = jiff::Timestamp::from_second(at).unwrap_or(jiff::Timestamp::UNIX_EPOCH);
+    t.strftime("%Y%m%d-%H%M%S").to_string()
 }
 
 pub(crate) fn now() -> i64 {

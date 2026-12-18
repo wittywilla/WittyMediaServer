@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // What forms and controls work out, with nothing of the page in it (forms.test.mjs).
-import type { Action, Node, Props } from './types'
+import type { Action, ComponentProps, Control, Node } from './screens'
 
-export type Control = { type: 'switch' | 'select' | 'field' | 'slider'; name?: string; value?: unknown; options?: { value: string; label: string }[]; placeholder?: string; maxLength?: number; multiline?: boolean; input?: string; min?: number; max?: number; step?: number; unit?: string; disabled?: boolean; why?: string }
-
-export const controlOf = (p: Props | undefined): Control | null => {
-  const c = p?.control
-  return c && typeof c === 'object' && !Array.isArray(c) && ['switch', 'select', 'field', 'slider'].includes((c as Control).type) ? c as Control : null
-}
+export const controlOf = (n: Node): Control | undefined => (n.props as Partial<ComponentProps['ListItem']> | undefined)?.control
 
 // The action a changed control runs outside a Form: the row's own, with the new value added to its params (a switch's is already there).
 export const withValue = (a: Action | undefined, c: Control, v: unknown): Action | undefined =>
@@ -25,7 +20,7 @@ export function formValues(nodes: Node[] | undefined, changed: Record<string, un
   const numbers = new Set<string>()
   const walk = (list: Node[] | undefined) => {
     for (const n of list || []) {
-      const c = controlOf(n.props)
+      const c = controlOf(n)
       if (c?.name) { if (c.value !== undefined) out[c.name] = c.value; if (c.type === 'field' && c.input === 'number') numbers.add(c.name) }
       walk(n.children)
     }

@@ -291,8 +291,8 @@ impl Backup {
 }
 
 fn date(at: i64) -> String {
-    let t = time::OffsetDateTime::from_unix_timestamp(at).unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
-    t.format(time::macros::format_description!("[year]-[month]-[day] [hour]:[minute] UTC")).unwrap_or_default()
+    let t = jiff::Timestamp::from_second(at).unwrap_or(jiff::Timestamp::UNIX_EPOCH);
+    t.strftime("%Y-%m-%d %H:%M UTC").to_string()
 }
 
 fn open(f: &Folders, file: &Path, password: &PasswordArgs) -> Result<crate::Inspection, i32> {

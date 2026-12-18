@@ -4,6 +4,7 @@
 //! The handlers: the contract's words on one side, the rules on the other. Nothing is decided here.
 
 use http::StatusCode;
+use jiff::Timestamp;
 use witty_client_api::{Invalid, Secret, types::*};
 use wms_api::Problem;
 use wms_core as core;
@@ -75,7 +76,7 @@ fn number(id: &str) -> Result<i64, Problem> {
 }
 
 fn when(seconds: i64) -> String {
-    jiff::Timestamp::from_second(seconds).unwrap_or(jiff::Timestamp::UNIX_EPOCH).to_string()
+    Timestamp::from_second(seconds).unwrap_or(Timestamp::UNIX_EPOCH).to_string()
 }
 
 fn role(r: core::Role) -> Role {

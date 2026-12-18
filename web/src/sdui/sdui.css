@@ -28,8 +28,7 @@
 /* Rows and grids: the card's size is the page's. */
 .sdui-head-text { min-width: 0; }
 .sdui-head-text p { margin: 2px 0 0; font-size: var(--text-sm); }
-.sdui .row { gap: var(--sdui-m); }
-.sdui.bp-compact .row { gap: calc(var(--sdui-s) + var(--sdui-xs)); }
+.sdui .row { gap: var(--sdui-card-gap); }
 .sdui .row > .sdui-item { display: flex; }
 .sdui-item { min-width: 0; position: relative; }
 .sdui-grid { row-gap: var(--sdui-l); }
@@ -38,7 +37,6 @@
 .sdui .card.sdui-round .poster { border-radius: 50%; }
 .sdui .card.sdui-round .title, .sdui .card.sdui-round .sub { text-align: center; }
 .sdui .card.sdui-round .title.sdui-clamp { white-space: normal; }
-.sdui .card.sdui-game .poster { aspect-ratio: 3 / 4; }
 .sdui .card .poster img.sdui-contain { object-fit: contain; padding: var(--sp-3); background: var(--bg-3); }
 .sdui .card .title.sdui-clamp { white-space: normal; }
 .sdui-noart { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg-3); color: var(--fg-2); }
@@ -264,7 +262,6 @@ a.sdui-row:hover, button.sdui-row:hover { background: var(--hover); }
 /* A television: sizes on the page's own canvas, text for across the room. */
 .sdui.ff-tv .sdui-row { min-height: calc(90 * var(--sdui-pt) * 1px); }
 .sdui.ff-tv .btn { min-height: calc(66 * var(--sdui-pt) * 1px); }
-.sdui.ff-tv .row { scroll-padding-inline: var(--gutter); }
 .sdui.ff-tv .sdui-grid > .sdui-item > .card:focus-visible .poster, .sdui.ff-tv .row .card:focus-visible .poster { transform: scale(1.08); outline: 3px solid var(--focus); }
 @media (prefers-reduced-motion: reduce) { .sdui.ff-tv .card:focus-visible .poster { transform: none !important; } }
 
@@ -282,17 +279,6 @@ a.sdui-row:hover, button.sdui-row:hover { background: var(--hover); }
 .sdui-arrange .nav-custom-row.locked { background: transparent; border: 1px dashed var(--border); }
 .sdui-locked { font-size: var(--text-sm); flex: none; }
 .sdui-card-menu { z-index: var(--z-popover); }
-
-/* On a phone the spotlight grows with its words: a long title, a tagline and two lines of
-   overview never reach up under the top bar, which lies over the picture. */
-@media (max-width: 700px) {
-  .sdui:not(.ff-tv) .hero { height: auto; min-height: min(66vh, 520px); display: flex; flex-direction: column; justify-content: flex-end; padding-top: calc(var(--bar-space) + var(--sp-12)); }
-  .sdui:not(.ff-tv) .hero .info { position: relative; left: auto; bottom: auto; margin: 0 var(--gutter) var(--sp-6); width: auto; }
-  /* A wide picture filling a tall phone frame kept a third of its width, and cut off the faces at its sides.
-     It keeps a 4:3 window at the top instead, nearly the whole picture across, and fades into the page above
-     the words. */
-  .sdui:not(.ff-tv) .hero:not(.bare) .bg { bottom: auto; aspect-ratio: 4 / 3; background-position: center 30%; -webkit-mask-image: linear-gradient(var(--hero-top, #000 0%), #000 62%, transparent); mask-image: linear-gradient(var(--hero-top, #000 0%), #000 62%, transparent); } /* design-ok: a mask only reads how solid it is; --hero-top fades the top in when something sits above (design2.css) */
-}
 
 /* The app's own tools under a page's title (extras/PageTools.tsx). */
 .sdui-tools { display: grid; gap: var(--sp-2); margin-bottom: var(--sdui-m); }
@@ -357,19 +343,19 @@ a.sdui-row:hover, button.sdui-row:hover { background: var(--hover); }
 .sdui-portraits .sdui-item { flex: none; inline-size: var(--card-w, 140px); }
 /* A person in the credits is a tile: the round portrait the card's width, the name and the part or job centred under it.
    (The same card style in a lobby is a row with a presence dot: play.css.) */
-.sdui-portraits .sdui-person { flex-direction: column; align-items: center; gap: var(--sp-2); inline-size: var(--card-w, 140px); min-block-size: 0; padding: 0; background: none; border-radius: var(--r-md); text-align: center; text-decoration: none; }
-.sdui-portraits .sdui-person .sdui-person-art { inline-size: var(--card-w, 140px); block-size: var(--card-w, 140px); background: var(--bg-3); border-radius: 50%; transition: transform var(--dur-1, 120ms) ease; }
-.sdui-portraits .sdui-person .ph b { font-size: calc(var(--card-w, 140px) * 0.3); letter-spacing: 0.02em; }
-.sdui-portraits .sdui-person .sdui-dot { display: none; }
-.sdui-portraits .sdui-person-text { justify-items: center; gap: 2px; inline-size: 100%; }
-.sdui-portraits .sdui-person-text b, .sdui-portraits .sdui-person-text span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.sdui-portraits .sdui-person:hover .sdui-person-art { box-shadow: 0 0 0 3px var(--hover); }
-.sdui-portraits .sdui-person:focus-visible { outline: none; background: none; }
-.sdui-portraits .sdui-person:focus-visible .sdui-person-art { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
-@media (prefers-reduced-motion: no-preference) { html.tv-mode .sdui-portraits .sdui-person:focus .sdui-person-art { transform: scale(1.06); } }
-html.tv-mode .sdui-portraits .sdui-person:focus .sdui-person-art { outline: var(--tv-ring) solid var(--focus); outline-offset: var(--focus-offset); }
-html.tv-mode .sdui-portraits .sdui-person-text b { font-size: var(--tv-secondary); }
-html.tv-mode .sdui-portraits .sdui-person-text span { font-size: var(--tv-caption); }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person { flex-direction: column; align-items: center; gap: var(--sp-2); inline-size: var(--card-w, 140px); min-block-size: 0; padding: 0; background: none; border-radius: var(--r-md); text-align: center; text-decoration: none; }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person .sdui-person-art { inline-size: var(--card-w, 140px); block-size: var(--card-w, 140px); background: var(--bg-3); border-radius: 50%; transition: transform var(--dur-1, 120ms) ease; }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person .ph b { font-size: calc(var(--card-w, 140px) * 0.3); letter-spacing: 0.02em; }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person .sdui-dot { display: none; }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person-text { justify-items: center; gap: 2px; inline-size: 100%; }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person-text b, :is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person-text span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person:hover .sdui-person-art { box-shadow: 0 0 0 3px var(--hover); }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person:focus-visible { outline: none; background: none; }
+:is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person:focus-visible .sdui-person-art { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
+@media (prefers-reduced-motion: no-preference) { html.tv-mode :is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person:focus .sdui-person-art { transform: scale(1.06); } }
+html.tv-mode :is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person:focus .sdui-person-art { outline: var(--tv-ring) solid var(--focus); outline-offset: var(--focus-offset); }
+html.tv-mode :is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person-text b { font-size: var(--tv-secondary); }
+html.tv-mode :is(.sdui-portraits, [data-card-style=person], [data-card-style=circle]) .sdui-person-text span { font-size: var(--tv-caption); }
 html.tv-mode .sdui-credits-sub { font-size: var(--tv-body); }
 html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 
@@ -377,3 +363,75 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 .sdui-empty-state { display: grid; justify-items: start; gap: var(--sp-2, 8px); padding: var(--sp-3, 12px) 0; }
 .sdui-empty-text { margin: 0; font-weight: 600; }
 .sdui-empty-hint { margin: 0; max-width: 60ch; }
+
+/* The page's own sizes (SDUI 9: the layout it comes with), over the app's usual ones: what every app draws a page with.
+   Text sizes are the layout's roles (--sdui-text-*); a card is the width the page gives it, with the picture in its shape. */
+.sdui { --role-display-size: var(--sdui-text-display); --role-page-title-size: var(--sdui-text-pageTitle); --role-heading-size: var(--sdui-text-heading); --role-title-size: var(--sdui-text-title); --role-body-size: var(--sdui-text-body); --role-caption-size: var(--sdui-text-caption); --role-label-size: var(--sdui-text-badge); }
+.sdui .hub-head h2[data-part="title"] { font-size: var(--sdui-text-title); }
+.sdui .sdui-credits .hub-head h2[data-part="title"] { font-size: var(--sdui-text-heading); }
+.sdui .sdui-detail h1[data-part="title"], .sdui .sdui-detail .detail h1[data-part="title"] { font-size: var(--sdui-text-pageTitle); }
+.sdui .sdui-hero h1[data-part="title"] { font-size: var(--sdui-text-display); }
+.sdui .sdui-text.role-display { font-size: var(--sdui-text-display); }
+.sdui .sdui-text.role-pageTitle { font-size: var(--sdui-text-pageTitle); }
+.sdui .sdui-text.role-heading { font-size: var(--sdui-text-heading); }
+.sdui .sdui-text.role-title { font-size: var(--sdui-text-title); }
+.sdui .sdui-text.role-body { font-size: var(--sdui-text-body); }
+.sdui .sdui-text.role-caption { font-size: var(--sdui-text-caption); }
+.sdui [data-card-style] .card, .sdui [data-card-style] .card.wide { width: var(--card-w); }
+.sdui [data-card-style] .card .poster { aspect-ratio: var(--sdui-card-ar, 2 / 3); }
+.sdui .sdui-shelf:not(.sdui-carousel) .row { column-gap: var(--sdui-card-gap); scroll-padding-inline-end: calc(var(--card-w) * var(--peek, 0) + var(--sdui-card-gap)); }
+/* The Dock: as tall as the page says, its key legend in the page's hint size. */
+.sdui .dock.sdui-dock { box-sizing: border-box; height: var(--sdui-dock-h); min-height: 0; padding-block: 0; flex-wrap: nowrap; }
+.sdui .sdui-legend, .sdui .sdui-legend kbd, .sdui .sdui-legend li, .sdui .sdui-legend [data-key] { font-size: var(--sdui-text-hint); }
+.sdui-legend { display: flex; align-items: center; gap: var(--sp-2); }
+.sdui-legend ul { display: flex; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.sdui-legend li { display: inline-flex; align-items: center; gap: var(--sp-1); }
+/* The spotlight is the shape the page gives it, at every width, its words over its picture. */
+.sdui .hero.sdui-hero, html.tv-mode .sdui .hero.sdui-hero { height: auto; min-height: 0; max-height: none; aspect-ratio: var(--hero-ar, 1600 / 620); }
+/* A sliver of the next title at the end, where the page asks for it. */
+.sdui-hero.peek { --hero-next: calc(100% * var(--hero-peek) / (1 + var(--hero-peek))); }
+.sdui-hero.peek > .bg, .sdui-hero.peek > .shade { inset-inline-end: var(--hero-next); }
+.sdui-hero-next { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 1; inline-size: var(--hero-next); padding: 0; border: 0; border-inline-start: 2px solid var(--bg); background: var(--bg-3) center / cover no-repeat; cursor: pointer; opacity: .8; }
+.sdui-hero-next:hover { opacity: 1; }
+/* A tile is a card's size and shape, as every other card is: its icon in the middle, its words at the foot. */
+.sdui [data-card-style] .sdui-tile { position: relative; display: flex; flex-direction: column; justify-content: flex-end; inline-size: var(--card-w); block-size: auto; aspect-ratio: var(--sdui-card-ar, 16 / 9); box-sizing: border-box; padding: var(--sp-3); border-radius: var(--r-md); background: var(--bg-3); overflow: hidden; }
+.sdui [data-card-style] .sdui-tile:not(.pictured) .sdui-tile-art { position: absolute; inset: 0 0 auto; block-size: 60%; display: grid; place-items: center; }
+.sdui [data-card-style] .sdui-tile:not(.pictured) .sdui-tile-art svg { inline-size: 2.5rem; block-size: 2.5rem; color: var(--fg-2); }
+.sdui [data-card-style] .sdui-tile .sdui-tile-txt { position: relative; display: grid; min-inline-size: 0; }
+/* A carousel's cards keep their width (the row scrolls; they never squeeze to fit it). */
+.sdui .sdui-carousel .sdui-item { flex: none; }
+/* A song's artist wraps rather than being cut short. */
+.sdui .track-list .tl-t [data-part="subtitle"] { display: block; white-space: normal; }
+/* Every part of a page that does something shows when it is pointed at and pressed (focus has its outline,
+   styles.css). Zero specificity: a component's own look wins where it has one. */
+:where(.sdui) :where([data-sdui-focus], [data-press], [data-button], [role=tab]):where(a, button, [role=button], [tabindex]):not(:disabled, [aria-disabled=true]):hover { box-shadow: inset 0 0 0 100vmax var(--hover); }
+:where(.sdui) :where([data-sdui-focus], [data-press], [data-button], [role=tab]):where(a, button, [role=button], [tabindex]):not(:disabled, [aria-disabled=true]):active { box-shadow: inset 0 0 0 100vmax var(--pressed); }
+/* More contrast (prefers-contrast, as the apps' Window.high_contrast): quieter text is as strong as the rest, and the
+   focus ring half as thick again (at least a point more), as witty-screens draws them. */
+@media (prefers-contrast: more) {
+  .sdui { --fg-2: var(--fg); --fg-3: var(--fg); }
+  .sdui .muted { color: var(--fg); }
+  :root { --focus-width: 3px; }
+  html.ten-foot, html.using-controller { --focus-width: 4.5px; }
+}
+/* The app's frame, painted where witty-screens' Frame put it (sdui/frame/FrameView.tsx). The paint is for the eyes;
+   the links and buttons over it are for pointers, keys and readers, and draw nothing of their own but focus. */
+.sdui-frame, .sdui-frame-paint, .sdui-frame-access { position: absolute; inset: 0; pointer-events: none; }
+.sdui-frame-stop { pointer-events: auto; display: block; padding: 0; margin: 0; border: 0; background: none; color: transparent; font-size: 0; cursor: pointer; }
+.sdui-frame-stop:focus-visible { outline: none; }
+/* What shows only on focus, hover or press (FrameView turns it on). The frame has no transitions of its own: Frame
+   lays out what reduce-motion asks for (window.reduceMotion), and nothing here moves. */
+.sdui-frame-paint [data-when]:not(.on) { visibility: hidden; }
+.sdui-frame-say { margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; color: transparent; }
+/* The app in its frame (App.tsx AppFrame): the frame lies fixed over the window, as Frame laid it out, and the page sits
+   in what it leaves (Frame::page's insets). A menu that opens lies over the page and moves nothing in it. */
+.app-framed { min-height: 100vh; }
+.app-framed > .sdui-frame { position: fixed; z-index: var(--z-topbar); }
+.app-framed > .main { padding: var(--frame-top, 0) var(--frame-right, 0) var(--frame-bottom, 0) var(--frame-left, 0); min-width: 0; }
+/* The frame's code didn't load (App.tsx FrameFailed): a bar across the top with the menu as plain links. */
+.frame-failed { position: sticky; top: 0; z-index: var(--z-topbar); padding: var(--sp-2) var(--sp-4); background: var(--bg-2); color: var(--fg); border-block-end: 1px solid var(--border); }
+.frame-failed p { margin: 0; display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.frame-failed ul { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); list-style: none; margin: var(--sp-2) 0 0; padding: 0; }
+.frame-failed a { color: var(--accent); }
+/* Reduced motion: nothing in the frame moves (Frame lays it out with window.reduceMotion too). */
+@media (prefers-reduced-motion: reduce) { .sdui-frame *, .player.mini.in-frame { transition: none !important; animation: none !important; } }

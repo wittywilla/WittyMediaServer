@@ -372,7 +372,7 @@ impl App {
                     None => None,
                 };
                 let has_video = info.as_ref().is_none_or(|i| i.video().is_some());
-                let hdr = info.as_ref().is_some_and(|i| !i.hdr.is_empty());
+                let hdr = info.as_ref().and_then(|i| i.video()?.video.as_ref()).is_some_and(|f| !f.hdr.is_empty());
                 (Input::parts(wms_guard::check(&list, None).map_err(protected)?), None, None, has_video, hdr)
             }
             LiveSource::Feature { name, route } => {
@@ -380,7 +380,7 @@ impl App {
                 let feed = again.open().await?;
                 let info = engine.tools.probe_bytes(&feed.head, Some("mpegts")).await.ok();
                 let has_video = info.as_ref().is_none_or(|i| i.video().is_some());
-                let hdr = info.as_ref().is_some_and(|i| !i.hdr.is_empty());
+                let hdr = info.as_ref().and_then(|i| i.video()?.video.as_ref()).is_some_and(|f| !f.hdr.is_empty());
                 let checked = wms_guard::check_stream("pipe:0", &feed.head, None).map_err(protected)?;
                 (Input::file(checked), Some(feed), Some(again), has_video, hdr)
             }

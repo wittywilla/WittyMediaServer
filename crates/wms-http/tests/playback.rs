@@ -117,8 +117,11 @@ async fn a_child_whose_time_is_up_cannot_start_a_song() {
     let (status, ..) = server.raw("GET", &path, Some(token.expose()), None).await;
     assert_eq!(status, 200, "time is left");
     let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
-    server.core.turn_screen_clock(Duration::from_secs(90));
-    server.core.still_watching(&viewer).await;
+    // Time is counted in steps, as a player reports where it is.
+    for seconds in [30, 40] {
+        server.core.turn_screen_clock(Duration::from_secs(seconds));
+        server.core.still_watching(&viewer).await;
+    }
     let (status, _, body) = server.raw("GET", &path, Some(token.expose()), None).await;
     assert_eq!(status, 403);
     assert!(body.contains("screen_time"), "{body}");
@@ -387,8 +390,11 @@ async fn playing_is_refused_when_time_is_up() {
     owner.set_limits(&kid.id, &limits).await.unwrap();
     let token = server.token("Little").await;
     let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
-    server.core.turn_screen_clock(Duration::from_secs(90));
-    server.core.still_watching(&viewer).await;
+    // Time is counted in steps, as a player reports where it is.
+    for seconds in [30, 40] {
+        server.core.turn_screen_clock(Duration::from_secs(seconds));
+        server.core.still_watching(&viewer).await;
+    }
     let device = json!({ "containers": [], "video": [], "audio": [], "subtitles": [], "hls": true });
     let (status, refused) =
         post(&server, &format!("/api/v2/items/{song}/playback"), token.expose(), &json!({ "device": device })).await;

@@ -75,6 +75,16 @@ health, backup, connect, touch. Then RS5b–f below.
   pages a section. `GET /looks` lists the looks for the picker. ScreenRequest gains `size` (compact, medium,
   expanded or large, which the client works out from its window) and, for admins, `preview` (a draft's token, for
   the layout editor). The device's chosen layout comes from the session's device, not the request.
+- **Section paging:** `POST /screens/{id}/sections/{s}/items`. With no cursor it answers the whole section, which an
+  Answer's `refresh: [sectionIds]` relies on. For Tables it takes `?sort=<key>&dir=asc|desc`, and a key that isn't
+  one of the table's declared sortable columns gets 422.
+- **Uploads (admin screens: backup restore, theme import; design in the shared notes' sdui9-admin-design.md):**
+  `POST /api/v2/uploads?action=<screen>/<action>`, signed in only. The body is the file's raw bytes with its own
+  Content-Type, using the generator's raw-body support (WittyModule#52), and is streamed to a temp file, never held
+  in memory. The cap is the named action's declared `maxMb`, looked up by the server (no client number is
+  trusted), and anything over it gets 413. The answer is `{upload: id}`, and the app then runs the command with
+  `params.upload = id`, so commands stay JSON. An id is single-use and belongs to whoever uploaded it; the file is
+  deleted once used, or after an hour.
 - **Features:** `GET /api/v2/server` lists `features`, including those that enabled modules declare, written as
   `<module>.<feature>`. The web app asks only for WittyTV's `tv-sets`.
 

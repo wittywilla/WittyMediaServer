@@ -160,6 +160,19 @@ async fn start(
 ) -> Result<Ended, Error> {
     // Registered first, so that a stop asked for while the server starts isn't lost.
     let mut signals = wms_instance::signals::StopSignals::new(config.started.windows_service)?;
+    // Backups: the schedule sleeps until a backup is due, and does nothing at all when there is none.
+    let backups = wms_backup::Service::open(
+        db.clone(),
+        commands::backup_folders(&config),
+        env!("CARGO_PKG_VERSION"),
+        wms_backup::Rules::new(commands::backup_protected(&config)),
+    )
+    .await
+    .map_err(|e| std::io::Error::other(e.to_string()))?;
+    let schedule = tokio::spawn({
+        let backups = backups.clone();
+        async move { backups.serve().await }
+    });
     let core = Core::new(db).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
@@ -233,7 +246,7 @@ async fn start(
         }
     };
     let counted = core.clone();
-    let app = App::new(core, instance, network).setup_from_home(config.setup_from_home);
+    let app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
     let app = match updater {
         Some(updater) => app.updater(updater),
         None => app,
@@ -243,6 +256,7 @@ async fn start(
     if let Some(checks) = checks {
         checks.abort();
     }
+    schedule.abort();
     // Screen time held in memory is written down, so a restart doesn't give it back.
     counted.flush_screen_time().await;
     if after_update.load(std::sync::atomic::Ordering::Relaxed) {

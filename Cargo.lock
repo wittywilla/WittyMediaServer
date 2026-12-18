@@ -3313,6 +3313,7 @@ dependencies = [
  "tracing",
  "witty-client-api",
  "wms-api",
+ "wms-backup",
  "wms-config",
  "wms-core",
  "wms-db",

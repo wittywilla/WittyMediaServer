@@ -49,13 +49,11 @@ pub use parts::{
     DEFAULT_PARTS, FileEntry, Info, Manifest, NEVER_TABLES, Part, PartSummary, TABLE_PARTS, clean_parts, default_parts,
     delete, list, parts, prune, valid_name,
 };
-pub use service::{
-    Busy, CreateRequest, Job, JobKind, Rules, Service, Slot, UPLOAD_PREFIX, Upload, UploadError, View,
-};
 pub use restore::{
     Request, RestoreResult, SafetyCopy, StageOptions, apply, ask_undo, cancel, clean_leftovers, interrupted, last,
     pending, safety_copies,
 };
+pub use service::{Busy, CreateRequest, Job, JobKind, Rules, Service, Slot, UPLOAD_PREFIX, Upload, UploadError, View};
 
 /// The layout of an archive. An archive with a higher one is refused.
 pub const FORMAT_VERSION: u32 = 1;

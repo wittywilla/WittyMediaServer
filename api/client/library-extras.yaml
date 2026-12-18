@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /listings/status:
+    get:
+      operationId: getListings
+      tags: [libraries]
+      summary: 'Whether streaming listings are on, for which region, and which services list titles here.'
+      description: 'Anyone may ask, so a library page can show the note; how many titles were checked is for administrators.'
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The listings.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListingStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /listings/settings:
+    put:
+      operationId: setListings
+      tags: [libraries]
+      summary: 'Turn streaming listings on or off, or change the region.'
+      description: 'Turning them on needs every statement accepted once, and a TMDB key.'
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ListingChoice' }
+      responses:
+        '200':
+          description: The listings as they are now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListingStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /listings/refresh:
+    post:
+      operationId: refreshListings
+      tags: [libraries]
+      summary: 'Ask the services again which titles they list.'
+      description: 'Runs in the background, a few hundred titles of each library at a time, and answers at once.'
+      x-witty-auth: admin
+      responses:
+        '202':
+          description: Started, or already running.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListingStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /channels/networks/refresh:
+    post:
+      operationId: refreshNetworks
+      tags: [libraries]
+      summary: 'Fill in the network and air time of shows scanned before channels existed.'
+      description: 'Asks the services about only the shows that have none, in the background, without a rescan.'
+      x-witty-auth: admin
+      responses:
+        '202':
+          description: Started, or already running.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NetworkFacts' }
+        default: { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: getNetworksRefresh
+      tags: [libraries]
+      summary: 'How filling in the networks is going.'
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The progress.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NetworkFacts' }
+        default: { $ref: '#/components/responses/Problem' }
+  /shows/{showId}/detect-intros:
+    post:
+      operationId: detectIntros
+      tags: [libraries]
+      summary: 'Listen to the episodes of a show and keep the intros and credits they share.'
+      description: 'The episodes of a season are compared by ear; what neighbours share is kept as a detected marker, trusted less than anything a person or the file says. One run at a time on the server. Needs FFmpeg and at least two episodes that are files in a season.'
+      x-witty-auth: admin
+      parameters:
+        - { name: showId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IntroRequest' }
+      responses:
+        '202':
+          description: Started.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IntroStarted' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    ListedService:
+      type: object
+      required: [key, name, titles]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        titles: { type: integer, format: int64 }
+    ListingStatus:
+      type: object
+      required: [enabled, region, accepted, statements, services]
+      properties:
+        enabled: { type: boolean }
+        region: { type: string, description: 'Two letters.' }
+        accepted: { type: string, description: 'The version of the statements the owner accepted, empty for none.' }
+        statements: { type: array, items: { type: string } }
+        services: { type: array, items: { $ref: '#/components/schemas/ListedService' } }
+        checking: { type: boolean, description: 'Whether the services are being asked now. For administrators.' }
+    ListingChoice:
+      type: object
+      required: [enabled, region]
+      properties:
+        enabled: { type: boolean }
+        region: { type: string }
+        accepted: { type: array, items: { type: string } }
+    NetworkFacts:
+      type: object
+      required: [running, total, done, found]
+      properties:
+        running: { type: boolean }
+        total: { type: integer, format: int64 }
+        done: { type: integer, format: int64 }
+        found: { type: integer, format: int64 }
+    IntroRequest:
+      type: object
+      properties:
+        season: { type: integer, format: int32, minimum: 0, maximum: 10000, description: 'Only this season.' }
+    IntroStarted:
+      type: object
+      required: [episodes, seasons]
+      properties:
+        episodes: { type: integer, format: int32 }
+        seasons: { type: integer, format: int32 }

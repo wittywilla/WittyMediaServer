@@ -5,6 +5,7 @@
 //!
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
+mod credits;
 mod describe;
 mod items;
 mod links;
@@ -14,10 +15,12 @@ mod modules;
 mod options;
 mod progress;
 mod scan;
+mod rules;
 mod search;
 
 use std::time::SystemTime;
 
+pub use credits::{Heard, Listening};
 pub use describe::forget::ForgetWhat;
 pub use describe::health::{HealthQuery, problem_kinds};
 pub use describe::listings::{ListedService, ListingSettings};
@@ -42,6 +45,7 @@ pub use scan::{
     Scanner, Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection,
     rescan_due,
 };
+pub use rules::TRY_FILES;
 pub use search::fts_query;
 use wms_core::Core;
 use wms_db::Db;

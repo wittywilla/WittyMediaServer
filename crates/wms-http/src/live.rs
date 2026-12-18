@@ -220,7 +220,12 @@ pub fn live_args(spec: &LiveSpec, input: Vec<OsString>, dir: &Path, restart: boo
         // Files are read ahead of real time at first, then at it (LIB2-084).
         put(
             &mut a,
-            ["-readrate".to_owned(), "1".into(), "-readrate_initial_burst".into(), START_BURST_SEC.to_string()],
+            [
+                "-readrate".to_owned(),
+                "1".into(),
+                "-readrate_initial_burst".into(),
+                spec.options.start_burst_sec.to_string(),
+            ],
         );
     } else {
         put(&mut a, ["-readrate", "1"]);

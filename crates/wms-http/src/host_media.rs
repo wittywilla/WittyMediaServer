@@ -438,7 +438,7 @@ impl App {
                 restart = true;
             }
         });
-        let run = Arc::new(LiveRun { dir, playlist, segment_sec, height, task: tokio::sync::Mutex::new(Some(task)) });
+        let run = Arc::new(LiveRun { dir, playlist, hold_back_sec, height, task: tokio::sync::Mutex::new(Some(task)) });
         let stopper: Stopper = {
             let run = run.clone();
             Arc::new(move || {

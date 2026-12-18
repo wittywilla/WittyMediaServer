@@ -30,6 +30,10 @@ pub struct Server {
     /// The areas' services, when this server has them.
     pub notify: Option<wms_notify::Service>,
     pub remote: Option<wms_remote::service::Service>,
+    /// Private connections, when the server was started with them.
+    pub p2p: Option<wms_p2p::Service>,
+    /// What the service's helper was told, when it was.
+    pub helper: Option<wms_p2p::FakeHelper>,
     pub network: wms_http::Network,
     /// The server's data folder.
     pub data: std::path::PathBuf,
@@ -139,6 +143,11 @@ impl Server {
         Server::start_app(false, None, false, false, |app| app).await
     }
 
+    /// With private connections, as every server has them; `helper` says what their helper was told.
+    pub async fn start_p2p() -> Server {
+        Server::start_app(false, None, false, true, |app| app).await
+    }
+
     /// With the app built further by `build`, such as an area's own service put in the place of the one it has.
     pub async fn start_built(build: impl FnOnce(App) -> App) -> Server {
         Server::start_app(false, None, false, true, build).await
@@ -169,7 +178,7 @@ impl Server {
         if with_diag {
             app = app.diag(diag(&folder, db.clone()).await);
         }
-        let (mut notify, mut remote) = (None, None);
+        let (mut notify, mut remote, mut p2p, mut helper) = (None, None, None, None);
         if areas {
             db.steps(wms_notify::AREA, wms_notify::STEPS).await.unwrap();
             let service = wms_notify::Service::new(db.clone());
@@ -194,10 +203,15 @@ impl Server {
             let together = wms_together::Service::new(wms_together::Fixed::default(), wms_together::NoItems);
             together.start();
             app = app.together(together);
+            let fake = wms_p2p::FakeHelper::new();
+            let service = wms_p2p::Service::start(db.clone(), std::sync::Arc::new(fake.clone())).await.unwrap();
+            app = app.p2p(service.clone());
+            p2p = Some(service);
+            helper = Some(fake);
         }
         let router = build(app).router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, notify, remote, network, data: folder.path().to_path_buf(), db, _folder: folder }
+        Server { address, core, notify, remote, p2p, helper, network, data: folder.path().to_path_buf(), db, _folder: folder }
     }
 
     pub fn wire(&self) -> Wire {

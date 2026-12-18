@@ -757,7 +757,7 @@ agrees, then S4b above, then `dev --server` with the server session.
 
 ## 21. Resume here (2026-12-17, evening)
 
-The SDK has one branch, `sdk/witty-0.10` (WittyModule), at dcf5cd0. It needs Rust 1.96 (SDUI's
+The SDK has one branch, `sdk/witty-0.10` (WittyModule), at 6b93fe1. It needs Rust 1.96 (SDUI's
 parley 0.14); this Mac's default is 1.95, so build with `cargo +1.100.1`. It has:
 
 - SDUI, host-tv, the readers, x-witty-process, the TypeScript output and the visualizer core;
@@ -770,10 +770,21 @@ parley 0.14); this Mac's default is 1.95, so build with `cargo +1.100.1`. It has
 The server pins aaad5d9 until it moves to Rust 1.96. The decisions log and the numbered parts are in
 the shared notes, `module-sdk-state.md`.
 
+Landed since: c900f42 (witty test checks named answers under $defs), f187cea (setPlayRoute for
+describing modules, and who set a route), WM1020 (a player's stream takes `item`), and 6b93fe1 (the
+recordings batch: wakes with `wake.due`, activities, folder space, append, disc titles, and
+`x-witty-capability` alternatives with `|`).
+
 Next three:
 
-1. The recordings batch for WittyTV (parts 31-35): wakes, transcode output append, folder space,
-   a disc title on transcode and playout, and activities on the Tasks page.
+1. The live-TV batch for WittyTV (parts 36-41 in the shared notes):
+   - transcode PATCH at a segment boundary;
+   - a promise that each playout entry's audio starts at its video start;
+   - ratings/allowed;
+   - feature events as `<feature>.<type>`, with hyphens allowed in subscriptions;
+   - `GET /v1/server`;
+   - drawn slates.
+   It waits for the weekly usage reset.
 2. Part 20: the socket between a module's two processes (`GET /v1/sockets/{operationId}`), for
    WittyBluray.
 3. hls.js in `kit/view/`. This needs the owner's OK to vendor a third-party file. After it:

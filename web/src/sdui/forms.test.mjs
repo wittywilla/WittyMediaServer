@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { controlOf, saveAction, withValue } from './formsModel.ts'
+import { controlOf, formValues, saveAction, withValue } from './formsModel.ts'
 
 test('a row\'s control is the one its ListItem props carry, and a row without one is plain', () => {
   assert.equal(controlOf({ type: 'ListItem', id: 'a', props: { control: { type: 'switch', value: true } } }).type, 'switch')
@@ -22,7 +22,6 @@ test('Save runs the Form\'s command with every named value', () => {
 })
 
 test('Save sends every named control, a number field as a number and an empty one not at all', async () => {
-  const { formValues } = await import('./formsModel.ts')
   const nodes = [{ type: 'List', id: 'l', children: [
     { type: 'ListItem', id: 'a', props: { control: { type: 'field', name: 'rule.yearFrom', input: 'number', value: '1990' } } },
     { type: 'ListItem', id: 'b', props: { control: { type: 'field', name: 'rule.title', value: '' } } },

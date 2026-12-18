@@ -117,6 +117,17 @@ health, backup, connect, touch. Then RS5b–f below.
 - Module settings GET answers `{page, values, set}`. Secrets are never sent; `set` lists the secret keys that have
   a value, and a screen's secret controls get `hasValue` from it.
 
+**Release signing (Go removal):** `scripts/sign` (Go, PEM, secret WMS_SIGNING_KEY) moves to Rust and the SDK's
+one-line key format, using the SDK's signing code (no second implementation). It switches together with
+`witty catalog sign`. Once it's ready, the owner converts both secrets once with the SDK's
+`scripts/convert-witty-keys.sh`. Its callers are release.yml, build-release.sh and publish-all.sh.
+
+**Module host additions from the SDK (RS5b and RS5e):** routes marked `x-witty-auth: "host"` are never mounted
+under /api/v2/modules/<id>/ and are reached only in-process. `modules.read_feature(feature, route, for_person)` is
+an AsyncRead of a provider's route; dropping it ends the request. The transcode source `{feature: {name, route}}`
+needs the feature in `uses` (403 otherwise; 404 when nothing provides it). Item pictures are
+`{poster?, backdrop?, logo?, thumbnail?}`, using the client API's picture ids.
+
 **Module paths the SDK names (2026-12-18):** `GET /api/v2/extensions` and `POST /api/v2/extensions/run`
 `{module, id, item?, at?}` (RS5f); `GET /api/v2/features` (who provides and uses which feature); module images and
 files at `/api/v2/modules/{id}/files/{path}`. The server owns `files/` and `settings/` under a module, and the

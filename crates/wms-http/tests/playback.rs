@@ -1297,9 +1297,16 @@ async fn a_live_stream_from_a_module_slides_and_ends_with_its_stop() {
     let started = server.app.start_live(&viewer, source, &options).await.unwrap();
     assert_eq!(
         fake.seen.lock().unwrap()[0],
-        ("tv.tuner".to_owned(), "/stream/slot1".to_owned(), Some("one-use".to_owned()))
+        ("tv.tuner".to_owned(), "/stream/slot1".to_owned(), Some(viewer.account.id))
     );
-    assert!(!format!("{started:?}").contains("one-use"));
+    // A route that isn't one, and a feature nobody provides, are said clearly and read nothing.
+    for (feature, route, why) in
+        [("tv.tuner", "/a/../b", 400u16), ("tv.tuner", "no-slash", 400), ("tv.other", "/s", 424)]
+    {
+        let source = wms_http::LiveSource::Feature { name: feature.into(), route: route.into() };
+        let err = server.app.start_live(&viewer, source, &options).await.unwrap_err();
+        assert_eq!(axum::response::IntoResponse::into_response(err).status().as_u16(), why, "{feature} {route}");
+    }
     let base = started.url.clone().unwrap().strip_suffix("master.m3u8").unwrap().to_owned();
     let list = playlist_when(&server, &format!("{base}playlist.m3u8"), |t| t.contains("#EXTINF")).await;
     assert!(!list.contains("ENDLIST"), "{list}");

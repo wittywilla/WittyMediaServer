@@ -16,6 +16,7 @@ mod items;
 mod libraries;
 mod logos;
 mod name;
+mod offline;
 mod playback;
 mod scan;
 mod screens;

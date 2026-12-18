@@ -155,6 +155,13 @@ impl OfflineApi for App {
             accounts: vec![viewer.account.id],
             item: id,
             quality: body.quality.clone(),
+            subtitles: file
+                .info
+                .iter()
+                .flat_map(|i| &i.streams)
+                .filter(|s| s.kind == wms_media::StreamKind::Subtitle && wms_scan::subtitles::text_codec(&s.codec))
+                .map(|s| s.index)
+                .collect(),
             source: PathBuf::from(&file.path),
             runtime: file.runtime_sec,
             height: preset.height,

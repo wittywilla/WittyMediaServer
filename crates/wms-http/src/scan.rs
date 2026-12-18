@@ -48,6 +48,8 @@ pub(crate) struct Shared {
     logos: OnceLock<Arc<LogoService>>,
     /// The pictures served; a scan ending trims what they made to its limits.
     pictures: Arc<PictureStore>,
+    /// Copies for devices: a scan ending takes away those of titles that are gone.
+    offline: Arc<crate::offline::Offline>,
     /// Whether people are being served; set by the server once it knows (LIB-009).
     busy: Arc<OnceLock<Busy>>,
     /// What runs after a scan, one at a time.
@@ -274,6 +276,7 @@ impl ScanHooks for Describing {
         if let Ok(report) = tokio::task::spawn_blocking(move || pictures.trim()).await {
             tracing::debug!(library, ?report, "the picture caches were trimmed");
         }
+        self.0.offline.forget_gone().await;
         if let Some(logos) = self.0.logos.get() {
             logos.after_scan();
         }
@@ -325,7 +328,12 @@ impl Scan {
         base: Config,
     ) -> Scan {
         let ffmpeg = tools.as_ref().map(ffmpeg_of);
-        let offline = Arc::new(crate::offline::Offline::new(core.clone(), tools.clone(), metadata_dir.join("offline")));
+        let offline = Arc::new(crate::offline::Offline::new(
+            core.clone(),
+            library.clone(),
+            tools.clone(),
+            metadata_dir.join("offline"),
+        ));
         let images = ImageCache::new(metadata_dir.join("images"));
         // Two pictures are made at once at most: each holds a decoded picture, which is a lot on a small machine.
         let pictures = Arc::new(PictureStore::new(metadata_dir.join("cache"), images.clone(), 2));
@@ -340,6 +348,7 @@ impl Scan {
             tools: tools.clone(),
             logos: OnceLock::new(),
             pictures: Arc::clone(&pictures),
+            offline: Arc::clone(&offline),
             busy: Arc::clone(&busy),
             work: Work::default(),
             meta: crate::api::Meta::default(),

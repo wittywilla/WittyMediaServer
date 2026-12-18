@@ -475,6 +475,22 @@ pub struct ItemFile {
 }
 
 impl Library {
+    /// Which of these titles are still in the library.
+    pub async fn items_that_exist(&self, ids: Vec<i64>) -> Result<Vec<i64>, Error> {
+        self.db
+            .read(move |c| {
+                let mut found = Vec::new();
+                let mut q = c.prepare_cached("SELECT 1 FROM items WHERE id = ?1")?;
+                for id in ids {
+                    if q.exists([id])? {
+                        found.push(id);
+                    }
+                }
+                Ok(found)
+            })
+            .await
+    }
+
     /// The clip of a live photo the viewer may see: the file paired with the picture, when it is inside the library's
     /// folders as the disk has them now.
     pub async fn item_motion(&self, viewer: &Viewer, id: i64) -> Result<Option<String>, Error> {

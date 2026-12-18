@@ -20,10 +20,14 @@ use std::{
 
 use tokio::io::{AsyncBufReadExt, BufReader};
 use wms_core::{Change, Core};
+use wms_library::Library;
 use wms_media::{Child, Tools};
 
 /// How long a copy may be kept on a device before it must be renewed.
 pub const LICENCE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
+/// How often a copy being made is looked at again, to see that somebody may still keep it.
+const LOOK_AGAIN: Duration = Duration::from_secs(5);
 
 /// The sound of every copy, in kbit/s.
 const AUDIO_KBPS: u32 = 128;
@@ -41,6 +45,8 @@ pub struct Job {
     pub source: PathBuf,
     /// The title's length in seconds, to tell how far along it is.
     pub runtime: f64,
+    /// The text subtitles to keep, as the file numbers its streams.
+    pub subtitles: Vec<u32>,
     /// The tallest picture, in lines.
     pub height: u32,
     /// Picture and sound together, in kbit/s.
@@ -71,14 +77,15 @@ struct State {
 pub struct Offline {
     dir: PathBuf,
     core: Core,
+    library: Library,
     tools: Option<Tools>,
     state: Mutex<State>,
 }
 
 impl Offline {
     /// Copies are kept in `dir`, made with `tools` when there are any.
-    pub fn new(core: Core, tools: Option<Tools>, dir: PathBuf) -> Offline {
-        Offline { dir, core, tools, state: Mutex::default() }
+    pub fn new(core: Core, library: Library, tools: Option<Tools>, dir: PathBuf) -> Offline {
+        Offline { dir, core, library, tools, state: Mutex::default() }
     }
 
     /// Whether there is anything here to make copies with.
@@ -159,13 +166,21 @@ impl Offline {
                 state.running = Some((job.item, job.quality.clone(), Arc::clone(&progress)));
                 (job, progress)
             };
+            // Whoever has lost the right to it since asking is not waited for; with nobody left, it is not made.
+            let mut job = job;
+            job.accounts = self.allowed(&job).await;
+            if job.accounts.is_empty() {
+                self.state().running = None;
+                tracing::debug!(item = job.item, quality = %job.quality, "a copy nobody may keep any more was not made");
+                continue;
+            }
             let made = self.make(&job, &progress).await;
             self.state().running = None;
             match made {
                 Ok(()) => {
                     self.trim(&self.path(job.item, &job.quality)).await;
-                    for account in &job.accounts {
-                        self.core.tell(Change::Offline { account: *account, item: job.item });
+                    for account in self.allowed(&job).await {
+                        self.core.tell(Change::Offline { account, item: job.item });
                     }
                 }
                 Err(error) => {
@@ -173,6 +188,33 @@ impl Offline {
                 }
             }
         }
+    }
+
+    /// Those waiting for a copy who may still have it: the profile may download and its limits show the title.
+    async fn allowed(&self, job: &Job) -> Vec<i64> {
+        let mut keep = Vec::new();
+        for account in &job.accounts {
+            let Ok(Some(viewer)) = self.core.viewer_for(*account).await else { continue };
+            if viewer.limits.can(wms_core::Feature::Downloads)
+                && matches!(self.library.item_file(&viewer, job.item).await, Ok(Some(_)))
+            {
+                keep.push(*account);
+            }
+        }
+        keep
+    }
+
+    /// Takes away the copies of titles that are no longer in the library, and what waits for them.
+    pub async fn forget_gone(&self) {
+        let dir = self.dir.clone();
+        let named = tokio::task::spawn_blocking(move || copies_in(&dir)).await.unwrap_or_default();
+        let mut ids: Vec<i64> = named.iter().map(|(id, _)| *id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let Ok(here) = self.library.items_that_exist(ids).await else { return };
+        self.state().queue.retain(|j| here.contains(&j.item));
+        let gone: Vec<PathBuf> = named.into_iter().filter(|(id, _)| !here.contains(id)).map(|(_, p)| p).collect();
+        let _ = tokio::task::spawn_blocking(move || gone.iter().for_each(|p| drop(std::fs::remove_file(p)))).await;
     }
 
     async fn make(&self, job: &Job, progress: &AtomicU32) -> Result<(), String> {
@@ -184,7 +226,17 @@ impl Offline {
             .map_err(|e| e.to_string())?;
         if let Some(out) = child.inner_mut().stdout.take() {
             let mut lines = BufReader::new(out).lines();
+            let mut looked = std::time::Instant::now();
             while let Ok(Some(line)) = lines.next_line().await {
+                // Every few seconds: if nobody may keep it now, it is stopped, and what was made is thrown away.
+                if looked.elapsed() >= LOOK_AGAIN {
+                    looked = std::time::Instant::now();
+                    if self.allowed(job).await.is_empty() {
+                        let _ = child.kill().await;
+                        let _ = std::fs::remove_file(&part);
+                        return Err("nobody may keep it any more".into());
+                    }
+                }
                 // FFmpeg says how far it is in microseconds, in a line of its own.
                 if let Some(us) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<f64>().ok())
                     && job.runtime > 0.0
@@ -240,6 +292,18 @@ pub fn trim_dir(dir: &Path, keep: &Path, cap: u64) -> usize {
     gone
 }
 
+/// The copies in a folder: the title each is of, and where it is.
+fn copies_in(dir: &Path) -> Vec<(i64, PathBuf)> {
+    let Ok(read) = std::fs::read_dir(dir) else { return Vec::new() };
+    read.filter_map(Result::ok)
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let (id, _) = name.split_once('-')?;
+            Some((id.parse().ok()?, e.path()))
+        })
+        .collect()
+}
+
 /// Marks a copy as used now.
 fn touch(file: &Path) {
     if let Ok(f) = std::fs::OpenOptions::new().append(true).open(file) {
@@ -260,7 +324,15 @@ fn args(job: &Job, out: &Path) -> Vec<OsString> {
     let double = format!("{}k", video * 2);
     let sound = format!("{AUDIO_KBPS}k");
     let mut push = |items: &[&str]| a.extend(items.iter().map(OsString::from));
-    push(&["-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-vf", &scale, "-c:v", "libx264", "-preset", "veryfast"]);
+    push(&["-map", "0:v:0", "-map", "0:a:0?", "-dn", "-vf", &scale, "-c:v", "libx264", "-preset", "veryfast"]);
+    // The text subtitles the file has (an MP4 keeps them as timed text); pictures of subtitles are left behind.
+    let maps: Vec<String> = job.subtitles.iter().take(8).map(|n| format!("0:{n}")).collect();
+    for m in &maps {
+        push(&["-map", m]);
+    }
+    if !maps.is_empty() {
+        push(&["-c:s", "mov_text"]);
+    }
     push(&["-pix_fmt", "yuv420p", "-b:v", &rate, "-maxrate", &rate, "-bufsize", &double]);
     push(&["-c:a", "aac", "-b:a", &sound, "-ac", "2", "-movflags", "+faststart", "-progress", "pipe:1", "-nostats"]);
     push(&["-f", "mp4"]);
@@ -324,5 +396,36 @@ mod tests {
         file(dir.path(), "6-720p.mp4", 400, 50);
         assert_eq!(trim_dir(dir.path(), &dir.path().join("6-720p.mp4"), 800), 1);
         assert!(dir.path().join("5-720p.mp4").exists());
+    }
+
+    #[tokio::test]
+    async fn the_copies_of_a_title_that_is_gone_are_taken_away_and_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = wms_db::Db::open(dir.path()).unwrap();
+        let core = Core::new(db.clone()).await.unwrap();
+        let library = Library::start(db.clone(), core.clone()).await.unwrap();
+        db.write(|tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
+            tx.execute(
+                "INSERT INTO items (id, library_id, kind, key, title, sort_title, added_at, updated_at)
+                 VALUES (10, 1, 'movie', 'a', 'A', 'a', 0, 0)",
+                [],
+            )?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+        let offline = Offline::new(core, library, None, dir.path().join("offline"));
+        std::fs::create_dir_all(dir.path().join("offline")).unwrap();
+        for name in ["10-360p.mp4", "11-360p.mp4", "11-720p.mp4"] {
+            std::fs::write(dir.path().join("offline").join(name), b"x").unwrap();
+        }
+        offline.forget_gone().await;
+        let mut left: Vec<_> = std::fs::read_dir(dir.path().join("offline"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["10-360p.mp4"]);
     }
 }

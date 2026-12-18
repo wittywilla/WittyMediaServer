@@ -89,6 +89,12 @@ impl Core {
     /// the address was made stays hidden. The viewer has no session of its own.
     pub async fn address_viewer(&self, path: &str, query: &str) -> Result<Viewer, Error> {
         let id = self.check_address(path, query)?;
+        self.viewer_for(id).await?.ok_or_else(refused)
+    }
+
+    /// An account as things are now, with no session of its own: for work done for it later, such as a copy that is
+    /// being made. `None` when the account is gone.
+    pub async fn viewer_for(&self, id: i64) -> Result<Option<Viewer>, Error> {
         let found = self
             .inner
             .db
@@ -103,9 +109,9 @@ impl Core {
                 Ok::<_, Error>(row)
             })
             .await?;
-        let (account, limits) = found.ok_or_else(refused)?;
+        let Some((account, limits)) = found else { return Ok(None) };
         let limits = Limits::kept(account.role, limits.as_deref()).map_err(|e| Error::Kept(e.to_string()))?;
-        Ok(Viewer { account, session: 0, limits, confirmed_until: 0 })
+        Ok(Some(Viewer { account, session: 0, limits, confirmed_until: 0 }))
     }
 }
 

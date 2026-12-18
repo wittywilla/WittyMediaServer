@@ -236,3 +236,47 @@ async fn the_cache_keeps_to_its_size_and_the_settings_say_what_it_is() {
     let bad = SettingsChange { offline_cache_gb: Some(0), ..Default::default() };
     assert_eq!(code(owner.change_settings(&bad).await), "invalid");
 }
+
+#[tokio::test]
+async fn a_copy_keeps_the_text_subtitles_of_the_file() {
+    let Some(s) = seed().await else { return };
+    let owner = s.server.sign_in("owner").await;
+    let item = s.open.to_string();
+    // Give the title a video with a subtitle in it: a SRT beside it, put into the file.
+    let tools = Tools::locate(Locate::from_env()).await.unwrap();
+    let srt = s.source.with_file_name("lantern.srt");
+    std::fs::write(&srt, "1\n00:00:01,000 --> 00:00:02,000\nA lamp.\n").unwrap();
+    let with = s.source.with_file_name("with.mkv");
+    let status = std::process::Command::new(&tools.ffmpeg)
+        .args(["-v", "error", "-y", "-i"])
+        .arg(&s.source)
+        .arg("-i")
+        .arg(&srt)
+        .args(["-c", "copy", "-c:s", "srt"])
+        .arg(&with)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let path = with.to_string_lossy().into_owned();
+    let id = s.open;
+    s.server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "UPDATE media_files SET path = ?1, probe = NULL WHERE item_id = ?2",
+                wms_db::rusqlite::params![path, id],
+            )?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let copy = ready(&owner, &item, "360p").await;
+    let token = s.server.token("owner").await;
+    let auth = format!("Bearer {}", token.expose());
+    let got = s.server.send_bytes("GET", &copy.url.unwrap(), &[("authorization", &auth)]).await;
+    let made = s.source.with_file_name("made.mp4");
+    std::fs::write(&made, &got.2).unwrap();
+    let probed = tools.probe(&made).await.unwrap();
+    let kinds: Vec<_> = probed.streams.iter().map(|s| s.kind).collect();
+    assert!(kinds.contains(&wms_media::StreamKind::Subtitle), "{kinds:?}");
+}

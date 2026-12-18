@@ -24,6 +24,7 @@ use axum::{
     extract::Request,
     middleware::{self, Next},
     response::{IntoResponse, Response},
+    routing,
 };
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts};
 use tower_http::compression::CompressionLayer;
@@ -55,6 +56,8 @@ pub struct App {
     setup_from_home: bool,
     /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
     scan: Arc<Scan>,
+    /// The installed modules, when they run.
+    modules: Option<wms_modules::Modules>,
 }
 
 /// What a handler is told about the caller.
@@ -102,6 +105,7 @@ impl App {
             network,
             setup_from_home: false,
             scan: Arc::new(scan),
+            modules: None,
         }
     }
 
@@ -124,6 +128,11 @@ impl App {
         App { logos, internet, ..self }
     }
 
+    /// Serves the installed modules: their routes, and installing and turning them on.
+    pub fn modules(self, modules: wms_modules::Modules) -> App {
+        App { modules: Some(modules), ..self }
+    }
+
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
     pub fn setup_from_home(self, on: bool) -> App {
         App { setup_from_home: on, ..self }
@@ -131,8 +140,13 @@ impl App {
 
     /// Everything the server answers.
     pub fn router(self) -> Router {
-        let api =
-            wms_api::router(self).fallback(async || Problem::not_found()).method_not_allowed_fallback(async || {
+        // Two routes the contract can't describe: a package as the body, and a module's own routes (api/client/modules.yaml).
+        let (install, route) = (self.clone(), self.clone());
+        let api = wms_api::router(self)
+            .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
+            .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
+            .fallback(async || Problem::not_found())
+            .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
         Router::new()

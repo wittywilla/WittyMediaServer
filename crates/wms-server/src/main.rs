@@ -163,6 +163,14 @@ async fn start(
 ) -> Result<Ended, Error> {
     // Registered first, so that a stop asked for while the server starts isn't lost.
     let mut signals = wms_instance::signals::StopSignals::new(config.started.windows_service)?;
+    // Without them the server still runs: Settings says why modules aren't.
+    let modules = match wms_modules::Modules::open(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION")).await {
+        Ok(m) => Some(m),
+        Err(error) => {
+            tracing::error!(%error, "modules can't run");
+            None
+        }
+    };
     let core = Core::new(db.clone()).await?;
     let library = wms_library::Library::start(db, core.clone()).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
@@ -236,7 +244,11 @@ async fn start(
     let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.metadata_dir).await;
     // On a small machine a scan gives way to a stream being converted.
     scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
-    let app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan);
+    let mut app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
+        .setup_from_home(config.setup_from_home);
+    if let Some(m) = modules.clone() {
+        app = app.modules(m);
+    }
     let scanning = app.keep_scanning();
     let looking_after = app.clone();
     let stop = async move {
@@ -244,9 +256,12 @@ async fn start(
         // A scan cut short by this carries on at the next start.
         looking_after.stop_scanning();
     };
-    wms_http::serve(listener, app.setup_from_home(config.setup_from_home).router(), stop).await;
+    wms_http::serve(listener, app.router(), stop).await;
     scanning.abort();
     jobs.abort();
+    if let Some(m) = modules {
+        m.stop().await;
+    }
     if let Some(checks) = checks {
         checks.abort();
     }

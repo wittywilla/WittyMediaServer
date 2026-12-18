@@ -18,6 +18,7 @@ mod items;
 mod libraries;
 mod logos;
 mod metafolder;
+mod modules;
 mod music;
 mod name;
 mod offline;

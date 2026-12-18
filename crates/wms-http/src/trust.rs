@@ -80,6 +80,7 @@ pub(crate) async fn device_key(State(p2p): State<Option<Service>>, mut request: 
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use std::{net::SocketAddr, sync::Arc};
 

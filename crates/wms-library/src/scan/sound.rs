@@ -22,8 +22,7 @@ impl Runner {
         }
         self.phase(Phase::Sound);
         self.progress(|p| p.total = todo.len() as u64);
-        let mut done = 0u64;
-        for (item, path, stored) in todo {
+        for (n, (item, path, stored)) in todo.into_iter().enumerate() {
             self.point().await?;
             let info = match stored.and_then(|s| serde_json::from_str::<MediaInfo>(&s).ok()) {
                 Some(info) => Some(info),
@@ -46,8 +45,7 @@ impl Runner {
                 Ok(())
             })
             .await?;
-            done += 1;
-            self.progress(|p| p.done = done);
+            self.progress(|p| p.done = n as u64 + 1);
         }
         Ok(())
     }

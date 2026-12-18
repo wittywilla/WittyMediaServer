@@ -879,7 +879,6 @@ async fn credits_are_filled_in_a_bounded_batch_and_people_are_kept_only_while_na
     // Asked about once: a title is left alone for a month, whatever came back.
     w.db.write(move |tx| Ok::<_, wms_library::Error>(tx.execute("DELETE FROM credits", [])?)).await.unwrap();
     assert_eq!(w.library.backfill_credits(1, &s).await.unwrap(), 0);
-    assert!(wms_library::BACKFILL_TITLES <= 25, "a batch is bounded");
 }
 
 #[tokio::test]

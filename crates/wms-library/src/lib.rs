@@ -19,8 +19,8 @@ mod search;
 use std::time::SystemTime;
 
 pub use describe::editor::{
-    ArtChoice, ArtChoices, BulkEdit, BulkReport, HistoryEntry, MAX_BULK, RemovedTitle, TitleEdit, TitleInfo,
-    TitleListings, UndoneBatch, MoveInfo, MoveOption,
+    ArtChoice, ArtChoices, BulkEdit, BulkReport, HistoryEntry, MAX_BULK, MoveInfo, MoveOption, RemovedTitle, TitleEdit,
+    TitleInfo, TitleListings, UndoneBatch,
 };
 pub use describe::forget::ForgetWhat;
 pub use describe::health::{HealthQuery, problem_kinds};

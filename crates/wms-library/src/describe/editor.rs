@@ -225,9 +225,8 @@ impl Library {
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )?;
                 let path = if path.is_empty() { t.key.clone() } else { path };
-                let file = Path::new(&path)
-                    .file_name()
-                    .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+                let file =
+                    Path::new(&path).file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
                 let intro_auto = t.state.has_field("introEnd")
                     && !t.state.field("introEnd").is_empty()
                     && t.state.source_of("introEnd") != Some(Source::You);
@@ -349,8 +348,7 @@ impl Library {
                 let mut t = store::load(tx, item).map_err(not_a_title)?;
                 let batch = history::new_batch();
                 history::remember(tx, &t, &batch, "leave", account)?;
-                t.state.meta.match_state =
-                    if keep { merge::MatchState::Manual } else { merge::MatchState::None };
+                t.state.meta.match_state = if keep { merge::MatchState::Manual } else { merge::MatchState::None };
                 let country = store::default_country(tx);
                 store::save(tx, &mut t, &country)?;
                 Ok::<_, Error>((t.library_id, batch))
@@ -389,13 +387,10 @@ impl Library {
                     let Ok(t) = store::load(tx, id) else { continue };
                     let name = t.state.field("title").to_owned();
                     let mut next = t.clone();
-                    let mut changes: BTreeMap<String, String> = edit
-                        .set
-                        .iter()
-                        .filter(|(f, _)| next.state.has_field(f))
-                        .cloned()
-                        .collect();
-                    if next.state.has_field("genres") && (!edit.add_genres.is_empty() || !edit.remove_genres.is_empty()) {
+                    let mut changes: BTreeMap<String, String> =
+                        edit.set.iter().filter(|(f, _)| next.state.has_field(f)).cloned().collect();
+                    if next.state.has_field("genres") && (!edit.add_genres.is_empty() || !edit.remove_genres.is_empty())
+                    {
                         let v = list_change(next.state.field("genres"), &edit.add_genres, &edit.remove_genres);
                         changes.insert("genres".into(), v);
                     }
@@ -631,11 +626,15 @@ impl Library {
             let image = match &under {
                 Some(p) => {
                     let file = std::fs::File::open(p).map_err(|e| Error::invalid("frame", e.to_string()))?;
-                    Some(decode(BufReader::new(file), MAX_ART_PIXELS).map_err(|e| Error::invalid("frame", e.to_string()))?)
+                    Some(
+                        decode(BufReader::new(file), MAX_ART_PIXELS)
+                            .map_err(|e| Error::invalid("frame", e.to_string()))?,
+                    )
                 }
                 None => None,
             };
-            let bytes = render_title_poster(&poster, image.as_ref()).map_err(|e| Error::invalid("titleposter", e.to_string()))?;
+            let bytes = render_title_poster(&poster, image.as_ref())
+                .map_err(|e| Error::invalid("titleposter", e.to_string()))?;
             let target = cache.path_of(&name).map_err(|e| Error::invalid("titleposter", e.to_string()))?;
             wms_pictures::write_atomic(&target, &bytes).map_err(|e| Error::invalid("titleposter", e.to_string()))?;
             Ok::<_, Error>(format!("cache:{name}"))
@@ -659,11 +658,20 @@ impl Library {
         let current = inp.title.state.field(kind).to_owned();
         let mut add = |url: &str, source: &str, label: String| {
             if !url.is_empty() && seen.insert(url.to_owned()) {
-                out.push(ArtChoice { url: url.to_owned(), source: source.to_owned(), source_label: label, selected: url == current });
+                out.push(ArtChoice {
+                    url: url.to_owned(),
+                    source: source.to_owned(),
+                    source_label: label,
+                    selected: url == current,
+                });
             }
         };
         let own = inp.title.state.source_of(kind);
-        add(&current, &own.as_ref().map_or_else(|| "local".to_owned(), Source::as_str), own.as_ref().map_or_else(|| "Beside the file".to_owned(), Source::label));
+        add(
+            &current,
+            &own.as_ref().map_or_else(|| "local".to_owned(), Source::as_str),
+            own.as_ref().map_or_else(|| "Beside the file".to_owned(), Source::label),
+        );
         // What sits beside the media.
         let dir = match inp.title.state.kind {
             TitleKind::Show => inp.at.show_dir.clone(),
@@ -711,9 +719,11 @@ impl Library {
                 if !on {
                     return Ok(TitleListings { platforms: Vec::new(), as_of: 0, region, on });
                 }
-                let mut stmt =
-                    c.prepare("SELECT service, name FROM item_listings WHERE item_id = ?1 ORDER BY name COLLATE NOCASE")?;
-                let platforms = stmt.query_map([item], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<Vec<_>, _>>()?;
+                let mut stmt = c.prepare(
+                    "SELECT service, name FROM item_listings WHERE item_id = ?1 ORDER BY name COLLATE NOCASE",
+                )?;
+                let platforms =
+                    stmt.query_map([item], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<Vec<_>, _>>()?;
                 let as_of: i64 = c
                     .query_row("SELECT checked_at FROM listing_checks WHERE item_id = ?1", [item], |r| r.get(0))
                     .optional()?
@@ -855,7 +865,13 @@ fn move_info(c: &Connection, item: i64) -> Result<MoveInfo, Error> {
     let why = if can {
         String::new()
     } else {
-        let words = if family(&current.2) == "film" { "film or video" } else if family(&current.2) == "tv" { "TV" } else { &current.2 };
+        let words = if family(&current.2) == "film" {
+            "film or video"
+        } else if family(&current.2) == "tv" {
+            "TV"
+        } else {
+            &current.2
+        };
         format!("There's no other {words} library to move it to.")
     };
     Ok(MoveInfo { can, why, options, moved_from })

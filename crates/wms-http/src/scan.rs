@@ -162,6 +162,11 @@ impl Scan {
         Some(tools.probe(path).await.map_err(|e| e.to_string()))
     }
 
+    /// FFmpeg run with some arguments, when this machine has it.
+    pub(crate) fn ffmpeg(&self) -> Option<Ffmpeg> {
+        self.shared.ffmpeg.clone()
+    }
+
     pub(crate) fn give_logos(&self, logos: Arc<LogoService>) {
         // The first one stays: a test that swaps the internet makes a second.
         let _ = self.shared.logos.set(logos);

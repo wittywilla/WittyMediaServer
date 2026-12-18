@@ -130,7 +130,12 @@ impl Library {
                             source_label: src.as_ref().map(Source::label),
                             locked: t.state.meta.locks.contains(*f),
                             revert_to: t.state.meta.baseline.get(*f).map(|b| b.value.clone()),
-                            revert_from: t.state.meta.baseline.get(*f).map(|b| b.source.as_ref().map_or_else(|| "A service".into(), Source::label)),
+                            revert_from: t
+                                .state
+                                .meta
+                                .baseline
+                                .get(*f)
+                                .map(|b| b.source.as_ref().map_or_else(|| "A service".into(), Source::label)),
                         }
                     })
                     .collect();
@@ -405,13 +410,22 @@ impl Library {
     /// Fetches a title's details again from its match, or from the best result when the file name makes that nearly
     /// certain (LIB-036). A title with no match and no sure result says so; a title the owner said has no match is
     /// left alone.
-    pub async fn refresh_item(&self, item: i64, account: Option<i64>, s: &Sources) -> Result<RefreshReport, Error> {
+    pub async fn refresh_item(
+        &self,
+        item: i64,
+        only: Option<BTreeSet<String>>,
+        account: Option<i64>,
+        s: &Sources,
+    ) -> Result<RefreshReport, Error> {
         let inp = self.db.read(move |c| read_inputs(c, item)).await?;
         let q = crate::describe::run::query_for(&inp);
         let (source, id) = s.meta.refresh_target(&inp.title.state, &q).await.map_err(|m| Error::invalid("match", m))?;
         let mut d = s.meta.details(&source, &id).await.map_err(source_error)?;
-        let wanted: BTreeSet<String> =
-            ART_FIELDS.iter().filter(|f| inp.title.state.has_field(f)).map(|f| (*f).to_string()).collect();
+        let wanted: BTreeSet<String> = ART_FIELDS
+            .iter()
+            .filter(|f| inp.title.state.has_field(f) && only.as_ref().is_none_or(|o| o.contains(**f)))
+            .map(|f| (*f).to_string())
+            .collect();
         let art_credits = art::localize(s, &mut d, &inp.title.state, &wanted).await;
         let eps = if inp.title.state.kind == TitleKind::Show && !inp.episodes.is_empty() {
             s.meta.series_episodes(inp.lib.lib, Some(&source), &id).await.ok()
@@ -427,7 +441,7 @@ impl Library {
                 let batch = history::new_batch();
                 history::remember(tx, &t, &batch, "refresh", account)?;
                 let prev = t.state.clone();
-                let rep = merge::apply_refresh(&mut t.state, &d, None);
+                let rep = merge::apply_refresh(&mut t.state, &d, only.as_ref());
                 t.state.keep_locked(&prev);
                 art::set_art_credits(&mut t.extra, &rep.applied, &art_credits);
                 if t.runtime_ms.is_none()

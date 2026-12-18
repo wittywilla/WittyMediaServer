@@ -26,16 +26,18 @@ fn main() -> io::Result<()> {
         return Err(io::Error::other(format!("WITTY_WEB_DIST: there's no index.html in {}", folder.display())));
     }
     files.sort();
-    let mut code = String::from("&[\n");
-    for (name, path) in &files {
+    // Each file is a named static, so size tools count its bytes as this crate's (scripts/rust/areas.py).
+    let (mut statics, mut list) = (String::new(), String::new());
+    for (n, (name, path)) in files.iter().enumerate() {
+        let bytes = fs::read(path)?;
         let mut hash = DefaultHasher::new();
-        fs::read(path)?.hash(&mut hash);
+        bytes.hash(&mut hash);
         let (name, gzip) = name.strip_suffix(".gz").map_or((name.as_str(), false), |n| (n, true));
         let tag = format!("\"{:016x}\"", hash.finish());
-        writeln!(code, "File {{ name: {name:?}, gzip: {gzip}, tag: {tag:?}, bytes: include_bytes!({path:?}) }},")
-            .map_err(io::Error::other)?;
+        writeln!(statics, "static F{n}: [u8; {}] = *include_bytes!({path:?});", bytes.len()).map_err(io::Error::other)?;
+        writeln!(list, "File {{ name: {name:?}, gzip: {gzip}, tag: {tag:?}, bytes: &F{n} }},").map_err(io::Error::other)?;
     }
-    code.push(']');
+    let code = format!("{{\n{statics}&[\n{list}]\n}}");
     fs::write(Path::new(&env::var_os("OUT_DIR").unwrap_or_default()).join("files.rs"), code)
 }
 

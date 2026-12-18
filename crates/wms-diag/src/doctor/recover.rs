@@ -15,9 +15,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use jiff::Timestamp;
 use regex_lite::Regex;
 use serde::{Deserialize, Serialize};
-use time::{OffsetDateTime, format_description::well_known::Rfc3339, macros::format_description};
 use wms_db::rusqlite::{self, Connection, OpenFlags, types::Value};
 
 use super::{DoctorEnv, FixContext, FixError, data::quote, safety::backups_dir};
@@ -56,7 +56,7 @@ pub struct RepairResult {
 }
 
 fn now_text() -> String {
-    OffsetDateTime::now_utc().format(&Rfc3339).unwrap_or_default()
+    Timestamp::now().to_string()
 }
 
 /// The request waiting for the next start, if there is one.
@@ -408,9 +408,7 @@ pub(super) fn recover_database(env: &DoctorEnv, ctx: &mut FixContext) -> Result<
     let Some(copy) = ctx.copy_dir().map(Path::to_path_buf) else {
         return Err(FixError::said("no safety copy was made"));
     };
-    let stamp = OffsetDateTime::now_utc()
-        .format(format_description!("[year][month][day]-[hour][minute][second]"))
-        .map_err(|e| FixError::said(e.to_string()))?;
+    let stamp = Timestamp::now().strftime("%Y%m%d-%H%M%S").to_string();
     let stage_name = format!("{STAGE_PREFIX}{stamp}");
     let stage: PathBuf = env.data.join(&stage_name);
     fs::create_dir(&stage)?;

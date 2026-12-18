@@ -14,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use time::{OffsetDateTime, macros::format_description};
+use jiff::{Timestamp, tz::TimeZone};
 
 use crate::{hub::Logger, redact::redact};
 
@@ -27,6 +27,14 @@ pub const KEPT: usize = 30;
 const MARKER: &str = "running";
 
 static RECENT: Mutex<Option<HashMap<u64, Instant>>> = Mutex::new(None);
+
+/// A moment written out in full, like `2026-12-18 10:13:20.5 +00:00:00` (UTC, as short a fraction as it needs).
+fn long_text(at: Timestamp) -> String {
+    let z = at.to_zoned(TimeZone::UTC);
+    let frac = format!("{:09}", z.subsec_nanosecond());
+    let frac = frac.trim_end_matches('0');
+    format!("{}.{} +00:00:00", z.strftime("%Y-%m-%d %H:%M:%S"), if frac.is_empty() { "0" } else { frac })
+}
 
 fn signature(text: &str) -> u64 {
     // FNV-1a: small, and nothing here is secret.
@@ -46,11 +54,15 @@ pub fn write_report(dir: &Path, kind: &str, signature_of: &str, body: &str) -> s
         }
     }
     fs::create_dir_all(dir)?;
-    let now = OffsetDateTime::now_utc();
-    let stamp = now.format(format_description!("[year][month][day]-[hour][minute][second]")).unwrap_or_default();
+    let now = Timestamp::now();
+    let stamp = now.strftime("%Y%m%d-%H%M%S").to_string();
     let path = dir.join(format!("crash-{stamp}-{:08x}.txt", sig & 0xffff_ffff));
-    let mut text =
-        format!("WittyMediaServer {} crash report: {kind}\nTime: {now}\n\n{}", env!("CARGO_PKG_VERSION"), redact(body));
+    let mut text = format!(
+        "WittyMediaServer {} crash report: {kind}\nTime: {}\n\n{}",
+        env!("CARGO_PKG_VERSION"),
+        long_text(now),
+        redact(body)
+    );
     if text.len() > MAX_REPORT {
         let mut cut = MAX_REPORT;
         while !text.is_char_boundary(cut) {
@@ -147,7 +159,7 @@ impl RunMarker {
             report = write_report(crash_dir, "unclean stop", "unclean stop", &body)?;
         }
         fs::create_dir_all(data_dir)?;
-        fs::write(&file, OffsetDateTime::now_utc().to_string())?;
+        fs::write(&file, long_text(Timestamp::now()))?;
         Ok((RunMarker { file }, report))
     }
 }

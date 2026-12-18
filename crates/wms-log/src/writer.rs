@@ -17,8 +17,8 @@ use std::{
     time::Duration,
 };
 
+use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use serde::Serialize;
-use time::{Date, macros::format_description};
 
 /// Start a new file after this many bytes.
 pub const MAX_FILE: u64 = 20 << 20;
@@ -65,7 +65,7 @@ pub fn check_dir(dir: &Path) -> Result<(), String> {
 
 /// The log file of a day.
 pub fn file_name(day: Date, part: u32) -> String {
-    let d = day.format(format_description!("[year]-[month]-[day]")).unwrap_or_default();
+    let d = day.to_string();
     if part <= 1 { format!("server-{d}.log") } else { format!("server-{d}.{part}.log") }
 }
 
@@ -268,15 +268,29 @@ fn run(state: &mut State, rx: &Receiver<Msg>) {
     }
 }
 
+/// The UTC day a moment falls on: the day whose file it is written to.
+pub fn day_of(at: Timestamp) -> Date {
+    at.to_zoned(TimeZone::UTC).date()
+}
+
 /// Today's date in UTC.
 #[cfg(test)]
 pub(crate) fn today() -> Date {
-    time::OffsetDateTime::now_utc().date()
+    day_of(Timestamp::now())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_utc_day_rolls_to_its_own_file_name() {
+        let late = Timestamp::new(1_781_000_000, 0).expect("time"); // 2026-06-09 10:13:20 UTC
+        let next = Timestamp::new(1_781_000_000 + 14 * 3600, 0).expect("time"); // 2026-06-10 00:13:20 UTC
+        assert_eq!(file_name(day_of(late), 1), "server-2026-06-09.log");
+        assert_eq!(file_name(day_of(late), 3), "server-2026-06-09.3.log");
+        assert_eq!(file_name(day_of(next), 1), "server-2026-06-10.log");
+    }
 
     #[test]
     fn lines_are_written_and_old_files_cleaned() {

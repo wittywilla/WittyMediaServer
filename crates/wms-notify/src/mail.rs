@@ -12,7 +12,7 @@ use std::{
 };
 
 use base64::Engine as _;
-use time::{OffsetDateTime, format_description::well_known::Rfc2822};
+use jiff::Timestamp;
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadBuf},
     net::TcpStream,
@@ -219,7 +219,7 @@ async fn send_inner(cfg: &Smtp, from: &str, to: &str, message: &[u8], connector:
 /// Writes the message for a notification.
 pub(crate) fn compose(server_name: &str, from: &Address, to: &Address, note: &Note) -> Vec<u8> {
     let from = Address { name: server_name.to_string(), address: from.address.clone() };
-    let date = OffsetDateTime::now_utc().format(&Rfc2822).unwrap_or_default();
+    let date = Timestamp::now().strftime("%a, %d %b %Y %H:%M:%S +0000").to_string();
     let mut text = format!("{}\n", note.title);
     if !note.body.is_empty() {
         text.push_str(&format!("\n{}\n", note.body));

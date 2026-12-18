@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use time::{OffsetDateTime, macros::format_description};
+use jiff::Timestamp;
 use wms_db::rusqlite::{self, Connection, MAIN_DB, OpenFlags};
 
 use super::{DoctorEnv, FixError};
@@ -54,9 +54,7 @@ impl FixContext {
         }
         let root = backups_dir(&env.data);
         fs::create_dir_all(&root)?;
-        let stamp = OffsetDateTime::now_utc()
-            .format(format_description!("[year][month][day]-[hour][minute][second]"))
-            .map_err(|e| FixError::said(e.to_string()))?;
+        let stamp = Timestamp::now().strftime("%Y%m%d-%H%M%S").to_string();
         let mut dir = root.join(format!("{PREFIX}{stamp}"));
         for n in 1.. {
             match fs::create_dir(&dir) {

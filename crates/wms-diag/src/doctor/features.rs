@@ -300,10 +300,9 @@ fn check_overrides(env: &DoctorEnv) -> Vec<Issue> {
 }
 
 fn date_words(unix: i64) -> String {
-    use time::{OffsetDateTime, macros::format_description};
-    OffsetDateTime::from_unix_timestamp(unix)
+    jiff::Timestamp::from_second(unix)
         .ok()
-        .and_then(|t| t.format(format_description!("[day padding:none] [month repr:short] [year]")).ok())
+        .map(|t| t.strftime("%-d %b %Y").to_string())
         .unwrap_or_else(|| "an earlier day".into())
 }
 

@@ -43,5 +43,5 @@ hyper = { workspace = true, features = ["server"] }
 hyper-util.workspace = true
 rcgen.workspace = true
 tempfile.workspace = true
-time.workspace = true
+jiff.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

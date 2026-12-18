@@ -41,9 +41,13 @@ struct Made {
 fn make(names: &[&str], days: i64) -> Made {
     let key = KeyPair::generate().unwrap();
     let mut p = CertificateParams::new(names.iter().map(ToString::to_string).collect::<Vec<_>>()).unwrap();
-    let now = time::OffsetDateTime::now_utc();
-    p.not_before = now - time::Duration::days(1);
-    p.not_after = now + time::Duration::days(days);
+    // Whole days are all a certificate here needs: it starts yesterday and ends `days` from now.
+    let day = |d: jiff::civil::Date| {
+        rcgen::date_time_ymd(i32::from(d.year()), u8::try_from(d.month()).unwrap(), u8::try_from(d.day()).unwrap())
+    };
+    let today = jiff::Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).date();
+    p.not_before = day(today.yesterday().unwrap());
+    p.not_after = day(today.checked_add(jiff::ToSpan::days(days)).unwrap());
     let cert = p.self_signed(&key).unwrap();
     Made { cert_pem: cert.pem(), key_pem: key.serialize_pem(), der: cert.der().to_vec() }
 }

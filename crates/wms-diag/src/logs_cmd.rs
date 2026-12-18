@@ -200,7 +200,7 @@ mod tests {
         let data = d.path().join("data");
         std::fs::create_dir_all(data.join("logs")).expect("logs");
         std::fs::write(data.join(wms_db::FILE), "this is not a database").expect("db");
-        let today = time::OffsetDateTime::now_utc().date();
+        let today = wms_log::writer::day_of(jiff::Timestamp::now());
         let line = r#"{"time":"2026-01-01T00:00:00Z","level":"info","cat":"auth","msg":"signed in","user":"zed","ip":"198.51.100.4"}"#;
         std::fs::write(data.join("logs").join(wms_log::writer::file_name(today, 1)), format!("{line}\n")).expect("log");
         let out = d.path().join("raw.zip");

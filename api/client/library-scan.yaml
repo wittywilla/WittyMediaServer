@@ -5,8 +5,8 @@ paths:
     post:
       operationId: startScan
       tags: [libraries]
-      summary: Look for new, changed and missing files.
-      description: A scan runs in the background, one library at a time. Follow it with getScan or the live events.
+      summary: 'Look for new, changed and missing files.'
+      description: 'A scan runs in the background, one library at a time. Follow it with getScan or the live events.'
       x-witty-auth: admin
       parameters:
         - { name: libraryId, in: path, required: true, schema: { type: string } }
@@ -25,7 +25,7 @@ paths:
     get:
       operationId: getScan
       tags: [libraries]
-      summary: How a library's scan is, or what the last one said.
+      summary: 'How a library''s scan is, or what the last one said.'
       description: Anyone who may see the library may ask. The file being read and the paths of problems are for administrators.
       x-witty-auth: user
       parameters:
@@ -42,7 +42,7 @@ paths:
       operationId: setLibraryNfo
       tags: [libraries]
       summary: Choose whether NFO files this server did not write are used.
-      description: The library is read again in full, so what such a file said is taken out or brought back.
+      description: 'The library is read again in full, so what such a file said is taken out or brought back.'
       x-witty-auth: admin
       parameters:
         - { name: libraryId, in: path, required: true, schema: { type: string } }
@@ -59,7 +59,7 @@ paths:
       operationId: setLibraryReadOnly
       tags: [libraries]
       summary: Mark a library read-only or writable.
-      description: A read-only library is never written to: not by uploads, conversions, or the NFO files and pictures saved beside the media.
+      description: 'A read-only library is never written to: not by uploads, conversions, or the NFO files and pictures saved beside the media.'
       x-witty-auth: admin
       parameters:
         - { name: libraryId, in: path, required: true, schema: { type: string } }
@@ -76,7 +76,7 @@ paths:
       operationId: purgeLibraryMetadata
       tags: [libraries]
       summary: Delete the metadata files this server wrote beside the media.
-      description: Only what the server recorded as its own is deleted, and only if it is unchanged. Refused for a read-only library.
+      description: 'Only what the server recorded as its own is deleted, and only if it is unchanged. Refused for a read-only library.'
       x-witty-auth: admin
       parameters:
         - { name: libraryId, in: path, required: true, schema: { type: string } }
@@ -91,8 +91,8 @@ paths:
     post:
       operationId: forgetLibraryMetadata
       tags: [libraries]
-      summary: Forget what was downloaded about one library, to match it again from its file names.
-      description: Refused while the library is being scanned. What a person typed or locked is kept, and so are play history and numbers.
+      summary: 'Forget what was downloaded about one library, to match it again from its file names.'
+      description: 'Refused while the library is being scanned. What a person typed or locked is kept, and so are play history and numbers.'
       x-witty-auth: admin
       parameters:
         - { name: libraryId, in: path, required: true, schema: { type: string } }
@@ -132,12 +132,12 @@ paths:
       operationId: getLibraryHealth
       tags: [health]
       summary: What in the libraries needs a look.
-      description: Read from what is stored, not from the media, except the NFO section, which shows the last check.
+      description: 'Read from what is stored, not from the media, except the NFO section, which shows the last check.'
       x-witty-auth: admin
       parameters:
         - { name: library, in: query, schema: { type: string }, description: Only this library. }
         - { name: section, in: query, schema: { $ref: '#/components/schemas/HealthSectionId' }, description: Only this section. }
-        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 500 }, description: Rows a section shows, at most. 25 when left out. }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 500 }, description: 'Rows a section shows, at most. 25 when left out.' }
       responses:
         '200':
           description: The report.
@@ -149,8 +149,8 @@ paths:
     post:
       operationId: startHealthCheck
       tags: [health]
-      summary: Read the NFO and JSON files beside the titles, and list those that cannot be used.
-      description: Runs in the background, within a number of files and a time. Asking while one runs says so.
+      summary: 'Read the NFO and JSON files beside the titles, and list those that cannot be used.'
+      description: 'Runs in the background, within a number of files and a time. Asking while one runs says so.'
       x-witty-auth: admin
       parameters:
         - { name: library, in: query, schema: { type: string }, description: Only this library. }
@@ -167,7 +167,7 @@ paths:
       summary: Stop the check that is running.
       x-witty-auth: admin
       responses:
-        '204': { description: Stopped, or none was running. }
+        '204': { description: 'Stopped, or none was running.' }
         default: { $ref: '#/components/responses/Problem' }
   /health/library/fix:
     post:
@@ -187,7 +187,7 @@ components:
   schemas:
     ScanMode:
       type: string
-      description: How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again.
+      description: 'How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again.'
       enum: [changes, full]
     ScanRequest:
       type: object
@@ -196,7 +196,7 @@ components:
     ScanOutcome:
       type: string
       enum: [started, alreadyRunning, nothingToScan]
-      description: nothingToScan is a kind of library with nothing in folders to scan, such as a radio.
+      description: 'nothingToScan is a kind of library with nothing in folders to scan, such as a radio.'
     ScanStarted:
       type: object
       required: [outcome, mode]
@@ -236,7 +236,7 @@ components:
         state: { $ref: '#/components/schemas/ScanState' }
         progress: { $ref: '#/components/schemas/ScanProgress' }
         problems: { type: array, items: { $ref: '#/components/schemas/ScanProblem' } }
-        result: { type: string, description: How the last scan went, in a sentence. }
+        result: { type: string, description: 'How the last scan went, in a sentence.' }
     NfoChoice:
       type: object
       required: [use]
@@ -292,14 +292,14 @@ components:
       type: object
       required: [key, target, id, libraryId, title, path, detail, members, fixes]
       properties:
-        key: { type: string, description: Stable, to set it aside. }
+        key: { type: string, description: 'Stable, to set it aside.' }
         target: { type: string, description: 'item or show.' }
         id: { type: string }
         libraryId: { type: string }
         title: { type: string }
         year: { type: integer, format: int32 }
         path: { type: string }
-        detail: { type: string, description: What is wrong, in words. }
+        detail: { type: string, description: 'What is wrong, in words.' }
         members: { type: array, items: { $ref: '#/components/schemas/HealthMember' } }
         fixes: { type: array, items: { $ref: '#/components/schemas/HealthFixKind' } }
     HealthSection:
@@ -309,7 +309,7 @@ components:
         id: { $ref: '#/components/schemas/HealthSectionId' }
         count: { type: integer, format: int64, minimum: 0 }
         rows: { type: array, items: { $ref: '#/components/schemas/HealthRow' } }
-        checked: { type: string, format: date-time, description: When the files were last read, for a section that reads them. }
+        checked: { type: string, format: date-time, description: 'When the files were last read, for a section that reads them.' }
     HealthCheckState:
       type: object
       required: [running]
@@ -322,7 +322,7 @@ components:
       properties:
         sections: { type: array, items: { $ref: '#/components/schemas/HealthSection' } }
         setAside: { type: integer, format: int64, minimum: 0, description: Rows hidden because someone said they are fine. }
-        scanning: { type: array, items: { type: string }, description: Libraries being scanned, whose numbers are moving. }
+        scanning: { type: array, items: { type: string }, description: 'Libraries being scanned, whose numbers are moving.' }
         check: { $ref: '#/components/schemas/HealthCheckState' }
     HealthFixAction:
       type: string
@@ -335,4 +335,4 @@ components:
         action: { $ref: '#/components/schemas/HealthFixAction' }
         target: { type: string, description: 'For forget: item or show.' }
         id: { type: string, description: For forget. }
-        key: { type: string, description: For setaside and bringback. Without one, bringback shows every problem again. }
+        key: { type: string, description: 'For setaside and bringback. Without one, bringback shows every problem again.' }

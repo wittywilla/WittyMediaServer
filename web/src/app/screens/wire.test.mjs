@@ -19,7 +19,7 @@ const server = () => {
     if (request.headers['If-None-Match'] === '"v1"') return new Response(null, { status: 304, headers: { ETag: '"v1"' } })
     return new Response(JSON.stringify(doc), { status: 200, headers: { ETag: '"v1"', 'Content-Type': 'application/json' } })
   }
-  return { asked, wire: appWire(connect({ fetch }), () => 'u1') }
+  return { asked, wire: appWire(connect({ fetch }), () => 'u1', () => size) }
 }
 
 test('a page is asked for with renderScreen and what this window is', () => {
@@ -27,6 +27,7 @@ test('a page is asked for with renderScreen and what this window is', () => {
   const call = wire.page('movie', device, { item: 'a b', other: 'x' }, '')
   assert.equal(call.method, 'POST')
   assert.equal(call.path, '/screens/movie')
+  assert.equal(call.body.width, 1280)
   assert.deepEqual(screenRequest(device, { item: 'a b', other: 'x' }, size), {
     platform: 'web', formFactor: 'desktop', width: 1280, height: 720, scalePercent: 125, locale: 'en-GB',
     capabilities: ['touch'], nativeViews: ['player'], params: { item: 'a b' },

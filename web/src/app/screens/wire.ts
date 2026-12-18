@@ -14,7 +14,10 @@ import { BASE, Failed, type Http } from '../api/http.ts'
 // The page's own words for what it is about: the ones the contract knows (ScreenParams).
 const PARAMS: (keyof ScreenParams)[] = ['item', 'show', 'library', 'collection', 'person', 'album', 'artist', 'name', 'q']
 
-export function screenRequest(device: Device, params: Record<string, string> = {}, size = { width: window.innerWidth, height: window.innerHeight, scale: window.devicePixelRatio || 1 }): ScreenRequest {
+export type WindowSize = { width: number; height: number; scale: number }
+const windowSize = (): WindowSize => ({ width: window.innerWidth, height: window.innerHeight, scale: window.devicePixelRatio || 1 })
+
+export function screenRequest(device: Device, params: Record<string, string> = {}, size: WindowSize = windowSize()): ScreenRequest {
   const picked: ScreenParams = {}
   for (const k of PARAMS) if (params[k]) picked[k] = params[k]
   return {
@@ -33,7 +36,7 @@ export function screenRequest(device: Device, params: Record<string, string> = {
 // An address the server wrote (a section's more items, a personal change) is a whole one; the Http adds the base.
 const inApi = (path: string) => (path.startsWith(BASE + '/') ? path.slice(BASE.length) : path)
 
-export function appWire(http: Http, who: () => string): Wire {
+export function appWire(http: Http, who: () => string, size: () => WindowSize = windowSize): Wire {
   const ask = async <T,>(method: string, path: string, opts: AskOptions = {}): Promise<Answer<T>> => {
     let res: Response
     try {
@@ -51,9 +54,9 @@ export function appWire(http: Http, who: () => string): Wire {
   return {
     ask,
     who,
-    page: (page, device, params) => ({ method: 'POST', path: `/screens/${encodeURIComponent(page)}`, body: screenRequest(device, params) }),
+    page: (page, device, params) => ({ method: 'POST', path: `/screens/${encodeURIComponent(page)}`, body: screenRequest(device, params, size()) }),
     diff: null,
-    menu: (device) => ({ method: 'POST', path: '/menu', body: screenRequest(device) }),
+    menu: (device) => ({ method: 'POST', path: '/menu', body: screenRequest(device, {}, size()) }),
     menuPersonal: `${BASE}/menu/personal?for=me`,
     personalBody: (p) => ({ personal: p }),
   }

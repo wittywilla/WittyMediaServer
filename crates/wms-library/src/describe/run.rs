@@ -409,7 +409,7 @@ fn apply_described(
     eps: Option<&(Source, Episodes)>,
     ep_ids: &[i64],
     country: &str,
-) -> Result<(bool, bool, i64), Error> {
+) -> Result<(bool, bool, usize), Error> {
     let mut t = store::load(tx, id)?;
     let before_provider = t.state.provider.clone();
     let applied = apply_found(&mut t, found, loc2);

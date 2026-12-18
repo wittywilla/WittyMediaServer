@@ -247,6 +247,25 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
+    P2pHow:
+      type: string
+      description: How a device was put on the list. signed-in means an app did it while signed in; invite means it showed an invite or a code.
+      enum: [signed-in, invite]
+    P2pCheckState:
+      type: string
+      description: ok is fine, warn works but could be better or isn't known yet, fail doesn't work, off was turned off by the owner.
+      enum: ['ok', 'warn', 'fail', 'off']
+    P2pVerdictState:
+      type: string
+      description: wait means it is too soon to say.
+      enum: [ok, warn, fail, wait]
+    P2pTestState:
+      type: string
+      enum: [ok, warn, fail]
+    P2pAttemptKind:
+      type: string
+      description: What the device was doing. connect is an ordinary connection from a device on the list.
+      enum: [invite, code, connect]
     P2pLayers:
       type: object
       description: Which routes a connection may take. With all off only addresses already known are tried.
@@ -279,7 +298,7 @@ components:
         account: { type: string, description: 'The profile''s name. Only when an administrator lists everyone''s.' }
         name: { type: string }
         platform: { type: string }
-        how: { type: string, enum: [signed-in, invite], description: How it was put on the list. }
+        how: { $ref: '#/components/schemas/P2pHow' }
         createdAt: { type: string, format: date-time }
         lastSeen: { type: string, format: date-time, description: 'Left out until its first request.' }
         lastPath: { type: string, description: 'How it last connected: local, direct or relayed.' }
@@ -396,14 +415,14 @@ components:
       properties:
         id: { type: string }
         title: { type: string }
-        state: { type: string, enum: ['ok', 'warn', 'fail', 'off'] }
+        state: { $ref: '#/components/schemas/P2pCheckState' }
         detail: { type: string }
         next: { type: string, description: What to do about it. }
     P2pVerdict:
       type: object
       required: [state, title, detail, todo]
       properties:
-        state: { type: string, enum: [ok, warn, fail, wait] }
+        state: { $ref: '#/components/schemas/P2pVerdictState' }
         title: { type: string }
         detail: { type: string }
         todo: { type: array, items: { type: string } }
@@ -458,7 +477,7 @@ components:
       required: [name, state, detail]
       properties:
         name: { type: string }
-        state: { type: string, enum: [ok, warn, fail] }
+        state: { $ref: '#/components/schemas/P2pTestState' }
         detail: { type: string }
     P2pTestResult:
       type: object
@@ -495,7 +514,7 @@ components:
         short: { type: string, description: 'The end of its ID.' }
         name: { type: string, description: 'What it is called on the list, or what it called itself.' }
         listed: { type: boolean, description: It is on the list. }
-        kind: { type: string, enum: [invite, code, connect] }
+        kind: { $ref: '#/components/schemas/P2pAttemptKind' }
         ok: { type: boolean }
         step: { type: string, description: The step that failed. }
         title: { type: string, description: 'The step that failed, in words.' }

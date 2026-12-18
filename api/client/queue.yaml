@@ -181,7 +181,7 @@ components:
     RepeatMode:
       type: string
       description: 'off stops at the end. one plays the same entry again. all starts over.'
-      enum: [off, one, all]
+      enum: ['off', one, all]
     QueueEntry:
       type: object
       required: [entryId, itemId, title, kind, hasVideo, runtimeMs, played]

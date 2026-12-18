@@ -18,6 +18,7 @@ mod modules;
 mod options;
 mod playing;
 mod progress;
+mod queue;
 mod scan;
 mod search;
 
@@ -44,6 +45,10 @@ pub use matching::{
 };
 pub use modules::ItemModules;
 pub use options::LibrarySwitches;
+pub use queue::{
+    Advance, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, Queue, QueueCurrent, QueueEntry,
+    Reason, Repeat, Start as QueueStart,
+};
 pub use playing::{MediaFile, SideFile};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use scan::{
@@ -62,6 +67,12 @@ pub enum Error {
     /// There's no such thing, or the viewer may not see it.
     #[error("there's nothing there")]
     NotFound,
+    /// The queue changed since the version the caller wrote to: here it is as it is now.
+    #[error("the queue was changed first")]
+    Stale(Box<Queue>),
+    /// The queue holds as many as it may.
+    #[error("the queue is full")]
+    Full,
     /// What was asked can't be done to how things are now.
     #[error("{0}")]
     Conflict(String),
@@ -122,6 +133,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0006_watch.sql"),
     include_str!("../migrations/0007_links.sql"),
     include_str!("../migrations/0008_collections.sql"),
+    include_str!("../migrations/0010_queue.sql"),
 ];
 
 /// Seconds since 1970.

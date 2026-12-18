@@ -23,6 +23,7 @@ struct Shared {
     images: ImageCache,
     base: Config,
     ffmpeg: Option<Ffmpeg>,
+    tools: Option<Tools>,
     /// The logo service, once the app has made it: a scan ending tells it to look for the logos it now knows names of.
     logos: OnceLock<Arc<LogoService>>,
 }
@@ -132,6 +133,7 @@ impl Scan {
             images: ImageCache::new(metadata_dir.join("images")),
             base,
             ffmpeg,
+            tools: tools.clone(),
             logos: OnceLock::new(),
         });
         let config = ScanConfig { tools, ..ScanConfig::default() };
@@ -152,6 +154,12 @@ impl Scan {
             }
         };
         Scan::build(core, library, metadata_dir, fetch, tools, Config::default())
+    }
+
+    /// Reads a file's details again with ffprobe. `None` when there is no ffprobe here.
+    pub(crate) async fn probe(&self, path: &Path) -> Option<Result<wms_media::MediaInfo, String>> {
+        let tools = self.shared.tools.as_ref()?;
+        Some(tools.probe(path).await.map_err(|e| e.to_string()))
     }
 
     pub(crate) fn give_logos(&self, logos: Arc<LogoService>) {

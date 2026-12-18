@@ -181,6 +181,16 @@ async fn the_health_page_lists_problems_and_fixes_them() {
     finished(&owner, &library).await;
     owner.fix_library_health(&forget).await.unwrap();
     assert_eq!(code(owner.fix_library_health(&forget).await), "not_found");
+    // A file is read again only with ffprobe, which these servers don't have.
+    let probe = HealthFix { id: Some("999".into()), ..fix(HealthFixAction::Probe) };
+    assert_eq!(code(owner.fix_library_health(&probe).await), "not_found");
+    let kite =
+        owner.list_items(&ListItemsQuery { library: Some(library.clone()), ..Default::default() }).await.unwrap().items
+            [0]
+        .id
+        .clone();
+    let probe = HealthFix { id: Some(kite), ..fix(HealthFixAction::Probe) };
+    assert_eq!(code(owner.fix_library_health(&probe).await), "no_ffprobe");
     // The check of NFO files starts once, and can be stopped.
     let first = owner.start_health_check(&StartHealthCheckQuery::default()).await.unwrap();
     assert!(first.running);

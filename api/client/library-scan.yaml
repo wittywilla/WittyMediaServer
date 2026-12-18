@@ -278,7 +278,7 @@ components:
     HealthFixKind:
       type: string
       description: The fixes a row offers.
-      enum: [forget, scan, match, leave, versions, open, rules, refresh, probe, setaside]
+      enum: [forget, scan, match, leave, open, rules, refresh, probe, setaside]
     HealthMember:
       type: object
       required: [id, title, path, height, size]
@@ -326,13 +326,13 @@ components:
         check: { $ref: '#/components/schemas/HealthCheckState' }
     HealthFixAction:
       type: string
-      description: forget removes a title whose file is gone; setaside stops showing a problem; bringback shows one again.
-      enum: [forget, setaside, bringback]
+      description: forget removes a title whose file is gone; probe reads a file's details again; setaside stops showing a problem; bringback shows one again.
+      enum: [forget, probe, setaside, bringback]
     HealthFix:
       type: object
       required: [action]
       properties:
         action: { $ref: '#/components/schemas/HealthFixAction' }
         target: { type: string, description: 'For forget: item or show.' }
-        id: { type: string, description: For forget. }
+        id: { type: string, description: For forget and probe. }
         key: { type: string, description: 'For setaside and bringback. Without one, bringback shows every problem again.' }

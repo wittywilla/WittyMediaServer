@@ -84,7 +84,18 @@ fn count(n: usize) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
 
+/// How long forgetting waits for the scans of other libraries to let go of the disk.
+const HOLD_FOR: std::time::Duration = std::time::Duration::from_secs(15);
+
 impl App {
+    /// Keeps every scan waiting while something is taken away that a scan would write again.
+    async fn hold_scans(&self) -> Result<tokio::sync::OwnedSemaphorePermit, Problem> {
+        tokio::time::timeout(HOLD_FOR, self.scan()?.scanner.hold()).await.map_err(|_| {
+            Problem::new(StatusCode::CONFLICT, "scanning", "Another library is being scanned")
+                .detail("Try again once the scan has ended.")
+        })
+    }
+
     /// What looks after the libraries' files.
     pub(super) fn scan(&self) -> Result<&Scan, Problem> {
         Ok(&self.scan)
@@ -146,6 +157,7 @@ impl App {
             return Err(Problem::new(StatusCode::CONFLICT, "read_only", "This library is read-only")
                 .detail("Nothing is deleted from a read-only library."));
         }
+        let _hold = self.hold_scans().await?;
         let sources = self.describing().await?;
         let forgotten = self
             .library
@@ -181,6 +193,7 @@ impl App {
         if let Some(id) = id {
             self.library.switches(id).await.map_err(library_problem)?;
         }
+        let _hold = self.hold_scans().await?;
         let sources = self.describing().await?;
         let done = self.library.forget(id, what, &sources).await.map_err(library_problem)?;
         if body.rescan.unwrap_or(false) {

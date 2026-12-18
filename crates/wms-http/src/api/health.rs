@@ -39,7 +39,8 @@ fn row(r: report::Row) -> HealthRow {
             .into_iter()
             .map(|m| HealthMember { id: id(m.id), title: m.title, path: m.path, height: m.height, size: m.size })
             .collect(),
-        fixes: r.fixes.iter().filter_map(same).collect(),
+        // Only the fixes there is a way to make: making copies into versions of one title isn't one yet.
+        fixes: r.fixes.iter().filter(|f| !matches!(f, report::Fix::Versions)).filter_map(same).collect(),
     }
 }
 
@@ -123,6 +124,18 @@ impl HealthApi for App {
                     return Err(Problem::new(StatusCode::CONFLICT, "file_present", "Its file is still there")
                         .detail("A title is forgotten only when its file has gone."));
                 }
+            }
+            HealthFixAction::Probe => {
+                let item = number(body.id.as_deref().ok_or_else(|| invalid("/id", "Which title?"))?)?;
+                let file = self.library.first_file(item).await.map_err(library_problem)?;
+                let Some(read) = self.scan()?.probe(&file).await else {
+                    return Err(Problem::new(StatusCode::CONFLICT, "no_ffprobe", "ffprobe isn't installed")
+                        .detail("Files can't be read again without FFmpeg."));
+                };
+                let info = read.map_err(|e| {
+                    Problem::new(StatusCode::BAD_GATEWAY, "unreadable", "The file couldn't be read").detail(e)
+                })?;
+                self.library.store_probe(item, &info).await.map_err(library_problem)?;
             }
             HealthFixAction::Setaside => {
                 let key = body.key.as_deref().filter(|k| !k.is_empty());

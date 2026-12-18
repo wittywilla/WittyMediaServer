@@ -51,3 +51,4 @@ wms-update = { workspace = true, features = ["dev-feed"] }
 wms-diag.workspace = true
 wms-log.workspace = true
 tracing-subscriber.workspace = true
+wms-net.workspace = true

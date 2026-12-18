@@ -1801,3 +1801,45 @@ async fn the_plan_follows_the_owners_rules_and_the_viewers_choice() {
     let (status, played) = start(json!({ "device": wild })).await;
     assert_eq!(status, 201, "{played}");
 }
+
+#[tokio::test]
+async fn a_high_dynamic_range_feed_is_left_as_it_is_on_a_small_machine_and_says_so() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    // A picture the file says is HDR (PQ, wide colour); no sound, so the clip is small.
+    let ts = folder.path().join("hdr.ts");
+    let made = std::process::Command::new(ffmpeg_path().await)
+        .stdin(std::process::Stdio::null())
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=duration=2:size=320x180:rate=25"])
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv420p10le", "-color_primaries", "bt2020", "-color_trc", "smpte2084"])
+        .args(["-colorspace", "bt2020nc", "-f", "mpegts"])
+        .arg(&ts)
+        .status();
+    if !made.is_ok_and(|s| s.success()) {
+        eprintln!("skipped: this FFmpeg can't make a 10-bit picture");
+        return;
+    }
+    let fake = FakeModules {
+        bytes: Arc::new(std::fs::read(&ts).unwrap()),
+        hold: true,
+        seen: Arc::default(),
+        released: Arc::default(),
+        opened: Arc::default(),
+        drops: 0,
+    };
+    server.app.with_module_reader(Arc::new(fake));
+    let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    let source = || wms_http::LiveSource::Feature { name: "tv.tuner".into(), route: "/stream/slot1".into() };
+    let small = wms_http::LiveOptions {
+        small_machine: Some(wms_http::SmallMachine::default()),
+        ..wms_http::LiveOptions::default()
+    };
+    let left = server.app.start_live(&viewer, source(), &small).await.unwrap();
+    assert!(left.hdr_left, "a small machine leaves it");
+    server.app.stop_stream(viewer.session, &left.id).await;
+    let mapped = server.app.start_live(&viewer, source(), &wms_http::LiveOptions::default()).await.unwrap();
+    assert!(!mapped.hdr_left, "a larger machine maps it");
+    server.app.stop_stream(viewer.session, &mapped.id).await;
+}

@@ -153,6 +153,9 @@ pub struct StartedStream {
     pub url: Option<String>,
     /// Whether it has a picture.
     pub has_video: bool,
+    /// A high dynamic range picture is sent as it is, not mapped, because this machine could not map it in time
+    /// (LIB2-058). The player shows it in the stream's information.
+    pub hdr_left: bool,
 }
 
 const HEAD: usize = 188 * 64;
@@ -359,7 +362,8 @@ impl App {
             hdr,
             feed: first.is_some(),
         };
-        if spec.tone_map() == ToneMap::Left {
+        let hdr_left = spec.tone_map() == ToneMap::Left;
+        if hdr_left {
             tracing::info!(target: "transcode", "a high dynamic range picture is left as it is: this machine could not map it fast enough (hdr_left)");
         }
         let playlist = live::playlist_path(&dir);
@@ -451,7 +455,7 @@ impl App {
             .stopping(stopper);
         // TODO: tell core that a stream ended through idleness (a transcode-ended change) when core has one.
         self.playbacks.insert(id.clone(), entry);
-        Ok(StartedStream { url: Some(address(&id, "master.m3u8")), id, has_video })
+        Ok(StartedStream { url: Some(address(&id, "master.m3u8")), id, has_video, hdr_left })
     }
 
     /// Changes the tallest picture of a running live stream; FFmpeg goes on from where the stream is and the playlist
@@ -611,6 +615,6 @@ impl App {
         let entry =
             Entry::writing(viewer.account.id, viewer.session, How::Write, options.output.clone()).stopping(stopper);
         self.playbacks.insert(id.clone(), entry);
-        Ok(StartedStream { id, url: None, has_video: false })
+        Ok(StartedStream { id, url: None, has_video: false, hdr_left: false })
     }
 }

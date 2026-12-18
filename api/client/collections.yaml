@@ -217,7 +217,7 @@ components:
         owner: { type: string, description: Who made it. }
         mine: { type: boolean, description: Whether it's this account's own. Only its owner (or an administrator) changes it. }
         name: { type: string }
-        description: '{ type: string' }
+        description: { type: string }
         kind: { $ref: '#/components/schemas/CollectionKind' }
         rule: { $ref: '#/components/schemas/CollectionRule' }
         shared: { type: boolean, description: Whether everyone can see it. }
@@ -236,7 +236,7 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 200 }
-        description: '{ type: string, maxLength: 4000' }
+        description: { type: string, maxLength: 4000 }
         kind: { $ref: '#/components/schemas/CollectionKind' }
         shared: { type: boolean }
         rule: { $ref: '#/components/schemas/CollectionRule' }
@@ -245,7 +245,7 @@ components:
       additionalProperties: false
       properties:
         name: { type: string, minLength: 1, maxLength: 200 }
-        description: '{ type: string, maxLength: 4000' }
+        description: { type: string, maxLength: 4000 }
         shared: { type: boolean }
         rule: { $ref: '#/components/schemas/CollectionRule' }
     CollectionIds:

@@ -915,7 +915,8 @@ impl Library {
                     params![account, lower],
                 )?;
                 tx.execute(
-                    "INSERT INTO recent_searches (account_id, query, at) VALUES (?1, ?2, ?3)",
+                    "INSERT INTO recent_searches (account_id, query, at) VALUES (?1, ?2, MAX(?3,
+                       COALESCE((SELECT MAX(at) + 1 FROM recent_searches WHERE account_id = ?1), 0)))",
                     params![account, text, now_ms()],
                 )?;
                 tx.execute(

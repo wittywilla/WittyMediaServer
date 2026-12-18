@@ -306,13 +306,13 @@ async fn a_converted_film_plays_in_pieces_and_stops() {
     let (status, _, list) = server.send("GET", &format!("{base}playlist.m3u8"), &[]).await;
     assert_eq!(status, 200, "{list}");
     assert!(list.contains("segments/0.m4s") && list.contains("segments/init.mp4"), "{list}");
-    let (status, headers, _) = server.send("GET", &format!("{base}segments/init.mp4"), &[]).await;
+    let (status, headers, _) = server.raw("GET", &format!("{base}segments/init.mp4"), None, None).await;
     assert_eq!(status, 200);
     assert_eq!(headers["content-type"], "video/mp4");
-    let (status, headers, _) = server.send("GET", &format!("{base}segments/0.m4s"), &[]).await;
+    let (status, headers, _) = server.raw("GET", &format!("{base}segments/0.m4s"), None, None).await;
     assert_eq!(status, 200);
     assert!(headers["content-length"].to_str().unwrap().parse::<u32>().unwrap() > 0);
-    let (status, ..) = server.send("GET", &format!("{base}segments/oops.m4s"), &[]).await;
+    let (status, ..) = server.raw("GET", &format!("{base}segments/oops.m4s"), None, None).await;
     assert_eq!(status, 404, "not a segment");
 
     // How it is keeping up, and the rate the player says.
@@ -390,6 +390,7 @@ async fn playing_is_refused_when_time_is_up() {
     owner.set_limits(&kid.id, &limits).await.unwrap();
     let token = server.token("Little").await;
     let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    server.core.start_playing(&viewer).await.unwrap();
     // Time is counted in steps, as a player reports where it is.
     for seconds in [30, 40] {
         server.core.turn_screen_clock(Duration::from_secs(seconds));

@@ -223,9 +223,3 @@ pub(crate) fn prune_people(c: &Connection) -> Result<(), Error> {
     c.execute("DELETE FROM people WHERE id NOT IN (SELECT person_id FROM credits)", [])?;
     Ok(())
 }
-
-/// Which sources an item has credits from.
-pub(crate) fn sources_of(c: &Connection, item: i64) -> Result<Vec<String>, Error> {
-    let mut stmt = c.prepare_cached("SELECT DISTINCT source FROM credits WHERE item_id = ?1")?;
-    Ok(stmt.query_map([item], |r| r.get(0))?.collect::<Result<_, _>>()?)
-}

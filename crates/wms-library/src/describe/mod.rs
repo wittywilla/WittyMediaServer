@@ -6,7 +6,6 @@
 //! [`Library::describe_items`] does the rest. Everything on the network goes through the guarded transport of
 //! `wms-metadata`.
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -134,16 +133,4 @@ pub(crate) fn lib_ctx(c: &Connection, library: i64, default_country: &str) -> Re
         country: store::country_of(&options, default_country),
         options,
     })
-}
-
-/// Items by id, in one query's worth of ids that exist.
-pub(crate) fn existing(c: &Connection, ids: &[i64]) -> Result<BTreeSet<i64>, Error> {
-    let mut out = BTreeSet::new();
-    let mut stmt = c.prepare_cached("SELECT 1 FROM items WHERE id = ?1")?;
-    for id in ids {
-        if stmt.exists([id])? {
-            out.insert(*id);
-        }
-    }
-    Ok(out)
 }

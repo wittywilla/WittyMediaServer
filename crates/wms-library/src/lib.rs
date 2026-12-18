@@ -15,6 +15,7 @@ mod search;
 
 use std::time::SystemTime;
 
+pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
 pub use items::{Item, ItemKind, Page, Query, Sort};
 pub use logos::LogoRows;

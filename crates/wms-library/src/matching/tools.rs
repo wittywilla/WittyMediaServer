@@ -8,11 +8,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 use wms_core::Change;
 use wms_metadata::SearchQuery;
-use wms_metadata::merge::{self, EpisodePreview, MatchPreview, MatchState, TitleKind, field_names};
+use wms_metadata::merge::{self, MatchPreview, MatchState, TitleKind, field_names};
 use wms_metadata::model::{Episodes, Source};
 use wms_metadata::sources::SearchResult;
 
-use crate::describe::run::{Inputs, fill_episode, read_inputs};
+use crate::describe::run::{fill_episode, read_inputs};
 use crate::describe::store::{self, ART_FIELDS};
 use crate::describe::{Sources, art, credits, history};
 use crate::{Error, Library};
@@ -491,7 +491,3 @@ pub(crate) fn fill_episodes(
     }
     Ok(n)
 }
-
-/// How many episodes of a show a preview covers.
-#[allow(dead_code, reason = "part of the public preview shape")]
-pub(crate) fn _preview_shape(_: EpisodePreview, _: &Inputs) {}

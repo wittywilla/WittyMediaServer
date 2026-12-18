@@ -11,7 +11,7 @@ use wms_core::Change;
 use wms_db::rusqlite::{Connection, params};
 use wms_metadata::merge::{MatchState, TitleKind};
 use wms_metadata::sources::pick_suggestions;
-use wms_metadata::{Candidate, LibType, lookups};
+use wms_metadata::{Candidate, lookups};
 
 use crate::describe::run::{Inputs, read_inputs};
 use crate::describe::store;
@@ -279,6 +279,3 @@ impl Library {
             .await
     }
 }
-
-#[allow(dead_code, reason = "keeps the library type in the public queue shape")]
-fn _lib(_: LibType) {}

@@ -5,7 +5,7 @@
 //! beside the media, then looked up. A lookup fills only what is missing, never what a person owns, and a failure is
 //! logged and the rest goes on.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -13,12 +13,12 @@ use wms_core::Change;
 use wms_db::rusqlite::{Connection, OptionalExtension};
 use wms_metadata::merge::{self, MatchState, TitleKind, TitleState};
 use wms_metadata::model::{Details, Episodes, Source};
-use wms_metadata::{LibType, SearchQuery};
-use wms_scan::names::{self, LibraryKind};
+use wms_metadata::SearchQuery;
+use wms_scan::names;
 
 use super::local::{self, Where};
 use super::store::{self, ART_FIELDS, Title};
-use super::{LibCtx, Sources, art, credits, history};
+use super::{LibCtx, Sources, art, credits};
 use crate::{Error, ItemKind, Library};
 
 /// What a describe pass did.
@@ -53,8 +53,6 @@ pub(crate) struct Inputs {
     pub file_year: Option<i32>,
     /// A show's episodes: id, season, number, end.
     pub episodes: Vec<(i64, i32, i32)>,
-    /// An episode's show.
-    pub show: Option<i64>,
     /// The id a name carries (`[tmdbid-123]`).
     pub named_id: Option<names::MatchRef>,
 }
@@ -110,7 +108,6 @@ pub(crate) fn read_inputs(c: &Connection, id: i64) -> Result<Inputs, Error> {
     let mut file_year = None;
     let mut named_id = None;
     let mut episodes = Vec::new();
-    let mut show = None;
     match title.state.kind {
         TitleKind::Show => {
             let base = Path::new(&title.key).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| title.key.clone());
@@ -130,13 +127,6 @@ pub(crate) fn read_inputs(c: &Connection, id: i64) -> Result<Inputs, Error> {
         TitleKind::Episode => {
             at.media = media_of(c, id)?;
             at.name_year = None;
-            show = c
-                .query_row(
-                    "SELECT CASE WHEN p.kind = 'season' THEN p.parent_id ELSE p.id END FROM items i JOIN items p ON p.id = i.parent_id WHERE i.id = ?1",
-                    [id],
-                    |r| r.get(0),
-                )
-                .optional()?;
         }
         TitleKind::Film => {
             at.media = media_of(c, id)?;
@@ -158,7 +148,7 @@ pub(crate) fn read_inputs(c: &Connection, id: i64) -> Result<Inputs, Error> {
             }
         }
     }
-    Ok(Inputs { title, lib, at, file_name, file_year, episodes, show, named_id })
+    Ok(Inputs { title, lib, at, file_name, file_year, episodes, named_id })
 }
 
 /// Fields a lookup may fill: empty ones, ones read from the file name, a picture the server made itself.
@@ -334,12 +324,6 @@ pub(crate) fn apply_found(t: &mut Title, found: &Found, loc: &local::Local) -> A
     out
 }
 
-/// Per-run memory: a show's episode list is asked for once.
-#[derive(Default)]
-pub(crate) struct RunCache {
-    pub episodes: HashMap<i64, Option<Episodes>>,
-}
-
 /// Fills an episode from its show's list (LIB-051). Returns whether it changed.
 pub(crate) fn fill_episode(t: &mut Title, provider: &Source, eps: &Episodes) -> Option<merge::ApplyReport> {
     let prev = t.state.clone();
@@ -374,7 +358,6 @@ impl Library {
         sources: &Sources,
     ) -> Result<DescribeReport, Error> {
         let mut report = DescribeReport::default();
-        let mut cache = RunCache::default();
         let country = sources.meta.config().rating_country.clone();
         {
             let country = country.clone();
@@ -439,6 +422,7 @@ impl Library {
                     eps = Some((src, list));
                 }
             }
+            let (asked, no_details) = (found.asked, found.details.is_none());
             let ep_ids: Vec<i64> = inp.episodes.iter().map(|e| e.0).collect();
             let country = inp.lib.country.clone();
             let loc2 = loc;
@@ -486,7 +470,7 @@ impl Library {
                 .await?;
             if matched {
                 report.matched += 1;
-            } else if found.asked && found.details.is_none() {
+            } else if asked && no_details {
                 report.unmatched += 1;
             }
             if changed {
@@ -497,7 +481,6 @@ impl Library {
             if filled > 0 {
                 changed_any = true;
             }
-            let _ = &mut cache;
         }
         if changed_any {
             self.core.tell(Change::Items { library });
@@ -509,14 +492,4 @@ impl Library {
 /// A title as a search wants it: used by the match tools and the queue.
 pub(crate) fn query_for(inp: &Inputs) -> SearchQuery {
     SearchQuery::for_title(&inp.title.state, inp.lib.lib, &inp.file_name, inp.file_year)
-}
-
-/// Library kinds whose titles are looked up as films.
-pub(crate) fn is_film_lib(kind: LibraryKind) -> bool {
-    LibType::parse(kind.as_str()).is_film()
-}
-
-#[allow(dead_code, reason = "kept for the history of a refresh")]
-pub(crate) fn remember(c: &Connection, t: &Title, action: &str) -> Result<(), Error> {
-    history::remember(c, t, &history::new_batch(), action, None)
 }

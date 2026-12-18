@@ -212,9 +212,9 @@ function AppFrame() {
   const go = useNavigate()
   const [tilt] = useUserPref('posterTilt', true)
   useEffect(() => { syncTilt(tilt) }, [tilt])
-  const served = useSyncExternalStore(subscribeMark, servedBrandParts)
+  const brandParts = useSyncExternalStore(subscribeMark, servedBrandParts)
   const mark = brandMark()
-  const frame = useFrame(nav, doc, loc, { name: brandName, colouring: brandColouring, parts: served, mark: mark && mark.kind !== 'image' ? mark.text || mark.shown : '' })
+  const frame = useFrame(nav, doc, loc, { name: brandName, colouring: brandColouring, parts: brandParts, mark: mark && mark.kind !== 'image' ? mark.text || mark.shown : '' })
   const [top, right, bottom, left] = frame.insets
   // What choosing an entry does: the frame's action, carried out as a page's would be (sdui/frame/act.ts).
   const run = (a: Action | null) => act(a, { go: (to) => go(to), back: () => go(-1), open: (url) => { window.open(url, '_blank', 'noopener,noreferrer') } })

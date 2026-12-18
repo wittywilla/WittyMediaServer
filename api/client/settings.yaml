@@ -35,7 +35,7 @@ components:
   schemas:
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -53,6 +53,10 @@ components:
         ratingCountry: { type: string, minLength: 2, maxLength: 2, description: 'Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB.' }
         saveMetadata: { type: boolean, description: 'Whether NFO files and pictures are written beside the media.' }
         saveWittyinfo: { type: boolean, description: 'Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on.' }
+        tmdbKeySet: { type: boolean, description: 'Whether there is a TMDB key. The key itself is never shown.' }
+        tvdbKeySet: { type: boolean, description: 'Whether there is a TheTVDB key. The key itself is never shown.' }
+        tvdbPinSet: { type: boolean, description: 'Whether there is a TheTVDB PIN. The PIN itself is never shown.' }
+        guideKeySet: { type: boolean, description: 'Whether there is a programme guide key. The key itself is never shown.' }
     SignInScreen:
       type: string
       description: 'profiles: pictures to pick from ("Who''s watching?"). names: a form for a name and password.'
@@ -72,6 +76,10 @@ components:
         ratingCountry: { type: string, minLength: 2, maxLength: 2, description: 'One of the countries the server knows the certificates of, such as US or GB.' }
         saveMetadata: { type: boolean, description: 'Whether NFO files and pictures are written beside the media.' }
         saveWittyinfo: { type: boolean, description: 'Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on.' }
+        tmdbKey: { type: string, format: password, maxLength: 512, description: 'A TMDB key, a short v3 key or a long v4 read token. Empty takes it away.' }
+        tvdbKey: { type: string, format: password, maxLength: 512, description: 'A TheTVDB key. Empty takes it away.' }
+        tvdbPin: { type: string, format: password, maxLength: 512, description: 'A TheTVDB PIN, for a key a person was given. Empty takes it away.' }
+        guideKey: { type: string, format: password, maxLength: 512, description: 'A programme guide key. Empty takes it away.' }
     NameColourKind:
       type: string
       description: >-

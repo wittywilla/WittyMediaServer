@@ -186,3 +186,53 @@ async fn the_health_page_lists_problems_and_fixes_them() {
     assert!(first.running);
     owner.stop_health_check().await.unwrap();
 }
+
+/// What the metadata services say about the invented film the next test scans.
+fn lantern_services() -> wms_metadata::FixtureFetch {
+    let search = serde_json::json!({"results": [
+        {"id": 11, "title": "The Paper Lantern", "release_date": "2011-05-01", "vote_average": 7.5, "overview": "A lamp.", "poster_path": "/p.jpg"}
+    ]});
+    let film = serde_json::json!({"id": 11, "title": "The Paper Lantern", "release_date": "2011-05-01",
+        "overview": "A lamp that was lit.", "tagline": "Lit.", "vote_average": 7.25, "runtime": 98,
+        "genres": [{"name": "Drama"}], "production_companies": [{"name": "Small Pictures"}]});
+    wms_metadata::FixtureFetch::new()
+        .json("/search/movie", search)
+        .json("/search/tv", serde_json::json!({"results": []}))
+        .json("/movie/11", film)
+}
+
+#[tokio::test]
+async fn what_a_scan_finds_is_described_with_the_keys_from_the_settings() {
+    let server = Server::start_describing(lantern_services()).await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    // Without a key there is no TMDB, and nothing is learned.
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    finished(&owner, &library).await;
+    let before =
+        owner.list_items(&ListItemsQuery { library: Some(library.clone()), ..Default::default() }).await.unwrap();
+    assert!(before.items.iter().all(|i| i.overview.is_none()), "{before:?}");
+    // A key is kept, and never shown again: only that there is one.
+    let set = SettingsChange { tmdb_key: Some("a-test-key".into_secret()), ..Default::default() };
+    let settings = owner.change_settings(&set).await.unwrap();
+    assert!(settings.tmdb_key_set && !settings.tvdb_key_set && !settings.tvdb_pin_set && !settings.guide_key_set);
+    let shown = serde_json::to_string(&owner.get_settings().await.unwrap()).unwrap();
+    assert!(!shown.contains("a-test-key"));
+    owner.start_scan(&library, &ScanRequest { mode: Some(ScanMode::Full) }).await.unwrap();
+    finished(&owner, &library).await;
+    let mut told = None;
+    for _ in 0..100 {
+        let page =
+            owner.list_items(&ListItemsQuery { library: Some(library.clone()), ..Default::default() }).await.unwrap();
+        told = page.items.iter().find(|i| i.title == "The Paper Lantern").and_then(|i| i.overview.clone());
+        if told.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(told.as_deref(), Some("A lamp that was lit."));
+    // A key is taken away with an empty one.
+    let none = SettingsChange { tmdb_key: Some("".into_secret()), ..Default::default() };
+    assert!(!owner.change_settings(&none).await.unwrap().tmdb_key_set);
+}

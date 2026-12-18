@@ -99,20 +99,30 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_all(setup_from_home, None, false).await
+        Server::start_all(setup_from_home, None, false, None).await
     }
 
     /// With the internet answered by `answer`, so nothing leaves the test.
     pub async fn start_fake(answer: wms_http::Fake) -> Server {
-        Server::start_all(false, Some(answer), false).await
+        Server::start_all(false, Some(answer), false, None).await
     }
 
     /// With the first account made already, named `owner`, so a test signs in with `sign_in`.
     pub async fn start_scanning() -> Server {
-        Server::start_all(false, None, true).await
+        Server::start_all(false, None, true, None).await
     }
 
-    async fn start_all(setup_from_home: bool, fake: Option<wms_http::Fake>, scanning: bool) -> Server {
+    /// The same, with the metadata services answering from these fixtures.
+    pub async fn start_describing(fetch: wms_metadata::FixtureFetch) -> Server {
+        Server::start_all(false, None, true, Some(fetch)).await
+    }
+
+    async fn start_all(
+        setup_from_home: bool,
+        fake: Option<wms_http::Fake>,
+        scanning: bool,
+        fetch: Option<wms_metadata::FixtureFetch>,
+    ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let core = Core::new(db.clone()).await.unwrap();
@@ -124,13 +134,16 @@ impl Server {
         if scanning {
             core.create_first_account("owner", PASSWORD.into(), "test".into(), None, here).await.unwrap();
         }
-        // Nothing here asks the internet: the services answer from an empty set of fixtures.
-        let fetch = std::sync::Arc::new(wms_metadata::FixtureFetch::default());
-        let meta = std::sync::Arc::new(wms_metadata::Sources::new(wms_metadata::Config::default(), fetch.clone()));
-        let images = wms_pictures::ImageCache::new(folder.path().join("images"));
-        let scanner =
-            wms_library::Scanner::new(library.clone(), wms_library::NoHooks, wms_library::ScanConfig::default());
-        let scan = wms_http::Scan::new(scanner, wms_library::Sources::new(meta, fetch, images));
+        // Nothing here asks the internet: the services answer from fixtures.
+        let fetch = std::sync::Arc::new(fetch.unwrap_or_default());
+        let base = wms_metadata::Config {
+            tvmaze_on: false,
+            wikidata_on: false,
+            pacing: wms_metadata::config::Pacing::off(),
+            ..Default::default()
+        };
+        let scan =
+            wms_http::Scan::build(core.clone(), library.clone(), &folder.path().join("metadata"), fetch, None, base);
         let mut app =
             App::new(core.clone(), library.clone(), folder.path().join("logos"), "test".into(), network.clone(), scan)
                 .setup_from_home(setup_from_home);

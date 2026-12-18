@@ -90,15 +90,9 @@ impl App {
         Ok(&self.scan)
     }
 
-    /// Describing's way to the outside, with the switches as the settings have them now.
+    /// Describing's way to the outside, with the keys and switches as the settings have them now.
     async fn describing(&self) -> Result<lib::Sources, Problem> {
-        let settings = self.core.settings().await.map_err(problem)?;
-        let switches = lib::DescribeSettings {
-            save_metadata: settings.save_metadata,
-            save_wittyinfo: settings.save_wittyinfo,
-            ..lib::DescribeSettings::default()
-        };
-        Ok(self.scan()?.describe.clone().with_settings(switches))
+        self.scan()?.sources().await.map_err(problem)
     }
 
     /// The numbers of the libraries being scanned.

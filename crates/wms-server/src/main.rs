@@ -187,7 +187,7 @@ async fn start(
         }
     };
     let counted = core.clone();
-    let scan = wms_http::Scan::for_server(&library, &config.metadata_dir).await;
+    let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.metadata_dir).await;
     let app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan);
     let scanning = app.keep_scanning();
     let looking_after = app.clone();

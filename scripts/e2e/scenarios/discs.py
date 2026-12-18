@@ -7,7 +7,7 @@ import subprocess
 
 from harness.api import Pending
 from harness.scenario import scenario
-from scenarios.libraries import scan
+from scenarios.libraries import scan, scan_ok
 
 DISC = "Witty Test Disc (2004)"
 
@@ -35,8 +35,8 @@ def discs(t):
         dvd()
         root = make_disc(t)
         lib = t.admin.post("/libraries", {"name": "Discs", "kind": "discs", "folders": [str(root)]}, expect=201).json
-        done = scan(t, lib["id"], "the discs scan", timeout=120)
-        assert done["state"] == "done", done
+        ok, done = scan_ok(scan(t, lib["id"], "the discs scan", timeout=120))
+        assert ok, f"the discs scan found problems: {done}"
         items = t.admin.get(f"/items?library={lib['id']}", what="listing titles").json["items"]
         assert items, "the disc wasn't found"
         t.provides("disc", items[0])

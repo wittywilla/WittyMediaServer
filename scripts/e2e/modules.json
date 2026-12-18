@@ -99,6 +99,6 @@
   "client": {
     "repo": "wittywilla/WittyMediaClient",
     "branch": "rust-rebuild",
-    "rev": "5181d0d5a28b01707da2ec5f779cae266f158b5e"
+    "rev": "ef5b37c423b0f0ae0012036c59961518cb27b769"
   }
 }

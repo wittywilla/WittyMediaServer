@@ -140,7 +140,7 @@ pub fn reset_two_factor_by_name(c: &Connection, name: &str) -> Result<(), Error>
 
 impl Viewer {
     /// Fails unless this session was confirmed with the password a little while ago.
-    pub(crate) fn confirmed(&self) -> Result<(), Error> {
+    pub fn confirmed(&self) -> Result<(), Error> {
         if self.confirmed_until > now() { Ok(()) } else { Err(Error::ConfirmNeeded) }
     }
 }

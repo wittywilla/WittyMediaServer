@@ -166,13 +166,11 @@ async fn a_backup_leaves_by_a_short_link_and_is_deleted() {
     let server = Server::start().await;
     let owner = server.owner().await;
     let file = make(&owner, None).await;
-    let link = |name: &str| owner.link_backup_path(name).unwrap();
 
     // Asking for the way out, or for the removal, takes the password again.
     assert_eq!(code(owner.link_backup(&file.name).await), "confirm_needed");
     assert_eq!(code(owner.delete_backup(&file.name).await), "confirm_needed");
     assert_eq!(code(owner.link_backup("nonsense.zip").await), "not_found");
-    let _ = link;
     confirm(&owner).await;
     let made = owner.link_backup(&file.name).await.unwrap();
     assert_eq!(made.expires_in_seconds, 600);

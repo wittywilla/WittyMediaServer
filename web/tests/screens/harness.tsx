@@ -35,6 +35,9 @@ import { setWire, type Wire } from '../../src/sdui/client'
 import { currentDevice } from '../../src/sdui/useDevice'
 import { SessionProvider } from '../../src/app/session'
 import { ScreenRoute } from '../../src/app/screens/ScreenRoute'
+import { AppSduiHost } from '../../src/app/screens/host'
+import ServerFrame from '../../src/app/screens/ServerFrame'
+import type { Shell } from '../../src/sdui/screens'
 import FrameView from '../../src/sdui/frame/FrameView'
 import { hrefFor } from '../../src/sdui/frame/act'
 import { currentPlace, setCorner } from '../../src/sdui/frame/corner'
@@ -49,6 +52,7 @@ import * as golden from 'frame-golden/witty_screens.js'
 const done: Action[] = []
 let appDoc: Document | null = null
 const asked: { path: string; body: { width?: number; height?: number } }[] = []
+let appMenu: Menu | null = null
 // The page's personal changes it saved (the Dock's View keeps a grid's way of showing there), for the reader too.
 let saved = 0
 const acted = { take: () => { const a = done.at(-1); done.length = 0; return a }, saved: () => { const n = saved; saved = 0; return n > 0 } }
@@ -66,6 +70,7 @@ window.fetch = async (input, init) => {
     const json = (v: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', ...headers } })
     if (path === '/api/v2/server') return json({ product: 'WittyMediaServer', name: 'Test', nameParts: [{ text: 'Test', color: 'auto' }], mark: { kind: 'letter', shown: 'T' }, id: 't', api: 'v2', setupRequired: false })
     if (path === '/api/v2/libraries') return json({ libraries: [] })
+    if (path === '/api/v2/menu' && appMenu) { asked.push({ path, body: JSON.parse(String(init?.body || '{}')) }); return json(appMenu, 200, { ETag: '"menu"' }) }
     if (path.startsWith('/api/v2/screens/') && appDoc) { asked.push({ path, body: JSON.parse(String(init?.body || '{}')) }); return json(appDoc, 200, { ETag: '"case"' }) }
     // Anything else, such as a section's further items, is still on its way when the page is read; the straight pass
     // (DirectPage) shows the same section as busy.
@@ -241,7 +246,7 @@ async function sduiAppCase(doc: Document) {
   flushSync(() => root.render(
     <MemoryRouter key={++n} initialEntries={['/']}>
       <SessionProvider waiting={() => <p id="waiting" />}>
-        <main className="content" id="main" style={style}><ScreenRoute fallback={<p id="fallback" />} /></main>
+        <AppSduiHost><main className="content" id="main" style={style}><ScreenRoute fallback={<p id="fallback" />} /></main></AppSduiHost>
       </SessionProvider>
     </MemoryRouter>,
   ))
@@ -251,4 +256,43 @@ async function sduiAppCase(doc: Document) {
   return { same: direct === app, direct, app, asked: asked.map((a) => ({ path: a.path, width: a.body.width, height: a.body.height })) }
 }
 
-Object.assign(window, { sduiCase, sduiAppCase, sduiFrame, sduiAppFrame, sduiCorner })
+// sduiAppMenu: a menu with this shell drawn twice. Once straight, by useFrame and FrameView, and once by the app's
+// ServerFrame, which asks its wire for the menu (renderMenu, the fake server above). The frames must be the same.
+const menuOf = (shell: Shell, formFactor: string): Menu => ({
+  version: 9, formFactor, overflow: 'more', shell,
+  items: [
+    { id: 'home', label: 'Home', icon: 'home', kind: 'page', route: '/', placement: 'primary', page: 'home' },
+    { id: 'lib-1', label: 'Films', icon: 'movie', kind: 'page', route: '/library/1', placement: 'primary', page: 'library', params: { library: '1' } },
+    { id: 'settings', label: 'Settings', icon: 'settings', kind: 'native', route: '/settings', placement: 'end', screen: 'settings' },
+  ],
+} as Menu)
+const BRAND = { name: 'Test', colouring: 'auto', parts: [{ text: 'Test', color: 'auto' as never }], mark: 'T' }
+function DirectFrame({ menu }: { menu: Menu }) {
+  const f = useFrame(menu, undefined, { pathname: '/', search: '' }, BRAND)
+  return <div className="app app-framed">{f.scene && <FrameView scene={f.scene} rightToLeft={f.rightToLeft} hrefOf={(s) => hrefFor(s.action as Action | undefined)} onPick={() => {}} />}</div>
+}
+const frameMarkup = () => (document.querySelector('.sdui-frame')?.outerHTML || '').replace(/(«|:)r[0-9a-z]+(»|:)/g, '#')
+async function sduiAppMenu(shell: Shell, formFactor: string) {
+  ready ||= Promise.all([golden.default(), lettersReady()])
+  await ready
+  localStorage.clear()
+  setTvMode(formFactor === 'tv')
+  setWire(testWire)
+  const menu = menuOf(shell, formFactor)
+  flushSync(() => root.render(<MemoryRouter key={++n}><DirectFrame menu={menu} /></MemoryRouter>))
+  await settle(() => !!document.querySelector('.sdui-frame-stop'))
+  const direct = frameMarkup()
+  appMenu = menu
+  asked.length = 0
+  flushSync(() => root.render(
+    <MemoryRouter key={++n} initialEntries={['/']}>
+      <SessionProvider waiting={() => <p id="waiting" />}><ServerFrame><p /></ServerFrame></SessionProvider>
+    </MemoryRouter>,
+  ))
+  await settle(() => !!document.querySelector('.sdui-frame-stop'))
+  const app = frameMarkup()
+  appMenu = null
+  return { same: !!direct && direct === app, direct, app, asked: asked.map((a) => a.path) }
+}
+
+Object.assign(window, { sduiCase, sduiAppCase, sduiAppMenu, sduiFrame, sduiAppFrame, sduiCorner })

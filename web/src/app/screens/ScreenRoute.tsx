@@ -10,7 +10,8 @@ import { Spinner } from '../ui/parts'
 
 const ScreenPage = lazy(() => import('./ScreenPage'))
 
-// The page at this address, or `fallback` where the address is no server page. __SERVER_SCREENS__ is set where the app
+// The page at this address, or `fallback` where the address is no server page. It is drawn inside ServerFrame, whose
+// host has set the wire. __SERVER_SCREENS__ is set where the app
 // is built (vite.app.config.ts): false until the server draws pages (RS5), so the app doesn't ask it. The server embeds
 // this app, so the two always ship together; RS5 sets it true and deletes the fallback pages in the same change.
 export function ScreenRoute({ fallback }: { fallback: ReactNode }) {

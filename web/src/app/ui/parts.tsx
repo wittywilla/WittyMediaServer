@@ -20,7 +20,7 @@ export type NameShown = Pick<ServerInfo, 'name' | 'nameParts' | 'mark'>
 
 // The server sends its name in parts, each with its colour, so every app draws it alike. A kind this app doesn't know
 // yet is drawn in the plain text colour.
-const styled = (parts: NamePart[]): StyledPart[] => parts.map((p) => ({ text: p.text, color: p.color as BrandColor, bold: p.bold }))
+export const styled = (parts: NamePart[]): StyledPart[] => parts.map((p) => ({ text: p.text, color: p.color as BrandColor, bold: p.bold }))
 
 /** The square badge beside the name: the app's picture, or letters in the name's colours. */
 export function BrandMark({ server }: { server?: NameShown }) {

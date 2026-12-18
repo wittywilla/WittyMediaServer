@@ -112,6 +112,13 @@ def bump(pins):
             m["rev"] = line[0]
     text = json.dumps(pins, indent=2)
     (HERE / "modules.json").write_text(text + "\n")
+    preview = json.loads((HERE / "preview.json").read_text())
+    for b in preview["branches"]:
+        line = run(["git", "ls-remote", "https://github.com/wittywilla/WittyMediaServer", f"refs/heads/{b['branch']}"])
+        if line.split() and line.split()[0] != b["rev"]:
+            print(f"preview {b['branch']}: {b['rev'][:9]} -> {line.split()[0][:9]}")
+            b["rev"] = line.split()[0]
+    (HERE / "preview.json").write_text(json.dumps(preview, indent=2) + "\n")
     dvd = next(m for m in pins["modules"] if m["id"] == "wittydvd")
     cargo = HERE / "disc-maker" / "Cargo.toml"
     cargo.write_text(re.sub(r'(WittyDVD", rev = ")[0-9a-f]+', rf"\g<1>{dvd['rev']}", cargo.read_text()))

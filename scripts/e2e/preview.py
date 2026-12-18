@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+"""Merges the open branches pinned in preview.json into this checkout, for the preview run.
+
+Each branch is fetched at its pinned commit and merged in order. One that conflicts is left out (the merge is
+undone) and listed, so the rest still go in. Writes what happened to the file given (JSON), which e2e.py --preview
+puts in the report. Run it only in a throwaway checkout (CI's, or a worktree of your own)."""
+import json
+import pathlib
+import subprocess
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+
+
+def git(*args, check=True):
+    r = subprocess.run(["git", *args], capture_output=True, text=True)
+    if check and r.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)}: {r.stderr.strip()}")
+    return r
+
+
+def main():
+    out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
+    pins = json.loads((HERE / "preview.json").read_text())
+    done = {"base": git("rev-parse", "HEAD").stdout.strip(), "merged": [], "left out": []}
+    ident = ["-c", "user.name=e2e preview", "-c", "user.email=e2e-preview@localhost"]
+    for b in pins["branches"]:
+        entry = {k: b[k] for k in ("branch", "rev", "owner", "gives") if k in b}
+        try:
+            git("fetch", "-q", "origin", b["rev"])
+            r = git(*ident, "merge", "--no-edit", "-q", "FETCH_HEAD", check=False)
+            if r.returncode != 0:
+                conflicts = git("diff", "--name-only", "--diff-filter=U", check=False).stdout.split()
+                git("merge", "--abort", check=False)
+                entry["why"] = "conflicts in " + ", ".join(conflicts[:8]) if conflicts else r.stderr.strip()[-400:]
+                done["left out"].append(entry)
+            else:
+                done["merged"].append(entry)
+        except RuntimeError as e:
+            entry["why"] = str(e)[-400:]
+            done["left out"].append(entry)
+        print(f"{b['branch']}@{b['rev'][:9]}: {'merged' if entry not in done['left out'] else entry['why']}")
+    if out:
+        out.write_text(json.dumps(done, indent=2) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

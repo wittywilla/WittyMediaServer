@@ -1,0 +1,10 @@
+{
+  "why": "The preview run: rust-server-0.10 with these open branches merged at their pinned commits, so scenarios whose piece isn't merged yet still run end to end. A branch that doesn't merge cleanly is left out and named in the report. build-modules.py --bump moves these pins too.",
+  "branches": [
+    {"branch": "rs5a-modules", "rev": "77cad5a5e8335040b93524c4a362d231c8208db1", "pr": 1129, "owner": "core", "gives": "the module host"},
+    {"branch": "lib/routes", "rev": "63b1b2cbe42d2d446404a365131f930f32d511ba", "owner": "library", "gives": "item lists and pages"},
+    {"branch": "lib/scanjob", "rev": "fbc869716846b2d1b133bedd77b817bc4cd44b9d", "owner": "library", "gives": "scans as tasks"},
+    {"branch": "lib/describe", "rev": "485005cce87ea6bbab6bda9c7b7d23379a12ff5c", "owner": "library", "gives": "metadata"},
+    {"branch": "lib/disc", "rev": "1258a02848a82a22fc16159f6e179614b326151f", "owner": "library", "gives": "disc playing"}
+  ]
+}

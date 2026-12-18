@@ -92,3 +92,14 @@ def _():
 without a change here. `python3 scripts/e2e/build-modules.py --bump` moves every pin to its branch's head (and the
 disc maker's WittyDVD pin with it); commit the result. The `sdk` pin is the witty CLI that packs, at the commit the
 server's module host is built against.
+
+## The preview run
+
+CI runs the scenarios twice: on the base, and on a **preview** build. The preview has the open branches in
+`preview.json` merged at their pinned commits: the module host, library routes, scans and so on. Their pieces are
+then tested end to end before they land. A branch that doesn't merge cleanly is left out and named in the report.
+Only the base run fails the job. The preview's failures are reported and sent to their owners.
+
+To run the preview locally, make a throwaway worktree, then run `python3 scripts/e2e/preview.py merged.json` in it.
+Build the server there, then pass `--preview merged.json` to `e2e.py`. `build-modules.py --bump` moves these pins to
+the branch heads as well.

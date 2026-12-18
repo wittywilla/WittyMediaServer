@@ -50,6 +50,14 @@ def write(folder, meta, steps, known):
     L.append(f"**{counts['passed']} rows proven end to end**, {counts['failed']} failing, {counts['pending']} pending "
              f"(their piece isn't in this build yet), {counts['blocked']} blocked by an earlier step.")
     L.append("")
+    pv = meta.get("preview")
+    if pv:
+        L.append("**Preview run**: the base with these open branches merged, so their pieces are tested before "
+                 "they land. " + "; ".join(f"`{b['branch']}`@{b['rev'][:9]} ({b.get('gives', '')})"
+                                           for b in pv["merged"]) + ".")
+        for b in pv["left out"]:
+            L.append(f"- Left out, didn't merge: `{b['branch']}`@{b['rev'][:9]} (owner {b.get('owner')}): {b['why']}")
+        L.append("")
     L.append("| Scenario | Passed | Failed | Pending | Blocked |")
     L.append("|---|---|---|---|---|")
     for name in dict.fromkeys(s.scenario for s in steps):

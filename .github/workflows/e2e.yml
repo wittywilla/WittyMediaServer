@@ -115,19 +115,30 @@ jobs:
           path: pkg
           retention-days: 3
 
-  # The server as it ships, with the web app inside it, and the synthetic disc maker.
+  # The server as it ships, with the web app inside it, and the synthetic disc maker. "preview" is the same with the
+  # open branches in scripts/e2e/preview.json merged at their pinned commits, so their pieces are tested before they
+  # land.
   server:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, preview]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: ${{ matrix.variant == 'preview' && '0' || '1' }}
+      - name: Merge the open branches
+        if: matrix.variant == 'preview'
+        run: mkdir -p bin && python3 scripts/e2e/preview.py bin/preview.json
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
             . -> target
             scripts/e2e/disc-maker -> target
+          key: ${{ matrix.variant }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
@@ -135,18 +146,26 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: The web app, which is part of the program
         run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app
-      - run: cargo build --locked -p wms-server
+      # The preview's merged Cargo.lock may need settling; the base must build exactly as locked.
+      - run: cargo build ${{ matrix.variant == 'base' && '--locked' || '' }} -p wms-server
       - run: cd scripts/e2e/disc-maker && cargo build --release
       - run: mkdir -p bin && cp target/debug/wittymediaserver scripts/e2e/disc-maker/target/release/e2e-disc-maker bin/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: server
+          name: server-${{ matrix.variant }}
           path: bin
           retention-days: 3
 
+  # Only the base run fails the job: the preview's failures are reported (and sent to their owners) but its branches
+  # aren't merged yet.
   e2e:
     needs: [plan, module, server]
-    if: ${{ !cancelled() && needs.server.result == 'success' }}
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, preview]
+    continue-on-error: ${{ matrix.variant == 'preview' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -155,7 +174,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: server
+          name: server-${{ matrix.variant }}
           path: bin
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -176,13 +195,18 @@ jobs:
         run: cd scripts/e2e/web && npm ci --no-audit --no-fund && npx playwright install --with-deps chromium
       - name: The scenarios
         id: run
-        run: python3 scripts/e2e/e2e.py --server bin/wittymediaserver --packages pkg --report e2e-report
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          preview=()
+          if [ "$VARIANT" = preview ]; then preview=(--preview bin/preview.json); fi
+          python3 scripts/e2e/e2e.py --server bin/wittymediaserver --packages pkg --report e2e-report "${preview[@]}"
       - name: The report
         if: always()
         run: test -f e2e-report/e2e-report.md && cat e2e-report/e2e-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
-          name: e2e-report
+          name: e2e-report-${{ matrix.variant }}
           path: e2e-report
           retention-days: 30

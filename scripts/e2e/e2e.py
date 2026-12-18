@@ -80,6 +80,7 @@ def main():
     p.add_argument("--only", action="append", help="run only these scenarios (and what they need)")
     p.add_argument("--web", default=str(HERE / "web"), help="the web check's folder (needs node and Playwright)")
     p.add_argument("--no-web", action="store_true", help="leave out the web app check")
+    p.add_argument("--preview", help="preview.py's account of the open branches merged into this build")
     p.add_argument("--client", help="a WittyMediaClient checkout: its journey tests run against this server")
     p.add_argument("-q", "--quiet", action="store_true")
     p.add_argument("--list", action="store_true", help="list the scenarios, steps and rows, and check every row exists")
@@ -166,6 +167,8 @@ def main():
         "modules": ", ".join(f"{m['id']} {m.get('version', '')} ({m['rev'][:9]})"
                              for m in (ctx.packages or {}).get("built", [])),
     }
+    if a.preview:
+        meta["preview"] = json.loads(pathlib.Path(a.preview).read_text())
     _, text = report.write(ctx.report_dir, meta, steps, known)
     shutil.copy(server.log, ctx.report_dir / "server.log")
     if not a.quiet:

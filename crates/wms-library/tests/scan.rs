@@ -871,7 +871,8 @@ async fn extras_and_versions_stay_out_of_the_film_list() {
     assert_eq!(films.len(), 1, "one film, the extras are not films: {films:?}");
     let extras = w.rows("SELECT parent_id FROM items WHERE kind = 'extra'").await;
     assert_eq!(extras.len(), 2);
-    assert!(extras.iter().all(|e| e[0] == films[0][0]));
+    let all = w.rows("SELECT id, kind, title, parent_id, key FROM items").await;
+    assert!(extras.iter().all(|e| e[0] == films[0][0]), "{all:?}");
 }
 
 #[tokio::test]

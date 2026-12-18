@@ -412,6 +412,7 @@ impl App {
         }
         let (shared, library) = (Arc::clone(&self.scan.shared), self.library.clone());
         let total = episodes;
+        let reset = Arc::clone(&shared);
         let started = self
             .core
             .start_task("intros", "Finding intros and credits", move |progress| async move {
@@ -446,7 +447,7 @@ impl App {
             })
             .await;
         if let Err(error) = started {
-            shared.work.listening.store(false, Ordering::SeqCst);
+            reset.work.listening.store(false, Ordering::SeqCst);
             return Err(problem(error));
         }
         Ok(api::IntroStarted {

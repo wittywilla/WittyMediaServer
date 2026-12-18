@@ -108,7 +108,7 @@ impl LibrariesApi for App {
     }
 
     async fn export_metadata_folder(&self, _: Caller, body: MetaExportRequest) -> Outcome<MetaJob> {
-        Ok(self.meta_export(body)?.into())
+        Ok(self.meta_export(body).await?.into())
     }
 
     async fn preview_metadata_folder(&self, _: Caller) -> Outcome<MetaPreview> {

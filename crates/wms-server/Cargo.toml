@@ -12,6 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+wms-media.workspace = true
 clap.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
@@ -20,6 +21,7 @@ wms-config.workspace = true
 wms-core.workspace = true
 wms-db.workspace = true
 wms-http.workspace = true
+wms-instance.workspace = true
 wms-log.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

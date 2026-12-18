@@ -93,12 +93,17 @@ impl Listening {
 
 impl Server {
     pub async fn start() -> Server {
+        Server::start_with(false).await
+    }
+
+    /// With `setup_from_home` as the config file can set it.
+    pub async fn start_with(setup_from_home: bool) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let core = Core::new(Db::open(folder.path()).unwrap()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
-        let router = App::new(core.clone(), "test".into(), network.clone()).router();
+        let router = App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home).router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
         Server { address, core, network, _folder: folder }
     }
@@ -115,6 +120,11 @@ impl Server {
     /// The same, from somewhere else: a request that was passed on is never from the server's own computer.
     pub fn away(&self) -> Client<Wire> {
         Client::new(Wire { extra: vec![("x-forwarded-for", "192.0.2.1")], ..self.wire() })
+    }
+
+    /// From another device on the home network: not the server's own computer.
+    pub fn home(&self) -> Client<Wire> {
+        Client::new(Wire { extra: vec![("host", "media-box.lan")], ..self.wire() })
     }
 
     /// Makes the first account, `owner`, and a client signed in as it.

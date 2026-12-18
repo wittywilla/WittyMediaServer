@@ -8,8 +8,12 @@ This page is the index. The rows are on one page per area, listed under "The are
 
 ## How the rows were made
 
-- **What was read.** The Go server is the `go-latest` branch (`v0.9.0-alpha` at 3e5efe65). Each module is its
-  repository's `main` branch, read on 2026-12-16.
+- **What was read.** The Go server at 3e5efe65, which is in `alpha`: 0.9.5-alpha (62931dd1) differs from it only in a
+  test helper and a CLI file. Each module is its repository's `main` branch, read on 2026-12-16.
+- **Where to read the Go code.** `origin/alpha`, not the Go files on this branch: those come from `testing`'s older
+  base (c4081cd5) and lack what 0.9.5 added, such as drawn channel logos (`internal/channels/madelogo`) and 29 changed
+  files in `internal/server`. Read with `git show origin/alpha:<path>`, or a worktree of `origin/alpha`. The Module API 7
+  Go work on `testing` (`internal/modules`) is newer than alpha; the Rust host replaces it, by RUST-SERVER.md.
 - **Who read it.** Seventeen sweeps, one per area or set of repositories, each listed what a person or another program
   can notice, with every option.
 - **The routes.** The four route pages cover the 735 route lines found in the Go code, checked by script.
@@ -66,9 +70,9 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 |
 | **All** | **5,044** |
 
-Status on 2026-12-16: 178 `done` and 202 `partial` (signing in, *Who's watching?*, two-factor, sessions, accounts,
+Status on 2026-12-16: 185 `done` and 205 `partial` (signing in, *Who's watching?*, two-factor, sessions, accounts,
 profile pictures, pairing, settings, the server's name in colours, the port, libraries as records, tasks, live events,
-health, the database, module pieces, and the web app's SDUI 9 layouts and views), 4,664 `todo`.
+health, the database, screen time and limits, module pieces, and the web app's SDUI 9 layouts and views), 4,654 `todo`.
 
 ## Who takes which rows
 
@@ -77,8 +81,8 @@ health, the database, module pieces, and the web app's SDUI 9 layouts and views)
 | server | 1,701 | this branch (the Rust server) |
 | web | 882 | this branch (the new web app) |
 | module WittyPlay | 694 | the module SDK session, then each module's own work |
-| module WittyTV | 357 | the same; WittyTV is the TV guide and recordings, built into the server in 0.9, moving to its own module |
-| module WittyTuner | 144 | the same |
+| module WittyTV | 353 | the same; WittyTV is the TV guide and recordings, built into the server in 0.9, moving to its own module |
+| module WittyTuner | 148 | the same |
 | client | 130 | the Rust client session (these rows are WittyMediaPlayer's, which the apps replace) |
 | module WittyDVD, WittyBluray, WittyCD, WittyDisc | 346 | the module SDK session (WittyDisc's rows keep their DSC IDs) |
 | sdk | 103 | the module SDK session |

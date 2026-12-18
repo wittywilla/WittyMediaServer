@@ -31,6 +31,65 @@ The design of WittyMediaServer for 0.10.0-alpha: a new server in Rust that repla
 
 ---
 
+## Resume here (core session, 2026-12-17)
+
+**In flight:** RS5a, the module host, is draft #1129 on branch `rs5a-modules` (worktree
+`/Volumes/WittyDev/Github/rust-rs5a`, pushed at a9836675, tests pass). It is pinned to WittyModule `sdk/witty-0.10` at
+cd83313, and waits on the SDK's size commit from branch `sdk/size`: jsonschema out of hosts, and only the tokio and
+axum features each crate uses. Then move the pin, measure against the 16 MB budget, and mark it ready.
+
+**Next three:**
+1. Merge #1129 once it fits; tell rust-discs that module routes are mounted, so they can test the disc player end to end.
+2. RS5b, the Host API for items through a `Viewer`, including `items.setPlayRoute` with the rules in the RS5 table.
+   It needs #1117 (library) merged, and the library to record which module identified each item.
+3. The limits dialog's missing parts (WEB-261: other kinds' ages, always and never titles, collections), the
+   activity log (RT4-147), a child asking for extra time (RT2-098), and `GET`/`PUT /me/limits` (SET-227).
+
+**Status (2026-12-18):** #1117 (library and playing core) is merged; core fixed its last Windows test failures, and
+the base got #1116's deny.toml change (23c484e4). #1126 (child shim in `main`) is merged too.
+#1129 (module host, 6a70f084) is pinned at SDK aaad5d9 (zip 9.9.0, no advisories) with lto "fat". Only the size
+budget fails: Linux musl 16.20 MB against 16 (it was 17.03 on thin), and the base now holds the library too. Don't
+raise the budget: the goal is back toward 12 MB. Find what makes the Linux musl build about 4 MB bigger than macOS.
+Ruled out (2026-12-18): the SDK's own crates (no Linux-only parts linked), aws-lc (not in the tree; wms-net will use
+ring), and any musl-only allocator (none). Not yet done: `cargo bloat --release --crates --target
+x86_64-unknown-linux-musl -p wms-server` in Linux CI or under WSL on windows-pc; this Mac has no musl target. Part of
+the gap is likely the comparison itself: the Mac figure is arm64 (denser code, compact unwind tables), while CI's is
+x86_64 ELF with full `.eh_frame` and a static libc. So compare section sizes (`size -A`) too. Then merge.
+The SDK head past aaad5d9 (998c9b5 on) needs Rust 1.96: move rust-toolchain.toml and CI to 1.96 when the pin moves on.
+
+**Also owed (SDK sdk/witty-0.10, from SDUI):** when RS5c and RS5f are built, support two SDK forms.
+- **Settings rows (2999231):** `colour` and `folder` rows, both validated by `check_setting`. Folder rows appear only on
+  admin pages and use the server's folder browser. `scope: "device"` settings are never stored by the server: refuse them
+  on write, and leave them out of reads.
+- **Whole-page module presets (7c16b38):** `kind: "page"` with `pageKinds`, served with the other module views.
+
+Move the SDK pin to a commit that has both.
+
+**Also owed, from the SDK (2026-12-18):**
+- **RS5e, transcode:** reset the audio encoder's clock at each playout entry, so an entry's audio starts with its
+  video (WittyTV #1102). Use `aresample=async=1:first_pts=0` per entry, or fresh priming. The SDK's transcode
+  description promises it, and only the server encodes, so test it on a two-entry playout. Also `PATCH
+  /v1/transcode/{session} {maxHeight?, maxKbps?}`: applied at a segment boundary, on one timeline. And drawn playout
+  slates.
+- **RS5b/RS5c:** `POST /v1/ratings/allowed` and `GET /v1/server`. Feature events are delivered as `<feature>.<type>`.
+  `x-witty-capability` may name alternatives with `|`.
+- **From sdk/recordings:** wakes, activities, folder space, append, and disc titles.
+
+**Open PRs into rust-server-0.10 (2026-12-17):**
+
+| PR | What | State |
+|---|---|---|
+| #1117 | Library and playing core (library session) | draft, conflicts with the base; #1126, the child_shim line, follows it |
+| #1129 | RS5a, the module host (core) | draft, waits on the SDK's size commit |
+| #1111, #1116, #1121, #1122, #1127 | Tray, instance, remote access, backup, updates (system session) | CI running; merge when green |
+| #1118 | Notifications (system) | fails cargo-deny on webpki-roots until it moves to `wms-net` |
+| #1128 | Logging, doctor, hardware (system) | one failure, CI running |
+| #1113 | Windows service mode | five failures; ask the system session |
+
+**Decided today:** the program size budget is 16 MB, with a table of what each area adds (Budgets), and one
+outgoing HTTPS client, `wms-net` (hyper and tokio-rustls, ring, the system's certificates and proxy, no HTTP/2).
+No `panic = "abort"`. Read Go code from `origin/alpha` (PARITY.md).
+
 ## In short
 
 | Area | Choice |
@@ -243,6 +302,21 @@ The design belongs to [MODULE-SYSTEM-0.10.md](https://github.com/wittywilla/Witt
 
 The server adds the registry, the consent screens, the store, and mounting each module's routes at `/api/v2/modules/<id>/…`.
 
+**How RS5 is built, in slices.** A new crate, `wms-modules`, takes `witty-hostkit`, `witty-api`, `witty-manifest` and
+`witty-gen` from WittyModule's `sdk/witty-0.10` as a git dependency pinned to a commit. It does for every installed module
+what `witty-host` does for one: a `Process` per process, one `Signer`, an `Outbox` per subscriber, an `Egress` per
+module, and the Host API served on a local socket by an implementation of `witty_api::host::HostApi` backed by the core.
+The trait's methods have default answers, so each slice fills in more of it.
+
+| Slice | What | Who waits on it |
+|---|---|---|
+| RS5a | Installed modules in `<data>/modules/<id>/<version>` and the `modules` table (version, on, grants). `GET /modules`, `POST /modules` (a package, by an administrator; installed off), `PUT /modules/{id}` (on or off, with the capabilities agreed to). Processes started for modules that are on. `/api/v2/modules/{id}/…` checked by `Routes::allow` and passed on with `routes::forward`, acting for the signed-in person. Host API: `hello`, `renewToken`, `grants` | The disc player (`play/disc/:module/:item`), every module's own pages |
+| RS5b | Host API for libraries and items, every call through a `Viewer`: `listLibraries`, `listItems` (with `ids`), `getItem`, `updateItem`, files and images, tickets. `items.setPlayRoute(item, route)`: kept with the item, only for items in a library the calling module holds, that its scan hook identified, or that its `scanDescribe` answered for (the library keeps which module identified each item and which modules described it). The library also keeps which module set the route: the identifying module, or the holding one, may always replace it; a describing module may set a route only when none is set or it set the one there, so describers can't overwrite each other, and only a route of its own (`/play/<kind>/<its id>/…`, at most 512 characters, no scheme or host, no `..` or `#`); `""` clears it. The SDK's witty-host enforces the same rules. The item mapper puts it in `witty_screens::Item.play_route` on every row, card and page, adding `t=` from the person's resume point | Every module that reads the library; disc items opening the disc player (DSC-026) |
+| RS5c | Events from the core to subscribers through the outbox, jobs and checks, settings for the server and per person | WittyTV, WittyStats, WittyPhotos |
+| RS5d | Tickets for `ticket` routes, the WebSocket proxy, `native.run` with `POST /v1/native/verify`, `network.ports`, the egress proxy inside the sandbox | WittyTV, the disc modules, WittyPlay |
+| RS5e | Transcode sessions, held libraries, play sessions under screen time and limits, audit rows | The disc modules, WittyTV, WittyPlay |
+| RS5f | The store (catalogue 7, withdrawals), views and their bridge, readers, dialogs, `stats.read`, `files.browse` | WittyStats, the readers, WittyIntegratedFileBrowser |
+
 Asked for by the module rewrites, for RS5:
 
 - **The store** uses witty-hostkit's `read_catalog` (catalogue format 7), `read_withdrawals` and `withdrawn()`, and passes the withdrawals to `install`, which refuses a version withdrawn for security and says when one was withdrawn as broken.
@@ -359,7 +433,7 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 
 | | Budget | Linux CI, 2026-12-15, RS1 |
 |---|---|---|
-| Program size | 12 MB | 9.4 MB |
+| Program size | 16 MB (12 until 2026-12-17) | 9.4 MB |
 | Start to first answer | 500 ms | 44 ms |
 | Memory, idle | 20 MB | 10.7 MB |
 | Processor, idle | 0.5% of one core | 0% |
@@ -372,6 +446,22 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 The budgets count on Linux only. On macOS the same measurement gave anything from 1 to 30 MB, because the system moves an idle program's memory away, or leaves freed memory with it, as it sees fit.
 
 These cover what RS0 and RS1 do. Each step that needs more has to raise a budget in the same pull request, where it can be seen.
+
+**The program size, raised to 16 MB on 2026-12-17.** At full parity, everything Go does is in one program, so the
+size grows with the areas. Memory and processor use matter more on a low-end computer than a few megabytes of disk,
+and those budgets are unchanged. Linux CI, rust-server-0.10 on 2026-12-17: 11.49 MB. Expected additions, measured on
+macOS, where the program is about a quarter smaller:
+
+| Area | Adds | Notes |
+|---|---|---|
+| Instance (lock, PID, autostart) | 0.27 MB | |
+| Backup | 1.1 MB | wms-backup, zip, chacha20poly1305 |
+| Diagnostics | 0.7 MB | doctor, hardware, log bundles |
+| Updates | about 1.5 MB after `wms-net` | the program's one HTTPS client: hyper and tokio-rustls, the system's certificates and proxy, no HTTP/2. Notifications (SMTP, webhooks), ACME and the module store use it too, never a stack of their own |
+| The module host (RS5) | to be measured after the SDK's size commit | its own JSON Schema subset in place of jsonschema, and only the tokio and axum features it uses |
+
+An area that adds more than its line says shows its numbers in its pull request. `panic = "abort"` is ruled out: a
+panic in one request must not stop the server.
 
 ### Set now, checked as each part is built
 

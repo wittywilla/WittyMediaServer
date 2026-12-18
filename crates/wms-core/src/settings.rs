@@ -14,6 +14,7 @@ const NAME_COLOURING: &str = "name-colouring";
 const NAME_SPANS: &str = "name-spans";
 const NAME_MARK: &str = "name-mark";
 const ADULTS_MANAGE_KIDS: &str = "adults-manage-kids";
+const RATING_COUNTRY: &str = "rating-country";
 const SIGN_IN_SCREEN: &str = "sign-in-screen";
 const PROFILES_AWAY: &str = "profiles-away";
 /// The parents' PIN, hashed as a password is.
@@ -47,6 +48,9 @@ pub struct Settings {
     pub profiles_away: bool,
     /// Whether there's a parents' PIN.
     pub parents_pin_set: bool,
+    /// Whose age certificates titles use, and how letters such as M are read: one of
+    /// [`crate::ratings::RATING_COUNTRIES`]' codes.
+    pub rating_country: &'static str,
 }
 
 /// Settings to change. What's `None` stays.
@@ -68,6 +72,8 @@ pub struct SettingsChange {
     pub profiles_away: Option<bool>,
     /// Four to twelve digits, or empty to take it away.
     pub parents_pin: Option<String>,
+    /// See [`Settings::rating_country`].
+    pub rating_country: Option<String>,
 }
 
 fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
@@ -96,6 +102,7 @@ impl Settings {
             },
             profiles_away: get(c, PROFILES_AWAY)?.is_some_and(|v| v == "true"),
             parents_pin_set: get(c, PARENTS_PIN)?.is_some_and(|v| !v.is_empty()),
+            rating_country: crate::ratings::rating_country(get(c, RATING_COUNTRY)?.as_deref()),
         })
     }
 
@@ -173,6 +180,12 @@ impl Core {
             if let Some(mark) = change.name_mark {
                 let mark = name::check_mark(mark, "/nameMark")?;
                 set(tx, NAME_MARK, &serde_json::to_string(&mark).map_err(|e| Error::Kept(e.to_string()))?)?;
+            }
+            if let Some(country) = change.rating_country {
+                if !crate::ratings::valid_rating_country(&country) {
+                    return Err(Error::invalid("/ratingCountry", "Choose one of the countries offered."));
+                }
+                set(tx, RATING_COUNTRY, &country)?;
             }
             if let Some(on) = change.adults_manage_kids {
                 set(tx, ADULTS_MANAGE_KIDS, yes(on))?;

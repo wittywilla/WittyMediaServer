@@ -24,6 +24,7 @@ fn settings(s: core::Settings) -> Settings {
         sign_in_screen,
         profiles_away: s.profiles_away,
         parents_pin_set: s.parents_pin_set,
+        rating_country: s.rating_country.into(),
     }
 }
 
@@ -47,6 +48,7 @@ impl SettingsApi for App {
             sign_in_screen,
             profiles_away: body.profiles_away,
             parents_pin: body.parents_pin.map(text),
+            rating_country: body.rating_country,
         };
         Ok(settings(self.core.change_settings(change).await.map_err(problem)?).into())
     }

@@ -1,0 +1,886 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Failed, type Http } from '../../app/api/http'
+import { t, tn } from '../../i18n'
+import { IconBack, IconMenu, IconMini, IconPlay, IconSettings } from '../../icons'
+import InsertDisc from '../InsertDisc'
+import { COLOUR_KEYS, discForm, keyWorks, remoteNote, type RemoteKey } from '../remoteKeys'
+import { Controls, type PickKind } from './Controls'
+import { focusControls, onTv, stepFocus, toggleFullscreen, useIdle, useSheetLayout, useVideoState } from './hooks'
+import { useSource } from './hls'
+import { StereoLayer, SubtitleLayer } from './Layers'
+import { MiniBar } from './MiniBar'
+import { planMusic, type MusicSource } from './music'
+import { Picker, type Tile } from './Picker'
+import { buttonsOn, commandFor, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, stepChapter, type Rect } from './plan'
+import { isLocked, withDefaults, type DiscPrefs } from './prefs'
+import { RemoteBar, RemoteSheet } from './Remote'
+import { gapAhead, stallStep } from './stall'
+import type { Action, Answer, BdjPoll, Info, OpenRequest, Presentation, Start, Stream } from './types'
+import { OPEN_WAIT_MS, openFailure } from './reach'
+import { actionPath, artUrl, chapterPicUrl, bdjFrameUrl, bdjPath, openPath, sessionPath, soundOf, soundUrl, streamUrl } from './urls'
+import './disc.css'
+
+/** Choices of tracks the viewer made for this disc earlier, so a disc opens as it was left. */
+export type DiscMemory = { audioLanguage?: string; subtitleLanguage?: string; subtitlesOff?: boolean; angle?: number }
+
+export type DiscPlayerProps = {
+  http: Http
+  /** The disc module's route prefix, such as /modules/wittydvd. */
+  base: string
+  /** The item: a DVD or Blu-ray image or folder. */
+  item: string
+  /** Where the disc starts; without it, the viewer's start preference says. */
+  start?: Start
+  /** What the page knows of the item, for the heading, the mini player and the insert animation. */
+  title?: string
+  poster?: string
+  kind?: 'dvd' | 'bluray'
+  prefs?: Partial<DiscPrefs>
+  /** The player changed one of the viewer's choices (3D off, remote shown or hidden). */
+  onPrefs?: (change: Partial<DiscPrefs>) => void
+  memory?: DiscMemory
+  onMemory?: (change: DiscMemory) => void
+  /** Play the "insert the disc" animation first. */
+  insert?: boolean
+  mini?: boolean
+  menuLanguage?: string
+  audioLanguage?: string
+  subtitleLanguage?: string
+  angle?: number
+  /** A sound track or subtitle track to choose once the film is up, by its number on the disc (-1 for no subtitles). */
+  audioStream?: number
+  subtitleStream?: number
+  /** The viewing settings the page offers: a gear in the top bar opens what this draws (it gets a way to close itself). */
+  settings?: (close: () => void) => React.ReactNode
+  /** Back to the app, playback carries on in the corner; defaults to onClose. */
+  onMinimize?: () => void
+  onExpand?: () => void
+  /** Stop and leave. */
+  onClose?: () => void
+  /** The film's place, every ten seconds and on leaving. */
+  onProgress?: (p: { positionSec: number; durationSec: number; ttn: number }) => void
+}
+
+type Source = { url: string; token: string }
+
+const langName = (code?: string) => {
+  if (!code) return t('Unknown')
+  try { return new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(code) || code.toUpperCase() } catch { return code.toUpperCase() }
+}
+const channelsText = (n?: number) => (!n ? '' : n > 2 ? `${n - 1}.1` : n === 2 ? t('Stereo') : t('Mono'))
+/** Why the disc didn't open: the module missing or silent is said plainly, so the player never spins on nothing. */
+const openProblem = (e: unknown) => {
+  const why = openFailure(e)
+  if (why === 'unreachable') return t('The disc player’s module can’t be reached. It may not be installed or running on this server.')
+  if (why === 'timeout') return t('The disc’s module didn’t answer. Try again in a moment.')
+  return problem(e)
+}
+const problem = (e: unknown) => (e instanceof Failed && e.message ? e.message : t('The disc could not be played.'))
+
+export default function DiscPlayer(props: DiscPlayerProps) {
+  const { http, base, item, mini = false, onClose, onProgress } = props
+  const [chosen, setChosen] = useState<Partial<DiscPrefs>>({})
+  const prefs = useMemo(() => withDefaults({ ...props.prefs, ...chosen }), [props.prefs, chosen])
+  // With a page that keeps the choices (onPrefs), its prefs are the truth; without one the player holds them itself.
+  const update = (change: Partial<DiscPrefs>) => { if (props.onPrefs) props.onPrefs(change); else setChosen((c) => ({ ...c, ...change })) }
+  const root = useIdle(prefs.hideAfter * 1000, [mini])
+  const stage = useRef<HTMLDivElement | null>(null)
+  const video = useRef<HTMLVideoElement | null>(null)
+  const [sid, setSid] = useState<string | null>(null)
+  // Timers and the first presentation run before React re-renders with the new session id and presentation, so callbacks read them from refs.
+  const sidRef = useRef<string | null>(null)
+  const [pres, setPres] = useState<Presentation | null>(null)
+  const presRef = useRef<Presentation | null>(null)
+  const [info, setInfo] = useState<Info | null>(null)
+  const [names, setNames] = useState<{ ttn?: number; names: string[] } | null>(null)
+  const [source, setSource] = useState<Source | null>(null)
+  // Music beside a still picture or slideshow, in its own hidden element on its own clock.
+  const audio = useRef<HTMLAudioElement | null>(null)
+  const [music, setMusic] = useState<MusicSource | null>(null)
+  const musicRef = useRef<MusicSource | null>(null)
+  const musicHeld = useRef(false) // paused by the viewer or the disc
+  const [err, setErr] = useState('')
+  const [said, setSaid] = useState('')
+  const [needClick, setNeedClick] = useState(false)
+  const [rect, setRect] = useState<Rect | null>(null)
+  const [selected, setSelected] = useState(0)
+  const [showButtons, setShowButtons] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [stopped, setStopped] = useState(false)
+  const [inserting, setInserting] = useState(() => !!props.insert && prefs.insertAnimation && !mini)
+  const [picker, setPicker] = useState<PickKind | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  // A Blu-ray's pop-up menu during the film: shown on the Menu key.
+  const [popupOpen, setPopupOpen] = useState(false)
+  const [hlFrame, setHlFrame] = useState(0)
+  // The last frame of the previous clip, shown over the video until the next clip draws its first picture.
+  const [frozen, setFrozen] = useState<string | null>(null)
+  const pendingSeek = useRef<number | null>(null)
+  const stillTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const navTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const serialRef = useRef(0)
+  const tokenRef = useRef<string | null>(null)
+  const forcedDone = useRef(0)
+  const holdPlay = useRef(!!props.insert && prefs.insertAnimation && !mini)
+  const endedFor = useRef(0) // serial whose clip end was already reported
+  const memoryApplied = useRef(false)
+  const startedTitle = useRef(false)
+  const st = useVideoState(video)
+
+  const say = (text: string) => setSaid(text)
+  const showRef = useRef<(a: { presentation: Presentation; stream?: Stream; info?: Info; chapterNames?: string[]; music?: Stream }) => void>(() => {})
+  const actRef = useRef<(a: Action) => Promise<void>>(async () => {})
+
+  // The start the page asked for, or the viewer's own: a menu, the disc's choice, or its film (the menu opens, then the
+  // film's title is asked for once the disc has said which it is).
+  const startKey = JSON.stringify(props.start ?? null)
+  const memory = props.memory
+  useEffect(() => {
+    let cancelled = false
+    const start: Start = props.start ?? (prefs.start === 'disc' ? { mode: 'disc' } : { mode: 'menu', menu: 'root' })
+    const body: OpenRequest = {
+      start, wide: true, menuLanguage: props.menuLanguage,
+      audioLanguage: props.audioLanguage ?? memory?.audioLanguage,
+      subtitleLanguage: props.subtitleLanguage ?? (memory?.subtitlesOff ? undefined : memory?.subtitleLanguage),
+      angle: props.angle ?? memory?.angle,
+    }
+    http.json<Answer>('POST', openPath(base, item), body, { signal: AbortSignal.timeout(OPEN_WAIT_MS) })
+      .then((r) => {
+        if (cancelled) { http.none('DELETE', sessionPath(base, r.sessionId)).catch(() => {}); return }
+        sidRef.current = r.sessionId
+        setSid(r.sessionId)
+        showRef.current(r)
+        if (!props.start && prefs.start === 'title' && r.info?.mainTitle != null && !startedTitle.current) {
+          startedTitle.current = true
+          actRef.current({ type: 'title', ttn: filmTitle(r.info.mainTitle) })
+        }
+      })
+      .catch((e) => { if (!cancelled) setErr(openProblem(e)) })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [http, base, item, startKey, props.angle, props.audioLanguage, props.subtitleLanguage, props.menuLanguage])
+
+  // The disc is closed on the server when the player goes, or when it is opened again.
+  useEffect(() => () => { if (sid) http.none('DELETE', sessionPath(base, sid)).catch(() => {}) }, [http, base, sid])
+
+  const insertDone = useCallback(() => {
+    setInserting(false)
+    holdPlay.current = false
+    video.current?.play().catch(() => setNeedClick(true))
+  }, [])
+
+  // freeze keeps the last picture on screen while the next clip loads. The browser starts the new clip (and its sound)
+  // before its decoder has drawn a picture, up to a second later; the frame stays on top until then, so switching
+  // clips (menu to menu, a vote to its answer) never flashes black.
+  const freeze = () => {
+    const v = video.current
+    if (!v || v.readyState < 2 || !v.videoWidth) return
+    try {
+      const c = document.createElement('canvas')
+      c.width = v.videoWidth
+      c.height = v.videoHeight
+      c.getContext('2d')!.drawImage(v, 0, 0)
+      const frame = c.toDataURL('image/jpeg', 0.85)
+      v.poster = frame
+      setFrozen(frame)
+    } catch { /* a picture the browser won't copy: the next clip just starts */ }
+  }
+
+  // What the server said is now on screen. The stream's token says whether it is a new stream: the same token means the
+  // same stream carries on, and only the highlight, a message or the place in it changes (a seek). An answer without a
+  // stream for a clip means the clip already playing; without a clip, none.
+  const show = (a: { presentation: Presentation; stream?: Stream; info?: Info; chapterNames?: string[]; music?: Stream }) => {
+    const p = a.presentation
+    // The music plays on while its address is the same, and stops when an answer leaves it out.
+    const plan = planMusic(musicRef.current, a.music ? { url: streamUrl(a.music.url), token: a.music.token } : null)
+    if (plan.changed) { musicRef.current = plan.next; setMusic(plan.next) }
+    // The names belong to the title playing: kept while it stays the same, replaced when an answer brings others.
+    if (a.chapterNames) setNames({ ttn: p.title?.ttn, names: a.chapterNames })
+    else if (p.kind !== 'title') setNames(null)
+    if (a.info) setInfo(a.info)
+    const prev = presRef.current
+    if (p.pause != null) { const v = video.current; if (v) { if (p.pause) v.pause(); else v.play().catch(() => {}) } musicHeld.current = p.pause; const m = audio.current; if (m) { if (p.pause) m.pause(); else m.play().catch(() => {}) } }
+    const token = a.stream ? a.stream.token : p.media?.type === 'clip' ? tokenRef.current : null
+    const sameStream = token === tokenRef.current
+    // Same screen, same stream: only the highlight (or a message) changed.
+    if (p.serial === serialRef.current && sameStream) {
+      presRef.current = p
+      setPres(p)
+      if (p.menu) setSelected(p.menu.selected || 0)
+      if (p.menu?.closed) setPopupOpen(false)
+      return
+    }
+    setPopupOpen(false)
+    if (!sameStream) freeze()
+    clearTimeout(stillTimer.current)
+    clearTimeout(navTimer.current)
+    serialRef.current = p.serial
+    tokenRef.current = token
+    forcedDone.current = 0
+    presRef.current = p
+    setStopped(false)
+    setPres(p)
+    setSelected(p.menu?.selected || 0)
+    setShowButtons(!(p.menu?.buttonsFromSec && p.menu.buttonsFromSec > 0.3))
+    if (!sameStream) setSource(a.stream && token ? { url: streamUrl(a.stream.url), token } : null)
+    if (p.kind === 'title') {
+      const from = p.media?.startAt ?? p.title?.startSec ?? 0
+      if (sameStream && prev?.kind === 'title') {
+        // The same stream from another place (a pop-up menu chose a chapter): seek.
+        const v = video.current
+        if (v && Math.abs(v.currentTime - from) > 1.5) v.currentTime = from
+      } else pendingSeek.current = from
+    }
+    // A picture held with no clip behind it moves on by itself after its time.
+    if (p.media?.type === 'none' && p.media.stillSec != null && p.media.stillSec >= 0) {
+      stillTimer.current = setTimeout(() => actRef.current({ type: 'ended' }), Math.max(300, p.media.stillSec * 1000))
+    }
+    if (p.timerSec && p.timerSec > 0) navTimer.current = setTimeout(() => actRef.current({ type: 'tick' }), p.timerSec * 1000 + 150)
+  }
+  showRef.current = show
+
+  const act = useCallback(async (a: Action) => {
+    const id = sidRef.current
+    if (!id) return
+    setBusy(true)
+    try {
+      showRef.current(await http.json<Answer>('POST', actionPath(base, id), a))
+    } catch (e) { setErr(problem(e)) } finally { setBusy(false) }
+  }, [http, base])
+  actRef.current = act
+
+  // Highlight moves are applied locally at once and synced in the background, so the highlight never lags or jumps back on slow connections.
+  const selectQuiet = useCallback((n: number) => {
+    const id = sidRef.current
+    if (!id) return
+    const serial = serialRef.current
+    http.json<Answer>('POST', actionPath(base, id), { type: 'select', button: n } satisfies Action)
+      .then((r) => { if (r.presentation.serial !== serial) showRef.current(r) })
+      .catch(() => {})
+  }, [http, base])
+
+  // A Blu-ray's button sounds: loaded on first use, then played at once.
+  const sounds = useRef(new Map<string, HTMLAudioElement>())
+  const playSound = useCallback((menuId?: number) => {
+    const id = sidRef.current
+    if (!menuId || !id) return
+    const url = soundUrl(base, id, soundOf(menuId))
+    let a = sounds.current.get(url)
+    if (!a) { a = new Audio(url); sounds.current.set(url, a) }
+    a.currentTime = 0
+    a.play().catch(() => {})
+  }, [base])
+
+  // A disc's BD-J applications: their graphics come as pictures whenever they change, and everything else they do arrives with the same message.
+  const bdj = pres?.bdj
+  const bdjOn = !!bdj
+  const [bdjFrame, setBdjFrame] = useState<string | null>(null)
+  useEffect(() => {
+    if (!bdjOn || !sid) { setBdjFrame(null); return }
+    const abort = new AbortController()
+    let since = -1
+    const poll = async () => {
+      while (!abort.signal.aborted) {
+        try {
+          const r = await http.json<BdjPoll>('GET', bdjPath(base, sid, since), undefined, { signal: abort.signal })
+          if (abort.signal.aborted) return
+          since = r.change
+          if (r.frame) setBdjFrame(bdjFrameUrl(base, sid, r.change))
+          if (r.presentation) showRef.current({ presentation: r.presentation, music: musicRef.current ?? undefined }) // the poll says nothing of the music: it goes on
+          r.sounds?.forEach((id) => playSound(id + 1))
+          const v = video.current
+          if (v && r.pause != null) { if (r.pause) v.pause(); else v.play().catch(() => {}) }
+          if (v && r.seek != null) v.currentTime = r.seek
+          if (r.gone) return
+        } catch {
+          if (abort.signal.aborted) return
+          await new Promise((res) => setTimeout(res, 2000))
+        }
+      }
+    }
+    poll()
+    // The applications keep time by the video, so they hear where it is.
+    const tick = setInterval(() => {
+      const v = video.current
+      if (v && !v.paused) http.none('POST', actionPath(base, sid), { type: 'tick', positionSec: v.currentTime } satisfies Action).catch(() => {})
+    }, 1000)
+    return () => { abort.abort(); clearInterval(tick) }
+  }, [bdjOn, sid, http, base, playSound])
+  const bdjKey = (key: string) => {
+    const id = sidRef.current
+    if (id) http.none('POST', actionPath(base, id), { type: 'key', key, positionSec: video.current?.currentTime || 0 } satisfies Action).catch(() => {})
+  }
+
+  const pos = () => video.current?.currentTime || 0
+  const titleMenu = () => act({ type: 'menu', menu: 'title', positionSec: pres?.kind === 'title' ? pos() : 0 })
+  const rootMenu = () => act({ type: 'menu', menu: 'root', positionSec: pres?.kind === 'title' ? pos() : 0 })
+  // A tap on the picture, for a Java menu that takes a pointer: where it landed on the disc's 1920x1080 frame.
+  const bdjTap = (e: React.MouseEvent) => {
+    const id = sidRef.current, s = stage.current?.getBoundingClientRect()
+    if (!id || !s || !rect) return false
+    const at = framePoint(e.clientX, e.clientY, s, rect)
+    if (!at) return false
+    http.none('POST', actionPath(base, id), { type: 'pointer', x: at.x, y: at.y } satisfies Action).catch(() => {})
+    return true
+  }
+
+  // The music: its own source, started when ready unless held, and paused with the player.
+  useSource(audio, music?.url ?? null, music?.token ?? null, {
+    onReady: () => { if (!musicHeld.current && !holdPlay.current) audio.current?.play().catch(() => {}) },
+    onError: () => { /* the picture goes on without its music */ },
+  })
+  useEffect(() => {
+    const v = video.current, m = audio.current
+    if (!v || !m) return
+    const follow = () => { if (v.paused) m.pause(); else if (!musicHeld.current) m.play().catch(() => {}) }
+    v.addEventListener('pause', follow); v.addEventListener('play', follow)
+    return () => { v.removeEventListener('pause', follow); v.removeEventListener('play', follow) }
+  }, [])
+
+  // Media source.
+  useSource(video, source?.url ?? null, source?.token ?? null, {
+    startAt: () => (presRef.current?.kind === 'title' ? pendingSeek.current : null),
+    onReady: () => {
+      const v = video.current
+      if (!v) return
+      const p = presRef.current
+      if (p?.kind === 'title' && pendingSeek.current != null && pendingSeek.current > 0.5 && Math.abs(v.currentTime - pendingSeek.current) > 1) v.currentTime = pendingSeek.current
+      pendingSeek.current = null
+      v.loop = !!p?.media?.loop
+      if (!holdPlay.current) v.play().catch(() => setNeedClick(true))
+    },
+    onError: (m) => setErr(m),
+  })
+
+  // Drop the frozen frame once the new clip has drawn a picture: "playing" comes before that, so wait for the first
+  // presented frame (with a time limit, in case the browser never reports one).
+  useEffect(() => {
+    const v = video.current
+    if (!v) return
+    let limit: ReturnType<typeof setTimeout>
+    const clear = () => { clearTimeout(limit); setFrozen(null); v.removeAttribute('poster') }
+    const shown = () => {
+      clearTimeout(limit)
+      limit = setTimeout(clear, 2500)
+      if ('requestVideoFrameCallback' in v) v.requestVideoFrameCallback(() => clear())
+      else clear()
+    }
+    v.addEventListener('playing', shown)
+    v.addEventListener('seeked', shown)
+    return () => { clearTimeout(limit); v.removeEventListener('playing', shown); v.removeEventListener('seeked', shown) }
+  }, [])
+  useEffect(() => { if (!source) setFrozen(null) }, [source])
+
+  const menu = pres?.menu
+  const buttons = menu?.buttons || []
+  // Presses carry the playhead: a Blu-ray pop-up menu's buttons read the current chapter and time from the player's registers.
+  const pressButton = useCallback((n: number) => {
+    playSound(presRef.current?.menu?.buttons.find((b) => b.n === n)?.soundPress)
+    return act({ type: 'press', button: n, positionSec: presRef.current?.kind === 'title' ? video.current?.currentTime || 0 : 0 })
+  }, [act, playSound])
+
+  // Clip ended: tell the navigator (after any still time). Also used by the stall watchdog below, so it reports each clip at most once.
+  const clipEnded = useCallback(() => {
+    const p = presRef.current
+    if (!p || p.media?.type !== 'clip' || p.media.loop || endedFor.current === p.serial) return
+    const after = p.media.stillSec ?? 0
+    if (after < 0) return // hold the last frame until the viewer acts
+    endedFor.current = p.serial
+    const serial = p.serial
+    stillTimer.current = setTimeout(() => { if (serialRef.current === serial) act({ type: 'ended' }) }, after * 1000)
+  }, [act])
+
+  useEffect(() => {
+    const v = video.current
+    if (!v) return
+    const onTime = () => {
+      const m = pres?.menu
+      // The disc's buttons work from buttonsFromSec until buttonsUntilSec (when its highlight or button selection ends);
+      // a looping clip brings them back when it starts over.
+      const on = buttonsOn(m, v.currentTime)
+      if (on !== showButtons && (on || m?.buttonsUntilSec)) setShowButtons(on)
+      if (m?.forcedAction && m.actionAtSec && v.currentTime >= m.actionAtSec && forcedDone.current !== pres!.serial) {
+        forcedDone.current = pres!.serial
+        pressButton(m.forcedAction)
+      }
+    }
+    v.addEventListener('ended', clipEnded)
+    v.addEventListener('timeupdate', onTime)
+    return () => { v.removeEventListener('ended', clipEnded); v.removeEventListener('timeupdate', onTime) }
+  }, [pres, showButtons, pressButton, clipEnded])
+
+  // Stall watchdog (stall.ts): playback that stops moving near the end counts as ended, and a stall in front of a gap in
+  // what is buffered is moved past it. A seek still loading is left be.
+  useEffect(() => {
+    if (pres?.media?.type !== 'clip' || pres.media.loop) return
+    let last = -1, still = 0
+    const timer = setInterval(() => {
+      const v = video.current
+      if (!v || v.paused || v.ended || holdPlay.current) { still = 0; last = -1; return }
+      if (Math.abs(v.currentTime - last) > 0.05) { last = v.currentTime; still = 0; return }
+      still++
+      const end = pres.kind === 'title' ? (pres.title?.durationSec || v.duration) : (isFinite(v.duration) && v.duration > 0 ? v.duration : pres.media?.durationSec || 0)
+      const step = stallStep(still, v.currentTime, end, v.seeking, v.buffered)
+      if (step === 'ended') { still = 0; clipEnded() }
+      else if (step === 'nudge') {
+        still = 0
+        const to = gapAhead(v.buffered, v.currentTime)
+        try { if (to != null) v.currentTime = to + 0.05 } catch { /* not seekable now */ }
+      }
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [pres, clipEnded])
+
+  // Forced action on menus with no clip (no timeupdate there).
+  useEffect(() => {
+    const m = pres?.menu
+    if (pres?.media?.type !== 'none' || !m?.forcedAction || !m.actionAtSec) return
+    const serial = pres.serial
+    const timer = setTimeout(() => { if (serialRef.current === serial) pressButton(m.forcedAction!) }, m.actionAtSec * 1000)
+    return () => clearTimeout(timer)
+  }, [pres, pressButton])
+
+  // Progress reporting for titles.
+  useEffect(() => {
+    if (pres?.kind !== 'title' || !onProgress) return
+    const send = () => {
+      const v = video.current
+      if (!v || v.currentTime < 5 || !pres.title) return
+      onProgress({ positionSec: v.currentTime, durationSec: pres.title.durationSec, ttn: pres.title.ttn })
+    }
+    const timer = setInterval(send, 10000)
+    return () => { clearInterval(timer); send() }
+  }, [pres, onProgress])
+
+  // Displayed video rectangle inside the stage, for the overlays. "Fill" zooms features to cover the screen; menus always fit so no button is cut.
+  const aspect = pres?.kind === 'title' ? pres.title?.aspect : pres?.menu?.aspect
+  const fill = prefs.picture === 'fill' && pres?.kind === 'title'
+  useLayoutEffect(() => {
+    const calc = () => {
+      const s = stage.current
+      if (s) setRect(pictureRect(s.clientWidth, s.clientHeight, aspect, fill, devicePixelRatio))
+    }
+    calc()
+    const ro = new ResizeObserver(calc)
+    if (stage.current) ro.observe(stage.current)
+    return () => ro.disconnect()
+  }, [aspect, pres?.serial, fill])
+
+  const hasPopup = pres?.kind === 'title' && !!menu?.popup && buttons.length > 0
+  const inMenu = (pres?.kind === 'menu' && buttons.length > 0 && showButtons) || (hasPopup && popupOpen)
+  // Menu, from the remote, the keyboard and the buttons alike: a Blu-ray's pop-up menu while the film plays, else the menu. A Java menu has its own pop-up.
+  const menuKey = () => { if (bdjOn) bdjKey('menu'); else if (hasPopup) setPopupOpen((o) => !o); else rootMenu() }
+
+  // Animated highlights (Blu-ray menus): cycle the selected button's frames.
+  const selectedBtn = buttons.find((b) => b.n === selected)
+  const hlFrames = inMenu && selectedBtn?.frames && selectedBtn.frames > 1 ? selectedBtn.frames : 0
+  useEffect(() => {
+    setHlFrame(0)
+    if (!hlFrames) return
+    const timer = setInterval(() => setHlFrame((f) => (f + 1) % hlFrames), 1000 / Math.max(1, selectedBtn?.fps || 12))
+    return () => clearInterval(timer)
+  }, [hlFrames, selectedBtn?.fps, selected, pres?.serial])
+
+  // Only show the spinner when waiting is noticeable; quick button presses and segment fetches would otherwise make it flash.
+  const [spin, setSpin] = useState(false)
+  useEffect(() => {
+    if (!(st.waiting || busy)) { setSpin(false); return }
+    const timer = setTimeout(() => setSpin(true), 400)
+    return () => clearTimeout(timer)
+  }, [st.waiting, busy])
+
+  // Remote-style navigation along the disc's own button links.
+  const move = useCallback((dir: 'up' | 'down' | 'left' | 'right') => {
+    if (!inMenu) return
+    const cur = buttons.find((b) => b.n === selected) || buttons[0]
+    const target = neighbour(buttons, cur, dir)
+    if (!target) {
+      // Past the disc's own buttons: on to the player's (a remote has no other way to reach Play movie or Resume). Up or down from there comes back.
+      focusControls(root.current, dir === 'up' || dir === 'left' ? 'top' : 'first')
+      return
+    }
+    if (target.auto) { pressButton(target.n); return }
+    playSound(target.soundSelect)
+    setSelected(target.n)
+    selectQuiet(target.n)
+  }, [inMenu, buttons, selected, pressButton, selectQuiet, playSound, root])
+
+  // A pop-up closes by itself when the disc says no key has come for long enough.
+  useEffect(() => {
+    const secs = menu?.userTimeoutSec
+    if (!popupOpen || !secs) return
+    const timer = setTimeout(() => setPopupOpen(false), secs * 1000)
+    return () => clearTimeout(timer)
+  }, [popupOpen, menu?.userTimeoutSec, selected])
+
+  // A menu page's opening transition, picture by picture.
+  const [effect, setEffect] = useState<string | null>(null)
+  const effectFrames = pres?.kind !== 'title' || popupOpen ? menu?.inEffect : undefined
+  const art = menu?.art
+  useEffect(() => {
+    if (!effectFrames?.length || !sid || art == null) { setEffect(null); return }
+    let i = 0
+    let timer: ReturnType<typeof setTimeout>
+    const step = () => {
+      if (i >= effectFrames.length) { setEffect(null); return }
+      setEffect(artUrl(base, sid, art, 'effect', i))
+      timer = setTimeout(step, Math.max(16, effectFrames[i] * 1000))
+      i++
+    }
+    step()
+    return () => clearTimeout(timer)
+  }, [effectFrames, sid, art, base])
+
+  useEffect(() => {
+    const layer = stage.current?.querySelector('.dp-layer')
+    if (layer?.contains(document.activeElement)) layer.querySelector<HTMLButtonElement>('.hit.selected')?.focus({ preventScroll: true })
+  }, [selected])
+
+  const title = pres?.title
+  const chapters = title?.chapters || []
+  const form = discForm({ kind: info?.kind ?? props.kind ?? 'dvd' })
+  const discName = form === 'bluray' ? 'Blu-ray' : 'DVD'
+  const heading = props.title || info?.label || discName
+  const main = info?.mainTitle
+  const isFeature = !!title && (main != null ? main === title.ttn : !!info?.titles?.find((x) => x.n === title.ttn)?.main)
+  const titleName = !title ? '' : isFeature ? t('Feature presentation') : t('Title {n}', { n: title.ttn })
+
+  // What the disc forbids here, as a disc player would (viewers can opt out).
+  const locked = (what: string) => isLocked(prefs.discLocks, title?.locks, what)
+  const seek = (sec: number) => { const v = video.current; if (v && !locked('seek') && !locked('chapter')) v.currentTime = Math.max(0, sec) }
+  const seekChapter = (dir: 1 | -1) => {
+    const v = video.current
+    if (!v || locked('skip')) return
+    const step = stepChapter(chapters, v.currentTime, dir)
+    if (!step) return
+    if (step.do === 'key') act({ type: 'key', key: step.key })
+    else if (step.do === 'ended') act({ type: 'ended' })
+    else seek(step.to)
+  }
+  // Audio and angles need a new stream: the server restarts it exactly where we are.
+  const switchAudio = (n: number) => {
+    const at = pos(); pendingSeek.current = at
+    const language = title?.audio.find((a) => a.n === n)?.language
+    if (language) props.onMemory?.({ audioLanguage: language })
+    act({ type: 'audio', stream: n, positionSec: at })
+  }
+  const switchAngle = (n: number) => {
+    const at = pos(); pendingSeek.current = at
+    props.onMemory?.({ angle: n })
+    act({ type: 'angle', stream: n, positionSec: at })
+  }
+  // Subtitles are drawn here: switching is instant.
+  const switchSub = (n: number) => {
+    const language = title?.subtitles.find((s) => s.n === n)?.language
+    props.onMemory?.(n < 0 ? { subtitlesOff: true } : { subtitlesOff: false, subtitleLanguage: language })
+    act({ type: 'subtitle', stream: Math.max(0, n), on: n >= 0 })
+  }
+
+  // Memory: the first time the feature starts in this session, put back the tracks the viewer picked last time (if the disc offers them).
+  useEffect(() => {
+    if (!title || memoryApplied.current) return
+    memoryApplied.current = true
+    if (memory?.subtitlesOff && title.subtitleStream >= 0) act({ type: 'subtitle', stream: 0, on: false })
+    else if (!memory?.subtitlesOff && memory?.subtitleLanguage) {
+      const s = title.subtitles.find((x) => x.language === memory.subtitleLanguage && !x.purpose)
+      if (s && s.n !== title.subtitleStream) act({ type: 'subtitle', stream: s.n, on: true })
+    }
+    // What the address asked for wins over what was remembered, if the title has it.
+    const { audioStream, subtitleStream } = props
+    if (audioStream != null && audioStream !== title.audioStream && title.audio.some((a) => a.n === audioStream)) act({ type: 'audio', stream: audioStream, positionSec: pos() })
+    if (subtitleStream != null) {
+      if (subtitleStream < 0) { if (title.subtitleStream >= 0) act({ type: 'subtitle', stream: 0, on: false }) }
+      else if (title.subtitles.some((x) => x.n === subtitleStream)) act({ type: 'subtitle', stream: subtitleStream, on: true })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [title])
+
+  const togglePlay = () => {
+    const v = video.current
+    const m = audio.current
+    // A picture with music and no clip: the song is what plays or pauses.
+    if (m && music && pres?.media?.type !== 'clip') {
+      if (m.paused) { musicHeld.current = false; setStopped(false); m.play().catch(() => {}) } else if (!locked('pause')) { musicHeld.current = true; m.pause() }
+      return
+    }
+    if (!v) return
+    if (stopped) { setStopped(false); v.play().catch(() => {}); return }
+    if (v.paused) v.play().catch(() => {}); else if (!locked('pause')) v.pause()
+  }
+  // On a phone, and in the mini player, the remote is a sheet, opened each time it's wanted.
+  const sheetLayout = useSheetLayout()
+  const [sheetOpen, setSheetOpen] = useState(false)
+  useEffect(() => setSheetOpen(false), [mini])
+  const remoteOn = sheetLayout || mini ? sheetOpen : prefs.remote
+  const setRemote = (on: boolean) => { if (sheetLayout || mini) setSheetOpen(on); else update({ remote: on }) }
+  // 3D is said out loud as it changes, and when a disc opens with it on, as it changes everything on screen.
+  const stereoWords = prefs.stereo === 'sbs' ? t('side by side') : prefs.stereo === 'ou' ? t('over-under') : ''
+  const saidStereo = useRef<DiscPrefs['stereo']>('off')
+  useEffect(() => {
+    if (saidStereo.current === prefs.stereo) return
+    saidStereo.current = prefs.stereo
+    say(stereoWords ? t('3D on: {mode}, for this disc only', { mode: stereoWords }) : t('3D off'))
+  }, [prefs.stereo, stereoWords])
+  // In TV mode Back stops the disc and leaves, as a TV app does; otherwise it carries on in the corner.
+  const close = () => onClose?.()
+  const back = () => (onTv() ? close() : (props.onMinimize ?? close)())
+
+  const onRemote = (k: RemoteKey) => {
+    const v = video.current
+    if (bdjOn && (k === 'up' || k === 'down' || k === 'left' || k === 'right' || k === 'enter' || k === 'menu' || k.startsWith('digit') || COLOUR_KEYS.includes(k))) { bdjKey(k); return }
+    switch (k) {
+      case 'eject': close(); break
+      case 'topmenu': titleMenu(); break
+      case 'menu': menuKey(); break
+      case 'return': if (popupOpen) setPopupOpen(false); else act({ type: 'key', key: 'return', positionSec: pres?.kind === 'title' ? pos() : 0 }); break
+      case 'up': case 'down': case 'left': case 'right': move(k); break
+      case 'enter': if (inMenu && selected) pressButton(selected); break
+      case 'audio': if ((title?.audio.length || 0) > 1) setPicker('audio'); break
+      case 'subtitle': if (title?.subtitles.length) setPicker('subtitle'); break
+      case 'angle': if ((title?.angles || 1) > 1) setPicker('angle'); break
+      case 'prev': if (pres?.kind === 'title') seekChapter(-1); else act({ type: 'chapter', chapter: -1 }); break
+      case 'next': if (pres?.kind === 'title') seekChapter(1); else act({ type: 'chapter', chapter: 1 }); break
+      case 'rew': { const c = pres?.media?.type !== 'clip' && music && audio.current ? audio.current : v; if (c && !locked('seek')) c.currentTime = Math.max(0, c.currentTime - 10); break }
+      case 'ff': { const c = pres?.media?.type !== 'clip' && music && audio.current ? audio.current : v; if (c && !locked('seek')) c.currentTime += 30; break }
+      case 'play': setStopped(false); musicHeld.current = false; v?.play().catch(() => {}); audio.current?.play().catch(() => {}); break
+      case 'pause': musicHeld.current = true; v?.pause(); audio.current?.pause(); break
+      case 'stop': musicHeld.current = true; v?.pause(); audio.current?.pause(); setStopped(true); break
+      default:
+        if (k.startsWith('digit')) {
+          const d = Number(k.slice(5))
+          if (inMenu) { const b = buttons.find((x) => (x.num ?? x.n) === d); if (b) pressButton(b.n) } else if (d >= 1 && chapters[d - 1] != null) seek(chapters[d - 1])
+        }
+    }
+  }
+  // Which keys work now (remoteKeys.ts): a Java menu takes the arrows, OK and colour keys though it lists no buttons.
+  const remoteState = {
+    inMenu, bdj: bdjOn, popup: hasPopup, hasMenus: info?.hasMenus, playing: pres?.media?.type === 'clip',
+    audio: title?.audio.length, subtitles: title?.subtitles.length, angles: title?.angles, chapters: chapters.length,
+  }
+  const remoteEnabled = (k: RemoteKey) => keyWorks(form, k, remoteState)
+  const keysNote = remoteNote(form, remoteState)
+
+  // The picture and the disc's menus have the arrow keys until the viewer goes to the controls.
+  useEffect(() => { if (!mini) root.current?.focus({ preventScroll: true }) }, [mini, root])
+
+  // Keyboard and TV remotes. Not while minimized: the app owns the keys then.
+  useEffect(() => {
+    if (mini) return
+    const onKey = (e: KeyboardEvent) => {
+      if (picker || settingsOpen) return
+      if (document.querySelector('.modal-backdrop, [aria-modal="true"]:not(.dp-picker)')) return // a window over the player has the keys
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      const inControls = !!target?.closest?.('.dp-bottom, .dp-top, .dp-remote, .dp-remote-bar')
+      const v = video.current
+      if (bdjOn) {
+        // The disc's applications have the remote; F1 to F4 are its colour keys.
+        const key = javaKeyFor(e.key)
+        if (key && !(inControls && !e.key.startsWith('F') && !/^[0-9]$/.test(e.key) && e.key !== 'm' && e.key !== 'ContextMenu')) { e.preventDefault(); bdjKey(key); return }
+      }
+      const cmd = commandFor(e.key)
+      switch (cmd) {
+        case 'up': case 'down': case 'left': case 'right':
+          // Focus on the player's own controls: arrows move between them.
+          if (inControls) {
+            if (target && stepFocus(root.current, target, cmd)) e.preventDefault()
+            else if (cmd === 'up' || cmd === 'left') { root.current?.focus({ preventScroll: true }); e.preventDefault() }
+            break
+          }
+          if (inMenu) { e.preventDefault(); move(cmd) }
+          else if (v && pres?.kind === 'title') {
+            e.preventDefault()
+            if (!locked('seek')) { if (cmd === 'right') v.currentTime += 10; if (cmd === 'left') v.currentTime -= 10 }
+            if (cmd === 'down') focusControls(root.current)
+            if (cmd === 'up') focusControls(root.current, 'top')
+          }
+          // A menu still loading, a warning screen: nothing to choose yet.
+          else if (cmd === 'down') focusControls(root.current)
+          else if (cmd === 'up') focusControls(root.current, 'top')
+          break
+        case 'enter': if (inMenu && !inControls) { e.preventDefault(); pressButton(selected) } break
+        case 'toggle': if (!(inControls && e.key === ' ')) { e.preventDefault(); togglePlay() } break
+        case 'menu': menuKey(); break
+        case 'title': titleMenu(); break
+        case 'remote': setRemote(!remoteOn); break
+        case 'fullscreen': toggleFullscreen(root.current); break
+        case 'audio': onRemote('audio'); break
+        case 'subtitle': onRemote('subtitle'); break
+        case 'back': if (popupOpen) { e.preventDefault(); setPopupOpen(false) } else if (!document.fullscreenElement) { e.preventDefault(); back() } break
+        case 'next': onRemote('next'); break
+        case 'prev': onRemote('prev'); break
+        case 'stop': onRemote('stop'); break
+        case 'rew': onRemote('rew'); break
+        case 'ff': onRemote('ff'); break
+        default: if (cmd?.startsWith('digit')) onRemote(cmd as RemoteKey)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  const scale = useMemo(() => (rect && menu ? { x: rect.width / menu.width, y: rect.height / menu.height } : null), [rect, menu])
+
+  // Tiles for the pickers.
+  const tiles = (k: PickKind): Tile[] => {
+    if (!title) return []
+    if (k === 'audio') return title.audio.map((a) => ({
+      id: a.n, title: langName(a.language), sub: a.purpose || undefined,
+      detail: [a.codec?.toUpperCase(), channelsText(a.channels)].filter(Boolean).join(' · '),
+      active: a.n === title.audioStream,
+    }))
+    if (k === 'subtitle') return [
+      { id: -1, title: t('Off'), sub: title.forcedStream >= 0 ? (prefs.forcedSubs ? t('Forced captions still show (turn them off in viewing settings)') : t('Forced captions are off too')) : undefined, active: title.subtitleStream < 0 },
+      ...title.subtitles.map((s) => ({ id: s.n, title: langName(s.language), sub: s.purpose || undefined, active: s.n === title.subtitleStream })),
+    ]
+    return Array.from({ length: title.angles || 1 }, (_, i) => ({
+      id: i + 1, title: t('Version {n}', { n: i + 1 }), sub: t('Camera angle {n}', { n: i + 1 }), active: (title.angle || 1) === i + 1,
+    }))
+  }
+  const pickerText: Record<PickKind, { heading: string; hint?: string }> = {
+    audio: { heading: t('Audio & language'), hint: t('Changes what you hear. Playback continues from the same moment.') },
+    subtitle: { heading: t('Subtitles') },
+    angle: {
+      heading: t('Video version'),
+      hint: t('Angles switch the picture, not the sound. Discs use them for alternate camera views or for on-screen text in other languages. Your choice is remembered for this disc.'),
+    },
+  }
+  const pick = (k: PickKind, id: number) => (k === 'audio' ? switchAudio(id) : k === 'subtitle' ? switchSub(id) : switchAngle(id))
+  const objectFit = fill ? 'cover' : 'contain'
+  const play = filmTitle(main)
+  const headerSub = pres?.kind === 'title'
+    ? `${titleName} · ${tn('{count} scene', '{count} scenes', chapters.length)}${hasPopup ? ' · ' + (popupOpen ? (onTv() ? t('pop-up menu (Back closes)') : t('pop-up menu (Esc closes)')) : (onTv() ? t('Menu button: pop-up menu') : t('Menu key: pop-up menu'))) : ''}`
+    : pres?.kind === 'menu' ? (menu?.inTitle && buttons.length ? t('Interactive feature') : menu?.inTitle ? '' : t('{name} menu', { name: discName })) : ''
+
+  return (
+    <div /* design-ok: a tap on the picture is a shortcut; play, pause and everything else are real buttons and keys */ className={'dp' + (mini ? ' mini' : '') + (pres?.kind !== 'title' ? ' menu-mode' : '')} ref={root} tabIndex={-1}
+      onDoubleClick={() => (mini ? props.onExpand?.() : toggleFullscreen(root.current))}
+      onClick={(e) => { if (bdjOn && bdj?.pointer && !mini && bdjTap(e)) return; if (pres?.kind === 'title' && !needClick) togglePlay() }}>
+      <div className={'dp-stage' + (prefs.stereo !== 'off' ? ` stereo-${prefs.stereo}` : '')} ref={stage}>
+        {/* The video element stays mounted so the picture never blanks between clips. A BD-J application can shrink the
+            video into a corner of its own menu. Otherwise the picture gets exactly the rectangle the buttons, subtitles
+            and highlights are placed in, in the disc's own shape, and fills it, so the browser never letterboxes it itself. */}
+        <video ref={video} playsInline preload="auto" style={{
+          objectFit, opacity: prefs.stereo !== 'off' ? 0 : 1,
+          ...(bdj?.video?.length === 4 && rect
+            ? { position: 'absolute', left: rect.left + bdj.video[0] / 1920 * rect.width, top: rect.top + bdj.video[1] / 1080 * rect.height, width: bdj.video[2] / 1920 * rect.width, height: bdj.video[3] / 1080 * rect.height }
+            : rect && !fill ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height, maxWidth: 'none', maxHeight: 'none', objectFit: 'fill' } : { inset: 0 }),
+        }} />
+        {prefs.stereo !== 'off' && rect && <StereoLayer video={video} rect={rect} mode={prefs.stereo} out={prefs.stereoOut} />}
+        <audio ref={audio} hidden preload="auto" />
+        {frozen && source && <img className="dp-frozen" src={frozen} alt="" style={{ objectFit }} />}
+        {menu && sid && rect && scale && (pres?.kind !== 'title' || (hasPopup && popupOpen)) && (
+          <div className="dp-layer" style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}>
+            {effect ? <img src={effect} alt="" /> : menu.hasOverlay && <img src={artUrl(base, sid, menu.art, 'overlay', 0)} alt="" />}
+            {/* Every highlight is loaded up front and only shown or hidden, so moving the selection never waits for an image (no flicker). */}
+            {inMenu && menu.hasHighlights && buttons.filter((b) => b.lit).map((b) => (
+              b.frames && b.frames > 1 && b.n === selected
+                ? Array.from({ length: b.frames }, (_, f) => (
+                  <img key={`${b.n}-${f}`} className={'hl' + (f === hlFrame ? ' on' : '')} src={artUrl(base, sid, menu.art, 'highlight', b.n, f)} alt="" />
+                ))
+                : <img key={b.n} className={'hl' + (b.n === selected ? ' on' : '')} src={artUrl(base, sid, menu.art, 'highlight', b.n)} alt="" />
+            ))}
+            {/* Real buttons (not just hit areas) so screen readers and keyboards can reach every menu option; the disc's own artwork is the label. */}
+            {inMenu && buttons.map((b, i) => (
+              <button key={b.n} type="button" tabIndex={b.n === selected ? 0 : -1} aria-label={t('Menu option {n} of {count}', { n: i + 1, count: buttons.length })}
+                className={'hit' + (b.n === selected ? ' selected' : '') + (!menu.hasHighlights || !b.lit ? ' fallback' : '')}
+                style={{ left: b.x1 * scale.x, top: b.y1 * scale.y, width: (b.x2 - b.x1) * scale.x, height: (b.y2 - b.y1) * scale.y }}
+                onMouseEnter={() => { if (b.n !== selected) { setSelected(b.n); selectQuiet(b.n) } }}
+                onClick={(e) => { e.stopPropagation(); pressButton(b.n) }} />
+            ))}
+          </div>
+        )}
+        {bdjOn && bdjFrame && rect && <img className="dp-bdj" src={bdjFrame} alt="" style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }} />}
+        {pres?.kind === 'title' && title && sid && rect && (
+          <SubtitleLayer http={http} base={base} sid={sid} video={video} title={title} rect={rect} size={prefs.subtitleSize} forced={prefs.forcedSubs}
+            stageH={stage.current?.clientHeight || 0} clear={remoteOn && prefs.remoteStyle === 'bar' && !sheetLayout ? 150 : 104} />
+        )}
+      </div>
+      {/* Announces what is on screen to screen readers. */}
+      <div className="sr-only" role="status" aria-live="polite">
+        {said || (pres?.kind === 'title' ? t('Playing {name}', { name: titleName }) : pres?.kind === 'menu' ? (inMenu ? t('Disc menu, {count} options. Use the arrow keys and Enter.', { count: buttons.length }) : t('Disc menu loading')) : '')}
+      </div>
+      {inserting && !mini && <InsertDisc poster={props.poster} title={heading} label={discName} onDone={insertDone} sound={prefs.driveSounds} />}
+      {spin && !needClick && !inserting && pres?.media?.type === 'clip' && <div className="dp-center"><div className="dp-spinner" role="progressbar" aria-label={t('Loading')} /></div>}
+      {needClick && !inserting && <div className="dp-bigplay"><button type="button" aria-label={t('Play')} onClick={(e) => { e.stopPropagation(); setNeedClick(false); video.current?.play() }}><IconPlay /></button></div>}
+      {stopped && !mini && <div className="dp-msg"><div className="box" role="status">{t('Stopped · press Play to continue')}</div></div>}
+      {err && <div className="dp-msg"><div className="box" role="alert">{err}<br /><button type="button" className="dp-btn" style={{ marginTop: 10 }} onClick={close}>{t('Back')}</button></div></div>}
+      {pres?.kind === 'stop' && !err && !mini && (
+        <div className="dp-msg"><div className="box">
+          <div style={{ marginBottom: 10 }}>{pres.reason || t('Playback stopped.')}</div>
+          <button type="button" className="dp-btn" onClick={(e) => { e.stopPropagation(); titleMenu() }}>{t('Title menu')}</button>{' '}
+          <button type="button" className="dp-btn" onClick={(e) => { e.stopPropagation(); act({ type: 'title', ttn: play }) }}>{t('Play movie')}</button>{' '}
+          <button type="button" className="dp-btn ghost" onClick={close}>{t('Back')}</button>
+        </div></div>
+      )}
+
+      {mini ? (
+        <>
+          <MiniBar title={heading} subtitle={pres?.kind === 'title' ? titleName : t('{name} menu', { name: discName })} playing={st.playing} isTitle={pres?.kind === 'title'}
+            onPlay={togglePlay} onPrev={() => onRemote('prev')} onNext={() => onRemote('next')}
+            onMenu={menuKey} onTitleMenu={titleMenu} remoteOn={remoteOn} onRemote={() => setRemote(!remoteOn)} onExpand={() => props.onExpand?.()} onClose={close} />
+          {remoteOn && <RemoteSheet docked onKey={onRemote} enabled={remoteEnabled} onClose={() => setRemote(false)} form={form} note={keysNote} />}
+        </>
+      ) : (
+        <>
+          <div className="dp-top" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="dp-ibtn" onClick={back} title={t('Back (playback continues in the mini player)')} aria-label={t('Back')}><IconBack /></button>
+            <div className="grow">
+              <h1>{heading}</h1>
+              <div className="sub">{headerSub}</div>
+            </div>
+            {stereoWords && (
+              <span className="dp-stereo-chip" role="group" aria-label={t('3D on: {mode}', { mode: stereoWords })}>
+                <span aria-hidden="true">3D<span className="stereo-words">: {stereoWords}</span></span>
+                <button type="button" className="dp-btn sm" onClick={() => update({ stereo: 'off' })}>{t('Turn off')}</button>
+              </span>
+            )}
+            {props.settings && <button type="button" className="dp-ibtn" onClick={() => setSettingsOpen((o) => !o)} title={t('Viewing settings')} aria-label={t('Viewing settings')} aria-haspopup="dialog" aria-expanded={settingsOpen}><IconSettings /></button>}
+            <button type="button" className="dp-btn sm hide-narrow" onClick={titleMenu} title={t('Disc title menu (t)')}>{t('Title menu')}</button>
+            <button type="button" className="dp-btn sm" onClick={menuKey} title={hasPopup || bdjOn ? t('Pop-up menu (m)') : t('Menu (m)')}><IconMenu /> {t('Menu')}</button>
+            <button type="button" className="dp-ibtn" onClick={back} title={t('Mini player')} aria-label={t('Mini player')}><IconMini /></button>
+          </div>
+          {remoteOn && (sheetLayout || prefs.remoteStyle === 'sheet'
+            ? <RemoteSheet onKey={onRemote} enabled={remoteEnabled} onClose={() => setRemote(false)} form={form} note={keysNote} />
+            : <RemoteBar below={prefs.remoteStyle === 'barBelow'} onKey={onRemote} enabled={remoteEnabled} note={keysNote} form={form} />)}
+          {pres?.kind === 'title' && (
+            <Controls video={video} duration={title?.durationSec || 0} chapters={chapters} onSeek={seek}
+              chapterNames={names && names.ttn === title?.ttn ? names.names : undefined}
+              chapterPic={title ? (n) => chapterPicUrl(base, item, title.ttn, n) : undefined}
+              onPrev={() => seekChapter(-1)} onNext={() => seekChapter(1)} onTogglePlay={togglePlay}
+              audio={title?.audio.length || 0} subtitles={title?.subtitles.length || 0} angles={title?.angles || 1} onPick={setPicker}
+              showSeek={prefs.seekBar && !locked('seek')} showChapterMarks={prefs.chapterMarks}
+              remoteOn={remoteOn} onRemote={() => setRemote(!remoteOn)} onFullscreen={() => toggleFullscreen(root.current)} />
+          )}
+          {pres?.kind !== 'title' && (
+            <div className="dp-bottom" onClick={(e) => e.stopPropagation()}>
+              <div className="dp-ctl">
+                <div className="dp-ctl-left">
+                  <span className="muted hide-narrow">{inMenu ? t('Arrows / mouse to choose · Enter to select') : menu?.buttonsFromSec ? t('Waiting for the menu…') : ''}</span>
+                </div>
+                <div className="dp-ctl-right">
+                  <button type="button" className="dp-btn sm" onClick={() => act({ type: 'resume' })}>{t('Resume')}</button>
+                  <button type="button" className="dp-btn sm primary" onClick={() => act({ type: 'title', ttn: play })}><IconPlay /> {t('Play movie')}</button>
+                  {!bdjOn && pres?.media?.type === 'clip' && !pres.media.loop && pres.media.stillSec !== 0 && <button type="button" className="dp-btn sm ghost" onClick={() => act({ type: 'ended' })}>{t('Skip')}</button>}
+                  {!bdjOn && pres?.media?.type === 'clip' && (pres.media.loop || pres.media.stillSec === 0) && buttons.length === 0 && <button type="button" className="dp-btn sm ghost" onClick={() => act({ type: 'ended' })}>{t('Skip')}</button>}
+                  {/* A picture held until the viewer acts, with nothing to press: a player's Play key goes on. */}
+                  {pres?.media?.type === 'none' && (pres.media.stillSec ?? 0) < 0 && buttons.length === 0 && <button type="button" className="dp-btn sm ghost" onClick={() => act({ type: 'ended' })}>{t('Continue')}</button>}
+                  <button type="button" className={'dp-btn sm remote-toggle' + (remoteOn ? ' primary' : '')} onClick={() => setRemote(!remoteOn)} aria-pressed={remoteOn} title={t('Show or hide the on-screen remote (r)')}>{t('Remote')}</button>
+                  <button type="button" className="dp-ibtn" onClick={() => toggleFullscreen(root.current)} title={t('Full screen (f)')} aria-label={t('Full screen')}>⛶</button>
+                </div>
+              </div>
+            </div>
+          )}
+          {settingsOpen && props.settings && <div className="dp-settings" onClick={(e) => e.stopPropagation()}>{props.settings(() => setSettingsOpen(false))}</div>}
+          {picker && title && (
+            <Picker heading={pickerText[picker].heading} hint={pickerText[picker].hint} tiles={tiles(picker)} onPick={(id) => pick(picker, id)} onClose={() => setPicker(null)} />
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+

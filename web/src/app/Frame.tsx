@@ -14,11 +14,13 @@ import { useReload } from './forms'
 import { kindName, roleName } from './roles'
 import { useSession } from './session'
 import { useHeadingFocus, useTitle } from './ui/a11y'
+import { PlayerHost } from './player/PlayerHost'
 import { Brand, BrandMark, EmptyState, LoadFailed, NotFound, Spinner } from './ui/parts'
 import { why } from './words'
 
 const Settings = lazy(() => import('./settings/Settings'))
 const Switch = lazy(() => import('./Switch'))
+const DiscRoute = lazy(() => import('../player/disc/DiscRoute'))
 
 // Titles come with a later step of the Rust server, so Home says that, and lists what there is: the libraries.
 function Home() {
@@ -87,14 +89,17 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         )} />
       </header>
       <main id="main" tabIndex={-1} className="app-content">
+        <PlayerHost>
         <Suspense fallback={<Spinner />}>
           <Routes>
             <Route index element={<Home />} />
             <Route path="settings/*" element={<Settings />} />
             <Route path="switch" element={<Switch />} />
+            <Route path="play/disc/:module/:item" element={<DiscRoute />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
+        </PlayerHost>
       </main>
     </div>
   )

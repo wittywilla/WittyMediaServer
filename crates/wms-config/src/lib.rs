@@ -508,6 +508,17 @@ impl Config {
         })
     }
 
+    /// Uses another data folder, after a move: every folder that was inside the old one moves with it, and folders set
+    /// to somewhere else stay where they are.
+    pub fn move_data_dir(&mut self, to: &Path) {
+        let from = std::mem::replace(&mut self.data_dir, to.to_path_buf());
+        for dir in [&mut self.cache_dir, &mut self.metadata_dir, &mut self.transcode_dir, &mut self.log_dir] {
+            if let Ok(inside) = dir.strip_prefix(&from) {
+                *dir = to.join(inside);
+            }
+        }
+    }
+
     /// Makes the folders the server keeps things in that are missing, each closed to other accounts. The data folder is
     /// the database's to make.
     pub fn make_folders(&self) -> std::io::Result<()> {

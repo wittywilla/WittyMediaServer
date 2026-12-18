@@ -13,6 +13,9 @@ impl Place {
         let dir = tempfile::tempdir().expect("folder");
         let mut env = Environment::empty(dir.path().join("program"));
         env.home = Some(dir.path().join("home"));
+        // Windows keeps its folders in variables, not under the home folder alone.
+        env.vars.insert("APPDATA".into(), dir.path().join("home/AppData/Roaming").into());
+        env.vars.insert("LOCALAPPDATA".into(), dir.path().join("home/AppData/Local").into());
         env.cwd = dir.path().join("cwd");
         env.vars.insert("WITTY_POINTER_FILE".into(), dir.path().join("pointer.toml").into());
         Place { dir, env }
@@ -106,7 +109,7 @@ open-browser = false
         .with(all, |o| {
             o.listen = Some("127.0.0.1:2222".into());
             o.cache_dir = Some("rc".into());
-            o.metadata_dir = Some("/abs/rm".into());
+            o.metadata_dir = Some(p.dir.path().join("abs/rm"));
             o.transcode_dir = Some("rt".into());
             o.log_dir = Some("rl".into());
             o.log_level = Some("warn".into());
@@ -129,7 +132,7 @@ open-browser = false
         .expect("from the flags");
     let cwd = &p.env.cwd;
     assert_eq!((c.listen.port(), c.set_by), (2222, SetBy::Command));
-    assert_eq!((c.cache_dir.clone(), c.metadata_dir.clone()), (cwd.join("rc"), PathBuf::from("/abs/rm")));
+    assert_eq!((c.cache_dir.clone(), c.metadata_dir.clone()), (cwd.join("rc"), p.dir.path().join("abs/rm")));
     assert_eq!((c.transcode_dir.clone(), c.log_dir.clone()), (cwd.join("rt"), cwd.join("rl")));
     assert_eq!(c.log_level, "warn");
     assert_eq!(
@@ -152,10 +155,10 @@ fn the_data_folder_is_chosen_in_order() {
     // A flag or a variable first; from where the server started when it is not a full path.
     let c = p.load(Options { data_dir: Some("rel".into()), ..Options::default() }).expect("config");
     assert_eq!((c.data_dir, c.data_from), (p.env.cwd.join("rel"), DataFrom::Flag));
-    let env = p.env.clone().with("WITTY_DATA_DIR", "/from/env");
-    let c =
-        Config::load_in(Options { data_dir: Some("/from/env".into()), ..Options::default() }, &env).expect("config");
-    assert_eq!((c.data_dir, c.data_from), (PathBuf::from("/from/env"), DataFrom::Env));
+    let from_env = p.dir.path().join("from/env");
+    let env = p.env.clone().with("WITTY_DATA_DIR", &from_env.to_string_lossy());
+    let c = Config::load_in(Options { data_dir: Some(from_env.clone()), ..Options::default() }, &env).expect("config");
+    assert_eq!((c.data_dir, c.data_from), (from_env, DataFrom::Env));
     // Then the file, from the file's folder.
     let c = p.with("data-dir = \"mine\"", |o| o.data_dir = None).expect("config");
     assert_eq!((c.data_dir, c.data_from), (p.dir.path().join("conf/mine"), DataFrom::Config));
@@ -371,4 +374,16 @@ fn a_saved_port_keeps_the_rest_of_the_file() {
     assert_eq!(c.set_by, SetBy::Default);
     save_port(&c.file, c.listen, 8101).expect("saved");
     assert_eq!(empty.load(empty.options()).expect("config").listen.port(), 8101);
+}
+
+#[test]
+fn folders_inside_the_data_folder_follow_a_move() {
+    let dir = tempfile::tempdir().expect("temp");
+    let (old, new, elsewhere) = (dir.path().join("old"), dir.path().join("new"), dir.path().join("elsewhere"));
+    let options = Options { data_dir: Some(old), transcode_dir: Some(elsewhere.clone()), ..Options::default() };
+    let mut config = Config::load_in(options, &Environment::empty(dir.path().join("program"))).expect("load");
+    config.move_data_dir(&new);
+    assert_eq!(config.data_dir, new);
+    assert_eq!(config.log_dir, new.join("logs"));
+    assert_eq!(config.transcode_dir, elsewhere);
 }

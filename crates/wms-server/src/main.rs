@@ -55,6 +55,7 @@ impl Error {
 static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
+    wms_media::child_shim::run_if_asked();
     // As a service, the service manager is told of a command line it can't use, so the service connects first.
     #[cfg(windows)]
     if std::env::args_os().nth(1).is_some_and(|first| first == "--windows-service") {
@@ -110,21 +111,36 @@ fn again() -> std::io::Result<()> {
 
 fn run(cli: Cli) -> Result<Ended, Error> {
     let Outcome::Serve(prepared) = commands::run(cli.command, cli.options)? else { return Ok(Ended::Stopped) };
-    let commands::Prepared { config, db, _log } = *prepared;
+    let commands::Prepared { started, recorder, config, db, _log } = *prepared;
     // A thread for each processor is more than this needs, and each costs memory. Threads for the database and for
     // hashing come and go.
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
-    tokio::runtime::Builder::new_multi_thread()
+    let ended = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(workers)
         .max_blocking_threads(16)
         .thread_stack_size(1 << 20)
         .thread_keep_alive(std::time::Duration::from_secs(5))
         .enable_all()
         .build()?
-        .block_on(start(config, db))
+        .block_on(start(config, db, &started, &recorder));
+    recorder.log_stopping();
+    if let Err(error) = &ended {
+        recorder.stop_on_error("the server", error);
+    }
+    recorder.finish();
+    // The folder is let go last, so that a server started again finds it free.
+    drop(started);
+    ended
 }
 
-async fn start(config: Config, db: Db) -> Result<Ended, Error> {
+async fn start(
+    config: Config,
+    db: Db,
+    started: &wms_instance::start::Started,
+    recorder: &wms_instance::RunRecorder,
+) -> Result<Ended, Error> {
+    // Registered first, so that a stop asked for while the server starts isn't lost.
+    let mut signals = wms_instance::signals::StopSignals::new(config.started.windows_service)?;
     let core = Core::new(db).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
@@ -146,28 +162,48 @@ async fn start(config: Config, db: Db) -> Result<Ended, Error> {
     }
     // Says which port was used when the system chose it.
     println!("Listening on {address}");
-    let instance = format!("{:016x}", std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), address));
+    // The health answer gives this out, so that a program on this computer knows it found this server.
+    let instance = started.instance_id().to_owned();
+    let urls = vec![format!("http://127.0.0.1:{}", address.port())];
+    if let Err(error) = started.publish(&wms_instance::PublishInfo {
+        version: env!("CARGO_PKG_VERSION").into(),
+        urls,
+        service: config.started.supervised,
+    }) {
+        tracing::warn!(%error, "programs on this computer won't find where the server answers");
+    }
     let jobs = tokio::spawn({
         let core = core.clone();
         async move { core.do_jobs().await }
     });
     let network = Network::new(address, config.set_by, config.file.clone());
     let restart = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let watch = config.watch_stdin;
+    let tray = tray_stop(config.watch_stdin, recorder.clone());
     let stop = {
-        let (core, network, restart) = (core.clone(), network.clone(), restart.clone());
+        let (core, network, restart, recorder) = (core.clone(), network.clone(), restart.clone(), recorder.clone());
         async move {
             tokio::select! {
-                () = stopped() => {}
-                () = stdin_closed(watch) => tracing::info!("standard input closed, so the server stops"),
-                () = network.restart_asked() => restart.store(true, std::sync::atomic::Ordering::Relaxed),
+                _ = signals.wait(&recorder) => wms_instance::signals::exit_on_second_interrupt(),
+                reason = tray => tracing::info!(reason = reason.as_str(), "the tray app asked the server to stop"),
+                () = service_stop() => {
+                    recorder.note_stop(wms_instance::StopReason::Service, "the Windows service manager", "");
+                }
+                () = network.restart_asked() => {
+                    let restarter = wms_instance::restart::Restarter::new();
+                    restarter.request(&recorder, wms_instance::StopReason::Api, "a new port", "");
+                    restart.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
             }
             // Live streams never finish by themselves, and the server waits for open requests.
             core.stop();
         }
     };
-    wms_http::serve(listener, App::new(core, instance, network).router(), stop).await;
+    let counted = core.clone();
+    wms_http::serve(listener, App::new(core, instance, network).setup_from_home(config.setup_from_home).router(), stop)
+        .await;
     jobs.abort();
+    // Screen time held in memory is written down, so a restart doesn't give it back.
+    counted.flush_screen_time().await;
     if restart.load(std::sync::atomic::Ordering::Relaxed) {
         tracing::info!("the server has stopped, to start again");
         return Ok(Ended::Restart);
@@ -176,49 +212,27 @@ async fn start(config: Config, db: Db) -> Result<Ended, Error> {
     Ok(Ended::Stopped)
 }
 
-/// Done when someone asks the server to stop.
-async fn stopped() {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{SignalKind, signal};
-        let Ok(mut terminate) = signal(SignalKind::terminate()) else {
-            let _ = tokio::signal::ctrl_c().await;
-            return;
-        };
-        tokio::select! {
-            _ = tokio::signal::ctrl_c() => {}
-            _ = terminate.recv() => {}
-        }
-    }
+/// Done when Windows' service manager asks the server to stop; never anywhere else.
+async fn service_stop() {
     #[cfg(windows)]
-    {
-        tokio::select! {
-            _ = tokio::signal::ctrl_c() => {}
-            () = service::stop_asked() => {}
-        }
-    }
-    #[cfg(not(any(unix, windows)))]
-    {
-        let _ = tokio::signal::ctrl_c().await;
-    }
+    service::stop_asked().await;
+    #[cfg(not(windows))]
+    std::future::pending::<()>().await;
 }
 
-/// Done when standard input closes, if the server was asked to watch it (the tray app starts it that way). Never done
-/// otherwise. A thread waits on the read, so nothing polls.
-async fn stdin_closed(watch: bool) {
+/// Done when the tray app that started the server asks it to stop, or goes away; never otherwise. A thread waits on
+/// the read, so nothing polls.
+async fn tray_stop(watch: bool, recorder: wms_instance::RunRecorder) -> wms_instance::StopReason {
     if !watch {
         return std::future::pending().await;
     }
-    let (closed, wait) = tokio::sync::oneshot::channel();
-    let spawned = std::thread::Builder::new().name("watch-stdin".into()).spawn(move || {
-        let mut sink = [0u8; 256];
-        let mut input = std::io::stdin().lock();
-        while matches!(std::io::Read::read(&mut input, &mut sink), Ok(n) if n > 0) {}
-        let _ = closed.send(());
+    let (said, heard) = tokio::sync::oneshot::channel();
+    wms_instance::signals::watch_stdin(recorder, move |reason| {
+        let _ = said.send(reason);
     });
-    // With no thread to watch, there is nothing to stop for.
-    if spawned.is_err() || wait.await.is_err() {
-        std::future::pending::<()>().await;
+    match heard.await {
+        Ok(reason) => reason,
+        Err(_) => std::future::pending().await,
     }
 }
 
@@ -239,7 +253,13 @@ fn open_browser(port: u16) {
         c
     };
     command.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    if let Err(error) = command.spawn() {
+    // Waited for on a thread of its own, so that it doesn't stay behind as a zombie until the server ends.
+    let spawned = std::thread::Builder::new().name("open-browser".into()).spawn(move || {
+        if let Err(error) = command.status() {
+            tracing::debug!(%error, "no browser could be opened");
+        }
+    });
+    if let Err(error) = spawned {
         tracing::debug!(%error, "no browser could be opened");
     }
 }

@@ -291,7 +291,7 @@ async fn an_invite_is_for_your_own_profile_or_one_you_look_after() {
     let adult = server.sign_in("ada").await;
     assert_eq!(adult.create_p2p_invite(&mine()).await.unwrap().user.id, ada.id);
     let for_owner = P2pInviteRequest { user_id: Some(me.id.clone()), ..mine() };
-    assert_eq!(code(adult.create_p2p_invite(&for_owner).await), "forbidden");
+    assert_eq!(code(adult.create_p2p_invite(&for_owner).await), "not_found");
     // A kids' profile can't invite at all.
     let tapped = Credentials { name: "kid".into(), password: None, code: None, device: "test".into() };
     let kids = server.client().with_token(server.client().create_session(&tapped).await.unwrap().token);

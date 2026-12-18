@@ -76,6 +76,7 @@ pub enum Error {
 }
 
 impl Error {
+    /// An input that is wrong, and the field it was in.
     pub fn invalid(field: impl Into<String>, message: impl Into<String>) -> Self {
         Error::Invalid { field: field.into(), message: message.into() }
     }

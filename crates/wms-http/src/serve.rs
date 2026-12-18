@@ -13,8 +13,7 @@ use std::{
 use axum::{Router, body::Body};
 use hyper::{Request, body::Incoming, server::conn::http1};
 use hyper_util::{
-    rt::{TokioExecutor, TokioIo, TokioTimer},
-    server::conn::auto,
+    rt::{TokioIo, TokioTimer},
     service::TowerToHyperService,
 };
 use socket2::{Domain, Protocol, Socket, Type};
@@ -59,20 +58,13 @@ fn open(address: SocketAddr) -> io::Result<TcpListener> {
     TcpListener::from_std(socket.into())
 }
 
-/// The way connections on the encrypted port are spoken to (HTTP/1.1 and HTTP/2).
-fn builder() -> auto::Builder<TokioExecutor> {
-    let mut http = auto::Builder::new(TokioExecutor::new());
+/// The way connections are spoken to, on either port: HTTP/1.1 only. HTTP/2 stays out of the program (it's about half
+/// a megabyte), and the encrypted port offers only HTTP/1.1 in its TLS handshake to match.
+fn builder() -> http1::Builder {
+    let mut http = http1::Builder::new();
     // Someone who opens a connection and says nothing doesn't keep it. The buffers are what a connection costs in
     // memory, so they're small: headers fit, and bodies are streamed through them.
-    http.http1().timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(15)).max_buf_size(32 << 10);
-    http.http2()
-        .timer(TokioTimer::new())
-        .keep_alive_interval(Duration::from_secs(60))
-        .max_concurrent_streams(64)
-        .initial_connection_window_size(256 << 10)
-        .initial_stream_window_size(64 << 10)
-        .max_send_buf_size(64 << 10)
-        .max_header_list_size(32 << 10);
+    http.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(15)).max_buf_size(32 << 10);
     http
 }
 
@@ -91,7 +83,7 @@ pub(crate) fn https_handler(router: Router) -> wms_remote::https::Handler {
                 request.map(Body::new)
             });
             let connection =
-                http.serve_connection_with_upgrades(TokioIo::new(stream), TowerToHyperService::new(router));
+                http.serve_connection(TokioIo::new(stream), TowerToHyperService::new(router)).with_upgrades();
             tokio::select! {
                 done = connection => {
                     if let Err(error) = done {

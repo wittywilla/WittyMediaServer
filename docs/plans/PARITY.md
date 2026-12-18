@@ -63,6 +63,7 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [TV mode, remote, audio and canvas](parity/tv-mode.md) | 175 |
 | [Layouts, views and appearance](parity/layouts.md) | 229 |
 | [System](parity/system.md) | 306 |
+| [Client pages](parity/client-pages.md) | 92 |
 | [Module features built into the server](parity/built-in-modules.md) | 385 |
 | [WittyPlay](parity/wittyplay.md) | 671 |
 | [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 |

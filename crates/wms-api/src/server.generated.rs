@@ -593,6 +593,170 @@ pub static OPERATIONS: &[Operation] = &[
         max_body: None,
     },
     Operation {
+        id: "listNotifications",
+        method: "GET",
+        path: "/me/notifications",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "clearNotifications",
+        method: "DELETE",
+        path: "/me/notifications",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "countNotifications",
+        method: "GET",
+        path: "/me/notifications/count",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "readNotifications",
+        method: "POST",
+        path: "/me/notifications/read",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getNotificationChoices",
+        method: "GET",
+        path: "/me/notifications/choices",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "setNotificationChoices",
+        method: "PUT",
+        path: "/me/notifications/choices",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "removeNotification",
+        method: "DELETE",
+        path: "/me/notifications/{notificationId}",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getNotificationChannels",
+        method: "GET",
+        path: "/notifications/channels",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "saveNotificationChannels",
+        method: "PUT",
+        path: "/notifications/channels",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "testNotificationChannels",
+        method: "POST",
+        path: "/notifications/channels/test",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation { id: "getP2p", method: "GET", path: "/p2p", auth: Auth::User, planned: false, max_body: None },
+    Operation {
+        id: "listP2pDevices",
+        method: "GET",
+        path: "/p2p/devices",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "addP2pDevice",
+        method: "POST",
+        path: "/p2p/devices",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "removeP2pDevice",
+        method: "DELETE",
+        path: "/p2p/devices/{deviceId}",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "createP2pInvite",
+        method: "POST",
+        path: "/p2p/invite",
+        auth: Auth::Adult,
+        planned: false,
+        max_body: None,
+    },
+    Operation { id: "joinP2p", method: "POST", path: "/p2p/join", auth: Auth::Adult, planned: false, max_body: None },
+    Operation {
+        id: "getP2pSettings",
+        method: "GET",
+        path: "/p2p/settings",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "updateP2pSettings",
+        method: "PUT",
+        path: "/p2p/settings",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getP2pStatus",
+        method: "GET",
+        path: "/p2p/status",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation { id: "checkP2p", method: "POST", path: "/p2p/check", auth: Auth::Admin, planned: false, max_body: None },
+    Operation { id: "testP2p", method: "POST", path: "/p2p/test", auth: Auth::Admin, planned: true, max_body: None },
+    Operation {
+        id: "rotateP2p",
+        method: "POST",
+        path: "/p2p/rotate",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "checkP2pRelay",
+        method: "POST",
+        path: "/p2p/relay-check",
+        auth: Auth::Admin,
+        planned: true,
+        max_body: None,
+    },
+    Operation {
+        id: "listP2pAttempts",
+        method: "GET",
+        path: "/p2p/attempts",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
         id: "startPlayback",
         method: "POST",
         path: "/items/{itemId}/playback",
@@ -606,6 +770,159 @@ pub static OPERATIONS: &[Operation] = &[
         path: "/playbacks/{playbackId}",
         auth: Auth::User,
         planned: true,
+        max_body: None,
+    },
+    Operation {
+        id: "getRemoteControl",
+        method: "GET",
+        path: "/remote-control",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "listRemoteControlAccounts",
+        method: "GET",
+        path: "/remote-control/accounts",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "setRemoteControlAccount",
+        method: "PUT",
+        path: "/remote-control/accounts/{accountId}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "listRemoteDevices",
+        method: "GET",
+        path: "/remote-control/devices",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "announceRemoteDevice",
+        method: "POST",
+        path: "/remote-control/devices",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(8192),
+    },
+    Operation {
+        id: "forgetRemoteDevice",
+        method: "DELETE",
+        path: "/remote-control/devices/{deviceId}",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "openRemoteChannel",
+        method: "GET",
+        path: "/remote-control/devices/{deviceId}/channel",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "reportRemoteState",
+        method: "POST",
+        path: "/remote-control/devices/{deviceId}/state",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(32768),
+    },
+    Operation {
+        id: "answerRemoteCommand",
+        method: "POST",
+        path: "/remote-control/devices/{deviceId}/ack",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(8192),
+    },
+    Operation {
+        id: "sendRemoteCommand",
+        method: "POST",
+        path: "/remote-control/devices/{deviceId}/commands",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(8192),
+    },
+    Operation {
+        id: "streamRemoteEvents",
+        method: "GET",
+        path: "/remote-control/events",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation { id: "getRemote", method: "GET", path: "/remote", auth: Auth::Admin, planned: false, max_body: None },
+    Operation {
+        id: "changeRemote",
+        method: "PATCH",
+        path: "/remote",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getRemoteStatus",
+        method: "GET",
+        path: "/remote/status",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "checkRemote",
+        method: "POST",
+        path: "/remote/check",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "lookForRouter",
+        method: "POST",
+        path: "/remote/router",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "obtainCertificate",
+        method: "POST",
+        path: "/remote/certificate",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "clearRemoteLockouts",
+        method: "DELETE",
+        path: "/remote/lockouts",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "endPlainSessions",
+        method: "DELETE",
+        path: "/remote/plain-sessions",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "startRemoteTest",
+        method: "POST",
+        path: "/remote/test",
+        auth: Auth::Admin,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -723,6 +1040,22 @@ pub static OPERATIONS: &[Operation] = &[
         method: "PATCH",
         path: "/settings",
         auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "closeSyncRoom",
+        method: "DELETE",
+        path: "/syncplay/rooms/{roomId}",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "leaveSyncRoom",
+        method: "POST",
+        path: "/syncplay/rooms/{roomId}/leave",
+        auth: Auth::User,
         planned: false,
         max_body: None,
     },
@@ -1089,6 +1422,108 @@ pub trait ModulesApi: Host {
     ) -> impl Future<Output = Outcome<Module>> + Send;
 }
 
+/// The `notifications` operations.
+pub trait NotificationsApi: Host {
+    /// Your notifications, the newest first, with how many you haven't read.
+    fn list_notifications(
+        &self,
+        ctx: Self::Ctx,
+        query: ListNotificationsQuery,
+    ) -> impl Future<Output = Outcome<NotificationList>> + Send;
+    /// Clear all your notifications.
+    fn clear_notifications(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<NotificationCount>> + Send;
+    /// How many notifications you haven't read, and the newest one's id. All a bell needs to ask for while it waits.
+    fn count_notifications(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<NotificationCount>> + Send;
+    /// Mark notifications as read. Without ids, all of yours.
+    fn read_notifications(
+        &self,
+        ctx: Self::Ctx,
+        body: NotificationsRead,
+    ) -> impl Future<Output = Outcome<NotificationCount>> + Send;
+    /// Which kinds of notification you get. Administrators' kinds are listed only to administrators.
+    fn get_notification_choices(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<NotificationChoices>> + Send;
+    /// Turn kinds of notification on or off. The kinds that aren't named stay as they are. 403 when a kind is for administrators only.
+    fn set_notification_choices(
+        &self,
+        ctx: Self::Ctx,
+        body: NotificationChoices,
+    ) -> impl Future<Output = Outcome<NotificationChoices>> + Send;
+    /// Remove one of your notifications.
+    fn remove_notification(
+        &self,
+        ctx: Self::Ctx,
+        notification_id: String,
+    ) -> impl Future<Output = Outcome<NotificationCount>> + Send;
+    /// The server's mail server and your own channels, where your notifications are also sent. Passwords and secrets are never sent back.
+    fn get_notification_channels(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<NotificationChannels>> + Send;
+    /// Save the mail server, when it's given, and your own channels. They are checked first, and 400 says what to change.
+    fn save_notification_channels(
+        &self,
+        ctx: Self::Ctx,
+        body: NotificationChannelsSave,
+    ) -> impl Future<Output = Outcome<NotificationChannels>> + Send;
+    /// Send a test notification through your saved email and webhook, on or off. 400 when neither is saved, 502 when sending fails.
+    fn test_notification_channels(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<()>> + Send;
+}
+
+/// The `p2p` operations.
+pub trait P2pApi: Host {
+    /// What an app needs to reach this server from away with a private connection, when that is on.
+    fn get_p2p(&self, ctx: Self::Ctx, query: GetP2pQuery) -> impl Future<Output = Outcome<P2pInfo>> + Send;
+    /// The devices on the list that may connect with a private connection, with how each is connected now.
+    fn list_p2p_devices(
+        &self,
+        ctx: Self::Ctx,
+        query: ListP2pDevicesQuery,
+    ) -> impl Future<Output = Outcome<P2pDeviceList>> + Send;
+    /// Put the device you are signed in on onto the list, under your profile.
+    fn add_p2p_device(&self, ctx: Self::Ctx, body: P2pDeviceNew) -> impl Future<Output = Outcome<P2pDevice>> + Send;
+    /// Take a device off the list. Its connections close at once.
+    fn remove_p2p_device(&self, ctx: Self::Ctx, device_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// Make an invite, a link and so a QR code, that puts one device on the list and lets it sign in.
+    fn create_p2p_invite(
+        &self,
+        ctx: Self::Ctx,
+        body: P2pInviteRequest,
+    ) -> impl Future<Output = Outcome<P2pInvite>> + Send;
+    /// Type in the code a device away from home is showing, to sign that device in.
+    fn join_p2p(&self, ctx: Self::Ctx, body: P2pJoinRequest) -> impl Future<Output = Outcome<P2pJoin>> + Send;
+    /// The owner's choices for private connections. WittyRelay keys are never sent back.
+    fn get_p2p_settings(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<P2pSettingsView>> + Send;
+    /// Change the choices. What is left out stays.
+    fn update_p2p_settings(
+        &self,
+        ctx: Self::Ctx,
+        body: P2pSettingsChange,
+    ) -> impl Future<Output = Outcome<P2pSettingsView>> + Send;
+    /// How private connections are doing now, with a checklist in plain words and a verdict.
+    fn get_p2p_status(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<P2pStatus>> + Send;
+    /// Check whether a device away from home can reach this server, one thing at a time.
+    fn check_p2p(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<P2pCheckResult>> + Send;
+    /// Connect to this server the way an app away from home would, from a second node made for the test.
+    fn test_p2p(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<P2pTestResult>> + Send {
+        let _ = (ctx,);
+        async { Err(rt::Problem::planned("testP2p")) }
+    }
+    /// Give the server a new connection key, and so a new ID.
+    fn rotate_p2p(&self, ctx: Self::Ctx, body: Confirmation) -> impl Future<Output = Outcome<P2pSettingsView>> + Send;
+    /// Ask one relay, a WittyRelay or a public one, what it allows, before it is added.
+    fn check_p2p_relay(
+        &self,
+        ctx: Self::Ctx,
+        body: P2pRelayCheck,
+    ) -> impl Future<Output = Outcome<P2pRelayCheckResult>> + Send {
+        let _ = (ctx, body);
+        async { Err(rt::Problem::planned("checkP2pRelay")) }
+    }
+    /// The tries devices made at connecting from away, the newest first, with the step where each failed.
+    fn list_p2p_attempts(
+        &self,
+        ctx: Self::Ctx,
+        query: ListP2pAttemptsQuery,
+    ) -> impl Future<Output = Outcome<P2pAttemptList>> + Send;
+}
+
 /// The `playback` operations.
 pub trait PlaybackApi: Host {
     /// Say what this device can play, and get the best way to play the title on it.
@@ -1106,6 +1541,82 @@ pub trait PlaybackApi: Host {
         let _ = (ctx, playback_id);
         async { Err(rt::Problem::planned("stopPlayback")) }
     }
+}
+
+/// The `remoteControl` operations.
+pub trait RemoteControlApi: Host {
+    /// What remote control offers this profile: the protocol's versions, its limits and what the profile may do.
+    fn get_remote_control(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteControlInfo>> + Send;
+    /// Every account, and whether it may control devices that are signed in as other accounts.
+    fn list_remote_control_accounts(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteAccountList>> + Send;
+    /// Allow or stop an account controlling other accounts' devices. Open streams of that account see it at once.
+    fn set_remote_control_account(
+        &self,
+        ctx: Self::Ctx,
+        account_id: String,
+        body: RemoteAccountChange,
+    ) -> impl Future<Output = Outcome<RemoteAccount>> + Send;
+    /// The devices this profile may see and control.
+    fn list_remote_devices(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteDeviceList>> + Send;
+    /// A device says it can be controlled. Announcing again with the same deviceId comes back as the same device.
+    fn announce_remote_device(
+        &self,
+        ctx: Self::Ctx,
+        body: RemoteAnnounce,
+    ) -> impl Future<Output = Outcome<RemoteAnnounced>> + Send;
+    /// A device asks to be forgotten. A device of another sign-in answers like one that isn't there.
+    fn forget_remote_device(&self, ctx: Self::Ctx, device_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// The channel a device keeps open to receive commands, as server-sent events.
+    fn open_remote_channel(&self, ctx: Self::Ctx, device_id: String) -> impl Future<Output = Outcome<Response>> + Send;
+    /// A device says what it is playing and how it is. It is also the device's heartbeat.
+    fn report_remote_state(
+        &self,
+        ctx: Self::Ctx,
+        device_id: String,
+        body: RemoteDeviceState,
+    ) -> impl Future<Output = Outcome<RemoteStateTaken>> + Send;
+    /// A device answers a command it was sent, done or not.
+    fn answer_remote_command(
+        &self,
+        ctx: Self::Ctx,
+        device_id: String,
+        body: RemoteAnswer,
+    ) -> impl Future<Output = Outcome<()>> + Send;
+    /// Ask a device to do something, and wait for its answer. 200 means the device said it did it.
+    fn send_remote_command(
+        &self,
+        ctx: Self::Ctx,
+        device_id: String,
+        body: RemoteCommand,
+    ) -> impl Future<Output = Outcome<RemoteCommandDone>> + Send;
+    /// For controllers: the devices this profile may control, as server-sent events.
+    fn stream_remote_events(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Response>> + Send;
+}
+
+/// The `remote` operations.
+pub trait RemoteApi: Host {
+    /// The remote access settings (the way in from away from home) and how they stand.
+    fn get_remote(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteView>> + Send;
+    /// Change the remote access settings that are given, all or none of them, and leave the others. What can't be started right away (a certificate that doesn't fit its key, a port that's taken) is saved all the same, and the answer's error says what to change.
+    fn change_remote(&self, ctx: Self::Ctx, body: RemoteChange) -> impl Future<Output = Outcome<RemoteView>> + Send;
+    /// How remote access stands, in the words every app and the tray use. For anyone signed in, and for programs on the server's own computer, which need no account. 401 for anyone else.
+    fn get_remote_status(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteStatus>> + Send;
+    /// Run the checklist from inside the house: the outside address, the domain name, the HTTPS port, and whether the address answers. Without an outside address it stops at the first step.
+    fn check_remote(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteCheck>> + Send;
+    /// Look for a router that can forward the port by itself. Takes up to 10 seconds, changes nothing on the router, and the finding is kept for the status.
+    fn look_for_router(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteRouter>> + Send;
+    /// Ask Let's Encrypt for the HTTPS certificate now. It goes on in the background, and the status follows it. 400 unless HTTPS is running with Let's Encrypt.
+    fn obtain_certificate(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteView>> + Send;
+    /// Let everyone try signing in again, after wrong passwords made them wait.
+    fn clear_remote_lockouts(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<()>> + Send;
+    /// Sign out every device whose sign-in crossed the internet without encryption.
+    fn end_plain_sessions(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<RemoteEnded>> + Send;
+    /// Start an outside test: a one-time address that something outside the house has to visit, such as a phone on mobile data. It lasts 15 minutes. 400 unless the address is one of the status's addresses.
+    fn start_remote_test(
+        &self,
+        ctx: Self::Ctx,
+        body: RemoteTestStart,
+    ) -> impl Future<Output = Outcome<RemoteTest>> + Send;
 }
 
 /// The `screens` operations.
@@ -1228,6 +1739,24 @@ pub trait SettingsApi: Host {
     fn change_settings(&self, ctx: Self::Ctx, body: SettingsChange) -> impl Future<Output = Outcome<Settings>> + Send;
 }
 
+/// The `syncplay` operations.
+pub trait SyncplayApi: Host {
+    /// End a watch party for everyone. The host may, and so may an administrator.
+    fn close_sync_room(
+        &self,
+        ctx: Self::Ctx,
+        room_id: String,
+        query: CloseSyncRoomQuery,
+    ) -> impl Future<Output = Outcome<()>> + Send;
+    /// Leave a watch party and give up the seat. The room goes on without you; it closes when it is empty.
+    fn leave_sync_room(
+        &self,
+        ctx: Self::Ctx,
+        room_id: String,
+        body: SyncSeat,
+    ) -> impl Future<Output = Outcome<()>> + Send;
+}
+
 /// The `tasks` operations.
 pub trait TasksApi: Host {
     /// The work the server is doing and has done lately, the newest first.
@@ -1264,10 +1793,15 @@ pub fn router<
         + ItemsApi
         + LibrariesApi
         + ModulesApi
+        + NotificationsApi
+        + P2pApi
         + PlaybackApi
+        + RemoteControlApi
+        + RemoteApi
         + ScreensApi
         + ServerApi
         + SettingsApi
+        + SyncplayApi
         + TasksApi
         + UpdateApi,
 >(
@@ -1867,6 +2401,180 @@ pub fn router<
             }))
         }),
         rt::on(&OPERATIONS[79], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_notifications(ctx, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[80], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.clear_notifications(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[81], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.count_notifications(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[82], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.read_notifications(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[83], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_notification_choices(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[84], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.set_notification_choices(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[85], &host, |host, ctx, call| {
+            let notification_id = call.path("notificationId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.remove_notification(ctx, notification_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[86], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_notification_channels(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[87], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.save_notification_channels(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[88], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.test_notification_channels(ctx).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[89], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_p2p(ctx, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[90], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_p2p_devices(ctx, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[91], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.add_p2p_device(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[92], &host, |host, ctx, call| {
+            let device_id = call.path("deviceId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.remove_p2p_device(ctx, device_id).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[93], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.create_p2p_invite(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[94], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.join_p2p(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[95], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_p2p_settings(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[96], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.update_p2p_settings(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[97], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_p2p_status(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[98], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.check_p2p(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[99], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.test_p2p(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[100], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.rotate_p2p(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[101], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.check_p2p_relay(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[102], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_p2p_attempts(ctx, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[103], &host, |host, ctx, call| {
             let item_id = call.path("itemId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -1874,7 +2582,7 @@ pub fn router<
                 Ok(rt::json(201, reply))
             }))
         }),
-        rt::on(&OPERATIONS[80], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[104], &host, |host, ctx, call| {
             let playback_id = call.path("playbackId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -1882,7 +2590,153 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[81], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[105], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_remote_control(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[106], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_remote_control_accounts(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[107], &host, |host, ctx, call| {
+            let account_id = call.path("accountId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.set_remote_control_account(ctx, account_id, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[108], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_remote_devices(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[109], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.announce_remote_device(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[110], &host, |host, ctx, call| {
+            let device_id = call.path("deviceId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.forget_remote_device(ctx, device_id).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[111], &host, |host, ctx, call| {
+            let device_id = call.path("deviceId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.open_remote_channel(ctx, device_id).await?;
+                Ok(rt::raw(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[112], &host, |host, ctx, call| {
+            let device_id = call.path("deviceId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.report_remote_state(ctx, device_id, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[113], &host, |host, ctx, call| {
+            let device_id = call.path("deviceId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.answer_remote_command(ctx, device_id, body).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[114], &host, |host, ctx, call| {
+            let device_id = call.path("deviceId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.send_remote_command(ctx, device_id, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[115], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.stream_remote_events(ctx).await?;
+                Ok(rt::raw(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[116], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_remote(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[117], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.change_remote(ctx, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[118], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_remote_status(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[119], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.check_remote(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[120], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.look_for_router(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[121], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.obtain_certificate(ctx).await?;
+                Ok(rt::json(202, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[122], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.clear_remote_lockouts(ctx).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[123], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.end_plain_sessions(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[124], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.start_remote_test(ctx, body).await?;
+                Ok(rt::json(201, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[125], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -1890,14 +2744,14 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[82], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[126], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.render_menu(ctx, body).await?;
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[83], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[127], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             let query = call.query()?;
             drop(call);
@@ -1906,7 +2760,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[84], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[128], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             let query = call.query()?;
             Ok(Box::pin(async move {
@@ -1915,7 +2769,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[85], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[129], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             let query = call.query()?;
             drop(call);
@@ -1924,7 +2778,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[86], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[130], &host, |host, ctx, call| {
             let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
@@ -1932,7 +2786,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[87], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[131], &host, |host, ctx, call| {
             let query = call.query()?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -1940,7 +2794,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[88], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[132], &host, |host, ctx, call| {
             let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
@@ -1948,14 +2802,14 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[89], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[133], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.choose_look(ctx, body).await?;
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[90], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[134], &host, |host, ctx, call| {
             let picture_id = call.path("pictureId")?;
             let query = call.query()?;
             drop(call);
@@ -1964,7 +2818,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[91], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[135], &host, |host, ctx, call| {
             let op = call.path("op")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -1972,84 +2826,101 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[92], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[136], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_health(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[93], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[137], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_server(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[94], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[138], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_contract(ctx).await?;
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[95], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[139], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.stream_events(ctx).await?;
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[96], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[140], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_network(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[97], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[141], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.change_port(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[98], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[142], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.restart_server(ctx).await?;
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[99], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[143], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_settings(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[100], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[144], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.change_settings(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[101], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[145], &host, |host, ctx, call| {
+            let room_id = call.path("roomId")?;
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.close_sync_room(ctx, room_id, query).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[146], &host, |host, ctx, call| {
+            let room_id = call.path("roomId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.leave_sync_room(ctx, room_id, body).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[147], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.list_tasks(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[102], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[148], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.start_task(ctx, body).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[103], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[149], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2057,7 +2928,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[104], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[150], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2065,35 +2936,35 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[105], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[151], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[106], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[152], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.check_for_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[107], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[153], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.apply_update(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[108], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[154], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.fetch_update_installer(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[109], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[155], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update_installer(ctx).await?;

@@ -30,6 +30,11 @@ use wms_core::{Core, Origin, Viewer};
 pub use network::Network;
 pub use serve::{MAX_CONNECTIONS, bind, serve};
 
+/// The number of this API's major version, which the server names itself with on the home network.
+pub fn api_number() -> u32 {
+    witty_client_api::types::CONTRACT_VERSION.split('.').next().and_then(|n| n.parse().ok()).unwrap_or(0)
+}
+
 /// The server, as its handlers see it.
 #[derive(Debug, Clone)]
 pub struct App {
@@ -122,6 +127,7 @@ impl App {
             remote: None,
             together: None,
             p2p: None,
+            modules: None,
         }
     }
 
@@ -180,10 +186,8 @@ impl App {
 
     /// Everything the server answers.
     pub fn router(self) -> Router {
-        // Routes the contract can't describe: a package as the body, a module's own routes (api/client/modules.yaml), the
-        // reach check and the backup upload.
-        let (install, route) = (self.clone(), self.clone());
-        let upload = self.clone();
+        // Two routes the contract can't describe: a package as the body, and a module's own routes (api/client/modules.yaml).
+        let (install, route, upload) = (self.clone(), self.clone(), self.clone());
         let remote = self.remote.clone();
         let p2p = self.p2p.clone();
         let reaching = self.clone();

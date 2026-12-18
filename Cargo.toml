@@ -23,16 +23,16 @@ unwrap_used = "warn"
 
 [workspace.dependencies]
 # The module system, from WittyModule's SDK, all from the same commit as witty-gen below.
-witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
-witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
-witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
-witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
-witty-doc = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
-witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
-witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c964ab24c7511c884d9f9500e75aa5cfb1" }
+witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c964ab24c7511c884d9f9500e75aa5cfb1" }
+witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c964ab24c7511c884d9f9500e75aa5cfb1" }
+witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c964ab24c7511c884d9f9500e75aa5cfb1" }
+witty-doc = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c964ab24c7511c884d9f9500e75aa5cfb1" }
+witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c964ab24c7511c884d9f9500e75aa5cfb1" }
+witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c964ab24c7511c884d9f9500e75aa5cfb1" }
 # Pages and the menu: the renderer only. Its "scene" feature lays pages out, which only apps need.
-witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3", default-features = false }
-witty = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c964ab24c7511c884d9f9500e75aa5cfb1", default-features = false }
+witty = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c964ab24c7511c884d9f9500e75aa5cfb1" }
 witty-client-api = { path = "crates/witty-client-api" }
 wms-admin-screens = { path = "crates/wms-admin-screens" }
 wms-screens = { path = "crates/wms-screens" }
@@ -63,7 +63,7 @@ wms-p2p = { path = "crates/wms-p2p" }
 wms-web = { path = "crates/wms-web" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
-witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c964ab24c7511c884d9f9500e75aa5cfb1" }
 
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] } # draws the words of a made title poster
 argon2 = "0.6"
@@ -88,8 +88,8 @@ http-body = "1"
 http-body-util = "0.1"
 if-addrs = "0.16"
 instant-acme = { version = "0.8", default-features = false, features = ["ring", "rcgen"] }
-hyper = { version = "1", features = ["http1", "http2", "server"] }
-hyper-util = { version = "0.1", features = ["http1", "server", "server-auto", "server-graceful", "service", "tokio"] }
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["http1", "server", "server-graceful", "service", "tokio"] }
 jsonschema = { version = "0.66", default-features = false }
 pin-project-lite = "0.2"
 mimalloc = { version = "0.1", default-features = false }

@@ -8079,6 +8079,9 @@ pub struct ServerInfo {
     pub mark: NameBadge,
     /// Stays the same for as long as the server keeps its data.
     pub id: String,
+    /// The short form of the server's key, such as ABCD-EF01-2345, for people to compare by eye in the app's server details. Left out when the server has no key yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
     /// The version of this contract.
     pub api: String,
     /// The server's version. Only for someone signed in.

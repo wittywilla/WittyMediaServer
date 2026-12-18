@@ -185,20 +185,6 @@ async fn start(
             None
         }
     };
-    // Backups: the schedule sleeps until a backup is due, and does nothing at all when there is none.
-    let backups = wms_backup::Service::open(
-        db.clone(),
-        commands::backup_folders(&config),
-        env!("CARGO_PKG_VERSION"),
-        wms_backup::Rules::new(commands::backup_protected(&config)),
-    )
-    .await
-    .map_err(|e| std::io::Error::other(e.to_string()))?;
-    let schedule = tokio::spawn({
-        let backups = backups.clone();
-        async move { backups.serve().await }
-    });
-    let diag = commands::diag::start(&config, &db, kept).await;
     let core = Core::new(db.clone()).await?;
     // Private connections away from home stay idle, with no helper and no network, until the owner turns them on.
     let p2p = wms_p2p::Service::start(db.clone(), std::sync::Arc::new(wms_p2p::NoHelper)).await?;
@@ -232,6 +218,9 @@ async fn start(
     }) {
         tracing::warn!(%error, "programs on this computer won't find where the server answers");
     }
+    // Found on the home network once the port is bound. It says goodbye when the server stops.
+    let discovery =
+        commands::areas::Discovery::start(&core, &db, config.listen, address.port(), core.server_id()).await;
     let notify = commands::areas::notifications(&db).await?;
     let remote = commands::areas::remote(&db, &config.data_dir, address).await?;
     // Sends on what is queued for administrators' channels; asleep while nothing is.
@@ -291,28 +280,29 @@ async fn start(
     if let Some(m) = modules.clone() {
         app = app.modules(m);
     }
-    let app = match updater {
-        Some(updater) => app.updater(updater),
-        None => app,
-    };
-    let app = match diag {
-        Some(diag) => app.diag(diag),
-        None => app,
-    };
+    if let Some(updater) = updater {
+        app = app.updater(updater);
+    }
+    if let Some(diag) = diag {
+        app = app.diag(diag);
+    }
     let together = wms_together::Service::new(commands::areas::CoreSwitches(counted.clone()), wms_together::NoItems);
     let together_tasks = together.start();
     let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone()).admin_screens();
     wms_http::serve(listener, app.router(), stop).await;
+    if let Some(discovery) = discovery {
+        discovery.stop().await;
+    }
     // Closes the encrypted port, and takes back what the router was asked for.
     remote.stop().await;
     sending.abort();
     p2p.shutdown();
     jobs.abort();
-    if let Some(m) = modules {
-        m.stop().await;
-    }
     for task in together_tasks {
         task.abort();
+    }
+    if let Some(m) = modules {
+        m.stop().await;
     }
     if let Some(checks) = checks {
         checks.abort();

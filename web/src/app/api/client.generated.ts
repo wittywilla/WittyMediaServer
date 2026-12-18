@@ -2221,6 +2221,8 @@ export interface ServerInfo {
   mark: NameBadge
   /** Stays the same for as long as the server keeps its data. */
   id: string
+  /** The short form of the server's key, such as ABCD-EF01-2345, for people to compare by eye in the app's server details. Left out when the server has no key yet. */
+  fingerprint?: string
   /** The version of this contract. */
   api: string
   /** The server's version. Only for someone signed in. */

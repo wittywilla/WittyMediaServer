@@ -19,7 +19,7 @@ import sys
 LIBRARY = {"wms_library", "wms_scan", "wms_play", "wms_metadata", "wms_pictures", "wms_media", "zune_jpeg", "zune_core",
            "image", "image_webp", "png", "gif", "ttf_parser", "ab_glyph", "ab_glyph_rasterizer", "encoding_rs"}
 SYSTEM = {"wms_backup", "wms_diag", "wms_update", "wms_remote", "wms_net", "wms_notify", "wms_together", "wms_guard",
-          "wms_instance", "wms_log", "wms_config", "sysinfo", "reqwest", "hyper_rustls"}
+          "wms_instance", "wms_log", "wms_config", "wms_p2p", "sysinfo", "reqwest", "hyper_rustls"}
 
 
 def area_of(crate):

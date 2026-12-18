@@ -53,22 +53,22 @@ elsewhere are listed so nothing is lost, and were passed to their owner.
 | CSP-045 | 148 | Accounts and profiles | Screen-time allowance | rust-system | profiles/…, you/… | todo | |
 | CSP-046 | 151 | Accounts and profiles | See and sign out sign-in devices | rust-system | profiles/…, you/… | todo | |
 | CSP-047 | 152 | Accounts and profiles | Set your own picture (shown on Who's watching and around the app); nothing is up | rust-system | profiles/…, you/… | todo | |
-| CSP-048 | 153 | Accounts and profiles | Shared channel sets with every profile on the server | live TV module | profiles/…, you/… | todo | |
+| CSP-048 | 153 | Accounts and profiles | Shared channel sets with every profile on the server | module: WittyTV | profiles/…, you/… | todo | |
 | CSP-049 | 163 | Accounts and profiles | Theme maker | core | profiles/…, you/… | todo | |
 | CSP-050 | 164 | Accounts and profiles | Watch Report for a profile (last two weeks): screen time today, give extra time  | rust-system | profiles/…, you/… | todo | |
 | CSP-051 | 165 | Accounts and profiles | What they can do: per-feature switches (installing modules, settings, libraries  | rust-system | profiles/…, you/… | todo | |
 | CSP-052 | 744 | Settings | Activity (background tasks) | core |  | todo | |
 | CSP-053 | 754 | Settings | Layout settings and modules | core |  | todo | |
 | CSP-054 | 755 | Settings | Legal notices | rust-system | admin/health (legal) | todo | |
-| CSP-055 | 759 | Settings | Live TV settings: channel sets, channels per page, Look (theme, preview, logos), | live TV module |  | todo | |
+| CSP-055 | 759 | Settings | Live TV settings: channel sets, channels per page, Look (theme, preview, logos), | module: WittyTV |  | todo | |
 | CSP-056 | 760 | Settings | Logs and diagnoser pages on the server | rust-system | admin/logs, admin/health | todo | |
 | CSP-057 | 765 | Settings | Notices | rust-system | admin/health (notices) | todo | |
 | CSP-058 | 766 | Settings | Notification choices | rust-system | you/notifications, admin/notifications | todo | |
 | CSP-059 | 767 | Settings | Notifications: choose kinds | rust-system | you/notifications, admin/notifications | todo | |
 | CSP-060 | 768 | Settings | Personal colour picker on phone, tablet and Mac: system colour picker per colour | core |  | todo | |
-| CSP-061 | 773 | Settings | Recording options (keep, start early, end late) | live TV module |  | todo | |
+| CSP-061 | 773 | Settings | Recording options (keep, start early, end late) | module: WittyTV |  | todo | |
 | CSP-062 | 781 | Settings | Server settings on the server's website | core |  | todo | |
-| CSP-063 | 789 | Settings | Show or hide settings TV-only rows | witty-screens / core renderer |  | todo | |
+| CSP-063 | 789 | Settings | Show or hide settings TV-only rows | SDUI SDK (witty-screens) |  | todo | |
 | CSP-064 | 790 | Settings | Signed-in devices | rust-system | you/devices | todo | |
 | CSP-065 | 798 | Settings | Version tag | core |  | todo | |
 | CSP-066 | 801 | Settings | Your colours (personal theme colours): change any theme colour just for you, gro | core |  | todo | |
@@ -84,17 +84,17 @@ elsewhere are listed so nothing is lost, and were passed to their owner.
 | CSP-076 | 914 | Away from home | Remote access devices list | rust-system | admin/connect, you/devices | todo | |
 | CSP-077 | 915 | Away from home | Remove a device from away access | rust-system | admin/connect, you/devices | todo | |
 | CSP-078 | 75 | Sign-in | Get a TV sign-in invite from a phone | rust-system | admin/connect, you/devices | todo | |
-| CSP-079 | 936 | Diagnostics | Section failed with Retry | witty-screens / core renderer |  | todo | |
+| CSP-079 | 936 | Diagnostics | Section failed with Retry | SDUI SDK (witty-screens) |  | todo | |
 | CSP-080 | 22 | Connect | Create an invite link for another device | rust-system | admin/connect, you/devices | todo | |
-| CSP-081 | 829 | Accessibility | Touch-sized targets | witty-screens / core renderer |  | todo | |
+| CSP-081 | 829 | Accessibility | Touch-sized targets | SDUI SDK (witty-screens) |  | todo | |
 | CSP-082 | 865 | System integration | Logo for light or dark look | core |  | todo | |
 | CSP-083 | 941 | Other | Activity button showing the server's background work (scans and other jobs) with | core |  | todo | |
 | CSP-084 | 942 | Other | Activity settings shortcut for administrators (opens the server's activity page) | core |  | todo | |
 | CSP-085 | 943 | Other | Activity sheet with "Now" and "History" tabs | core |  | todo | |
-| CSP-086 | 945 | Other | Alert and notice close action | witty-screens / core renderer |  | todo | |
-| CSP-087 | 948 | Other | Apple TV screens without a web view | witty-screens / core renderer |  | todo | |
+| CSP-086 | 945 | Other | Alert and notice close action | SDUI SDK (witty-screens) |  | todo | |
+| CSP-087 | 948 | Other | Apple TV screens without a web view | SDUI SDK (witty-screens) |  | todo | |
 | CSP-088 | 955 | Other | Footer with server version number and stage tag (e.g. pre-release badge) and leg | core |  | todo | |
 | CSP-089 | 966 | Other | Pause, Resume and Cancel buttons on a running task | core |  | todo | |
-| CSP-090 | 970 | Other | Record a programme: start early and finish late (On time, or padding minutes); r | live TV module |  | todo | |
+| CSP-090 | 970 | Other | Record a programme: start early and finish late (On time, or padding minutes); r | module: WittyTV |  | todo | |
 | CSP-091 | 980 | Other | Settings and You are one menu entry at the end; hidden entries follow the househ | core |  | todo | |
 | CSP-092 | 984 | Other | Try again and "Scan again" on failed history items, with the error and suggested | core |  | todo | |

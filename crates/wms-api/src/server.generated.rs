@@ -625,7 +625,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/pictures/{pictureId}",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -1096,10 +1096,7 @@ pub trait ScreensApi: Host {
         ctx: Self::Ctx,
         picture_id: String,
         query: GetPictureQuery,
-    ) -> impl Future<Output = Outcome<Response>> + Send {
-        let _ = (ctx, picture_id, query);
-        async { Err(rt::Problem::planned("getPicture")) }
-    }
+    ) -> impl Future<Output = Outcome<Response>> + Send;
     /// Run a button's command from a page, and answer with what the app should do next.
     fn run_command(
         &self,

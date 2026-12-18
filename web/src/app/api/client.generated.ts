@@ -1827,16 +1827,10 @@ export const chooseLook = (http: Http, body: LookChoice, options?: Options): Pro
  * A picture, no bigger than asked for.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
- *
- * Not built yet.
  */
 export const getPicturePath = (pictureId: string, query: GetPictureQuery): string => `/pictures/${segment(pictureId)}${search(query)}`
 
-/**
- * A picture, no bigger than asked for.
- *
- * Not built yet.
- */
+/** A picture, no bigger than asked for. */
 export const getPicture = (http: Http, pictureId: string, query: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
 
 /**

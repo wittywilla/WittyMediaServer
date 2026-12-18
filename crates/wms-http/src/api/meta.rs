@@ -443,7 +443,7 @@ impl MetaApi for App {
             platforms: found.platforms.into_iter().map(|(key, name)| ListingPlatform { key, name }).collect(),
             as_of: (found.as_of > 0).then(|| when(found.as_of)),
             region: found.region,
-            on: found.on,
+            enabled: found.on,
             attribution: wms_metadata::listings::ATTRIBUTION.to_owned(),
         }
         .into())

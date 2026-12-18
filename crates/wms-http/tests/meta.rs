@@ -433,7 +433,7 @@ async fn the_sources_are_searched_previewed_and_suggested() {
     assert!(owner.preview_title_match("item", &lantern, &MatchPreviewInput { source: None, id: None }).await.is_ok());
     // Where it is listed: nothing, as listings are off, and the credit that has to be shown.
     let listed = owner.get_title_listings("item", &lantern).await.unwrap();
-    assert!(!listed.on && listed.platforms.is_empty() && !listed.attribution.is_empty());
+    assert!(!listed.enabled && listed.platforms.is_empty() && !listed.attribution.is_empty());
 }
 
 #[tokio::test]

@@ -776,7 +776,7 @@ components:
         name: { type: string }
     TitleListings:
       type: object
-      required: [platforms, region, on, attribution]
+      required: [platforms, region, enabled, attribution]
       properties:
         platforms:
           type: array

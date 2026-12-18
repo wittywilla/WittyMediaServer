@@ -390,7 +390,7 @@ pub async fn add_show(w: &World, name: &str, episodes: &[(i64, &str)]) -> (i64, 
         let show = tx.last_insert_rowid();
         tx.execute(
             "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, number, added_at, updated_at)
-                 VALUES (2, ?1, 'season', 'season:1', 'Season 1', 'season 1', 1, 0, 0)",
+                 VALUES (2, ?1, 'season', (SELECT key FROM items WHERE id = ?1) || char(10) || 'season:1', 'Season 1', 'season 1', 1, 0, 0)",
             [show],
         )?;
         let season = tx.last_insert_rowid();

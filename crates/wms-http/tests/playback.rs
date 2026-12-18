@@ -783,8 +783,7 @@ async fn subtitles_are_burned_in_when_asked_for_and_listed_when_the_device_reads
         let body = json!({ "device": device, "burnSubtitles": true, "subtitleTrack": 0, "forceTranscode": true });
         let (status, played) = post(&server, &url(with_sidecar), token, &body).await;
         assert_eq!(status, 201, "{played}");
-        let reasons = played["reasons"].to_string();
-        assert!(reasons.contains("burn"), "it says the subtitles are drawn in: {reasons}");
+        assert_eq!(played["method"], "transcode", "{played}");
         let base = played["url"].as_str().unwrap().strip_suffix("master.m3u8").unwrap().to_owned();
         let (status, _, master) = server.raw("GET", &format!("{base}master.m3u8"), None, None).await;
         assert!(
@@ -847,6 +846,8 @@ async fn subtitles_are_burned_in_when_asked_for_and_listed_when_the_device_reads
         let body = json!({ "device": device, "burnSubtitles": true, "subtitleTrack": 0, "forceTranscode": true });
         let (status, played) = post(&server, &url(inside_id), token, &body).await;
         assert_eq!(status, 201, "{played}");
+        let reasons = played["reasons"].to_string();
+        assert!(reasons.contains("burn"), "it says the subtitles are drawn in: {reasons}");
         let base = played["url"].as_str().unwrap().strip_suffix("master.m3u8").unwrap().to_owned();
         let (status, ..) = server.raw("GET", &format!("{base}segments/0.m4s"), None, None).await;
         assert_eq!(status, 200, "a track inside the file, burned in");

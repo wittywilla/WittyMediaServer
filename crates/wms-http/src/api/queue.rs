@@ -195,6 +195,9 @@ impl QueueApi for App {
                     video_track: None,
                     measured_kbps: None,
                     collection: None,
+                    quality: None,
+                    flatten3d: None,
+                    keep_styling: None,
                     streaming: None,
                 };
                 let playback = self.start_playback(caller, item.to_string(), request).await?.into_value();

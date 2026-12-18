@@ -123,7 +123,11 @@ impl Offline {
                 let mut state = self.state();
                 let again = |j: &mut Job| {
                     if j.item == job.item && j.quality == job.quality {
-                        j.accounts.extend(job.accounts.iter().copied().filter(|a| !j.accounts.contains(a)));
+                        for a in &job.accounts {
+                            if !j.accounts.contains(a) {
+                                j.accounts.push(*a);
+                            }
+                        }
                     }
                 };
                 state.queue.iter_mut().for_each(again);

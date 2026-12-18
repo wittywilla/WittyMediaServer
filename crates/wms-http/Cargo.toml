@@ -16,14 +16,16 @@ axum.workspace = true
 bytes.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
+getrandom.workspace = true
 http-body-util.workspace = true
 http.workspace = true
 hyper.workspace = true
 jiff.workspace = true
 hyper-util.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 socket2.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util"] }
 tower.workspace = true
 tower-http.workspace = true
 tempfile.workspace = true
@@ -32,12 +34,21 @@ witty-client-api.workspace = true
 wms-api.workspace = true
 wms-config.workspace = true
 wms-core.workspace = true
+wms-guard.workspace = true
+wms-library.workspace = true
+wms-media.workspace = true
+wms-metadata.workspace = true
 wms-modules.workspace = true
+wms-pictures.workspace = true
+wms-play.workspace = true
+wms-scan.workspace = true
 wms-screens.workspace = true
 witty-screens.workspace = true
 wms-web.workspace = true
 
 [dev-dependencies]
+tracing-subscriber.workspace = true
+image.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 http-body-util.workspace = true
 jsonschema.workspace = true

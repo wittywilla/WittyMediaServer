@@ -161,30 +161,240 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::POST, path(&["pairings", pairing_id, "answer"])?, Some(body)).await
     }
 
+    /// Forget what this account watched and listened to. Its places, likes and lists stay.
+    pub async fn clear_watch_history(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["me", "history"])?, None::<&()>).await
+    }
+
+    /// What this account watched in a year, added up from its own record.
+    pub async fn get_year_in_review(&self, query: &GetYearInReviewQuery) -> Result<YearReview, Error> {
+        self.send(Method::GET, with_query(path(&["me", "review"])?, query)?, None::<&()>).await
+    }
+
+    /// Films, videos and shows to start, picked from what this account watches. Nothing leaves the server.
+    pub async fn list_recommended(&self, query: &ListRecommendedQuery) -> Result<Recommended, Error> {
+        self.send(Method::GET, with_query(path(&["me", "recommended"])?, query)?, None::<&()>).await
+    }
+
+    /// Titles this account started and didn't finish, the latest first.
+    pub async fn list_continue_watching(&self, query: &ListContinueWatchingQuery) -> Result<ItemList, Error> {
+        self.send(Method::GET, with_query(path(&["me", "continue-watching"])?, query)?, None::<&()>).await
+    }
+
+    /// The next episode of each show this account is part way through.
+    pub async fn list_next_up(&self, query: &ListNextUpQuery) -> Result<ItemList, Error> {
+        self.send(Method::GET, with_query(path(&["me", "next-up"])?, query)?, None::<&()>).await
+    }
+
+    /// The most watched titles, shows or libraries, with the time spent on each.
+    pub async fn get_watch_stats(&self, query: &GetWatchStatsQuery) -> Result<WatchStats, Error> {
+        self.send(Method::GET, with_query(path(&["me", "stats"])?, query)?, None::<&()>).await
+    }
+
+    /// A page of a library's For You feed, ordered from this account's own likes, comments, full watches and skips.
+    pub async fn list_for_you(&self, library_id: &str, query: &ListForYouQuery) -> Result<ForYouPage, Error> {
+        self.send(Method::GET, with_query(path(&["libraries", library_id, "for-you"])?, query)?, None::<&()>).await
+    }
+
+    /// Like or dislike a title, or clear it. Guests can't.
+    pub async fn set_reaction(&self, item_id: &str, body: &Reaction) -> Result<Reaction, Error> {
+        self.send(Method::PUT, path(&["items", item_id, "reaction"])?, Some(body)).await
+    }
+
+    /// Count one play of a title, for statistics and the For You feed.
+    pub async fn record_view(&self, item_id: &str, body: &ViewEvent) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["items", item_id, "view"])?, Some(body)).await
+    }
+
+    /// What this account searched for lately, the newest first.
+    pub async fn list_recent_searches(&self) -> Result<RecentSearches, Error> {
+        self.send(Method::GET, path(&["search", "recent"])?, None::<&()>).await
+    }
+
+    /// Keep a search among the recent ones. A search that carries on from the newest one takes its place.
+    pub async fn remember_search(&self, body: &RememberedSearch) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["search", "recent"])?, Some(body)).await
+    }
+
+    /// Forget all recent searches, or with q just that one.
+    pub async fn forget_recent_searches(&self, query: &ForgetRecentSearchesQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["search", "recent"])?, query)?, None::<&()>).await
+    }
+
+    /// The collections this account can see, its own and the shared ones, Watch later first.
+    pub async fn list_collections(&self) -> Result<CollectionList, Error> {
+        self.send(Method::GET, path(&["collections"])?, None::<&()>).await
+    }
+
+    /// Make a collection, or a smart playlist that fills itself from a rule.
+    pub async fn create_collection(&self, body: &CollectionInput) -> Result<Collection, Error> {
+        self.send(Method::POST, path(&["collections"])?, Some(body)).await
+    }
+
+    /// Which of this account's own collections already hold a title.
+    pub async fn list_collections_holding(&self, query: &ListCollectionsHoldingQuery) -> Result<CollectionIds, Error> {
+        self.send(Method::GET, with_query(path(&["collections", "holding"])?, query)?, None::<&()>).await
+    }
+
+    /// What a smart playlist's rule would find, before it is saved.
+    pub async fn preview_collection_rule(&self, body: &CollectionPreviewInput) -> Result<CollectionPreview, Error> {
+        self.send(Method::POST, path(&["collections", "preview"])?, Some(body)).await
+    }
+
+    /// Put titles on this account's Watch later list. Only titles it may see are added. Guests can't.
+    pub async fn add_to_watch_later(&self, body: &CollectionTitles) -> Result<CollectionAdded, Error> {
+        self.send(Method::POST, path(&["collections", "watch-later", "items"])?, Some(body)).await
+    }
+
+    /// Take titles off Watch later. Titles that weren't on it are no error. Guests can't.
+    pub async fn remove_from_watch_later(&self, body: &CollectionTitles) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["collections", "watch-later", "items"])?, Some(body)).await
+    }
+
+    /// Open a collection, with a page of its titles. A smart playlist is worked out now.
+    pub async fn get_collection(
+        &self,
+        collection_id: &str,
+        query: &GetCollectionQuery,
+    ) -> Result<CollectionContents, Error> {
+        self.send(Method::GET, with_query(path(&["collections", collection_id])?, query)?, None::<&()>).await
+    }
+
+    /// Change a collection. What is left out stays. Watch later is never shared.
+    pub async fn update_collection(&self, collection_id: &str, body: &CollectionChange) -> Result<Collection, Error> {
+        self.send(Method::PUT, path(&["collections", collection_id])?, Some(body)).await
+    }
+
+    /// Delete a collection. What it held stays. Watch later can't be deleted.
+    pub async fn delete_collection(&self, collection_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["collections", collection_id])?, None::<&()>).await
+    }
+
+    /// The title that follows another when a collection is played through.
+    pub async fn get_next_in_collection(
+        &self,
+        collection_id: &str,
+        query: &GetNextInCollectionQuery,
+    ) -> Result<NextInCollection, Error> {
+        self.send(Method::GET, with_query(path(&["collections", collection_id, "next"])?, query)?, None::<&()>).await
+    }
+
+    /// Put titles in one of your own collections. A smart playlist fills itself, so it refuses.
+    pub async fn add_to_collection(
+        &self,
+        collection_id: &str,
+        body: &CollectionTitles,
+    ) -> Result<CollectionAdded, Error> {
+        self.send(Method::POST, path(&["collections", collection_id, "items"])?, Some(body)).await
+    }
+
+    /// Take titles out of one of your own collections.
+    pub async fn remove_from_collection(&self, collection_id: &str, body: &CollectionTitles) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["collections", collection_id, "items"])?, Some(body)).await
+    }
+
+    /// Comments on a title. Refused for a profile whose parents turned comments off.
+    pub async fn list_comments(&self, item_id: &str, query: &ListCommentsQuery) -> Result<CommentPage, Error> {
+        self.send(Method::GET, with_query(path(&["items", item_id, "comments"])?, query)?, None::<&()>).await
+    }
+
+    /// Write a comment. Adults only, and not where comments are turned off. An account may write 5000.
+    pub async fn add_comment(&self, item_id: &str, body: &CommentInput) -> Result<Comment, Error> {
+        self.send(Method::POST, path(&["items", item_id, "comments"])?, Some(body)).await
+    }
+
+    /// Change a comment. Only its writer (or an administrator) may.
+    pub async fn edit_comment(&self, comment_id: &str, body: &CommentText) -> Result<Comment, Error> {
+        self.send(Method::PUT, path(&["comments", comment_id])?, Some(body)).await
+    }
+
+    /// Delete a comment and the replies to it. Only its writer (or an administrator) may.
+    pub async fn delete_comment(&self, comment_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["comments", comment_id])?, None::<&()>).await
+    }
+
+    /// The creators of short videos, channel videos and music videos with something this account may see.
+    pub async fn list_creators(&self, query: &ListCreatorsQuery) -> Result<CreatorList, Error> {
+        self.send(Method::GET, with_query(path(&["creators"])?, query)?, None::<&()>).await
+    }
+
+    /// One creator and its playlists.
+    pub async fn get_creator(&self, creator_id: &str) -> Result<CreatorPage, Error> {
+        self.send(Method::GET, path(&["creators", creator_id])?, None::<&()>).await
+    }
+
+    /// Change what a creator's page says. What is left out stays.
+    pub async fn update_creator(&self, creator_id: &str, body: &CreatorChange) -> Result<Creator, Error> {
+        self.send(Method::PUT, path(&["creators", creator_id])?, Some(body)).await
+    }
+
+    /// A creator's picture, or 404 when it has none.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_creator_art_path(&self, creator_id: &str, kind: &str) -> Result<String, Error> {
+        path(&["creators", creator_id, "art", kind])
+    }
+
+    /// Follow a creator, or stop following. Guests can't.
+    pub async fn subscribe_to_creator(&self, creator_id: &str, body: &SubscribeInput) -> Result<Subscription, Error> {
+        self.send(Method::PUT, path(&["creators", creator_id, "subscribe"])?, Some(body)).await
+    }
+
     /// The folders and files in a folder of the server's computer, to pick a library's folders from.
     pub async fn list_folder(&self, query: &ListFolderQuery) -> Result<FolderListing, Error> {
         self.send(Method::GET, with_query(path(&["fs"])?, query)?, None::<&()>).await
     }
 
     /// Titles, filtered and sorted by the server.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn list_items(&self, query: &ListItemsQuery) -> Result<ItemPage, Error> {
         self.send(Method::GET, with_query(path(&["items"])?, query)?, None::<&()>).await
     }
 
     /// One title.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn get_item(&self, item_id: &str) -> Result<Item, Error> {
         self.send(Method::GET, path(&["items", item_id])?, None::<&()>).await
     }
 
+    /// Where this account got to in a title. Nothing kept yet reads as the start.
+    pub async fn get_progress(&self, item_id: &str) -> Result<Progress, Error> {
+        self.send(Method::GET, path(&["items", item_id, "progress"])?, None::<&()>).await
+    }
+
     /// Keep where this account got to. Send it every 10 seconds and when stopping.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn save_progress(&self, item_id: &str, body: &ProgressInput) -> Result<(), Error> {
         self.send_empty(Method::PUT, path(&["items", item_id, "progress"])?, Some(body)).await
+    }
+
+    /// The sound of a song, as the file holds it, for a player that asks for pieces.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn stream_item_audio_path(&self, item_id: &str) -> Result<String, Error> {
+        path(&["items", item_id, "stream"])
+    }
+
+    /// Attach a title to another, as an extra of it or as another copy (a version), so lists show only the other one.
+    pub async fn attach_item(&self, item_id: &str, body: &LinkInput) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["items", item_id, "link"])?, Some(body)).await
+    }
+
+    /// Make an attached title a title of its own again.
+    pub async fn detach_item(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["items", item_id, "link"])?, None::<&()>).await
+    }
+
+    /// Mark a title watched by hand. For a show, a season, an artist or an album, every title in it.
+    pub async fn set_watched(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["items", item_id, "watched"])?, None::<&()>).await
+    }
+
+    /// Mark a title not watched. For a show, a season, an artist or an album, every title in it.
+    pub async fn clear_watched(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["items", item_id, "watched"])?, None::<&()>).await
+    }
+
+    /// Find titles by words from their name or their people, while typing. The last word may be a start.
+    pub async fn search_items(&self, query: &SearchItemsQuery) -> Result<ItemPage, Error> {
+        self.send(Method::GET, with_query(path(&["search"])?, query)?, None::<&()>).await
     }
 
     /// The libraries this account may open.
@@ -213,10 +423,142 @@ impl<T: Transport> Client<T> {
     }
 
     /// Look for new, changed and missing files.
+    pub async fn start_scan(&self, library_id: &str, body: &ScanRequest) -> Result<ScanStarted, Error> {
+        self.send(Method::POST, path(&["libraries", library_id, "scan"])?, Some(body)).await
+    }
+
+    /// How a library's scan is, or what the last one said.
+    pub async fn get_scan(&self, library_id: &str) -> Result<ScanStatus, Error> {
+        self.send(Method::GET, path(&["libraries", library_id, "scan"])?, None::<&()>).await
+    }
+
+    /// Choose whether NFO files this server did not write are used.
+    pub async fn set_library_nfo(&self, library_id: &str, body: &NfoChoice) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["libraries", library_id, "nfo"])?, Some(body)).await
+    }
+
+    /// Mark a library read-only or writable.
+    pub async fn set_library_read_only(&self, library_id: &str, body: &ReadOnlyChoice) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["libraries", library_id, "read-only"])?, Some(body)).await
+    }
+
+    /// Delete the metadata files this server wrote beside the media.
+    pub async fn purge_library_metadata(&self, library_id: &str) -> Result<PurgeResult, Error> {
+        self.send(Method::POST, path(&["libraries", library_id, "purge-metadata"])?, None::<&()>).await
+    }
+
+    /// Forget what was downloaded about one library, to match it again from its file names.
+    pub async fn forget_library_metadata(&self, library_id: &str, body: &ForgetRequest) -> Result<ForgetResult, Error> {
+        self.send(Method::POST, path(&["libraries", library_id, "forget-metadata"])?, Some(body)).await
+    }
+
+    /// Forget what was downloaded about every library.
+    pub async fn forget_all_metadata(&self, body: &ForgetRequest) -> Result<ForgetResult, Error> {
+        self.send(Method::POST, path(&["libraries", "forget-metadata"])?, Some(body)).await
+    }
+
+    /// What in the libraries needs a look.
+    pub async fn get_library_health(&self, query: &GetLibraryHealthQuery) -> Result<LibraryHealth, Error> {
+        self.send(Method::GET, with_query(path(&["health", "library"])?, query)?, None::<&()>).await
+    }
+
+    /// Read the NFO and JSON files beside the titles, and list those that cannot be used.
+    pub async fn start_health_check(&self, query: &StartHealthCheckQuery) -> Result<HealthCheckState, Error> {
+        self.send(Method::POST, with_query(path(&["health", "library", "check"])?, query)?, None::<&()>).await
+    }
+
+    /// Stop the check that is running.
+    pub async fn stop_health_check(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["health", "library", "check"])?, None::<&()>).await
+    }
+
+    /// Apply one fix to one problem.
+    pub async fn fix_library_health(&self, body: &HealthFix) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["health", "library", "fix"])?, Some(body)).await
+    }
+
+    /// Whether logos are downloaded, from where, and how far the server has got.
+    pub async fn get_logo_service(&self) -> Result<LogoService, Error> {
+        self.send(Method::GET, path(&["logos", "status"])?, None::<&()>).await
+    }
+
+    /// Agree to downloading logos, or decline. Declining can also remove what was downloaded.
+    pub async fn set_logo_consent(&self, body: &LogoConsentInput) -> Result<LogoService, Error> {
+        self.send(Method::PUT, path(&["logos", "consent"])?, Some(body)).await
+    }
+
+    /// What to show for many names at once.
+    pub async fn lookup_logos(&self, body: &LogoLookup) -> Result<LogoList, Error> {
+        self.send(Method::POST, path(&["logos", "lookup"])?, Some(body)).await
+    }
+
+    /// Where every logo came from, as its licence asks.
+    pub async fn get_logo_credits(&self) -> Result<LogoCredits, Error> {
+        self.send(Method::GET, path(&["logos", "credits"])?, None::<&()>).await
+    }
+
+    /// Every name the service knows, for an administrator to find one and change it.
+    pub async fn list_logos(&self, query: &ListLogosQuery) -> Result<LogoPage, Error> {
+        self.send(Method::GET, with_query(path(&["logos"])?, query)?, None::<&()>).await
+    }
+
+    /// A picture a source offers, fetched by the server, so a browser never talks to the source.
     ///
-    /// Planned: the server answers 501 for now.
-    pub async fn start_scan(&self, library_id: &str) -> Result<Task, Error> {
-        self.send(Method::POST, path(&["libraries", library_id, "scan"])?, None::<&()>).await
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_logo_preview_path(&self, query: &GetLogoPreviewQuery) -> Result<String, Error> {
+        with_query(path(&["logos", "preview"])?, query)
+    }
+
+    /// One logo, with which of its versions are an administrator's own.
+    pub async fn get_logo(&self, logo_id: &str) -> Result<Logo, Error> {
+        self.send(Method::GET, path(&["logos", logo_id])?, None::<&()>).await
+    }
+
+    /// Choose a picture a source offers, use another downloaded logo for this name, or set what is known about it.
+    pub async fn change_logo(&self, logo_id: &str, body: &LogoChange) -> Result<Logo, Error> {
+        self.send(Method::PUT, path(&["logos", logo_id])?, Some(body)).await
+    }
+
+    /// A logo's picture.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_logo_image_path(&self, logo_id: &str, query: &GetLogoImageQuery) -> Result<String, Error> {
+        with_query(path(&["logos", logo_id, "image"])?, query)
+    }
+
+    /// What a source has for this name, to choose from, and the logos already downloaded that could be used again.
+    pub async fn list_logo_candidates(
+        &self,
+        logo_id: &str,
+        query: &ListLogoCandidatesQuery,
+    ) -> Result<LogoCandidates, Error> {
+        self.send(Method::GET, with_query(path(&["logos", logo_id, "candidates"])?, query)?, None::<&()>).await
+    }
+
+    /// Use a picture of the administrator's own for this name. The body is the picture, up to 8 MB.
+    pub async fn upload_logo(&self, logo_id: &str, content_type: &str, body: bytes::Bytes) -> Result<Logo, Error> {
+        self.upload(Method::PUT, path(&["logos", logo_id, "upload"])?, content_type, body).await
+    }
+
+    /// How the white and dark versions are drawn. They are drawn again at once.
+    pub async fn set_logo_drawing(&self, logo_id: &str, body: &LogoDrawing) -> Result<Logo, Error> {
+        self.send(Method::PUT, path(&["logos", logo_id, "drawing"])?, Some(body)).await
+    }
+
+    /// An administrator's own white or dark version, in place of the drawn one.
+    pub async fn upload_own_logo_variant(
+        &self,
+        logo_id: &str,
+        variant: &str,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<Logo, Error> {
+        self.upload(Method::PUT, path(&["logos", logo_id, "own", variant])?, content_type, body).await
+    }
+
+    /// Back to the drawn version.
+    pub async fn remove_own_logo_variant(&self, logo_id: &str, variant: &str) -> Result<Logo, Error> {
+        self.send(Method::DELETE, path(&["logos", logo_id, "own", variant])?, None::<&()>).await
     }
 
     /// Every installed module, with what it asks for and what was agreed to.
@@ -230,17 +572,137 @@ impl<T: Transport> Client<T> {
     }
 
     /// Say what this device can play, and get the best way to play the title on it.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn start_playback(&self, item_id: &str, body: &PlaybackRequest) -> Result<Playback, Error> {
         self.send(Method::POST, path(&["items", item_id, "playback"])?, Some(body)).await
     }
 
     /// Stop. Its addresses end at once, and so does any transcoding.
+    pub async fn stop_playback(&self, playback_id: &str, query: &StopPlaybackQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["playbacks", playback_id])?, query)?, None::<&()>).await
+    }
+
+    /// The file of a direct playback, in pieces when a Range header asks for them.
     ///
-    /// Planned: the server answers 501 for now.
-    pub async fn stop_playback(&self, playback_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["playbacks", playback_id])?, None::<&()>).await
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_playback_file_path(&self, playback_id: &str) -> Result<String, Error> {
+        path(&["playbacks", playback_id, "file"])
+    }
+
+    /// The master playlist of an HLS playback, with its subtitles listed.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_playback_master_path(&self, playback_id: &str) -> Result<String, Error> {
+        path(&["playbacks", playback_id, "master.m3u8"])
+    }
+
+    /// The media playlist of an HLS playback.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_playback_playlist_path(
+        &self,
+        playback_id: &str,
+        query: &GetPlaybackPlaylistQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["playbacks", playback_id, "playlist.m3u8"])?, query)
+    }
+
+    /// One piece of an HLS playback, made when it is asked for.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_playback_segment_path(
+        &self,
+        playback_id: &str,
+        segment: &str,
+        query: &GetPlaybackSegmentQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["playbacks", playback_id, "segments", segment])?, query)
+    }
+
+    /// The subtitles of a playback, as WebVTT (N.vtt) or as an HLS playlist of that file (N.m3u8).
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_playback_subtitles_path(&self, playback_id: &str, file: &str) -> Result<String, Error> {
+        path(&["playbacks", playback_id, "subtitles", file])
+    }
+
+    /// Tell the server how fast the player is playing, so the conversion keeps ahead of it.
+    pub async fn set_playback_rate(&self, playback_id: &str, body: &PlaybackRate) -> Result<PlaybackPace, Error> {
+        self.send(Method::PUT, path(&["playbacks", playback_id, "rate"])?, Some(body)).await
+    }
+
+    /// What a playback's conversion is using, and how it is keeping up.
+    pub async fn get_playback_work(&self, playback_id: &str) -> Result<PlaybackWork, Error> {
+        self.send(Method::GET, path(&["playbacks", playback_id, "work"])?, None::<&()>).await
+    }
+
+    /// The devices this server knows how to play for, to start from when an app says nothing more about itself.
+    pub async fn list_playback_profiles(&self) -> Result<PlaybackProfiles, Error> {
+        self.send(Method::GET, path(&["playback", "profiles"])?, None::<&()>).await
+    }
+
+    /// Bytes to download, to measure what the connection carries. Send what was measured as measuredKbps.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_speed_test_path(&self, query: &GetSpeedTestQuery) -> Result<String, Error> {
+        with_query(path(&["playback", "speedtest"])?, query)
+    }
+
+    /// The play queue of this sign-in.
+    pub async fn get_queue(&self) -> Result<Queue, Error> {
+        self.send(Method::GET, path(&["queue"])?, None::<&()>).await
+    }
+
+    /// Start the queue over, from titles or from another sign-in's queue.
+    pub async fn start_queue(&self, query: &StartQueueQuery, body: &QueueStart) -> Result<Queue, Error> {
+        self.send(Method::PUT, with_query(path(&["queue"])?, query)?, Some(body)).await
+    }
+
+    /// Shuffle or repeat. The shuffled order is kept by the server, so it stays the same on every device.
+    pub async fn change_queue(&self, query: &ChangeQueueQuery, body: &QueueSettings) -> Result<Queue, Error> {
+        self.send(Method::PATCH, with_query(path(&["queue"])?, query)?, Some(body)).await
+    }
+
+    /// What this profile's other sign-ins are playing.
+    pub async fn list_queues(&self) -> Result<QueueList, Error> {
+        self.send(Method::GET, path(&["queues"])?, None::<&()>).await
+    }
+
+    /// Add titles to play next or at the end.
+    pub async fn add_to_queue(&self, query: &AddToQueueQuery, body: &QueueAdd) -> Result<Queue, Error> {
+        self.send(Method::POST, with_query(path(&["queue", "items"])?, query)?, Some(body)).await
+    }
+
+    /// Take an entry out. When it is the one playing, the one after it is.
+    pub async fn remove_from_queue(&self, entry_id: &str, query: &RemoveFromQueueQuery) -> Result<Queue, Error> {
+        self.send(Method::DELETE, with_query(path(&["queue", "items", entry_id])?, query)?, None::<&()>).await
+    }
+
+    /// Move an entry to a place in the order.
+    pub async fn move_in_queue(
+        &self,
+        entry_id: &str,
+        query: &MoveInQueueQuery,
+        body: &QueuePosition,
+    ) -> Result<Queue, Error> {
+        self.send(Method::PUT, with_query(path(&["queue", "items", entry_id, "position"])?, query)?, Some(body)).await
+    }
+
+    /// Make an entry the one that is playing.
+    pub async fn set_queue_current(
+        &self,
+        query: &SetQueueCurrentQuery,
+        body: &QueueCurrentInput,
+    ) -> Result<Queue, Error> {
+        self.send(Method::PUT, with_query(path(&["queue", "current"])?, query)?, Some(body)).await
+    }
+
+    /// Go to the next or the previous entry, and start playing it.
+    pub async fn advance_queue(
+        &self,
+        query: &AdvanceQueueQuery,
+        body: &QueueAdvanceInput,
+    ) -> Result<QueueAdvance, Error> {
+        self.send(Method::POST, with_query(path(&["queue", "advance"])?, query)?, Some(body)).await
     }
 
     /// A page built for this person and this device, as an SDUI document. The first page is called home.

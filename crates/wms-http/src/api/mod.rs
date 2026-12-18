@@ -10,15 +10,27 @@ use wms_api::Problem;
 use wms_core as core;
 
 mod accounts;
+mod activity;
+mod collections;
+mod comments;
+mod creators;
 mod fs;
+mod health;
 mod items;
 mod libraries;
+mod logos;
 mod modules;
 mod name;
 mod playback;
+mod queue;
+pub use playback::StartedDisc;
+pub(crate) use playback::{address, protected};
+mod ranged;
+mod scan;
 mod screens;
 mod server;
 mod settings;
+mod stream;
 mod tasks;
 
 /// An error from the rules, as the contract says it.
@@ -71,9 +83,41 @@ pub(crate) fn problem(error: core::Error) -> Problem {
     }
 }
 
+/// An error from the library, as the contract says it.
+pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
+    match error {
+        wms_library::Error::NotFound => Problem::not_found(),
+        wms_library::Error::Stale(current) => Problem::stale_queue(queue::queue(*current)),
+        wms_library::Error::Full => Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "queue_full", "The queue is full")
+            .detail("A queue holds up to 1000 entries."),
+        wms_library::Error::Conflict(words) => {
+            Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words)
+        }
+        wms_library::Error::Invalid { field, message } => {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                .detail(message)
+                .field(format!("/{field}"))
+        }
+        e @ (wms_library::Error::Database(_) | wms_library::Error::Db(_)) => Problem::internal(&e),
+    }
+}
+
+/// One kind of word for another, where both sides spell it the same way (an enum of the contract and one of the rules).
+fn same<A: serde::Serialize, B: serde::de::DeserializeOwned>(a: &A) -> Option<B> {
+    serde_json::from_value(serde_json::to_value(a).ok()?).ok()
+}
+
 /// An id from an address. One that isn't a number leads nowhere, like one nobody has.
 fn number(id: &str) -> Result<i64, Problem> {
     id.parse().map_err(|_| Problem::not_found())
+}
+
+/// Guests look and don't keep anything: lists, likes and follows are for the other profiles.
+fn not_guest(viewer: &wms_core::Viewer) -> Result<(), Problem> {
+    if viewer.account.role == core::Role::Guest {
+        return Err(problem(core::Error::NotAllowed("A guest can't keep lists, likes or follows.")));
+    }
+    Ok(())
 }
 
 fn when(seconds: i64) -> String {

@@ -450,6 +450,60 @@ impl Tools {
         parse_ffprobe(&json, None)
     }
 
+    /// Reads the first bytes of a stream with ffprobe, which is given them on its standard input and nothing else:
+    /// no path, no list. `head` is as much of the stream as the caller will spend (a few megabytes); `format` names
+    /// the container (`mpeg`, `mpegts`) when it is known. What the bytes don't show (a duration, say) is left out.
+    ///
+    /// # Errors
+    /// ffprobe could not be started, took too long, or found nothing it could read.
+    pub async fn probe_bytes(&self, head: &[u8], format: Option<&str>) -> Result<MediaInfo> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let _slot = self.probe_slots.acquire().await.map_err(|_| MediaError::BadOutput("probe slots closed".into()))?;
+        let mut a = args(PROBE_ARGS);
+        a.extend(args(["-probesize", "8M", "-analyzeduration", "10M", "-protocol_whitelist", "pipe"]));
+        if let Some(f) = format {
+            a.extend(args(["-f", f]));
+        }
+        a.extend(args(["-i", "pipe:0"]));
+        let name = "ffprobe".to_string();
+        let mut child = crate::proc::Child::spawn_with_stdin(
+            &self.ffprobe,
+            &a,
+            false,
+            std::process::Stdio::piped(),
+            std::process::Stdio::piped(),
+            std::process::Stdio::null(),
+        )?;
+        let mut stdin = child.inner_mut().stdin.take();
+        let mut stdout = child.inner_mut().stdout.take();
+        let feed = async {
+            if let Some(mut s) = stdin.take() {
+                // ffprobe may stop reading once it has seen enough; a broken pipe is then fine.
+                let _ = s.write_all(head).await;
+                let _ = s.shutdown().await;
+            }
+        };
+        let read = async {
+            let mut out = Vec::new();
+            if let Some(o) = stdout.as_mut() {
+                o.take(8 << 20).read_to_end(&mut out).await.map(|_| out)
+            } else {
+                Ok(out)
+            }
+        };
+        let work = async { tokio::join!(feed, read).1 };
+        let out = match tokio::time::timeout(Duration::from_secs(60), work).await {
+            Ok(Ok(o)) => o,
+            Ok(Err(source)) => return Err(MediaError::Io { program: name, source }),
+            Err(_) => {
+                let _ = child.kill().await;
+                return Err(MediaError::TimedOut { program: name, seconds: 60 });
+            }
+        };
+        let _ = child.wait().await;
+        parse_ffprobe(&out, None)
+    }
+
     async fn probe_json(&self, input: &[OsString]) -> Result<Vec<u8>> {
         // Only a few at once: anyone signed in can ask for a title's details as often as they like.
         let _slot = self.probe_slots.acquire().await.map_err(|_| MediaError::BadOutput("probe slots closed".into()))?;

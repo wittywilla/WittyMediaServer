@@ -165,6 +165,16 @@ async fn accounts_come_and_go() {
 }
 
 #[tokio::test]
+async fn an_account_number_is_never_given_twice() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let ada = add(&owner, "Ada", Role::Adult).await;
+    owner.delete_account(&ada.id).await.unwrap();
+    let bob = add(&owner, "Bob", Role::Adult).await;
+    assert_ne!(ada.id, bob.id, "the number of a deleted account is not reused");
+}
+
+#[tokio::test]
 async fn libraries() {
     let server = Server::start().await;
     let owner = server.owner().await;
@@ -829,6 +839,23 @@ async fn screen_time_is_counted_and_runs_out() {
     // Nothing limits an adult, but what they play is still counted.
     let me = owner.get_me().await.unwrap();
     assert!(owner.get_screen_time(&me.id).await.unwrap().allowed);
+}
+
+#[tokio::test]
+async fn what_is_written_beside_the_media_is_on_until_it_is_turned_off() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let now = owner.get_settings().await.unwrap();
+    assert!(now.save_metadata && now.save_wittyinfo);
+    let off = SettingsChange { save_metadata: Some(false), ..Default::default() };
+    let now = owner.change_settings(&off).await.unwrap();
+    assert!(!now.save_metadata && now.save_wittyinfo, "one at a time");
+    assert!(!server.core.settings().await.unwrap().writes_wittyinfo(), "the info file needs the metadata too");
+    let both = SettingsChange { save_metadata: Some(true), save_wittyinfo: Some(false), ..Default::default() };
+    let now = owner.change_settings(&both).await.unwrap();
+    assert!(now.save_metadata && !now.save_wittyinfo);
+    assert!(!owner.get_settings().await.unwrap().save_wittyinfo, "kept");
+    assert!(!server.core.settings().await.unwrap().writes_wittyinfo());
 }
 
 fn at(path: &std::path::Path) -> ListFolderQuery {

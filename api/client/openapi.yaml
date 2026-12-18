@@ -36,7 +36,7 @@ components:
   schemas:
     Problem:
       type: object
-      description: An error (RFC 9457).
+      description: 'An error (RFC 9457). For a play queue write that was based on an old version (412), current is the queue as it is now.'
       required: [title, status, code]
       properties:
         title: { type: string, description: 'What went wrong, in a few words.' }
@@ -45,3 +45,4 @@ components:
         detail: { type: string, description: 'More about it, in plain words that can be shown as they are.' }
         fix: { type: string, description: 'What to do about it, when there is something.' }
         field: { type: string, description: 'The field of the request that is wrong, as a JSON Pointer.' }
+        current: { $ref: '#/components/schemas/Queue' }

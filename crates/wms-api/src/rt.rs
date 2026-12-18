@@ -80,6 +80,11 @@ pub struct Reply<T> {
 }
 
 impl<T> Reply<T> {
+    /// What it answers with, for a handler that builds its answer from another's.
+    pub fn into_value(self) -> T {
+        self.value
+    }
+
     /// Adds a header.
     pub fn header(mut self, name: HeaderName, value: HeaderValue) -> Self {
         self.headers.append(name, value);
@@ -110,8 +115,17 @@ impl Problem {
             detail: None,
             fix: None,
             field: None,
+            current: None,
         };
         Problem { body: Box::new(body), headers: HeaderMap::new() }
+    }
+
+    /// A write to the play queue that was based on a version that has been replaced since: the queue as it is now.
+    pub fn stale_queue(current: types::Queue) -> Self {
+        let mut problem =
+            Problem::new(StatusCode::PRECONDITION_FAILED, "stale_queue", "The queue was changed since you last looked");
+        problem.body.current = Some(current);
+        problem
     }
 
     /// Adds more about it, fit to show.
@@ -196,6 +210,15 @@ impl IntoResponse for Problem {
     }
 }
 
+/// A body that is bytes as they are, with what they are.
+#[derive(Debug, Clone)]
+pub struct Upload {
+    /// The content type it came with, one the contract names.
+    pub content_type: String,
+    /// The bytes.
+    pub bytes: bytes::Bytes,
+}
+
 /// One request, after its caller was let in.
 #[derive(Debug)]
 pub struct Call {
@@ -220,6 +243,27 @@ impl Call {
         Ok(query)
     }
 
+    /// What the request says its body is, without parameters, in lower case.
+    fn content_type(&self) -> String {
+        let kind = self.parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
+        kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase()
+    }
+
+    /// A body that is bytes as they are, such as a picture, of one of the content types the contract names. Its size
+    /// is the operation's `x-witty-max-body`.
+    pub async fn upload(self, allowed: &[&str]) -> Result<Upload, Problem> {
+        let content_type = self.content_type();
+        if !allowed.contains(&content_type.as_str()) {
+            return Err(Problem::new(
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "wrong_type",
+                "That kind of file isn't taken here",
+            )
+            .detail(format!("The Content-Type must be one of: {}.", allowed.join(", "))));
+        }
+        Ok(Upload { content_type, bytes: self.read().await? })
+    }
+
     /// The body, checked against the contract.
     pub async fn body<B: DeserializeOwned + Validate>(self) -> Result<B, Problem> {
         let bytes = self.read_json().await?;
@@ -228,13 +272,17 @@ impl Call {
 
     /// The whole JSON body, within the operation's limit and time. Not generic, so every operation shares it.
     #[inline(never)]
-    async fn read_json(self) -> Result<axum::body::Bytes, Problem> {
-        let kind = self.parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    async fn read_json(self) -> Result<bytes::Bytes, Problem> {
         // Anything but JSON is refused: a form on another site can send text, but not this type.
-        if !kind.split(';').next().unwrap_or_default().trim().eq_ignore_ascii_case("application/json") {
+        if self.content_type() != "application/json" {
             return Err(Problem::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "not_json", "Send JSON")
                 .detail("The Content-Type must be application/json."));
         }
+        self.read().await
+    }
+
+    /// The whole body, within the operation's limit and time.
+    async fn read(self) -> Result<bytes::Bytes, Problem> {
         let limit = self.operation.body_limit();
         let read = Limited::new(self.body, limit).collect();
         match tokio::time::timeout(self.operation.body_time(), read).await {
@@ -246,6 +294,7 @@ impl Call {
             Ok(Err(_)) => Err(Problem::unreadable("It stopped part-way.".into())),
             Ok(Ok(body)) => Ok(body.to_bytes()),
         }
+    }
     }
 }
 

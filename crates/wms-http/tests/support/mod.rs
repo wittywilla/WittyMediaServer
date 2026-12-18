@@ -26,7 +26,10 @@ pub const PASSWORD: &str = "correct-horse-battery";
 
 pub struct Server {
     pub address: SocketAddr,
+    /// The app itself, for what only code in the server calls.
+    pub app: App,
     pub core: Core,
+    pub db: Db,
     pub network: wms_http::Network,
     _folder: TempDir,
 }
@@ -98,19 +101,93 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
+        Server::start_all(setup_from_home, None, false, None).await
+    }
+
+    /// A server that can convert video, or nothing where this machine has no FFmpeg.
+    pub async fn start_media() -> Option<Server> {
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+        Some(Server::start_everything(false, None, false, None, Some(tools), None).await)
+    }
+
+    /// As `start_media`, with playbacks that go after `idle` without being asked for.
+    pub async fn start_media_idle(idle: std::time::Duration) -> Option<Server> {
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+        Some(Server::start_everything(false, None, false, None, Some(tools), Some(idle)).await)
+    }
+
+    /// With the internet answered by `answer`, so nothing leaves the test.
+    pub async fn start_fake(answer: wms_http::Fake) -> Server {
+        Server::start_all(false, Some(answer), false, None).await
+    }
+
+    /// With the first account made already, named `owner`, so a test signs in with `sign_in`.
+    pub async fn start_scanning() -> Server {
+        Server::start_all(false, None, true, None).await
+    }
+
+    /// The same, with the metadata services answering from these fixtures.
+    pub async fn start_describing(fetch: wms_metadata::FixtureFetch) -> Server {
+        Server::start_all(false, None, true, Some(fetch)).await
+    }
+
+    async fn start_all(
+        setup_from_home: bool,
+        fake: Option<wms_http::Fake>,
+        scanning: bool,
+        fetch: Option<wms_metadata::FixtureFetch>,
+    ) -> Server {
+        Server::start_everything(setup_from_home, fake, scanning, fetch, None, None).await
+    }
+
+    async fn start_everything(
+        setup_from_home: bool,
+        fake: Option<wms_http::Fake>,
+        scanning: bool,
+        fetch: Option<wms_metadata::FixtureFetch>,
+        tools: Option<wms_media::Tools>,
+        idle: Option<std::time::Duration>,
+    ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
-        let core = Core::new(db).await.unwrap();
+        let core = Core::new(db.clone()).await.unwrap();
+        let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
-        let router = App::new(core.clone(), "test".into(), network.clone())
-            .setup_from_home(setup_from_home)
-            .modules(modules)
-            .router();
+        let here = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+        if scanning {
+            core.create_first_account("owner", PASSWORD.into(), "test".into(), None, here).await.unwrap();
+        }
+        // Nothing here asks the internet: the services answer from fixtures.
+        let fetch = std::sync::Arc::new(fetch.unwrap_or_default());
+        let base = wms_metadata::Config {
+            tvmaze_on: false,
+            wikidata_on: false,
+            pacing: wms_metadata::config::Pacing::off(),
+            ..Default::default()
+        };
+        let scan =
+            wms_http::Scan::build(core.clone(), library.clone(), &folder.path().join("metadata"), fetch, None, base);
+        let mut app =
+            App::new(core.clone(), library.clone(), folder.path().join("logos"), "test".into(), network.clone(), scan)
+                .setup_from_home(setup_from_home)
+                .modules(modules);
+        if let Some(answer) = fake {
+            app = app.with_fake_internet(answer);
+        }
+        let mut app = app;
+        app = match tools {
+            Some(tools) => app.with_playback(wms_http::Playback::new(tools, folder.path().join("transcode"), 2)),
+            None => app,
+        };
+        if let Some(idle) = idle {
+            app = app.playback_idle(idle);
+        }
+        let router = app.clone().router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, network, _folder: folder }
+        Server { address, app, core, db, network, _folder: folder }
     }
 
     pub fn wire(&self) -> Wire {
@@ -178,7 +255,15 @@ impl Server {
         let (parts, body) = self.wire().open(request.body(body).unwrap()).await.unwrap().into_parts();
         let endless = parts.headers.get(header::CONTENT_TYPE).is_some_and(|kind| kind == "text/event-stream");
         let body = if endless { Bytes::new() } else { body.collect().await.unwrap().to_bytes() };
-        (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
+        (parts.status, parts.headers, String::from_utf8_lossy(&body).into_owned())
+    }
+
+    /// One request, with the answer's body as it came.
+    pub async fn bytes(&self, method: &str, path: &str, token: &str) -> (StatusCode, http::HeaderMap, Bytes) {
+        let request =
+            Request::builder().method(method).uri(path).header(header::AUTHORIZATION, format!("Bearer {token}"));
+        let (parts, body) = self.wire().open(request.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
+        (parts.status, parts.headers, body.collect().await.unwrap().to_bytes())
     }
 
     /// One request with these headers and a JSON body.

@@ -49,4 +49,39 @@ impl LibrariesApi for App {
         self.core.delete_library(number(&library_id)?).await.map_err(problem)?;
         Ok(().into())
     }
+
+    async fn start_scan(&self, _: Caller, library_id: String, body: ScanRequest) -> Outcome<ScanStarted> {
+        Ok(self.start_scan_of(&library_id, body).await?.into())
+    }
+
+    async fn get_scan(&self, caller: Caller, library_id: String) -> Outcome<ScanStatus> {
+        Ok(self.scan_of(&caller, &library_id).await?.into())
+    }
+
+    async fn set_library_nfo(&self, _: Caller, library_id: String, body: NfoChoice) -> Outcome<()> {
+        self.choose_nfo(&library_id, body.r#use).await?;
+        Ok(().into())
+    }
+
+    async fn set_library_read_only(&self, _: Caller, library_id: String, body: ReadOnlyChoice) -> Outcome<()> {
+        self.choose_read_only(&library_id, body.read_only).await?;
+        Ok(().into())
+    }
+
+    async fn purge_library_metadata(&self, _: Caller, library_id: String) -> Outcome<PurgeResult> {
+        Ok(self.purge(&library_id).await?.into())
+    }
+
+    async fn forget_library_metadata(
+        &self,
+        _: Caller,
+        library_id: String,
+        body: ForgetRequest,
+    ) -> Outcome<ForgetResult> {
+        Ok(self.forget_metadata(Some(&library_id), body).await?.into())
+    }
+
+    async fn forget_all_metadata(&self, _: Caller, body: ForgetRequest) -> Outcome<ForgetResult> {
+        Ok(self.forget_metadata(None, body).await?.into())
+    }
 }

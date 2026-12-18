@@ -51,6 +51,13 @@ pub enum Change {
         /// The library.
         library: i64,
     },
+    /// The play queue of one of an account's sessions changed, to this version.
+    Queue {
+        /// The account.
+        account: i64,
+        /// The queue's new version.
+        version: i64,
+    },
     /// Where an account got to in something it plays, or what it has watched.
     Progress {
         /// The account.
@@ -67,7 +74,7 @@ impl Change {
             Change::Libraries(library) => viewer.limits.allows_library(*library),
             Change::Task(_) => viewer.is_admin(),
             Change::Items { library } => viewer.limits.allows_library(*library),
-            Change::Progress { account } => *account == viewer.account.id,
+            Change::Progress { account } | Change::Queue { account, .. } => *account == viewer.account.id,
         }
     }
 }

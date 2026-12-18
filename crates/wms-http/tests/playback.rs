@@ -24,7 +24,7 @@ async fn seed(server: &Server, folder: &Path, bytes: usize) -> (i64, i64) {
         .db
         .write(move |tx| {
             tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Mixed', 'music', 0)", [])?;
-            let mut add = |kind: &str, title: &str, path: &str| -> i64 {
+            let add = |kind: &str, title: &str, path: &str| -> i64 {
                 tx.execute(
                     "INSERT INTO items (library_id, kind, key, title, sort_title, runtime_ms, added_at, updated_at)
                      VALUES (1, ?1, ?2, ?2, lower(?2), 1000, 0, 0)",

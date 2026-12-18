@@ -7,7 +7,6 @@
 
 use std::{
     future::Future,
-    io,
     path::{Path, PathBuf},
     pin::Pin,
     process::Stdio,

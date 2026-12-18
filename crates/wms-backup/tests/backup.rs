@@ -95,7 +95,7 @@ fn make(f: &Folders, password: Option<&str>) -> PathBuf {
 }
 
 fn restore(archive: &Path, password: Option<&str>, target: &Folders, parts: &[&str]) -> wms_backup::RestoreResult {
-    let inn = wms_backup::inspect(archive, password, target, &areas(), &Hooks::default()).expect("inspected");
+    let inn = wms_backup::inspect(archive, password, target, &areas(), &areas(), &Hooks::default()).expect("inspected");
     let parts: Vec<String> = if parts.is_empty() {
         inn.parts.iter().map(|p| p.id.clone()).collect()
     } else {
@@ -238,14 +238,14 @@ fn a_protected_backup_shows_nothing_and_needs_its_password() {
 
     let target = Folders::new(dir.path().join("a"));
     assert!(matches!(
-        wms_backup::inspect(&sealed, None, &target, &areas(), &Hooks::default()),
+        wms_backup::inspect(&sealed, None, &target, &areas(), &areas(), &Hooks::default()),
         Err(Error::PasswordNeeded)
     ));
     assert!(matches!(
-        wms_backup::inspect(&sealed, Some("wrong one!!"), &target, &Hooks::default()),
+        wms_backup::inspect(&sealed, Some("wrong one!!"), &target, &areas(), &Hooks::default()),
         Err(Error::WrongPassword)
     ));
-    let ok = wms_backup::inspect(&sealed, Some("correct horse"), &target, &Hooks::default()).expect("opens");
+    let ok = wms_backup::inspect(&sealed, Some("correct horse"), &target, &areas(), &Hooks::default()).expect("opens");
     assert!(ok.protected && ok.accounts.iter().any(|a| a.name == "root" && a.admin));
     // A password shorter than eight characters is refused.
     let short = Options {
@@ -275,7 +275,7 @@ fn a_changed_protected_payload_is_refused() {
         },
         &[],
     );
-    let r = wms_backup::inspect(&broken, Some("correct horse"), &a, &Hooks::default());
+    let r = wms_backup::inspect(&broken, Some("correct horse"), &a, &areas(), &Hooks::default());
     assert!(matches!(r, Err(Error::Refused { .. }) | Err(Error::WrongPassword)), "{r:?}");
 }
 
@@ -288,7 +288,7 @@ fn hostile_archives_are_refused_with_a_reason() {
     type Change<'a> = &'a dyn Fn(&str, Vec<u8>) -> Option<Vec<u8>>;
     let check = |extra: &[(&str, &[u8])], change: Change| {
         rewrite(&good, &bad, change, extra);
-        refused(wms_backup::inspect(&bad, None, &a, &areas(), &Hooks::default()))
+        refused(wms_backup::inspect(&bad, None, &a, &areas(), &areas(), &Hooks::default()))
     };
     // A path that leaves its folder, an absolute one, and a Windows-style one.
     for name in ["artwork/../../evil.png", "/etc/evil", "artwork/a\\b.png", "artwork/con.png"] {
@@ -339,7 +339,7 @@ fn hostile_archives_are_refused_with_a_reason() {
     assert!(check(&[], &|n, b| (n != "manifest.json").then_some(b)).contains("no manifest"));
     // Not a ZIP at all.
     fs::write(&bad, b"this is not a zip file at all, just some words").expect("write");
-    assert!(refused(wms_backup::inspect(&bad, None, &a, &areas(), &Hooks::default())).contains("ZIP"));
+    assert!(refused(wms_backup::inspect(&bad, None, &a, &areas(), &areas(), &Hooks::default())).contains("ZIP"));
 }
 
 #[test]
@@ -380,7 +380,7 @@ fn a_tampered_database_is_refused() {
             },
             &[],
         );
-        refused(wms_backup::inspect(&bad, None, &a, &areas(), &Hooks::default()))
+        refused(wms_backup::inspect(&bad, None, &a, &areas(), &areas(), &Hooks::default()))
     };
     assert!(
         tamper("CREATE TRIGGER evil AFTER INSERT ON settings BEGIN DELETE FROM accounts; END;").contains("trigger")
@@ -407,7 +407,7 @@ fn hostile_rows_are_cleaned_not_trusted() {
         c.execute("UPDATE libraries SET name = '<b>Films</b>\u{202e} night' WHERE id = 1", []).expect("name");
     }
     let archive = make(&a, None);
-    let inn = wms_backup::inspect(&archive, None, &a, &areas(), &Hooks::default()).expect("inspected");
+    let inn = wms_backup::inspect(&archive, None, &a, &areas(), &areas(), &Hooks::default()).expect("inspected");
     assert_eq!(inn.libraries[0].name, "Films night");
     assert_eq!(inn.libraries[0].folders, ["/media/a"]);
     assert_eq!(inn.dropped.iter().filter(|d| d.contains("library folder")).count(), 3, "{:?}", inn.dropped);
@@ -433,7 +433,7 @@ fn a_partial_restore_keeps_what_was_not_chosen() {
     assert_eq!(rows(&b, "SELECT name FROM libraries"), ["b films"]);
     assert!(!b.images.join("poster.png").exists() || fs::read(b.images.join("poster.png")).expect("poster") == PNG);
     // Choosing a part that needs another is refused, and so is one the backup doesn't hold.
-    let inn = wms_backup::inspect(&archive, None, &b, &areas(), &Hooks::default()).expect("inspected");
+    let inn = wms_backup::inspect(&archive, None, &b, &areas(), &areas(), &Hooks::default()).expect("inspected");
     let ask = |p: &[&str]| {
         inn.stage(&b, &StageOptions { parts: p.iter().map(|s| (*s).into()).collect(), hooks: Hooks::default() })
     };
@@ -450,7 +450,7 @@ fn a_restore_that_fails_is_rolled_back() {
     let a = server(dir.path(), "a", "root");
     let b = server(dir.path(), "b", "boss");
     let archive = make(&a, None);
-    let inn = wms_backup::inspect(&archive, None, &b, &areas(), &Hooks::default()).expect("inspected");
+    let inn = wms_backup::inspect(&archive, None, &b, &areas(), &areas(), &Hooks::default()).expect("inspected");
     let parts: Vec<String> = inn.parts.iter().map(|p| p.id.clone()).collect();
     inn.stage(&b, &StageOptions { parts, hooks: Hooks::default() }).expect("staged");
     // The database that was staged is damaged before the swap.
@@ -514,7 +514,7 @@ fn a_restore_waiting_for_the_next_start_can_be_cancelled() {
     let a = server(dir.path(), "a", "root");
     let archive = make(&a, None);
     assert!(!wms_backup::cancel(&a).expect("nothing"));
-    let inn = wms_backup::inspect(&archive, None, &a, &areas(), &Hooks::default()).expect("inspected");
+    let inn = wms_backup::inspect(&archive, None, &a, &areas(), &areas(), &Hooks::default()).expect("inspected");
     inn.stage(&a, &StageOptions { parts: vec!["settings".into()], hooks: Hooks::default() }).expect("staged");
     assert!(wms_backup::pending(&a).is_some() && a.data.join("restore-staged").exists());
     assert!(wms_backup::cancel(&a).expect("cancelled"));
@@ -594,7 +594,7 @@ fn a_scheduled_run_makes_a_backup_and_prunes() {
     assert_eq!(second.pruned.len(), 1);
     assert_eq!(wms_backup::list(&a).len(), 1);
     // The key opens what it made, with the password it came from.
-    assert!(wms_backup::inspect(&second.path, Some("long enough"), &a, &Hooks::default()).is_ok());
+    assert!(wms_backup::inspect(&second.path, Some("long enough"), &a, &areas(), &Hooks::default()).is_ok());
 }
 
 #[test]

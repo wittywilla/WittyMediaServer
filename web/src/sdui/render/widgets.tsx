@@ -17,7 +17,7 @@ import { date, t } from '../../i18n'
 const int = (v: number | undefined, d: number, lo: number, hi: number) => (v === undefined ? d : Math.min(hi, Math.max(lo, Math.trunc(v))))
 
 // What each kind of tile is called by its picture.
-const KIND_ICON: Record<string, string> = { continue: 'play', liveNow: 'live', recordings: 'record', stats: 'chart', serverStatus: 'devices', clock: 'clock' }
+const KIND_ICON: Record<string, string> = { continue: 'play', stats: 'chart', serverStatus: 'devices', clock: 'clock' }
 // Whole sentences, so a language can put the name where it goes.
 const greeting = (h: number, who: string) => (who
   ? (h < 5 ? t('Good night, {name}', { name: who }) : h < 12 ? t('Good morning, {name}', { name: who }) : h < 18 ? t('Good afternoon, {name}', { name: who }) : t('Good evening, {name}', { name: who }))

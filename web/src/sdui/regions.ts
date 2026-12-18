@@ -17,6 +17,17 @@ export function setPageDocument(d: Document | undefined) {
 }
 export const usePageDocument = () => useSyncExternalStore((l) => { docListeners.add(l); return () => { docListeners.delete(l) } }, () => shown, () => undefined)
 
+// How high the page's dock is as drawn at the foot (DockView), for the frame's corner to stand above. 0: none.
+let dockHeight = 0
+const dockListeners = new Set<() => void>()
+export function setPageDock(h: number) {
+  const v = Math.round(h)
+  if (v === dockHeight) return
+  dockHeight = v
+  dockListeners.forEach((l) => l())
+}
+export const usePageDock = () => useSyncExternalStore((l) => { dockListeners.add(l); return () => { dockListeners.delete(l) } }, () => dockHeight, () => 0)
+
 let current: PageRegions | undefined
 const listeners = new Set<() => void>()
 export function setPageRegions(r: PageRegions | undefined) {

@@ -88,3 +88,15 @@ test('frame: a frame that fails to load says so, and loads again when asked', as
   assert.equal(await l.load(), 'pkg')
   assert.equal(tries, 2, 'loaded once it worked')
 })
+
+test('frame: the corner is the view\'s, and closing it from the frame stops the view', async () => {
+  const { cornerClosed, cornerState } = await import('./corner.ts')
+  const stop = () => {}
+  assert.deepEqual(cornerState({ label: 'Live TV', to: '/tv/watch/7', stop }), { label: 'Live TV', to: '/tv/watch/7' })
+  assert.equal(cornerState(null), null)
+  const on = { corner: { label: 'Live TV', to: '/tv/watch/7' } }
+  assert.equal(cornerClosed(on, { corner: null }, null), true, 'Close: cleared with no action')
+  assert.equal(cornerClosed(on, { corner: null }, { type: 'navigate', to: '/tv/watch/7' }), false, 'Expand opens its page instead')
+  assert.equal(cornerClosed(on, on, null), false)
+  assert.equal(cornerClosed({ corner: null }, { corner: null }, null), false)
+})

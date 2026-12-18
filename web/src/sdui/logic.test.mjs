@@ -219,7 +219,7 @@ test('device: what each kind of window says it is', () => {
   assert.equal(deviceKey(describe(facts), 1440), deviceKey(describe(facts), 1300))
   const q = new URLSearchParams(query(describe({ ...facts, reducedMotion: true }), { library: '3', tab: undefined }))
   assert.equal(q.has('catalog'), false, 'the version is the document\'s, not a request parameter'); assert.equal(q.get('viewport'), '1440x900'); assert.equal(q.get('library'), '3')
-  assert.equal(q.get('views'), 'guide,coverFlow'); assert.ok(q.get('capabilities').includes('reducedMotion')); assert.ok(!q.get('capabilities').includes('moduleViews')); assert.equal(q.has('tab'), false)
+  assert.equal(q.get('views'), 'coverFlow'); assert.ok(q.get('capabilities').includes('reducedMotion')); assert.ok(!q.get('capabilities').includes('moduleViews')); assert.equal(q.has('tab'), false)
 })
 
 test('the app\'s own tools: which pages get them, and which music tabs open the app\'s own page', async () => {

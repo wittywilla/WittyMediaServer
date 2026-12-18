@@ -12,6 +12,8 @@ import type { Document, Menu } from '../screens'
 import { clockAt, followAddress, untilNextMinute, type FrameState } from './act'
 import { currentEntry, lettersReady, measure, themeJson, windowJson } from './inputs'
 import { makeLoader } from './load'
+import { cornerClosed, cornerState, currentCorner, setCornerPlace, useCorner } from './corner'
+import { usePageDock } from '../regions'
 import type { Scene } from './scene'
 
 type Pkg = typeof import('./pkg/witty_screens.js')
@@ -92,7 +94,7 @@ export function useFrame(menu: Menu | null, doc: Document | undefined, at: { pat
   useEffect(() => () => frame?.free(), [frame])
 
   // The state: the current entry follows the address; More, a group or a drawer opened by hand close when it changes.
-  const [state, setState] = useState<FrameState>(() => ({ current: currentEntry(menu, at.pathname), route: at.pathname + at.search, open: false, drawer: null, more: false, group: '', clock: clockAt(new Date()), scrolled: false }))
+  const [state, setState] = useState<FrameState>(() => ({ current: currentEntry(menu, at.pathname), route: at.pathname + at.search, open: false, drawer: null, more: false, group: '', clock: clockAt(new Date()), scrolled: false, corner: null, dock: 0 }))
   useEffect(() => { setState((s) => followAddress(s, menu, at.pathname, at.search)) }, [menu, at.pathname, at.search])
   // The clock: changed at the start of each minute, and not at all while the window is hidden.
   useEffect(() => {
@@ -109,23 +111,46 @@ export function useFrame(menu: Menu | null, doc: Document | undefined, at: { pat
     return () => { clearTimeout(t); document.removeEventListener('visibilitychange', tick) }
   }, [])
 
+  // A module's view playing in the corner (corner.ts), and the page's dock it stands above.
+  const corner = useCorner()
+  const dock = usePageDock()
+  const full: FrameState = { ...state, corner: cornerState(corner), dock }
+
   const docJson = useMemo(() => (doc ? JSON.stringify(doc) : 'null'), [doc])
-  const stateJson = JSON.stringify(state)
+  const stateJson = JSON.stringify(full)
   const scene = useMemo<Scene | null>(() => { try { return frame ? JSON.parse(frame.scene(stateJson, docJson)) : null } catch (e) { console.warn('The app\'s frame:', e); return null } }, [frame, stateJson, docJson])
-  const lookKey = (menu?.shell?.experience || '') + ' ' + (menu?.shell?.nav || '') + ' ' + innerWidth
+  // Where the corner's view goes, drawn after the frame's scene (Frame::corner_at).
+  useEffect(() => {
+    if (!frame || !corner) { setCornerPlace(null); return }
+    try {
+      const at = JSON.parse(frame.cornerAt(stateJson, docJson)) as { card: number[] | Rect; view: number[] | Rect } | null
+      setCornerPlace(at && { card: rectOf(at.card), view: rectOf(at.view) })
+    } catch (e) { console.warn('The app\'s frame:', e); setCornerPlace(null) }
+  }, [frame, corner, stateJson, docJson])
+  useEffect(() => () => setCornerPlace(null), [])
+  // Where the page sits: the frame's answer once its code is here; until then where it sat last time for this look and
+  // window; and nowhere in from the edges when the frame failed to load, as there is no frame to leave room for.
+  const lookKey = (menu?.shell?.experience || '') + ' ' + (menu?.shell?.nav || '') + ' ' + size
   const insets = useMemo<number[]>(() => {
+    if (failed) return [0, 0, 0, 0]
     if (!frame) return keptInsets(lookKey)
     try { const v = (JSON.parse(frame.page(docJson)).insets as number[]).map(Math.round); keepInsets(lookKey, v); return v } catch { return [0, 0, 0, 0] }
-  }, [frame, docJson, lookKey])
+  }, [frame, docJson, lookKey, failed])
 
   // Choosing a stop: what the frame says it does (an action for the app, or only a change of what is open).
   const pick = (stop: number): { type: string; to?: string; [k: string]: unknown } | null => {
     if (!frame) return null
     try {
       const r = JSON.parse(frame.pick(stateJson, docJson, stop)) as { state: FrameState; action?: { type: string; to?: string } | null }
-      setState(r.state)
+      // The corner is the view's to keep: Close stops it; Expand opens its page, which takes it back.
+      if (cornerClosed(full, r.state, r.action)) currentCorner()?.stop()
+      setState({ ...r.state, corner: null, dock: 0 })
       return r.action || null
     } catch (e) { console.warn('The app\'s frame:', e); return null }
   }
   return { scene, insets, pick, rightToLeft: rtl, ready: !!scene, failed, retry: () => setTries((n) => n + 1) }
 }
+
+type Rect = { x: number; y: number; w: number; h: number }
+// A rectangle as Frame writes it: [x, y, w, h] or {x, y, w, h}.
+const rectOf = (r: number[] | Rect): Rect => (Array.isArray(r) ? { x: r[0], y: r[1], w: r[2], h: r[3] } : r)

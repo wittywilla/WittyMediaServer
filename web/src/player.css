@@ -528,3 +528,6 @@ kbd { display: inline-block; padding: 1px var(--sp-2); border-radius: var(--r-sm
 @media (max-width: 480px) { .playinfo-fact { grid-template-columns: 1fr; gap: 0; } }
 
 .player video::cue { background: rgba(0, 0, 0, 0.72); color: #fff; font-size: clamp(16px, 3.2vh, 36px); } /* design-ok: over any picture, in any theme */
+/* Live TV in the app frame's corner (TvMini, sdui/frame/corner.ts): the frame places the picture and draws the card's
+   name row, Full player and Stop; its foot is square, to meet that row. */
+.player.mini.tv-mini.in-frame { position: fixed; z-index: calc(var(--z-topbar) + 1); border-end-start-radius: 0; border-end-end-radius: 0; }

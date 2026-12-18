@@ -137,7 +137,7 @@ components:
     HttpsMode:
       type: string
       description: 'off: no encrypted port. acme: a certificate from Let''s Encrypt. cert: the certificate and key files you give.'
-      enum: [off, acme, cert]
+      enum: ['off', acme, cert]
     RemoteSettings:
       type: object
       required:

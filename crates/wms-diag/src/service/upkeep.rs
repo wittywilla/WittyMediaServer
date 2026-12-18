@@ -103,7 +103,7 @@ impl Diag {
             let size = |name: &str| std::fs::metadata(data.join(name)).map_or(0, |m| m.len());
             let mut hours: BTreeMap<i64, (u64, u64)> = BTreeMap::new();
             for r in &recent {
-                let e = hours.entry(r.time.unix_timestamp() / 3600 * 3600).or_default();
+                let e = hours.entry(r.time.as_second() / 3600 * 3600).or_default();
                 match r.level {
                     Level::Warn => e.0 += 1,
                     Level::Error | Level::Crash => e.1 += 1,

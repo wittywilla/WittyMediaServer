@@ -4065,7 +4065,7 @@ impl Validate for DisplaySupport {
     }
 }
 
-/// direct sends the file as it is, remux changes only the container, and transcode changes the video, the sound or both.
+/// direct sends the file as it is, remux changes only the container, and transcode changes the video, the sound or both. module means a module plays this title (a disc, with its menus): the server doesn't, and moduleRoute is where the app plays it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PlaybackMethod {
     /// `direct`
@@ -4077,6 +4077,9 @@ pub enum PlaybackMethod {
     /// `transcode`
     #[serde(rename = "transcode")]
     Transcode,
+    /// `module`
+    #[serde(rename = "module")]
+    Module,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -4089,6 +4092,7 @@ impl PlaybackMethod {
             Self::Direct => "direct",
             Self::Remux => "remux",
             Self::Transcode => "transcode",
+            Self::Module => "module",
             Self::Unknown => "unknown",
         }
     }
@@ -4097,7 +4101,7 @@ impl PlaybackMethod {
 impl Validate for PlaybackMethod {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of direct, remux, transcode")),
+            Self::Unknown => Err(Invalid::new(at, "must be one of direct, remux, transcode, module")),
             _ => Ok(()),
         }
     }
@@ -4115,6 +4119,10 @@ pub struct Playback {
     pub has_video: bool,
     /// `method`
     pub method: PlaybackMethod,
+    /// For method module: the route of the module that plays the title, relative to the server's address. Nothing is started here, so there is nothing to stop.
+    #[serde(rename = "moduleRoute")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module_route: Option<String>,
     /// Why it isn't direct. Empty when it is.
     pub reasons: Vec<PlaybackReason>,
     /// Open it as it is, relative to the server's own address. A system player needs no headers, and range requests work when the method is direct. Whoever has it can play this title, so don't log or share it. It ends when the playback is stopped, the session is signed out, or nothing has used it for a while. Start another playback then.

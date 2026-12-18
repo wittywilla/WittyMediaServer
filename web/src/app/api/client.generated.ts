@@ -867,8 +867,8 @@ export interface DisplaySupport {
   hdr?: HdrFormat[]
 }
 
-/** direct sends the file as it is, remux changes only the container, and transcode changes the video, the sound or both. */
-export type PlaybackMethod = 'direct' | 'remux' | 'transcode' | (string & {})
+/** direct sends the file as it is, remux changes only the container, and transcode changes the video, the sound or both. module means a module plays this title (a disc, with its menus): the server doesn't, and moduleRoute is where the app plays it. */
+export type PlaybackMethod = 'direct' | 'remux' | 'transcode' | 'module' | (string & {})
 
 export interface Playback {
   id: string
@@ -876,6 +876,8 @@ export interface Playback {
   /** False for sound alone, such as a song: show a visualiser, or the cover. */
   hasVideo: boolean
   method: PlaybackMethod
+  /** For method module: the route of the module that plays the title, relative to the server's address. Nothing is started here, so there is nothing to stop. */
+  moduleRoute?: string
   /** Why it isn't direct. Empty when it is. */
   reasons: PlaybackReason[]
   /** Open it as it is, relative to the server's own address. A system player needs no headers, and range requests work when the method is direct. Whoever has it can play this title, so don't log or share it. It ends when the playback is stopped, the session is signed out, or nothing has used it for a while. Start another playback then. */

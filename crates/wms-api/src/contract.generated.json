@@ -6595,11 +6595,12 @@
       },
       "PlaybackMethod": {
         "type": "string",
-        "description": "direct sends the file as it is, remux changes only the container, and transcode changes the video, the sound or both.",
+        "description": "direct sends the file as it is, remux changes only the container, and transcode changes the video, the sound or both. module means a module plays this title (a disc, with its menus): the server doesn't, and moduleRoute is where the app plays it.",
         "enum": [
           "direct",
           "remux",
-          "transcode"
+          "transcode",
+          "module"
         ]
       },
       "Playback": {
@@ -6630,6 +6631,10 @@
           },
           "method": {
             "$ref": "#/components/schemas/PlaybackMethod"
+          },
+          "moduleRoute": {
+            "type": "string",
+            "description": "For method module: the route of the module that plays the title, relative to the server's address. Nothing is started here, so there is nothing to stop."
           },
           "reasons": {
             "type": "array",

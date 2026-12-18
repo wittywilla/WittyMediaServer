@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { artPreviewUrl } from '../api'
-import { artHue } from './common'
+import { artHue } from '../ui/Placeholder'
 import { IconCamera, IconCheck, IconDownload, IconEdit as IconText, IconImage } from '../icons'
 import { announce } from '../a11y'
 import { t, tk, tn, tx } from '../i18n'

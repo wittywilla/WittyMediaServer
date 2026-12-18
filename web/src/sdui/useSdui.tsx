@@ -2,8 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
-import { getToken, serverBase } from '../api'
-import { useApp } from '../state'
+import { origin, useHost } from './host'
 import { getTvMode, useTvMode } from '../tvmode/mode'
 import { onPreview, prefetchPage, serverFeatures } from './client'
 import { describe, deviceKey, deviceName, type Device } from './device'
@@ -55,23 +54,23 @@ export function useDevice(): Device {
 // page drawn is already the right kind.
 const KEY = 'wms.features.'
 function keptFeatures(): Set<string> | null {
-  try { const v = localStorage.getItem(KEY + serverBase()); return v ? new Set(JSON.parse(v) as string[]) : null } catch { return null }
+  try { const v = localStorage.getItem(KEY + origin()); return v ? new Set(JSON.parse(v) as string[]) : null } catch { return null }
 }
 
 // useFeatures: the server's feature names; null until the first answer on this device.
 export function useFeatures(): Set<string> | null {
-  const { user } = useApp()
+  const { user, who } = useHost()
   const [f, setF] = useState<Set<string> | null>(keptFeatures)
   useEffect(() => {
     if (!user) return
     let live = true
     serverFeatures().then((got) => {
       if (!live) return
-      if (got.size) { try { localStorage.setItem(KEY + serverBase(), JSON.stringify([...got])) } catch { /* only a copy */ } }
+      if (got.size) { try { localStorage.setItem(KEY + origin(), JSON.stringify([...got])) } catch { /* only a copy */ } }
       setF((was) => (was && was.size === got.size && [...got].every((x) => was.has(x)) ? was : got))
     })
     return () => { live = false }
-  }, [user?.id, getToken()]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.id, who]) // eslint-disable-line react-hooks/exhaustive-deps
   return f
 }
 
@@ -88,7 +87,7 @@ const SduiPageCode = () => import('./SduiPage').then((m) => { pageCode = true; r
 
 export function SduiRoute({ fallback, loading }: { fallback: ReactNode; loading?: ReactNode }) {
   const device = useDevice()
-  const { libraries } = useApp()
+  const { libraries } = useHost()
   const loc = useLocation()
   usePreviewChanges()
   const at = resolve(loc.pathname, loc.search)

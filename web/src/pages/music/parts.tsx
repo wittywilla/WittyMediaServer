@@ -6,7 +6,7 @@ import { artSet, CARD_SIZES, fitWidth, fmtTime, mediaUrl, posterUrl, sized, type
 import { PlaylistPicker, Pop } from '../../audio/controls'
 import { IconAddList, IconHeart, IconHeartOn, IconMore, IconStation } from '../../audio/icons'
 import { useAudio } from '../../audio/player'
-import { Placeholder } from '../../components/common'
+import { Placeholder } from '../../ui/Placeholder'
 import { IconPlay, IconPlus, IconRight } from '../../icons'
 import { PlayOnMenuItem } from '../../remote/PlayOnButton'
 import { toast, useApp } from '../../state'

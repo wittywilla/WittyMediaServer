@@ -15,7 +15,7 @@ import { IconCheck, IconEdit, IconImage, IconInfo, IconMore, IconPlay, IconRefre
 import { PlayOnButton, queueOf } from '../remote/PlayOnButton'
 import type { PlayOnSource } from '../remote/PlayOn'
 import { IconButton, RowSheet, Rows, SheetRow } from '../ui'
-import { useMedia } from '../shell/useNav'
+import { useMedia } from '../ui/useMedia'
 import { toast, useApp } from '../state'
 import LegalNote from '../components/LegalNote'
 import LogoNotice from '../components/LogoNotice'

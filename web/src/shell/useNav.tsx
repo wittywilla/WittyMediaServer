@@ -234,14 +234,3 @@ export function useNavPrefs() {
   return { prefs: look || lookOf(owner), mine: look, owner: lookOf(owner), setMine: (p: NavPrefs | null) => setLook(p ? lookOf(p) : null) }
 }
 
-export function useMedia(query: string) {
-  const [on, setOn] = useState(() => window.matchMedia(query).matches)
-  useEffect(() => {
-    const mq = window.matchMedia(query)
-    const change = () => setOn(mq.matches)
-    change()
-    mq.addEventListener('change', change)
-    return () => mq.removeEventListener('change', change)
-  }, [query])
-  return on
-}

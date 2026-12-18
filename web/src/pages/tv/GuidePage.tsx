@@ -35,7 +35,7 @@ import './tvsets.css'
 import LegalNote from '../../components/LegalNote'
 import { Dialog } from '../../ui/Overlay'
 import { useTvMode } from '../../tvmode/mode'
-import { useMedia } from '../../shell/useNav'
+import { useMedia } from '../../ui/useMedia'
 import { date, t, tn, tx, bidi } from '../../i18n'
 
 // The programme guide. A real ARIA grid under any of WittyTV's themes (tvThemes.ts). At the

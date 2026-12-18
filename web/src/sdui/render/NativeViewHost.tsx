@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, type Album } from '../../api'
-import { Placeholder } from '../../components/common'
+import { Placeholder } from '../../ui/Placeholder'
 import { albumLink, coverUrl } from '../../pages/music/parts'
 import CoverFlow, { type Cover } from '../../pages/music/CoverFlow'
 import { useApp } from '../../state'

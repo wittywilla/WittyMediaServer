@@ -8,12 +8,10 @@
 
 import { Fragment, lazy, memo, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { mediaUrl, serverBase } from '../../api'
-import { Placeholder } from '../../components/common'
+import { media, origin, poster, useHost } from '../host'
+import { Placeholder } from '../../ui/Placeholder'
 import { QrCode } from '../../components/QrCode'
 import { countWords } from '../../libraryNouns'
-import { useApp } from '../../state'
-import { useAudio } from '../../audio/player'
 import { IconCheck, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRight, IconSearch, IconStar } from '../../icons'
 import { listen, voiceSearchAvailable } from '../../voice'
 import { Pop } from '../../audio/controls'
@@ -77,11 +75,11 @@ const clamp = (lines: number | undefined): CSSProperties | undefined => (lines &
 const clampClass = (lines: number | undefined) => (lines && lines > 0 ? ' sdui-clamp' : '')
 
 // The picture a card or block asks for: the address as the server wrote it.
-const picture = (image: PictureRef | undefined) => (image?.url.startsWith('/api/') ? mediaUrl(image.url) : '')
+const picture = (image: PictureRef | undefined) => (image?.url.startsWith('/api/') ? media(image.url) : '')
 // A game's cover for drawing it in its case: the card's own picture when that is the cover, else the game's cover (a wide row such as
 // Jump back in sends a backdrop, which isn't what goes on a cartridge's label).
 const coverOf = (p: ComponentProps['Card']) =>
-  (p.image?.kind === 'poster' ? picture(p.image) : mediaUrl(`/api/items/${encodeURIComponent(p.itemId || '')}/poster?w=480`))
+  (p.image?.kind === 'poster' ? picture(p.image) : poster(p.itemId || '', 480))
 
 // Without a picture, a titled thing gets the colour of its own the app's other pages give
 // it (Placeholder); a thing with an icon, or no title, gets that icon on a plain ground.
@@ -134,7 +132,7 @@ const SHAPE_CLASS: Record<string, string> = { poster: '', landscape: ' wide', sq
 
 export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
   const p = view.node.props || {}
-  const { libraries } = useApp()
+  const { libraries } = useHost()
   const { style = '', shape = 'poster' } = p
   const shows = view.shows || []
   const { text, lines } = view
@@ -519,7 +517,7 @@ function QrView({ view }: { view: ViewOf<'QR'> }) {
   const page = usePage()
   const { value = '', isRoute, size = 'm' } = view.node.props || {}
   if (!value) return null
-  const address = isRoute ? (serverBase() || window.location.origin).replace(/\/+$/, '') + value : value
+  const address = isRoute ? origin().replace(/\/+$/, '') + value : value
   const side = { s: 112, m: 160, l: 224 }[size]
   return (
     <figure className="sdui-qr" data-sdui-section={view.id} style={{ '--qr-size': px(side, page.pt), ...scopeStyle(view.node) } as CSSProperties} {...drawn(view)}>
@@ -1011,7 +1009,7 @@ function EpisodeRow({ view, compact, synopsis, picture }: { view: CardDrawn; com
 
 function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
   const page = usePage()
-  const { current, playing } = useAudio()
+  const { current, playing } = useHost().audio
   const waiting = loading(view, page.busy(view.id))
   const { showNumbers = true, discs: discCount = 0 } = view.node.props || {}
   const songs = view.children.filter((c): c is ViewOf<'Track'> => c.type === 'Track')

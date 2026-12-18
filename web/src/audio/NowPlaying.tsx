@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { getTvMode } from '../tvmode/mode'
-import { useMedia } from '../shell/useNav'
+import { useMedia } from '../ui/useMedia'
 import { useApp } from '../state'
 import { UseAComputer, advancedHere } from '../ui/advanced'
 import ArtView from './ArtView'
@@ -10,7 +10,7 @@ import { DEFAULT_LOOK, lookFor, publishLook, readLook, readSongLooks, setSongLoo
 import { IconPalette } from '../icons'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, fmtTime, posterUrl } from '../api'
-import { Placeholder } from '../components/common'
+import { Placeholder } from '../ui/Placeholder'
 import { IconBack15, IconChapters, IconClose, IconDown, IconForward30, IconFull, IconImage, IconMic, IconNext, IconPause, IconPlay, IconPrev, IconVisualizer } from '../icons'
 import { useArtColour } from './art'
 import { Backdrop, NATIVE_STYLES, type NativeStyle } from './backdrop'

@@ -2,7 +2,8 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useState } from 'react'
 import { api, profileName, type User } from '../../api'
-import { bump, sduiAsk, SDUI_BASE } from '../../sdui/client'
+import { bump, sduiAsk } from '../../sdui/client'
+import { SDUI_BASE } from '../../shell/sduiHost'
 import { loadThemeOverrides } from '../../theme'
 import { toast } from '../../state'
 import { Button } from '../../ui'

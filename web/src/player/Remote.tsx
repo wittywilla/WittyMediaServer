@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IconClose, IconContrast, IconDown, IconEject, IconFf, IconLeft, IconNext, IconPause, IconPlay, IconPrev, IconRew, IconRight, IconStop, IconUp } from '../icons'
-import { useMedia } from '../shell/useNav'
+import { useMedia } from '../ui/useMedia'
 import { COLOUR_KEYS, keyLabel, kindLabel, remoteRule, type RemoteForm, type RemoteKey } from './remoteKeys'
 import { useTvMode } from '../tvmode/mode'
 import { t, tk, tx } from '../i18n'

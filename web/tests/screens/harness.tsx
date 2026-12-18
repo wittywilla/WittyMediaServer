@@ -27,6 +27,7 @@ import type { Device } from '../../src/sdui/device'
 import { buildPage, sideMargin } from '../../src/sdui/model'
 import type { Action, Document, Menu } from '../../src/sdui/screens'
 import { AudioProvider } from '../../src/audio/player'
+import { SduiHostProvider, setAddresses, type SduiHost } from '../../src/sdui/host'
 import { setCommandSpecs } from '../../src/sdui/routes'
 import { readPage } from './read'
 import FrameView from '../../src/sdui/frame/FrameView'
@@ -67,6 +68,9 @@ const commandsIn = (v: unknown, out = new Set<string>()): Set<string> => {
 }
 
 const app = { libraries: [], user: null, brandName: '', brandColouring: 'auto', refreshLibraries: async () => {}, setUser: () => {} } as unknown as React.ContextType<typeof AppContext>
+// Nobody signed in, no libraries, nothing playing: a golden case draws the document alone.
+const host: SduiHost = { user: null, libraries: [], who: '', audio: { current: null, playing: false } }
+setAddresses({ media: (p) => p, poster: (id, w) => `/api/items/${encodeURIComponent(id)}/poster?w=${w}`, origin: () => window.location.origin })
 const root = createRoot(document.getElementById('root')!)
 let n = 0
 
@@ -84,11 +88,11 @@ async function sduiCase(doc: Document) {
   // The app's frame around a page is not part of it, so there is none here: the page's own side margins take its place.
   flushSync(() => root.render(
     <MemoryRouter key={++n}>
-      <AppContext.Provider value={app}><AudioProvider>
+      <AppContext.Provider value={app}><AudioProvider><SduiHostProvider value={host}>
         <main className="content" id="main" style={{ padding: `0 ${sideMargin(layout)}px`, margin: 0, maxWidth: 'none' }}>
           <PageView doc={doc} device={deviceOf(doc)} handlers={handlers} />
         </main>
-      </AudioProvider></AppContext.Provider>
+      </SduiHostProvider></AudioProvider></AppContext.Provider>
     </MemoryRouter>,
   ))
   await document.fonts.ready

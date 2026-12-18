@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { api, recentMissingModule, recentOutdatedModule } from '../api'
 import LogsLink from '../components/LogsLink'
 import { ModuleMissing } from '../components/ModuleMissing'
-import { useMedia } from '../shell/useNav'
+import { useMedia } from './useMedia'
 import { IconFilm, IconInfo, IconLeft, IconPlay, IconRight } from '../icons'
 import { num, t } from '../i18n'
 

@@ -13,6 +13,7 @@ import { PageSkeleton, Spinner, VersionTag } from './components/common'
 import { shapeFor } from './ui/Surface'
 import { PageNotFound } from './components/PageNotFound'
 import { AudioProvider } from './audio/player'
+import { SduiHostFromShell } from './shell/sduiHost'
 import ConnectServer from './components/ConnectServer'
 import Unreachable from './components/Unreachable'
 import { usePageDocument } from './sdui/regions'
@@ -160,17 +161,17 @@ function Shell() {
   const moduleFull = matchModuleRoute(moduleWeb, loc.pathname, ['fullscreen'])
   if (moduleFull) {
     return (
-      <AudioProvider>
+      <AudioProvider><SduiHostFromShell>
         <ModuleCards hold fallback={<Spinner />}><ModuleFrame match={moduleFull} fallback={<Spinner />} /></ModuleCards>
         <PlayerDock />
         <RemoteHost />
         {tvDocked && <Suspense fallback={null}><TvHost /></Suspense>}
         <ReminderWatcher />
-      </AudioProvider>
+      </SduiHostFromShell></AudioProvider>
     )
   }
   return (
-    <AudioProvider>
+    <AudioProvider><SduiHostFromShell>
       {!isTvPlayer && !isReader && !isPlayer && <Scene />}
       {isTvPlayer ? <Suspense fallback={tvFallback}><Routes><Route path="/tv/watch/:key" element={<TvPlayer />} /></Routes></Suspense>
         : isReader ? <Suspense fallback={<Spinner />}><Routes><Route path="/read/:id" element={<ReaderPage />} /></Routes></Suspense>
@@ -179,7 +180,7 @@ function Shell() {
       <RemoteHost />
       {(isTv || tvDocked) && <Suspense fallback={null}><TvHost /></Suspense>}
       <ReminderWatcher />
-    </AudioProvider>
+    </SduiHostFromShell></AudioProvider>
   )
 }
 

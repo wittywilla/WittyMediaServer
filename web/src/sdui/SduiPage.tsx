@@ -6,7 +6,8 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { announce } from '../a11y'
-import { api, ApiError, downloadFile, dvdStartMode, insertFxOn, isDisc, type Item } from '../api'
+import { SduiError } from './errors'
+import { api, downloadFile, dvdStartMode, insertFxOn, isDisc, type Item } from '../api'
 import { useAudio, type AudioMode } from '../audio/player'
 import { EmptyState, LoadError } from '../components/common'
 import { IconInfo, IconTune } from '../icons'
@@ -309,7 +310,7 @@ function movePage(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTM
 // ---------------------------------------------------------------- the page, live
 
 type Problem = { status: number; message: string; older?: Older }
-const problemOf = (e: unknown): Problem => ({ status: e instanceof ApiError ? e.status : e instanceof VersionError ? 426 : 0, message: (e as Error).message, older: e instanceof VersionError ? e.older : undefined })
+const problemOf = (e: unknown): Problem => ({ status: e instanceof SduiError ? e.status : e instanceof VersionError ? 426 : 0, message: (e as Error).message, older: e instanceof VersionError ? e.older : undefined })
 
 export default function SduiPage({ page, params, fallback }: { page: string; params: Record<string, string>; fallback?: ReactNode }) {
   const device = useDevice()

@@ -10,7 +10,8 @@
 
 import { ApiError, getToken, serverBase } from '../../../api'
 import { t } from '../../../i18n'
-import { sduiAsk, SDUI_BASE } from '../../../sdui/client'
+import { sduiAsk } from '../../../sdui/client'
+import { SDUI_BASE } from '../../../shell/sduiHost'
 import type { Catalogue, Change, Issue, Navigation, Page, PageEntry, Preset } from './editorModel.ts'
 
 export type Config = { version: number; revision: number; updatedAt?: string; updatedBy?: string; pages?: Record<string, Page>; navigation?: Navigation; etag?: string }

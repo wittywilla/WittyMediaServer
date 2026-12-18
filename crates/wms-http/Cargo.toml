@@ -42,6 +42,7 @@ wms-scan.workspace = true
 wms-web.workspace = true
 
 [dev-dependencies]
+tracing-subscriber.workspace = true
 image.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 http-body-util.workspace = true

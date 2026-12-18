@@ -56,7 +56,7 @@ pub struct App {
     /// What is playing.
     playbacks: Arc<play::Playbacks>,
     /// What converts video, when the server has FFmpeg.
-    engine: Option<Arc<play::Engine>>,
+    engine: Arc<std::sync::OnceLock<Arc<play::Engine>>>,
     /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
     scan: Arc<Scan>,
 }
@@ -110,7 +110,7 @@ impl App {
             setup_from_home: false,
             scan: Arc::new(scan),
             playbacks: Arc::default(),
-            engine: None,
+            engine: Arc::default(),
         }
     }
 
@@ -139,8 +139,22 @@ impl App {
     }
 
     /// Lets the server convert video. Without it, only what a device can play as it is can be played. Needs a runtime.
+    #[must_use]
     pub fn with_playback(self, playback: Playback) -> App {
-        App { engine: Some(Arc::new(play::Engine::start(playback))), ..self }
+        self.enable_playback(playback);
+        self
+    }
+
+    /// Lets the server convert video from now on, once, for every clone of this app: FFmpeg can be looked for after the
+    /// server is answering. Needs a runtime.
+    pub fn enable_playback(&self, playback: Playback) {
+        let _ = self.engine.get_or_init(|| Arc::new(play::Engine::start(playback)));
+    }
+
+    /// Lets playbacks go after `idle` without being asked for, instead of the default five minutes. For tests.
+    #[must_use]
+    pub fn playback_idle(self, idle: std::time::Duration) -> App {
+        App { playbacks: Arc::new(play::Playbacks::idle_after(idle)), ..self }
     }
 
     /// Everything the server answers.
@@ -278,7 +292,13 @@ fn is_home(address: IpAddr, headers: &HeaderMap) -> bool {
 
 /// Headers that go on every answer.
 async fn every_answer(request: Request, next: Next) -> Response {
+    // A playback's address is a credential, so the log never has it.
+    let note = tracing::enabled!(target: "wms_http::request", tracing::Level::DEBUG)
+        .then(|| (request.method().clone(), play::redact(request.uri().path()).into_owned()));
     let mut response = next.run(request).await.into_response();
+    if let Some((method, path)) = note {
+        tracing::debug!(target: "wms_http::request", %method, %path, status = response.status().as_u16(), "answered");
+    }
     let headers = response.headers_mut();
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));

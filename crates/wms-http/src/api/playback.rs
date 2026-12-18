@@ -13,14 +13,14 @@ use wms_api::{Outcome, Problem, server::PlaybackApi};
 use wms_library as lib;
 use wms_media::{MediaInfo, StreamInfo};
 use wms_play::{
-    hls::{Burn, HdrRange, HlsError, Input, Meaning, Rendition, Spec, Variant},
-    plan::{self, Method, PlanRequest, ResumeKind, SavedProgress, SubtitleDelivery, SubtitleWish},
+    hls::{Burn, HdrRange, HlsError, Input, LadderEntry, Meaning, Rendition, Spec, Variant},
+    plan::{self, Method, PlanRequest, ResumeKind, SavedProgress, StreamMode, SubtitleDelivery, SubtitleWish},
 };
 
 use super::{ranged, stream::sound_type, *};
 use crate::{
     App, Caller,
-    play::{Engine, Entry, How, Source, Subtitle, new_id},
+    play::{DISC_SEGMENT_SEC, DiscRun, Engine, Entry, How, Source, Stopper, Subtitle, new_id},
 };
 
 const HLS_TYPE: &str = "application/vnd.apple.mpegurl";
@@ -75,9 +75,7 @@ fn text_answer(kind: &'static str, body: impl Into<Body>) -> Response {
 fn hls_problem(error: HlsError) -> Problem {
     let words = error.to_string();
     match error.meaning() {
-        Meaning::Retry => Problem::new(StatusCode::SERVICE_UNAVAILABLE, "busy", "The server is still making this part")
-            .detail(words)
-            .retry_after(Duration::from_secs(2)),
+        Meaning::Retry => busy().detail(words),
         Meaning::Over => match error {
             HlsError::NotAllowed => {
                 Problem::new(StatusCode::FORBIDDEN, "screen_time", "This profile's screen time is over").detail(words)
@@ -91,9 +89,27 @@ fn hls_problem(error: HlsError) -> Problem {
     }
 }
 
+/// Asked too early: nothing has failed, ask again.
+fn busy() -> Problem {
+    Problem::new(StatusCode::SERVICE_UNAVAILABLE, "busy", "The server is still making this part")
+        .retry_after(Duration::from_secs(2))
+}
+
+fn disc_problem(e: wms_play::disc::DiscError) -> Problem {
+    use wms_play::disc::DiscError;
+    match e {
+        DiscError::Refused(r) => protected(r.message()),
+        DiscError::Invalid(_) | DiscError::Extent(_) => {
+            Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "unreadable_file", "That disc can't be read")
+                .detail(e.to_string())
+        }
+        DiscError::Ffmpeg(why) => Problem::internal(&why),
+    }
+}
+
 fn unavailable() -> Problem {
     Problem::new(StatusCode::SERVICE_UNAVAILABLE, "no_ffmpeg", "This server can't convert video")
-        .detail("FFmpeg wasn't found when the server started.")
+        .detail("FFmpeg wasn't found, or the server is still looking for it.")
 }
 
 fn pace(p: wms_play::hls::Pace) -> PlaybackPace {
@@ -131,9 +147,221 @@ fn beside(files: Vec<lib::SideFile>) -> Vec<Beside> {
         .collect()
 }
 
+/// A file or title the guard refused, or that can't be read.
+fn protected(why: impl std::fmt::Display) -> Problem {
+    Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "protected", "That file can't be played").detail(why.to_string())
+}
+
+/// What is left of the sound's share of a ladder's rate, when a step's video is sized.
+const LADDER_AUDIO_KBPS: u32 = 128;
+
 impl App {
+    /// The playback at an address, if it is still good: not stopped, not left alone for too long, and the sign-in that
+    /// started it still signed in.
+    async fn playback(&self, id: &str) -> Result<Arc<Entry>, Problem> {
+        let entry = self.playbacks.get(id)?;
+        if !self.core.session_alive(entry.login).await.map_err(problem)? {
+            self.playbacks.remove(id);
+            return Err(Problem::not_found());
+        }
+        Ok(entry)
+    }
+
+    /// The playback at an address, and the session that converts the step of the ladder asked for.
+    async fn hls(
+        &self,
+        id: &str,
+        rung: Option<i32>,
+    ) -> Result<(Arc<Entry>, Arc<wms_play::hls::Session>, usize), Problem> {
+        let entry = self.playback(id).await?;
+        if !matches!(entry.how, How::Hls) {
+            return Err(Problem::not_found());
+        }
+        let n = entry.rung(rung).ok_or_else(Problem::not_found)?;
+        // The session may have been swept after a long rest: the playback is over with it.
+        let Some(session) = self.engine()?.sessions.get(&entry.sessions[n]) else {
+            self.playbacks.remove(id);
+            return Err(Problem::not_found());
+        };
+        Ok((entry, session, n))
+    }
+
     fn engine(&self) -> Result<&Arc<Engine>, Problem> {
-        self.engine.as_ref().ok_or_else(unavailable)
+        self.engine.get().ok_or_else(unavailable)
+    }
+
+    /// The step of the ladder a call is about, for a call that only whoever started the playback may make.
+    async fn own_hls(
+        &self,
+        caller: &Caller,
+        id: &str,
+    ) -> Result<(Arc<Entry>, Arc<wms_play::hls::Session>, usize), Problem> {
+        let viewer = caller.viewer()?;
+        let got = self.hls(id, None).await?;
+        if got.0.account != viewer.account.id && !viewer.is_admin() {
+            return Err(Problem::not_found());
+        }
+        Ok(got)
+    }
+
+    /// The media playlist of a disc title, once FFmpeg has made its first piece.
+    async fn disc_playlist(&self, entry: &Entry, run: &DiscRun) -> Result<String, Problem> {
+        let wait = async {
+            for _ in 0..150 {
+                if let Ok(text) = tokio::fs::read_to_string(&run.playlist).await
+                    && text.contains("#EXTINF")
+                {
+                    let name = |n: Option<u32>| {
+                        n.map_or_else(
+                            || "segments/init.mp4".to_owned(),
+                            |n| format!("segments/{n}{}", wms_play::hls::SEGMENT_EXT),
+                        )
+                    };
+                    return Ok(wms_play::hls::rewrite_growing(&text, name));
+                }
+                if run.refused().await {
+                    return Err(protected(wms_guard::DISC_REFUSAL));
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            Err(busy())
+        };
+        tokio::select! {
+            got = wait => got,
+            () = entry.playing.ended() => Err(hls_problem(HlsError::NotAllowed)),
+        }
+    }
+
+    /// One piece of a disc title, once FFmpeg has finished it.
+    async fn disc_segment(&self, entry: &Entry, run: &DiscRun, segment: &str) -> Result<std::path::PathBuf, Problem> {
+        let name = if segment == "init.mp4" {
+            wms_play::hls::INIT_NAME.to_owned()
+        } else {
+            let n = segment
+                .strip_suffix(wms_play::hls::SEGMENT_EXT)
+                .and_then(|n| n.parse::<u32>().ok())
+                .ok_or_else(Problem::not_found)?;
+            format!("seg{n:05}{}", wms_play::hls::SEGMENT_EXT)
+        };
+        let path = run.dir.join(name);
+        let wait = async {
+            for _ in 0..150 {
+                if tokio::fs::metadata(&path).await.is_ok() {
+                    return Ok(());
+                }
+                if run.refused().await {
+                    return Err(protected(wms_guard::DISC_REFUSAL));
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            Err(busy())
+        };
+        tokio::select! {
+            got = wait => got.map(|()| path.clone()),
+            () = entry.playing.ended() => Err(hls_problem(HlsError::NotAllowed)),
+        }
+    }
+
+    /// Starts a disc folder: the biggest title of a DVD, converted as it plays.
+    #[allow(clippy::too_many_arguments)]
+    async fn start_disc(
+        &self,
+        account: i64,
+        login: i64,
+        path: &Path,
+        runtime: Option<i64>,
+        start_ms: i64,
+        kind: PlaybackKind,
+        playing: wms_core::Playing,
+        id: String,
+    ) -> Outcome<Playback> {
+        let engine = self.engine()?;
+        let folder = if path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("VIDEO_TS")) {
+            path.to_path_buf()
+        } else {
+            path.join("VIDEO_TS")
+        };
+        // The title sets of a DVD are VTS_nn_k.VOB; the main film is the biggest.
+        let mut sets: std::collections::BTreeMap<String, Vec<(u32, String, std::path::PathBuf, u64)>> =
+            std::collections::BTreeMap::new();
+        let unsupported = || {
+            Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "unsupported_disc", "That disc can't be played here")
+                .detail("Only DVD folders play so far.")
+        };
+        let mut dir = tokio::fs::read_dir(&folder).await.map_err(|_| unsupported())?;
+        while let Ok(Some(e)) = dir.next_entry().await {
+            let name = e.file_name().to_string_lossy().to_ascii_uppercase();
+            let parts: Vec<&str> = name.trim_end_matches(".VOB").split('_').collect();
+            if let (["VTS", set, part], true) = (parts.as_slice(), name.ends_with(".VOB"))
+                && let Ok(part) = part.parse::<u32>()
+                && part >= 1
+                && let Ok(meta) = e.metadata().await
+            {
+                sets.entry((*set).to_owned()).or_default().push((part, name.clone(), e.path(), meta.len()));
+            }
+        }
+        let mut files = sets
+            .into_values()
+            .max_by_key(|f| f.iter().map(|x| x.3).sum::<u64>())
+            .filter(|f| !f.is_empty())
+            .ok_or_else(unsupported)?;
+        files.sort_by_key(|f| f.0);
+        wms_guard::check_disc(&folder).map_err(protected)?;
+        let mut seconds = 0.0;
+        for f in &files {
+            seconds += engine.tools.probe(&f.2).await.ok().and_then(|i| i.duration_ms).unwrap_or(0) as f64 / 1000.0;
+        }
+        if let Some(r) = runtime.filter(|r| *r > 0) {
+            seconds = r as f64 / 1000.0;
+        }
+        if seconds <= 0.0 {
+            return Err(Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "unreadable_file", "That disc has no length"));
+        }
+        let media = wms_play::disc::Media {
+            kind: "clip".into(),
+            container: "mpeg".into(),
+            files: files.iter().map(|f| f.1.clone()).collect(),
+            extents: files.iter().enumerate().map(|(i, f)| [i as i64, 0, f.3 as i64]).collect(),
+            video: 0xE0,
+            audio_first: true,
+            duration_sec: seconds,
+            ..wms_play::disc::Media::default()
+        };
+        let listed: Vec<wms_play::disc::ListedFile> =
+            files.iter().map(|f| wms_play::disc::ListedFile { name: f.1.clone(), path: f.2.clone() }).collect();
+        let from_seg = (start_ms.max(0) as f64 / 1000.0 / DISC_SEGMENT_SEC).floor() as u32;
+        let work = engine.dir.join(format!("dvd-{}", id.trim_start_matches("v-")));
+        let running = engine.disc.start(&media, &listed, &work, from_seg).await.map_err(disc_problem)?;
+        let run = Arc::new(DiscRun::new(work, running));
+        let stopper: Stopper = {
+            let run = run.clone();
+            Arc::new(move || {
+                let run = run.clone();
+                Box::pin(async move { run.stop().await })
+            })
+        };
+        let entry = Entry::new(account, login, How::Disc(run), path.to_path_buf(), playing).stopping(stopper);
+        self.playbacks.insert(id.clone(), entry);
+        Ok(Playback {
+            id: id.clone(),
+            kind,
+            has_video: true,
+            method: PlaybackMethod::Transcode,
+            reasons: vec![PlaybackReason {
+                code: "disc".to_owned(),
+                detail: Some("A disc is converted as it plays.".to_owned()),
+            }],
+            url: witty_client_api::Secret::new(address(&id, "master.m3u8")),
+            mime_type: HLS_TYPE.to_owned(),
+            position_ms: (f64::from(from_seg) * DISC_SEGMENT_SEC * 1000.0) as i64,
+            runtime_ms: Some((seconds * 1000.0) as i64),
+            audio_track: None,
+            subtitle_track: None,
+            audio_tracks: Vec::new(),
+            subtitle_tracks: Vec::new(),
+            chapters: Vec::new(),
+        }
+        .into())
     }
 
     /// A subtitle track as WebVTT.
@@ -216,7 +444,7 @@ impl PlaybackApi for App {
             let audio: Vec<Track> =
                 info.iter().flat_map(|i| i.audio().enumerate().map(|(n, s)| track(n, s, None))).take(1).collect();
             let how = How::Direct { path: file.path.clone(), mime };
-            let entry = Entry::new(viewer.account.id, how, file.path.clone(), Vec::new(), Vec::new(), playing);
+            let entry = Entry::new(viewer.account.id, viewer.session, how, file.path.clone(), playing);
             self.playbacks.insert(id.clone(), entry);
             return Ok(Playback {
                 id: id.clone(),
@@ -237,6 +465,12 @@ impl PlaybackApi for App {
             .into());
         }
 
+        if file.path.is_dir() {
+            let start = body.position_ms.unwrap_or_else(|| lib::resume_at(saved, runtime));
+            return self
+                .start_disc(viewer.account.id, viewer.session, &file.path, runtime, start, kind, playing, id)
+                .await;
+        }
         let info = self.info_of(file).await?;
         let device: plan::PlaybackDevice = same(&body.device).ok_or_else(|| {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "The device can't be read").field("/device")
@@ -270,6 +504,10 @@ impl PlaybackApi for App {
             video_track: body.video_track.and_then(|n| u32::try_from(n).ok()).unwrap_or(0),
             file_parts: u32::try_from(files.len()).unwrap_or(1),
             measured_kbps: body.measured_kbps.and_then(|k| u32::try_from(k).ok()),
+            device_stream_mode: body.streaming.map(|m| match m {
+                StreamingMode::Standard => StreamMode::Standard,
+                StreamingMode::Robust => StreamMode::Robust,
+            }),
             ..PlanRequest::default()
         };
         let chosen = plan::plan(&info, &device, &request);
@@ -313,7 +551,13 @@ impl PlaybackApi for App {
             .map(|r| PlaybackReason { code: r.code.as_str().to_owned(), detail: r.detail.clone() })
             .collect();
         let has_video = chosen.video.is_some();
-        let duration_ms = runtime.or(info.duration_ms).unwrap_or(0);
+        // A film stored in several files is one stream as long as all of them.
+        let duration_ms = if files.len() > 1 {
+            files.iter().map(|f| f.info.as_ref().and_then(|i| i.duration_ms)).sum::<Option<i64>>().or(runtime)
+        } else {
+            runtime.or(info.duration_ms)
+        }
+        .unwrap_or(0);
 
         let (how, url, mime) = if chosen.method == Method::Direct {
             let mime = video_type(&file.path);
@@ -328,10 +572,29 @@ impl PlaybackApi for App {
                 )
                 .detail("The server can't tell how long it is, so it can't convert it."));
             }
-            let checked = wms_guard::check(&file.path, Some(&info)).map_err(|e| {
-                Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "protected", "That file can't be played")
-                    .detail(e.to_string())
-            })?;
+            let checked = wms_guard::check(&file.path, Some(&info)).map_err(protected)?;
+            // The parts of a film, each looked at by the guard, are joined by a list that FFmpeg reads.
+            let mut list = None;
+            let input = if files.len() > 1 {
+                let mut text = String::from("ffconcat version 1.0\n");
+                for part in &files {
+                    let part_info = self.info_of(part).await?;
+                    let ok = wms_guard::check(&part.path, Some(&part_info)).map_err(protected)?;
+                    let name = ok.as_path().to_string_lossy().replace('\\', "/").replace('\'', "'\\''");
+                    text.push_str(&format!("file '{name}'\n"));
+                }
+                let folder = engine.dir.join("lists");
+                let path = folder.join(format!("{id}.ffconcat"));
+                let wrote = async {
+                    tokio::fs::create_dir_all(&folder).await?;
+                    tokio::fs::write(&path, text).await
+                };
+                wrote.await.map_err(|e| Problem::internal(&e))?;
+                list = Some(path.clone());
+                Input::parts(wms_guard::check(&path, None).map_err(protected)?)
+            } else {
+                Input::file(checked)
+            };
             let hdr = if info.video().and_then(|v| v.video.as_ref()).and_then(|v| v.color_transfer.as_deref())
                 == Some("arib-std-b67")
             {
@@ -339,7 +602,8 @@ impl PlaybackApi for App {
             } else {
                 HdrRange::Pq
             };
-            let mut spec = Spec::from_plan(&id, Input::file(checked), duration_ms as f64 / 1000.0, &chosen, hdr);
+            let mut spec = Spec::from_plan(&id, input, duration_ms as f64 / 1000.0, &chosen, hdr);
+            spec.quality.hw.clone_from(&engine.hardware);
             spec.item_id = item.id;
             if let Some(v) = info.video() {
                 spec.video_codec = v.codec.clone();
@@ -382,23 +646,74 @@ impl PlaybackApi for App {
                     ));
                 }
             }
-            spec.variant = Some(Variant {
-                bandwidth_kbps: chosen.max_total_kbps.unwrap_or(0),
-                width: 0,
-                height: spec.out_height(),
-                subtitles: renditions.iter().map(|(_, r)| r.clone()).collect(),
-                ..Variant::default()
-            });
-            engine.sessions.ensure(spec).await.map_err(hls_problem)?;
-            let entry = Entry::new(
-                viewer.account.id,
-                How::Hls,
-                file.path.clone(),
-                subtitles,
-                renditions.iter().map(|(n, _)| *n).collect(),
-                playing,
-            )
-            .watch(&id, &engine.sessions);
+            let shown: Vec<Rendition> = renditions.iter().map(|(_, r)| r.clone()).collect();
+            let (src_w, src_h) = info.video().and_then(|v| v.video.as_ref()).map_or((0, 0), |f| (f.width, f.height));
+            let width_for = |h: u32| {
+                if src_w > 0 && src_h > 0 {
+                    (u64::from(h) * u64::from(src_w) / u64::from(src_h) / 2 * 2) as u32
+                } else {
+                    0
+                }
+            };
+            // A robust stream is a ladder: one conversion for each step, which the master playlist lists.
+            let ladder = chosen.stream.ladder.as_ref().filter(|l| l.rungs.len() > 1 && !spec.growing);
+            let mut specs: Vec<Spec> = Vec::new();
+            let mut start = 0;
+            if let Some(l) = ladder {
+                start = l.start;
+                for (k, r) in l.rungs.iter().enumerate() {
+                    let mut step = spec.clone();
+                    step.id = format!("{id}-{k}");
+                    step.group = Some(id.clone());
+                    step.max_height = Some(r.height);
+                    step.video_bitrate = Some(format!("{}k", r.kbps.saturating_sub(LADDER_AUDIO_KBPS).max(100)));
+                    step.quality.capped = true;
+                    let height = if src_h > 0 { r.height.min(src_h) } else { r.height };
+                    step.variant = Some(Variant {
+                        bandwidth_kbps: r.kbps,
+                        width: width_for(height),
+                        height,
+                        subtitles: shown.clone(),
+                        ..Variant::default()
+                    });
+                    specs.push(step);
+                }
+            } else {
+                let height = spec.out_height();
+                spec.variant = Some(Variant {
+                    bandwidth_kbps: chosen.max_total_kbps.unwrap_or(0),
+                    width: width_for(height),
+                    height,
+                    subtitles: shown,
+                    ..Variant::default()
+                });
+                specs.push(spec);
+            }
+            let ids: Vec<String> = specs.iter().map(|s| s.id.clone()).collect();
+            for step in specs {
+                if let Err(e) = engine.sessions.ensure(step).await {
+                    for made in &ids {
+                        engine.sessions.stop(made).await;
+                    }
+                    return Err(hls_problem(e));
+                }
+            }
+            let stopper: Stopper = {
+                let (engine, ids) = (engine.clone(), ids.clone());
+                Arc::new(move || {
+                    let (engine, ids) = (engine.clone(), ids.clone());
+                    Box::pin(async move {
+                        for made in &ids {
+                            engine.sessions.stop(made).await;
+                        }
+                    })
+                })
+            };
+            let entry = Entry::new(viewer.account.id, viewer.session, How::Hls, file.path.clone(), playing)
+                .subtitles(subtitles, renditions.iter().map(|(n, _)| *n).collect())
+                .rungs(ids, start)
+                .list(list)
+                .stopping(stopper);
             self.playbacks.insert(id.clone(), entry);
             return Ok(Playback {
                 id: id.clone(),
@@ -418,7 +733,8 @@ impl PlaybackApi for App {
             }
             .into());
         };
-        let entry = Entry::new(viewer.account.id, how, file.path.clone(), subtitles, Vec::new(), playing);
+        let entry = Entry::new(viewer.account.id, viewer.session, how, file.path.clone(), playing)
+            .subtitles(subtitles, Vec::new());
         self.playbacks.insert(id.clone(), entry);
         Ok(Playback {
             id,
@@ -441,56 +757,107 @@ impl PlaybackApi for App {
 
     async fn stop_playback(&self, caller: Caller, playback_id: String, query: StopPlaybackQuery) -> Outcome<()> {
         let viewer = caller.viewer()?;
-        let entry = self.playbacks.get(&playback_id)?;
+        let entry = self.playback(&playback_id).await?;
         if entry.account != viewer.account.id && !viewer.is_admin() {
             return Err(Problem::not_found());
         }
-        if let (Some(engine), How::Hls) = (&self.engine, &entry.how) {
+        if let (Some(engine), How::Hls) = (self.engine.get(), &entry.how) {
             let key = viewer.account.id.to_string();
             if query.gone == Some(true) {
                 // A page going away: another may open the same playback in a moment, so wait before ending it.
-                engine.sessions.leave_soon(&playback_id, &key);
+                for id in &entry.sessions {
+                    engine.sessions.leave_soon(id, &key);
+                }
                 return Ok(().into());
             }
-            engine.sessions.stop(&playback_id).await;
+            for id in &entry.sessions {
+                engine.sessions.stop(id).await;
+            }
+        }
+        if let How::Disc(run) = &entry.how {
+            run.stop().await;
         }
         self.playbacks.remove(&playback_id);
         Ok(().into())
     }
 
     async fn get_playback_file(&self, caller: Caller, playback_id: String) -> Outcome<Response> {
-        let entry = self.playbacks.get(&playback_id)?;
+        let entry = self.playback(&playback_id).await?;
         let How::Direct { path, mime } = &entry.how else { return Err(Problem::not_found()) };
         Ok(ranged::serve(path, mime, caller.range(), Some(entry.playing.clone())).await?.into())
     }
 
     async fn get_playback_master(&self, _: Caller, playback_id: String) -> Outcome<Response> {
-        let (entry, session) = self.hls(&playback_id)?;
+        let entry = self.playback(&playback_id).await?;
+        if matches!(entry.how, How::Disc(_)) {
+            let text = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-STREAM-INF:BANDWIDTH=4000000\nplaylist.m3u8\n";
+            return Ok(text_answer(HLS_TYPE, text).into());
+        }
+        let (entry, session, _) = self.hls(&playback_id, None).await?;
         session.see(&entry.account.to_string());
-        let text = session.master_playlist("playlist.m3u8", |i| {
-            format!("subtitles/{}.m3u8", entry.renditions.get(i).copied().unwrap_or(i))
-        });
+        let subs = |i: usize| format!("subtitles/{}.m3u8", entry.renditions.get(i).copied().unwrap_or(i));
+        let text = if entry.sessions.len() > 1 {
+            // The step to start at first: a player starts at the first one listed.
+            let order = std::iter::once(entry.start).chain((0..entry.sessions.len()).filter(|k| *k != entry.start));
+            let engine = self.engine()?;
+            let steps: Vec<LadderEntry> = order
+                .filter_map(|k| {
+                    let variant = engine.sessions.get(&entry.sessions[k])?.spec().variant.clone().unwrap_or_default();
+                    Some(LadderEntry { media: format!("playlist.m3u8?rung={k}"), variant })
+                })
+                .collect();
+            session.ladder_playlist(&steps, subs)
+        } else {
+            session.master_playlist("playlist.m3u8", subs)
+        };
         Ok(text_answer(HLS_TYPE, text).into())
     }
 
-    async fn get_playback_playlist(&self, _: Caller, playback_id: String) -> Outcome<Response> {
-        let (entry, session) = self.hls(&playback_id)?;
+    async fn get_playback_playlist(
+        &self,
+        _: Caller,
+        playback_id: String,
+        query: GetPlaybackPlaylistQuery,
+    ) -> Outcome<Response> {
+        let entry = self.playback(&playback_id).await?;
+        if let How::Disc(run) = &entry.how {
+            return Ok(text_answer(HLS_TYPE, self.disc_playlist(&entry, run).await?).into());
+        }
+        let (entry, session, rung) = self.hls(&playback_id, query.rung).await?;
         session.see(&entry.account.to_string());
-        let piece = |n: u32| format!("segments/{n}{}", wms_play::hls::SEGMENT_EXT);
+        let ladder = entry.sessions.len() > 1;
+        let piece = |n: u32| {
+            let name = format!("segments/{n}{}", wms_play::hls::SEGMENT_EXT);
+            if ladder { format!("{name}?rung={rung}") } else { name }
+        };
+        let init = if ladder { format!("segments/init.mp4?rung={rung}") } else { "segments/init.mp4".to_owned() };
         let text = if session.spec().growing {
-            let name = |n: Option<u32>| n.map_or_else(|| "segments/init.mp4".to_owned(), piece);
+            let name = |n: Option<u32>| n.map_or_else(|| init.clone(), piece);
             tokio::select! {
                 text = session.growing_playlist(name) => text.map_err(hls_problem)?,
                 () = entry.playing.ended() => return Err(hls_problem(HlsError::NotAllowed)),
             }
         } else {
-            session.playlist("segments/init.mp4", piece)
+            session.playlist(&init, piece)
         };
         Ok(text_answer(HLS_TYPE, text).into())
     }
 
-    async fn get_playback_segment(&self, caller: Caller, playback_id: String, segment: String) -> Outcome<Response> {
-        let (entry, session) = self.hls(&playback_id)?;
+    async fn get_playback_segment(
+        &self,
+        caller: Caller,
+        playback_id: String,
+        segment: String,
+        query: GetPlaybackSegmentQuery,
+    ) -> Outcome<Response> {
+        let entry = self.playback(&playback_id).await?;
+        if let How::Disc(run) = &entry.how {
+            let path = self.disc_segment(&entry, run, &segment).await?;
+            let mut response = ranged::serve(&path, "video/mp4", caller.range(), None).await?;
+            response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            return Ok(response.into());
+        }
+        let (entry, session, _) = self.hls(&playback_id, query.rung).await?;
         session.see(&entry.account.to_string());
         let wait = async {
             if segment == "init.mp4" {
@@ -513,7 +880,7 @@ impl PlaybackApi for App {
     }
 
     async fn get_playback_subtitles(&self, _: Caller, playback_id: String, file: String) -> Outcome<Response> {
-        let entry = self.playbacks.get(&playback_id)?;
+        let entry = self.playback(&playback_id).await?;
         let (stem, kind) = file.rsplit_once('.').ok_or_else(Problem::not_found)?;
         let n: usize = stem.parse().map_err(|_| Problem::not_found())?;
         let sub = entry.subtitles.get(n).ok_or_else(Problem::not_found)?;
@@ -525,21 +892,26 @@ impl PlaybackApi for App {
                 Ok(response.into())
             }
             "m3u8" => {
-                let (_, session) = self.hls(&playback_id)?;
+                let (_, session, _) = self.hls(&playback_id, None).await?;
                 Ok(text_answer(HLS_TYPE, session.subtitle_playlist(&format!("{n}.vtt"))).into())
             }
             _ => Err(Problem::not_found()),
         }
     }
 
-    async fn set_playback_rate(&self, _: Caller, playback_id: String, body: PlaybackRate) -> Outcome<PlaybackPace> {
-        let (_, session) = self.hls(&playback_id)?;
+    async fn set_playback_rate(
+        &self,
+        caller: Caller,
+        playback_id: String,
+        body: PlaybackRate,
+    ) -> Outcome<PlaybackPace> {
+        let (_, session, _) = self.own_hls(&caller, &playback_id).await?;
         session.set_rate(f64::from(body.rate_percent) / 100.0);
         Ok(pace(session.pace()).into())
     }
 
-    async fn get_playback_work(&self, _: Caller, playback_id: String) -> Outcome<PlaybackWork> {
-        let (_, session) = self.hls(&playback_id)?;
+    async fn get_playback_work(&self, caller: Caller, playback_id: String) -> Outcome<PlaybackWork> {
+        let (_, session, _) = self.own_hls(&caller, &playback_id).await?;
         let w = session.work();
         Ok(PlaybackWork {
             work: PlaybackEncoder {
@@ -584,23 +956,6 @@ impl PlaybackApi for App {
         // Zeros would shrink to nothing, and that would measure nothing.
         headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("identity"));
         Ok(response.into())
-    }
-}
-
-impl App {
-    /// The playback at an address, and the session that converts it.
-    fn hls(&self, id: &str) -> Result<(Arc<Entry>, Arc<wms_play::hls::Session>), Problem> {
-        let entry = self.playbacks.get(id)?;
-        if !matches!(entry.how, How::Hls) {
-            return Err(Problem::not_found());
-        }
-        let session = self.engine()?.sessions.get(id);
-        // The session may have been swept after a long rest: the playback is over with it.
-        let Some(session) = session else {
-            self.playbacks.remove(id);
-            return Err(Problem::not_found());
-        };
-        Ok((entry, session))
     }
 }
 

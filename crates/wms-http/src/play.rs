@@ -7,7 +7,9 @@
 
 use std::{
     collections::HashMap,
+    future::Future,
     path::PathBuf,
+    pin::Pin,
     sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
@@ -15,7 +17,11 @@ use std::{
 use wms_api::Problem;
 use wms_core::Playing;
 use wms_media::Tools;
-use wms_play::hls::{Config, Sessions};
+use wms_play::{
+    disc::{Runner, Running},
+    hls::{Config, Sessions},
+    hw::HardwareSelector,
+};
 
 /// What the server needs to convert video: FFmpeg, and a folder to work in.
 #[derive(Debug, Clone)]
@@ -26,12 +32,41 @@ pub struct Playback {
     pub transcode_dir: PathBuf,
     /// How many conversions run at once.
     pub max_transcodes: usize,
+    /// The hardware encoders the owner allows, best first (such as `h264_nvenc`). Empty means software only, and
+    /// nothing is tested at the start.
+    pub hardware_encoders: Vec<String>,
+    /// How the graphics chip is looked for, when hardware encoders are allowed.
+    pub probe: wms_media::hw::ProbeOptions,
+}
+
+impl Playback {
+    /// Software encoding in `transcode_dir`, with at most `max_transcodes` conversions at once.
+    pub fn new(tools: Tools, transcode_dir: PathBuf, max_transcodes: usize) -> Playback {
+        Playback {
+            tools,
+            transcode_dir,
+            max_transcodes,
+            hardware_encoders: Vec::new(),
+            probe: wms_media::hw::ProbeOptions::default(),
+        }
+    }
+
+    /// Allows these hardware encoders, and looks for the chip as `probe` says.
+    #[must_use]
+    pub fn with_hardware(self, encoders: Vec<String>, probe: wms_media::hw::ProbeOptions) -> Playback {
+        Playback { hardware_encoders: encoders, probe, ..self }
+    }
 }
 
 /// The engine that converts.
 pub(crate) struct Engine {
     pub tools: Tools,
     pub sessions: Sessions,
+    pub dir: PathBuf,
+    pub selector: HardwareSelector,
+    /// The hardware encoders a conversion may use.
+    pub hardware: Vec<String>,
+    pub disc: Runner,
 }
 
 impl std::fmt::Debug for Engine {
@@ -41,11 +76,68 @@ impl std::fmt::Debug for Engine {
 }
 
 impl Engine {
-    /// Needs a runtime: the sessions keep their own watch.
+    /// Needs a runtime: the sessions keep their own watch, and the chip is tested in the background.
     pub(crate) fn start(p: Playback) -> Engine {
-        let mut config = Config::new(p.tools.ffmpeg.clone(), p.transcode_dir);
+        let selector = HardwareSelector::from_tools(&p.tools);
+        let mut config = Config::new(p.tools.ffmpeg.clone(), p.transcode_dir.clone());
         config.max_transcodes = p.max_transcodes.max(1);
-        Engine { sessions: Sessions::new(config), tools: p.tools }
+        let machine = wms_media::hw::Machine::current();
+        wms_play::hw::configure(&mut config, &selector, &machine);
+        if !p.hardware_encoders.is_empty() {
+            selector.start(p.tools.ffmpeg.clone(), p.probe);
+        }
+        let settings = wms_play::disc::Settings {
+            segment_sec: DISC_SEGMENT_SEC,
+            cpus: config.cpus,
+            host_cpus: config.host_cpus,
+            ..wms_play::disc::Settings::default()
+        };
+        let disc = Runner::new(Arc::new(p.tools.clone()), settings);
+        // Lists of parts left by an earlier run.
+        let _ = std::fs::remove_dir_all(p.transcode_dir.join("lists"));
+        Engine {
+            sessions: Sessions::new(config),
+            tools: p.tools,
+            dir: p.transcode_dir,
+            selector,
+            hardware: p.hardware_encoders,
+            disc,
+        }
+    }
+}
+
+/// How long the pieces of a disc title are, seconds.
+pub(crate) const DISC_SEGMENT_SEC: f64 = 4.0;
+
+/// A disc title that is being converted.
+pub(crate) struct DiscRun {
+    pub dir: PathBuf,
+    /// The playlist FFmpeg writes as it goes.
+    pub playlist: PathBuf,
+    running: tokio::sync::Mutex<Option<Running>>,
+}
+
+impl DiscRun {
+    pub(crate) fn new(dir: PathBuf, running: Running) -> DiscRun {
+        DiscRun { playlist: running.playlist.clone(), dir, running: tokio::sync::Mutex::new(Some(running)) }
+    }
+
+    pub(crate) async fn stop(&self) {
+        if let Some(running) = self.running.lock().await.take() {
+            running.stop().await;
+        }
+    }
+
+    /// Whether the title was stopped at an encrypted unit.
+    pub(crate) async fn refused(&self) -> bool {
+        self.running.lock().await.as_ref().is_some_and(|r| r.refusal().is_some())
+    }
+}
+
+impl Drop for DiscRun {
+    fn drop(&mut self) {
+        // The conversion ends with its handle; its pieces go with it.
+        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -56,6 +148,8 @@ pub(crate) enum How {
     Direct { path: PathBuf, mime: &'static str },
     /// Converted into HLS pieces by a session of the same name.
     Hls,
+    /// A disc title converted as it plays.
+    Disc(Arc<DiscRun>),
 }
 
 /// Where a subtitle track comes from.
@@ -75,16 +169,29 @@ pub(crate) struct Subtitle {
     pub text: bool,
 }
 
+/// Ends what converts a playback: the sessions of its stream, or a disc conversion.
+pub(crate) type Stopper = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
+
 /// One playback.
 pub(crate) struct Entry {
+    /// Whose it is.
     pub account: i64,
+    /// The sign-in (session) of the device that started it. The address dies with it.
+    pub login: i64,
     pub how: How,
     /// The file the subtitles inside it are read from.
     pub media: PathBuf,
     pub subtitles: Vec<Subtitle>,
     /// Which subtitle tracks the master playlist lists, in its own order.
     pub renditions: Vec<usize>,
+    /// The HLS sessions that convert it, one for each step of a ladder (best first).
+    pub sessions: Vec<String>,
+    /// Which of them a player starts at.
+    pub start: usize,
     pub playing: Playing,
+    /// The list that joins the parts of a film, removed with the playback.
+    list: Option<PathBuf>,
+    stopper: Option<Stopper>,
     watch: Option<tokio::task::JoinHandle<()>>,
     used: Mutex<Instant>,
 }
@@ -96,25 +203,66 @@ impl std::fmt::Debug for Entry {
 }
 
 impl Entry {
-    pub(crate) fn new(
-        account: i64,
-        how: How,
-        media: PathBuf,
-        subtitles: Vec<Subtitle>,
-        renditions: Vec<usize>,
-        playing: Playing,
-    ) -> Entry {
-        Entry { account, how, media, subtitles, renditions, playing, watch: None, used: Mutex::new(Instant::now()) }
+    pub(crate) fn new(account: i64, login: i64, how: How, media: PathBuf, playing: Playing) -> Entry {
+        Entry {
+            account,
+            login,
+            how,
+            media,
+            subtitles: Vec::new(),
+            renditions: Vec::new(),
+            sessions: Vec::new(),
+            start: 0,
+            playing,
+            list: None,
+            stopper: None,
+            watch: None,
+            used: Mutex::new(Instant::now()),
+        }
     }
 
-    /// Stops the session of a conversion when the account's time runs out. Nothing runs for an account without limits.
-    pub(crate) fn watch(mut self, id: &str, sessions: &Sessions) -> Entry {
-        let (playing, sessions, id) = (self.playing.clone(), sessions.clone(), id.to_owned());
+    #[must_use]
+    pub(crate) fn subtitles(mut self, subtitles: Vec<Subtitle>, renditions: Vec<usize>) -> Entry {
+        self.subtitles = subtitles;
+        self.renditions = renditions;
+        self
+    }
+
+    /// The sessions that convert it, and which one a player starts at.
+    #[must_use]
+    pub(crate) fn rungs(mut self, ids: Vec<String>, start: usize) -> Entry {
+        self.sessions = ids;
+        self.start = start;
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn list(mut self, list: Option<PathBuf>) -> Entry {
+        self.list = list;
+        self
+    }
+
+    /// What ends the conversion. It runs when the playback ends and when the account's time runs out (nothing waits for
+    /// that on an account without limits).
+    #[must_use]
+    pub(crate) fn stopping(mut self, stopper: Stopper) -> Entry {
+        let playing = self.playing.clone();
+        let stop = stopper.clone();
         self.watch = Some(tokio::spawn(async move {
             playing.ended().await;
-            sessions.stop(&id).await;
+            stop().await;
         }));
+        self.stopper = Some(stopper);
         self
+    }
+
+    /// Which step of the ladder a player asked for: the one it starts at when it said nothing.
+    pub(crate) fn rung(&self, asked: Option<i32>) -> Option<usize> {
+        let n = match asked {
+            None => self.start,
+            Some(n) => usize::try_from(n).ok()?,
+        };
+        (n < self.sessions.len()).then_some(n)
     }
 }
 
@@ -123,16 +271,30 @@ impl Drop for Entry {
         if let Some(watch) = &self.watch {
             watch.abort();
         }
+        if let Some(list) = &self.list {
+            let _ = std::fs::remove_file(list);
+        }
+        if let (Some(stop), Ok(runtime)) = (self.stopper.take(), tokio::runtime::Handle::try_current()) {
+            runtime.spawn(async move { stop().await });
+        }
     }
 }
 
-/// How long a playback may go unused before its address ends.
-const IDLE: Duration = Duration::from_secs(6 * 3600);
+/// How long a playback may go unused before its address ends: a player asks for something every few seconds while it
+/// plays, and a paused one is let go after this, then starts again from where it was. Checked when a playback is asked
+/// for or another is started, so nothing runs while nothing plays.
+pub(crate) const IDLE: Duration = Duration::from_secs(5 * 60);
 
 /// Everything playing.
-#[derive(Default)]
 pub(crate) struct Playbacks {
     map: Mutex<HashMap<String, Arc<Entry>>>,
+    idle: Duration,
+}
+
+impl Default for Playbacks {
+    fn default() -> Self {
+        Playbacks::idle_after(IDLE)
+    }
 }
 
 impl std::fmt::Debug for Playbacks {
@@ -146,20 +308,30 @@ fn used(entry: &Entry) -> MutexGuard<'_, Instant> {
 }
 
 impl Playbacks {
+    pub(crate) fn idle_after(idle: Duration) -> Playbacks {
+        Playbacks { map: Mutex::new(HashMap::new()), idle }
+    }
+
     fn map(&self) -> MutexGuard<'_, HashMap<String, Arc<Entry>>> {
         self.map.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Adds one. Ones nobody has used for a long time go now, so nothing needs a timer.
+    /// Adds one. Ones nobody has used lately go now, so nothing needs a timer.
     pub(crate) fn insert(&self, id: String, entry: Entry) {
         let mut map = self.map();
-        map.retain(|_, e| used(e).elapsed() < IDLE);
+        map.retain(|_, e| used(e).elapsed() < self.idle);
         map.insert(id, Arc::new(entry));
     }
 
-    /// The playback at this address, counted as used.
+    /// The playback at exactly this address, counted as used. Nothing else is looked at: not a start of an address, not a
+    /// neighbour of it.
     pub(crate) fn get(&self, id: &str) -> Result<Arc<Entry>, Problem> {
-        let entry = self.map().get(id).cloned().ok_or_else(Problem::not_found)?;
+        let mut map = self.map();
+        let entry = map.get(id).cloned().ok_or_else(Problem::not_found)?;
+        if used(&entry).elapsed() >= self.idle {
+            map.remove(id);
+            return Err(Problem::not_found());
+        }
         *used(&entry) = Instant::now();
         Ok(entry)
     }
@@ -169,7 +341,7 @@ impl Playbacks {
     }
 }
 
-/// A name nobody can guess, made to be a session's name too.
+/// A name nobody can guess, made to be a session's name too: 128 random bits from the operating system.
 pub(crate) fn new_id() -> Result<String, Problem> {
     let mut random = [0u8; 16];
     getrandom::fill(&mut random).map_err(|e| Problem::internal(&e))?;
@@ -178,4 +350,28 @@ pub(crate) fn new_id() -> Result<String, Problem> {
         id.push_str(&format!("{byte:02x}"));
     }
     Ok(id)
+}
+
+/// Hides a playback's address in a path, for logs: the address is all the credential a player has.
+pub(crate) fn redact(path: &str) -> std::borrow::Cow<'_, str> {
+    let Some(at) = path.find("/playbacks/") else { return path.into() };
+    let from = at + "/playbacks/".len();
+    let end = path[from..].find('/').map_or(path.len(), |n| from + n);
+    if from == end {
+        return path.into();
+    }
+    format!("{}<redacted>{}", &path[..from], &path[end..]).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::redact;
+
+    #[test]
+    fn a_playback_address_is_hidden_in_logs() {
+        assert_eq!(redact("/api/v2/playbacks/v-0123/segments/4.m4s"), "/api/v2/playbacks/<redacted>/segments/4.m4s");
+        assert_eq!(redact("/api/v2/playbacks/v-0123"), "/api/v2/playbacks/<redacted>");
+        assert_eq!(redact("/api/v2/items/4/playbacks"), "/api/v2/items/4/playbacks");
+        assert_eq!(redact("/api/v2/playbacks/"), "/api/v2/playbacks/");
+    }
 }

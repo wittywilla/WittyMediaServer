@@ -48,6 +48,11 @@ paths:
       description: >-
         The playback's own address stands for the sign-in, so a system player needs no headers. It counts as playing
         for the account's screen time and ends when that time is up.
+        The playback's own address is the only credential here, so a system player needs no headers. It is 128
+        random bits from the operating system, looked up whole (never by a part of it), and only fetches this
+        playback's file, playlists, pieces and subtitles: it can't start, change or stop anything. It stops working
+        when the playback is stopped, after five minutes in which nothing asked for it, and when the sign-in that
+        started it is signed out or switched to another profile. The server's logs leave it out.
       x-witty-auth: public
       x-witty-raw: true
       parameters:
@@ -63,6 +68,12 @@ paths:
       operationId: getPlaybackMaster
       tags: [playback]
       summary: The master playlist of an HLS playback, with its subtitles listed.
+      description: >-
+        The playback's own address is the only credential here, so a system player needs no headers. It is 128
+        random bits from the operating system, looked up whole (never by a part of it), and only fetches this
+        playback's file, playlists, pieces and subtitles: it can't start, change or stop anything. It stops working
+        when the playback is stopped, after five minutes in which nothing asked for it, and when the sign-in that
+        started it is signed out or switched to another profile. The server's logs leave it out.
       x-witty-auth: public
       x-witty-raw: true
       parameters:
@@ -78,10 +89,17 @@ paths:
       operationId: getPlaybackPlaylist
       tags: [playback]
       summary: The media playlist of an HLS playback.
+      description: >-
+        The playback's own address is the only credential here, so a system player needs no headers. It is 128
+        random bits from the operating system, looked up whole (never by a part of it), and only fetches this
+        playback's file, playlists, pieces and subtitles: it can't start, change or stop anything. It stops working
+        when the playback is stopped, after five minutes in which nothing asked for it, and when the sign-in that
+        started it is signed out or switched to another profile. The server's logs leave it out.
       x-witty-auth: public
       x-witty-raw: true
       parameters:
         - { name: playbackId, in: path, required: true, schema: { type: string } }
+        - { name: rung, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 20 }, description: 'Which step of a ladder, as the master playlist names it.' }
       responses:
         '200':
           description: The playlist. Every address in it is relative to it.
@@ -96,11 +114,17 @@ paths:
       description: >-
         The segment is a number with .m4s or .ts after it, or init.mp4 for the initialisation segment. A piece that
         is still being made is answered 503 with Retry-After: ask again, nothing has failed.
+        The playback's own address is the only credential here, so a system player needs no headers. It is 128
+        random bits from the operating system, looked up whole (never by a part of it), and only fetches this
+        playback's file, playlists, pieces and subtitles: it can't start, change or stop anything. It stops working
+        when the playback is stopped, after five minutes in which nothing asked for it, and when the sign-in that
+        started it is signed out or switched to another profile. The server's logs leave it out.
       x-witty-auth: public
       x-witty-raw: true
       parameters:
         - { name: playbackId, in: path, required: true, schema: { type: string } }
         - { name: segment, in: path, required: true, schema: { type: string } }
+        - { name: rung, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 20 }, description: 'Which step of a ladder, as its playlist names it.' }
       responses:
         '200':
           description: The piece.
@@ -114,6 +138,11 @@ paths:
       tags: [playback]
       summary: The subtitles of a playback, as WebVTT (N.vtt) or as an HLS playlist of that file (N.m3u8).
       description: N is the index of the subtitle track, as in the playback's subtitleTracks.
+        The playback's own address is the only credential here, so a system player needs no headers. It is 128
+        random bits from the operating system, looked up whole (never by a part of it), and only fetches this
+        playback's file, playlists, pieces and subtitles: it can't start, change or stop anything. It stops working
+        when the playback is stopped, after five minutes in which nothing asked for it, and when the sign-in that
+        started it is signed out or switched to another profile. The server's logs leave it out.
       x-witty-auth: public
       x-witty-raw: true
       parameters:
@@ -131,7 +160,9 @@ paths:
       operationId: setPlaybackRate
       tags: [playback]
       summary: Tell the server how fast the player is playing, so the conversion keeps ahead of it.
-      x-witty-auth: public
+      description: >-
+        Needs the sign-in of whoever started the playback (or an administrator): the playback's address alone only fetches.
+      x-witty-auth: user
       parameters:
         - { name: playbackId, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -151,7 +182,9 @@ paths:
       operationId: getPlaybackWork
       tags: [playback]
       summary: What a playback's conversion is using, and how it is keeping up.
-      x-witty-auth: public
+      description: >-
+        Needs the sign-in of whoever started the playback (or an administrator): the playback's address alone only fetches.
+      x-witty-auth: user
       parameters:
         - { name: playbackId, in: path, required: true, schema: { type: string } }
       responses:
@@ -207,6 +240,14 @@ components:
         burnSubtitles: { type: boolean, description: Draw the subtitles into the picture. }
         videoTrack: { type: integer, format: int32, minimum: 0, description: Which picture of a file that has several. }
         measuredKbps: { type: integer, format: int32, minimum: 0, description: What the connection carried in the app's own test. }
+        streaming: { $ref: '#/components/schemas/StreamingMode' }
+    StreamingMode:
+      type: string
+      description: >-
+        standard is one stream, made as good as the settings allow. robust offers a ladder of steady rates chosen from
+        measuredKbps, in short pieces, for a poor connection. Left out, the server's setting decides for viewers away
+        from home.
+      enum: [standard, robust]
     PlaybackDevice:
       type: object
       description: >-

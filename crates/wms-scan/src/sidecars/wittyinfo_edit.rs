@@ -342,8 +342,10 @@ impl Archive {
             if c.add || list.is_empty() {
                 list.push(name);
             } else {
-                let old = std::mem::replace(&mut list[0], name);
-                self.files.remove(&old);
+                let old = std::mem::replace(&mut list[0], name.clone());
+                if old != name {
+                    self.files.remove(&old);
+                }
             }
             art.insert(role.to_owned(), list);
         } else if !c.first.is_empty() {

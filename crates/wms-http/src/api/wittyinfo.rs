@@ -37,7 +37,7 @@ fn subtitle_name_ok(name: &str) -> bool {
 }
 
 impl App {
-    fn info_target(&self, target: &str, id: &str, season: Option<i32>) -> Result<lib::InfoTarget, Problem> {
+    async fn info_target(&self, target: &str, id: &str, season: Option<i32>) -> Result<lib::InfoTarget, Problem> {
         let id = number(id)?;
         match target {
             "item" => Ok(lib::InfoTarget::Item(id)),
@@ -47,6 +47,8 @@ impl App {
                 }
                 None => lib::InfoTarget::Show(id),
             }),
+            // A song's album, by the album's id or one of its songs'.
+            "album" => Ok(lib::InfoTarget::Album(self.library.album_of(id).await.map_err(library_problem)?)),
             _ => Err(Problem::not_found()),
         }
     }
@@ -56,7 +58,13 @@ impl App {
     }
 
     async fn info_answer(&self, target: &str, t: lib::InfoTarget) -> Result<api::WittyInfo, Problem> {
-        let loaded = self.library.info_load(t).await.map_err(library_problem)?;
+        let (loaded, infos) = match t {
+            lib::InfoTarget::Item(item) => {
+                let infos = self.library.item_infos(item).await.map_err(library_problem)?;
+                (infos.item.clone(), Some(infos))
+            }
+            _ => (self.library.info_load(t).await.map_err(library_problem)?, None),
+        };
         let allowed = self.info_may_write().await?;
         let id = t.id().to_string();
         let season = t.season().and_then(|n| i32::try_from(n).ok());
@@ -80,8 +88,77 @@ impl App {
             }
             _ => None,
         };
+        let (mut fit, mut defaults, mut chapters) = (None, None, None);
+        if let (lib::InfoTarget::Item(item), Some(infos)) = (t, &infos) {
+            fit = infos.fit.as_ref().map(|m| api::WittyInfoMatch {
+                result: m.result.as_str().to_owned(),
+                usable: m.usable,
+                message: Some(m.message.clone()).filter(|s| !s.is_empty()),
+                delta_sec: Some(m.delta_sec).filter(|d| *d != 0.0),
+            });
+            if infos.show.is_some() {
+                let (season, show) = lib::Library::info_summaries(infos);
+                let one = |s: Option<lib::InfoSummary>| {
+                    s.map(|s| {
+                        json!({
+                            "origin": match s.origin {
+                                Some(lib::InfoOrigin::Stored) => "stored",
+                                Some(lib::InfoOrigin::File) => "file",
+                                None => "",
+                            },
+                            "segments": s.segments,
+                            "error": s.error,
+                        })
+                    })
+                };
+                let mut map = Map::new();
+                if let Some(v) = one(show) {
+                    map.insert("show".into(), v);
+                }
+                if let Some(v) = one(season) {
+                    map.insert("season".into(), v);
+                }
+                defaults = Some(map);
+            }
+            let list = self.library.info_chapters(item).await.map_err(library_problem)?;
+            chapters =
+                Some(list.into_iter().map(|c| api::WittyInfoChapter { start: c.start_sec, title: c.title }).collect())
+                    .filter(|l: &Vec<api::WittyInfoChapter>| !l.is_empty());
+        }
+        let problems = match (&loaded.file_error, &loaded.path) {
+            (Some(_), Some(path)) => {
+                let path = path.clone();
+                let bytes = tokio::task::spawn_blocking(move || {
+                    std::fs::File::open(&path).ok().and_then(|f| {
+                        let len = f.metadata().ok()?.len();
+                        wms_scan::sidecars::wittyinfo::read_limited(f, len, wms_scan::sidecars::wittyinfo::MAX_FILE)
+                            .ok()
+                    })
+                })
+                .await
+                .ok()
+                .flatten();
+                let list: Vec<api::WittyInfoProblem> = bytes
+                    .map(|b| wms_scan::sidecars::wittyinfo::problems_of(&b))
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|p| api::WittyInfoProblem { r#where: p.at, what: p.what })
+                    .collect();
+                Some(list).filter(|l| !l.is_empty())
+            }
+            _ => None,
+        };
         Ok(api::WittyInfo {
-            kind: if matches!(t, lib::InfoTarget::Item(_)) { "item".into() } else { "show".into() },
+            r#match: fit,
+            problems,
+            defaults,
+            chapters,
+            kind: match t {
+                lib::InfoTarget::Item(_) => "item",
+                lib::InfoTarget::Album(_) => "album",
+                _ => "show",
+            }
+            .into(),
             id,
             season,
             info,
@@ -144,7 +221,7 @@ impl App {
         if let Some(a) = loaded.archive {
             return Ok(a);
         }
-        let mut a = Archive::new(t.scope());
+        let mut a = self.library.info_blank(t).await.map_err(library_problem)?;
         if let lib::InfoTarget::Item(id) = t
             && let Some(Value::Object(identity)) = self.library.info_identity(id).await.map_err(library_problem)?
         {
@@ -159,7 +236,7 @@ impl App {
         id: &str,
         season: Option<i32>,
     ) -> Result<api::WittyInfo, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         self.info_answer(target, t).await
     }
 
@@ -169,7 +246,7 @@ impl App {
         (target, id, season): (&str, &str, Option<i32>),
         info: Map<String, Value>,
     ) -> Result<api::WittyInfo, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         let current = self.info_current(t).await?;
         let mut next = Archive { manifest: info, files: current.files.clone() };
         // A file says which cut it was made for: one made here without saying is for this one.
@@ -187,7 +264,7 @@ impl App {
         (target, id, season): (&str, &str, Option<i32>),
         file: bool,
     ) -> Result<api::WittyInfo, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         let allowed = self.info_may_write().await?;
         self.library.info_forget(t, file, allowed).await.map_err(library_problem)?;
         self.info_answer(target, t).await
@@ -199,7 +276,7 @@ impl App {
         id: &str,
         season: Option<i32>,
     ) -> Result<Response, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         let loaded = self.library.info_load(t).await.map_err(library_problem)?;
         let Some(mut a) = loaded.archive else {
             return Err(Problem::new(StatusCode::NOT_FOUND, "not_found", "There is no .wittyinfo for this yet"));
@@ -228,10 +305,11 @@ impl App {
         (target, id, season): (&str, &str, Option<i32>),
         body: &[u8],
     ) -> Result<api::WittyInfo, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         let a = Archive::read(body).map_err(|e| invalid(e.0))?;
-        if a.scope() != t.scope() {
-            return Err(invalid(format!("This file is for a {}, not a {}.", a.scope(), t.scope())));
+        let wanted = self.library.info_blank(t).await.map_err(library_problem)?;
+        if a.scope() != wanted.scope() {
+            return Err(invalid(format!("This file is for a {}, not a {}.", a.scope(), wanted.scope())));
         }
         self.info_keep(caller, t, a).await?;
         self.info_answer(target, t).await
@@ -242,7 +320,7 @@ impl App {
         (target, id, season): (&str, &str, Option<i32>),
         on: bool,
     ) -> Result<api::WittyInfo, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         self.library.set_info_force(t, on).await.map_err(library_problem)?;
         if let lib::InfoTarget::Item(id) = t {
             self.info_take(id).await;
@@ -257,7 +335,7 @@ impl App {
         role: &str,
         change: Result<ImageChange, Problem>,
     ) -> Result<api::WittyInfo, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         let change = change?;
         let mut a = self.info_current(t).await?;
         a.change_images(role, change).map_err(invalid)?;
@@ -272,7 +350,7 @@ impl App {
         name: &str,
         put: Option<(Vec<u8>, Map<String, Value>)>,
     ) -> Result<api::WittyInfo, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         if !matches!(t, lib::InfoTarget::Item(_)) {
             return Err(invalid("Subtitles belong to one video."));
         }
@@ -306,7 +384,7 @@ impl App {
         (target, id, season): (&str, &str, Option<i32>),
         name: &str,
     ) -> Result<Response, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         let viewer = caller.viewer()?;
         self.library.item(viewer, t.id()).await.map_err(library_problem)?;
         let low = name.to_ascii_lowercase();

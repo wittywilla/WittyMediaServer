@@ -3692,6 +3692,18 @@ pub struct WittyInfo {
     #[serde(rename = "durationSec")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_sec: Option<f64>,
+    /// `match`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#match: Option<WittyInfoMatch>,
+    /// What is wrong with a file beside the media that can not be used, each with where.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problems: Option<Vec<WittyInfoProblem>>,
+    /// For an episode: the season's and the show's files, each as {origin, segments, error?}.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defaults: Option<serde_json::Map<String, serde_json::Value>>,
+    /// The video file's own chapters, to copy into scenes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chapters: Option<Vec<WittyInfoChapter>>,
 }
 
 impl Validate for WittyInfo {
@@ -3704,6 +3716,234 @@ impl Validate for WittyInfo {
             }
         }
 
+        if let Some(v) = &self.r#match {
+            v.validate(&format!("{at}/match"))?;
+        }
+        if let Some(v) = &self.problems {
+            {
+                let at = &format!("{at}/problems");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.chapters {
+            {
+                let at = &format!("{at}/chapters");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `ConvertStart`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConvertStart {
+    /// gather puts NFO files, pictures and skips in .wittyinfo files; spread writes them back out.
+    pub direction: String,
+    /// `libraries`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub libraries: Option<Vec<i64>>,
+    /// `subtitles`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitles: Option<bool>,
+    /// Rename what was converted from to .bak.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retire: Option<bool>,
+    /// wittyinfo (films and shows) or wittyaudio (songs and albums); left out, both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
+}
+
+impl Validate for ConvertStart {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ConvertStarted`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConvertStarted {
+    /// `task`
+    pub task: String,
+    /// `libraries`
+    pub libraries: Vec<i64>,
+    /// `format`
+    pub format: String,
+}
+
+impl Validate for ConvertStarted {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ConvertCountsAnswer`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConvertCountsAnswer {
+    /// `counts`
+    pub counts: ConvertCounts,
+    /// `canWrite`
+    #[serde(rename = "canWrite")]
+    pub can_write: bool,
+    /// `saveMetadata`
+    #[serde(rename = "saveMetadata")]
+    pub save_metadata: bool,
+}
+
+impl Validate for ConvertCountsAnswer {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.counts;
+        v.validate(&format!("{at}/counts"))?;
+
+        Ok(())
+    }
+}
+
+/// `ConvertCounts`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConvertCounts {
+    /// `titles`
+    pub titles: i64,
+    /// `withNfo`
+    #[serde(rename = "withNfo")]
+    pub with_nfo: i64,
+    /// `withArt`
+    #[serde(rename = "withArt")]
+    pub with_art: i64,
+    /// `withSkips`
+    #[serde(rename = "withSkips")]
+    pub with_skips: i64,
+    /// `withInfo`
+    #[serde(rename = "withInfo")]
+    pub with_info: i64,
+    /// `shows`
+    pub shows: i64,
+    /// `showsWithInfo`
+    #[serde(rename = "showsWithInfo")]
+    pub shows_with_info: i64,
+    /// `showsWithNfo`
+    #[serde(rename = "showsWithNfo")]
+    pub shows_with_nfo: i64,
+    /// `songs`
+    pub songs: i64,
+    /// `songsWithLyrics`
+    #[serde(rename = "songsWithLyrics")]
+    pub songs_with_lyrics: i64,
+    /// `songsWithInfo`
+    #[serde(rename = "songsWithInfo")]
+    pub songs_with_info: i64,
+    /// `albums`
+    pub albums: i64,
+    /// `albumsWithArt`
+    #[serde(rename = "albumsWithArt")]
+    pub albums_with_art: i64,
+    /// `albumsWithInfo`
+    #[serde(rename = "albumsWithInfo")]
+    pub albums_with_info: i64,
+    /// `libraries`
+    pub libraries: i64,
+    /// `readOnlyLibraries`
+    #[serde(rename = "readOnlyLibraries")]
+    pub read_only_libraries: i64,
+}
+
+impl Validate for ConvertCounts {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ConvertReport`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConvertReport {
+    /// `titles`
+    pub titles: i64,
+    /// `shows`
+    pub shows: i64,
+    /// `converted`
+    pub converted: i64,
+    /// `titlesConverted`
+    #[serde(rename = "titlesConverted")]
+    pub titles_converted: i64,
+    /// `showsConverted`
+    #[serde(rename = "showsConverted")]
+    pub shows_converted: i64,
+    /// `songs`
+    pub songs: i64,
+    /// `songsConverted`
+    #[serde(rename = "songsConverted")]
+    pub songs_converted: i64,
+    /// `albums`
+    pub albums: i64,
+    /// `albumsConverted`
+    #[serde(rename = "albumsConverted")]
+    pub albums_converted: i64,
+    /// `unchanged`
+    pub unchanged: i64,
+    /// `failed`
+    pub failed: i64,
+    /// `retired`
+    pub retired: i64,
+}
+
+impl Validate for ConvertReport {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `WittyInfoMatch`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WittyInfoMatch {
+    /// exact, same-cut, unchecked, other-cut, forced or defaults.
+    pub result: String,
+    /// The file's times are used on this video.
+    pub usable: bool,
+    /// `message`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    /// The video's length less the one the file was made for.
+    #[serde(rename = "deltaSec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delta_sec: Option<f64>,
+}
+
+impl Validate for WittyInfoMatch {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `WittyInfoProblem`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WittyInfoProblem {
+    /// `where`
+    pub r#where: String,
+    /// `what`
+    pub what: String,
+}
+
+impl Validate for WittyInfoProblem {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `WittyInfoChapter`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WittyInfoChapter {
+    /// `start`
+    pub start: f64,
+    /// `title`
+    pub title: String,
+}
+
+impl Validate for WittyInfoChapter {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -8507,6 +8747,24 @@ pub struct Task {
     #[serde(rename = "endedAt")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_at: Option<String>,
+    /// How much it has done, in unit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<i64>,
+    /// How much there is to do, in unit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<i64>,
+    /// What done and total count: episodes, titles, files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    /// The account that started it, when a person did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// `library`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<TaskLibrary>,
+    /// Only administrators see it.
+    #[serde(rename = "adminOnly")]
+    pub admin_only: bool,
 }
 
 impl Validate for Task {
@@ -8517,6 +8775,24 @@ impl Validate for Task {
         if let Some(v) = &self.percent {
             check::range(i64::from(*v), Some(0), Some(100), &format!("{at}/percent"))?;
         }
+        if let Some(v) = &self.library {
+            v.validate(&format!("{at}/library"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `TaskLibrary`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TaskLibrary {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+}
+
+impl Validate for TaskLibrary {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -8993,6 +9269,35 @@ impl Validate for GetMusicCandidatesQuery {
         if let Some(v) = &self.limit {
             check::range(i64::from(*v), Some(1), Some(50), &format!("{at}/limit"))?;
         }
+        Ok(())
+    }
+}
+
+/// What `getConvertCounts` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetConvertCountsQuery {
+    /// Library ids separated by commas; left out, every library of films, shows or music.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub libraries: Option<String>,
+}
+
+impl Validate for GetConvertCountsQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `getConvertReport` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetConvertReportQuery {
+    /// `task`
+    pub task: String,
+}
+
+impl Validate for GetConvertReportQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

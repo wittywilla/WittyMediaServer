@@ -923,6 +923,90 @@ export interface WittyInfo {
   /** Which video a new file is for (items only). */
   identity?: Record<string, unknown>
   durationSec?: number
+  match?: WittyInfoMatch
+  /** What is wrong with a file beside the media that can not be used, each with where. */
+  problems?: WittyInfoProblem[]
+  /** For an episode: the season's and the show's files, each as {origin, segments, error?}. */
+  defaults?: Record<string, unknown>
+  /** The video file's own chapters, to copy into scenes. */
+  chapters?: WittyInfoChapter[]
+}
+
+export interface ConvertStart {
+  /** gather puts NFO files, pictures and skips in .wittyinfo files; spread writes them back out. */
+  direction: string
+  libraries?: number[]
+  subtitles?: boolean
+  /** Rename what was converted from to .bak. */
+  retire?: boolean
+  /** wittyinfo (films and shows) or wittyaudio (songs and albums); left out, both. */
+  format?: string
+}
+
+export interface ConvertStarted {
+  task: string
+  libraries: number[]
+  format: string
+}
+
+export interface ConvertCountsAnswer {
+  counts: ConvertCounts
+  canWrite: boolean
+  saveMetadata: boolean
+}
+
+export interface ConvertCounts {
+  titles: number
+  withNfo: number
+  withArt: number
+  withSkips: number
+  withInfo: number
+  shows: number
+  showsWithInfo: number
+  showsWithNfo: number
+  songs: number
+  songsWithLyrics: number
+  songsWithInfo: number
+  albums: number
+  albumsWithArt: number
+  albumsWithInfo: number
+  libraries: number
+  readOnlyLibraries: number
+}
+
+export interface ConvertReport {
+  titles: number
+  shows: number
+  converted: number
+  titlesConverted: number
+  showsConverted: number
+  songs: number
+  songsConverted: number
+  albums: number
+  albumsConverted: number
+  unchanged: number
+  failed: number
+  retired: number
+}
+
+export interface WittyInfoMatch {
+  /** exact, same-cut, unchecked, other-cut, forced or defaults. */
+  result: string
+  /** The file's times are used on this video. */
+  usable: boolean
+  message?: string
+  /** The video's length less the one the file was made for. */
+  deltaSec?: number
+}
+
+export interface WittyInfoProblem {
+  where: string
+  what: string
+}
+
+export interface WittyInfoChapter {
+  start: number
+  title: string
 }
 
 export interface WittyInfoEdit {
@@ -2005,6 +2089,22 @@ export interface Task {
   detail?: string
   startedAt: string
   endedAt?: string
+  /** How much it has done, in unit. */
+  done?: number
+  /** How much there is to do, in unit. */
+  total?: number
+  /** What done and total count: episodes, titles, files. */
+  unit?: string
+  /** The account that started it, when a person did. */
+  by?: string
+  library?: TaskLibrary
+  /** Only administrators see it. */
+  adminOnly: boolean
+}
+
+export interface TaskLibrary {
+  id: string
+  name: string
 }
 
 export interface TaskList {
@@ -2506,6 +2606,17 @@ export interface GetMusicCandidatesQuery {
   q?: string
   /** At most this many. 30 when left out. */
   limit?: number
+}
+
+/** What `getConvertCounts` can be asked. */
+export interface GetConvertCountsQuery {
+  /** Library ids separated by commas; left out, every library of films, shows or music. */
+  libraries?: string
+}
+
+/** What `getConvertReport` can be asked. */
+export interface GetConvertReportQuery {
+  task: string
 }
 
 /** What `getWittyinfo` can be asked. */
@@ -3063,6 +3174,27 @@ export const getMusicLinks = (http: Http, itemId: string, options?: Options): Pr
 /** The other side to choose from by hand. */
 export const getMusicCandidates = (http: Http, itemId: string, query?: GetMusicCandidatesQuery, options?: Options): Promise<MusicSideList> => http.json('GET', `/music/links/${segment(itemId)}/candidates${search(query)}`, undefined, options)
 
+/**
+ * How much there is to convert between NFO files and pictures and .wittyinfo files.
+ *
+ * Not built yet.
+ */
+export const getConvertCounts = (http: Http, query?: GetConvertCountsQuery, options?: Options): Promise<ConvertCountsAnswer> => http.json('GET', `/wittyinfo/convert/counts${search(query)}`, undefined, options)
+
+/**
+ * What a finished conversion did, counted by kind.
+ *
+ * Not built yet.
+ */
+export const getConvertReport = (http: Http, query: GetConvertReportQuery, options?: Options): Promise<ConvertReport> => http.json('GET', `/wittyinfo/convert/report${search(query)}`, undefined, options)
+
+/**
+ * Gather NFO files, pictures, skips and lyrics into .wittyinfo and .wittyaudio files, or spread them back out.
+ *
+ * Not built yet.
+ */
+export const convertWittyinfo = (http: Http, body: ConvertStart, options?: Options): Promise<ConvertStarted> => http.json('POST', '/wittyinfo/convert', body, options)
+
 /** What a title's .wittyinfo says, as used and as kept. */
 export const getWittyinfo = (http: Http, target: string, id: string, query?: GetWittyinfoQuery, options?: Options): Promise<WittyInfo> => http.json('GET', `/wittyinfo/${segment(target)}/${segment(id)}${search(query)}`, undefined, options)
 
@@ -3477,13 +3609,13 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
 
-/** The work the server is doing and has done lately, the newest first. */
+/** The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)
 
 /** Do one of the server's regular jobs now. 409 when it's running already. */
 export const startTask = (http: Http, body: TaskStart, options?: Options): Promise<Task> => http.json('POST', '/tasks', body, options)
 
-/** One task. */
+/** One task. 404 for a task for administrators only, to anyone else. */
 export const getTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('GET', `/tasks/${segment(taskId)}`, undefined, options)
 
 /** Ask a running task to stop. It stops at the next safe place. 409 when it isn't running. */

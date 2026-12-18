@@ -42,6 +42,7 @@ struct World {
     core: Core,
     library: Library,
     rec: Arc<Rec>,
+    admin: wms_core::Viewer,
 }
 
 async fn world() -> World {
@@ -50,9 +51,9 @@ async fn world() -> World {
     let core = Core::new(db.clone()).await.unwrap();
     let signed =
         core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
-    drop(signed);
+    let admin = core.viewer(&signed.token).await.unwrap().unwrap();
     let library = Library::start(db.clone(), core.clone()).await.unwrap();
-    World { dir, db, core, library, rec: Arc::new(Rec::default()) }
+    World { dir, db, core, library, rec: Arc::new(Rec::default()), admin }
 }
 
 impl World {
@@ -1383,4 +1384,256 @@ async fn two_shows_in_one_library_each_have_their_own_season_one() {
     assert_eq!(rows.len(), 2, "{rows:?}");
     assert_ne!(rows[0][1], rows[1][1], "the keys differ");
     assert!(rows.iter().all(|r| r[1].ends_with("\nseason:1") && r[2] == "1"), "{rows:?}");
+}
+
+#[tokio::test]
+async fn a_wittyinfo_is_used_on_the_cut_it_was_made_for_and_its_show_and_season_give_defaults() {
+    // LIB-057: the file says which cut it was made for; another cut is not used unless someone says so; what playing
+    // takes from the files is skips, scenes, filters and where to start; a show's file is the fallback.
+    use wms_scan::sidecars::wittyinfo_edit::Archive;
+    let w = world().await;
+    let root = w.folder("series");
+    big(&root.join("Harbour Nights/Season 1/Harbour Nights S01E01.mkv"), MB6);
+    let id = w.add(LibraryKind::Shows, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let one = |sql: &'static str| {
+        let w = &w;
+        async move { w.rows(sql).await[0][0].parse::<i64>().unwrap() }
+    };
+    let episode = one("SELECT id FROM items WHERE kind = 'episode'").await;
+    let show = one("SELECT id FROM items WHERE kind = 'show'").await;
+    w.exec(format!("UPDATE items SET runtime_ms = 3000000 WHERE id = {episode}")).await;
+    w.exec(format!(
+        "UPDATE media_files SET probe = '{{\"container\":\"matroska\",\"chapters\":[{{\"startMs\":0,\"endMs\":1000,\"title\":\"Start\"}},{{\"startMs\":60000,\"endMs\":90000}}]}}' WHERE item_id = {episode}"
+    ))
+    .await;
+    let chapters = w.library.info_chapters(episode).await.unwrap();
+    assert_eq!(chapters.len(), 2);
+    assert_eq!((chapters[1].start_sec, chapters[0].title.as_str()), (60.0, "Start"));
+
+    let mut file = Archive::new("item");
+    let manifest = serde_json::json!({
+        "identity": {"durationSec": 3000},
+        "segments": [{"type": "intro", "start": 10, "end": 40}],
+        "scenes": [{"title": "One", "start": 0}, {"title": "Two", "start": "10:00", "thumbnailAt": 605}],
+        "filters": [{"category": "violence", "severity": 2, "start": 100, "end": 110, "action": "mute"}],
+        "playback": {"startAt": 5, "volumeDb": 3, "subtitleMode": "forced"}
+    });
+    for (k, v) in manifest.as_object().unwrap() {
+        file.manifest.insert(k.clone(), v.clone());
+    }
+    let at = "2026-12-18T10:00:00Z";
+    w.library.info_save(wms_library::InfoTarget::Item(episode), file, "Someone", "1", at, true).await.unwrap();
+
+    // The same cut: its skips, scenes, filters and start are used.
+    let p = w.library.wittyinfo_playback(episode).await.unwrap();
+    assert_eq!(p.fit.as_ref().map(|m| (m.result.as_str(), m.usable)), Some(("same-cut", true)));
+    assert_eq!(p.segments.len(), 1);
+    assert_eq!(p.segments[0].markers[0].start_ms, 10_000);
+    assert_eq!(p.scenes.len(), 2);
+    assert_eq!((p.scenes[1].start_ms, p.scenes[1].thumbnail_ms), (600_000, Some(605_000)));
+    assert_eq!((p.filters.len(), p.filters[0].action.as_str(), p.filters[0].end_ms), (1, "mute", 110_000));
+    assert_eq!((p.start_at_ms, p.volume_db, p.subtitle_mode.as_str()), (Some(5000), Some(3.0), "forced"));
+    assert!(!p.defaults);
+
+    // Another cut gives nothing, until someone says to use it anyway.
+    w.exec(format!("UPDATE items SET runtime_ms = 3600000 WHERE id = {episode}")).await;
+    let p = w.library.wittyinfo_playback(episode).await.unwrap();
+    let fit = p.fit.unwrap();
+    assert_eq!((fit.result.as_str(), fit.usable), ("other-cut", false));
+    assert!(fit.message.contains("50:00") && fit.message.contains("1:00:00"), "{}", fit.message);
+    assert!(p.segments.is_empty() && p.scenes.is_empty() && p.start_at_ms.is_none());
+    w.library.set_info_force(wms_library::InfoTarget::Item(episode), true).await.unwrap();
+    let p = w.library.wittyinfo_playback(episode).await.unwrap();
+    assert_eq!(p.fit.as_ref().map(|m| (m.result.as_str(), m.usable)), Some(("forced", true)));
+    assert_eq!(p.scenes.len(), 2);
+
+    // A show's file adds times for every episode, after the episode's own.
+    let mut shows = Archive::new("show");
+    shows.manifest.insert("segments".into(), serde_json::json!([{"type": "credits", "start": 2900}]));
+    w.library.info_save(wms_library::InfoTarget::Show(show), shows, "Someone", "1", at, true).await.unwrap();
+    let infos = w.library.item_infos(episode).await.unwrap();
+    assert!(
+        infos.show.as_ref().is_some_and(|l| l.archive.is_some())
+            && infos.season.as_ref().is_some_and(|l| l.archive.is_none())
+    );
+    let p = w.library.wittyinfo_playback(episode).await.unwrap();
+    assert!(p.defaults);
+    assert_eq!(p.segments.iter().map(|l| l.source.as_str()).collect::<Vec<_>>(), vec!["wittyinfo", "wittyinfo-show"]);
+
+    // A file with things wrong is refused with everything that is wrong, each with where.
+    let bad = br#"{"format":"wittyinfo","version":1,"segments":[{"type":"intro","start":9,"end":3}],"playback":{"volumeDb":99}}"#;
+    let error = Archive::read(bad).unwrap_err().0;
+    assert!(
+        error.contains("2 problems") && error.contains("segments[0].end") && error.contains("playback.volumeDb"),
+        "{error}"
+    );
+    let problems = wms_scan::sidecars::wittyinfo::problems_of(bad);
+    assert_eq!(
+        problems.iter().map(|p| p.at.as_str()).collect::<Vec<_>>(),
+        vec!["segments[0].end", "playback.volumeDb"]
+    );
+}
+
+#[tokio::test]
+async fn a_song_and_an_album_have_a_wittyaudio_beside_the_music_with_music_details_checked() {
+    // LIB-057: the same container for music: Song.wittyaudio beside the file, album.wittyaudio in its folder.
+    use wms_library::InfoTarget;
+    use wms_scan::sidecars::wittyinfo_edit::Archive;
+    let w = world().await;
+    let root = w.folder("music");
+    let album_dir = root.join("The Foxes/Harbour Lights");
+    std::fs::create_dir_all(&album_dir).unwrap();
+    let song = album_dir.join("01 Harbour Lights.flac");
+    std::fs::write(&song, b"fLaC").unwrap();
+    let lib = w.add(LibraryKind::Music, &[&root]).await;
+    w.exec(format!(
+        "INSERT INTO items (id, library_id, kind, key, title, sort_title, added_at, updated_at) VALUES (10, {lib}, 'album', 'a', 'Harbour Lights', 'Harbour Lights', 1, 1);
+         INSERT INTO items (id, library_id, parent_id, kind, key, number, title, sort_title, runtime_ms, added_at, updated_at) VALUES (11, {lib}, 10, 'track', 't', 1, 'Harbour Lights', 'Harbour Lights', 200000, 1, 1);
+         INSERT INTO media_files (item_id, part, path, size, modified) VALUES (11, 0, '{}', 4, 1);",
+        song.to_string_lossy().replace('\'', "''")
+    ))
+    .await;
+    let at = "2026-12-18T10:00:00Z";
+
+    let mut file = w.library.info_blank(InfoTarget::Item(11)).await.unwrap();
+    assert!(file.is_audio() && file.scope() == "song");
+    file.manifest.insert(
+        "audio".into(),
+        serde_json::json!({"artists": ["The Foxes"], "isrc": "GB-AAA-24-12345", "key": "F#m", "bpm": 120,
+        "lyrics": {"lines": [{"start": 1, "text": "Lights on the water"}, {"start": 5, "text": "Home"}]}}),
+    );
+    let saved = w.library.info_save(InfoTarget::Item(11), file, "Someone", "1", at, true).await.unwrap();
+    assert!(saved.beside);
+    let beside = album_dir.join("01 Harbour Lights.wittyaudio");
+    let read = Archive::read(&std::fs::read(&beside).unwrap()).unwrap();
+    assert!(read.is_audio() && read.manifest["audio"]["bpm"] == 120);
+
+    // Music details are checked; a .wittyinfo holds none.
+    let mut bad = w.library.info_blank(InfoTarget::Item(11)).await.unwrap();
+    bad.manifest.insert("audio".into(), serde_json::json!({"isrc": "nope", "trimStart": 9, "trimEnd": 3}));
+    let error = w.library.info_save(InfoTarget::Item(11), bad, "Someone", "1", at, true).await.unwrap_err().to_string();
+    assert!(error.contains("audio.isrc") && error.contains("audio.trimEnd"), "{error}");
+    let mut film = Archive::new("item");
+    film.manifest.insert("audio".into(), serde_json::json!({"album": "x"}));
+    assert!(film.problems().iter().any(|p| p.at == "audio"));
+
+    // The album's file is in its folder, and a song names it too.
+    assert_eq!(w.library.album_of(11).await.unwrap(), 10);
+    assert_eq!(w.library.album_of(10).await.unwrap(), 10);
+    let mut album = w.library.info_blank(InfoTarget::Album(10)).await.unwrap();
+    assert_eq!(album.scope(), "album");
+    album.manifest.insert("audio".into(), serde_json::json!({"album": "Harbour Lights", "albumArtist": "The Foxes"}));
+    w.library.info_save(InfoTarget::Album(10), album, "Someone", "1", at, true).await.unwrap();
+    assert!(album_dir.join("album.wittyaudio").is_file());
+    let loaded = w.library.info_load(InfoTarget::Album(10)).await.unwrap();
+    assert!(loaded.audio && loaded.archive.is_some_and(|a| a.manifest["audio"]["albumArtist"] == "The Foxes"));
+}
+
+/// A module that claims every `.bin` and says which files belong to it, by the names a sheet spells them.
+struct Claims(Mutex<Vec<ModuleFile>>);
+
+impl ScanModules for Claims {
+    fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
+        (kind == "games").then(|| ModuleInfo { id: "play".into(), name: "The play module".into(), on: true })
+    }
+    fn identify<'a>(
+        &'a self,
+        _module: &'a str,
+        _library: i64,
+        files: Vec<ModuleFile>,
+        done: bool,
+    ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        // Every file is offered as an item of its own (a module that says what it sees), and the .bin claims its sheet.
+        let seen = {
+            let mut held = self.0.lock().unwrap();
+            held.extend(files);
+            if done { held.clone() } else { Vec::new() }
+        };
+        let items: Vec<ModuleItem> = {
+            seen.iter()
+                .map(|f| {
+                    let name = f.path.file_name().unwrap().to_string_lossy().into_owned();
+                    let members = if name == "Disc.bin" {
+                        [
+                            "disc.CUE",
+                            "Disc.bin",
+                            "track02.wav",
+                            "TRACK3.WAV",
+                            "Same.wav",
+                            "gone.wav",
+                            "sub/other.wav",
+                            "../out.wav",
+                            "",
+                            "..",
+                        ]
+                        .map(String::from)
+                        .to_vec()
+                    } else {
+                        Vec::new()
+                    };
+                    ModuleItem {
+                        kind: "disc".into(),
+                        title: name,
+                        files: vec![f.path.clone()],
+                        size: f.size,
+                        mtime: f.mtime,
+                        container: "ROM".into(),
+                        members,
+                        ..ModuleItem::default()
+                    }
+                })
+                .collect()
+        };
+        Box::pin(async move { Ok(items) })
+    }
+}
+
+#[tokio::test]
+async fn a_claim_is_one_item_with_its_files_found_by_name_and_its_members_are_not_items_of_their_own() {
+    // The rules of a module's claim: the claimed file first and then the named ones in order, in one folder; names
+    // match exactly, else the one case-insensitive match, none or two leaves the file out; members are no items.
+    let w = world().await;
+    let games = w.folder("games");
+    for name in ["Disc.bin", "DISC.cue", "track02.wav", "Track3.wav", "Alone.bin"] {
+        big(&games.join(name), 10);
+    }
+    big(&games.join("sub/other.wav"), 10);
+    let id = w.add(LibraryKind::Games, &[&games]).await;
+    let s = w.scanner(ScanConfig { modules: Some(Arc::new(Claims(Mutex::default()))), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+
+    let items = w.rows("SELECT title FROM items WHERE missing = 0 ORDER BY title").await;
+    let titles: Vec<&str> = items.iter().map(|r| r[0].as_str()).collect();
+    assert!(titles.contains(&"Disc.bin") && titles.contains(&"Alone.bin"), "{titles:?}");
+    for member in ["DISC.cue", "track02.wav", "Track3.wav"] {
+        assert!(!titles.contains(&member), "{member} is part of the claim, not an item: {titles:?}");
+    }
+    // The ones the claim left out are still items of their own.
+    assert!(titles.contains(&"sub/other.wav") || titles.contains(&"other.wav"), "{titles:?}");
+
+    // The claimed file first, then the named ones in order, with the names the files really have; two that differ
+    // only in case, one that isn't there, another folder and the claimed file itself are left out.
+    let files = w.rows("SELECT part, path FROM media_files WHERE item_id = (SELECT id FROM items WHERE title = 'Disc.bin') ORDER BY part").await;
+    let names: Vec<String> =
+        files.iter().map(|r| std::path::Path::new(&r[1]).file_name().unwrap().to_string_lossy().into_owned()).collect();
+    assert_eq!(names, vec!["Disc.bin", "DISC.cue", "track02.wav", "Track3.wav"], "{files:?}");
+
+    // The files are served by index, the claimed file at 0.
+    let item = w.rows("SELECT id FROM items WHERE title = 'Disc.bin'").await[0][0].parse::<i64>().unwrap();
+    let at = |n: u32| {
+        let w = &w;
+        async move {
+            w.library
+                .item_file_at(&w.admin, item, n)
+                .await
+                .unwrap()
+                .map(|f| f.path.rsplit('/').next().unwrap().to_owned())
+        }
+    };
+    assert_eq!(at(0).await.as_deref(), Some("Disc.bin"));
+    assert_eq!(at(1).await.as_deref(), Some("DISC.cue"));
+    assert_eq!(at(3).await.as_deref(), Some("Track3.wav"));
+    assert_eq!(at(4).await, None);
 }

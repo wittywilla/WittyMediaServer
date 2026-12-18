@@ -1015,6 +1015,41 @@ export interface LogoDrawing {
   cut?: number
 }
 
+export interface ModuleAsk {
+  /** Such as library.read. */
+  capability: string
+  /** Why the module says it needs it. */
+  why: string
+  /** Whether the module works without it. */
+  optional: boolean
+}
+
+/** How the module's main process is, while it's on. stopped starts at the next call; waiting is after a crash, before it starts again; disabled crashed too often, and stays off until it is turned on again. */
+export type ModuleState = 'stopped' | 'starting' | 'running' | 'waiting' | 'disabled' | (string & {})
+
+export interface Module {
+  id: string
+  version: string
+  name: string
+  summary: string
+  enabled: boolean
+  asks: ModuleAsk[]
+  /** The capabilities agreed to. */
+  grants: string[]
+  state?: ModuleState
+  /** Why it is in that state, when that says more. */
+  why?: string
+}
+
+export interface ModuleList {
+  modules: Module[]
+}
+
+export interface ModuleChange {
+  enabled: boolean
+  grants: string[]
+}
+
 export interface OfflineSize {
   /** original, or a step of the playback ladder, as playback names it. */
   quality: string
@@ -1599,6 +1634,9 @@ export const LIMITS = {
   },
   LogoDrawing: {
     cut: { minimum: 0, maximum: 255 },
+  },
+  ModuleChange: {
+    grants: { maxItems: 64 },
   },
   OfflineSize: {
     bytes: { minimum: 0 },
@@ -2307,6 +2345,12 @@ export const uploadOwnLogoVariant = (http: Http, logoId: string, variant: string
 
 /** Back to the drawn version. */
 export const removeOwnLogoVariant = (http: Http, logoId: string, variant: string, options?: Options): Promise<Logo> => http.json('DELETE', `/logos/${segment(logoId)}/own/${segment(variant)}`, undefined, options)
+
+/** Every installed module, with what it asks for and what was agreed to. */
+export const listModules = (http: Http, options?: Options): Promise<ModuleList> => http.json('GET', '/modules', undefined, options)
+
+/** Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to. */
+export const setModule = (http: Http, moduleId: string, body: ModuleChange, options?: Options): Promise<Module> => http.json('PUT', `/modules/${segment(moduleId)}`, body, options)
 
 /** The sizes a title can be kept offline in, and how big each would be. */
 export const getOfflineSizes = (http: Http, itemId: string, options?: Options): Promise<OfflineSizes> => http.json('GET', `/offline/items/${segment(itemId)}`, undefined, options)

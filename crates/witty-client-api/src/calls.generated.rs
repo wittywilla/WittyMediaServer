@@ -626,6 +626,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::DELETE, path(&["logos", logo_id, "own", variant])?, None::<&()>).await
     }
 
+    /// Every installed module, with what it asks for and what was agreed to.
+    pub async fn list_modules(&self) -> Result<ModuleList, Error> {
+        self.send(Method::GET, path(&["modules"])?, None::<&()>).await
+    }
+
+    /// Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to.
+    pub async fn set_module(&self, module_id: &str, body: &ModuleChange) -> Result<Module, Error> {
+        self.send(Method::PUT, path(&["modules", module_id])?, Some(body)).await
+    }
+
     /// The sizes a title can be kept offline in, and how big each would be.
     pub async fn get_offline_sizes(&self, item_id: &str) -> Result<OfflineSizes, Error> {
         self.send(Method::GET, path(&["offline", "items", item_id])?, None::<&()>).await
@@ -646,16 +656,6 @@ impl<T: Transport> Client<T> {
     /// Extend the licence of the copies a device holds.
     pub async fn renew_offline(&self, body: &RenewOffline) -> Result<OfflineRenewals, Error> {
         self.send(Method::POST, path(&["offline", "renew"])?, Some(body)).await
-    }
-
-    /// Every installed module, with what it asks for and what was agreed to.
-    pub async fn list_modules(&self) -> Result<ModuleList, Error> {
-        self.send(Method::GET, path(&["modules"])?, None::<&()>).await
-    }
-
-    /// Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to.
-    pub async fn set_module(&self, module_id: &str, body: &ModuleChange) -> Result<Module, Error> {
-        self.send(Method::PUT, path(&["modules", module_id])?, Some(body)).await
     }
 
     /// Say what this device can play, and get the best way to play the title on it.

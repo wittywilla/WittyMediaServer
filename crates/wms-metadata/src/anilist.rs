@@ -31,6 +31,7 @@ impl Sources {
         let body = json!({"query": q, "variables": vars}).to_string();
         let req = Request::post_json(self.cfg.urls.anilist.clone(), body)
             .header("Accept", "application/json")
+            .limits(crate::limits::ANILIST)
             .timeout(std::time::Duration::from_secs(20));
         let res = self.http.fetch(req).await?;
         match res.status {

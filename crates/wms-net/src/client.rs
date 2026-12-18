@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-use std::{pin::Pin, sync::Arc, time::Duration};
+use std::{fmt, net::IpAddr, net::SocketAddr, pin::Pin, sync::Arc, time::Duration};
 
 use bytes::Bytes;
 use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header};
@@ -33,6 +33,28 @@ pub enum ProxyMode {
     Config(ProxyConfig),
 }
 
+/// A rule that says which addresses a [`Client`] may connect to. It is asked about every address a name resolves to, at
+/// the moment of connecting, so a name cannot answer one thing for the check and another for the connection.
+#[derive(Clone)]
+pub struct AddressFilter(Arc<dyn Fn(IpAddr) -> bool + Send + Sync>);
+
+impl AddressFilter {
+    /// A rule that accepts the addresses `allow` says yes to.
+    pub fn new(allow: impl Fn(IpAddr) -> bool + Send + Sync + 'static) -> AddressFilter {
+        AddressFilter(Arc::new(allow))
+    }
+
+    fn allows(&self, ip: IpAddr) -> bool {
+        (self.0)(ip)
+    }
+}
+
+impl fmt::Debug for AddressFilter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("AddressFilter")
+    }
+}
+
 /// How a [`Client`] behaves.
 #[derive(Clone, Debug)]
 pub struct Options {
@@ -47,6 +69,10 @@ pub struct Options {
     /// Extra trusted root certificates, DER encoded. When any are given they are the only roots trusted: meant for
     /// tests against a local server, never for real use.
     pub extra_roots: Vec<Vec<u8>>,
+    /// When set, a connection is made only to addresses this rule accepts; others fail with [`Error::AddressRefused`].
+    /// A request that goes through a proxy is checked only when its host is written as an address, because the proxy
+    /// does the name lookup.
+    pub address_filter: Option<AddressFilter>,
 }
 
 impl Options {
@@ -58,6 +84,7 @@ impl Options {
             read_timeout: Duration::from_secs(60),
             proxy: ProxyMode::Environment,
             extra_roots: Vec::new(),
+            address_filter: None,
         }
     }
 }
@@ -173,6 +200,7 @@ struct Inner {
     read_timeout: Duration,
     proxy: ProxyConfig,
     tls: TlsConnector,
+    filter: Option<AddressFilter>,
 }
 
 impl Client {
@@ -191,6 +219,7 @@ impl Client {
                 read_timeout: options.read_timeout,
                 proxy,
                 tls: tls::connector(&options.extra_roots)?,
+                filter: options.address_filter,
             }),
         })
     }
@@ -259,8 +288,10 @@ impl Client {
             .method(method.clone())
             .uri(target)
             .header(header::HOST, authority.as_str())
-            .header(header::USER_AGENT, inner.user_agent.clone())
             .header(header::CONNECTION, "close");
+        if !headers.iter().any(|(n, _)| n == header::USER_AGENT) {
+            builder = builder.header(header::USER_AGENT, inner.user_agent.clone());
+        }
         if let Some(auth) = proxy.as_ref().filter(|_| through_plain_proxy).and_then(|p| p.auth.as_ref()) {
             builder = builder.header(header::PROXY_AUTHORIZATION, auth);
         }
@@ -298,12 +329,40 @@ impl Client {
         })
     }
 
+    /// Connects to a host without a proxy, trying each address the filter accepts.
+    async fn direct(&self, host: &str, port: u16) -> Result<TcpStream, Error> {
+        let net = |e: std::io::Error| Error::Network(format!("{host}: {e}"));
+        let Some(filter) = &self.inner.filter else { return TcpStream::connect((host, port)).await.map_err(net) };
+        let found: Vec<SocketAddr> = tokio::net::lookup_host((host, port)).await.map_err(net)?.collect();
+        let allowed: Vec<SocketAddr> = found.into_iter().filter(|a| filter.allows(a.ip())).collect();
+        if allowed.is_empty() {
+            return Err(Error::AddressRefused);
+        }
+        let mut last = None;
+        for address in allowed {
+            match TcpStream::connect(address).await {
+                Ok(tcp) => return Ok(tcp),
+                Err(e) => last = Some(e),
+            }
+        }
+        Err(last.map_or(Error::AddressRefused, net))
+    }
+
+    /// Refuses a host written as an address when the filter says no.
+    fn check_literal(&self, host: &str) -> Result<(), Error> {
+        match (&self.inner.filter, host.parse::<IpAddr>()) {
+            (Some(filter), Ok(ip)) if !filter.allows(ip) => Err(Error::AddressRefused),
+            _ => Ok(()),
+        }
+    }
+
     /// Opens the connection: straight, or through a proxy (CONNECT for https), with TLS on top for https.
     async fn connect(&self, host: &str, port: u16, https: bool, proxy: Option<&ProxyTarget>) -> Result<BoxedIo, Error> {
         let net = |e: std::io::Error| Error::Network(format!("{host}: {e}"));
         let mut io: BoxedIo = match proxy {
-            None => Box::pin(TcpStream::connect((host, port)).await.map_err(net)?),
+            None => Box::pin(self.direct(host, port).await?),
             Some(p) => {
+                self.check_literal(host)?;
                 let mut tcp = TcpStream::connect((p.host.as_str(), p.port)).await.map_err(net)?;
                 if https {
                     tunnel(&mut tcp, host, port, p.auth.as_deref()).await?;

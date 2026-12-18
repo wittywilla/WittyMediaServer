@@ -39,7 +39,8 @@ impl Sources {
         if !pin.is_empty() {
             body["pin"] = pin.expose().into();
         }
-        let req = Request::post_json(format!("{}/login", self.cfg.urls.tvdb), body.to_string());
+        let req =
+            Request::post_json(format!("{}/login", self.cfg.urls.tvdb), body.to_string()).limits(crate::limits::TVDB);
         let res = self.http.fetch(req).await?;
         if res.status != 200 {
             return Err(Error::Status { source_name: "TheTVDB login", status: res.status, detail: String::new() });
@@ -69,7 +70,8 @@ impl Sources {
             let token = self.tvdb_login(attempt > 0).await?;
             let req = Request::get(url.clone())
                 .header("Authorization", &format!("Bearer {token}"))
-                .header("Accept", "application/json");
+                .header("Accept", "application/json")
+                .limits(crate::limits::TVDB);
             let res = self.http.fetch(req).await?;
             if res.status == 401 && attempt == 0 {
                 continue;

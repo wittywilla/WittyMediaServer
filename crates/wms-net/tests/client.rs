@@ -15,7 +15,7 @@ use std::{
 };
 
 use http::Uri;
-use wms_net::{Client, Error, Options, ProxyConfig, ProxyMode, Redirects, Request};
+use wms_net::{AddressFilter, Client, Error, Options, ProxyConfig, ProxyMode, Redirects, Request};
 
 /// What a test server saw.
 struct Seen {
@@ -338,4 +338,18 @@ async fn https_goes_through_a_connect_proxy_and_loopback_does_not() {
     let res = client.send(Request::get(uri(direct, "/"))).await.expect("direct");
     assert_eq!(res.read_all(100).await.expect("body"), b"direct");
     assert_eq!(asked.lock().expect("lock").len(), 1);
+}
+
+#[tokio::test]
+async fn an_address_the_filter_refuses_is_never_connected_to() {
+    let port = serve(|_| reply("200 OK", "", b"hi"));
+    let mut options = Options::new("test");
+    options.proxy = ProxyMode::Off;
+    options.address_filter = Some(AddressFilter::new(|ip| !ip.is_loopback()));
+    let client = Client::new(options).expect("client");
+    for host in ["127.0.0.1", "localhost"] {
+        let uri: Uri = format!("http://{host}:{port}/").parse().expect("uri");
+        let refused = client.send(Request::get(uri)).await;
+        assert!(matches!(refused, Err(Error::AddressRefused)), "{host}: {refused:?}");
+    }
 }

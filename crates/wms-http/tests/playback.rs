@@ -1409,6 +1409,7 @@ async fn a_recording_whose_stream_drops_opens_it_again_and_adds_to_the_file() {
         append: false,
         until: Some(std::time::SystemTime::now() + Duration::from_secs(5)),
         retry: wms_http::Backoff { first: Duration::from_millis(50), max: Duration::from_millis(200) },
+        ..wms_http::LiveOptions::default()
     };
     server.app.start_file(&viewer, source, &options).await.unwrap();
     assert!(server.app.writing(&output));

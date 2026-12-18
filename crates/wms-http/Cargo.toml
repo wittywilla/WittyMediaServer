@@ -32,6 +32,7 @@ wms-api.workspace = true
 wms-config.workspace = true
 wms-core.workspace = true
 wms-library.workspace = true
+wms-media.workspace = true
 wms-metadata.workspace = true
 wms-pictures.workspace = true
 wms-scan.workspace = true

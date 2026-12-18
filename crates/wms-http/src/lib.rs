@@ -50,7 +50,7 @@ pub struct App {
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
     /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
-    scan: Option<Arc<Scan>>,
+    scan: Arc<Scan>,
 }
 
 /// What looks after the libraries' files: the scan job, the way describing asks of the outside, and the check of
@@ -64,9 +64,53 @@ pub struct Scan {
 }
 
 impl Scan {
-    /// A scan job and a describing setup, to be given to [`App::with_scan`].
+    /// A scan job and a describing setup.
     pub fn new(scanner: wms_library::Scanner, describe: wms_library::Sources) -> Scan {
         Scan { scanner, describe, check: std::sync::Mutex::new(None) }
+    }
+
+    /// What a server runs with: files read with the tools found on this machine, the metadata services reached
+    /// through the guarded fetch, and pictures kept under `metadata_dir`.
+    pub async fn for_server(library: &Library, metadata_dir: &std::path::Path) -> Scan {
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok();
+        let config = wms_library::ScanConfig { tools, ..wms_library::ScanConfig::default() };
+        let scanner = wms_library::Scanner::new(library.clone(), wms_library::NoHooks, config);
+        let fetch: Arc<dyn wms_metadata::Fetch> = match wms_metadata::HttpFetch::new("WittyMediaServer") {
+            Ok(fetch) => Arc::new(fetch),
+            // Without a way out, describing finds nothing; scanning still works.
+            Err(error) => {
+                tracing::warn!(%error, "no way to reach the metadata services");
+                Arc::new(wms_metadata::FixtureFetch::default())
+            }
+        };
+        let meta = Arc::new(wms_metadata::Sources::new(wms_metadata::Config::default(), fetch.clone()));
+        let images = wms_pictures::ImageCache::new(metadata_dir.join("images"));
+        Scan::new(scanner, wms_library::Sources::new(meta, fetch, images))
+    }
+
+    /// Carries on the scans a restart cut short, and scans every library for changes every few hours, until the
+    /// server stops.
+    pub fn keep_going(&self) -> tokio::task::JoinHandle<()> {
+        let scanner = self.scanner.clone();
+        tokio::spawn(async move {
+            if let Err(error) = scanner.resume_unfinished().await {
+                tracing::warn!(%error, "scans a restart cut short couldn't be carried on");
+            }
+            let mut every = tokio::time::interval(wms_library::RESCAN_EVERY);
+            every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            every.tick().await;
+            loop {
+                every.tick().await;
+                if let Err(error) = scanner.tick().await {
+                    tracing::warn!(%error, "the scan of the libraries couldn't be started");
+                }
+            }
+        })
+    }
+
+    /// The server is stopping: scans end so that they carry on at the next start.
+    pub fn stopping(&self) {
+        self.scanner.stopping();
     }
 }
 
@@ -103,15 +147,31 @@ pub struct Peer(pub SocketAddr);
 
 impl App {
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
-    pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network) -> App {
+    pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network, scan: Scan) -> App {
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
-        App { core, library, logos, internet, logo_dir, instance, network, setup_from_home: false, scan: None }
+        App {
+            core,
+            library,
+            logos,
+            internet,
+            logo_dir,
+            instance,
+            network,
+            setup_from_home: false,
+            scan: Arc::new(scan),
+        }
     }
 
-    /// With the scan job and describing, so the routes that need them work.
-    pub fn with_scan(self, scan: Scan) -> App {
-        App { scan: Some(Arc::new(scan)), ..self }
+    /// Carries on the scans a restart cut short, and scans every library now and then, until the returned task is
+    /// aborted.
+    pub fn keep_scanning(&self) -> tokio::task::JoinHandle<()> {
+        self.scan.keep_going()
+    }
+
+    /// The server is stopping: scans end so that they carry on at the next start.
+    pub fn stop_scanning(&self) {
+        self.scan.stopping();
     }
 
     /// Answers every ask of the internet for logos with `answer`, so tests never use the network.

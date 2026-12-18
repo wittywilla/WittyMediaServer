@@ -85,11 +85,9 @@ fn count(n: usize) -> i64 {
 }
 
 impl App {
-    /// What looks after the libraries' files, which a server built without it doesn't have.
+    /// What looks after the libraries' files.
     pub(super) fn scan(&self) -> Result<&Scan, Problem> {
-        self.scan.as_deref().ok_or_else(|| {
-            Problem::new(StatusCode::SERVICE_UNAVAILABLE, "scan_off", "This server doesn't look after files")
-        })
+        Ok(&self.scan)
     }
 
     /// Describing's way to the outside, with the switches as the settings have them now.

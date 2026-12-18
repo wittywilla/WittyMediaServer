@@ -187,8 +187,17 @@ async fn start(
         }
     };
     let counted = core.clone();
-    let app = App::new(core, library, config.metadata_dir.join("logos"), instance, network);
+    let scan = wms_http::Scan::for_server(&library, &config.metadata_dir).await;
+    let app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan);
+    let scanning = app.keep_scanning();
+    let looking_after = app.clone();
+    let stop = async move {
+        stop.await;
+        // A scan cut short by this carries on at the next start.
+        looking_after.stop_scanning();
+    };
     wms_http::serve(listener, app.setup_from_home(config.setup_from_home).router(), stop).await;
+    scanning.abort();
     jobs.abort();
     // Screen time held in memory is written down, so a restart doesn't give it back.
     counted.flush_screen_time().await;

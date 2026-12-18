@@ -673,8 +673,9 @@
         "tags": [
           "accounts"
         ],
-        "summary": "What an account is limited to.",
-        "x-witty-auth": "adult",
+        "summary": "What an account is limited to. Anyone may see their own; an adult sees the accounts they look after.",
+        "description": "A device reads keptOnDevice here before switching away from or signing out of a kids' account.",
+        "x-witty-auth": "user",
         "parameters": [
           {
             "name": "accountId",
@@ -4427,6 +4428,56 @@
             "content": {
               "image/jpeg": {},
               "image/png": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/commands/{op}": {
+      "post": {
+        "operationId": "runCommand",
+        "tags": [
+          "screens"
+        ],
+        "summary": "Run a button's command from a page, and answer with what the app should do next.",
+        "description": "Every command an app sends from a page comes here: apps never map a command to another route. Server commands are bare (library.rescan); a module's are <module>:<op>, which the server passes to that module. The server runs the command only if the page named by screen offers it to this person, then checks the person may run it. A command's confirmation and upload ride in params (params.confirm, and params.upload, an upload made for this same screen and action). The answer is always WittyScreens' Answer (refresh when there's nothing more to say); read it with the witty-screens crate. 404 is a command this server doesn't know, 403 one this person may not run (or a page that doesn't offer it), 422 params that aren't right (field errors in the Problem), and 413 an upload over the action's size.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "op",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "WittyScreens' Answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
             }
           },
           "default": {
@@ -9011,6 +9062,37 @@
             "type": "string",
             "format": "password",
             "description": "For subtitles the device draws itself when they aren't inside the stream. The same rules as the playback's url."
+          }
+        }
+      },
+      "CommandRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "screen"
+        ],
+        "properties": {
+          "screen": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The id of the page the button was pressed on (home for the menu's own buttons)."
+          },
+          "section": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The section of that page the button is in."
+          },
+          "item": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "The item the button is about."
+          },
+          "params": {
+            "type": "object",
+            "description": "The command's parameters, as the page declared them. A confirmation goes in confirm, an upload id in upload."
           }
         }
       },

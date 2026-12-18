@@ -626,6 +626,25 @@ mod tests {
     use super::*;
     use crate::tools::testing::{sample, tools};
 
+    /// Workers have small stacks, and a debug build polls these in place: a future that grows past this has a
+    /// buffer or a big local held across an await again (a 16 KB array did that once, and the scan overflowed).
+    #[tokio::test]
+    async fn what_reads_a_file_stays_small_as_a_future() {
+        const LIMIT: usize = 8 << 10;
+        let Some(t) = tools().await else { return };
+        let path = Path::new("a.mkv");
+        let input = [OsString::from("a.mkv")];
+        let sizes = [
+            ("probe", std::mem::size_of_val(&t.probe(path))),
+            ("probe_input", std::mem::size_of_val(&t.probe_input(&input))),
+            ("probe_json", std::mem::size_of_val(&t.probe_json(&input))),
+            ("run", std::mem::size_of_val(&crate::proc::run(path, &input, &crate::proc::RunOptions::default()))),
+        ];
+        for (name, size) in sizes {
+            assert!(size <= LIMIT, "{name} is {size} bytes as a future");
+        }
+    }
+
     fn video_json(extra: &str) -> String {
         format!(
             r#"{{"streams":[{{"index":0,"codec_type":"video","codec_name":"hevc","codec_tag_string":"HVC1","width":3840,"height":2160,"pix_fmt":"yuv420p10le","field_order":"progressive","avg_frame_rate":"24000/1001","r_frame_rate":"24000/1001","disposition":{{"default":1}} {extra}}}],"format":{{"format_name":"matroska,webm","duration":"7200.5","size":"100","bit_rate":"8"}}}}"#

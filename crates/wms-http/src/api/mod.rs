@@ -13,6 +13,7 @@ mod accounts;
 mod fs;
 mod items;
 mod libraries;
+mod modules;
 mod name;
 mod playback;
 mod screens;

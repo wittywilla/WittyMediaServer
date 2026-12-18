@@ -197,6 +197,22 @@ pub enum Feature {
 }
 
 impl Feature {
+    /// Its word, as the contract says it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Feature::Games => "games",
+            Feature::Recordings => "recordings",
+            Feature::Downloads => "downloads",
+            Feature::Sharing => "sharing",
+            Feature::Comments => "comments",
+            Feature::WatchParties => "watchParties",
+            Feature::RemoteControl => "remoteControl",
+            Feature::Away => "away",
+            Feature::EditProfile => "editProfile",
+            Feature::EditLayout => "editLayout",
+        }
+    }
+
     /// Every feature, in the order settings show them.
     pub const ALL: [Feature; 10] = [
         Feature::Games,

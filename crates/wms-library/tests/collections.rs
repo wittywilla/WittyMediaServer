@@ -192,13 +192,14 @@ async fn playing_on_counts_as_time_watched() {
 async fn a_renamed_creator_renames_the_studio_of_its_videos() {
     let w = world().await;
     let ids = seed(&w).await;
+    let (a, b) = (ids[0], ids[1]);
     w.db.write(move |tx| {
         tx.execute(
             "INSERT INTO creators (id, library_id, key, name, added_at, updated_at) VALUES (1, 1, 'k', 'Old', 0, 0)",
             [],
         )?;
-        tx.execute("INSERT INTO creator_items (item_id, creator_id) VALUES (?1, 1)", [ids[0]])?;
-        tx.execute("UPDATE items SET kind = 'video', studios = '[\"Old\"]' WHERE id = ?1", [ids[0]])?;
+        tx.execute("INSERT INTO creator_items (item_id, creator_id) VALUES (?1, 1)", [a])?;
+        tx.execute("UPDATE items SET kind = 'video', studios = '[\"Old\"]' WHERE id = ?1", [a])?;
         Ok::<_, Error>(())
     })
     .await
@@ -208,7 +209,7 @@ async fn a_renamed_creator_renames_the_studio_of_its_videos() {
     let studios: (String, String) =
         w.db.read(move |c| {
             let one = |id: i64| c.query_row("SELECT studios FROM items WHERE id = ?1", [id], |r| r.get::<_, String>(0));
-            Ok::<_, Error>((one(ids[0])?, one(ids[1])?))
+            Ok::<_, Error>((one(a)?, one(b)?))
         })
         .await
         .unwrap();

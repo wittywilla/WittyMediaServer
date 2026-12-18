@@ -1655,3 +1655,95 @@ async fn the_height_of_a_running_live_stream_can_be_changed_and_the_playlist_mar
     assert!(fake.opened.load(std::sync::atomic::Ordering::SeqCst) >= 2, "the stream was opened again");
     server.app.stop_stream(viewer.session, &started.id).await;
 }
+
+/// Two more titles after the song, in a collection of the owner's.
+async fn seed_collection(server: &Server, song: i64) -> (i64, i64, i64) {
+    server
+        .db
+        .write(move |tx| {
+            let mut add = |title: &str| -> i64 {
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, runtime_ms, added_at, updated_at)
+                     VALUES (1, 'movie', ?1, ?1, lower(?1), 1000, 0, 0)",
+                    [title],
+                )
+                .unwrap();
+                tx.last_insert_rowid()
+            };
+            let (a, b) = (add("Collected One"), add("Collected Two"));
+            tx.execute(
+                "INSERT INTO collections (owner_id, name, kind, created_at, updated_at) VALUES (1, 'Evening', 'manual', 0, 0)",
+                [],
+            )
+            .unwrap();
+            let list = tx.last_insert_rowid();
+            for (n, item) in [song, a, b].into_iter().enumerate() {
+                tx.execute(
+                    "INSERT INTO collection_items (collection_id, item_id, added_at) VALUES (?1, ?2, ?3)",
+                    wms_db::rusqlite::params![list, item, n as i64],
+                )
+                .unwrap();
+            }
+            Ok::<_, wms_library::Error>((list, a, b))
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn playing_through_a_collection_says_what_comes_next_in_it() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let (song, _) = seed(&server, folder.path(), 4000).await;
+    let (list, first, _) = seed_collection(&server, song).await;
+    let device = web_device(&server, token.expose()).await;
+    let (status, played) = post(
+        &server,
+        &format!("/api/v2/items/{song}/playback"),
+        token.expose(),
+        &json!({ "device": device, "collection": list.to_string() }),
+    )
+    .await;
+    assert_eq!(status, 201, "{played}");
+    assert_eq!(played["next"]["itemId"], first.to_string(), "{played}");
+    assert_eq!(played["next"]["reason"], "collection");
+    assert_eq!(played["next"]["title"], "Collected One");
+    // Without the collection it is not offered.
+    let alone = start_with(&server, token.expose(), song, &device).await;
+    assert!(alone.get("next").is_none_or(Value::is_null), "{alone}");
+}
+
+#[tokio::test]
+async fn the_queue_comes_before_a_collection_and_names_its_entry() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let (song, _) = seed(&server, folder.path(), 4000).await;
+    let (list, first, second) = seed_collection(&server, song).await;
+    let device = web_device(&server, token.expose()).await;
+    // The queue holds the song, then the collection's second title.
+    let (status, _, text) = server
+        .raw(
+            "PUT",
+            "/api/v2/queue?version=0",
+            Some(token.expose()),
+            Some(("application/json", &json!({ "items": [song.to_string(), second.to_string()] }).to_string())),
+        )
+        .await;
+    assert_eq!(status, 200, "{text}");
+    let (status, played) = post(
+        &server,
+        &format!("/api/v2/items/{song}/playback"),
+        token.expose(),
+        &json!({ "device": device, "collection": list.to_string() }),
+    )
+    .await;
+    assert_eq!(status, 201, "{played}");
+    let next = &played["next"];
+    assert_eq!(next["itemId"], second.to_string(), "the queue first, not {first}: {played}");
+    assert_eq!(next["reason"], "queue");
+    assert!(next["entryId"].is_string(), "{played}");
+}

@@ -522,13 +522,13 @@ async fn turning_the_feature_off_ends_what_is_open_and_refuses_the_rest() {
     w.remote.store(false, Ordering::SeqCst);
     assert_eq!(channel.expect("bye").await["reason"], "disabled");
     loop {
-        // A controller may be told of itself again before it is told why it ends.
+        // A controller may be told of the device going, or of everything again, before it is told why it ends.
         let (name, data) = watching.next().await.unwrap();
         if name == "bye" {
             assert_eq!(data["reason"], "disabled");
             break;
         }
-        assert_eq!(name, "snapshot");
+        assert!(["snapshot", "device", "gone"].contains(&name.as_str()), "{name}");
     }
     let off = is(ada.list_remote_devices().await, 403, "disabled");
     assert!(off.detail.unwrap().contains("turned off"));

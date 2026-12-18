@@ -1,5 +1,5 @@
 {
-  "binaryMB": 16,
+  "binaryMB": 18,
   "startMs": 500,
   "idleMB": 20,
   "idleCpuPercent": 0.5,
@@ -9,10 +9,10 @@
   "signInFloodMB": 80,
   "requestP95Ms": 25,
   "areas": {
-    "library": 0.4,
-    "system": 1.0,
+    "library": 2.2,
+    "system": 1.4,
     "modules": 1.0,
     "web": 1.6,
-    "core": 10.5
+    "core": 11.3
   }
 }

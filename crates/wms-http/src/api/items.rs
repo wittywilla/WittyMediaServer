@@ -169,6 +169,9 @@ impl ItemsApi for App {
         let how = match body.link {
             LinkKind::Extra => lib::Link::Extra,
             LinkKind::Version => lib::Link::Version,
+            LinkKind::Unknown => {
+                return Err(library_problem(lib::Error::invalid("link", "That isn't a way to attach a title.")));
+            }
         };
         let (extra, label) = (body.extra_type.unwrap_or_default(), body.label.unwrap_or_default());
         self.library.attach(item, main, how, &extra, &label).await.map_err(library_problem)?;

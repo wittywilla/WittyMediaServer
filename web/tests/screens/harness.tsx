@@ -278,6 +278,10 @@ async function sduiAppMenu(shell: Shell, formFactor: string) {
   localStorage.clear()
   setTvMode(formFactor === 'tv')
   setWire(testWire)
+  // What Frame said when it couldn't lay the menu out (useFrame warns), to show why a frame is missing.
+  const said: string[] = []
+  const warn = console.warn
+  console.warn = (...a: unknown[]) => { said.push(a.map(String).join(' ').slice(0, 300)); warn(...a) }
   const menu = menuOf(shell, formFactor)
   flushSync(() => root.render(<MemoryRouter key={++n}><DirectFrame menu={menu} /></MemoryRouter>))
   await settle(() => !!document.querySelector('.sdui-frame-stop'))
@@ -292,7 +296,8 @@ async function sduiAppMenu(shell: Shell, formFactor: string) {
   await settle(() => !!document.querySelector('.sdui-frame-stop'))
   const app = frameMarkup()
   appMenu = null
-  return { same: !!direct && direct === app, direct, app, asked: asked.map((a) => a.path) }
+  console.warn = warn
+  return { same: !!direct && direct === app, direct, app, asked: asked.map((a) => a.path), said }
 }
 
 Object.assign(window, { sduiCase, sduiAppCase, sduiAppMenu, sduiFrame, sduiAppFrame, sduiCorner })

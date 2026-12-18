@@ -96,7 +96,7 @@ for (const [key, m] of shells) {
   await page.send('Emulation.setDeviceMetricsOverride', { width: m.width, height: m.height, deviceScaleFactor: 1, mobile: false })
   try {
     const r = await page.eval(`window.sduiAppMenu(${JSON.stringify(m.shell)}, ${JSON.stringify(m.formFactor)})`)
-    if (!r.same) { let i = 0; while (i < r.direct.length && r.direct[i] === r.app[i]) i++; failed++; console.error(`menu ${key}: the app's frame differs from the renderer's, from character ${i}:\n  renderer: …${r.direct.slice(Math.max(0, i - 120), i + 200)}\n  app:      …${r.app.slice(Math.max(0, i - 120), i + 200)}`) }
+    if (!r.same) { let i = 0; while (i < r.direct.length && r.direct[i] === r.app[i]) i++; failed++; console.error(`menu ${key}: the app's frame differs from the renderer's, from character ${i}${r.said.length ? ` (Frame said: ${r.said.slice(0, 2).join(' | ')})` : ''}:\n  renderer: …${r.direct.slice(Math.max(0, i - 120), i + 200)}\n  app:      …${r.app.slice(Math.max(0, i - 120), i + 200)}`) }
     else if (JSON.stringify(r.asked) !== JSON.stringify(['/api/v2/menu'])) { failed++; console.error(`menu ${key}: the app asked ${JSON.stringify(r.asked)}, not POST /api/v2/menu once.`) }
     else menus++
   } catch (e) { failed++; console.error(`menu ${key} (app): ${e.message.split('\n').slice(0, 4).join('\n  ')}`) }

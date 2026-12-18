@@ -3,7 +3,7 @@
   "branches": [
     {
       "branch": "rust-library",
-      "rev": "0f2b3e8bd0b52fa3306d825277ad8dfb4d66585d",
+      "rev": "67cb9a5859553aca2ad5a3d608173f79892bdf2e",
       "owner": "library",
       "gives": "scans as tasks, metadata, disc playing",
       "groups": [
@@ -13,7 +13,7 @@
     },
     {
       "branch": "lib/routes",
-      "rev": "a531184fbdfbe9d285e7fb252eee50ab77be9c84",
+      "rev": "a18a8bc29f060ed0c7622f6ecfc78bb89a2246b6",
       "owner": "library",
       "gives": "item lists and pages",
       "groups": [

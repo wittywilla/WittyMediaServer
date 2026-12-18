@@ -755,38 +755,30 @@ agrees, then S4b above, then `dev --server` with the server session.
   - Tickets for streaming routes, item details, watched state (`history.read`) and a parental check per item.
   - Shared feature contracts live in the SDK under `schemas/7/features/`.
 
-## 21. Resume here (2026-12-17)
+## 21. Resume here (2026-12-17, evening)
 
-The SDK has one branch, `sdk/witty-0.10` (WittyModule), with SDUI, host-tv, the readers,
-x-witty-process, the TypeScript output, the visualizer core and tv-2 (putSettings, ItemDetail,
-watchedBy, Person.limited, write folders, `Options::item_files`). The decisions log and the queue of
-numbered parts are in the shared notes, `module-sdk-state.md`.
+The SDK has one branch, `sdk/witty-0.10` (WittyModule), at dcf5cd0. It needs Rust 1.96 (SDUI's
+parley 0.14); this Mac's default is 1.95, so build with `cargo +1.100.1`. It has:
 
-In flight, pushed and not yet on `sdk/witty-0.10`:
+- SDUI, host-tv, the readers, x-witty-process, the TypeScript output and the visualizer core;
+- tv-2 and setPlayRoute;
+- sockets (parts 1-11, 18, 19) and the view-bridge batch (parts 12-17, 21-30);
+- the feature-contract rules and the module-ci namespaces;
+- the size work (own JSON Schema validator; the server is at 12.3 MB) and zip 9.9;
+- the Windows socket fixes, checked on windows-pc in my clone D:\WittyDev\Github\sdk-windows-fixes.
 
-- `sdk/sockets` (e4f57ff): parts 1-11, 18 and 19 (WebSockets, ports, native code by hash, media
-  addresses, player streams, binary bodies, setup steps, log topics, settings pages and groups,
-  extends.visualizer, x-witty-group), merged with sdk/witty-0.10. Its full check (fmt, clippy,
-  workspace tests, `node --test sdk/ts/*.test.mjs`) was running. Merge it when that passes.
-- `sdk/play-route` (dd64fcf): Host API `setPlayRoute` (`PUT /v1/items/{id}/play-route`), only on
-  items a module holds or identified, only `/play/<kind>/<own id>/…` (at most 512, no `..`, `#`, `//`,
-  `\`, spaces). `Item.playRoute`; `Options::identified` in witty-host. Its check was running.
-- `sdk/size`: a subagent's work for the server's binary budget. The SDK gets its own JSON Schema
-  validator for the subset its schemas use; jsonschema becomes dev-only, with a differential test.
-  tokio and axum ask only for the features each crate uses. The server session moves its pin when
-  this lands.
+The server pins aaad5d9 until it moves to Rust 1.96. The decisions log and the numbered parts are in
+the shared notes, `module-sdk-state.md`.
 
 Next three:
 
-1. Land sockets, play-route and size on `sdk/witty-0.10`, then tell the module sessions the commit.
-2. The view-bridge batch on `sdk/witty-0.10` (shared notes, parts 12-17 and 21-30), for WittyPlay, WittyTV and
-   the disc modules' dialogs. Main items: binary `call` and `blob:`, save, storage,
-   navigate `{view|page, params}`, cast, `hello.person`, person settings,
-   `/api/kit/hls.js`, `play({mini})`, `on('control')`, `PUT /v1/history/{item}`, the logo
-   image kind, `hello.params` for action views, the fixed theme tokens, and
-   `WittyError.problem`.
-3. Part 20: the socket between a module's two processes (`GET /v1/sockets/{operationId}`), for
-   WittyBluray. After that: WittyComics, WittyPDF and WittyEbook on the reader kit, and the parity rows.
+1. The recordings batch for WittyTV (parts 31-35): wakes, transcode output append, folder space,
+   a disc title on transcode and playout, and activities on the Tasks page.
+2. Part 20: the socket between a module's two processes (`GET /v1/sockets/{operationId}`), for
+   WittyBluray.
+3. hls.js in `kit/view/`. This needs the owner's OK to vendor a third-party file. After it:
+   WittyComics, WittyPDF and WittyEbook on the reader kit, the parity rows, and a SPEC.md pass (its
+   sandbox paragraph still describes the Go host).
 
-Open PRs: WittyModule PR #51 (visualizer core) is merged. The SDK branches above have no PRs of
-their own; they land by merge into `sdk/witty-0.10`, which lands on `alpha` after 0.9.5.
+Open PRs: none of mine. The SDK branches land by merge into `sdk/witty-0.10`, which lands on `alpha`
+after 0.9.5.

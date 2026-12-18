@@ -126,6 +126,14 @@ codegen-units = 1
 # (scripts/rust/budgets.json).
 strip = "symbols"
 
+# Pictures are decoded at full speed: posters and thumbnails come through these on every scan (the rest of the
+# release build is sized for small machines; see #1170).
+[profile.release.package.zune-jpeg]
+opt-level = 3
+
+[profile.release.package.image-webp]
+opt-level = 3
+
 [profile.dev]
 debug = "line-tables-only"
 

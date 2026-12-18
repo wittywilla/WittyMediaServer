@@ -166,6 +166,12 @@ impl ScanHooks for Describing {
 
     async fn finished(&self, library: i64) {
         self.0.find_credits_after_scan(library);
+        if let Ok(sources) = self.0.sources().await {
+            // Titles matched before credits were kept: a bounded batch each scan.
+            if let Err(error) = self.0.library.backfill_credits(library, &sources).await {
+                tracing::warn!(library, %error, "credits couldn't be filled in");
+            }
+        }
         if let Err(error) = self.0.library.fix_stale_art(library).await {
             tracing::warn!(library, %error, "stale pictures couldn't be put right");
         }

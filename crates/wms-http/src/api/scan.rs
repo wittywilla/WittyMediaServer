@@ -4,8 +4,10 @@
 //! Looking after a library's files: scans, and forgetting what was downloaded.
 
 use http::StatusCode;
+use std::sync::Arc;
 use witty_client_api::types as api;
 use wms_api::Problem;
+
 use wms_library as lib;
 
 use super::*;

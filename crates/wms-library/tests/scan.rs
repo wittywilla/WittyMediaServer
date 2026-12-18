@@ -647,6 +647,29 @@ async fn episodes_of_a_season_are_listened_to_and_what_they_share_is_kept_once()
     assert!(lib.shows_to_listen(id).await.unwrap().is_empty());
 }
 
+#[tokio::test]
+async fn a_rule_makes_a_bonus_feature_only_where_the_film_is_alone_in_its_folder() {
+    let w = world().await;
+    let root = w.folder("films");
+    big(&root.join("One (2001)/One (2001).mkv"), MB6);
+    big(&root.join("One (2001)/bonus-reel.mkv"), MB6);
+    big(&root.join("Two (2002)/Two (2002).mkv"), MB6);
+    big(&root.join("Two (2002)/Two Again (2003).mkv"), MB6);
+    big(&root.join("Two (2002)/bonus-cut.mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    w.exec(format!(
+        "INSERT INTO library_rules (library_id, position, pattern, lookup, tags, extra, enabled)
+         VALUES ({id}, 0, 'bonus-*', 'none', '[]', 'featurette', 1)"
+    ))
+    .await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let extras = w.rows("SELECT json_extract(extra, '$.extraType'), (SELECT title FROM items p WHERE p.id = items.parent_id) FROM items WHERE kind = 'extra'").await;
+    assert_eq!(extras, vec![vec!["featurette", "One"]], "the one beside a lone film is its bonus feature");
+    let films = w.rows("SELECT count(*) FROM items WHERE kind = 'movie'").await;
+    assert_eq!(films, vec![vec!["4"]], "beside two films it stays a film of its own");
+}
+
 struct Hangs;
 
 impl ScanModules for Hangs {

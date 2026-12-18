@@ -21,6 +21,7 @@ mod search;
 use std::time::SystemTime;
 
 pub use credits::{Heard, Listening};
+pub use describe::backfill::BACKFILL_TITLES;
 pub use describe::forget::ForgetWhat;
 pub use describe::health::{HealthQuery, problem_kinds};
 pub use describe::listings::{ListedService, ListingSettings};

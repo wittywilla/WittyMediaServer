@@ -847,6 +847,53 @@ async fn credits_are_backfilled_for_titles_matched_without_them() {
 }
 
 #[tokio::test]
+async fn credits_are_filled_in_a_bounded_batch_and_people_are_kept_only_while_named() {
+    let w = world().await;
+    let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let (s, _) = sources(&w, lantern_fetch(), config());
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    let counts = |w: &World| {
+        let db = w.db.clone();
+        async move {
+            db.read(move |c| {
+                Ok::<_, wms_library::Error>((
+                    c.query_row("SELECT count(*) FROM credits", [], |r| r.get::<_, i64>(0))?,
+                    c.query_row("SELECT count(*) FROM people", [], |r| r.get::<_, i64>(0))?,
+                ))
+            })
+            .await
+            .unwrap()
+        }
+    };
+    assert_eq!(counts(&w).await, (2, 2));
+    // As if matched before credits were kept, with someone nobody names left over.
+    w.db.write(move |tx| {
+        tx.execute("DELETE FROM credits", [])?;
+        tx.execute("INSERT INTO people (name, key, sort_name) VALUES ('Nobody', 'nobody', 'nobody')", [])?;
+        Ok::<_, wms_library::Error>(())
+    })
+    .await
+    .unwrap();
+    assert_eq!(w.library.backfill_credits(1, &s).await.unwrap(), 1);
+    assert_eq!(counts(&w).await, (2, 2), "the credits are back, and a person no title names is gone");
+    // Asked about once: a title is left alone for a month, whatever came back.
+    w.db.write(move |tx| Ok::<_, wms_library::Error>(tx.execute("DELETE FROM credits", [])?)).await.unwrap();
+    assert_eq!(w.library.backfill_credits(1, &s).await.unwrap(), 0);
+    assert!(wms_library::BACKFILL_TITLES <= 25, "a batch is bounded");
+}
+
+#[tokio::test]
+async fn an_id_in_the_name_wins_over_a_search() {
+    let w = world().await;
+    // A search would find a different film; the id in the name decides.
+    let id = add_film(&w, "Something Else (1999) [tmdbid-11].mkv").await;
+    let (s, f) = sources(&w, lantern_fetch(), config());
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    assert_eq!(provider(&w, id).await.0.as_deref(), Some("11"));
+    assert_eq!(f.count("/search/"), 0, "nothing was searched for");
+}
+
+#[tokio::test]
 async fn a_free_commons_poster_is_fetched_and_credited() {
     let w = world().await;
     let id = add_film(&w, "Lantern (1920).mkv").await;

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Failed, type Http } from '../../app/api/http'
 import { t, tn } from '../../i18n'
-import { IconBack, IconMenu, IconMini, IconPlay } from '../../icons'
+import { IconBack, IconMenu, IconMini, IconPlay, IconSettings } from '../../icons'
 import InsertDisc from '../InsertDisc'
 import { COLOUR_KEYS, discForm, keyWorks, remoteNote, type RemoteKey } from '../remoteKeys'
 import { Controls, type PickKind } from './Controls'
@@ -14,7 +14,7 @@ import { MiniBar } from './MiniBar'
 import { planMusic, type MusicSource } from './music'
 import { Picker, type Tile } from './Picker'
 import { buttonsOn, commandFor, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, stepChapter, type Rect } from './plan'
-import { withDefaults, type DiscPrefs } from './prefs'
+import { isLocked, withDefaults, type DiscPrefs } from './prefs'
 import { RemoteBar, RemoteSheet } from './Remote'
 import { gapAhead, stallStep } from './stall'
 import type { Action, Answer, BdjPoll, Info, OpenRequest, Presentation, Start, Stream } from './types'
@@ -49,6 +49,11 @@ export type DiscPlayerProps = {
   audioLanguage?: string
   subtitleLanguage?: string
   angle?: number
+  /** A sound track or subtitle track to choose once the film is up, by its number on the disc (-1 for no subtitles). */
+  audioStream?: number
+  subtitleStream?: number
+  /** The viewing settings the page offers: a gear in the top bar opens what this draws (it gets a way to close itself). */
+  settings?: (close: () => void) => React.ReactNode
   /** Back to the app, playback carries on in the corner; defaults to onClose. */
   onMinimize?: () => void
   onExpand?: () => void
@@ -78,7 +83,8 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const { http, base, item, mini = false, onClose, onProgress } = props
   const [chosen, setChosen] = useState<Partial<DiscPrefs>>({})
   const prefs = useMemo(() => withDefaults({ ...props.prefs, ...chosen }), [props.prefs, chosen])
-  const update = (change: Partial<DiscPrefs>) => { setChosen((c) => ({ ...c, ...change })); props.onPrefs?.(change) }
+  // With a page that keeps the choices (onPrefs), its prefs are the truth; without one the player holds them itself.
+  const update = (change: Partial<DiscPrefs>) => { if (props.onPrefs) props.onPrefs(change); else setChosen((c) => ({ ...c, ...change })) }
   const root = useIdle(prefs.hideAfter * 1000, [mini])
   const stage = useRef<HTMLDivElement | null>(null)
   const video = useRef<HTMLVideoElement | null>(null)
@@ -105,6 +111,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const [stopped, setStopped] = useState(false)
   const [inserting, setInserting] = useState(() => !!props.insert && prefs.insertAnimation && !mini)
   const [picker, setPicker] = useState<PickKind | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   // A Blu-ray's pop-up menu during the film: shown on the Menu key.
   const [popupOpen, setPopupOpen] = useState(false)
   const [hlFrame, setHlFrame] = useState(0)
@@ -541,7 +548,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const titleName = !title ? '' : isFeature ? t('Feature presentation') : t('Title {n}', { n: title.ttn })
 
   // What the disc forbids here, as a disc player would (viewers can opt out).
-  const locked = (what: string) => prefs.discLocks && !!title?.locks?.includes(what as 'seek')
+  const locked = (what: string) => isLocked(prefs.discLocks, title?.locks, what)
   const seek = (sec: number) => { const v = video.current; if (v && !locked('seek') && !locked('chapter')) v.currentTime = Math.max(0, sec) }
   const seekChapter = (dir: 1 | -1) => {
     const v = video.current
@@ -579,6 +586,13 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     else if (!memory?.subtitlesOff && memory?.subtitleLanguage) {
       const s = title.subtitles.find((x) => x.language === memory.subtitleLanguage && !x.purpose)
       if (s && s.n !== title.subtitleStream) act({ type: 'subtitle', stream: s.n, on: true })
+    }
+    // What the address asked for wins over what was remembered, if the title has it.
+    const { audioStream, subtitleStream } = props
+    if (audioStream != null && audioStream !== title.audioStream && title.audio.some((a) => a.n === audioStream)) act({ type: 'audio', stream: audioStream, positionSec: pos() })
+    if (subtitleStream != null) {
+      if (subtitleStream < 0) { if (title.subtitleStream >= 0) act({ type: 'subtitle', stream: 0, on: false }) }
+      else if (title.subtitles.some((x) => x.n === subtitleStream)) act({ type: 'subtitle', stream: subtitleStream, on: true })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [title])
@@ -655,7 +669,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   useEffect(() => {
     if (mini) return
     const onKey = (e: KeyboardEvent) => {
-      if (picker) return
+      if (picker || settingsOpen) return
       if (document.querySelector('.modal-backdrop, [aria-modal="true"]:not(.dp-picker)')) return // a window over the player has the keys
       const target = e.target as HTMLElement | null
       const tag = target?.tagName
@@ -824,6 +838,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
                 <button type="button" className="dp-btn sm" onClick={() => update({ stereo: 'off' })}>{t('Turn off')}</button>
               </span>
             )}
+            {props.settings && <button type="button" className="dp-ibtn" onClick={() => setSettingsOpen((o) => !o)} title={t('Viewing settings')} aria-label={t('Viewing settings')} aria-haspopup="dialog" aria-expanded={settingsOpen}><IconSettings /></button>}
             <button type="button" className="dp-btn sm hide-narrow" onClick={titleMenu} title={t('Disc title menu (t)')}>{t('Title menu')}</button>
             <button type="button" className="dp-btn sm" onClick={menuKey} title={hasPopup || bdjOn ? t('Pop-up menu (m)') : t('Menu (m)')}><IconMenu /> {t('Menu')}</button>
             <button type="button" className="dp-ibtn" onClick={back} title={t('Mini player')} aria-label={t('Mini player')}><IconMini /></button>
@@ -859,6 +874,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
               </div>
             </div>
           )}
+          {settingsOpen && props.settings && <div className="dp-settings" onClick={(e) => e.stopPropagation()}>{props.settings(() => setSettingsOpen(false))}</div>}
           {picker && title && (
             <Picker heading={pickerText[picker].heading} hint={pickerText[picker].hint} tiles={tiles(picker)} onPick={(id) => pick(picker, id)} onClose={() => setPicker(null)} />
           )}

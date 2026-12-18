@@ -3150,6 +3150,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "wms-together"
+version = "0.10.0-alpha"
+dependencies = [
+ "getrandom 0.4.4",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "wms-web"
 version = "0.10.0-alpha"
 

@@ -8,22 +8,20 @@ which owns the architecture; this plan only adds to it.
 
 **Branch:** `rust-library`, off `rust-server-0.10`, merged back by pull request.
 
-## Resume here (2026-12-17)
+## Resume here (2026-12-17, at the weekly usage limit)
 
 **Open PRs**
-- #1117 `rust-library` → `rust-server-0.10`, draft. It holds media, guard, scan, metadata, pictures, play (HLS, hardware, conversion), the logo service and library records. Core reviews it by area. Once CI is green, tell core.
-- #1126 `lib/child-shim` → `rust-library`: the `child_shim::run_if_asked()` line in `main`. Core merges it once it targets `rust-server-0.10`, so retarget it after #1117 merges.
+- #1117 `rust-library` → `rust-server-0.10`: core has approved it (both swap must-fixes are in db4cc5db) and merges it when CI is green. The last push is up to date with the base and has fixes for the licence headers, the Linux "text file busy" stand-in FFmpeg and the Windows folder date in a test. If CI still fails, read the failing job's log (`gh api repos/wittywilla/WittyMediaServer/actions/jobs/<id>/logs`), fix it, merge the base again, and check `cargo tree --locked` before pushing.
+- #1126 `lib/child-shim` → `rust-library`: once #1117 merges, retarget it to `rust-server-0.10` (`gh pr edit 1126 --base rust-server-0.10`) and tell core. Its diff is one line plus the dependency.
 
-**In flight**
-- Merging the latest `rust-server-0.10` (b6236cd5, the 16 MB binary budget) into `rust-library`, then pushing.
-- `items.identified_by` and `items.play_route` (migration 0003) for core's RS5b. They are read with `Library::item_modules` and set with `set_identified_by` and `set_play_route`. The scan job must call `set_identified_by(item, Some(module))` when a scan hook's identification is used, and `None` otherwise.
+**In flight:** nothing. No workers are running, and every branch is merged and pushed.
 
 **Next three**
-1. The library scan job: walk, probe, identify, describe, pictures. It must be pausable, yield to playback, keep missing items, store `min_age` through `ratings::age_for`, send `Change::Items`, and call `Logos::after_scan`.
-2. Routes and contract: `api/items.rs`, `api/playback.rs`, the logo routes (listed in the logo worker's report and in the shared notes) and `library-scan.yaml`, with the owed playback.yaml fields. Then rerun wms-contract and update this branch's rows in parity/library.md and playing.md.
+1. The library scan job: walk, probe, identify, describe, pictures. It must be pausable, yield to playback, keep missing items, store `min_age` through `ratings::age_for`, send `Change::Items`, call `Logos::after_scan`, call `Engine::recover` per root at start, and call `set_identified_by` when a module's scan hook identified an item.
+2. Routes and contract: `api/items.rs`, `api/playback.rs`, the logo routes (listed in the shared notes, rust-library-state.md) and `library-scan.yaml`, with the owed playback.yaml fields. Then rerun wms-contract and update this branch's rows in parity/library.md and playing.md.
 3. Disc media transcode on the host: bounds-check the extents, with offset -1 as zero fill. The guarded reader checks every pack for scrambling, and FFmpeg reads a pipe only.
 
-The other gaps are in the shared notes, rust-library-state.md: the screen-time hooks, LIB-142..146, the brands for logo credits, the Tdarr and logo HTTP transports, and the untested parts of LIB2-110/111/113/115.
+The other gaps are in the shared notes: the screen-time hooks, LIB-142..146, the brands for logo credits, the Tdarr and logo HTTP transports, and the untested parts of LIB2-110/111/113/115.
 
 ## Crates
 

@@ -330,6 +330,18 @@ mod tests {
         assert_eq!(fs::read_dir(p.parent().unwrap()).unwrap().count(), 1);
     }
 
+    /// A folder opened so its dates can be set. Windows opens a folder only with backup semantics, and with write access.
+    fn folder_for_dates(d: &Path) -> File {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt as _;
+            const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+            std::fs::OpenOptions::new().write(true).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(d).unwrap()
+        }
+        #[cfg(not(windows))]
+        File::open(d).unwrap()
+    }
+
     // Ported from the Go test: the oldest folders go first, and only when over the limit.
     #[test]
     fn caches_keep_to_their_limits() {
@@ -341,7 +353,7 @@ mod tests {
             fs::write(d.join("x.jpg"), vec![0u8; 1000]).unwrap();
             age(&d.join("x.jpg"), Duration::from_secs(hours * 3600));
             // A folder's own date is when something was last added to it.
-            File::open(&d).unwrap().set_modified(SystemTime::now() - Duration::from_secs(hours * 3600)).unwrap();
+            folder_for_dates(&d).set_modified(SystemTime::now() - Duration::from_secs(hours * 3600)).unwrap();
         }
         let there = |b: &str| thumbs.join(b).join("x.jpg").exists();
         let cache = ImageCache::new(dir.path().join("images"));

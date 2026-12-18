@@ -81,16 +81,24 @@ def prepare(folder, env, log):
         run(["cargo", "check", "--locked", "--quiet"], cwd=folder, env=env, log=log)
 
 
-def witty_cli(pins, tools, given):
-    if given:
-        return pathlib.Path(given)
-    root = tools / f"witty-{pins['sdk']['rev'][:9]}"
-    exe = root / "bin" / f"witty{EXE}"
+def witty_cli(repo, rev, tools, log=None):
+    """The SDK's witty CLI at one commit, built once and kept in tools/."""
+    exe = tools / f"witty-{rev[:12]}" / "bin" / f"witty{EXE}"
     if not exe.exists():
-        print(f"Building the witty CLI at {pins['sdk']['rev'][:9]}…", flush=True)
-        run(["cargo", "install", "--quiet", "--locked", "--git", f"https://github.com/{pins['sdk']['repo']}",
-             "--rev", pins["sdk"]["rev"], "witty-cli", "--root", str(root)])
+        print(f"Building the witty CLI at {rev[:9]}…", flush=True)
+        run(["cargo", "install", "--quiet", "--locked", "--git", f"https://github.com/{repo}", "--rev", rev,
+             "witty-cli", "--root", str(exe.parent.parent)], log=log)
     return exe
+
+
+def sdk_rev(folder):
+    """The SDK commit a module pins, from its Cargo.lock: its own CLI packs it, as in the module's CI."""
+    lock = folder / "Cargo.lock"
+    if not lock.exists():
+        return None
+    found = re.search(r'source = "git\+https://github\.com/wittywilla/WittyModule[^"#]*#([0-9a-f]{40})"',
+                      lock.read_text())
+    return found.group(1) if found else None
 
 
 def bump(pins):
@@ -130,7 +138,9 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     src = pathlib.Path(a.src).resolve() if a.src else out / "src"
     local = dict(x.split("=", 1) for x in a.local)
-    witty = witty_cli(pins, out / ".tools", a.witty)
+    tools = out / ".tools"
+    sdk = pins["sdk"]
+    witty = pathlib.Path(a.witty) if a.witty else witty_cli(sdk["repo"], sdk["rev"], tools)
     key = out / "e2e-key.pem"
     if not key.exists():
         run([str(witty), "keygen", str(key)])
@@ -161,14 +171,18 @@ def main():
                     old.unlink()
                 toolchain(folder, env, log)
                 prepare(folder, env, log)
-                said = run([str(witty), "-C", str(folder), "--json", "pack", "--key", str(key)], env=env, log=log)
+                rev_sdk = sdk_rev(folder) or sdk["rev"]
+                cli = witty if rev_sdk == sdk["rev"] else witty_cli(sdk["repo"], rev_sdk, tools, log)
+                # From the module's folder, so the CLI sees the module's own toolchain.
+                said = run([str(cli), "-C", str(folder), "--json", "pack", "--key", str(key)], cwd=folder, env=env,
+                           log=log)
                 made = json.loads(said)["packages"]
                 assert len(made) == 1, f"expected one package, got {made}"
                 file = f"{m['id']}.wmod"
                 shutil.copy(folder / made[0] if not os.path.isabs(made[0]) else made[0], out / file)
                 version = json.loads((folder / "witty.json").read_text())["version"]
                 result["built"].append({"id": m["id"], "repo": m["repo"], "rev": rev, "file": file,
-                                        "version": version, "owner": m["owner"]})
+                                        "version": version, "owner": m["owner"], "sdk": rev_sdk})
                 print(f"{m['id']}: {version} packed", flush=True)
             except Exception as e:  # noqa: BLE001 - one module failing doesn't stop the others
                 result["failed"].append({"id": m["id"], "repo": m["repo"], "rev": m.get("rev"), "owner": m["owner"],

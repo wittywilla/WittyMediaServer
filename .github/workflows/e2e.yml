@@ -101,6 +101,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             out/.target
+            out/.tools
           key: e2e-module-${{ matrix.id }}-${{ hashFiles('scripts/e2e/modules.json') }}
           restore-keys: e2e-module-${{ matrix.id }}-
       - name: Build and pack

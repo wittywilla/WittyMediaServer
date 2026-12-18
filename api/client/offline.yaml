@@ -63,12 +63,7 @@ paths:
         - { name: quality, in: path, required: true, schema: { type: string } }
       responses:
         '200':
-          description: The file.
-          content:
-            video/mp4:
-              schema: { type: string, format: binary }
-        '206':
-          description: The part asked for.
+          description: The file, or the part asked for (206) when the request has a Range.
           content:
             video/mp4:
               schema: { type: string, format: binary }

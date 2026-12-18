@@ -7,6 +7,7 @@
 
 mod describe;
 mod items;
+mod links;
 mod logos;
 mod matching;
 mod modules;
@@ -14,7 +15,6 @@ mod options;
 mod progress;
 mod scan;
 mod search;
-mod links;
 
 use std::time::SystemTime;
 
@@ -25,7 +25,9 @@ pub use describe::metafolder::{Applied, StopFlag};
 pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
+pub use items::ItemSource;
 pub use items::{Item, ItemKind, Page, Query, Sort};
+pub use links::{Attached, Link};
 pub use logos::LogoRows;
 pub use matching::{
     EpisodeListing, EpisodeMap, EpisodeRow, FieldRow, MatchApplied, MatchPage, MatchQueue, QueueQuery, QueueRow,
@@ -41,7 +43,6 @@ pub use scan::{
     protection, rescan_due,
 };
 pub use search::fts_query;
-pub use links::{Attached, Link};
 use wms_core::Core;
 use wms_db::Db;
 

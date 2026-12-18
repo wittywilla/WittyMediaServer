@@ -1560,8 +1560,10 @@ export interface ResetMenuPersonalQuery {
 
 /** What `getPicture` can be asked. */
 export interface GetPictureQuery {
-  width: number
-  height: number
+  /** The widest it may be, in real pixels. Clamped to 16..3840. */
+  w?: number
+  /** The tallest it may be, in real pixels. Clamped to 16..3840. */
+  h?: number
 }
 
 const search = (query: object | undefined): string => {
@@ -1939,10 +1941,10 @@ export const chooseLook = (http: Http, body: LookChoice, options?: Options): Pro
  *
  * This only makes the address, without the base, for the app to open with its own reader.
  */
-export const getPicturePath = (pictureId: string, query: GetPictureQuery): string => `/pictures/${segment(pictureId)}${search(query)}`
+export const getPicturePath = (pictureId: string, query?: GetPictureQuery): string => `/pictures/${segment(pictureId)}${search(query)}`
 
 /** A picture, no bigger than asked for. */
-export const getPicture = (http: Http, pictureId: string, query: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
+export const getPicture = (http: Http, pictureId: string, query?: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
 
 /**
  * Run a button's command from a page, and answer with what the app should do next.

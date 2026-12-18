@@ -5820,23 +5820,19 @@ impl Validate for ResetMenuPersonalQuery {
 }
 
 /// What `getPicture` can be asked.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct GetPictureQuery {
-    /// `width`
-    pub width: i32,
-    /// `height`
-    pub height: i32,
+    /// The widest it may be, in real pixels. Clamped to 16..3840.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub w: Option<i32>,
+    /// The tallest it may be, in real pixels. Clamped to 16..3840.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h: Option<i32>,
 }
 
 impl Validate for GetPictureQuery {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.width;
-        check::range(i64::from(*v), Some(16), Some(3840), &format!("{at}/width"))?;
-
-        let v = &self.height;
-        check::range(i64::from(*v), Some(16), Some(3840), &format!("{at}/height"))?;
-
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

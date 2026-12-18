@@ -294,7 +294,6 @@ impl Scan {
             shared,
             lyrics_dir: metadata_dir.join("lyrics"),
             pictures,
-            busy,
             check: Mutex::new(None),
             suggesting: Mutex::new(None),
         }

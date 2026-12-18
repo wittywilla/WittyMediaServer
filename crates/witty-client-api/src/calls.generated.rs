@@ -637,6 +637,64 @@ impl<T: Transport> Client<T> {
         with_query(path(&["playback", "speedtest"])?, query)
     }
 
+    /// The play queue of this sign-in.
+    pub async fn get_queue(&self) -> Result<Queue, Error> {
+        self.send(Method::GET, path(&["queue"])?, None::<&()>).await
+    }
+
+    /// Start the queue over, from titles or from another sign-in's queue.
+    pub async fn start_queue(&self, query: &StartQueueQuery, body: &QueueStart) -> Result<Queue, Error> {
+        self.send(Method::PUT, with_query(path(&["queue"])?, query)?, Some(body)).await
+    }
+
+    /// Shuffle or repeat. The shuffled order is kept by the server, so it stays the same on every device.
+    pub async fn change_queue(&self, query: &ChangeQueueQuery, body: &QueueSettings) -> Result<Queue, Error> {
+        self.send(Method::PATCH, with_query(path(&["queue"])?, query)?, Some(body)).await
+    }
+
+    /// What this profile's other sign-ins are playing.
+    pub async fn list_queues(&self) -> Result<QueueList, Error> {
+        self.send(Method::GET, path(&["queues"])?, None::<&()>).await
+    }
+
+    /// Add titles to play next or at the end.
+    pub async fn add_to_queue(&self, query: &AddToQueueQuery, body: &QueueAdd) -> Result<Queue, Error> {
+        self.send(Method::POST, with_query(path(&["queue", "items"])?, query)?, Some(body)).await
+    }
+
+    /// Take an entry out. When it is the one playing, the one after it is.
+    pub async fn remove_from_queue(&self, entry_id: &str, query: &RemoveFromQueueQuery) -> Result<Queue, Error> {
+        self.send(Method::DELETE, with_query(path(&["queue", "items", entry_id])?, query)?, None::<&()>).await
+    }
+
+    /// Move an entry to a place in the order.
+    pub async fn move_in_queue(
+        &self,
+        entry_id: &str,
+        query: &MoveInQueueQuery,
+        body: &QueuePosition,
+    ) -> Result<Queue, Error> {
+        self.send(Method::PUT, with_query(path(&["queue", "items", entry_id, "position"])?, query)?, Some(body)).await
+    }
+
+    /// Make an entry the one that is playing.
+    pub async fn set_queue_current(
+        &self,
+        query: &SetQueueCurrentQuery,
+        body: &QueueCurrentInput,
+    ) -> Result<Queue, Error> {
+        self.send(Method::PUT, with_query(path(&["queue", "current"])?, query)?, Some(body)).await
+    }
+
+    /// Go to the next or the previous entry, and start playing it.
+    pub async fn advance_queue(
+        &self,
+        query: &AdvanceQueueQuery,
+        body: &QueueAdvanceInput,
+    ) -> Result<QueueAdvance, Error> {
+        self.send(Method::POST, with_query(path(&["queue", "advance"])?, query)?, Some(body)).await
+    }
+
     /// A page built for this person and this device, as an SDUI document. The first page is called home.
     ///
     /// Planned: the server answers 501 for now.

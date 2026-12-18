@@ -7,7 +7,7 @@ use crate::{Invalid, Secret, Validate, check};
 /// The version of the contract.
 pub const CONTRACT_VERSION: &str = "2.0.0-alpha";
 
-/// An error (RFC 9457).
+/// An error (RFC 9457). For a play queue write that was based on an old version (412), current is the queue as it is now.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Problem {
     /// What went wrong, in a few words.
@@ -25,10 +25,16 @@ pub struct Problem {
     /// The field of the request that is wrong, as a JSON Pointer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<String>,
+    /// `current`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<Queue>,
 }
 
 impl Validate for Problem {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.current {
+            v.validate(&format!("{at}/current"))?;
+        }
         Ok(())
     }
 }
@@ -5500,6 +5506,410 @@ impl Validate for Track {
     }
 }
 
+/// off stops at the end. one plays the same entry again. all starts over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RepeatMode {
+    /// `off`
+    #[serde(rename = "off")]
+    Off,
+    /// `one`
+    #[serde(rename = "one")]
+    One,
+    /// `all`
+    #[serde(rename = "all")]
+    All,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RepeatMode {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::One => "one",
+            Self::All => "all",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RepeatMode {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of off, one, all")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `QueueEntry`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QueueEntry {
+    /// This place in the queue. The same title can be in it twice.
+    #[serde(rename = "entryId")]
+    pub entry_id: String,
+    /// `itemId`
+    #[serde(rename = "itemId")]
+    pub item_id: String,
+    /// `title`
+    pub title: String,
+    /// The artist of a song, or the show and number of an episode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// An id for getPicture, as in an item's pictures.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
+    /// `kind`
+    pub kind: ItemKind,
+    /// Whether it has a picture to play and not sound alone.
+    #[serde(rename = "hasVideo")]
+    pub has_video: bool,
+    /// 0 when it isn't known.
+    #[serde(rename = "runtimeMs")]
+    pub runtime_ms: i64,
+    /// `played`
+    pub played: bool,
+}
+
+impl Validate for QueueEntry {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// `Queue`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Queue {
+    /// Goes up by one with every change. 0 for a queue never used.
+    pub version: i64,
+    /// In the order they play.
+    pub items: Vec<QueueEntry>,
+    /// The entryId that is playing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<String>,
+    /// `shuffle`
+    pub shuffle: bool,
+    /// `repeat`
+    pub repeat: RepeatMode,
+}
+
+impl Validate for Queue {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.items;
+        {
+            let at = &format!("{at}/items");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.repeat;
+        v.validate(&format!("{at}/repeat"))?;
+
+        Ok(())
+    }
+}
+
+/// `QueueStart`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct QueueStart {
+    /// The titles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<String>>,
+    /// Which of items plays first. Left out, the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<i32>,
+    /// Play in a shuffled order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shuffle: Option<bool>,
+    /// The sessionId of another sign-in of this profile whose queue to take.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+}
+
+impl Validate for QueueStart {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.items {
+            check::count(v.len(), None, Some(1000), &format!("{at}/items"))?;
+        }
+        if let Some(v) = &self.start {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/start"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `QueueAdd`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QueueAdd {
+    /// `items`
+    pub items: Vec<String>,
+    /// `at`
+    pub at: QueuePlace,
+}
+
+impl Validate for QueueAdd {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.items;
+        check::count(v.len(), Some(1), Some(1000), &format!("{at}/items"))?;
+
+        let v = &self.at;
+        v.validate(&format!("{at}/at"))?;
+
+        Ok(())
+    }
+}
+
+/// next is right after the one playing. end is last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum QueuePlace {
+    /// `next`
+    #[serde(rename = "next")]
+    Next,
+    /// `end`
+    #[serde(rename = "end")]
+    End,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl QueuePlace {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Next => "next",
+            Self::End => "end",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for QueuePlace {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of next, end")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `QueuePosition`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QueuePosition {
+    /// Its place in the order, from 0.
+    pub index: i32,
+}
+
+impl Validate for QueuePosition {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.index;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/index"))?;
+
+        Ok(())
+    }
+}
+
+/// `QueueCurrentInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QueueCurrentInput {
+    /// `entryId`
+    #[serde(rename = "entryId")]
+    pub entry_id: String,
+}
+
+impl Validate for QueueCurrentInput {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `QueueSettings`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct QueueSettings {
+    /// `shuffle`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shuffle: Option<bool>,
+    /// `repeat`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<RepeatMode>,
+}
+
+impl Validate for QueueSettings {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.repeat {
+            v.validate(&format!("{at}/repeat"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `QueueDirection`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum QueueDirection {
+    /// `next`
+    #[serde(rename = "next")]
+    Next,
+    /// `previous`
+    #[serde(rename = "previous")]
+    Previous,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl QueueDirection {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Next => "next",
+            Self::Previous => "previous",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for QueueDirection {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of next, previous")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `QueueAdvanceInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QueueAdvanceInput {
+    /// `direction`
+    pub direction: QueueDirection,
+    /// The entryId that was playing.
+    pub from: String,
+    /// `device`
+    pub device: PlaybackDevice,
+    /// The most the connection can carry. Left out means no limit.
+    #[serde(rename = "maxBitrateKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_bitrate_kbps: Option<i32>,
+}
+
+impl Validate for QueueAdvanceInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.direction;
+        v.validate(&format!("{at}/direction"))?;
+
+        let v = &self.device;
+        v.validate(&format!("{at}/device"))?;
+
+        if let Some(v) = &self.max_bitrate_kbps {
+            check::range(i64::from(*v), Some(64), None, &format!("{at}/maxBitrateKbps"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `QueueAdvance`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QueueAdvance {
+    /// `queue`
+    pub queue: Queue,
+    /// `playback`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playback: Option<Playback>,
+    /// True at the end of the queue with repeat off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<bool>,
+}
+
+impl Validate for QueueAdvance {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.queue;
+        v.validate(&format!("{at}/queue"))?;
+
+        if let Some(v) = &self.playback {
+            v.validate(&format!("{at}/playback"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `QueueCurrent`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QueueCurrent {
+    /// `title`
+    pub title: String,
+    /// `subtitle`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// `picture`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
+}
+
+impl Validate for QueueCurrent {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `QueueSummary`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QueueSummary {
+    /// `sessionId`
+    #[serde(rename = "sessionId")]
+    pub session_id: String,
+    /// `deviceName`
+    #[serde(rename = "deviceName")]
+    pub device_name: String,
+    /// `current`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<QueueCurrent>,
+    /// `changedAt`
+    #[serde(rename = "changedAt")]
+    pub changed_at: String,
+}
+
+impl Validate for QueueSummary {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.current {
+            v.validate(&format!("{at}/current"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `QueueList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QueueList {
+    /// `queues`
+    pub queues: Vec<QueueSummary>,
+}
+
+impl Validate for QueueList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.queues;
+        {
+            let at = &format!("{at}/queues");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// `PersonalChange`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -5817,7 +6227,7 @@ impl Validate for ServerInfo {
     }
 }
 
-/// resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays.
+/// resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. queue is one of this account's play queues changing, with its new version as the id; ask for it again when that is newer than yours.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum EventKind {
     /// `resync`
@@ -5844,6 +6254,9 @@ pub enum EventKind {
     /// `progress`
     #[serde(rename = "progress")]
     Progress,
+    /// `queue`
+    #[serde(rename = "queue")]
+    Queue,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -5861,6 +6274,7 @@ impl EventKind {
             Self::Tasks => "tasks",
             Self::Items => "items",
             Self::Progress => "progress",
+            Self::Queue => "queue",
             Self::Unknown => "unknown",
         }
     }
@@ -5869,9 +6283,10 @@ impl EventKind {
 impl Validate for EventKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => {
-                Err(Invalid::new(at, "must be one of resync, me, server, accounts, libraries, tasks, items, progress"))
-            }
+            Self::Unknown => Err(Invalid::new(
+                at,
+                "must be one of resync, me, server, accounts, libraries, tasks, items, progress, queue",
+            )),
             _ => Ok(()),
         }
     }
@@ -7135,6 +7550,132 @@ impl Validate for GetSpeedTestQuery {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.kb {
             check::range(i64::from(*v), Some(64), Some(4096), &format!("{at}/kb"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `startQueue` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct StartQueueQuery {
+    /// The version this is based on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i64>,
+}
+
+impl Validate for StartQueueQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.version {
+            check::range(*v, Some(0), None, &format!("{at}/version"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `changeQueue` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeQueueQuery {
+    /// The version this is based on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i64>,
+}
+
+impl Validate for ChangeQueueQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.version {
+            check::range(*v, Some(0), None, &format!("{at}/version"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `addToQueue` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct AddToQueueQuery {
+    /// The version this is based on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i64>,
+}
+
+impl Validate for AddToQueueQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.version {
+            check::range(*v, Some(0), None, &format!("{at}/version"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `removeFromQueue` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RemoveFromQueueQuery {
+    /// The version this is based on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i64>,
+}
+
+impl Validate for RemoveFromQueueQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.version {
+            check::range(*v, Some(0), None, &format!("{at}/version"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `moveInQueue` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct MoveInQueueQuery {
+    /// The version this is based on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i64>,
+}
+
+impl Validate for MoveInQueueQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.version {
+            check::range(*v, Some(0), None, &format!("{at}/version"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `setQueueCurrent` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct SetQueueCurrentQuery {
+    /// The version this is based on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i64>,
+}
+
+impl Validate for SetQueueCurrentQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.version {
+            check::range(*v, Some(0), None, &format!("{at}/version"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `advanceQueue` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct AdvanceQueueQuery {
+    /// The version this is based on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i64>,
+}
+
+impl Validate for AdvanceQueueQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.version {
+            check::range(*v, Some(0), None, &format!("{at}/version"))?;
         }
         Ok(())
     }

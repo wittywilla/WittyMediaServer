@@ -4,7 +4,7 @@ import type { Http, Options } from './http'
 
 export const CONTRACT_VERSION = '2.0.0-alpha'
 
-/** An error (RFC 9457). */
+/** An error (RFC 9457). For a play queue write that was based on an old version (412), current is the queue as it is now. */
 export interface Problem {
   /** What went wrong, in a few words. */
   title: string
@@ -18,6 +18,7 @@ export interface Problem {
   fix?: string
   /** The field of the request that is wrong, as a JSON Pointer. */
   field?: string
+  current?: Queue
 }
 
 /** What an account is. admin runs the server, adult has no limits of its own, and kids and guest are limited. */
@@ -1254,6 +1255,105 @@ export interface Track {
   url?: string
 }
 
+/** off stops at the end. one plays the same entry again. all starts over. */
+export type RepeatMode = 'off' | 'one' | 'all' | (string & {})
+
+export interface QueueEntry {
+  /** This place in the queue. The same title can be in it twice. */
+  entryId: string
+  itemId: string
+  title: string
+  /** The artist of a song, or the show and number of an episode. */
+  subtitle?: string
+  /** An id for getPicture, as in an item's pictures. */
+  picture?: string
+  kind: ItemKind
+  /** Whether it has a picture to play and not sound alone. */
+  hasVideo: boolean
+  /** 0 when it isn't known. */
+  runtimeMs: number
+  played: boolean
+}
+
+export interface Queue {
+  /** Goes up by one with every change. 0 for a queue never used. */
+  version: number
+  /** In the order they play. */
+  items: QueueEntry[]
+  /** The entryId that is playing. */
+  current?: string
+  shuffle: boolean
+  repeat: RepeatMode
+}
+
+export interface QueueStart {
+  /** The titles. */
+  items?: string[]
+  /** Which of items plays first. Left out, the first. */
+  start?: number
+  /** Play in a shuffled order. */
+  shuffle?: boolean
+  /** The sessionId of another sign-in of this profile whose queue to take. */
+  from?: string
+}
+
+export interface QueueAdd {
+  items: string[]
+  at: QueuePlace
+}
+
+/** next is right after the one playing. end is last. */
+export type QueuePlace = 'next' | 'end' | (string & {})
+
+export interface QueuePosition {
+  /** Its place in the order, from 0. */
+  index: number
+}
+
+export interface QueueCurrentInput {
+  entryId: string
+}
+
+export interface QueueSettings {
+  shuffle?: boolean
+  repeat?: RepeatMode
+}
+
+export type QueueDirection = 'next' | 'previous' | (string & {})
+
+export interface QueueAdvanceInput {
+  direction: QueueDirection
+  /** The entryId that was playing. */
+  from: string
+  device: PlaybackDevice
+  /** The most the connection can carry. Left out means no limit. */
+  maxBitrateKbps?: number
+}
+
+export interface QueueAdvance {
+  queue: Queue
+  playback?: Playback
+  /** True at the end of the queue with repeat off. */
+  ended?: boolean
+}
+
+export interface QueueCurrent {
+  title: string
+  subtitle?: string
+  picture?: string
+}
+
+export interface QueueSummary {
+  sessionId: string
+  deviceName: string
+  current?: QueueCurrent
+  changedAt: string
+}
+
+export interface QueueList {
+  queues: QueueSummary[]
+}
+
 export interface PersonalChange {
   /** WittyScreens' Personal, which replaces what was kept. Its schema belongs to WittyScreens; the server checks it with the witty-screens crate. */
   personal: Record<string, unknown>
@@ -1327,8 +1427,8 @@ export interface ServerInfo {
   setupRequired: boolean
 }
 
-/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. */
-export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | (string & {})
+/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. queue is one of this account's play queues changing, with its new version as the id; ask for it again when that is newer than yours. */
+export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | 'queue' | (string & {})
 
 export interface ServerEvent {
   kind: EventKind
@@ -1724,6 +1824,19 @@ export const LIMITS = {
   PlaybackRate: {
     ratePercent: { minimum: 1, maximum: 10000 },
   },
+  QueueStart: {
+    items: { maxItems: 1000 },
+    start: { minimum: 0 },
+  },
+  QueueAdd: {
+    items: { minItems: 1, maxItems: 1000 },
+  },
+  QueuePosition: {
+    index: { minimum: 0 },
+  },
+  QueueAdvanceInput: {
+    maxBitrateKbps: { minimum: 64 },
+  },
   ScreenParams: {
     item: { minLength: 1, maxLength: 40 },
     show: { minLength: 1, maxLength: 40 },
@@ -1973,6 +2086,48 @@ export interface GetPlaybackSegmentQuery {
 export interface GetSpeedTestQuery {
   /** How many kilobytes. 512 when left out. */
   kb?: number
+}
+
+/** What `startQueue` can be asked. */
+export interface StartQueueQuery {
+  /** The version this is based on. */
+  version?: number
+}
+
+/** What `changeQueue` can be asked. */
+export interface ChangeQueueQuery {
+  /** The version this is based on. */
+  version?: number
+}
+
+/** What `addToQueue` can be asked. */
+export interface AddToQueueQuery {
+  /** The version this is based on. */
+  version?: number
+}
+
+/** What `removeFromQueue` can be asked. */
+export interface RemoveFromQueueQuery {
+  /** The version this is based on. */
+  version?: number
+}
+
+/** What `moveInQueue` can be asked. */
+export interface MoveInQueueQuery {
+  /** The version this is based on. */
+  version?: number
+}
+
+/** What `setQueueCurrent` can be asked. */
+export interface SetQueueCurrentQuery {
+  /** The version this is based on. */
+  version?: number
+}
+
+/** What `advanceQueue` can be asked. */
+export interface AdvanceQueueQuery {
+  /** The version this is based on. */
+  version?: number
 }
 
 /** What `getPagePersonal` can be asked. */
@@ -2439,6 +2594,33 @@ export const getSpeedTestPath = (query?: GetSpeedTestQuery): string => `/playbac
 
 /** Bytes to download, to measure what the connection carries. Send what was measured as measuredKbps. */
 export const getSpeedTest = (http: Http, query?: GetSpeedTestQuery, options?: Options): Promise<Response> => http.raw('GET', getSpeedTestPath(query), undefined, options)
+
+/** The play queue of this sign-in. */
+export const getQueue = (http: Http, options?: Options): Promise<Queue> => http.json('GET', '/queue', undefined, options)
+
+/** Start the queue over, from titles or from another sign-in's queue. */
+export const startQueue = (http: Http, body: QueueStart, query?: StartQueueQuery, options?: Options): Promise<Queue> => http.json('PUT', `/queue${search(query)}`, body, options)
+
+/** Shuffle or repeat. The shuffled order is kept by the server, so it stays the same on every device. */
+export const changeQueue = (http: Http, body: QueueSettings, query?: ChangeQueueQuery, options?: Options): Promise<Queue> => http.json('PATCH', `/queue${search(query)}`, body, options)
+
+/** What this profile's other sign-ins are playing. */
+export const listQueues = (http: Http, options?: Options): Promise<QueueList> => http.json('GET', '/queues', undefined, options)
+
+/** Add titles to play next or at the end. */
+export const addToQueue = (http: Http, body: QueueAdd, query?: AddToQueueQuery, options?: Options): Promise<Queue> => http.json('POST', `/queue/items${search(query)}`, body, options)
+
+/** Take an entry out. When it is the one playing, the one after it is. */
+export const removeFromQueue = (http: Http, entryId: string, query?: RemoveFromQueueQuery, options?: Options): Promise<Queue> => http.json('DELETE', `/queue/items/${segment(entryId)}${search(query)}`, undefined, options)
+
+/** Move an entry to a place in the order. */
+export const moveInQueue = (http: Http, entryId: string, body: QueuePosition, query?: MoveInQueueQuery, options?: Options): Promise<Queue> => http.json('PUT', `/queue/items/${segment(entryId)}/position${search(query)}`, body, options)
+
+/** Make an entry the one that is playing. */
+export const setQueueCurrent = (http: Http, body: QueueCurrentInput, query?: SetQueueCurrentQuery, options?: Options): Promise<Queue> => http.json('PUT', `/queue/current${search(query)}`, body, options)
+
+/** Go to the next or the previous entry, and start playing it. */
+export const advanceQueue = (http: Http, body: QueueAdvanceInput, query?: AdvanceQueueQuery, options?: Options): Promise<QueueAdvance> => http.json('POST', `/queue/advance${search(query)}`, body, options)
 
 /**
  * A page built for this person and this device, as an SDUI document. The first page is called home.

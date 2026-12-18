@@ -122,11 +122,8 @@ impl Problem {
 
     /// A write to the play queue that was based on a version that has been replaced since: the queue as it is now.
     pub fn stale_queue(current: types::Queue) -> Self {
-        let mut problem = Problem::new(
-            StatusCode::PRECONDITION_FAILED,
-            "stale_queue",
-            "The queue was changed since you last looked",
-        );
+        let mut problem =
+            Problem::new(StatusCode::PRECONDITION_FAILED, "stale_queue", "The queue was changed since you last looked");
         problem.body.current = Some(current);
         problem
     }

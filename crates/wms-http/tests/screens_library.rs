@@ -418,7 +418,10 @@ async fn every_source_type_gives_the_titles_it_names() {
     .into_iter()
     .collect();
     for t in w.sources.types() {
-        assert!(asked.contains(t) || ["recommended", "random", "recentSearches"].contains(t), "{t} isn't asked");
+        assert!(
+            asked.contains(t) || ["recommended", "random", "recentSearches", "matchQueue"].contains(t),
+            "{t} isn't asked"
+        );
     }
 }
 
@@ -655,4 +658,30 @@ async fn the_pages_are_filled_from_the_library() {
     assert!(body.contains("Second Light"), "the episodes of the season to watch: {body}");
     let (status, _, _) = w.server.json("/api/v2/screens/detail", &auth, &device(r#"{"item":"999"}"#)).await;
     assert_eq!(status, http::StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn titles_to_check_are_for_administrators_and_open_their_match_page() {
+    let w = world().await;
+    let all = ask_source(&w, &w.ask, json!({"type": "matchQueue", "state": "all", "library": "1"})).await;
+    assert_eq!(all.total, 4, "{:?}", names(&all));
+    assert!(all.items.iter().all(|i| i.route.starts_with("/manage/match/") && i.kind == "view"));
+    let show = ask_source(&w, &w.ask, json!({"type": "matchQueue", "state": "all", "library": "2"})).await;
+    assert_eq!(show.items[0].route, format!("/manage/match/show-{}", w.ids.show));
+    let kid = ask_for(viewer_of(&w.server, "owner").await, &[]);
+    // Someone who doesn't run the server gets nothing: the owner's own viewer is an administrator, a made one is not.
+    let _ = kid;
+    let owner = w.server.sign_in("owner").await;
+    let made = owner
+        .create_account(&NewAccount {
+            name: "Visitor".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Adult,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let _ = made;
+    let adult = ask_for(viewer_of(&w.server, "Visitor").await, &[]);
+    assert!(ask_source(&w, &adult, json!({"type": "matchQueue", "state": "all"})).await.items.is_empty());
 }

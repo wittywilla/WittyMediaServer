@@ -15,6 +15,7 @@ use crate::{Answer, LibrarySources, failed};
 
 /// The source types this answers.
 pub(crate) const TYPES: &[&str] = &[
+    "matchQueue",
     "continueWatching",
     "nextUp",
     "recommended",
@@ -202,6 +203,7 @@ impl LibrarySources {
             "markers" => Box::pin(self.markers(ask, req)),
             "search" => Box::pin(self.search(ask, req)),
             "recentSearches" => Box::pin(self.recent_searches(ask, req)),
+            "matchQueue" => Box::pin(self.match_queue(ask, req)),
             _ => Box::pin(async { Ok(ws::SourceResult::default()) }),
         }
     }
@@ -963,6 +965,67 @@ const MONTHS: [&str; 12] = [
     "November",
     "December",
 ];
+
+impl LibrarySources {
+    /// Administrators: titles whose match is missing or doubtful (or in the state asked for), each opening its match page.
+    async fn match_queue(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        if !ask.viewer.is_admin() {
+            return Ok(ws::SourceResult::default());
+        }
+        let state = match req.source.text("state") {
+            "" | "attention" => None,
+            other => Some(other.to_owned()),
+        };
+        let found = self
+            .library
+            .match_queue(wms_library::QueueQuery {
+                library: number(&req.source, "library"),
+                state,
+                search: None,
+                limit: Some((req.offset + req.limit + 1).min(500)),
+                offset: 0,
+            })
+            .await
+            .map_err(failed)?;
+        let words = |state: &str| match state {
+            "unmatched" => "Unmatched",
+            "low" => "Doubtful",
+            "ok" => "Matched",
+            "manual" => "By hand",
+            "none" => "Left unmatched",
+            _ => "",
+        };
+        let items = found
+            .rows
+            .iter()
+            .map(|r| {
+                let reference = if r.kind == "show" { format!("show-{}", r.id) } else { r.id.to_string() };
+                let title = match r.year {
+                    Some(year) => format!("{} ({year})", r.title),
+                    None => r.title.clone(),
+                };
+                let mut subtitle = match (&r.provider, &r.source_label) {
+                    (Some(_), label) => format!("{} \u{b7} {}% sure", label.clone().unwrap_or_default(), r.confidence)
+                        .trim_start_matches(" \u{b7} ")
+                        .to_owned(),
+                    _ => r.file_name.clone(),
+                };
+                if let Some(why) = r.reasons.first() {
+                    subtitle = format!("{subtitle} \u{b7} {why}");
+                }
+                let route = format!("/manage/match/{reference}");
+                ws::Item {
+                    action: Some(ws::Action::navigate(route.clone())),
+                    route,
+                    ..row(&format!("m-{reference}"), &title, words(&r.state).to_owned(), subtitle, "search")
+                }
+            })
+            .collect();
+        let mut result = cut(items, &req);
+        result.total = found.total;
+        Ok(result)
+    }
+}
 
 fn row(id: &str, title: &str, trailing: String, subtitle: String, icon: &str) -> ws::Item {
     ws::Item {

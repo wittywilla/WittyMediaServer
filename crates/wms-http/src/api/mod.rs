@@ -19,6 +19,7 @@ mod health;
 mod items;
 mod libraries;
 mod logos;
+mod lyrics;
 mod meta;
 mod modules;
 mod name;

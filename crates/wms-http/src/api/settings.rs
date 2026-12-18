@@ -27,6 +27,7 @@ fn settings(s: core::Settings) -> Settings {
         rating_country: s.rating_country.into(),
         save_metadata: s.save_metadata,
         save_wittyinfo: s.save_wittyinfo,
+        lyrics_online: s.lyrics_online,
         no_poster: match s.no_poster {
             "title" => NoPosterChoice::Title,
             "none" => NoPosterChoice::None,
@@ -62,6 +63,7 @@ impl SettingsApi for App {
             rating_country: body.rating_country,
             save_metadata: body.save_metadata,
             save_wittyinfo: body.save_wittyinfo,
+            lyrics_online: body.lyrics_online,
             no_poster: body.no_poster.map(|n| {
                 match n {
                     NoPosterChoice::Title => "title",

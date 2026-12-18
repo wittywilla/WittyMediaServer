@@ -4,7 +4,7 @@
 //! What looks after the libraries' files: the scan job, what a scan hands to describing, and the check of sidecar
 //! files that runs on its own.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use wms_core::Core;
@@ -121,6 +121,8 @@ pub struct Scan {
     /// Scans, one library at a time.
     pub scanner: Scanner,
     shared: Arc<Shared>,
+    /// What the lyrics service answered, kept here and never shared.
+    lyrics_dir: PathBuf,
     /// The pictures served, and the small copies and video stills made for them.
     pictures: Arc<PictureStore>,
     /// Whether people are being served; set by the server once it knows (LIB-009).
@@ -164,7 +166,15 @@ impl Scan {
             ..ScanConfig::default()
         };
         let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
-        Scan { scanner, shared, pictures, busy, check: Mutex::new(None), suggesting: Mutex::new(None) }
+        Scan {
+            scanner,
+            shared,
+            lyrics_dir: metadata_dir.join("lyrics"),
+            pictures,
+            busy,
+            check: Mutex::new(None),
+            suggesting: Mutex::new(None),
+        }
     }
 
     /// Says how to tell that people are being served; a scan waits a little while they are. The first answer stays.
@@ -191,6 +201,22 @@ impl Scan {
     pub(crate) async fn probe(&self, path: &Path) -> Option<Result<wms_media::MediaInfo, String>> {
         let tools = self.shared.tools.as_ref()?;
         Some(tools.probe(path).await.map_err(|e| e.to_string()))
+    }
+
+    /// Where a song's online lyrics are kept.
+    pub(crate) fn lyrics_dir(&self) -> &Path {
+        &self.lyrics_dir
+    }
+
+    /// One look-up on a web service for its JSON, through the guarded transport. The status, and the body when it was 200.
+    pub(crate) async fn fetch_json(&self, url: &str, max: usize) -> Option<(u16, Vec<u8>)> {
+        let req = wms_metadata::Request::get(url)
+            .timeout(std::time::Duration::from_secs(12))
+            .max_bytes(max)
+            .header("User-Agent", "WittyMediaServer (https://github.com/wittywilla/WittyMediaServer)")
+            .header("Accept", "application/json");
+        let res = self.shared.fetch.fetch(req).await.ok()?;
+        Some((res.status, res.body))
     }
 
     /// A picture at a web address, fetched through the guarded transport and kept in the image cache (`cache:NAME`).

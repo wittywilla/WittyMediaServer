@@ -263,6 +263,12 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
+    BackupJobKind:
+      type: string
+      enum: [create, inspect, restore]
+    BackupFrequency:
+      type: string
+      enum: ['off', daily, weekly]
     BackupPart:
       type: object
       required: [id, label, description, default, needs]
@@ -270,8 +276,8 @@ components:
         id: { type: string }
         label: { type: string }
         description: { type: string }
-        default: { type: boolean, description: Whether it is on unless someone says otherwise. }
-        needs: { type: array, items: { type: string }, description: The parts whose numbers this one's only match. }
+        default: { type: boolean, description: 'Whether it is on unless someone says otherwise.' }
+        needs: { type: array, items: { type: string }, description: 'The parts whose numbers this one''s only match.' }
     BackupFile:
       type: object
       required: [name, size, createdAt, auto, protected, elsewhere]
@@ -279,23 +285,23 @@ components:
         name: { type: string }
         size: { type: integer, format: int64 }
         createdAt: { type: string, format: date-time }
-        auto: { type: boolean, description: Made by the schedule. }
-        protected: { type: boolean, description: Sealed with a password. }
-        version: { type: string, description: The server version that made it, when known. }
-        elsewhere: { type: boolean, description: Kept in the chosen folder, not the data folder. }
+        auto: { type: boolean, description: 'Made by the schedule.' }
+        protected: { type: boolean, description: 'Sealed with a password.' }
+        version: { type: string, description: 'The server version that made it, when known.' }
+        elsewhere: { type: boolean, description: 'Kept in the chosen folder, not the data folder.' }
     BackupJob:
       type: object
       required: [running, done, total, needsPassword, refused, problems, restarting]
       properties:
-        kind: { type: string, enum: [create, inspect, restore] }
+        kind: { $ref: '#/components/schemas/BackupJobKind' }
         running: { type: boolean }
         phase: { type: string }
         done: { type: integer, format: int64 }
-        total: { type: integer, format: int64, description: 0 when not known. }
+        total: { type: integer, format: int64, description: '0 when not known.' }
         item: { type: string }
         error: { type: string }
         needsPassword: { type: boolean }
-        refused: { type: boolean, description: The backup won't be used. }
+        refused: { type: boolean, description: 'The backup won''t be used.' }
         file: { type: string }
         result: { type: string }
         problems: { type: array, items: { type: string } }
@@ -304,12 +310,12 @@ components:
       type: object
       required: [frequency, hour, weekday, keep, parts, protected]
       properties:
-        frequency: { type: string, enum: [off, daily, weekly] }
+        frequency: { $ref: '#/components/schemas/BackupFrequency' }
         hour: { type: integer, format: int32, minimum: 0, maximum: 23 }
-        weekday: { type: integer, format: int32, minimum: 0, maximum: 6, description: 0 is Sunday. }
+        weekday: { type: integer, format: int32, minimum: 0, maximum: 6, description: '0 is Sunday.' }
         keep: { type: integer, format: int32, minimum: 1, maximum: 365 }
         parts: { type: array, items: { type: string } }
-        protected: { type: boolean, description: Whether they are sealed with a password. }
+        protected: { type: boolean, description: 'Whether they are sealed with a password.' }
     BackupPartContent:
       type: object
       required: [id, label, description, files, bytes, rows, needs, hasFiles]
@@ -345,16 +351,16 @@ components:
         serverVersion: { type: string }
         createdAt: { type: string, format: date-time }
         protected: { type: boolean }
-        older: { type: boolean, description: Made by an earlier version of the database, which is brought up to date. }
+        older: { type: boolean, description: 'Made by an earlier version of the database, which is brought up to date.' }
         parts: { type: array, items: { $ref: '#/components/schemas/BackupPartContent' } }
         accounts: { type: array, items: { $ref: '#/components/schemas/BackupAccount' } }
         libraries: { type: array, items: { $ref: '#/components/schemas/BackupLibrary' } }
-        addresses: { type: array, items: { type: string }, description: Places on the network this backup would make the server contact. }
-        dropped: { type: array, items: { type: string }, description: What won't be taken from it, and why. }
+        addresses: { type: array, items: { type: string }, description: 'Places on the network this backup would make the server contact.' }
+        dropped: { type: array, items: { type: string }, description: 'What won''t be taken from it, and why.' }
         handEdited: { type: array, items: { type: string } }
         problems: { type: array, items: { type: string } }
         notes: { type: array, items: { type: string } }
-        needed: { type: integer, format: int64, description: Disk space needed to unpack it. }
+        needed: { type: integer, format: int64, description: 'Disk space needed to unpack it.' }
     RestoreRequest:
       type: object
       required: [mode, parts, hasDatabase, at]
@@ -389,13 +395,13 @@ components:
       properties:
         parts: { type: array, items: { $ref: '#/components/schemas/BackupPart' } }
         files: { type: array, items: { $ref: '#/components/schemas/BackupFile' } }
-        folder: { type: string, description: Where new backups go. Left out on first run. }
+        folder: { type: string, description: 'Where new backups go. Left out on first run.' }
         chosenFolder: { type: string }
         defaultFolder: { type: string }
-        folderProblem: { type: string, description: Why a backup can't be made there now, such as a drive that isn't plugged in. }
+        folderProblem: { type: string, description: 'Why a backup can''t be made there now, such as a drive that isn''t plugged in.' }
         schedule: { $ref: '#/components/schemas/BackupSchedule' }
-        lastAuto: { type: string, format: date-time, description: When the last scheduled backup was made. }
-        lastError: { type: string, description: Why the last scheduled backup failed. }
+        lastAuto: { type: string, format: date-time, description: 'When the last scheduled backup was made.' }
+        lastError: { type: string, description: 'Why the last scheduled backup failed.' }
         job: { $ref: '#/components/schemas/BackupJob' }
         inspection: { $ref: '#/components/schemas/BackupInspection' }
         pending: { $ref: '#/components/schemas/RestoreRequest' }
@@ -412,7 +418,7 @@ components:
         label: { type: string }
         description: { type: string }
         files: { type: integer, format: int64 }
-        bytes: { type: integer, format: int64, description: About how large, before compression. }
+        bytes: { type: integer, format: int64, description: 'About how large, before compression.' }
     BackupSizes:
       type: object
       required: [parts]
@@ -424,12 +430,12 @@ components:
       required: [parts]
       properties:
         parts: { type: array, minItems: 1, maxItems: 20, items: { type: string, minLength: 1, maxLength: 40 } }
-        password: { type: string, format: password, minLength: 8, maxLength: 256, description: Seals the backup, and keeps secrets in it. }
+        password: { type: string, format: password, minLength: 8, maxLength: 256, description: 'Seals the backup, and keeps secrets in it.' }
     BackupLink:
       type: object
       required: [url, token, expiresInSeconds]
       properties:
-        url: { type: string, description: The address to open, with the server's own path. }
+        url: { type: string, description: 'The address to open, with the server''s own path.' }
         token: { type: string }
         expiresInSeconds: { type: integer, format: int32 }
     BackupFolder:
@@ -443,38 +449,38 @@ components:
       additionalProperties: false
       required: [file]
       properties:
-        file: { type: string, minLength: 1, maxLength: 120, description: A backup's name, from getBackup or uploadBackup. }
+        file: { type: string, minLength: 1, maxLength: 120, description: 'A backup''s name, from getBackup or uploadBackup.' }
         password: { type: string, format: password, maxLength: 256 }
     BackupRestoreStart:
       type: object
       additionalProperties: false
       required: [confirm, parts]
       properties:
-        confirm: { type: string, maxLength: 20, description: Must be exactly RESTORE. }
+        confirm: { type: string, maxLength: 20, description: 'Must be exactly RESTORE.' }
         parts: { type: array, minItems: 1, maxItems: 20, items: { type: string, minLength: 1, maxLength: 40 } }
     BackupScheduleChange:
       type: object
       additionalProperties: false
       required: [frequency, hour, weekday, keep]
       properties:
-        frequency: { type: string, enum: [off, daily, weekly] }
+        frequency: { $ref: '#/components/schemas/BackupFrequency' }
         hour: { type: integer, format: int32, minimum: 0, maximum: 23 }
         weekday: { type: integer, format: int32, minimum: 0, maximum: 6 }
         keep: { type: integer, format: int32, minimum: 1, maximum: 365 }
         parts: { type: array, maxItems: 20, items: { type: string, minLength: 1, maxLength: 40 }, description: 'Left out for the usual ones.' }
-        password: { type: string, format: password, minLength: 8, maxLength: 256, description: Seals the scheduled backups. }
-        clearPassword: { type: boolean, description: Makes them plain again. }
+        password: { type: string, format: password, minLength: 8, maxLength: 256, description: 'Seals the scheduled backups.' }
+        clearPassword: { type: boolean, description: 'Makes them plain again.' }
     BackupUndo:
       type: object
       additionalProperties: false
       required: [copy]
       properties:
-        copy: { type: string, minLength: 1, maxLength: 120, description: The copy to bring back. }
+        copy: { type: string, minLength: 1, maxLength: 120, description: 'The copy to bring back.' }
     Restarting:
       type: object
       required: [restarting]
       properties:
-        restarting: { type: boolean, description: True when the server restarts itself to carry it out. }
+        restarting: { type: boolean, description: 'True when the server restarts itself to carry it out.' }
     Cancelled:
       type: object
       required: [cancelled]

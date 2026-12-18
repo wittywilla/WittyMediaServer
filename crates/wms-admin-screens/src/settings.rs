@@ -59,7 +59,7 @@ pub(crate) fn page(rest: &str) -> Option<Page> {
             "secondary",
         ));
     }
-    sections.push(links("back", "", vec![go("settings", "All settings", "", "admin/settings", "settings")]));
+    sections.push(links("back", "", vec![go("all-settings", "All settings", "", "admin/settings", "settings")]));
     Some(document(&format!("admin-settings-{id}"), title, "settings", sections))
 }
 

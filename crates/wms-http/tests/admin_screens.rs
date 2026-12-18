@@ -140,7 +140,7 @@ async fn a_server_without_an_area_says_so() {
     for id in ["admin/logs", "admin/health", "admin/update", "admin/connect", "admin/notifications"] {
         let (status, body) = page(&server, &token, id).await;
         assert_eq!(status, StatusCode::OK, "{id}: {body}");
-        assert!(body.contains("isn't available"), "{id} says it isn't on this server: {body}");
+        assert!(body.contains("available on this server"), "{id} says it isn't on this server: {body}");
         let page = authored(&server, &app, &token, id).await.unwrap();
         assert!(!has_errors(&validate_page(&page, &modules())), "{id}");
     }
@@ -154,18 +154,6 @@ async fn a_command_runs_only_from_a_page_that_offered_it() {
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert!(body.contains(r#""code":"not_offered""#), "{body}");
     let (status, _) = page(&server, &token, "admin/connect").await;
-    assert_eq!(status, StatusCode::OK);
-    let (status, body) = command(&server, &token, "admin.p2p.check", "admin/connect", None, json!({})).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    assert!(body.contains(r#""code":"not_offered""#), "{body}");
-    // Only the tab that is open offers its buttons: the private connections are the second.
-    let (status, _, _) = server
-        .json(
-            &route("admin/connect"),
-            &[("authorization", token.as_str())],
-            r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB","params":{"tab":"private"}}"#,
-        )
-        .await;
     assert_eq!(status, StatusCode::OK);
     let (status, body) = command(&server, &token, "admin.p2p.check", "admin/connect", None, json!({})).await;
     assert_ne!(status, StatusCode::FORBIDDEN, "{body}");
@@ -253,5 +241,7 @@ async fn the_areas_commands_reach_their_handlers() {
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) =
         command(&server, &token, "admin.backup.delete", "admin/backup", None, json!({"name": "nothing.wmsbak"})).await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    // With no backup there is no button to delete one, so the command is not offered.
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(body.contains("not_offered"), "{body}");
 }

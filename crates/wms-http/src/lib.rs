@@ -86,7 +86,17 @@ impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
         let screens = wms_screens::Screens::builder(core.clone()).build();
-        App { core, instance, network, setup_from_home: false, modules: None, updater: None, backup: None, diag: None, screens }
+        App {
+            core,
+            instance,
+            network,
+            setup_from_home: false,
+            modules: None,
+            updater: None,
+            backup: None,
+            diag: None,
+            screens,
+        }
     }
 
     /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.

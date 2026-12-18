@@ -23,13 +23,14 @@ unwrap_used = "warn"
 
 [workspace.dependencies]
 # The module system, from WittyModule's SDK, all from the same commit as witty-gen below.
-witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "367664da8f44bd17abef7a02647db4cdbe39bed9" }
-witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "367664da8f44bd17abef7a02647db4cdbe39bed9" }
-witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "367664da8f44bd17abef7a02647db4cdbe39bed9" }
-witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "367664da8f44bd17abef7a02647db4cdbe39bed9" }
-witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "367664da8f44bd17abef7a02647db4cdbe39bed9" }
-witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "367664da8f44bd17abef7a02647db4cdbe39bed9" }
-witty = { git = "https://github.com/wittywilla/WittyModule", rev = "367664da8f44bd17abef7a02647db4cdbe39bed9" }
+witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f" }
+witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f" }
+witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f" }
+witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f" }
+witty-doc = { git = "https://github.com/wittywilla/WittyModule", rev = "fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f" }
+witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f" }
+witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f" }
+witty = { git = "https://github.com/wittywilla/WittyModule", rev = "fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f" }
 witty-client-api = { path = "crates/witty-client-api" }
 wms-api = { path = "crates/wms-api" }
 wms-backup = { path = "crates/wms-backup" }
@@ -52,7 +53,7 @@ wms-library = { path = "crates/wms-library" }
 wms-web = { path = "crates/wms-web" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
-witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "367664da8f44bd17abef7a02647db4cdbe39bed9" }
+witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f" }
 
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] } # draws the words of a made title poster
 argon2 = "0.6"

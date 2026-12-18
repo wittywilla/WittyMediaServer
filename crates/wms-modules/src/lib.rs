@@ -362,7 +362,7 @@ impl Modules {
             file => {
                 let text = std::fs::read_to_string(dir.join(file))?;
                 let doc =
-                    witty_gen::Doc::load(&text).map_err(|e| Error::Invalid(format!("{}'s routes: {e}", row.id)))?;
+                    witty_doc::Doc::load(&text).map_err(|e| Error::Invalid(format!("{}'s routes: {e}", row.id)))?;
                 Some(Routes::new(doc))
             }
         };
@@ -393,7 +393,7 @@ impl Modules {
             let mut env = vec![];
             if capabilities.iter().any(|c| c == "data") {
                 std::fs::create_dir_all(&data)?;
-                env.push((witty::env::DATA.to_owned(), data.to_string_lossy().into_owned()));
+                env.push((witty_api::wire::env::DATA.to_owned(), data.to_string_lossy().into_owned()));
             }
             if let Some(e) = egress.as_ref().filter(|_| capabilities.iter().any(|c| c == "network")) {
                 env.extend(e.env());
@@ -439,7 +439,7 @@ impl Modules {
         let none = || Problem::new(404, "WM3007", "There is no such operation", format!("{id} has no routes"));
         let routes = m.routes.as_ref().ok_or_else(none)?;
         let ticket = r.uri().query().into_iter().flat_map(|q| q.split('&')).find_map(|p| p.strip_prefix("ticket="));
-        let good = |op: &witty_gen::Op| {
+        let good = |op: &witty_doc::Op| {
             let claims = ticket.and_then(|t| self.0.signer.verify(t).ok());
             claims.is_some_and(|c| c.module == id && c.capabilities == [format!("ticket:{}", op.id)])
         };

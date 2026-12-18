@@ -22,7 +22,7 @@ use wms_modules::{Error, Modules};
 /// Not a test: the module. Without the variable it does nothing.
 #[tokio::test]
 async fn child() {
-    if std::env::var(witty::env::PROCESS).is_err() {
+    if std::env::var(witty_api::wire::env::PROCESS).is_err() {
         return;
     }
     async fn hello(cx: Cx) -> Result<Json<Value>, Problem> {

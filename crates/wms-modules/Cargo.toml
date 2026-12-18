@@ -20,16 +20,16 @@ tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-witty.workspace = true
 witty-api.workspace = true
 witty-diag.workspace = true
-witty-gen.workspace = true
+witty-doc.workspace = true
 witty-hostkit.workspace = true
 witty-manifest.workspace = true
 witty-schemas.workspace = true
 wms-db.workspace = true
 
 [dev-dependencies]
+witty.workspace = true
 sha2.workspace = true
 witty-engine.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate"] }

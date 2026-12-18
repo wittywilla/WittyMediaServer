@@ -21,6 +21,11 @@ def git(*args, check=True):
     return r
 
 
+def made(path):
+    """Files made from others, whose conflicts settle themselves: the lock file and contract-generated code."""
+    return path.endswith("Cargo.lock") or ".generated." in path
+
+
 def workspace_error():
     r = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline"], capture_output=True,
                        text=True)
@@ -43,12 +48,20 @@ def main():
             before = git("rev-parse", "HEAD").stdout.strip()
             r = git(*ident, "merge", "--no-edit", "-q", "FETCH_HEAD", check=False)
             conflicts = git("diff", "--name-only", "--diff-filter=U", check=False).stdout.split()
-            if r.returncode != 0 and conflicts and all(c.endswith("Cargo.lock") for c in conflicts):
-                # Only the lock file: keep ours, and cargo settles it in the build (the preview builds unlocked).
+            if r.returncode != 0 and conflicts and all(made(c) for c in conflicts):
+                # Only files made from others: the lock file (cargo settles it; the preview builds unlocked) and code
+                # generated from the contract, which is made again from the merged contract.
                 git("checkout", "--ours", "--", *conflicts)
-                git("add", "--", *conflicts)
+                regenerated = any(".generated." in c for c in conflicts)
+                if regenerated:
+                    g = subprocess.run(["cargo", "run", "-q", "-p", "wms-contract"], capture_output=True, text=True)
+                    if g.returncode != 0:
+                        git("merge", "--abort", check=False)
+                        raise RuntimeError("the generated code couldn't be made again: " + g.stderr.strip()[-300:])
+                git("add", "-A")
                 git(*ident, "commit", "--no-edit", "-q")
-                entry["note"] = "Cargo.lock conflict settled by cargo"
+                entry["note"] = ("generated code made again from the merged contract" if regenerated
+                                 else "Cargo.lock conflict settled by cargo")
                 r = None
             if r is not None and r.returncode != 0:
                 git("merge", "--abort", check=False)

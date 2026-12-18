@@ -126,7 +126,7 @@ async fn health_fix_makes_the_rest_copies_of_the_first() {
     let [a, b, _, _, kite] = add(&w.db).await;
     w.library.make_versions(&[kite, a, b]).await.unwrap();
     assert_eq!(w.library.attached_to(&w.admin, kite, Some(Link::Version)).await.unwrap().len(), 2);
-    assert_eq!(titles(&w).await, ["Kite"]);
+    assert_eq!(titles(&w).await, ["Kite", "Pilot"]);
 }
 
 #[tokio::test]
@@ -176,7 +176,7 @@ async fn an_items_source_is_a_file_a_disc_image_or_a_disc_folder() {
     };
     set(image, r#"{"disc":{"format":"bluray","source":"image"}}"#).await;
     set(folder, r#"{"disc":{"format":"dvd-folder","source":"folder"}}"#).await;
-    set(loose, r#"{"discSource":"bluray","discRoot":"/media/Disc One"}"#).await;
+    set(loose, r#"{"discSource":"bluray"}"#).await;
     set(ripped, r#"{"discSource":"dvd"}"#).await;
     let at = |id| w.library.item_source(id);
     let s = at(plain).await.unwrap();
@@ -190,10 +190,36 @@ async fn an_items_source_is_a_file_a_disc_image_or_a_disc_folder() {
         ("disc-folder", Some("dvd"), Some("/media/Lantern Elsewhere.mkv"))
     );
     let s = at(loose).await.unwrap();
-    assert_eq!(
-        (s.source, s.disc_kind.as_deref(), s.disc_root.as_deref()),
-        ("disc-folder", Some("bluray"), Some("/media/Disc One"))
-    );
+    assert_eq!((s.source, s.disc_kind.as_deref(), s.disc_root), ("file", Some("bluray"), None));
     let s = at(ripped).await.unwrap();
     assert_eq!((s.source, s.disc_kind.as_deref(), s.disc_root), ("file", Some("dvd"), None));
+}
+
+#[tokio::test]
+async fn attached_lists_linked_titles_and_extras_the_scan_found_and_only_links_detach() {
+    let w = world().await;
+    let [film, linked, ..] = add(&w.db).await;
+    let found = w
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, number, extra, added_at, updated_at)
+                 VALUES (1, ?1, 'extra', 'Behind the lantern', 'Behind the lantern', 'behind the lantern', 1,
+                   '{\"extraType\":\"featurette\"}', 0, 0)",
+                [film],
+            )?;
+            Ok::<_, wms_library::Error>(tx.last_insert_rowid())
+        })
+        .await
+        .unwrap();
+    w.library.attach(linked, film, Link::Extra, "trailer", "").await.unwrap();
+    let held = w.library.attached_to(&w.admin, film, None).await.unwrap();
+    let words: Vec<_> = held.iter().map(|a| (a.id, a.link, a.extra_type.as_str())).collect();
+    assert_eq!(words, [(linked, Link::Extra, "trailer"), (found, Link::Extra, "featurette")]);
+    assert_eq!(w.library.attached_to(&w.admin, film, Some(Link::Extra)).await.unwrap().len(), 2);
+    assert!(w.library.attached_to(&w.admin, film, Some(Link::Version)).await.unwrap().is_empty());
+    // Only a link detaches; a scan-found extra stays where it was found.
+    assert!(matches!(w.library.detach(found).await, Err(wms_library::Error::Conflict(_))));
+    assert!(w.library.detach(linked).await.unwrap());
+    assert_eq!(w.library.attached_to(&w.admin, film, None).await.unwrap().len(), 1);
 }

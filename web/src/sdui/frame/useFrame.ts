@@ -4,10 +4,9 @@
 // first paint and kept, laid out again only when the menu, the window, the theme or the server's name changes, and
 // painted for the state the frame is in (which entry is current, whether More, a group or a drawer is open, the clock).
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { brandParts, DEFAULT_NAME } from '../../brandName'
 import type { StyledPart } from '../../brandStyle'
-import { brandMark, servedBrandParts, subscribeMark } from '../../theme'
 import type { Document, Menu } from '../screens'
 import { clockAt, followAddress, untilNextMinute, type FrameState } from './act'
 import { currentEntry, lettersReady, measure, themeJson, windowJson } from './inputs'
@@ -40,7 +39,11 @@ function serverName(name: string, colouring: string, served: StyledPart[] | unde
 }
 
 
-export function useFrame(menu: Menu | null, doc: Document | undefined, at: { pathname: string; search: string }, brand: { name: string; colouring: string }) {
+// The server's name as this app has it: its parts in their colours and the text of its mark, if the server sent them
+// (the old shell from its theme, the app from GET /server). A custom coloured name is drawn as sent.
+export type Brand = { name: string; colouring: string; parts?: StyledPart[]; mark?: string }
+
+export function useFrame(menu: Menu | null, doc: Document | undefined, at: { pathname: string; search: string }, brand: Brand) {
   const [pkg, setPkg] = useState<Pkg | null>(null)
   const [failed, setFailed] = useState(false)
   const [tries, setTries] = useState(0)
@@ -82,9 +85,7 @@ export function useFrame(menu: Menu | null, doc: Document | undefined, at: { pat
     dark.addEventListener('change', again)
     return () => { clearTimeout(t); sheets.disconnect(); root.disconnect(); document.head.removeEventListener('load', loaded, true); dark.removeEventListener('change', again) }
   }, [])
-  const served = useSyncExternalStore(subscribeMark, servedBrandParts)
-  const mark = brandMark()
-  const server = serverName(brand.name, brand.colouring, served, mark && mark.kind !== 'image' ? mark.text || mark.shown : '')
+  const server = serverName(brand.name, brand.colouring, brand.parts, brand.mark || '')
 
   const menuJson = useMemo(() => (menu?.shell ? JSON.stringify(menu) : ''), [menu])
   const frame: Frame | null = useMemo(() => {

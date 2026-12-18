@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+// Module bundles import this from here (moduleApp.ts, WittyModule kit/web/app-exports.json).
+export { useMedia } from '../ui/useMedia'
 import { api, getToken, serverBase } from '../api'
 import { tx } from '../i18n'
 import { IconChart, IconHome, IconLibrary, IconPlug, IconTv, libIcon } from '../icons'
 import { useModulePages } from '../moduleBundles'
 import { setOwnerNavStyle } from '../navPrefs'
-import { deletePersonal, fetchNavigation, getPersonal, keptNavigation, NAV_PERSONAL, onChange, onPreview, putPersonal } from '../sdui/client'
+import { deletePersonal, fetchNavigation, getPersonal, keptNavigation, navPersonal, onChange, onPreview, putPersonal } from '../sdui/client'
 import type { Device } from '../sdui/device'
 import { sduiIcon } from '../sdui/render/icons'
 import type { ExperienceChoice, Menu, Personal } from '../sdui/answers'
 import type { Shell } from '../sdui/screens'
-import { useDevice } from '../sdui/useSdui'
+import { useDevice } from '../sdui/useDevice'
 import { VersionError } from '../sdui/version'
 import { useApp } from '../state'
 import { useUserPref } from '../ui/userPrefs'
@@ -52,7 +54,7 @@ function load(device: Device, key: string, again = false) {
     tell()
     // The stored arrangement itself places the entries only this app has (below).
     if (nav.personal?.editable) {
-      const p = await getPersonal(NAV_PERSONAL).then((r) => r.personal || {}).catch(() => null)
+      const p = await getPersonal(navPersonal()).then((r) => r.personal || {}).catch(() => null)
       if (loading === key && p) { kept = { ...kept, personal: p }; tell() }
     }
   }).catch((e) => {
@@ -160,8 +162,8 @@ export function useMenu(): MenuState {
       all, rows, shell: srv.nav?.shell, experiences: srv.nav?.experiences,
       items: all.filter((it) => it.screen !== 'settings' && it.screen !== 'profiles' && it.id !== 'search' && it.to !== '/search'),
       editable: !!srv.nav?.personal?.editable,
-      save: async (o, h) => { kept = { ...kept, personal: { order: o, hidden: h } }; await putPersonal(NAV_PERSONAL, { order: o, hidden: h.filter((id) => id !== 'settings') }) },
-      reset: async () => { kept = { ...kept, personal: {} }; await deletePersonal(NAV_PERSONAL) },
+      save: async (o, h) => { kept = { ...kept, personal: { order: o, hidden: h } }; await putPersonal(navPersonal(), { order: o, hidden: h.filter((id) => id !== 'settings') }) },
+      reset: async () => { kept = { ...kept, personal: {} }; await deletePersonal(navPersonal()) },
     }
   }, [srv.nav, srv.personal, own, libraries]) // eslint-disable-line react-hooks/exhaustive-deps
 }
@@ -234,14 +236,3 @@ export function useNavPrefs() {
   return { prefs: look || lookOf(owner), mine: look, owner: lookOf(owner), setMine: (p: NavPrefs | null) => setLook(p ? lookOf(p) : null) }
 }
 
-export function useMedia(query: string) {
-  const [on, setOn] = useState(() => window.matchMedia(query).matches)
-  useEffect(() => {
-    const mq = window.matchMedia(query)
-    const change = () => setOn(mq.matches)
-    change()
-    mq.addEventListener('change', change)
-    return () => mq.removeEventListener('change', change)
-  }, [query])
-  return on
-}

@@ -319,8 +319,8 @@ pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Pag
         (None, Some(_)) => {}
         (None, None) => filters.push("i.parent_id IS NULL AND i.kind != 'extra'".into()),
     }
-    // Another copy of a title is listed under the main one, not beside it.
-    filters.push("i.id NOT IN (SELECT item_id FROM item_versions)".into());
+    // What is attached to a title (an extra, another copy) is listed under it, not beside it.
+    filters.push("i.id NOT IN (SELECT item_id FROM item_links)".into());
     if let Some(words) = &query.search {
         let Some(fts) = crate::search::fts_query(words) else {
             return Ok(Page { items: vec![], total: 0, next_cursor: None });

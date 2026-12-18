@@ -14,7 +14,7 @@ def items(t):
     @t.step(["RT1-146", "LIB-014"], "the films library lists both test films, with their year and length")
     def _():
         t.wants("scanned", "the scan didn't finish")
-        page = t.shared["adult"].get(f"/items?library={lib('movies')}&sort=title", what="listing titles").json
+        page = t.wants("adult").get(f"/items?library={lib('movies')}&sort=title", what="listing titles").json
         titles = {i["title"]: i for i in page["items"]}
         for name in media["filmTitles"]:
             assert name in titles, f"{name} not found in {sorted(titles)}"
@@ -27,14 +27,14 @@ def items(t):
     @t.step(["RT1-147", "WEB-029"], "an item page answers the title, for whoever may see it")
     def _():
         film = t.wants("film")
-        got = t.shared["adult"].get(f"/items/{film['id']}").json
+        got = t.wants("adult").get(f"/items/{film['id']}").json
         assert got["id"] == film["id"] and got["title"] == film["title"], got
         assert t.server.client().raw("GET", f"/items/{film['id']}").status == 401
 
     @t.step(["LIB-026", "RT1-146"], "the show is a show with a season of two numbered episodes")
     def _():
         t.wants("scanned", "the scan didn't finish")
-        c = t.shared["adult"]
+        c = t.wants("adult")
         shows = c.get(f"/items?library={lib('shows')}").json["items"]
         show = next((s for s in shows if s["title"] == media["show"]), None)
         assert show and show["kind"] == "show", shows
@@ -44,22 +44,22 @@ def items(t):
         assert sorted(e.get("index") for e in eps) == [1, 2] and all(e["kind"] == "episode" for e in eps), eps
         t.provides("episode", sorted(eps, key=lambda e: e["index"])[0])
 
-    @t.step(["LIB-074"], "music is grouped by artist and album", alone=True)
+    @t.step(["LIB-074"], "music is grouped by artist and album")
     def _():
         t.wants("scanned", "the scan didn't finish")
-        found = t.shared["adult"].get(f"/items?library={lib('music')}").json["items"]
+        found = t.wants("adult").get(f"/items?library={lib('music')}").json["items"]
         kinds = {i["kind"] for i in found}
         assert kinds & {"artist", "album", "track"}, found
 
-    @t.step(["RT1-146"], "search finds a film by a word of its title", alone=True)
+    @t.step(["RT1-146"], "search finds a film by a word of its title")
     def _():
         t.wants("film")
-        page = t.shared["adult"].get("/items?search=Two").json
+        page = t.wants("adult").get("/items?search=Two").json
         assert any(i["title"] == media["filmTitles"][1] for i in page["items"]), page
 
-    @t.step(["RT1-172", "LIB2-017"], "progress is kept per account and shows on the item", alone=True)
+    @t.step(["RT1-172", "LIB2-017"], "progress is kept per account and shows on the item")
     def _():
-        film, c = t.wants("film"), t.shared["adult"]
+        film, c = t.wants("film"), t.wants("adult")
         c.put(f"/items/{film['id']}/progress", {"positionMs": 3000})
         got = c.get(f"/items/{film['id']}").json
         assert got.get("progress", {}).get("positionMs") == 3000, got

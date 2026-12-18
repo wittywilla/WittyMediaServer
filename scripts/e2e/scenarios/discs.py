@@ -44,14 +44,14 @@ def discs(t):
     @t.step(["DSC-026"], "WittyDVD gives the disc its play route, and the item carries it")
     def _():
         disc = t.wants("disc")
-        item = t.shared["adult"].get(f"/items/{disc['id']}").json
+        item = t.wants("adult").get(f"/items/{disc['id']}").json
         t.need("playRoute" in item, "Item has no playRoute in the client contract yet (RS5b: setPlayRoute)")
         assert item["playRoute"] == f"/play/disc/wittydvd/{disc['id']}", item
 
     @t.step(["RT1-160", "DVD-001"], "the disc's page and a player session open through WittyDVD's routes")
     def _():
         disc = t.wants("disc")
-        c = t.shared["adult"]
+        c = t.wants("adult")
         page = c.get(f"/modules/wittydvd/discs/{disc['id']}").json
         assert page, page
         s = c.post(f"/modules/wittydvd/discs/{disc['id']}/sessions", {}).json
@@ -61,14 +61,14 @@ def discs(t):
 
     @t.step(["RT1-116", "RT1-117"], "the session answers its presentation and takes a remote-control action")
     def _():
-        sid, c = t.wants("discSession"), t.shared["adult"]
+        sid, c = t.wants("discSession"), t.wants("adult")
         assert c.get(f"/modules/wittydvd/sessions/{sid}").json
         c.post(f"/modules/wittydvd/sessions/{sid}/action", {"action": "menu"}, expect=(200, 204))
 
     @t.step(["RT1-115"], "another account can't touch the session; closing it ends it")
     def _():
         sid = t.wants("discSession")
-        other = t.shared["kid"].raw("DELETE", f"/modules/wittydvd/sessions/{sid}")
+        other = t.wants("kid").raw("DELETE", f"/modules/wittydvd/sessions/{sid}")
         assert other.status == 404, f"another account's request reached the session: {other!r}"
-        t.shared["adult"].delete(f"/modules/wittydvd/sessions/{sid}")
-        assert t.shared["adult"].raw("GET", f"/modules/wittydvd/sessions/{sid}").status == 404
+        t.wants("adult").delete(f"/modules/wittydvd/sessions/{sid}")
+        assert t.wants("adult").raw("GET", f"/modules/wittydvd/sessions/{sid}").status == 404

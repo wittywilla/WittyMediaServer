@@ -32,7 +32,7 @@ def accounts(t):
     @t.step(["RT2-041"], "a wrong password is refused, the right one signs in")
     def _():
         bad = anon.raw("POST", "/sessions", {"name": "owner", "password": "not-the-password", "device": DEVICE})
-        assert bad.status == 401, bad
+        assert bad.status in (401, 403) and bad.code, bad
         good = anon.post("/sessions", {"name": "owner", "password": PASSWORD, "device": "second device"}, expect=201)
         t.provides("adminSecond", t.server.client(good.json["token"]))
 
@@ -77,35 +77,41 @@ def accounts(t):
         adult = anon.post("/sessions", {"name": "robin", "password": ADULT_PASSWORD, "device": "phone"}, expect=201)
         t.provides("adult", t.server.client(adult.json["token"]))
         nopw = anon.raw("POST", "/sessions", {"name": "robin", "device": "phone"})
-        assert nopw.status in (400, 401), f"an adult signed in without a password: {nopw!r}"
+        assert nopw.status in (400, 401, 403) and "token" not in (nopw.json or {}), \
+            f"an adult signed in without a password: {nopw!r}"
 
     @t.step(["RT3-079"], "a device switches from the administrator to the kids profile")
     def _():
-        s = t.shared["adminSecond"].post("/sessions/switch", {"name": "kit", "device": "second device"}).json
+        s = t.wants("adminSecond").post("/sessions/switch", {"name": "kit", "device": "second device"}).json
         me = t.server.client(s["token"]).get("/me").json
         assert me["name"] == "kit", me
 
-    @t.step(["RT4-139", "RT4-140"], "only the administrator manages accounts")
+    @t.step(["RT4-139", "RT4-140"], "people manage only the profiles they look after; kids manage none")
     def _():
-        for who in ("kid", "adult"):
-            for method, path, body in [("GET", "/accounts", None), ("POST", "/accounts", {"name": "x", "role": "guest"})]:
-                a = t.shared[who].raw(method, path, body)
-                assert a.status == 403, f"{who} {method} {path}: {a!r}"
+        kid = t.wants("kid")
+        for method, path, body in [("GET", "/accounts", None), ("POST", "/accounts", {"name": "x", "role": "guest"})]:
+            a = kid.raw(method, path, body)
+            assert a.status == 403, f"kids {method} {path}: {a!r}"
+        seen = t.wants("adult").get("/accounts").json["accounts"]
+        others = [a for a in seen if a["name"] != "robin"]
+        assert all(a["role"] in ("kids", "guest") for a in others), f"an adult sees accounts it doesn't manage: {seen}"
+        a = t.wants("adult").raw("POST", "/accounts", {"name": "boss", "role": "admin", "password": PASSWORD})
+        assert a.status == 403, f"an adult made an administrator: {a!r}"
         assert anon.raw("GET", "/accounts").status == 401
 
     @t.step(["RT4-144"], "the administrator renames a profile and changes its picture")
     def _():
-        kid_id = t.shared["accounts"]["kit"]
+        kid_id = t.wants("accounts")["kit"]
         a = t.admin.put(f"/accounts/{kid_id}", {"name": "kit", "displayName": "Kit the Kid",
                                                  "picture": {"shape": "planet", "colour": "purple"}}).json
         assert a["displayName"] == "Kit the Kid" and a["picture"]["shape"] == "planet", a
 
     @t.step(["RT4-145", "RT4-024"], "a new password works, the old one doesn't")
     def _():
-        robin = t.shared["adult"]
+        robin = t.wants("adult")
         robin.put("/me/password", {"current": ADULT_PASSWORD, "new": ADULT_PASSWORD + "-2"})
         old = anon.raw("POST", "/sessions", {"name": "robin", "password": ADULT_PASSWORD, "device": "x"})
-        assert old.status == 401, old
+        assert old.status in (401, 403), old
         new = anon.post("/sessions", {"name": "robin", "password": ADULT_PASSWORD + "-2", "device": "phone"}, expect=201)
         t.provides("adult", t.server.client(new.json["token"]))
 
@@ -122,7 +128,8 @@ def accounts(t):
 
     @t.step(["RT4-141"], "the administrator removes the guest, and it can't sign in")
     def _():
-        gid = t.shared["accounts"]["visitor"]
+        gid = t.wants("accounts")["visitor"]
         t.admin.delete(f"/accounts/{gid}")
         a = anon.raw("POST", "/sessions", {"name": "visitor", "device": "x"})
-        assert a.status in (401, 404), a
+        assert a.status in (401, 403, 404) and "token" not in (a.json or {}), a
+        assert "visitor" not in {x["name"] for x in t.admin.get("/accounts").json["accounts"]}

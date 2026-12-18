@@ -98,7 +98,7 @@ def walk_hls(t, c, url, segments=2):
 def playback(t):
     @t.step(["RT1-168", "LIB2-001", "LIB2-003"], "an MP4 a device opens plays direct, with range requests")
     def _():
-        film, c = t.wants("film"), t.shared["adult"]
+        film, c = t.wants("film"), t.wants("adult")
         p = start(c, film, MP4_DEVICE)
         assert p["method"] == "direct" and p["reasons"] == [], p
         a = fetch(c, p["url"], headers={"Range": "bytes=0-1023"})
@@ -108,7 +108,7 @@ def playback(t):
     @t.step(["RT1-168", "RT1-138", "RT1-139", "RT1-141", "LIB2-030", "LIB2-041", "LIB2-042", "LIB2-007"],
             "a Matroska file plays as HLS to a device that can't open it; segments decode as H.264 and AAC")
     def _():
-        film, c = t.wants("film2"), t.shared["adult"]
+        film, c = t.wants("film2"), t.wants("adult")
         p = start(c, film, HLS_ONLY)
         assert p["mimeType"] == "application/vnd.apple.mpegurl", p
         assert p["method"] in ("remux", "transcode") and p["reasons"], p
@@ -119,20 +119,20 @@ def playback(t):
     @t.step(["RT1-137"], "stopping the playback ends its addresses")
     def _():
         p, media_url = t.wants("hls")
-        c = t.shared["adult"]
+        c = t.wants("adult")
         c.delete(f"/playbacks/{p['id']}")
         a = fetch(c, media_url)
         assert a.status in (403, 404, 410), f"the playlist still answers after stop: {a!r}"
 
-    @t.step(["RT1-168"], "an episode starts where this account got to", alone=True)
+    @t.step(["RT1-168"], "an episode starts where this account got to")
     def _():
-        ep, c = t.wants("episode"), t.shared["adult"]
+        ep, c = t.wants("episode"), t.wants("adult")
         c.put(f"/items/{ep['id']}/progress", {"positionMs": 2000}, what="saving progress")
         p = start(c, ep, HLS_ONLY)
         assert p["positionMs"] == 2000, p
         c.delete(f"/playbacks/{p['id']}")
 
-    @t.step(["RT1-168"], "playing needs someone signed in", alone=True)
+    @t.step(["RT1-168"], "playing needs someone signed in")
     def _():
         film = t.wants("film")
         a = t.server.client().raw("POST", f"/items/{film['id']}/playback", {"device": HLS_ONLY})

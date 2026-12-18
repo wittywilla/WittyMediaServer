@@ -50,7 +50,7 @@ try {
   await name.waitFor({ timeout: 20000 })
   await name.fill(args.name)
   await page.getByLabel('Password').fill(args.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.getByLabel('Password').waitFor({ state: 'detached', timeout: 20000 }).then(
     () => { seen.signedIn = true },
     () => {},

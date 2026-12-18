@@ -53,7 +53,7 @@ def web(t):
         if "scanned" in t.shared:
             assert seen["titles"], "no scanned title is on Home"
 
-    @t.step(["WEB-001"], "the page logs no errors and the server answers it no 5xx", alone=True)
+    @t.step(["WEB-001"], "the page logs no errors and the server answers it no 5xx")
     def _():
         t.need(seen, "the web check didn't run")
         assert not seen.get("failed"), seen["failed"]

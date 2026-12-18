@@ -56,6 +56,7 @@ class Run:
         self.sc, self.ctx, self.shared, self.known = sc, ctx, shared, rows
         self.steps = []
         self.broken = blocked_by  # why the rest of the steps can't run
+        self.whole = blocked_by  # the whole scenario can't run
 
     @property
     def server(self):
@@ -72,8 +73,9 @@ class Run:
         if not condition:
             raise Pending(why)
 
-    def step(self, rows, what, owner=None, alone=False):
-        """Runs the function at once. `alone` steps run even after an earlier step broke (they need nothing from it)."""
+    def step(self, rows, what, owner=None, chain=False):
+        """Runs the function at once. A step that needs something from an earlier one asks for it with wants(), and
+        is blocked when it isn't there. With chain=True it is also blocked when any earlier step didn't pass."""
         rows = [rows] if isinstance(rows, str) else list(rows)
         for r in rows:
             if r not in self.known:
@@ -82,8 +84,8 @@ class Run:
         def run(fn):
             s = Step(self.sc.name, rows, what, owner or self.sc.owner)
             self.steps.append(s)
-            if self.broken and not alone:
-                s.outcome, s.detail = "blocked", self.broken
+            if self.whole or (self.broken and chain):
+                s.outcome, s.detail = "blocked", self.whole or self.broken
                 self.say(s)
                 return fn
             begin = time.monotonic()
@@ -92,21 +94,17 @@ class Run:
                 s.outcome = "passed"
             except Pending as e:
                 s.outcome, s.detail = "pending", str(e)
-                if not alone:
-                    self.broken = f"needs {what!r}, which is pending"
+                self.broken = f"needs {what!r}, which is pending"
             except Blocked as e:
                 s.outcome, s.detail = "blocked", str(e)
-                if not alone:
-                    self.broken = f"needs {what!r}, which is blocked"
+                self.broken = f"needs {what!r}, which is blocked"
             except AssertionError as e:
                 s.outcome, s.detail = "failed", str(e) or traceback.format_exc(limit=2)
-                if not alone:
-                    self.broken = f"needs {what!r}, which failed"
+                self.broken = f"needs {what!r}, which failed"
             except Exception as e:  # noqa: BLE001 - a crash in a step is that step failing, with how
                 s.outcome = "failed"
                 s.detail = f"{type(e).__name__}: {e}\n{traceback.format_exc(limit=3)}"
-                if not alone:
-                    self.broken = f"needs {what!r}, which failed"
+                self.broken = f"needs {what!r}, which failed"
             s.seconds = time.monotonic() - begin
             self.say(s)
             return fn

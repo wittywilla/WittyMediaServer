@@ -20,21 +20,20 @@ def screen_time(t):
     def state():
         return t.admin.get(f"/accounts/{kid_id()}/screen-time").json
 
-    @t.step(["LIB-136", "LIB-137", "RT2-097"], "before its first hour a kids profile may not play, and is told why",
-            alone=True)
+    @t.step(["LIB-136", "LIB-137", "RT2-097"], "before its first hour a kids profile may not play, and is told why")
     def _():
         now = datetime.datetime.now()
         t.need(now.hour < 20, "the hours check needs a first hour later today; it runs before 20:00 server time")
         t.admin.put(f"/accounts/{kid_id()}/limits", {"time": {"from": hhmm(now + datetime.timedelta(hours=3))}})
-        s = t.shared["kid"].get(f"/accounts/{kid_id()}/screen-time").json
+        s = t.wants("kid").get(f"/accounts/{kid_id()}/screen-time").json
         assert s["allowed"] is False and s.get("reason") == "early", s
         assert s.get("nextAt"), f"no time it may play again: {s}"
 
-    @t.step(["LIB-137", "RT1-168"], "starting to play then is refused", owner="library", alone=True)
+    @t.step(["LIB-137", "RT1-168"], "starting to play then is refused", owner="library")
     def _():
         film = t.wants("film", "no film was scanned")
         t.need(not state()["allowed"], "the hours limit isn't in force (the step before didn't set it)")
-        a = t.shared["kid"].raw("POST", f"/items/{film['id']}/playback", {"device": HLS_ONLY})
+        a = t.wants("kid").raw("POST", f"/items/{film['id']}/playback", {"device": HLS_ONLY})
         t.need(a.status != 501, "startPlayback is planned (501)")
         assert a.status in (403, 429), f"a kid outside its hours started playing: {a!r}"
 
@@ -47,7 +46,7 @@ def screen_time(t):
     @t.step(["LIB-134", "LIB-135", "LIB-137"], "playing uses the allowance up and the server stops the stream",
             owner="library")
     def _():
-        film, kid = t.wants("film2", "no film was scanned"), t.shared["kid"]
+        film, kid = t.wants("film2", "no film was scanned"), t.wants("kid")
         p = kid.post(f"/items/{film['id']}/playback", {"device": HLS_ONLY}, expect=201, what="starting playback").json
         url = absolute(p["url"])
         begin = time.monotonic()
@@ -82,10 +81,10 @@ def screen_time(t):
         s = state()
         assert s["allowed"] is True and s["extraSeconds"] == 300, s
         film = t.wants("film2")
-        p = t.shared["kid"].post(f"/items/{film['id']}/playback", {"device": HLS_ONLY}, expect=201).json
-        t.shared["kid"].delete(f"/playbacks/{p['id']}")
+        p = t.wants("kid").post(f"/items/{film['id']}/playback", {"device": HLS_ONLY}, expect=201).json
+        t.wants("kid").delete(f"/playbacks/{p['id']}")
 
-    @t.step(["LIB-135"], "taking the limits off lets it play freely again", alone=True)
+    @t.step(["LIB-135"], "taking the limits off lets it play freely again")
     def _():
         t.admin.put(f"/accounts/{kid_id()}/limits", {})
         assert state()["allowed"] is True

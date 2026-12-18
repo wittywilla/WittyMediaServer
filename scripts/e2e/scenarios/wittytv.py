@@ -30,10 +30,10 @@ def wittytv(t):
     @t.step(["BIM-014"], "people see the channel in brief; only the administrator sees its definition or makes one")
     def _():
         t.wants("channel")
-        brief = t.shared["adult"].get("/modules/wittytv/channels").json
+        brief = t.wants("adult").get("/modules/wittytv/channels").json
         assert any(c["name"] == NAME for c in brief), brief
         assert all("definition" not in c for c in brief), brief
-        assert t.shared["adult"].raw("POST", "/modules/wittytv/channels", {"name": "x"}).status == 403
+        assert t.wants("adult").raw("POST", "/modules/wittytv/channels", {"name": "x"}).status == 403
 
     @t.step(["BIM-011", "BIM-012"], "the guide has the channel's programmes for the next hours, from the test films")
     def _():
@@ -41,7 +41,7 @@ def wittytv(t):
         now = datetime.datetime.now(datetime.timezone.utc)
         frm = now.strftime("%Y-%m-%dT%H:%M:%SZ")
         to = (now + datetime.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        g = t.shared["adult"].get(f"/modules/wittytv/guide?from={frm}&to={to}").json
+        g = t.wants("adult").get(f"/modules/wittytv/guide?from={frm}&to={to}").json
         chans = g.get("channels", []) if isinstance(g, dict) else g
         ours = next((c for c in chans if c.get("name") == NAME), None)
         assert ours, f"the channel isn't in the guide: {str(g)[:400]}"
@@ -50,7 +50,7 @@ def wittytv(t):
         titles = {p.get("title") for p in progs}
         assert titles & set(t.ctx.media["filmTitles"]), titles
 
-    @t.step(["BIM-005"], "deleting the channel takes it away", alone=True)
+    @t.step(["BIM-005"], "deleting the channel takes it away")
     def _():
         ch = t.wants("channel")
         t.admin.delete(f"/modules/wittytv/channels/{ch['id']}")

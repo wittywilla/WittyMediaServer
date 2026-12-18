@@ -93,13 +93,13 @@ def modules(t):
         problems, called = [], 0
         for mid, (m, man, routes) in installed.items():
             for path, op, auth in simple_gets(routes):
-                who = t.admin if auth == "admin" else t.shared["adult"]
+                who = t.admin if auth == "admin" else t.wants("adult")
                 a = who.raw("GET", f"/modules/{mid}{path}")
                 called += 1
                 if a.status >= 500 or a.code == "WM5004" or (a.status == 404 and a.code is None):
                     problems.append(f"{mid} {op} GET {path}: {a!r}")
                 if auth == "admin":
-                    b = t.shared["adult"].raw("GET", f"/modules/{mid}{path}")
+                    b = t.wants("adult").raw("GET", f"/modules/{mid}{path}")
                     if b.status != 403:
                         problems.append(f"{mid} {op} is for administrators, and a person got {b!r}")
                 if auth != "public" and t.server.client().raw("GET", f"/modules/{mid}{path}").status != 401:
@@ -107,7 +107,7 @@ def modules(t):
         assert called, "no module has a GET route without parameters"
         assert not problems, f"{len(problems)} of {called} calls went wrong:\n" + "\n".join(problems[:40])
 
-    @t.step(["SDK-034"], "each module's views are served to the apps", alone=True)
+    @t.step(["SDK-034"], "each module's views are served to the apps")
     def _():
         with_views = {mid: man["views"] for mid, (_, man, _) in installed.items() if man.get("views")}
         t.need(with_views, "no installed module has views")
@@ -116,12 +116,12 @@ def modules(t):
         problems = []
         for mid, views in with_views.items():
             for name in views:
-                a = t.shared["adult"].raw("GET", f"/modules/{mid}/views/{name}")
+                a = t.wants("adult").raw("GET", f"/modules/{mid}/views/{name}")
                 if a.status != 200:
                     problems.append(f"{mid} view {name}: {a!r}")
         assert not problems, "\n".join(problems)
 
-    @t.step(["SDK-064"], "each module's settings are read through the server", alone=True)
+    @t.step(["SDK-064"], "each module's settings are read through the server")
     def _():
         t.need(installed, "no module installed")
         served = [p for p in contract_paths(t) if "settings" in p and "modules" in p]
@@ -134,7 +134,7 @@ def modules(t):
                     problems.append(f"{mid}: {a!r}")
         assert not problems, "\n".join(problems)
 
-    @t.step(["RT2-171"], "a module turned off stops answering, and on again it answers", alone=True)
+    @t.step(["RT2-171"], "a module turned off stops answering, and on again it answers")
     def _():
         t.need(installed, "no module installed")
         mid, (m, man, routes) = next(iter(installed.items()))
@@ -147,12 +147,11 @@ def modules(t):
 
     for x in (t.ctx.packages or {}).get("failed", []):
         @t.step(["RT2-175", "SDK-003"], f"{x['id']} builds and packs from {x['repo']}@{(x.get('rev') or '')[:9]}",
-                owner=x["owner"], alone=True)
+                owner=x["owner"])
         def _(x=x):
             raise AssertionError(f"witty pack failed:\n{x['why']}")
 
     for x in (t.ctx.packages or {}).get("pending", []):
-        @t.step(x.get("rows") or ["RT2-175"], f"{x['id']} is built and installed", owner=x.get("owner", "e2e"),
-                alone=True)
+        @t.step(x.get("rows") or ["RT2-175"], f"{x['id']} is built and installed", owner=x.get("owner", "e2e"))
         def _(x=x):
             raise Pending(x["why"])

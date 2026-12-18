@@ -33,26 +33,26 @@ def libraries(t):
     @t.step(["RT2-003", "RT2-004"], "people see the libraries; only the administrator sees folders or adds one",
             owner="core")
     def _():
-        libs = t.shared["adult"].get("/libraries").json["libraries"]
+        libs = t.wants("adult").get("/libraries").json["libraries"]
         assert {lib["name"] for lib in libs} >= {"Films", "Shows", "Music"}, libs
         assert all("folders" not in lib for lib in libs), f"folders shown to a non-administrator: {libs}"
-        a = t.shared["adult"].raw("POST", "/libraries", {"name": "X", "kind": "movies", "folders": [media["films"]]})
+        a = t.wants("adult").raw("POST", "/libraries", {"name": "X", "kind": "movies", "folders": [media["films"]]})
         assert a.status == 403, a
 
     @t.step(["RT2-007"], "the administrator renames a library", owner="core")
     def _():
-        lid = t.shared["libraries"]["music"]
+        lid = t.wants("libraries")["music"]
         lib = t.admin.put(f"/libraries/{lid}", {"name": "Songs", "kind": "music", "folders": [media["music"]]}).json
         assert lib["name"] == "Songs", lib
 
     @t.step(["RT2-014", "LIB-001", "RT4-078"], "a scan of each library runs to the end as a task")
     def _():
-        for kind, lid in t.shared["libraries"].items():
+        for kind, lid in t.wants("libraries").items():
             done = scan(t, lid, f"the {kind} scan")
             assert done["state"] == "done", done
         t.provides("scanned", True)
 
-    @t.step(["RT2-006"], "a library that's removed is gone, and so is what it held", owner="core", alone=True)
+    @t.step(["RT2-006"], "a library that's removed is gone, and so is what it held", owner="core")
     def _():
         extra = t.admin.post("/libraries", {"name": "Spare", "kind": "videos", "folders": [media["films"]]},
                              expect=201).json

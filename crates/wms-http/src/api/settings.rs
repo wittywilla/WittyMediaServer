@@ -25,6 +25,12 @@ fn settings(s: core::Settings) -> Settings {
         profiles_away: s.profiles_away,
         parents_pin_set: s.parents_pin_set,
         rating_country: s.rating_country.into(),
+        save_metadata: s.save_metadata,
+        save_wittyinfo: s.save_wittyinfo,
+        tmdb_key_set: s.tmdb_key_set,
+        tvdb_key_set: s.tvdb_key_set,
+        tvdb_pin_set: s.tvdb_pin_set,
+        guide_key_set: s.guide_key_set,
     }
 }
 
@@ -49,6 +55,12 @@ impl SettingsApi for App {
             profiles_away: body.profiles_away,
             parents_pin: body.parents_pin.map(text),
             rating_country: body.rating_country,
+            save_metadata: body.save_metadata,
+            save_wittyinfo: body.save_wittyinfo,
+            tmdb_key: body.tmdb_key.map(text),
+            tvdb_key: body.tvdb_key.map(text),
+            tvdb_pin: body.tvdb_pin.map(text),
+            guide_key: body.guide_key.map(text),
         };
         Ok(settings(self.core.change_settings(change).await.map_err(problem)?).into())
     }

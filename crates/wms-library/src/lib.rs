@@ -5,18 +5,58 @@
 //!
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
+mod activity;
+mod collections;
+mod comments;
+mod creators;
+mod describe;
 mod items;
+mod links;
 mod logos;
+mod matching;
 mod modules;
+mod options;
+mod playing;
 mod progress;
+mod queue;
+mod scan;
 mod search;
 
 use std::time::SystemTime;
 
+pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal, YearReview, day_number};
+pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
+pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
+pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};
+pub use describe::forget::ForgetWhat;
+pub use describe::health::{HealthQuery, problem_kinds};
+pub use describe::listings::{ListedService, ListingSettings};
+pub use describe::metafolder::{Applied, StopFlag};
+pub use describe::nfo_out::SaveReport;
+pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
+pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
+pub use items::ItemSource;
 pub use items::{Item, ItemKind, Page, Query, Sort};
+pub use links::{Attached, Link};
 pub use logos::LogoRows;
+pub use matching::{
+    EpisodeListing, EpisodeMap, EpisodeRow, FieldRow, MatchApplied, MatchPage, MatchQueue, QueueQuery, QueueRow,
+    RefreshReport, SuggestReport, SuggestStatus, UndoneStep,
+};
 pub use modules::ItemModules;
+pub use options::LibrarySwitches;
+pub use playing::{MediaFile, SideFile};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
+pub use queue::{
+    Advance, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, Queue, QueueCurrent, QueueEntry,
+    Reason, Repeat, Start as QueueStart,
+};
+pub use scan::{
+    DiscKind, Ending, HealthGuard, ModuleFile, ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem,
+    Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules,
+    Scanner, Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection,
+    rescan_due,
+};
 pub use search::fts_query;
 use wms_core::Core;
 use wms_db::Db;
@@ -27,6 +67,15 @@ pub enum Error {
     /// There's no such thing, or the viewer may not see it.
     #[error("there's nothing there")]
     NotFound,
+    /// The queue changed since the version the caller wrote to: here it is as it is now.
+    #[error("the queue was changed first")]
+    Stale(Box<Queue>),
+    /// The queue holds as many as it may.
+    #[error("the queue is full")]
+    Full,
+    /// What was asked can't be done to how things are now.
+    #[error("{0}")]
+    Conflict(String),
     /// What was asked isn't right.
     #[error("{message}")]
     Invalid {
@@ -52,16 +101,25 @@ impl Error {
 /// The library, over the server's database. Cloning it is cheap.
 #[derive(Debug, Clone)]
 pub struct Library {
-    db: Db,
-    #[allow(dead_code, reason = "used by scans to tell devices what changed")]
-    core: Core,
+    pub(crate) db: Db,
+    pub(crate) core: Core,
+    /// What describing keeps between calls: this instance's progress and kept answers.
+    pub(crate) state: std::sync::Arc<describe::State>,
 }
 
 impl Library {
     /// The library over an open database and the server's rules. Brings the library's tables up to date first.
     pub async fn start(db: Db, core: Core) -> Result<Library, Error> {
         db.steps("library", STEPS).await?;
-        Ok(Library { db, core })
+        let state = std::sync::Arc::new(describe::State::new(db.clone()));
+        state.watch.load().await?;
+        Ok(Library { db, core, state })
+    }
+
+    /// The store for kept where-to-watch answers, in the database: give it to the metadata sources with
+    /// `with_watch_store` so a restart doesn't ask the service again.
+    pub fn watch_store(&self) -> std::sync::Arc<dyn wms_metadata::listings::WatchStore> {
+        self.state.watch.clone()
     }
 }
 
@@ -70,6 +128,12 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0001_library.sql"),
     include_str!("../migrations/0002_logos.sql"),
     include_str!("../migrations/0003_item_modules.sql"),
+    include_str!("../migrations/0004_scan.sql"),
+    include_str!("../migrations/0005_describe.sql"),
+    include_str!("../migrations/0006_watch.sql"),
+    include_str!("../migrations/0007_links.sql"),
+    include_str!("../migrations/0008_collections.sql"),
+    include_str!("../migrations/0010_queue.sql"),
 ];
 
 /// Seconds since 1970.

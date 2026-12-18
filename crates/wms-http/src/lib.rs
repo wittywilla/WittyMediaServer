@@ -6,11 +6,19 @@
 mod api;
 mod events;
 mod folders;
+mod host_media;
+mod internet;
 mod network;
 mod pages;
+mod play;
+mod scan;
 mod serve;
 
-use std::net::{IpAddr, SocketAddr};
+use std::{
+    net::{IpAddr, SocketAddr},
+    path::PathBuf,
+    sync::Arc,
+};
 
 use axum::{
     Router,
@@ -23,19 +31,43 @@ use tower_http::compression::CompressionLayer;
 use witty_client_api::{BASE_PATH, Secret};
 use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
+use wms_library::Library;
 
+pub use api::StartedDisc;
+pub use host_media::{
+    Backoff, FileOptions, FileSource, LiveOptions, LiveSource, ModuleBody, ModuleReader, PlayoutItem, ReadError,
+    StartedStream,
+};
+pub use internet::Fake;
 pub use network::Network;
+pub use play::Playback;
+pub use scan::Scan;
 pub use serve::{MAX_CONNECTIONS, bind, serve};
 
 /// The server, as its handlers see it.
 #[derive(Debug, Clone)]
 pub struct App {
     core: Core,
+    /// Titles, progress and search.
+    library: Library,
+    /// Logos of studios, networks and services.
+    logos: Arc<internet::LogoService>,
+    /// What the server asks of the internet for logos.
+    internet: internet::Internet,
+    logo_dir: PathBuf,
     /// Made fresh at every start.
     instance: String,
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
+    /// What is playing.
+    playbacks: Arc<play::Playbacks>,
+    /// What converts video, when the server has FFmpeg.
+    engine: Arc<std::sync::OnceLock<Arc<play::Engine>>>,
+    /// How routes of modules are read, for the streams that come from one.
+    module_reader: Arc<std::sync::OnceLock<Arc<dyn host_media::ModuleReader>>>,
+    /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
+    scan: Arc<Scan>,
 }
 
 /// What a handler is told about the caller.
@@ -49,6 +81,8 @@ pub struct Caller {
     page: Option<String>,
     /// The last live event the device saw.
     last_event: Option<String>,
+    /// The Range header, when a player asks for a piece of a file.
+    range: Option<String>,
 }
 
 impl Caller {
@@ -57,6 +91,11 @@ impl Caller {
     fn viewer(&self) -> Result<&Viewer, Problem> {
         self.viewer.as_ref().ok_or_else(Problem::signed_out)
     }
+
+    /// What the request's Range header says, if it has one.
+    fn range(&self) -> Option<&str> {
+        self.range.as_deref()
+    }
 }
 
 /// The address a connection came from. [`serve`] adds it to every request.
@@ -64,14 +103,76 @@ impl Caller {
 pub struct Peer(pub SocketAddr);
 
 impl App {
-    /// A server over these rules.
-    pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false }
+    /// A server over these rules and this library. Logos are kept in `logo_dir`.
+    pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network, scan: Scan) -> App {
+        let internet = internet::Internet::new();
+        let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
+        scan.give_logos(logos.clone());
+        App {
+            core,
+            library,
+            logos,
+            internet,
+            logo_dir,
+            instance,
+            network,
+            setup_from_home: false,
+            scan: Arc::new(scan),
+            playbacks: Arc::default(),
+            engine: Arc::default(),
+            module_reader: Arc::default(),
+        }
+    }
+
+    /// Carries on the scans a restart cut short, and scans every library now and then, until the returned task is
+    /// aborted.
+    pub fn keep_scanning(&self) -> tokio::task::JoinHandle<()> {
+        self.scan.keep_going()
+    }
+
+    /// The server is stopping: scans end so that they carry on at the next start.
+    pub fn stop_scanning(&self) {
+        self.scan.stopping();
+    }
+
+    /// Answers every ask of the internet for logos with `answer`, so tests never use the network.
+    pub fn with_fake_internet(self, answer: Fake) -> App {
+        let internet = internet::Internet::fake(answer);
+        let logos = internet::logos(&self.library, self.logo_dir.clone(), internet.clone());
+        self.scan.give_logos(logos.clone());
+        App { logos, internet, ..self }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
     pub fn setup_from_home(self, on: bool) -> App {
         App { setup_from_home: on, ..self }
+    }
+
+    /// Lets the server convert video. Without it, only what a device can play as it is can be played. Needs a runtime.
+    #[must_use]
+    pub fn with_playback(self, playback: Playback) -> App {
+        self.enable_playback(playback);
+        self
+    }
+
+    /// Lets the server convert video from now on, once, for every clone of this app: FFmpeg can be looked for after the
+    /// server is answering. Needs a runtime.
+    pub fn enable_playback(&self, playback: Playback) {
+        let _ = self.engine.get_or_init(|| Arc::new(play::Engine::start(playback)));
+    }
+
+    /// Lets playbacks go after `idle` without being asked for, instead of the default five minutes. For tests.
+    #[must_use]
+    pub fn playback_idle(self, idle: std::time::Duration) -> App {
+        App { playbacks: Arc::new(play::Playbacks::idle_after(idle)), ..self }
+    }
+
+    /// The hardware encoders that were tried and work, such as `h264_nvenc`. Nothing until the tests at the start have
+    /// finished, and nothing when no hardware encoder is allowed.
+    pub fn working_encoders(&self) -> Vec<String> {
+        let Some(engine) = self.engine.get() else { return Vec::new() };
+        let (status, _) = engine.selector.hardware_status();
+        status.into_iter().filter(|s| s.working).map(|s| s.encoder.name.to_owned()).collect()
     }
 
     /// Everything the server answers.
@@ -122,7 +223,10 @@ impl Host for App {
             return Err(Problem::forbidden());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event })
+        // A player that is told to start somewhere else than the start of a file doesn't ask for the rest of it.
+        let range = request.headers.get(header::RANGE).filter(|_| !request.headers.contains_key(header::IF_RANGE));
+        let range = range.and_then(|v| v.to_str().ok()).map(str::to_owned);
+        Ok(Caller { viewer, origin, token, page, last_event, range })
     }
 }
 
@@ -206,7 +310,13 @@ fn is_home(address: IpAddr, headers: &HeaderMap) -> bool {
 
 /// Headers that go on every answer.
 async fn every_answer(request: Request, next: Next) -> Response {
+    // A playback's address is a credential, so the log never has it.
+    let note = tracing::enabled!(target: "wms_http::request", tracing::Level::DEBUG)
+        .then(|| (request.method().clone(), play::redact(request.uri().path()).into_owned()));
     let mut response = next.run(request).await.into_response();
+    if let Some((method, path)) = note {
+        tracing::debug!(target: "wms_http::request", %method, %path, status = response.status().as_u16(), "answered");
+    }
     let headers = response.headers_mut();
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));

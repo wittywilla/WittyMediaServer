@@ -34,6 +34,8 @@ enum Error {
     Command(#[from] commands::Error),
     #[error(transparent)]
     Core(#[from] wms_core::Error),
+    #[error(transparent)]
+    Library(#[from] wms_library::Error),
     #[error("The server can't answer on {address}: {source}. Choose another with --listen.")]
     Listen { address: SocketAddr, source: std::io::Error },
     #[error("The system refused something the server needs: {0}")]
@@ -160,7 +162,8 @@ async fn start(
 ) -> Result<Ended, Error> {
     // Registered first, so that a stop asked for while the server starts isn't lost.
     let mut signals = wms_instance::signals::StopSignals::new(config.started.windows_service)?;
-    let core = Core::new(db).await?;
+    let core = Core::new(db.clone()).await?;
+    let library = wms_library::Library::start(db, core.clone()).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
     let address = listener.local_addr()?;
@@ -229,8 +232,37 @@ async fn start(
         }
     };
     let counted = core.clone();
-    wms_http::serve(listener, App::new(core, instance, network).setup_from_home(config.setup_from_home).router(), stop)
-        .await;
+    let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.metadata_dir).await;
+    let app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
+        .setup_from_home(config.setup_from_home);
+    // FFmpeg is looked for after the server is answering, so the start isn't kept waiting for programs to be run. Until
+    // it is found, and without it, what a device can play as it is still plays; nothing is converted.
+    let mut find = wms_media::Locate::from_env();
+    find.ffmpeg = config.ffmpeg.clone().or(find.ffmpeg);
+    find.ffprobe = config.ffprobe.clone().or(find.ffprobe);
+    let converting = tokio::spawn({
+        let app = app.clone();
+        let (transcode_dir, max_transcodes) = (config.transcode_dir.clone(), config.max_transcodes as usize);
+        async move {
+            match wms_media::Tools::locate(find).await {
+                Ok(tools) => app.enable_playback(wms_http::Playback::new(tools, transcode_dir, max_transcodes)),
+                Err(error) => tracing::warn!(
+                    %error,
+                    "FFmpeg wasn't found, so video that a device can't play as it is can't be converted"
+                ),
+            }
+        }
+    });
+    let scanning = app.keep_scanning();
+    let looking_after = app.clone();
+    let stop = async move {
+        stop.await;
+        // A scan cut short by this carries on at the next start.
+        looking_after.stop_scanning();
+    };
+    wms_http::serve(listener, app.router(), stop).await;
+    scanning.abort();
+    converting.abort();
     jobs.abort();
     if let Some(checks) = checks {
         checks.abort();

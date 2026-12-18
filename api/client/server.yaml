@@ -126,8 +126,9 @@ components:
       description: >-
         resync means some events were missed, so ask for everything again. me is this account or its limits. The
         others name a list that changed, and id the one in it, when it was one. items has the library as its id, and
-        progress is where this account got to in something it plays.
-      enum: [resync, me, server, accounts, libraries, tasks, items, progress]
+        progress is where this account got to in something it plays. queue is one of this account's play queues
+        changing, with its new version as the id; ask for it again when that is newer than yours.
+      enum: [resync, me, server, accounts, libraries, tasks, items, progress, queue]
     ServerEvent:
       type: object
       required: [kind]

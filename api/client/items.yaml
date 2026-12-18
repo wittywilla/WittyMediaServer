@@ -7,11 +7,11 @@ paths:
       tags: [items]
       summary: Titles, filtered and sorted by the server.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: library, in: query, schema: { type: string }, description: Only this library. }
+        - { name: kind, in: query, schema: { $ref: '#/components/schemas/ItemKind' }, description: Only this kind. }
         - { name: parent, in: query, schema: { type: string }, description: 'What is inside this item, such as a season''s episodes.' }
-        - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: search, in: query, schema: { type: string, maxLength: 200 }, description: 'Words from the title, the original title or the people in it.' }
         - { name: sort, in: query, schema: { $ref: '#/components/schemas/ItemSort' } }
         - { name: descending, in: query, schema: { type: boolean } }
         - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 200 }, description: 50 when left out. }
@@ -29,7 +29,6 @@ paths:
       tags: [items]
       summary: One title.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
       responses:
@@ -40,12 +39,25 @@ paths:
               schema: { $ref: '#/components/schemas/Item' }
         default: { $ref: '#/components/responses/Problem' }
   /items/{itemId}/progress:
+    get:
+      operationId: getProgress
+      tags: [items]
+      summary: Where this account got to in a title. Nothing kept yet reads as the start.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Where it is.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Progress' }
+        default: { $ref: '#/components/responses/Problem' }
     put:
       operationId: saveProgress
       tags: [items]
       summary: Keep where this account got to. Send it every 10 seconds and when stopping.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -56,11 +68,103 @@ paths:
       responses:
         '204': { description: Kept. }
         default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/stream:
+    get:
+      operationId: streamItemAudio
+      tags: [items]
+      summary: The sound of a song, as the file holds it, for a player that asks for pieces.
+      description: >-
+        For audio titles only; a video is played through startPlayback. Answers a Range request with the piece asked
+        for (206), so a player can seek and a download can go on. It counts as playing for the account's screen time,
+        and ends when that time is up. A browser sends its sign-in cookie, so an audio element needs no headers.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The file, or with a Range header the piece asked for (206), or 416 with Content-Range saying how long it is.
+          content:
+            audio/mpeg: {}
+            audio/flac: {}
+            audio/mp4: {}
+            audio/aac: {}
+            audio/ogg: {}
+            audio/wav: {}
+            application/octet-stream: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/link:
+    put:
+      operationId: attachItem
+      tags: [items]
+      summary: Attach a title to another, as an extra of it or as another copy (a version), so lists show only the other one.
+      description: 'A title can''t be attached to itself, to something attached, or while it has attachments of its own. Only a film or a video can be a version, of a film or a video. An extra is a film, a video or an episode, attached to a film, a video or a show.'
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LinkInput' }
+      responses:
+        '204': { description: Done. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: detachItem
+      tags: [items]
+      summary: Make an attached title a title of its own again.
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Done. }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/watched:
+    post:
+      operationId: setWatched
+      tags: [items]
+      summary: Mark a title watched by hand. For a show, a season, an artist or an album, every title in it.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Marked. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: clearWatched
+      tags: [items]
+      summary: Mark a title not watched. For a show, a season, an artist or an album, every title in it.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Marked. }
+        default: { $ref: '#/components/responses/Problem' }
+  /search:
+    get:
+      operationId: searchItems
+      tags: [items]
+      summary: Find titles by words from their name or their people, while typing. The last word may be a start.
+      x-witty-auth: user
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+        - { name: library, in: query, schema: { type: string }, description: Only this library. }
+        - { name: kind, in: query, schema: { $ref: '#/components/schemas/ItemKind' }, description: Only this kind. }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 200 }, description: 50 when left out. }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 500 }, description: The last page's nextCursor. }
+      responses:
+        '200':
+          description: One page, by title.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemPage' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
     ItemKind:
       type: string
-      enum: [movie, show, season, episode, artist, album, track, video]
+      enum: [movie, show, season, episode, artist, album, track, video, extra, photo, book, comic]
     ItemSort:
       type: string
       enum: [title, added, released, rating, runtime]
@@ -94,6 +198,61 @@ components:
         addedAt: { type: string, format: date-time }
         progress: { $ref: '#/components/schemas/Progress' }
         pictures: { $ref: '#/components/schemas/Pictures' }
+        attached:
+          type: array
+          items: { $ref: '#/components/schemas/Attached' }
+          description: 'The extras and other copies attached to this title, each played from its own id. Only getItem tells them, and only when there are some.'
+        attachedTo: { $ref: '#/components/schemas/AttachedTo' }
+        source: { $ref: '#/components/schemas/ItemSourceKind' }
+        disc: { $ref: '#/components/schemas/ItemDisc' }
+    ItemSourceKind:
+      type: string
+      description: 'Where its file comes from: a plain file, a disc image, or a disc''s folder.'
+      enum: [file, disc-image, disc-folder]
+    ItemDisc:
+      type: object
+      description: 'Set when the title comes off a disc, also when it is a file ripped from one.'
+      required: [kind]
+      properties:
+        kind: { $ref: '#/components/schemas/DiscKind' }
+        root: { type: string, description: 'The folder that holds the disc, for a disc folder.' }
+    DiscKind:
+      type: string
+      enum: [dvd, bluray]
+    LinkKind:
+      type: string
+      enum: [extra, version]
+    Attached:
+      type: object
+      required: [id, title, link]
+      properties:
+        id: { type: string, description: 'Its own title id: play it, and ask for its progress, by this.' }
+        title: { type: string }
+        link: { $ref: '#/components/schemas/LinkKind' }
+        extraType: { type: string, description: 'For an extra: trailer, featurette, behind-the-scenes, deleted-scene, interview, short or other.' }
+        label: { type: string, description: 'What tells a version from the main title, such as 4K.' }
+        runtimeMs: { type: integer, format: int64 }
+        width: { type: integer, format: int32 }
+        height: { type: integer, format: int32 }
+        sizeBytes: { type: integer, format: int64 }
+    AttachedTo:
+      type: object
+      description: 'Set when this title is attached to a main one, which is what lists show.'
+      required: [id, link]
+      properties:
+        id: { type: string }
+        link: { $ref: '#/components/schemas/LinkKind' }
+        extraType: { type: string }
+        label: { type: string }
+    LinkInput:
+      type: object
+      additionalProperties: false
+      required: [link, mainId]
+      properties:
+        link: { $ref: '#/components/schemas/LinkKind' }
+        mainId: { type: string, description: The title this is attached to. }
+        extraType: { type: string, description: 'For an extra: its kind of bonus feature. Anything unknown is other.' }
+        label: { type: string, maxLength: 80, description: 'What tells a version from the main title, such as 4K.' }
     Pictures:
       type: object
       description: Ids for getPicture. One that is left out doesn't exist.

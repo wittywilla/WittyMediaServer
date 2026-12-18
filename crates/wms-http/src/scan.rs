@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What looks after the libraries' files: the scan job, what a scan hands to describing, and the check of sidecar
+//! files that runs on its own.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use wms_core::Core;
+use wms_library::{DescribeSettings, Ffmpeg, Library, ScanConfig, ScanHooks, Scanner, Sources};
+use wms_media::{Locate, Tools};
+use wms_metadata::{Config, Fetch, HttpFetch, Secret};
+use wms_pictures::ImageCache;
+
+use crate::internet::LogoService;
+
+/// What a scan's hooks and the routes both need.
+struct Shared {
+    core: Core,
+    library: Library,
+    fetch: Arc<dyn Fetch>,
+    images: ImageCache,
+    base: Config,
+    ffmpeg: Option<Ffmpeg>,
+    tools: Option<Tools>,
+    /// The logo service, once the app has made it: a scan ending tells it to look for the logos it now knows names of.
+    logos: OnceLock<Arc<LogoService>>,
+}
+
+impl Shared {
+    /// Describing's way to the outside, with the keys and switches as the settings have them now.
+    async fn sources(&self) -> Result<Sources, wms_core::Error> {
+        let settings = self.core.settings().await?;
+        let keys = self.core.metadata_keys().await?;
+        let mut config = self.base.clone();
+        config.rating_country = settings.rating_country.to_owned();
+        config.tmdb_key = keys.tmdb.map(Secret::new);
+        config.tvdb = keys.tvdb.map(|key| (Secret::new(key), Secret::new(keys.tvdb_pin.unwrap_or_default())));
+        let meta =
+            wms_metadata::Sources::new(config, Arc::clone(&self.fetch)).with_watch_store(self.library.watch_store());
+        let meta = Arc::new(meta);
+        let switches = DescribeSettings {
+            save_metadata: settings.save_metadata,
+            save_wittyinfo: settings.save_wittyinfo,
+            ..DescribeSettings::default()
+        };
+        Ok(Sources::new(meta, Arc::clone(&self.fetch), self.images.clone()).with_settings(switches))
+    }
+}
+
+/// What a scan hands on: new titles to be identified and described, posters to be made, and the end of a scan.
+/// Whatever is written beside the media follows the settings and the library being read-only, inside the library.
+#[derive(Clone)]
+struct Describing(Arc<Shared>);
+
+impl ScanHooks for Describing {
+    async fn describe(&self, library: i64, items: Vec<i64>, full: bool) {
+        let Ok(sources) =
+            self.0.sources().await.inspect_err(|e| tracing::warn!(error = %e, "describing has no sources"))
+        else {
+            return;
+        };
+        match self.0.library.describe_items(library, &items, full, &sources).await {
+            Ok(report) => tracing::debug!(library, ?report, "described what a scan found"),
+            Err(error) => tracing::warn!(library, %error, "what a scan found couldn't be described"),
+        }
+    }
+
+    async fn pictures(&self, library: i64, _items: Vec<i64>) {
+        let Ok(sources) =
+            self.0.sources().await.inspect_err(|e| tracing::warn!(error = %e, "describing has no sources"))
+        else {
+            return;
+        };
+        if let Err(error) = self.0.library.make_posters(library, &sources, self.0.ffmpeg.clone()).await {
+            tracing::warn!(library, %error, "posters couldn't be made");
+        }
+    }
+
+    async fn finished(&self, library: i64) {
+        if let Err(error) = self.0.library.fix_stale_art(library).await {
+            tracing::warn!(library, %error, "stale pictures couldn't be put right");
+        }
+        if let Some(logos) = self.0.logos.get() {
+            logos.after_scan();
+        }
+    }
+}
+
+/// FFmpeg run with some arguments, as describing wants it.
+fn ffmpeg_of(tools: &Tools) -> Ffmpeg {
+    let program = tools.ffmpeg.clone();
+    Arc::new(move |args: &[String]| {
+        let out = std::process::Command::new(&program)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            let said = String::from_utf8_lossy(&out.stderr);
+            Err(said.lines().last().unwrap_or("FFmpeg failed").to_owned())
+        }
+    })
+}
+
+/// What looks after the libraries' files.
+pub struct Scan {
+    /// Scans, one library at a time.
+    pub scanner: Scanner,
+    shared: Arc<Shared>,
+    pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
+}
+
+impl Scan {
+    /// A scan job that describes what it finds, asking the metadata services through `fetch`, with pictures kept
+    /// under `metadata_dir`. `base` is what the services' settings start from, before the keys in the settings.
+    pub fn build(
+        core: Core,
+        library: Library,
+        metadata_dir: &Path,
+        fetch: Arc<dyn Fetch>,
+        tools: Option<Tools>,
+        base: Config,
+    ) -> Scan {
+        let ffmpeg = tools.as_ref().map(ffmpeg_of);
+        let shared = Arc::new(Shared {
+            core,
+            library: library.clone(),
+            fetch,
+            images: ImageCache::new(metadata_dir.join("images")),
+            base,
+            ffmpeg,
+            tools: tools.clone(),
+            logos: OnceLock::new(),
+        });
+        let config = ScanConfig { tools, ..ScanConfig::default() };
+        let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
+        Scan { scanner, shared, check: Mutex::new(None) }
+    }
+
+    /// What a server runs with: files read with the tools found on this machine, and the metadata services reached
+    /// through the guarded fetch.
+    pub async fn for_server(core: Core, library: Library, metadata_dir: &Path) -> Scan {
+        let tools = Tools::locate(Locate::from_env()).await.ok();
+        let fetch: Arc<dyn Fetch> = match HttpFetch::new("WittyMediaServer") {
+            Ok(fetch) => Arc::new(fetch),
+            // Without a way out, describing finds nothing; scanning still works.
+            Err(error) => {
+                tracing::warn!(%error, "no way to reach the metadata services");
+                Arc::new(wms_metadata::FixtureFetch::default())
+            }
+        };
+        Scan::build(core, library, metadata_dir, fetch, tools, Config::default())
+    }
+
+    /// Reads a file's details again with ffprobe. `None` when there is no ffprobe here.
+    pub(crate) async fn probe(&self, path: &Path) -> Option<Result<wms_media::MediaInfo, String>> {
+        let tools = self.shared.tools.as_ref()?;
+        Some(tools.probe(path).await.map_err(|e| e.to_string()))
+    }
+
+    pub(crate) fn give_logos(&self, logos: Arc<LogoService>) {
+        // The first one stays: a test that swaps the internet makes a second.
+        let _ = self.shared.logos.set(logos);
+    }
+
+    /// Describing's way to the outside, as the settings have it now.
+    pub(crate) async fn sources(&self) -> Result<Sources, wms_core::Error> {
+        self.shared.sources().await
+    }
+
+    /// Carries on the scans a restart cut short, and scans every library for changes every few hours, until the
+    /// returned task is aborted.
+    pub fn keep_going(&self) -> tokio::task::JoinHandle<()> {
+        let scanner = self.scanner.clone();
+        tokio::spawn(async move {
+            if let Err(error) = scanner.resume_unfinished().await {
+                tracing::warn!(%error, "scans a restart cut short couldn't be carried on");
+            }
+            let mut every = tokio::time::interval(wms_library::RESCAN_EVERY);
+            every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            every.tick().await;
+            loop {
+                every.tick().await;
+                if let Err(error) = scanner.tick().await {
+                    tracing::warn!(%error, "the scan of the libraries couldn't be started");
+                }
+            }
+        })
+    }
+
+    /// The server is stopping: scans end so that they carry on at the next start.
+    pub fn stopping(&self) {
+        self.scanner.stopping();
+    }
+}
+
+impl std::fmt::Debug for Scan {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Scan")
+    }
+}

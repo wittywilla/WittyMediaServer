@@ -100,7 +100,9 @@ export default function MediaPlayer({ http, itemId, resume, view }: { http: Http
     const upd = () => setTime({ now: v.currentTime, duration: v.duration || (current.current?.runtimeMs ?? 0) / 1000, paused: v.paused, waiting: v.readyState < 3 && !v.paused })
     const tick = () => { upd(); keep(false) }
     const paused = () => { upd(); keep(true) }
-    const events: [string, () => void][] = [['timeupdate', tick], ['pause', paused], ['ended', paused], ['play', upd], ['playing', upd], ['waiting', upd], ['durationchange', upd], ['seeked', upd]]
+    // The browser couldn't play what it was given: said, with a try again that asks the server afresh.
+    const broke = () => { if (v.error && current.current) setFailed(new Error(t('This browser couldn’t play it.'))) }
+    const events: [string, () => void][] = [['error', broke], ['timeupdate', tick], ['pause', paused], ['ended', paused], ['play', upd], ['playing', upd], ['waiting', upd], ['durationchange', upd], ['seeked', upd]]
     events.forEach(([e, f]) => v.addEventListener(e, f))
     return () => events.forEach(([e, f]) => v.removeEventListener(e, f))
   }, [http, itemId])

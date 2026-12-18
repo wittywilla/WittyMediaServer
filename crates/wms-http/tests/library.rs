@@ -224,17 +224,17 @@ async fn a_show_is_marked_watched_with_everything_in_it() {
     let seeded = seed(&server).await;
     let mut events = server.listen(&server.token("owner").await, None).await;
     assert_eq!(events.kind().await, Some(EventKind::Resync));
-    owner.mark_watched(&seeded.show.to_string(), &WatchedInput { watched: true }).await.unwrap();
+    owner.set_watched(&seeded.show.to_string()).await.unwrap();
     assert_eq!(events.kind().await, Some(EventKind::Progress));
     for episode in &seeded.episodes {
         assert!(owner.get_progress(&episode.to_string()).await.unwrap().watched);
     }
-    owner.mark_watched(&seeded.show.to_string(), &WatchedInput { watched: false }).await.unwrap();
+    owner.clear_watched(&seeded.show.to_string()).await.unwrap();
     assert!(!owner.get_progress(&seeded.episodes[0].to_string()).await.unwrap().watched);
     // A whole show has no position to keep.
     let input = ProgressInput { position_ms: 5, watched: None };
     assert_eq!(code(owner.save_progress(&seeded.show.to_string(), &input).await), "invalid");
-    assert_eq!(code(owner.mark_watched("9999", &WatchedInput { watched: true }).await), "not_found");
+    assert_eq!(code(owner.set_watched("9999").await), "not_found");
     assert_eq!(code(server.client().list_items(&ListItemsQuery::default()).await), "signed_out");
 }
 

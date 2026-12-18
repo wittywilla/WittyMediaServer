@@ -186,9 +186,24 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::PUT, path(&["items", item_id, "progress"])?, Some(body)).await
     }
 
-    /// Mark a title watched or not watched by hand. For a show, a season, an artist or an album, every title in it.
-    pub async fn mark_watched(&self, item_id: &str, body: &WatchedInput) -> Result<(), Error> {
-        self.send_empty(Method::PUT, path(&["items", item_id, "watched"])?, Some(body)).await
+    /// Attach a title to another, as an extra of it or as another copy (a version), so lists show only the other one.
+    pub async fn attach_item(&self, item_id: &str, body: &LinkInput) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["items", item_id, "link"])?, Some(body)).await
+    }
+
+    /// Make an attached title a title of its own again.
+    pub async fn detach_item(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["items", item_id, "link"])?, None::<&()>).await
+    }
+
+    /// Mark a title watched by hand. For a show, a season, an artist or an album, every title in it.
+    pub async fn set_watched(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["items", item_id, "watched"])?, None::<&()>).await
+    }
+
+    /// Mark a title not watched. For a show, a season, an artist or an album, every title in it.
+    pub async fn clear_watched(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["items", item_id, "watched"])?, None::<&()>).await
     }
 
     /// Find titles by words from their name or their people, while typing. The last word may be a start.

@@ -261,22 +261,35 @@ async fn copies_of_a_film_are_told_under_the_main_one_and_leave_the_lists() {
     let id_of = |page: &ItemPage, name: &str| page.items.iter().find(|i| i.title == name).unwrap().id.clone();
     let (lantern, kite) = (id_of(&both, "Paper Lantern"), id_of(&both, "Kite Flyers"));
     // Only an administrator makes copies.
-    let input = VersionInput { main_id: lantern.clone(), label: Some("4K".into()) };
-    assert_eq!(code(kid.make_version(&kite, &input).await), "forbidden");
-    assert_eq!(code(owner.make_version(&kite, &VersionInput { main_id: kite.clone(), label: None }).await), "invalid");
-    owner.make_version(&kite, &input).await.unwrap();
+    let input =
+        LinkInput { link: LinkKind::Version, main_id: lantern.clone(), extra_type: None, label: Some("4K".into()) };
+    assert_eq!(code(kid.attach_item(&kite, &input).await), "forbidden");
+    assert_eq!(
+        code(
+            owner
+                .attach_item(
+                    &kite,
+                    &LinkInput { link: LinkKind::Version, main_id: kite.clone(), extra_type: None, label: None }
+                )
+                .await
+        ),
+        "invalid"
+    );
+    owner.attach_item(&kite, &input).await.unwrap();
     let after = owner.list_items(&list()).await.unwrap();
     assert_eq!((after.total, after.items.len()), (1, 1));
     let main = owner.get_item(&lantern).await.unwrap();
-    let copies = main.versions.unwrap();
+    let copies = main.attached.unwrap();
     assert_eq!((copies.len(), copies[0].id.as_str(), copies[0].label.as_deref()), (1, kite.as_str(), Some("4K")));
-    assert!(main.version_of.is_none());
+    assert!(main.attached_to.is_none());
+    assert_eq!(main.source, Some(ItemSourceKind::File));
+    assert!(main.disc.is_none());
     // The copy still opens by its own id, and says what it is a copy of.
     let copy = owner.get_item(&kite).await.unwrap();
-    assert_eq!(copy.version_of.map(|v| v.id), Some(lantern.clone()));
-    assert!(copy.versions.is_none());
+    assert_eq!(copy.attached_to.map(|v| v.id), Some(lantern.clone()));
+    assert!(copy.attached.is_none());
     // Split, then make them copies again from the health page.
-    owner.split_version(&kite).await.unwrap();
+    owner.detach_item(&kite).await.unwrap();
     assert_eq!(owner.list_items(&list()).await.unwrap().total, 2);
     let copies = HealthFix { ids: Some(vec![lantern.clone(), kite.clone()]), ..fix(HealthFixAction::Versions) };
     owner.fix_library_health(&copies).await.unwrap();

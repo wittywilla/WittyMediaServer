@@ -55,7 +55,7 @@ fn read_input(c: &Connection, q: &HealthQuery) -> Result<HealthInput, Error> {
            i.missing, coalesce(m.provider, ''), coalesce(m.provider_id, ''), i.hidden,
            (SELECT location FROM item_pictures x WHERE x.item_id = i.id AND x.role IN ('poster', 'thumbnail') LIMIT 1),
            f.path, f.size, f.probe, f.probed_by, f.missing, json_extract(i.extra, '$.endsEarly'),
-           EXISTS (SELECT 1 FROM item_versions v WHERE v.item_id = i.id)
+           EXISTS (SELECT 1 FROM item_links v WHERE v.item_id = i.id)
          FROM items i
            LEFT JOIN item_meta m ON m.item_id = i.id
            LEFT JOIN items p ON p.id = i.parent_id

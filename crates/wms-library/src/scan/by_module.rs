@@ -137,15 +137,15 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
             }
             // Versions: what the module says now replaces what it said before.
             tx.execute(
-                "DELETE FROM item_versions WHERE item_id IN (SELECT id FROM items WHERE library_id = ?1)",
+                "DELETE FROM item_links WHERE link = 'version' AND item_id IN (SELECT id FROM items WHERE library_id = ?1)",
                 [library],
             )?;
             for (id, of, label) in versions {
                 let Some(main) = by_path.get(&of).copied().filter(|main| *main != id) else { continue };
                 let label: String = label.trim().chars().take(80).collect();
                 tx.execute(
-                    "INSERT INTO item_versions (item_id, main_id, label, created_at) VALUES (?1, ?2, ?3, ?4)
-                     ON CONFLICT (item_id) DO UPDATE SET main_id = excluded.main_id, label = excluded.label",
+                    "INSERT INTO item_links (item_id, link, main_id, label, created_at) VALUES (?1, 'version', ?2, ?3, ?4)
+                     ON CONFLICT (item_id) DO UPDATE SET link = 'version', main_id = excluded.main_id, extra_type = '', label = excluded.label",
                     params![id, main, label, at],
                 )?;
             }

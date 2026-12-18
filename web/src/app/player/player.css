@@ -1,0 +1,78 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The app's player (MediaPlayer.tsx), drawn as the Rust client draws its own: the picture under the whole window, a shade
+   at the top and the bottom, round pills (Back and Settings at the top; Play, back and on below the seek bar), and the
+   settings as a panel down the right. Docked, it is a small bar in the corner. Over the picture it is light on dark in
+   every theme, as the old player is (player.css). */
+
+.ap { position: fixed; z-index: var(--z-fullscreen); color: var(--on-image); --hover: color-mix(in srgb, var(--on-image) 10%, transparent); color-scheme: dark; }
+.ap-full { inset: 0; background: #000; } /* design-ok: a picture's letterbox is black in every theme */
+.ap-full:focus { outline: none; } /* the picture: the controls show where focus is */
+.ap-video { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; background: #000; } /* design-ok: letterbox */
+.ap-sound .ap-video { opacity: 0; }
+.ap-sound-title { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--sp-6); font-size: var(--text-lg); font-weight: 600; text-align: center; }
+.ap-wait, .ap-failed { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.ap-failed { pointer-events: auto; background: var(--scrim); }
+
+.ap-pill {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1);
+  min-block-size: 2.8em; min-inline-size: 2.8em; padding: 0 1.2em; border: 0; border-radius: var(--r-full);
+  background: var(--scrim); color: var(--on-image); font: inherit; font-weight: 700; cursor: pointer;
+}
+.ap-pill:hover { background: linear-gradient(var(--hover), var(--hover)), var(--scrim); }
+.ap-pill.ap-accent { background: var(--accent); color: var(--accent-fg); }
+.ap-pill:focus-visible, .ap-seek:focus-visible, .ap-choice:focus-visible, .ap-tab:focus-visible { outline: var(--focus-width-keys, 3px) solid var(--focus); outline-offset: var(--focus-offset-keys, 3px); }
+
+.ap-controls { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+.ap-controls[hidden] { display: none; }
+.ap-controls > * { pointer-events: auto; }
+.ap-top {
+  display: flex; align-items: center; gap: var(--sp-3);
+  padding: calc(2em + env(safe-area-inset-top)) calc(2em + env(safe-area-inset-right)) 3em calc(2em + env(safe-area-inset-left));
+  background: linear-gradient(var(--scrim), transparent);
+}
+.ap-title { flex: 1; min-inline-size: 0; margin: 0; font-size: var(--text-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-bottom {
+  display: grid; gap: var(--sp-2);
+  padding: 4em calc(2em + env(safe-area-inset-right)) calc(2em + env(safe-area-inset-bottom)) calc(2em + env(safe-area-inset-left));
+  background: linear-gradient(transparent, var(--scrim));
+}
+.ap-times { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.ap-seek { --done: 0%; --line: color-mix(in srgb, var(--on-image) 35%, transparent); appearance: none; inline-size: 100%; block-size: 2.4em; margin: 0; background: transparent; cursor: pointer; }
+.ap-seek::-webkit-slider-runnable-track { block-size: 6px; border-radius: var(--r-full); background: linear-gradient(to right, var(--accent) var(--done), var(--line) var(--done)); }
+.ap-seek::-moz-range-track { block-size: 6px; border-radius: var(--r-full); background: var(--line); }
+.ap-seek::-moz-range-progress { block-size: 6px; border-radius: var(--r-full); background: var(--accent); }
+.ap-seek::-webkit-slider-thumb { appearance: none; inline-size: 1.1em; block-size: 1.1em; margin-block-start: calc(3px - 0.55em); border-radius: var(--r-full); background: var(--on-image); border: 0; }
+.ap-seek::-moz-range-thumb { inline-size: 1.1em; block-size: 1.1em; border-radius: var(--r-full); background: var(--on-image); border: 0; }
+.ap-row { display: flex; gap: 0.8em; }
+.ap-play { min-inline-size: 6em; }
+.ap-step { min-inline-size: 5em; font-variant-numeric: tabular-nums; }
+
+.ap-dim { position: absolute; inset: 0; border: 0; padding: 0; background: var(--overlay); cursor: default; }
+.ap-sheet {
+  position: absolute; inset-block: calc(1em + env(safe-area-inset-top)) calc(1em + env(safe-area-inset-bottom)); inset-inline-end: calc(1em + env(safe-area-inset-right));
+  inline-size: min(24em, calc(100% - 2em)); display: flex; flex-direction: column; gap: var(--sp-3); padding: 1em;
+  border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); color: var(--fg);
+}
+.ap-tabs { display: flex; gap: var(--sp-1); }
+.ap-tab { flex: 1; min-block-size: 2.6em; border: 0; border-radius: var(--r-full); background: transparent; color: var(--fg-2); font: inherit; font-weight: 600; cursor: pointer; }
+.ap-tab.on { background: var(--accent); color: var(--accent-fg); }
+.ap-list { display: grid; gap: var(--sp-1); overflow: auto; }
+.ap-choice { display: flex; align-items: center; justify-content: space-between; min-block-size: 2.8em; padding: 0 1em; border: 0; border-radius: var(--r-md); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ap-choice:hover { background: var(--hover); }
+.ap-choice.on { font-weight: 700; }
+.ap-none { margin: 0; color: var(--fg-3); }
+
+.ap-docked {
+  z-index: var(--z-dock);
+  inset-block-end: calc(var(--sp-4) + env(safe-area-inset-bottom)); inset-inline-end: calc(var(--sp-4) + env(safe-area-inset-right));
+  inline-size: min(22rem, calc(100vw - 2 * var(--sp-4))); overflow: hidden; border-radius: var(--r-lg); background: var(--bg-2); box-shadow: var(--shadow);
+}
+.ap-docked .ap-video { position: relative; display: block; block-size: auto; aspect-ratio: 16 / 9; }
+.ap-docked.ap-sound .ap-video { position: absolute; block-size: 0; aspect-ratio: auto; }
+.ap-bar { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2); background: var(--bg-2); color: var(--fg); }
+.ap-bar-title { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ap-bar .ap-pill { min-block-size: 2.5em; min-inline-size: 2.5em; padding: 0 0.9em; }
+
+@media (prefers-reduced-motion: no-preference) { .ap-pill, .ap-choice, .ap-tab { transition: background var(--dur-3, 150ms) var(--ease-standard, ease); } }
+@media (forced-colors: active) { .ap-pill, .ap-tab.on { border: 1px solid ButtonText; } }

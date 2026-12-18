@@ -25,10 +25,10 @@ import { isBackKey, nearest, ranked, setWeights, type Dir } from './ui/spatial'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), summary, input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 // Inside the player only these areas take part in spatial navigation.
-const PLAYER_CONTROLS = '.bottom, .top, .view-settings, .remote, .remote-bar, .mini-bar, .overlay-msg, .watch-next, .big-play, .skip-intro, .auto-skip, .pick-intro, .ctv-mini, .tv-remind, .party-panel, .party-invite'
+const PLAYER_CONTROLS = '.ap-controls, .ap-sheet, .bottom, .top, .view-settings, .remote, .remote-bar, .mini-bar, .overlay-msg, .watch-next, .big-play, .skip-intro, .auto-skip, .pick-intro, .ctv-mini, .tv-remind, .party-panel, .party-invite'
 // The player that fills the screen. A player inside a page (.inline) is just a
 // part of that page.
-const FULL_PLAYER = '.player:not(.mini):not(.inline)'
+const FULL_PLAYER = '.player:not(.mini):not(.inline), .ap-full'
 // What has its own idea of Back, so that Back closes it rather than leaving the page. Apps that
 // show this page read it from <html data-own-back>, rather than each keeping a copy.
 export const OWN_BACK = `[role=dialog], [role=alertdialog], [role=menu], .modal, .picker-backdrop, .view-settings, .audio-bar.full, .reader, ${FULL_PLAYER}`

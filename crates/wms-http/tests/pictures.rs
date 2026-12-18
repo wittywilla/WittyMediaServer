@@ -140,13 +140,13 @@ async fn the_tag_and_caching_let_apps_ask_again_cheaply() {
     let tag = headers["etag"].to_str().unwrap().to_owned();
     let auth = format!("Bearer {}", token.expose());
     let held = [("authorization", auth.as_str()), ("if-none-match", tag.as_str())];
-    let (status, headers, body) = server.send("GET", &asked(&id, 320, 320), &held).await;
+    let (status, headers, body) = server.send_bytes("GET", &asked(&id, 320, 320), &held).await;
     assert_eq!(status, StatusCode::NOT_MODIFIED);
     assert!(body.is_empty());
     assert_eq!(headers["etag"].to_str().unwrap(), tag);
     // A tag for something else gets the picture.
     let other = [("authorization", auth.as_str()), ("if-none-match", "\"0000\"")];
-    assert_eq!(server.send("GET", &asked(&id, 320, 320), &other).await.0, StatusCode::OK);
+    assert_eq!(server.send_bytes("GET", &asked(&id, 320, 320), &other).await.0, StatusCode::OK);
 }
 
 #[tokio::test]

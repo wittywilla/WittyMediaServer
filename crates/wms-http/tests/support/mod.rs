@@ -242,6 +242,19 @@ impl Server {
         (parts.status, parts.headers, body.collect().await.unwrap().to_bytes())
     }
 
+    /// The same, with the answer's body as it came.
+    pub async fn send_bytes(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+    ) -> (StatusCode, http::HeaderMap, Bytes) {
+        let request = Request::builder().method(method).uri(path);
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
+        let (parts, body) = self.wire().open(request.body(Bytes::new()).unwrap()).await.unwrap().into_parts();
+        (parts.status, parts.headers, body.collect().await.unwrap().to_bytes())
+    }
+
     /// One request with these headers and no body, as a browser might send it.
     pub async fn send(
         &self,

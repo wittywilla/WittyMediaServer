@@ -121,7 +121,7 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["accounts", account_id, "password"])?, None::<&()>).await
     }
 
-    /// What an account is limited to.
+    /// What an account is limited to. Anyone may see their own; an adult sees the accounts they look after.
     pub async fn get_limits(&self, account_id: &str) -> Result<Limits, Error> {
         self.send(Method::GET, path(&["accounts", account_id, "limits"])?, None::<&()>).await
     }
@@ -751,6 +751,13 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_picture_path(&self, picture_id: &str, query: &GetPictureQuery) -> Result<String, Error> {
         with_query(path(&["pictures", picture_id])?, query)
+    }
+
+    /// Run a button's command from a page, and answer with what the app should do next.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn run_command(&self, op: &str, body: &CommandRequest) -> Result<bytes::Bytes, Error> {
+        self.exchange(Method::POST, path(&["commands", op])?, Some(body)).await
     }
 
     /// Whether the server is up.

@@ -801,7 +801,26 @@ fn free_bytes(dir: &Path) -> Option<u64> {
         let s = rustix::fs::statvfs(dir).ok()?;
         Some(s.f_bavail.saturating_mul(s.f_frsize))
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        // The disk whose mount point is the longest start of the folder's real path. `canonicalize` gives
+        // `\\?\C:\...`, which the disk list writes as `C:\`.
+        let real = std::fs::canonicalize(dir).ok()?;
+        let text = real.to_str()?;
+        let plain = match text.strip_prefix(r"\\?\UNC\") {
+            Some(rest) => format!(r"\\{rest}"),
+            None => text.strip_prefix(r"\\?\").unwrap_or(text).to_owned(),
+        };
+        let disks =
+            sysinfo::Disks::new_with_refreshed_list_specifics(sysinfo::DiskRefreshKind::nothing().with_storage());
+        disks
+            .list()
+            .iter()
+            .filter(|d| Path::new(&plain).starts_with(d.mount_point()))
+            .max_by_key(|d| d.mount_point().as_os_str().len())
+            .map(|d| d.available_space())
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = dir;
         None

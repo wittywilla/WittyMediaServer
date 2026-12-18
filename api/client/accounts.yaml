@@ -343,8 +343,9 @@ paths:
     get:
       operationId: getLimits
       tags: [accounts]
-      summary: What an account is limited to.
-      x-witty-auth: adult
+      summary: What an account is limited to. Anyone may see their own; an adult sees the accounts they look after.
+      description: A device reads keptOnDevice here before switching away from or signing out of a kids' account.
+      x-witty-auth: user
       parameters:
         - { name: accountId, in: path, required: true, schema: { type: string } }
       responses:

@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AppProvider, ToastHost, useApp } from './state'
 import { musicLibraryFor } from './pages/music/musicRoute'
 import { ReminderWatcher } from './pages/tv/reminders'
 import { api } from './api'
-import { setThemeModule } from './theme'
+import { brandMark, servedBrandParts, setThemeModule, subscribeMark } from './theme'
 import { moduleForPath } from './themeOverrides'
 import { SduiRoute } from './sdui/useSdui'
 import { PageSkeleton, Spinner, VersionTag } from './components/common'
 import { shapeFor } from './ui/Surface'
 import { PageNotFound } from './components/PageNotFound'
 import { AudioProvider } from './audio/player'
+import { SduiHostFromShell } from './shell/sduiHost'
 import ConnectServer from './components/ConnectServer'
 import Unreachable from './components/Unreachable'
 import { usePageDocument } from './sdui/regions'
@@ -160,17 +161,17 @@ function Shell() {
   const moduleFull = matchModuleRoute(moduleWeb, loc.pathname, ['fullscreen'])
   if (moduleFull) {
     return (
-      <AudioProvider>
+      <AudioProvider><SduiHostFromShell>
         <ModuleCards hold fallback={<Spinner />}><ModuleFrame match={moduleFull} fallback={<Spinner />} /></ModuleCards>
         <PlayerDock />
         <RemoteHost />
         {tvDocked && <Suspense fallback={null}><TvHost /></Suspense>}
         <ReminderWatcher />
-      </AudioProvider>
+      </SduiHostFromShell></AudioProvider>
     )
   }
   return (
-    <AudioProvider>
+    <AudioProvider><SduiHostFromShell>
       {!isTvPlayer && !isReader && !isPlayer && <Scene />}
       {isTvPlayer ? <Suspense fallback={tvFallback}><Routes><Route path="/tv/watch/:key" element={<TvPlayer />} /></Routes></Suspense>
         : isReader ? <Suspense fallback={<Spinner />}><Routes><Route path="/read/:id" element={<ReaderPage />} /></Routes></Suspense>
@@ -179,7 +180,7 @@ function Shell() {
       <RemoteHost />
       {(isTv || tvDocked) && <Suspense fallback={null}><TvHost /></Suspense>}
       <ReminderWatcher />
-    </AudioProvider>
+    </SduiHostFromShell></AudioProvider>
   )
 }
 
@@ -211,7 +212,9 @@ function AppFrame() {
   const go = useNavigate()
   const [tilt] = useUserPref('posterTilt', true)
   useEffect(() => { syncTilt(tilt) }, [tilt])
-  const frame = useFrame(nav, doc, loc, { name: brandName, colouring: brandColouring })
+  const brandParts = useSyncExternalStore(subscribeMark, servedBrandParts)
+  const mark = brandMark()
+  const frame = useFrame(nav, doc, loc, { name: brandName, colouring: brandColouring, parts: brandParts, mark: mark && mark.kind !== 'image' ? mark.text || mark.shown : '' })
   const [top, right, bottom, left] = frame.insets
   // What choosing an entry does: the frame's action, carried out as a page's would be (sdui/frame/act.ts).
   const run = (a: Action | null) => act(a, { go: (to) => go(to), back: () => go(-1), open: (url) => { window.open(url, '_blank', 'noopener,noreferrer') } })

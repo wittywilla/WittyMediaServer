@@ -123,6 +123,12 @@ def bump(pins):
             m["rev"] = line[0]
     text = json.dumps(pins, indent=2)
     (HERE / "modules.json").write_text(text + "\n")
+    c = pins["client"]
+    line = run(["git", "ls-remote", f"https://github.com/{c['repo']}", f"refs/heads/{c['branch']}"]).split()
+    if line and line[0] != c["rev"]:
+        print(f"client: {c['rev'][:9]} -> {line[0][:9]}")
+        c["rev"] = line[0]
+    (HERE / "modules.json").write_text(json.dumps(pins, indent=2) + "\n")
     preview = json.loads((HERE / "preview.json").read_text())
     for b in preview["branches"]:
         line = run(["git", "ls-remote", "https://github.com/wittywilla/WittyMediaServer", f"refs/heads/{b['branch']}"])

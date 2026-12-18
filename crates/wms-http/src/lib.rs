@@ -157,6 +157,14 @@ impl App {
         App { playbacks: Arc::new(play::Playbacks::idle_after(idle)), ..self }
     }
 
+    /// The hardware encoders that were tried and work, such as `h264_nvenc`. Nothing until the tests at the start have
+    /// finished, and nothing when no hardware encoder is allowed.
+    pub fn working_encoders(&self) -> Vec<String> {
+        let Some(engine) = self.engine.get() else { return Vec::new() };
+        let (status, _) = engine.selector.hardware_status();
+        status.into_iter().filter(|s| s.working).map(|s| s.encoder.name.to_owned()).collect()
+    }
+
     /// Everything the server answers.
     pub fn router(self) -> Router {
         let api =

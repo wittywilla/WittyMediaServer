@@ -365,7 +365,72 @@ pub(crate) fn redact(path: &str) -> std::borrow::Cow<'_, str> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
+    use super::*;
+
+    /// A program that says it has two encoders, and starts nothing else: what the start-up tests of the graphics chip run.
+    #[cfg(unix)]
+    async fn fake_ffmpeg(dir: &std::path::Path) -> Tools {
+        use std::os::unix::fs::PermissionsExt as _;
+        let fake = dir.join("ffmpeg");
+        let script = "#!/bin/sh\ncase \"$*\" in\n *-encoders*) printf ' V....D libx264 x\\n V....D h264_nvenc n\\n' ;;\nesac\nexit 0\n";
+        std::fs::write(&fake, script).unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let find = wms_media::Locate {
+            ffmpeg: Some(fake.clone()),
+            ffprobe: Some(fake),
+            search_dirs: Vec::new(),
+            path_var: Some(String::new().into()),
+            probe_slots: 1,
+        };
+        wms_media::Tools::locate(find).await.unwrap()
+    }
+
+    /// The engine tests the chip once and uses what works; with nothing allowed it is software only and tests nothing.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_engine_uses_the_hardware_that_works_and_software_otherwise() {
+        let dir = tempfile::tempdir().unwrap();
+        let tools = fake_ffmpeg(dir.path()).await;
+        let nvidia = wms_media::hw::GpuDevice {
+            path: "/dev/nvidia0".into(),
+            vendor: "nvidia".into(),
+            driver: "nvidia".into(),
+            usable: true,
+            group: 0,
+            ..Default::default()
+        };
+        let opts = wms_media::hw::ProbeOptions {
+            gpus: Some(vec![nvidia]),
+            container: Some(false),
+            vainfo: None,
+            apple: false,
+            unix_gpu: true,
+            limits: vec![Duration::from_secs(20)],
+        };
+        let on = Engine::start(
+            Playback::new(tools.clone(), dir.path().join("t"), 1).with_hardware(vec!["h264_nvenc".into()], opts),
+        );
+        assert_eq!(on.hardware, ["h264_nvenc"], "what the owner allows goes to every conversion");
+        for _ in 0..200 {
+            if on.selector.hardware_status().1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let (status, done) = on.selector.hardware_status();
+        assert!(done);
+        assert!(status.iter().any(|s| s.encoder.name == "h264_nvenc" && s.working), "{status:?}");
+        // Software is what is left for the rest: nothing else was found working.
+        assert!(!status.iter().any(|s| s.working && s.encoder.name != "h264_nvenc"));
+
+        let off = Engine::start(Playback::new(tools, dir.path().join("t2"), 1));
+        assert!(off.hardware.is_empty());
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(!off.selector.hardware_status().1, "nothing is tested when no hardware encoder is allowed");
+    }
+
     use super::redact;
 
     #[test]

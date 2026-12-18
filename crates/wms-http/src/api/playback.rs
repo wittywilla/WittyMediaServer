@@ -554,7 +554,11 @@ impl PlaybackApi for App {
         let has_video = chosen.video.is_some();
         // A film stored in several files is one stream as long as all of them.
         let duration_ms = if files.len() > 1 {
-            files.iter().map(|f| f.info.as_ref().and_then(|i| i.duration_ms)).sum::<Option<i64>>().or(runtime)
+            let mut total = Some(0);
+            for part in &files {
+                total = total.zip(self.info_of(part).await?.duration_ms).map(|(sum, ms)| sum + ms);
+            }
+            total.or(runtime)
         } else {
             runtime.or(info.duration_ms)
         }

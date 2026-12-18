@@ -191,6 +191,18 @@ export function PageView({ doc, device, handlers, width, children }: { doc: Docu
   )
 }
 
+// menuBeside: whether a menu stands on the page's starting side for left to go to: the old shell's sidebar, or the
+// server's menu drawn by the frame (a stop of it wholly before the page's start).
+function menuBeside(page: HTMLElement): boolean {
+  if (document.querySelector('.sidebar:not([aria-hidden=true])')) return true
+  const box = page.getBoundingClientRect()
+  const rtl = getComputedStyle(page).direction === 'rtl'
+  return Array.from(document.querySelectorAll<HTMLElement>('.sdui-frame-stop')).some((s) => {
+    const r = s.getBoundingClientRect()
+    return r.width > 0 && (rtl ? r.left >= box.right - 1 : r.right <= box.left + 1)
+  })
+}
+
 // movePage: one press of an arrow on a server-driven page. true: focus moved (or stays,
 // at the end of a row); undefined: nothing on this page that way, so whatever is around
 // the page may have the key.
@@ -223,7 +235,7 @@ function movePage(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTM
     const i = list.indexOf(cur)
     const to = list[i + (dir === 'right' ? 1 : -1)]
     if (to) { focus(to); return true }
-    return dir === 'right' || !document.querySelector('.sidebar:not([aria-hidden=true])') ? true : undefined
+    return dir === 'right' || !menuBeside(page) ? true : undefined
   }
   // Inside a stop: its own buttons or fields, in the order given.
   const stop = cur.closest<HTMLElement>('[data-sdui-stop]')
@@ -269,7 +281,7 @@ function movePage(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTM
   if (!id || map.stopOf[id] === undefined) return undefined
   const to = nextFocus(map, id, dir, left)
   if (to === null) {
-    if (dir === 'left') return document.querySelector('.sidebar:not([aria-hidden=true])') ? undefined : true
+    if (dir === 'left') return menuBeside(page) ? undefined : true
     if (dir === 'right') return true
     return undefined
   }

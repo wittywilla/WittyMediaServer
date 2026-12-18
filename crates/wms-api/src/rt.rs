@@ -3,14 +3,25 @@
 
 //! What the generated router stands on.
 
-use std::{future::Future, time::Duration};
+use std::{
+    collections::BTreeMap,
+    convert::Infallible,
+    future::Future,
+    pin::Pin,
+    str::FromStr,
+    sync::Arc,
+    task::{Context, Poll},
+    time::Duration,
+};
 
 use axum::{
-    body::Body,
-    extract::{RawPathParams, Request},
+    Router,
+    body::{Body, Bytes},
+    extract::{FromRequestParts, RawPathParams, Request},
     response::{IntoResponse, Response},
+    routing::{MethodFilter, MethodRouter},
 };
-use http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header, request::Parts};
+use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header, request::Parts};
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 use serde::{Serialize, de::DeserializeOwned};
 use witty_client_api::{Invalid, Validate, types};
@@ -57,7 +68,7 @@ impl Operation {
 }
 
 /// What a server brings to the router: who is calling.
-pub trait Host: Clone + Send + Sync + 'static {
+pub trait Host: Send + Sync + 'static {
     /// What a handler is told about the caller.
     type Ctx: Send;
 
@@ -110,6 +121,7 @@ impl Problem {
             detail: None,
             fix: None,
             field: None,
+            errors: None,
         };
         Problem { body: Box::new(body), headers: HeaderMap::new() }
     }
@@ -126,9 +138,17 @@ impl Problem {
         self
     }
 
-    /// Names the field that's wrong, as a JSON Pointer.
-    pub fn field(mut self, pointer: impl Into<String>) -> Self {
-        self.body.field = Some(pointer.into());
+    /// Names the field that's wrong, as a JSON Pointer. Its words are the detail, or the title.
+    pub fn field(self, pointer: impl Into<String>) -> Self {
+        let words = self.body.detail.clone().unwrap_or_else(|| self.body.title.clone());
+        self.wrong(pointer, words)
+    }
+
+    /// Adds one more wrong field, with what is wrong with it; the first one is also `field`.
+    pub fn wrong(mut self, pointer: impl Into<String>, detail: impl Into<String>) -> Self {
+        let pointer = pointer.into();
+        self.body.field.get_or_insert_with(|| pointer.clone());
+        self.body.errors.get_or_insert_with(Vec::new).push(types::FieldError { field: pointer, detail: detail.into() });
         self
     }
 
@@ -206,9 +226,15 @@ pub struct Call {
 }
 
 impl Call {
-    /// A parameter of the path.
-    pub fn path(&self, name: &str) -> Result<String, Problem> {
-        let found = self.path.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone());
+    /// A parameter of the path, as the contract's type.
+    pub fn path<T: FromStr>(&self, name: &str) -> Result<T, Problem> {
+        let raw = self.raw_path(name)?;
+        raw.parse().map_err(|_| wrong_path(name))
+    }
+
+    #[inline(never)]
+    fn raw_path(&self, name: &str) -> Result<&str, Problem> {
+        let found = self.path.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str());
         found.ok_or_else(|| Problem::internal(&format!("{} has no {name} in its path", self.operation.id)))
     }
 
@@ -226,6 +252,32 @@ impl Call {
         decode(&bytes)
     }
 
+    /// A body of bytes of one of these types, read as it comes, within the operation's limit and time.
+    pub async fn upload(self, types: &[&str]) -> Result<Upload, Problem> {
+        let kind = self.parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
+        let kind = kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+        if !types.iter().any(|t| t.eq_ignore_ascii_case(&kind)) {
+            return Err(Problem::new(
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "wrong_type",
+                "This kind of file isn't taken here",
+            )
+            .detail(format!("Send one of: {}.", types.join(", "))));
+        }
+        let limit = self.operation.body_limit();
+        let length = self.parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
+        if length.is_some_and(|n| n > limit as u64) {
+            return Err(too_large(limit));
+        }
+        Ok(Upload {
+            kind,
+            body: self.body,
+            limit,
+            read: 0,
+            by: tokio::time::Instant::now() + self.operation.body_time(),
+        })
+    }
+
     /// The whole JSON body, within the operation's limit and time. Not generic, so every operation shares it.
     #[inline(never)]
     async fn read_json(self) -> Result<axum::body::Bytes, Problem> {
@@ -239,10 +291,7 @@ impl Call {
         let read = Limited::new(self.body, limit).collect();
         match tokio::time::timeout(self.operation.body_time(), read).await {
             Err(_) => Err(Problem::new(StatusCode::REQUEST_TIMEOUT, "too_slow", "The request took too long to arrive")),
-            Ok(Err(e)) if e.is::<LengthLimitError>() => {
-                Err(Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "The request is too large")
-                    .detail(format!("At most {limit} bytes.")))
-            }
+            Ok(Err(e)) if e.is::<LengthLimitError>() => Err(too_large(limit)),
             Ok(Err(_)) => Err(Problem::unreadable("It stopped part-way.".into())),
             Ok(Ok(body)) => Ok(body.to_bytes()),
         }
@@ -263,37 +312,140 @@ fn unreadable_json(line: usize, column: usize, data: bool) -> Problem {
     Problem::unreadable(format!("The body {what}, at line {line}, column {column}."))
 }
 
-/// Checks the caller, then runs the handler.
-pub async fn run<S, F, R>(
-    host: S,
-    operation: &'static Operation,
-    params: RawPathParams,
-    request: Request,
-    handler: F,
-) -> Response
-where
-    S: Host,
-    F: FnOnce(S, S::Ctx, Call) -> R,
-    R: Future<Output = Result<Response, Problem>> + Send,
-{
-    match let_in(&host, operation, params, request).await {
-        Ok((ctx, call)) => handler(host, ctx, call).await.unwrap_or_else(IntoResponse::into_response),
-        Err(refused) => refused.into_response(),
+/// A file sent as it is, read a piece at a time.
+#[derive(Debug)]
+pub struct Upload {
+    /// Its type, from the request's Content-Type, in lower case.
+    pub kind: String,
+    body: Body,
+    limit: usize,
+    read: usize,
+    by: tokio::time::Instant,
+}
+
+impl Upload {
+    /// The next piece, or `None` at the end. Too much, too slow, or cut off is a problem to answer with.
+    pub async fn chunk(&mut self) -> Result<Option<Bytes>, Problem> {
+        loop {
+            let frame = match tokio::time::timeout_at(self.by, self.body.frame()).await {
+                Err(_) => {
+                    return Err(Problem::new(StatusCode::REQUEST_TIMEOUT, "too_slow", "The upload took too long"));
+                }
+                Ok(None) => return Ok(None),
+                Ok(Some(Err(_))) => return Err(Problem::unreadable("It stopped part-way.".into())),
+                Ok(Some(Ok(frame))) => frame,
+            };
+            if let Ok(data) = frame.into_data() {
+                self.read += data.len();
+                if self.read > self.limit {
+                    return Err(too_large(self.limit));
+                }
+                return Ok(Some(data));
+            }
+        }
     }
 }
 
-/// Who is calling, and the call: the part of [`run`] every operation of one host shares.
 #[inline(never)]
-async fn let_in<S: Host>(
-    host: &S,
-    operation: &'static Operation,
-    params: RawPathParams,
-    request: Request,
-) -> Result<(S::Ctx, Call), Problem> {
-    let (parts, body) = request.into_parts();
-    let path = params.iter().map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
+fn too_large(limit: usize) -> Problem {
+    Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "The request is too large")
+        .detail(format!("At most {limit} bytes."))
+}
+
+#[inline(never)]
+fn wrong_path(name: &str) -> Problem {
+    Problem::new(StatusCode::NOT_FOUND, "not_found", "There's nothing here")
+        .detail(format!("The address's {name} isn't right."))
+}
+
+/// What a handler is working on: its answer, once it has it.
+pub type Answering = Pin<Box<dyn Future<Output = Result<Response, Problem>> + Send>>;
+
+type Handle = Arc<dyn Fn(Request) -> Pin<Box<dyn Future<Output = Response> + Send>> + Send + Sync>;
+
+/// One operation and what answers it, for [`router`].
+pub struct Route(&'static Operation, Handle);
+
+impl std::fmt::Debug for Route {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Route").field(&self.0.id).finish()
+    }
+}
+
+/// An operation answered by `answer`, once the host has let the caller in. Only the answer is the operation's own
+/// code: who is calling, the path and the body are read by code all operations of one host share.
+pub fn on<S: Host, F>(operation: &'static Operation, host: &Arc<S>, answer: F) -> Route
+where
+    F: Fn(Arc<S>, S::Ctx, Call) -> Result<Answering, Problem> + Send + Sync + 'static,
+{
+    let host = Arc::clone(host);
+    let answer = Arc::new(answer);
+    Route(
+        operation,
+        Arc::new(move |request| {
+            let (host, answer) = (Arc::clone(&host), Arc::clone(&answer));
+            Box::pin(async move {
+                let answered = match let_in(&*host, operation, request).await {
+                    Ok((ctx, call)) => match answer(host, ctx, call) {
+                        Ok(answering) => answering.await,
+                        Err(refused) => Err(refused),
+                    },
+                    Err(refused) => Err(refused),
+                };
+                answered.unwrap_or_else(IntoResponse::into_response)
+            })
+        }),
+    )
+}
+
+/// Who is calling, and the call: the part every operation of one host shares.
+#[inline(never)]
+async fn let_in<S: Host>(host: &S, operation: &'static Operation, request: Request) -> Result<(S::Ctx, Call), Problem> {
+    let (mut parts, body) = request.into_parts();
+    let path = path_of(&mut parts).await;
     let ctx = host.authorize(operation, &parts).await?;
     Ok((ctx, Call { operation, path, parts, body }))
+}
+
+#[inline(never)]
+async fn path_of(parts: &mut Parts) -> Vec<(String, String)> {
+    match RawPathParams::from_request_parts(parts, &()).await {
+        Ok(params) => params.iter().map(|(k, v)| (k.to_owned(), v.to_owned())).collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// The routes, one handler type for them all, so axum's code is there once.
+pub fn router(routes: Vec<Route>) -> Router {
+    let mut paths: BTreeMap<&'static str, MethodRouter> = BTreeMap::new();
+    for Route(operation, handle) in routes {
+        let methods = paths.remove(operation.path).unwrap_or_else(MethodRouter::new);
+        paths.insert(operation.path, methods.on_service(filter(operation.method), Serve(handle)));
+    }
+    paths.into_iter().fold(Router::new(), |router, (path, methods)| router.route(path, methods))
+}
+
+#[inline(never)]
+fn filter(method: &str) -> MethodFilter {
+    Method::from_str(method).ok().and_then(|m| MethodFilter::try_from(m).ok()).unwrap_or(MethodFilter::GET)
+}
+
+#[derive(Clone)]
+struct Serve(Handle);
+
+impl tower::Service<Request> for Serve {
+    type Response = Response;
+    type Error = Infallible;
+    type Future = Pin<Box<dyn Future<Output = Result<Response, Infallible>> + Send>>;
+
+    fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, request: Request) -> Self::Future {
+        let answering = (self.0)(request);
+        Box::pin(async move { Ok(answering.await) })
+    }
 }
 
 /// An answer in JSON.
@@ -331,5 +483,29 @@ fn write_json(status: StatusCode, value: &impl Serialize) -> Response {
             tracing::error!(%error, "an answer couldn't be written");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_problem_lists_every_wrong_field_and_names_the_first() {
+        let p = Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid", "Some fields aren't right")
+            .wrong("/name", "Give a name.")
+            .wrong("/password", "Use at least 8 characters.");
+        assert_eq!(p.body.field.as_deref(), Some("/name"));
+        let errors = p.body.errors.unwrap_or_default();
+        assert_eq!(errors.len(), 2);
+        assert_eq!((errors[1].field.as_str(), errors[1].detail.as_str()), ("/password", "Use at least 8 characters."));
+    }
+
+    #[test]
+    fn one_field_is_also_in_the_list_with_the_detail() {
+        let p =
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail("Too long.").field("/a");
+        let errors = p.body.errors.unwrap_or_default();
+        assert_eq!((errors[0].field.as_str(), errors[0].detail.as_str()), ("/a", "Too long."));
     }
 }

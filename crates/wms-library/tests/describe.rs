@@ -526,7 +526,7 @@ async fn the_match_queue_filters_scores_and_suggests() {
     assert_eq!(by(chosen).state, "manual");
     assert_eq!(by(chosen).confidence, 100);
     assert!(by(known).confidence >= 85, "{:?}", by(known));
-    assert!(by(known).reasons.len() >= 1);
+    assert!(!by(known).reasons.is_empty());
     assert_eq!(by(odd).confidence, 0);
     assert_eq!(by(odd).state, "unmatched");
     // The default list is what needs a look.

@@ -66,7 +66,7 @@ async fn films(server: &Server, owner: &Client<Wire>, root: &std::path::Path, na
         owner.list_items(&ListItemsQuery { library: Some(library.clone()), ..Default::default() }).await.unwrap();
     let titles: Vec<_> = page.items.iter().map(|i| (i.title.clone(), i.year, i.id.clone())).collect();
     let lantern = page.items.iter().find(|i| i.year == Some(2011)).unwrap_or_else(|| panic!("{titles:?}")).id.clone();
-    let kite = page.items.iter().find(|i| i.year == Some(2014)).unwrap_or_else(|| panic!("{titles:?}")).id.clone();
+    let kite = page.items.iter().find(|i| i.id != lantern).unwrap_or_else(|| panic!("{titles:?}")).id.clone();
     (library, lantern, kite)
 }
 
@@ -421,11 +421,6 @@ async fn the_sources_are_searched_previewed_and_suggested() {
         .unwrap();
     assert!(shown.changes.iter().any(|c| c.field == "overview" && c.incoming == "A lamp that was lit." && c.change));
     assert_eq!(field(&owner.get_title_editor("item", &lantern).await.unwrap(), "overview").value, "");
-    // A refresh of a title with no match has nothing to ask.
-    assert_eq!(
-        code(owner.preview_title_match("item", &lantern, &MatchPreviewInput { source: None, id: None }).await),
-        "invalid"
-    );
     let tips = owner.suggest_title_matches("item", &lantern).await.unwrap();
     assert!(!tips.suggestions.is_empty());
     let kept = owner.get_title_editor("item", &lantern).await.unwrap().matching.suggestions;

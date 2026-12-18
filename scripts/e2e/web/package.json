@@ -1,0 +1,10 @@
+{
+  "name": "wms-e2e-web",
+  "private": true,
+  "description": "The end-to-end check of the web app in headless Chromium, every sound muted.",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}

@@ -2194,13 +2194,25 @@ export const getMusicLinks = (http: Http, itemId: string, options?: Options): Pr
 /** The other side to choose from by hand. */
 export const getMusicCandidates = (http: Http, itemId: string, query?: GetMusicCandidatesQuery, options?: Options): Promise<MusicSideList> => http.json('GET', `/music/links/${segment(itemId)}/candidates${search(query)}`, undefined, options)
 
-/** How much there is to convert between NFO files and pictures and .wittyinfo files. */
+/**
+ * How much there is to convert between NFO files and pictures and .wittyinfo files.
+ *
+ * Not built yet.
+ */
 export const getConvertCounts = (http: Http, query?: GetConvertCountsQuery, options?: Options): Promise<ConvertCountsAnswer> => http.json('GET', `/wittyinfo/convert/counts${search(query)}`, undefined, options)
 
-/** What a finished conversion did, counted by kind. */
+/**
+ * What a finished conversion did, counted by kind.
+ *
+ * Not built yet.
+ */
 export const getConvertReport = (http: Http, query: GetConvertReportQuery, options?: Options): Promise<ConvertReport> => http.json('GET', `/wittyinfo/convert/report${search(query)}`, undefined, options)
 
-/** Gather NFO files, pictures, skips and lyrics into .wittyinfo and .wittyaudio files, or spread them back out. */
+/**
+ * Gather NFO files, pictures, skips and lyrics into .wittyinfo and .wittyaudio files, or spread them back out.
+ *
+ * Not built yet.
+ */
 export const convertWittyinfo = (http: Http, body: ConvertStart, options?: Options): Promise<ConvertStarted> => http.json('POST', '/wittyinfo/convert', body, options)
 
 /** What a title's .wittyinfo says, as used and as kept. */

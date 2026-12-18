@@ -487,7 +487,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/wittyinfo/convert/counts",
         auth: Auth::Admin,
-        planned: false,
+        planned: true,
         max_body: None,
     },
     Operation {
@@ -495,7 +495,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/wittyinfo/convert/report",
         auth: Auth::Admin,
-        planned: false,
+        planned: true,
         max_body: None,
     },
     Operation {
@@ -503,7 +503,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "POST",
         path: "/wittyinfo/convert",
         auth: Auth::Admin,
-        planned: false,
+        planned: true,
         max_body: None,
     },
     Operation {
@@ -1191,19 +1191,28 @@ pub trait LibrariesApi: Host {
         &self,
         ctx: Self::Ctx,
         query: GetConvertCountsQuery,
-    ) -> impl Future<Output = Outcome<ConvertCountsAnswer>> + Send;
+    ) -> impl Future<Output = Outcome<ConvertCountsAnswer>> + Send {
+        let _ = (ctx, query);
+        async { Err(rt::Problem::planned("getConvertCounts")) }
+    }
     /// What a finished conversion did, counted by kind.
     fn get_convert_report(
         &self,
         ctx: Self::Ctx,
         query: GetConvertReportQuery,
-    ) -> impl Future<Output = Outcome<ConvertReport>> + Send;
+    ) -> impl Future<Output = Outcome<ConvertReport>> + Send {
+        let _ = (ctx, query);
+        async { Err(rt::Problem::planned("getConvertReport")) }
+    }
     /// Gather NFO files, pictures, skips and lyrics into .wittyinfo and .wittyaudio files, or spread them back out.
     fn convert_wittyinfo(
         &self,
         ctx: Self::Ctx,
         body: ConvertStart,
-    ) -> impl Future<Output = Outcome<ConvertStarted>> + Send;
+    ) -> impl Future<Output = Outcome<ConvertStarted>> + Send {
+        let _ = (ctx, body);
+        async { Err(rt::Problem::planned("convertWittyinfo")) }
+    }
     /// What a title's .wittyinfo says, as used and as kept.
     fn get_wittyinfo(
         &self,

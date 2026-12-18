@@ -326,16 +326,22 @@ impl<T: Transport> Client<T> {
     }
 
     /// How much there is to convert between NFO files and pictures and .wittyinfo files.
+    ///
+    /// Planned: the server answers 501 for now.
     pub async fn get_convert_counts(&self, query: &GetConvertCountsQuery) -> Result<ConvertCountsAnswer, Error> {
         self.send(Method::GET, with_query(path(&["wittyinfo", "convert", "counts"])?, query)?, None::<&()>).await
     }
 
     /// What a finished conversion did, counted by kind.
+    ///
+    /// Planned: the server answers 501 for now.
     pub async fn get_convert_report(&self, query: &GetConvertReportQuery) -> Result<ConvertReport, Error> {
         self.send(Method::GET, with_query(path(&["wittyinfo", "convert", "report"])?, query)?, None::<&()>).await
     }
 
     /// Gather NFO files, pictures, skips and lyrics into .wittyinfo and .wittyaudio files, or spread them back out.
+    ///
+    /// Planned: the server answers 501 for now.
     pub async fn convert_wittyinfo(&self, body: &ConvertStart) -> Result<ConvertStarted, Error> {
         self.send(Method::POST, path(&["wittyinfo", "convert"])?, Some(body)).await
     }

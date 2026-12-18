@@ -2159,6 +2159,7 @@
     "/wittyinfo/convert/counts": {
       "get": {
         "operationId": "getConvertCounts",
+        "x-witty-status": "planned",
         "tags": [
           "libraries"
         ],
@@ -2194,6 +2195,7 @@
     "/wittyinfo/convert/report": {
       "get": {
         "operationId": "getConvertReport",
+        "x-witty-status": "planned",
         "tags": [
           "libraries"
         ],
@@ -2229,6 +2231,7 @@
     "/wittyinfo/convert": {
       "post": {
         "operationId": "convertWittyinfo",
+        "x-witty-status": "planned",
         "tags": [
           "libraries"
         ],

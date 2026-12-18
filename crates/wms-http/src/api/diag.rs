@@ -12,6 +12,7 @@ use axum::{
 use bytes::Bytes;
 use futures_util::stream;
 use http::{HeaderName, HeaderValue, StatusCode, header};
+use serde::{Serialize, de::DeserializeOwned};
 use witty_client_api::types::*;
 use wms_api::{
     Outcome, Problem,
@@ -43,6 +44,12 @@ fn failed(error: diag::Error) -> Problem {
             .retry_after(std::time::Duration::from_secs(60)),
         diag::Error::Db(_) | diag::Error::System(_) => Problem::internal(&words),
     }
+}
+
+/// The same words on both sides: a view of the service as the contract's type.
+fn same<T: Serialize, U: DeserializeOwned>(view: &T) -> Result<U, Problem> {
+    let value = serde_json::to_value(view).map_err(|e| Problem::internal(&e))?;
+    serde_json::from_value(value).map_err(|e| Problem::internal(&e))
 }
 
 fn text(body: String, extra: &[(HeaderName, String)]) -> Response {
@@ -301,16 +308,7 @@ impl LogsApi for App {
     }
 
     async fn list_crashes(&self, _: Caller) -> Outcome<CrashList> {
-        let crashes = self.logs()?.crashes().into_iter().map(|c| Crash {
-            id: c.id,
-            kind: c.kind,
-            time: c.time,
-            summary: c.summary,
-            version: c.version,
-            size: i64::try_from(c.size).unwrap_or(i64::MAX),
-            seen: c.seen,
-        });
-        Ok(CrashList { crashes: crashes.collect() }.into())
+        Ok(CrashList { crashes: same(&self.logs()?.crashes())? }.into())
     }
 
     async fn get_crash(&self, _: Caller, crash_id: String, query: GetCrashQuery) -> Outcome<Response> {
@@ -429,14 +427,7 @@ impl SystemApi for App {
     }
 
     async fn get_metrics_drives(&self, _: Caller) -> Outcome<DriveList> {
-        let drives = self.system()?.drives().await.into_iter().map(|d| DriveHealth {
-            mount: d.mount,
-            checked: d.checked,
-            bad: d.bad.then_some(true),
-            lines: d.lines,
-            note: (!d.note.is_empty()).then_some(d.note),
-        });
-        Ok(DriveList { drives: drives.collect() }.into())
+        Ok(DriveList { drives: same(&self.system()?.drives().await)? }.into())
     }
 
     async fn get_metrics_history(&self, _: Caller, query: GetMetricsHistoryQuery) -> Outcome<MetricsHistory> {

@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# Watch parties: one room that every member's player follows. A seat is a member's place in a room: the same account
+# from the same sign-in and window gets the same seat back. While the server's watch party setting is off, every
+# operation here answers 403 `disabled`.
+paths:
+  /syncplay/rooms/{roomId}:
+    delete:
+      operationId: closeSyncRoom
+      tags: [syncplay]
+      summary: End a watch party for everyone. The host may, and so may an administrator.
+      x-witty-auth: user
+      parameters:
+        - { name: roomId, in: path, required: true, schema: { type: string } }
+        - { name: member, in: query, required: false, schema: { type: string }, description: 'The caller''s seat in the room. An administrator needs none.' }
+      responses:
+        '204': { description: Ended. }
+        default: { $ref: '#/components/responses/Problem' }
+  /syncplay/rooms/{roomId}/leave:
+    post:
+      operationId: leaveSyncRoom
+      tags: [syncplay]
+      summary: Leave a watch party and give up the seat. The room goes on without you; it closes when it is empty.
+      x-witty-auth: user
+      parameters:
+        - { name: roomId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SyncSeat' }
+      responses:
+        '204': { description: Left. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    SyncSeat:
+      type: object
+      additionalProperties: false
+      required: [member]
+      properties:
+        member: { type: string, description: 'The caller''s seat in the room, as joining gave it.' }

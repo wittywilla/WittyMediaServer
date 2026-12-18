@@ -68,6 +68,9 @@ pub enum Error {
     /// A random number could not be had.
     #[error("the system gave no random numbers: {0}")]
     Random(String),
+    /// The encrypted port could not do what was asked.
+    #[error("{0}")]
+    Https(String),
 }
 
 /// One request that reached the outside test's address, or that it tried to prove.
@@ -397,9 +400,10 @@ impl Service {
             Ok(()) => String::new(),
             Err(e) => e.to_string(),
         };
+        let running = self.inner.https.running().await;
         let wants: Vec<Want> = match state.wants_port_mapping() {
             // The holder asks for the same port outside as inside.
-            Some((_, internal)) if self.inner.https.running().await => vec![Want { proto: Proto::Tcp, port: internal }],
+            Some((_, internal)) if running => vec![Want { proto: Proto::Tcp, port: internal }],
             _ => Vec::new(),
         };
         let changed = {
@@ -423,7 +427,7 @@ impl Service {
         }
         self.inner.https.obtain().await.map_err(|e| match e {
             HttpsError::NotAcme => Error::NotAcme,
-            other => Error::Random(other.to_string()),
+            other => Error::Https(other.to_string()),
         })
     }
 

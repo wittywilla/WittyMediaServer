@@ -222,6 +222,13 @@ impl Call {
 
     /// The body, checked against the contract.
     pub async fn body<B: DeserializeOwned + Validate>(self) -> Result<B, Problem> {
+        let bytes = self.read_json().await?;
+        decode(&bytes)
+    }
+
+    /// The whole JSON body, within the operation's limit and time. Not generic, so every operation shares it.
+    #[inline(never)]
+    async fn read_json(self) -> Result<axum::body::Bytes, Problem> {
         let kind = self.parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
         // Anything but JSON is refused: a form on another site can send text, but not this type.
         if !kind.split(';').next().unwrap_or_default().trim().eq_ignore_ascii_case("application/json") {
@@ -230,35 +237,30 @@ impl Call {
         }
         let limit = self.operation.body_limit();
         let read = Limited::new(self.body, limit).collect();
-        let bytes = match tokio::time::timeout(self.operation.body_time(), read).await {
-            Err(_) => {
-                return Err(Problem::new(
-                    StatusCode::REQUEST_TIMEOUT,
-                    "too_slow",
-                    "The request took too long to arrive",
-                ));
-            }
+        match tokio::time::timeout(self.operation.body_time(), read).await {
+            Err(_) => Err(Problem::new(StatusCode::REQUEST_TIMEOUT, "too_slow", "The request took too long to arrive")),
             Ok(Err(e)) if e.is::<LengthLimitError>() => {
-                return Err(Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "The request is too large")
-                    .detail(format!("At most {limit} bytes.")));
+                Err(Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "The request is too large")
+                    .detail(format!("At most {limit} bytes.")))
             }
-            Ok(Err(_)) => return Err(Problem::unreadable("It stopped part-way.".into())),
-            Ok(Ok(body)) => body.to_bytes(),
-        };
-        let mut json = serde_json::Deserializer::from_slice(&bytes);
-        let body: B = serde_path_to_error::deserialize(&mut json).map_err(|e| {
-            // serde's words can repeat a value from the body, which may be a password. Only its place is told.
-            let at = e.path().to_string();
-            if at == "." {
-                Problem::unreadable("The JSON is wrong, or is missing something the contract requires.".into())
-            } else {
-                Problem::unreadable(format!("The JSON is wrong at `{at}`.")).field(format!("/{}", at.replace('.', "/")))
-            }
-        })?;
-        json.end().map_err(|_| Problem::unreadable("There is something after the JSON.".into()))?;
-        body.validate("")?;
-        Ok(body)
+            Ok(Err(_)) => Err(Problem::unreadable("It stopped part-way.".into())),
+            Ok(Ok(body)) => Ok(body.to_bytes()),
+        }
     }
+}
+
+/// A JSON body as the operation's input, checked against the contract. Only where the JSON went wrong is told,
+/// never serde's words, which can repeat a value from the body (a password).
+fn decode<B: DeserializeOwned + Validate>(bytes: &[u8]) -> Result<B, Problem> {
+    let body: B = serde_json::from_slice(bytes).map_err(|e| unreadable_json(e.line(), e.column(), e.is_data()))?;
+    body.validate("")?;
+    Ok(body)
+}
+
+#[inline(never)]
+fn unreadable_json(line: usize, column: usize, data: bool) -> Problem {
+    let what = if data { "has something the contract doesn't take" } else { "isn't JSON" };
+    Problem::unreadable(format!("The body {what}, at line {line}, column {column}."))
 }
 
 /// Checks the caller, then runs the handler.
@@ -274,13 +276,24 @@ where
     F: FnOnce(S, S::Ctx, Call) -> R,
     R: Future<Output = Result<Response, Problem>> + Send,
 {
+    match let_in(&host, operation, params, request).await {
+        Ok((ctx, call)) => handler(host, ctx, call).await.unwrap_or_else(IntoResponse::into_response),
+        Err(refused) => refused.into_response(),
+    }
+}
+
+/// Who is calling, and the call: the part of [`run`] every operation of one host shares.
+#[inline(never)]
+async fn let_in<S: Host>(
+    host: &S,
+    operation: &'static Operation,
+    params: RawPathParams,
+    request: Request,
+) -> Result<(S::Ctx, Call), Problem> {
     let (parts, body) = request.into_parts();
     let path = params.iter().map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
-    let answer = match host.authorize(operation, &parts).await {
-        Ok(ctx) => handler(host, ctx, Call { operation, path, parts, body }).await,
-        Err(refused) => Err(refused),
-    };
-    answer.unwrap_or_else(IntoResponse::into_response)
+    let ctx = host.authorize(operation, &parts).await?;
+    Ok((ctx, Call { operation, path, parts, body }))
 }
 
 /// An answer in JSON.

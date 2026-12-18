@@ -137,7 +137,13 @@ async fn copies_are_made_one_at_a_time_in_order_and_come_with_a_range() {
     for _ in 0..600 {
         let a = owner.keep_offline(&item, &KeepOffline { quality: "480p".into() }).await.unwrap();
         let b = owner.keep_offline(&item, &KeepOffline { quality: "360p".into() }).await.unwrap();
-        assert!(!(a.state == OfflineState::Making && b.state == OfflineState::Making));
+        // Looked at in turn, so the first may have ended between: it counts only if it is still going after.
+        let a_after = owner.keep_offline(&item, &KeepOffline { quality: "480p".into() }).await.unwrap();
+        assert!(
+            !(a.state == OfflineState::Making
+                && b.state == OfflineState::Making
+                && a_after.state == OfflineState::Making)
+        );
         if let Some(p) = a.progress {
             assert!((0.0..=1.0).contains(&p));
         }

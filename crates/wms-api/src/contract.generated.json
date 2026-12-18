@@ -4086,7 +4086,7 @@
         "additionalProperties": false,
         "required": [
           "kind",
-          true
+          "on"
         ],
         "properties": {
           "kind": {
@@ -5194,7 +5194,7 @@
       "RemoteMapping": {
         "type": "object",
         "required": [
-          true,
+          "on",
           "shared",
           "working"
         ],

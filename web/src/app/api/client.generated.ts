@@ -421,7 +421,7 @@ export interface NotificationsRead {
 
 export interface NotificationChoice {
   kind: NotificationKind
-  on?: boolean
+  on: boolean
 }
 
 export interface NotificationChoices {
@@ -777,7 +777,7 @@ export interface RemoteHttps {
 
 export interface RemoteMapping {
   /** The router is being asked to forward the port. */
-  on?: boolean
+  on: boolean
   protocol?: string
   externalIp?: string
   /** The router's outside address is shared with others, so nothing from the internet can reach it. */

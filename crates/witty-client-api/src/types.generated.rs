@@ -1884,8 +1884,7 @@ pub struct NotificationChoice {
     /// `kind`
     pub kind: NotificationKind,
     /// `on`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub on: Option<bool>,
+    pub on: bool,
 }
 
 impl Validate for NotificationChoice {
@@ -3388,8 +3387,7 @@ impl Validate for RemoteHttps {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RemoteMapping {
     /// The router is being asked to forward the port.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub on: Option<bool>,
+    pub on: bool,
     /// `protocol`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protocol: Option<String>,

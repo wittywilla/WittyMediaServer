@@ -110,6 +110,7 @@ impl Problem {
             detail: None,
             fix: None,
             field: None,
+            errors: None,
         };
         Problem { body: Box::new(body), headers: HeaderMap::new() }
     }
@@ -126,9 +127,17 @@ impl Problem {
         self
     }
 
-    /// Names the field that's wrong, as a JSON Pointer.
-    pub fn field(mut self, pointer: impl Into<String>) -> Self {
-        self.body.field = Some(pointer.into());
+    /// Names the field that's wrong, as a JSON Pointer. Its words are the detail, or the title.
+    pub fn field(self, pointer: impl Into<String>) -> Self {
+        let words = self.body.detail.clone().unwrap_or_else(|| self.body.title.clone());
+        self.wrong(pointer, words)
+    }
+
+    /// Adds one more wrong field, with what is wrong with it; the first one is also `field`.
+    pub fn wrong(mut self, pointer: impl Into<String>, detail: impl Into<String>) -> Self {
+        let pointer = pointer.into();
+        self.body.field.get_or_insert_with(|| pointer.clone());
+        self.body.errors.get_or_insert_with(Vec::new).push(types::FieldError { field: pointer, detail: detail.into() });
         self
     }
 
@@ -331,5 +340,29 @@ fn write_json(status: StatusCode, value: &impl Serialize) -> Response {
             tracing::error!(%error, "an answer couldn't be written");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_problem_lists_every_wrong_field_and_names_the_first() {
+        let p = Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid", "Some fields aren't right")
+            .wrong("/name", "Give a name.")
+            .wrong("/password", "Use at least 8 characters.");
+        assert_eq!(p.body.field.as_deref(), Some("/name"));
+        let errors = p.body.errors.unwrap_or_default();
+        assert_eq!(errors.len(), 2);
+        assert_eq!((errors[1].field.as_str(), errors[1].detail.as_str()), ("/password", "Use at least 8 characters."));
+    }
+
+    #[test]
+    fn one_field_is_also_in_the_list_with_the_detail() {
+        let p =
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail("Too long.").field("/a");
+        let errors = p.body.errors.unwrap_or_default();
+        assert_eq!((errors[0].field.as_str(), errors[0].detail.as_str()), ("/a", "Too long."));
     }
 }

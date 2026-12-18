@@ -20,6 +20,8 @@ use wms_core::Viewer;
 use wms_media::proc::Child;
 use wms_play::hls::Input;
 
+use crate::live::{self, LiveSpec, ToneMap};
+
 use crate::{
     App,
     api::{address, problem, protected},
@@ -107,17 +109,33 @@ impl Default for Backoff {
 /// How a live stream is made.
 #[derive(Debug, Clone)]
 pub struct LiveOptions {
-    /// When the stream of a module drops, how it is opened again.
+    /// When a stream that was cut is opened again: the wait before try number n is n times this (LIB2-088).
     pub retry: Backoff,
     /// The length of each piece, seconds.
     pub segment_sec: u32,
-    /// How many pieces the playlist holds: how far back a player can go.
-    pub window: u32,
+    /// How far back a player can go, seconds.
+    pub window_sec: u32,
+    /// The whole programme stays, so a viewer can start it over.
+    pub start_over: bool,
+    /// The tallest picture, lines. It can be changed on a running stream.
+    pub max_height: Option<u32>,
+    /// A picture shown, at the stream's frame rate, while the source is away.
+    pub slate: Option<PathBuf>,
+    /// A server with little processing power: short pieces, the fastest preset, at most 720 lines.
+    pub small_machine: bool,
 }
 
 impl Default for LiveOptions {
     fn default() -> Self {
-        LiveOptions { retry: Backoff::default(), segment_sec: 4, window: 6 }
+        LiveOptions {
+            retry: Backoff::default(),
+            segment_sec: 4,
+            window_sec: 24,
+            start_over: false,
+            max_height: None,
+            slate: None,
+            small_machine: false,
+        }
     }
 }
 
@@ -169,10 +187,6 @@ pub struct StartedStream {
     /// Whether it has a picture.
     pub has_video: bool,
 }
-
-/// A module's stream is a transport stream, said outright so FFmpeg doesn't wait for a live stream to be long enough to
-/// guess it, and looked at briefly so the first piece comes soon.
-const PIPE_FORMAT: [&str; 6] = ["-f", "mpegts", "-probesize", "500000", "-analyzeduration", "1000000"];
 
 const HEAD: usize = 188 * 64;
 
@@ -317,8 +331,8 @@ impl App {
     }
 
     /// Starts a live stream for this sign-in. Whether it has a picture is what the stream's start shows, so radio is
-    /// sound only. A stream of a module that drops is opened again with the same address, and the playlist marks the
-    /// break.
+    /// sound only. A stream of a module that is cut is opened again with the same address, and the playlist marks the
+    /// break; five failures in a row end it.
     ///
     /// # Errors
     /// A [`Problem`] when the account's time is up, the source can't be read, or this server can't convert video.
@@ -333,106 +347,73 @@ impl App {
         let id = new_id()?;
         let dir = engine.dir.join(format!("live-{}", id.trim_start_matches("v-")));
         tokio::fs::create_dir_all(&dir).await.map_err(|e| Problem::internal(&e))?;
-        let (input, first, again, has_video) = match source {
+        let (input, first, again, has_video, hdr) = match source {
             LiveSource::Playout { items } => {
                 let list = dir.join("playout.ffconcat");
                 let mut text = String::from("ffconcat version 1.0\n");
                 for (n, item) in items.iter().enumerate() {
                     let ok = wms_guard::check(&item.path, None).map_err(protected)?;
-                    text.push_str(&format!(
-                        "file '{}'\n",
-                        ok.as_path().to_string_lossy().replace('\\', "/").replace('\'', "'\\''")
-                    ));
+                    let name = ok.as_path().to_string_lossy().to_string();
+                    if name.contains(['\n', '\r']) {
+                        return Err(Problem::new(
+                            http::StatusCode::UNPROCESSABLE_ENTITY,
+                            "unreadable_file",
+                            "That name can't be played",
+                        ));
+                    }
+                    text.push_str(&format!("file '{}'\n", name.replace('\\', "/").replace('\'', "'\\''")));
                     if n == 0 && item.start_sec > 0.0 {
                         text.push_str(&format!("inpoint {:.3}\n", item.start_sec));
                     }
                 }
                 tokio::fs::write(&list, text).await.map_err(|e| Problem::internal(&e))?;
-                let has_video = match items.first() {
-                    Some(item) => engine.tools.probe(&item.path).await.map(|i| i.video().is_some()).unwrap_or(true),
-                    None => true,
+                let info = match items.first() {
+                    Some(item) => engine.tools.probe(&item.path).await.ok(),
+                    None => None,
                 };
-                (Input::parts(wms_guard::check(&list, None).map_err(protected)?), None, None, has_video)
+                let has_video = info.as_ref().is_none_or(|i| i.video().is_some());
+                let hdr = info.as_ref().is_some_and(|i| !i.hdr.is_empty());
+                (Input::parts(wms_guard::check(&list, None).map_err(protected)?), None, None, has_video, hdr)
             }
             LiveSource::Feature { name, route } => {
                 let again = self.reopen(viewer, name, route)?;
                 let feed = again.open().await?;
-                let has_video = engine
-                    .tools
-                    .probe_bytes(&feed.head, Some("mpegts"))
-                    .await
-                    .map(|i| i.video().is_some())
-                    .unwrap_or(true);
+                let info = engine.tools.probe_bytes(&feed.head, Some("mpegts")).await.ok();
+                let has_video = info.as_ref().is_none_or(|i| i.video().is_some());
+                let hdr = info.as_ref().is_some_and(|i| !i.hdr.is_empty());
                 let checked = wms_guard::check_stream("pipe:0", &feed.head, None).map_err(protected)?;
-                (Input::file(checked), Some(feed), Some(again), has_video)
+                (Input::file(checked), Some(feed), Some(again), has_video, hdr)
             }
         };
-        let playlist = dir.join("live.m3u8");
-        let ffmpeg = engine.tools.ffmpeg.clone();
-        let args_for = {
-            let (dir, playlist, options) = (dir.clone(), playlist.clone(), options.clone());
-            let realtime = first.is_none();
-            move |restart: bool| {
-                let mut args = base_args();
-                if realtime {
-                    args.push("-re".into());
-                } else {
-                    args.extend(PIPE_FORMAT.map(Into::into));
-                }
-                args.extend(input.args());
-                if has_video {
-                    args.extend(
-                        ["-map", "0:v:0?", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p"]
-                            .map(Into::into),
-                    );
-                    // A piece starts on a key picture, so it is as long as asked and not as long as the picture's own
-                    // spacing of them.
-                    args.extend(
-                        [
-                            "-force_key_frames".to_owned(),
-                            format!("expr:gte(t,n_forced*{})", options.segment_sec.max(1)),
-                            "-sc_threshold".into(),
-                            "0".into(),
-                        ]
-                        .map(Into::into),
-                    );
-                } else {
-                    args.push("-vn".into());
-                }
-                args.extend(["-map", "0:a:0?", "-c:a", "aac", "-ac", "2"].map(Into::into));
-                // After a drop the list goes on from where it was, and says that the picture jumps.
-                let mut flags = String::from("delete_segments+independent_segments+omit_endlist");
-                if restart {
-                    flags.push_str("+append_list+discont_start");
-                }
-                args.extend(
-                    [
-                        "-f".to_owned(),
-                        "hls".into(),
-                        "-hls_time".into(),
-                        options.segment_sec.max(1).to_string(),
-                        "-hls_list_size".into(),
-                        options.window.max(2).to_string(),
-                        "-hls_flags".into(),
-                        flags,
-                        "-hls_segment_filename".into(),
-                        dir.join("seg%05d.ts").to_string_lossy().replace('\\', "/"),
-                        playlist.to_string_lossy().replace('\\', "/"),
-                    ]
-                    .map(Into::into),
-                );
-                args
-            }
+        let spec = LiveSpec {
+            segment_sec: options.segment_sec,
+            window_sec: options.window_sec,
+            start_over: options.start_over,
+            max_height: options.max_height,
+            small: options.small_machine,
+            has_video,
+            hdr,
+            feed: first.is_some(),
         };
-        let retry = options.retry;
+        if spec.tone_map() == ToneMap::Left {
+            tracing::info!(target: "transcode", "a high dynamic range picture is left as it is: this machine could not map it fast enough");
+        }
+        let playlist = live::playlist_path(&dir);
+        let (height, mut height_changes) = tokio::sync::watch::channel(options.max_height);
+        let (ffmpeg, task_dir) = (engine.tools.ffmpeg.clone(), dir.clone());
+        let (retry, slate) = (options.retry, options.slate.clone());
         let task = tokio::spawn(async move {
             let mut feed = first;
             let mut restart = false;
+            let mut failures = 0u32;
             loop {
+                let mut now = spec.clone();
+                now.max_height = *height_changes.borrow_and_update();
                 let piped = feed.is_some();
+                let args = live::live_args(&now, input.args(), &task_dir, restart);
                 let spawned = Child::spawn_with_stdin(
                     &ffmpeg,
-                    &args_for(restart),
+                    &args,
                     false,
                     if piped { Stdio::piped() } else { Stdio::null() },
                     Stdio::null(),
@@ -440,6 +421,7 @@ impl App {
                 );
                 let Ok(mut child) = spawned else { return };
                 let stdin = child.inner_mut().stdin.take();
+                let started = std::time::Instant::now();
                 let feeding = async {
                     if let (Some(feed), Some(stdin)) = (feed.take(), stdin) {
                         pump(feed, stdin).await;
@@ -448,17 +430,58 @@ impl App {
                 let waiting = async {
                     let _ = child.wait().await;
                 };
-                tokio::join!(feeding, waiting);
+                // A change of the picture's height starts FFmpeg again where the stream is.
+                let changed = tokio::select! {
+                    () = async { tokio::join!(feeding, waiting); } => false,
+                    r = height_changes.changed() => r.is_ok(),
+                };
+                if changed {
+                    let _ = child.kill().await;
+                    restart = true;
+                    // What fed the run is let go, and the stream opened again for the next.
+                }
+                let ran_well = started.elapsed() >= live::RAN_WELL;
                 // A playout that has run through is over; a stream of a module that stopped is opened again.
-                let Some(again) = &again else { return };
-                match again.again(retry).await {
+                let Some(reopen) = &again else {
+                    if changed {
+                        restart = true;
+                        continue;
+                    }
+                    return;
+                };
+                if !changed {
+                    if ran_well {
+                        failures = 0;
+                    } else {
+                        failures += 1;
+                        match live::retry_wait(failures, retry.first) {
+                            Some(wait) => tokio::time::sleep(wait).await,
+                            None => return,
+                        }
+                    }
+                }
+                // While the source is away a stand-in picture is shown, if there is one.
+                let stand_in = slate.as_ref().and_then(|s| {
+                    Child::spawn(&ffmpeg, &live::slate_args(&now, s, &task_dir), false, Stdio::null(), Stdio::null())
+                        .ok()
+                });
+                let reopened =
+                    reopen.again(Backoff { first: retry.first.min(Duration::from_secs(1)), max: retry.max }).await;
+                drop(stand_in);
+                match reopened {
                     Ok(next) => feed = Some(next),
                     Err(_) => return,
                 }
                 restart = true;
             }
         });
-        let run = Arc::new(LiveRun { dir, playlist, task: tokio::sync::Mutex::new(Some(task)) });
+        let run = Arc::new(LiveRun {
+            dir,
+            playlist,
+            segment_sec: spec.segment(),
+            height,
+            task: tokio::sync::Mutex::new(Some(task)),
+        });
         let stopper: Stopper = {
             let run = run.clone();
             Arc::new(move || {
@@ -466,10 +489,25 @@ impl App {
                 Box::pin(async move { run.stop().await })
             })
         };
-        let entry =
-            Entry::new(viewer.account.id, viewer.session, How::Live(run), PathBuf::new(), playing).stopping(stopper);
+        let entry = Entry::new(viewer.account.id, viewer.session, How::Live(run), PathBuf::new(), playing)
+            .idle_after(live::IDLE_STOP)
+            .stopping(stopper);
+        // TODO: tell core that a stream ended through idleness (a transcode-ended change) when core has one.
         self.playbacks.insert(id.clone(), entry);
         Ok(StartedStream { url: Some(address(&id, "master.m3u8")), id, has_video })
+    }
+
+    /// Changes the tallest picture of a running live stream; FFmpeg goes on from where the stream is and the playlist
+    /// marks the break.
+    pub fn change_live(&self, session: i64, id: &str, max_height: Option<u32>) -> bool {
+        let Ok(entry) = self.playbacks.get(id) else { return false };
+        if entry.login != session {
+            return false;
+        }
+        match &entry.how {
+            How::Live(run) => run.height.send(max_height).is_ok(),
+            _ => false,
+        }
     }
 
     /// Writes a source to a file for this sign-in, with no picture shown and no screen time counted. When a module's
@@ -510,7 +548,7 @@ impl App {
         };
         let mut args = base_args();
         if first.is_some() {
-            args.extend(PIPE_FORMAT.map(Into::into));
+            args.extend(live::feed_input());
         }
         args.extend(input.args());
         args.extend(["-map", "0", "-c", "copy", "-f", "mpegts", "pipe:1"].map(Into::into));
@@ -601,6 +639,8 @@ impl App {
         let run = Arc::new(LiveRun {
             dir: PathBuf::new(),
             playlist: PathBuf::new(),
+            segment_sec: 0,
+            height: tokio::sync::watch::channel(None).0,
             task: tokio::sync::Mutex::new(Some(task)),
         });
         let stopper: Stopper = {

@@ -239,17 +239,7 @@ impl App {
                 if let Ok(text) = tokio::fs::read_to_string(&run.playlist).await
                     && text.contains("#EXTINF")
                 {
-                    let lines: Vec<String> = text
-                        .lines()
-                        .map(|l| {
-                            if l.ends_with(".ts") && !l.starts_with('#') {
-                                format!("segments/{l}")
-                            } else {
-                                l.to_owned()
-                            }
-                        })
-                        .collect();
-                    return Ok(lines.join("\n") + "\n");
+                    return Ok(crate::live::player_playlist(&text, run.segment_sec));
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }

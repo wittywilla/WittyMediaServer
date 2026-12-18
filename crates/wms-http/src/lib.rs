@@ -8,6 +8,7 @@ mod events;
 mod folders;
 mod host_media;
 mod internet;
+mod live;
 mod network;
 mod pages;
 mod play;

@@ -1313,7 +1313,7 @@ async fn a_live_stream_from_a_module_slides_and_ends_with_its_stop() {
     server.app.with_module_reader(Arc::new(fake.clone()));
     let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
     let source = wms_http::LiveSource::Feature { name: "tv.tuner".into(), route: "/stream/slot1".into() };
-    let options = wms_http::LiveOptions { segment_sec: 1, window: 3, ..wms_http::LiveOptions::default() };
+    let options = wms_http::LiveOptions { segment_sec: 1, window_sec: 3, ..wms_http::LiveOptions::default() };
     let started = server.app.start_live(&viewer, source, &options).await.unwrap();
     assert!(started.has_video, "the start of the stream shows a picture");
     assert_eq!(
@@ -1446,7 +1446,7 @@ async fn a_live_stream_that_drops_goes_on_at_the_same_address_with_a_break_marke
     let source = wms_http::LiveSource::Feature { name: "tv.tuner".into(), route: "/stream/slot1".into() };
     let options = wms_http::LiveOptions {
         segment_sec: 1,
-        window: 10,
+        window_sec: 10,
         retry: wms_http::Backoff { first: Duration::from_millis(50), max: Duration::from_millis(200) },
     };
     let started = server.app.start_live(&viewer, source, &options).await.unwrap();

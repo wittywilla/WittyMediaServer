@@ -147,6 +147,10 @@ impl Drop for DiscRun {
 pub(crate) struct LiveRun {
     pub dir: PathBuf,
     pub playlist: PathBuf,
+    /// The length of its pieces, for the playlist a player reads.
+    pub segment_sec: u32,
+    /// The tallest picture wanted; changing it starts FFmpeg again where it was.
+    pub height: tokio::sync::watch::Sender<Option<u32>>,
     pub task: tokio::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
@@ -226,6 +230,8 @@ pub(crate) struct Entry {
     pub playing: Option<Playing>,
     /// Not let go when nobody asks for it: a recording goes on until it is stopped.
     pub keep: bool,
+    /// How long it may go unasked for, where that isn't the usual time (a live stream).
+    pub idle: Option<Duration>,
     /// The list that joins the parts of a film, removed with the playback.
     list: Option<PathBuf>,
     stopper: Option<Stopper>,
@@ -258,6 +264,7 @@ impl Entry {
             start: 0,
             playing,
             keep: false,
+            idle: None,
             list: None,
             stopper: None,
             cut: tokio::sync::watch::channel(false).0,
@@ -279,6 +286,13 @@ impl Entry {
             Some(p) => p.ended().await,
             None => std::future::pending().await,
         }
+    }
+
+    /// It ends when nothing has asked for it for this long.
+    #[must_use]
+    pub(crate) fn idle_after(mut self, idle: Duration) -> Entry {
+        self.idle = Some(idle);
+        self
     }
 
     #[must_use]
@@ -380,7 +394,7 @@ impl Playbacks {
     /// Adds one. Ones nobody has used lately go now, so nothing needs a timer.
     pub(crate) fn insert(&self, id: String, entry: Entry) {
         let mut map = self.map();
-        map.retain(|_, e| e.keep || used(e).elapsed() < self.idle);
+        map.retain(|_, e| e.keep || used(e).elapsed() < e.idle.unwrap_or(self.idle));
         map.insert(id, Arc::new(entry));
     }
 
@@ -389,7 +403,7 @@ impl Playbacks {
     pub(crate) fn get(&self, id: &str) -> Result<Arc<Entry>, Problem> {
         let mut map = self.map();
         let entry = map.get(id).cloned().ok_or_else(Problem::not_found)?;
-        if !entry.keep && used(&entry).elapsed() >= self.idle {
+        if !entry.keep && used(&entry).elapsed() >= entry.idle.unwrap_or(self.idle) {
             map.remove(id);
             return Err(Problem::not_found());
         }

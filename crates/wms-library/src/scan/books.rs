@@ -390,7 +390,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
             let mut picked = None;
             for (_, c) in all {
                 let p = c.path.clone();
-                match r.blocking(move || protection(&p)).await? {
+                match Box::pin(r.blocking(move || protection(&p))).await? {
                     None => {
                         picked = Some(c);
                         break;
@@ -429,7 +429,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         let mut d_extra = serde_json::Map::new();
         if ext == "pdf" {
             let p = c.path.clone();
-            if let Some(t) = r.blocking(move || pdf_title(&p)).await? {
+            if let Some(t) = Box::pin(r.blocking(move || pdf_title(&p))).await? {
                 title = t;
             } else {
                 title = stem.clone();

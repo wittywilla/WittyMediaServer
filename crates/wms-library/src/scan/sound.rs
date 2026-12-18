@@ -16,7 +16,7 @@ impl Runner {
     /// Gives titles that have no sound format one, at most [`MAX_FILLS`] a scan.
     pub(crate) async fn fill_sounds(&mut self) -> R<()> {
         let library = self.library;
-        let todo = self.read(move |c| wanting(c, library, MAX_FILLS)).await?;
+        let todo = Box::pin(self.read(move |c| wanting(c, library, MAX_FILLS))).await?;
         if todo.is_empty() {
             return Ok(());
         }
@@ -37,13 +37,13 @@ impl Runner {
             // What has no sound at all is marked, so it is not looked at again.
             let format =
                 info.as_ref().and_then(|i| i.audio().next().map(wms_media::audio_format_name)).unwrap_or_default();
-            self.write(move |tx| {
+            Box::pin(self.write(move |tx| {
                 tx.execute(
                     "UPDATE items SET extra = json_set(extra, '$.audioFormat', ?2) WHERE id = ?1",
                     wms_db::rusqlite::params![item, format],
                 )?;
                 Ok(())
-            })
+            }))
             .await?;
             self.progress(|p| p.done = n as u64 + 1);
         }

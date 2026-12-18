@@ -598,7 +598,7 @@ impl Runner {
         };
         let task = tokio::spawn(async move {
             let mut me = self;
-            let r = me.scan().await;
+            let r = Box::pin(me.scan()).await;
             (r, me.problems_count(), me.done)
         });
         let (result, problems, files) = match task.await {

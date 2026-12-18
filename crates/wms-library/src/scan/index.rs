@@ -189,7 +189,7 @@ impl Runner {
     /// What the library already knows of these files, in one go (LIB-012).
     pub(crate) async fn known(&self, cands: &[Cand]) -> R<HashMap<String, Known>> {
         let paths: Vec<String> = cands.iter().map(Cand::key).collect();
-        self.read(move |c| store::known(c, &paths)).await
+        Box::pin(self.read(move |c| store::known(c, &paths))).await
     }
 
     /// Splits a folder into what is unchanged (seen again, no need to read) and what is new or changed.

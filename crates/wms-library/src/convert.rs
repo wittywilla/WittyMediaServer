@@ -522,13 +522,13 @@ impl Library {
         }
         let total = items.len() + shows.len() + songs.len() + albums.len();
         let mut g = Gather { skip: &skip, o, stop, told, total, done: 0 };
-        if self.gather_titles(items, &mut g, &mut rep).await?
-            || self.gather_shows(shows, &mut g, &mut rep).await?
-            || self.gather_songs(songs, &mut g, &mut rep).await?
+        if Box::pin(self.gather_titles(items, &mut g, &mut rep)).await?
+            || Box::pin(self.gather_shows(shows, &mut g, &mut rep)).await?
+            || Box::pin(self.gather_songs(songs, &mut g, &mut rep)).await?
         {
             return Ok(rep);
         }
-        self.gather_albums(albums, &mut g, &mut rep).await?;
+        Box::pin(self.gather_albums(albums, &mut g, &mut rep)).await?;
         Ok(rep)
     }
 

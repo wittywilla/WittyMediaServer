@@ -481,7 +481,7 @@ impl Library {
         order.sort_unstable();
         order.dedup();
         for id in order {
-            let inp = match self.db.read(move |c0| read_inputs(c0, id)).await {
+            let inp = match Box::pin(self.db.read(move |c0| read_inputs(c0, id))).await {
                 Ok(i) => i,
                 Err(Error::NotFound) | Err(Error::Invalid { .. }) => {
                     report.skipped += 1;

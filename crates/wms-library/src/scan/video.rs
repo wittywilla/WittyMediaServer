@@ -305,7 +305,7 @@ where
                 && u.cands[0].folder.is_none()
             {
                 let (p, s) = (u.cands[0].path.clone(), u.cands[0].size);
-                disc = r.blocking(move || image_kind(&p, s)).await?;
+                disc = Box::pin(r.blocking(move || image_kind(&p, s))).await?;
                 if disc.is_none() {
                     r.failed_file(&u.cands[0].path, "This file isn't a disc, so it was left out.");
                     continue;

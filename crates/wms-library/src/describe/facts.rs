@@ -57,7 +57,7 @@ impl Library {
         self.update_facts(|p| p.total = ids.len() as u64);
         let (mut asked, mut found) = (0, 0);
         for id in ids {
-            let inp = self.db.read(move |c| read_inputs(c, id)).await?;
+            let inp = Box::pin(self.db.read(move |c| read_inputs(c, id))).await?;
             if inp.title.state.kind != TitleKind::Show {
                 continue;
             }

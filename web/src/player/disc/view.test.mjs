@@ -122,3 +122,11 @@ test('a disc’s saved choices are kept under its item number, or a stable negat
   assert.ok(a < 0 && Number.isInteger(a))
   assert.ok(discKey('m', '') < 0)
 })
+
+test("a disc's own insert effect is read from fx, and anything else is left to the viewer", () => {
+  assert.equal(discQuery('?fx=on').fx, true)
+  assert.equal(discQuery('?fx=off').fx, false)
+  assert.equal(discQuery('').fx, undefined)
+  assert.equal(discQuery('?fx=maybe').fx, undefined)
+  assert.equal(discQuery('?fx=off&mode=title').startPref, 'title', 'with a start mode')
+})

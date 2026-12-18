@@ -14,6 +14,7 @@ import { useReload } from './forms'
 import { kindName, roleName } from './roles'
 import { useSession } from './session'
 import { useHeadingFocus, useTitle } from './ui/a11y'
+import { PlayerHost } from './player/PlayerHost'
 import { Brand, BrandMark, EmptyState, LoadFailed, NotFound, Spinner } from './ui/parts'
 import { why } from './words'
 
@@ -88,6 +89,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
         )} />
       </header>
       <main id="main" tabIndex={-1} className="app-content">
+        <PlayerHost>
         <Suspense fallback={<Spinner />}>
           <Routes>
             <Route index element={<Home />} />
@@ -97,6 +99,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
+        </PlayerHost>
       </main>
     </div>
   )

@@ -53,6 +53,7 @@ impl Error {
 static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
+    wms_media::child_shim::run_if_asked();
     // Removing the program, and securing the service's folder, are done before anything else is read or opened.
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(code) = wms_update::uninstall::intercept(&args) {

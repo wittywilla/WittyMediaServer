@@ -391,7 +391,8 @@ impl Service {
     async fn apply(&self, settings: RemoteSettings) -> String {
         let state = Arc::new(NetState::build(settings, &self.inner.start));
         *self.inner.state.write().unwrap_or_else(PoisonError::into_inner) = state.clone();
-        let host = if self.inner.listen.ip().is_unspecified() { String::new() } else { self.inner.listen.ip().to_string() };
+        let host =
+            if self.inner.listen.ip().is_unspecified() { String::new() } else { self.inner.listen.ip().to_string() };
         let error = match self.inner.https.apply(state.https_config(&host)).await {
             Ok(()) => String::new(),
             Err(e) => e.to_string(),
@@ -605,7 +606,8 @@ impl Service {
                 last_seen: None,
             })
             .collect();
-        let standing = words::describe(&Facts { on: state.on, local_only, plain_away: cfg.allow_plain_away, ways, proof, now });
+        let standing =
+            words::describe(&Facts { on: state.on, local_only, plain_away: cfg.allow_plain_away, ways, proof, now });
         let mut notices = Vec::new();
         if local_only && state.on && state.policy.trusted.is_empty() {
             notices.push(Notice {
@@ -723,26 +725,40 @@ impl Service {
         };
         let base = state.public_url.clone();
         if base.is_empty() {
-            add("Outside address", StepState::Fail, "There is no outside address yet. Enter your domain name above first.".into());
+            add(
+                "Outside address",
+                StepState::Fail,
+                "There is no outside address yet. Enter your domain name above first.".into(),
+            );
             return steps;
         }
-        let Some(host) = base.parse::<http::Uri>().ok().and_then(|u| u.host().map(|h| h.trim_matches(['[', ']']).to_string())) else {
+        let Some(host) =
+            base.parse::<http::Uri>().ok().and_then(|u| u.host().map(|h| h.trim_matches(['[', ']']).to_string()))
+        else {
             add("Outside address", StepState::Fail, "The outside address can't be read.".into());
             return steps;
         };
         let ips: Vec<std::net::IpAddr> = match host.parse::<std::net::IpAddr>() {
             Ok(ip) => vec![ip],
-            Err(_) => match tokio::time::timeout(Duration::from_secs(15), tokio::net::lookup_host((host.as_str(), 0))).await {
-                Ok(Ok(found)) => {
-                    let mut list: Vec<std::net::IpAddr> = found.map(|a| crate::net::clean(a.ip())).collect();
-                    list.dedup();
-                    list
+            Err(_) => {
+                match tokio::time::timeout(Duration::from_secs(15), tokio::net::lookup_host((host.as_str(), 0))).await {
+                    Ok(Ok(found)) => {
+                        let mut list: Vec<std::net::IpAddr> = found.map(|a| crate::net::clean(a.ip())).collect();
+                        list.dedup();
+                        list
+                    }
+                    _ => Vec::new(),
                 }
-                _ => Vec::new(),
-            },
+            }
         };
         if ips.is_empty() {
-            add("Domain name", StepState::Fail, format!("“{host}” doesn't lead anywhere yet. Check the name at your domain or dynamic DNS provider; changes can take a while to spread."));
+            add(
+                "Domain name",
+                StepState::Fail,
+                format!(
+                    "“{host}” doesn't lead anywhere yet. Check the name at your domain or dynamic DNS provider; changes can take a while to spread."
+                ),
+            );
         } else {
             let router = self.known_outside_ip();
             let list: Vec<String> = ips.iter().map(ToString::to_string).collect();
@@ -750,9 +766,21 @@ impl Service {
             let private = ips.iter().any(|a| crate::net::is_private(*a) || a.is_loopback());
             let matches = !router.is_empty() && list.contains(&router);
             if private {
-                add("Domain name", StepState::Fail, format!("{host} points to an address inside a home network ({joined}). It should point to your router's outside address."));
+                add(
+                    "Domain name",
+                    StepState::Fail,
+                    format!(
+                        "{host} points to an address inside a home network ({joined}). It should point to your router's outside address."
+                    ),
+                );
             } else if !router.is_empty() && !matches {
-                add("Domain name", StepState::Warn, format!("{host} points to {joined}, but your router says its outside address is {router}. If you use a reverse proxy elsewhere that's fine; otherwise update the name."));
+                add(
+                    "Domain name",
+                    StepState::Warn,
+                    format!(
+                        "{host} points to {joined}, but your router says its outside address is {router}. If you use a reverse proxy elsewhere that's fine; otherwise update the name."
+                    ),
+                );
             } else if !router.is_empty() {
                 add("Domain name", StepState::Ok, format!("{host} points to your router's outside address, {router}."));
             } else {
@@ -764,7 +792,11 @@ impl Service {
                 Some(a) => add("HTTPS port", StepState::Ok, format!("Port {} is open on this computer.", a.port())),
                 None => {
                     let error = self.inner.https.status().await.error;
-                    add("HTTPS port", StepState::Fail, format!("The HTTPS port isn't open. {error}").trim_end().to_string());
+                    add(
+                        "HTTPS port",
+                        StepState::Fail,
+                        format!("The HTTPS port isn't open. {error}").trim_end().to_string(),
+                    );
                 }
             }
         }
@@ -778,12 +810,30 @@ impl Service {
         let asked = self.ask_itself(&base, &nonce).await;
         locked(&self.inner.reach).own.clear();
         match asked {
-            Ok(200) => add("Answer", StepState::Ok, format!("Asking {base} from this computer reached this very server, with a valid certificate.")),
-            Ok(code) => add("Answer", StepState::Warn, format!("Something answers at {base}, but it isn't this server (status {code}).")),
+            Ok(200) => add(
+                "Answer",
+                StepState::Ok,
+                format!("Asking {base} from this computer reached this very server, with a valid certificate."),
+            ),
+            Ok(code) => add(
+                "Answer",
+                StepState::Warn,
+                format!("Something answers at {base}, but it isn't this server (status {code})."),
+            ),
             Err(words) if words.contains("certificate") => {
-                add("Answer", StepState::Warn, format!("The address answers, but its certificate isn't accepted: {words}"));
+                add(
+                    "Answer",
+                    StepState::Warn,
+                    format!("The address answers, but its certificate isn't accepted: {words}"),
+                );
             }
-            Err(_) => add("Answer", StepState::Warn, format!("This computer couldn't reach {base}. Many routers don't allow that from inside the house, so this doesn't mean it fails from outside: run the test with your phone.")),
+            Err(_) => add(
+                "Answer",
+                StepState::Warn,
+                format!(
+                    "This computer couldn't reach {base}. Many routers don't allow that from inside the house, so this doesn't mean it fails from outside: run the test with your phone."
+                ),
+            ),
         }
         steps
     }
@@ -794,7 +844,9 @@ impl Service {
         options.connect_timeout = Duration::from_secs(5);
         options.read_timeout = Duration::from_secs(6);
         let client = wms_net::Client::new(options).map_err(|e| e.to_string())?;
-        let uri: http::Uri = format!("{}/api/v2/reach/{nonce}", base.trim_end_matches('/')).parse().map_err(|e: http::uri::InvalidUri| e.to_string())?;
+        let uri: http::Uri = format!("{}/api/v2/reach/{nonce}", base.trim_end_matches('/'))
+            .parse()
+            .map_err(|e: http::uri::InvalidUri| e.to_string())?;
         let answer = tokio::time::timeout(Duration::from_secs(6), client.send(wms_net::Request::get(uri)))
             .await
             .map_err(|_| "no answer in time".to_string())?

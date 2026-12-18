@@ -186,11 +186,150 @@ pub fn pdf_title(path: &Path) -> Option<String> {
     None
 }
 
+/// Why a book can't be read (LIB-090).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Protection {
+    /// A password is set on it.
+    Password,
+    /// Copy protection (a licence, or chapters that are scrambled).
+    Copy,
+}
+
+static ENCRYPTED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?is)<(?:\w+:)?EncryptedData\b.*?</(?:\w+:)?EncryptedData>"#).expect("a fixed pattern")
+});
+static ALGORITHM: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?is)Algorithm\s*=\s*["']([^"']*)["']"#).expect("a fixed pattern"));
+static TARGET: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?is)<(?:\w+:)?CipherReference\b[^>]*URI\s*=\s*["']([^"']*)["']"#).expect("a fixed pattern"));
+
+fn extension(name: &str) -> String {
+    name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default()
+}
+
+/// A font file locked away does not stop a book reading; the text does.
+fn is_font(name: &str) -> bool {
+    matches!(extension(name).as_str(), "otf" | "ttf" | "ttc" | "woff" | "woff2" | "eot" | "pfb" | "pfa" | "dfont" | "cff" | "odttf")
+}
+
+fn is_chapter(name: &str) -> bool {
+    matches!(extension(name).as_str(), "xhtml" | "xht" | "html" | "htm" | "opf" | "ncx" | "xml")
+}
+
+/// The two ways a publisher scrambles an embedded font; the book's own text is untouched.
+fn font_scrambling(algorithm: &str) -> bool {
+    matches!(algorithm.trim(), "http://www.idpf.org/2008/embedding" | "http://ns.adobe.com/pdf/enc#RC")
+}
+
+/// Whether a chapter reads as text: scrambled data does not stay text for long.
+fn reads_as_text(b: &[u8]) -> bool {
+    if b.starts_with(&[0xFF, 0xFE]) || b.starts_with(&[0xFE, 0xFF]) {
+        return true;
+    }
+    (0..4.min(b.len() + 1)).any(|cut| {
+        let s = &b[..b.len() - cut];
+        std::str::from_utf8(s).is_ok() && !s.contains(&0)
+    })
+}
+
+/// Why an EPUB can't be read, or `None` when it can (LIB-090). Nothing here removes the protection or reads what it
+/// protects. A file that isn't a ZIP at all is not this function's to judge.
+pub fn epub_protection(path: &Path) -> Option<Protection> {
+    let f = std::fs::File::open(path).ok()?;
+    let mut zip = zip::ZipArchive::new(std::io::BufReader::new(f)).ok()?;
+    let names: Vec<String> = zip.file_names().map(str::to_owned).collect();
+    for i in 0..zip.len() {
+        if zip.by_index_raw(i).is_ok_and(|e| e.encrypted()) {
+            return Some(Protection::Password);
+        }
+    }
+    let find = |want: &str| names.iter().find(|n| n.eq_ignore_ascii_case(want)).cloned();
+    let looks_locked = |zip: &mut zip::ZipArchive<std::io::BufReader<std::fs::File>>| {
+        // Unreadable list: a licence beside it, or chapters that are no text, is what a locked book looks like.
+        if ["META-INF/rights.xml", "META-INF/license.lcpl", "META-INF/sinf.xml"].iter().any(|n| find(n).is_some()) {
+            return Some(Protection::Copy);
+        }
+        let chapter = names.iter().find(|n| {
+            let l = n.to_ascii_lowercase();
+            !l.starts_with("meta-inf/") && is_chapter(n) && !l.ends_with(".opf")
+        })?;
+        let mut head = Vec::new();
+        zip.by_name(chapter).ok()?.take(4096).read_to_end(&mut head).ok()?;
+        (!reads_as_text(&head)).then_some(Protection::Copy)
+    };
+    let Some(enc) = find("META-INF/encryption.xml") else { return None };
+    let mut raw = Vec::new();
+    let read = zip.by_name(&enc).ok().map(|e| e.take(8 << 20).read_to_end(&mut raw));
+    if !matches!(read, Some(Ok(_))) {
+        return looks_locked(&mut zip);
+    }
+    let text = String::from_utf8_lossy(&raw);
+    if !text.contains("EncryptedData") && !text.contains("encryption") {
+        return looks_locked(&mut zip);
+    }
+    for block in ENCRYPTED.find_iter(&text) {
+        let block = block.as_str();
+        let algorithm = ALGORITHM.captures(block).and_then(|m| m.get(1)).map_or("", |m| m.as_str());
+        let target = TARGET.captures(block).and_then(|m| m.get(1)).map_or("", |m| m.as_str());
+        if font_scrambling(algorithm) {
+            if is_chapter(target) {
+                return Some(Protection::Copy);
+            }
+        } else if !is_font(target) {
+            return Some(Protection::Copy);
+        }
+    }
+    None
+}
+
+/// Whether a PDF asks for a password or is copy-protected: it has an encryption dictionary.
+pub fn pdf_protection(path: &Path) -> Option<Protection> {
+    let mut f = std::fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    let mut head = Vec::new();
+    (&mut f).take(1 << 20).read_to_end(&mut head).ok()?;
+    if !head.starts_with(b"%PDF") {
+        return None;
+    }
+    let mut tail = Vec::new();
+    if len > (2 << 20) {
+        f.seek(SeekFrom::Start(len - (1 << 20))).ok()?;
+        f.take(1 << 20).read_to_end(&mut tail).ok()?;
+    }
+    [&tail, &head].iter().any(|h| h.windows(8).any(|w| w == b"/Encrypt")).then_some(Protection::Copy)
+}
+
+/// Kindle and Mobipocket books keep a scrambling type in their first record: anything but none is copy protection.
+pub fn kindle_protection(path: &Path) -> Option<Protection> {
+    let mut f = std::fs::File::open(path).ok()?;
+    let mut head = [0u8; 82];
+    f.read_exact(&mut head).ok()?;
+    if &head[60..68] != b"BOOKMOBI" && &head[60..68] != b"TEXtREAd" {
+        return None;
+    }
+    let first = u64::from(u32::from_be_bytes([head[78], head[79], head[80], head[81]]));
+    f.seek(SeekFrom::Start(first)).ok()?;
+    let mut rec = [0u8; 14];
+    f.read_exact(&mut rec).ok()?;
+    (u16::from_be_bytes([rec[12], rec[13]]) != 0).then_some(Protection::Copy)
+}
+
+/// Why a book file can't be read, by its format.
+pub fn protection(path: &Path) -> Option<Protection> {
+    match extension(&path.to_string_lossy()).as_str() {
+        "epub" => epub_protection(path),
+        "pdf" => pdf_protection(path),
+        "mobi" | "azw" | "azw3" => kindle_protection(path),
+        _ => None,
+    }
+}
+
 /// One folder of books.
 pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R<()> {
     let cands = r.candidates(items).await?;
     // The best format of each name in the folder.
     let mut best: BTreeMap<String, (u8, Cand, Vec<String>)> = BTreeMap::new();
+    let mut others: BTreeMap<String, Vec<(u8, Cand)>> = BTreeMap::new();
     for c in cands {
         let name = c.name();
         if junk(&name) || name.starts_with("._") {
@@ -206,7 +345,38 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         e.2.push(ext);
         if rk < e.0 {
             e.0 = rk;
-            e.1 = c;
+            e.1 = c.clone();
+        }
+        others.entry(c.name().rsplit_once('.').map_or(String::new(), |(s, _)| s.to_owned())).or_default().push((rk, c));
+    }
+    // A locked copy loses to a format that opens; with only locked ones, the best stays and says so (LIB-090).
+    let mut locked: BTreeMap<String, Protection> = BTreeMap::new();
+    for (stem, (_, chosen, formats)) in &mut best {
+        if formats.len() > 1 || matches!(extension(&chosen.name()).as_str(), "epub" | "pdf" | "mobi" | "azw" | "azw3") {
+            let mut all = others.remove(stem).unwrap_or_default();
+            all.sort_by_key(|(rk, _)| *rk);
+            let mut first_locked = None;
+            let mut picked = None;
+            for (_, c) in all {
+                let p = c.path.clone();
+                match r.blocking(move || protection(&p)).await? {
+                    None => {
+                        picked = Some(c);
+                        break;
+                    }
+                    Some(why) => {
+                        first_locked.get_or_insert((c, why));
+                    }
+                }
+            }
+            match (picked, first_locked) {
+                (Some(c), _) => *chosen = c,
+                (None, Some((c, why))) => {
+                    *chosen = c;
+                    locked.insert(stem.clone(), why);
+                }
+                (None, None) => {}
+            }
         }
     }
     let cands: Vec<Cand> = best.values().map(|(_, c, _)| c.clone()).collect();
@@ -242,6 +412,9 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
             d_extra.insert("issue".into(), json!(n));
         }
         d_extra.insert("format".into(), json!(ext));
+        if locked.contains_key(&stem) {
+            d_extra.insert("protected".into(), json!(true));
+        }
         d_extra.insert("formats".into(), json!(formats.get(&stem).cloned().unwrap_or_default()));
         d.extra = d_extra;
         d.files = vec![c.file_row(None)];
@@ -290,5 +463,67 @@ mod tests {
         let no = dir.path().join("d.pdf");
         std::fs::write(&no, b"not a pdf").unwrap();
         assert_eq!(pdf_title(&no), None);
+    }
+
+    fn epub(dir: &Path, name: &str, entries: &[(&str, &[u8])]) -> std::path::PathBuf {
+        use std::io::Write;
+        let p = dir.join(name);
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&p).unwrap());
+        for (n, body) in entries {
+            z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(body).unwrap();
+        }
+        z.finish().unwrap();
+        p
+    }
+
+    #[test]
+    fn protected_epubs_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let enc = |alg: &str, uri: &str| {
+            format!(
+                "<encryption xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><EncryptedData><EncryptionMethod Algorithm=\"{alg}\"/><CipherData><CipherReference URI=\"{uri}\"/></CipherData></EncryptedData></encryption>"
+            )
+        };
+        let plain = epub(dir.path(), "plain.epub", &[("OEBPS/ch1.xhtml", b"<html>hello</html>")]);
+        assert_eq!(epub_protection(&plain), None);
+        let fonts = enc("http://www.idpf.org/2008/embedding", "OEBPS/f.otf");
+        let scrambled_font = epub(dir.path(), "font.epub", &[("META-INF/encryption.xml", fonts.as_bytes()), ("OEBPS/ch1.xhtml", b"<html/>")]);
+        assert_eq!(epub_protection(&scrambled_font), None, "a scrambled font does not lock the text");
+        let locked = enc("http://www.w3.org/2001/04/xmlenc#aes128-cbc", "OEBPS/ch1.xhtml");
+        let drm = epub(dir.path(), "drm.epub", &[("META-INF/encryption.xml", locked.as_bytes())]);
+        assert_eq!(epub_protection(&drm), Some(Protection::Copy));
+        let scrambled_text = enc("http://www.idpf.org/2008/embedding", "OEBPS/ch1.xhtml");
+        let weird = epub(dir.path(), "weird.epub", &[("META-INF/encryption.xml", scrambled_text.as_bytes())]);
+        assert_eq!(epub_protection(&weird), Some(Protection::Copy));
+        let broken = epub(dir.path(), "broken.epub", &[("META-INF/encryption.xml", b"<<<"), ("META-INF/rights.xml", b"x")]);
+        assert_eq!(epub_protection(&broken), Some(Protection::Copy));
+        let noise = epub(dir.path(), "noise.epub", &[("META-INF/encryption.xml", b"<<<"), ("OEBPS/ch1.xhtml", &[0xC3, 0x28, 0, 0xFF, 0x80])]);
+        assert_eq!(epub_protection(&noise), Some(Protection::Copy));
+        let not_zip = dir.path().join("x.epub");
+        std::fs::write(&not_zip, b"nothing").unwrap();
+        assert_eq!(epub_protection(&not_zip), None);
+    }
+
+    #[test]
+    fn protected_pdfs_and_kindle_books_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let locked = dir.path().join("a.pdf");
+        std::fs::write(&locked, b"%PDF-1.4\n<< /Encrypt 5 0 R >>").unwrap();
+        assert_eq!(protection(&locked), Some(Protection::Copy));
+        let open = dir.path().join("b.pdf");
+        std::fs::write(&open, b"%PDF-1.4\n<< /Title (x) >>").unwrap();
+        assert_eq!(protection(&open), None);
+        let kindle = |name: &str, scrambling: u16| {
+            let mut b = vec![0u8; 200];
+            b[60..68].copy_from_slice(b"BOOKMOBI");
+            b[78..82].copy_from_slice(&100u32.to_be_bytes());
+            b[112..114].copy_from_slice(&scrambling.to_be_bytes());
+            let p = dir.path().join(name);
+            std::fs::write(&p, b).unwrap();
+            p
+        };
+        assert_eq!(protection(&kindle("free.mobi", 0)), None);
+        assert_eq!(protection(&kindle("locked.azw3", 2)), Some(Protection::Copy));
     }
 }

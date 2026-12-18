@@ -42,6 +42,7 @@ impl Runner {
     pub(crate) fn units(&self, dir: &Path, cands: Vec<Cand>) -> Vec<Unit> {
         let _ = dir;
         let mut parsed: Vec<(Cand, Parsed)> = Vec::with_capacity(cands.len());
+        let cands = super::disc::without_sheet_tracks(cands);
         for c in cands {
             let root = root_for(&self.roots, &c.path);
             let opts = ParseOptions {

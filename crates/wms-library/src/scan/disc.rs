@@ -45,6 +45,9 @@ fn utf16(s: &str) -> Vec<u8> {
 /// What an image holds: a DVD or Blu-ray when it has their folders, an audio CD when it is raw sectors with no file
 /// system, and nothing for anything else (the scan refuses it, LIB-022).
 pub fn image_kind(path: &Path, size: u64) -> Option<DiscKind> {
+    if let Some(k) = sheet_kind(path) {
+        return k;
+    }
     let mut f = std::fs::File::open(path).ok()?;
     let mut head = Vec::new();
     f.by_ref().take(LOOK + 40 * SECTOR).read_to_end(&mut head).ok()?;
@@ -65,6 +68,54 @@ pub fn image_kind(path: &Path, size: u64) -> Option<DiscKind> {
     }
     let _ = f.seek(SeekFrom::Start(0));
     None
+}
+
+/// The track sheets and compressed images of CD-based discs: `Some(answer)` for those, `None` for any other file.
+/// A sheet is a disc when its text says it is a sheet; a CHD when its header says so. What is inside is read later
+/// (LIB-022): for now they are told apart, recorded as a CD and left to the player that reads them.
+fn sheet_kind(path: &Path) -> Option<Option<DiscKind>> {
+    let ext = path.extension()?.to_string_lossy().to_ascii_lowercase();
+    if !matches!(ext.as_str(), "cue" | "ccd" | "toc" | "chd") {
+        return None;
+    }
+    let mut head = Vec::new();
+    let read = std::fs::File::open(path).and_then(|f| f.take(64 << 10).read_to_end(&mut head));
+    if read.is_err() {
+        return Some(None);
+    }
+    let ok = match ext.as_str() {
+        "chd" => head.starts_with(b"MComprHD"),
+        "ccd" => has(&head, b"[CloneCD]"),
+        "cue" => has(&head, b"TRACK ") && has(&head, b"FILE "),
+        _ => has(&head, b"TRACK ") && (has(&head, b"CD_DA") || has(&head, b"CD_ROM") || has(&head, b"AUDIO")),
+    };
+    Some(ok.then_some(DiscKind::Cd))
+}
+
+/// Drops the raw track files (`.bin`, `.img`...) that have a track sheet of the same name beside them: the sheet is the disc.
+pub(crate) fn without_sheet_tracks(cands: Vec<super::index::Cand>) -> Vec<super::index::Cand> {
+    let sheets: std::collections::HashSet<String> = cands
+        .iter()
+        .filter(|c| is_sheet(&c.name()))
+        .filter_map(|c| c.path.with_extension("").file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()))
+        .collect();
+    if sheets.is_empty() {
+        return cands;
+    }
+    cands
+        .into_iter()
+        .filter(|c| {
+            let raw = !is_sheet(&c.name()) && matches!(c.class, wms_scan::names::kinds::FileClass::MaybeDiscImage);
+            let stem = c.path.with_extension("").file_name().map(|n| n.to_string_lossy().to_ascii_lowercase());
+            !(raw && stem.is_some_and(|s| sheets.contains(&s)))
+        })
+        .collect()
+}
+
+/// Whether a file is a track sheet (`.cue`, `.ccd`, `.toc`): the raw tracks it names are the same disc.
+pub fn is_sheet(name: &str) -> bool {
+    let l = name.to_ascii_lowercase();
+    [".cue", ".ccd", ".toc"].iter().any(|e| l.ends_with(e))
 }
 
 /// Whether a loose video came off a disc, and which: from its extension, then its name and its folder's, then the

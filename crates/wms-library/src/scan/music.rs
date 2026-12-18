@@ -115,7 +115,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         })
         .await?;
     }
-    let cands = r.candidates(songs).await?;
+    let cands = super::disc::without_sheet_tracks(r.candidates(songs).await?);
     let mut cands: Vec<Cand> = cands
         .into_iter()
         .filter(|c| !c.name().starts_with("._") && (c.class == FileClass::Audio || c.folder.is_none()))

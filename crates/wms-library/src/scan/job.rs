@@ -223,7 +223,9 @@ impl Scanner {
             }
             runs.insert(library, Arc::clone(&handle));
         }
-        let token = now().saturating_mul(1000) + i64::from(std::process::id() % 1000);
+        // Unique per run, so what one run saw is never taken for what the next saw.
+        static RUNS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+        let token = now().saturating_mul(1_000_000) + RUNS.fetch_add(1, Ordering::SeqCst) % 1_000_000;
         let started = now();
         let run = inner.library.db.write(move |tx| store::begin_run(tx, library, mode, started, token)).await;
         let run = match run {
@@ -488,6 +490,22 @@ impl Runner {
                 r = &mut task => {
                     return r.map_err(|_| Fail::Error(Error::invalid("scan", "the server hit a fault while reading a folder")));
                 }
+                () = &mut n => {}
+            }
+        }
+    }
+
+    /// Waits for something outside (a module's answer) without keeping a cancelled or stuck scan waiting.
+    pub(crate) async fn raced<T>(&self, work: impl std::future::Future<Output = T>) -> R<T> {
+        tokio::pin!(work);
+        loop {
+            let n = self.ctl().notify.notified();
+            tokio::pin!(n);
+            if let Some(s) = self.ctl().stopped() {
+                return Err(s.into());
+            }
+            tokio::select! {
+                r = &mut work => return Ok(r),
                 () = &mut n => {}
             }
         }

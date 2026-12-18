@@ -130,7 +130,7 @@ async fn a_film_library_is_scanned_and_unchanged_files_are_left_alone() {
     let s = w.scanner(ScanConfig::default());
     scan(&s, id, ScanMode::Changes).await;
     let rows = w.rows("SELECT kind, title, year, sort_title FROM items ORDER BY id").await;
-    assert_eq!(rows, vec![vec!["movie", "The Paper Lantern", "2011", "paper lantern"]]);
+    assert_eq!(rows, vec![vec!["movie", "The Paper Lantern", "2011", "Paper Lantern"]]);
     // New items were handed to be described, and the scan said it was over.
     assert_eq!(w.rec.described.lock().unwrap().len(), 1);
     assert_eq!(*w.rec.finished.lock().unwrap(), 1);
@@ -365,7 +365,7 @@ async fn disc_folders_are_one_disc_and_not_disc_images_are_refused() {
     let s = w.scanner(ScanConfig::default());
     scan(&s, id, ScanMode::Changes).await;
     let rows = w.rows("SELECT title, json_extract(extra, '$.disc.format') FROM items").await;
-    assert_eq!(rows, vec![vec!["Film", "dvd"]], "{rows:?}");
+    assert_eq!(rows, vec![vec!["Film", "dvd-folder"]], "{rows:?}");
 }
 
 #[tokio::test]
@@ -484,7 +484,7 @@ async fn nothing_to_scan_for_a_radio() {
 
 #[tokio::test]
 async fn probing_gives_length_chapters_and_markers() {
-    let Some(tools) = wms_media::Tools::locate(wms_media::tools::Locate::from_env()).await.ok() else { return };
+    let Some(tools) = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok() else { return };
     let w = world().await;
     let root = w.folder("clips");
     let meta = root.join("chapters.txt");

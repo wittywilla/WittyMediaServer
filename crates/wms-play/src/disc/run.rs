@@ -307,7 +307,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let bytes = make_vob(tools, dir.path())?;
         assert_eq!(bytes.len() % 2048, 0, "FFmpeg wrote whole sectors");
-        let cut = bytes.len() / 2 / 2048 * 2048;
+        // Where a disc cuts a title: at a sector with a sequence header, from where a decoder can begin.
+        let seq = bytes[bytes.len() / 2..].windows(4).position(|w| w == [0, 0, 1, 0xB3]).unwrap();
+        let cut = (bytes.len() / 2 + seq) / 2048 * 2048;
         let (a, b) = (dir.path().join("VTS_01_1.VOB"), dir.path().join("VTS_01_2.VOB"));
         std::fs::write(&a, &bytes[..cut]).unwrap();
         std::fs::write(&b, &bytes[cut..]).unwrap();
@@ -404,7 +406,8 @@ mod tests {
         let Some(t) = title(&tools) else { return };
         let path = t.listed[0].path.clone();
         let mut b = std::fs::read(&path).unwrap();
-        b[20] |= 0x30;
+        let pes = (0..2040).find(|&i| b[i..i + 3] == [0, 0, 1] && matches!(b[i + 3], 0xE0 | 0xC0)).unwrap();
+        b[pes + 6] |= 0x30;
         std::fs::write(&path, &b).unwrap();
         let out = tempfile::tempdir().unwrap();
         let runner = Runner::new(tools, Settings::default());

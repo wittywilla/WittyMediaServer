@@ -166,16 +166,21 @@ fn patch(mut args: Vec<OsString>, res: &Resolved, skip: f64) -> Vec<OsString> {
     // The input's options end at its `-i`.
     let at = args.iter().position(|a| a == "-i").unwrap_or(0);
     let mut head: Vec<OsString> = args[..at].to_vec();
-    // Where the stream begins: the first -ss before the input is replaced by the skip into the segment read from.
+    // The engine seeks an input with `-ss`; a pipe can't seek, and FFmpeg then loses every picture. The bytes begin
+    // at the segment that holds the time, so the rest of the way is skipped on the output side (`-ss` after the
+    // input), where FFmpeg decodes and drops until the time.
     if let Some(i) = head.iter().position(|a| a == "-ss") {
         head.drain(i..(i + 2).min(head.len()));
     }
     // An input of a known format, with room to find its streams.
     head.extend(["-f", format_name(media), "-probesize", "20M", "-analyzeduration", "10M"].map(OsString::from));
+    let mut rest = args.split_off(at);
+    // `-i` and the input itself.
+    head.extend(rest.drain(..2.min(rest.len())));
     if skip > 0.0 {
         head.extend(["-ss".to_string(), format!("{skip:.3}")].map(OsString::from));
     }
-    head.extend(args.drain(at..));
+    head.extend(rest);
     head
 }
 
@@ -230,10 +235,10 @@ pub fn still_args(res: &Resolved, info: Option<&MediaInfo>, skip: f64) -> Vec<Os
     vf.push("format=yuvj420p".to_string());
     let mut a: Vec<String> = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"].map(String::from).to_vec();
     a.extend(["-f", format_name(media), "-probesize", "20M", "-analyzeduration", "10M"].map(String::from));
-    if skip > 0.0 {
-        a.extend(["-ss".to_string(), format!("{skip:.3}")]);
-    }
     a.extend(["-protocol_whitelist", "pipe", "-i", "pipe:0"].map(String::from));
+    if skip > 0.0 {
+        a.extend(["-ss".to_string(), format!("{skip:.3}")]); // after the input: a pipe can't seek
+    }
     let map = if media.video > 0 {
         format!("0:#{}", ffmpeg_id(res.plan().container(), media.video))
     } else {
@@ -364,7 +369,7 @@ mod tests {
         assert_eq!(s.skip_sec, 4.0);
         let ss: Vec<_> = a.iter().enumerate().filter(|(_, x)| *x == "-ss").map(|(i, _)| i).collect();
         assert_eq!(ss.len(), 1, "{a:?}");
-        assert!(ss[0] < a.iter().position(|x| x == "-i").unwrap());
+        assert!(ss[0] > a.iter().position(|x| x == "-i").unwrap(), "a pipe can't seek: the skip is the output's");
         assert_eq!(a[ss[0] + 1], "4.000");
         assert_eq!(after(&a, "-output_ts_offset"), "12.000");
         assert_eq!(after(&a, "-start_number"), "3");
@@ -438,6 +443,7 @@ mod tests {
         assert_eq!(after(&a, "-i"), "pipe:0");
         assert_eq!(after(&a, "-frames:v"), "1");
         assert_eq!(after(&a, "-ss"), "2.500");
+        assert!(a.iter().position(|x| x == "-ss") > a.iter().position(|x| x == "-i"));
         assert!(a.contains(&"-an".to_string()) && a.contains(&"pipe:1".to_string()));
         assert_eq!(after(&a, "-map"), "0:#0x1e0");
         assert!(after(&a, "-vf").contains("setdar=4/3") && after(&a, "-vf").contains("min(ih,360)"));

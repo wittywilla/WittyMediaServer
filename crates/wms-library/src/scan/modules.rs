@@ -128,7 +128,7 @@ pub fn resolve_members(first: &std::path::Path, rel_dir: &str, names: &[String],
         if out.len() + 1 >= MAX_ITEM_FILES {
             break;
         }
-        let (folder, file) = name.rsplit_once('/').unwrap_or(("", name.as_str()));
+        let (folder, file) = name.rsplit_once('/').unwrap_or((rel_dir, name.as_str()));
         if file.is_empty() || file == "." || file == ".." || name.contains('\\') || folder.trim_matches('/') != rel_dir
         {
             continue;

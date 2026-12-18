@@ -1632,3 +1632,65 @@ async fn a_claim_is_one_item_with_its_files_found_by_name_and_its_members_are_no
     assert_eq!(at(3).await.as_deref(), Some("Track3.wav"));
     assert_eq!(at(4).await, None);
 }
+
+#[tokio::test]
+async fn converting_gathers_what_lies_beside_the_media_into_wittyinfo_files_and_never_replaces_what_they_say() {
+    // RT4-162 to RT4-164: an NFO's details, a skip file and the pictures go into the title's own file; what the file
+    // says is kept; retiring renames what was taken in to .bak; a second run finds nothing to do.
+    use wms_library::{ConvertOptions, InfoTarget, StopFlag};
+    let w = world().await;
+    let root = w.folder("series");
+    let show = root.join("Harbour Nights");
+    big(&show.join("Season 1/Harbour Nights S01E01.mkv"), MB6);
+    big(&show.join("Season 1/Harbour Nights S01E02.mkv"), MB6);
+    let png = [&b"\x89PNG\r\n\x1a\n"[..], &[0u8; 64][..]].concat();
+    std::fs::write(show.join("poster.png"), &png).unwrap();
+    std::fs::write(show.join("tvshow.nfo"), "<tvshow><title>Harbour Nights</title><plot>Boats.</plot></tvshow>")
+        .unwrap();
+    let one = show.join("Season 1/Harbour Nights S01E01");
+    std::fs::write(
+        format!("{}.nfo", one.display()),
+        "<episodedetails><title>Pilot Night</title><season>1</season><episode>1</episode></episodedetails>",
+    )
+    .unwrap();
+    std::fs::write(format!("{}.skip.json", one.display()), r#"{"intro":{"start":10,"end":40}}"#).unwrap();
+    let id = w.add(LibraryKind::Shows, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let episode = w.rows("SELECT id FROM items WHERE kind = 'episode' ORDER BY id").await[0][0].parse::<i64>().unwrap();
+    let shows = w.rows("SELECT id FROM items WHERE kind = 'show'").await[0][0].parse::<i64>().unwrap();
+
+    let counts = w.library.convert_counts(&[id]).await.unwrap();
+    assert_eq!(
+        (counts.titles, counts.with_nfo, counts.with_skips, counts.shows, counts.shows_with_nfo),
+        (2, 1, 1, 1, 1)
+    );
+
+    let options = ConvertOptions {
+        retire: true,
+        beside: true,
+        author: "Someone".into(),
+        tool_version: "1".into(),
+        at: "2026-12-18T10:00:00Z".into(),
+        ..ConvertOptions::default()
+    };
+    let told = |_: usize, _: usize, _: &str| {};
+    let rep = w.library.gather_info(&[id], &options, &StopFlag::default(), &told).await.unwrap();
+    assert_eq!((rep.titles, rep.titles_converted, rep.shows_converted, rep.failed), (2, 1, 1, 0), "{rep:?}");
+    assert!(rep.retired >= 3, "the NFO, the skips and the show's files: {rep:?}");
+
+    let file = w.library.info_load(InfoTarget::Item(episode)).await.unwrap().archive.unwrap();
+    assert_eq!(file.manifest["metadata"]["title"], "Pilot Night");
+    assert_eq!(file.manifest["segments"][0]["type"], "intro");
+    let show_file = w.library.info_load(InfoTarget::Show(shows)).await.unwrap().archive.unwrap();
+    assert_eq!(show_file.manifest["metadata"]["title"], "Harbour Nights");
+    assert!(!show_file.artwork().get("poster").is_none_or(Vec::is_empty), "the poster went in");
+    // Retired: renamed, not deleted.
+    assert!(!Path::new(&format!("{}.nfo", one.display())).exists());
+    assert!(Path::new(&format!("{}.nfo.bak", one.display())).is_file());
+    assert!(!show.join("tvshow.nfo").exists() && show.join("tvshow.nfo.bak").is_file());
+
+    // Nothing left beside the media: a second run changes nothing.
+    let again = w.library.gather_info(&[id], &options, &StopFlag::default(), &told).await.unwrap();
+    assert_eq!((again.converted, again.failed), (0, 0), "{again:?}");
+}

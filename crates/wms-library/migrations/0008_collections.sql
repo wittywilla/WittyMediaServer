@@ -28,7 +28,7 @@ CREATE TABLE collection_items (
   item_id       INTEGER NOT NULL REFERENCES items (id) ON DELETE CASCADE,
   added_at      INTEGER NOT NULL,
   PRIMARY KEY (collection_id, item_id)
-) STRICT, WITHOUT ROWID;
+) STRICT;
 CREATE INDEX collection_items_item ON collection_items (item_id);
 
 -- Like (1) or dislike (-1). No row means neither.

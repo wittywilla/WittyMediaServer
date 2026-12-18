@@ -111,7 +111,7 @@ impl Library {
                 let sql = format!(
                     "SELECT {COLUMNS} FROM item_comments c LEFT JOIN accounts a ON a.id = c.account_id
                      WHERE c.item_id = ?1
-                     ORDER BY c.imported, CASE WHEN c.imported = 1 THEN -c.likes ELSE -c.created_at END, c.id
+                     ORDER BY c.imported, CASE WHEN c.imported = 1 THEN -c.likes ELSE -c.id END, c.id
                      LIMIT ?2 OFFSET ?3"
                 );
                 let found =

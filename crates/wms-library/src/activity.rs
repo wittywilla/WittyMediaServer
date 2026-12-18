@@ -453,7 +453,7 @@ fn recommend(c: &Connection, viewer: &Viewer, seed: i64, limit: usize) -> Result
     let sql = format!(
         "SELECT {COLUMNS} FROM {FROM}
          WHERE i.kind IN ('movie', 'show', 'video') AND i.parent_id IS NULL AND i.missing = 0 AND i.hidden = 0
-           AND ({limits_sql}) AND i.id NOT IN (SELECT item_id FROM item_versions)
+           AND ({limits_sql}) AND i.id NOT IN (SELECT item_id FROM item_links)
            AND NOT EXISTS (SELECT 1 FROM progress pr WHERE pr.account_id = ? AND (pr.item_id = i.id
              OR pr.item_id IN (SELECT e.id FROM items e WHERE e.parent_id = i.id
                 OR e.parent_id IN (SELECT s.id FROM items s WHERE s.parent_id = i.id))))

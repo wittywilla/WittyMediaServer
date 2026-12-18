@@ -102,7 +102,7 @@ impl CollectionRule {
         };
         w.push(format!("i.kind IN ({kinds})"));
         // Another copy of a title is found under the main one.
-        w.push("i.id NOT IN (SELECT item_id FROM item_versions)".into());
+        w.push("i.id NOT IN (SELECT item_id FROM item_links)".into());
         if !self.libraries.is_empty() {
             w.push(format!("i.library_id IN ({})", marks(self.libraries.len())));
             args.extend(self.libraries.iter().map(|l| Value::Integer(*l)));
@@ -741,7 +741,7 @@ fn page(c: &Connection, viewer: &Viewer, found: &Collection, limit: i64, offset:
             Slice {
                 filter: MANUAL_FILTER,
                 filter_args: vec![Value::Integer(found.id)],
-                order: "(SELECT x.added_at FROM collection_items x WHERE x.collection_id = ? AND x.item_id = i.id), i.id",
+                order: "(SELECT x.rowid FROM collection_items x WHERE x.collection_id = ? AND x.item_id = i.id), i.id",
                 order_args: vec![Value::Integer(found.id)],
                 limit,
                 offset,

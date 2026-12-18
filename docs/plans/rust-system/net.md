@@ -36,10 +36,9 @@ re-exported there so callers need no `tokio-rustls` dependency. The client build
 - wms-update: done. `Fetcher` holds a `Client`; downloads stream through `Download::next_chunk`.
 - wms-notify: done. Webhooks use one `Client`; mail uses `tls::connector`. Its tests trust their loopback TLS server
   through `extra_roots`.
-- wms-remote: stop using `instant-acme`'s `hyper-rustls` feature; implement its HTTP client trait over `Client::send`.
+- wms-remote: done. `instant-acme` runs without its `hyper-rustls` feature; `acme::NetHttp` implements its `HttpClient` over `Client::send` (4 MiB answer limit, no redirects).
 - Modules and metadata fetchers: take a `Client` clone; never add another HTTP client crate.
 
 ## Windows handoff
 
-Check that a host whose certificate chains to a Windows store root works, and that `HTTPS_PROXY=http://host:port` is
-honoured (CONNECT). The unit and loopback tests are platform neutral.
+Checked on Windows 11 on 2026-12-17 with `cargo run -p wms-net --example fetch -- <address>`. A site that chains to the Windows store loads. Certificates for the wrong name, and expired ones, are refused. `HTTPS_PROXY` pointing at a closed port makes the request fail, which shows the proxy is used. `NO_PROXY` naming the host skips it. The loopback tests, including CONNECT through a local proxy, pass on Windows too. Run the same example on any computer where updates or notifications fail to connect.

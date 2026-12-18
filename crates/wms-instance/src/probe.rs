@@ -13,8 +13,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use jiff::Timestamp;
 use serde::Deserialize;
-use time::OffsetDateTime;
 
 use crate::{HEALTH_PATH, lock::Info};
 
@@ -41,7 +41,7 @@ impl Default for Running {
         Running {
             info: Info {
                 pid: 0,
-                started: OffsetDateTime::UNIX_EPOCH,
+                started: Timestamp::UNIX_EPOCH,
                 version: String::new(),
                 urls: Vec::new(),
                 instance: String::new(),
@@ -192,8 +192,8 @@ pub fn line(running: &Running, dir: &Path) -> String {
 }
 
 /// When the running server began, for the words that say how long it has run.
-pub fn started(running: &Running) -> Option<OffsetDateTime> {
-    (running.info.started != OffsetDateTime::UNIX_EPOCH).then_some(running.info.started)
+pub fn started(running: &Running) -> Option<Timestamp> {
+    (running.info.started != Timestamp::UNIX_EPOCH).then_some(running.info.started)
 }
 
 // ---------------------------------------------------------------- the local question

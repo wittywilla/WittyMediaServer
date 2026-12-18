@@ -1,0 +1,47 @@
+[package]
+name = "wms-remote"
+description = "Remote access: who a request is from, HTTPS certificates, router port mapping and finding the server on the home network"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["acme"]
+# Getting a certificate from Let's Encrypt (uses the program's one HTTPS client and a certificate maker).
+acme = ["dep:instant-acme", "dep:rcgen", "dep:wms-net", "dep:http-body-util"]
+
+[dependencies]
+bytes.workspace = true
+clap.workspace = true
+getrandom.workspace = true
+http.workspace = true
+http-body.workspace = true
+http-body-util = { workspace = true, optional = true }
+if-addrs.workspace = true
+instant-acme = { workspace = true, optional = true }
+pin-project-lite.workspace = true
+rcgen = { workspace = true, optional = true }
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+socket2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "fs"] }
+tokio-rustls.workspace = true
+tracing.workspace = true
+wms-net = { workspace = true, optional = true }
+
+[dev-dependencies]
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["server"] }
+hyper-util.workspace = true
+rcgen.workspace = true
+tempfile.workspace = true
+jiff.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

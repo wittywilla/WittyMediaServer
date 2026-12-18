@@ -13,8 +13,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
 
 use crate::probe::{self, Running};
 
@@ -33,8 +33,8 @@ pub struct Info {
     /// The server's process number.
     pub pid: u32,
     /// When this run began.
-    #[serde(with = "time::serde::rfc3339", default = "epoch")]
-    pub started: OffsetDateTime,
+    #[serde(default = "epoch")]
+    pub started: Timestamp,
     /// The server's version.
     pub version: String,
     /// The addresses it answers on, such as `http://127.0.0.1:9797`.
@@ -46,8 +46,8 @@ pub struct Info {
     pub service: bool,
 }
 
-fn epoch() -> OffsetDateTime {
-    OffsetDateTime::UNIX_EPOCH
+fn epoch() -> Timestamp {
+    Timestamp::UNIX_EPOCH
 }
 
 /// What a server tells others about itself once it listens.
@@ -123,7 +123,7 @@ impl AcquireOptions {
 pub struct Guard {
     dir: PathBuf,
     id: String,
-    started: OffsetDateTime,
+    started: Timestamp,
     /// None when the folder's file system can't lock.
     file: Option<File>,
     warning: Option<String>,
@@ -248,7 +248,7 @@ fn try_acquire(dir: &Path) -> Result<Guard, Attempt> {
     // this one writes its own.
     let _ = std::fs::write(dir.join(PID_FILE), std::process::id().to_string());
     let id = crate::random_hex(12).map_err(Attempt::Folder)?;
-    Ok(Guard { dir: dir.to_owned(), id, started: OffsetDateTime::now_utc(), file, warning })
+    Ok(Guard { dir: dir.to_owned(), id, started: Timestamp::now(), file, warning })
 }
 
 impl Guard {
@@ -264,7 +264,7 @@ impl Guard {
     }
 
     /// When this run took the folder.
-    pub fn started(&self) -> OffsetDateTime {
+    pub fn started(&self) -> Timestamp {
         self.started
     }
 

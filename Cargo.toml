@@ -28,11 +28,15 @@ wms-backup = { path = "crates/wms-backup" }
 wms-config = { path = "crates/wms-config" }
 wms-core = { path = "crates/wms-core" }
 wms-db = { path = "crates/wms-db" }
+wms-diag = { path = "crates/wms-diag" }
 wms-http = { path = "crates/wms-http" }
 wms-instance = { path = "crates/wms-instance" }
 wms-log = { path = "crates/wms-log" }
 wms-net = { path = "crates/wms-net" }
 wms-notify = { path = "crates/wms-notify" }
+wms-update = { path = "crates/wms-update" }
+wittymediaserver-tray = { path = "crates/wittymediaserver-tray" }
+wms-remote = { path = "crates/wms-remote" }
 wms-media = { path = "crates/wms-media" }
 wms-guard = { path = "crates/wms-guard" }
 wms-scan = { path = "crates/wms-scan" }
@@ -64,16 +68,20 @@ getrandom = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 hmac = "0.13"
 http = "1"
+http-body = "1"
 http-body-util = "0.1"
+if-addrs = "0.16"
+instant-acme = { version = "0.8", default-features = false, features = ["ring", "rcgen"] }
 hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
 jsonschema = { version = "0.66", default-features = false }
+pin-project-lite = "0.2"
 mimalloc = { version = "0.1", default-features = false }
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 rustls-platform-verifier = "0.7"
+regex-lite = "0.1"
 quick-xml = "0.41" # cleans SVG pictures, which can hold scripts
 # Small regular expressions for reading file names (no Unicode tables, linear time like the Go server's)
-regex-lite = "0.1"
 # HTTP client for the online metadata services: rustls with the small `ring` provider (installed by wms-metadata),
 # no JSON feature (answers are read with serde_json), no HTTP/2 or system proxy, to stay light on a weak PC.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
@@ -88,28 +96,31 @@ sha1 = "0.11"
 sha2 = "0.11"
 socket2 = "0.6"
 subtle = "2"
+tar = { version = "0.4", default-features = false }
+sysinfo = { version = "0.37", default-features = false, features = ["system", "disk", "network", "component"] }
 tempfile = "3"
 thiserror = "2"
 unicode-general-category = "1"
 zeroize = "1"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
-jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
+jiff = { version = "0.2", default-features = false, features = ["std", "serde", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 # Folds names for comparing (NFKD, then drop the accents), so every script folds as the Go server did
 unicode-normalization = "0.1"
-time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 toml = "1"
+tray-icon = { version = "0.28", default-features = false }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["compression-gzip"] }
 tracing = "0.1"
 # Reading and building web addresses (already pulled in by reqwest)
 url = "2"
-tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 
 [profile.release]
-lto = "thin"
+# Whole-program optimisation across every crate: a smaller and no slower program, for a longer release build.
+lto = "fat"
 codegen-units = 1
 # Without the symbol table: over a megabyte, and a panic still says its file and line. Keeps the binary in its budget
 # (scripts/rust/budgets.json).

@@ -127,6 +127,9 @@ pub struct Options {
     /// Shut down when standard input closes: how the tray app controls the server.
     #[arg(long, env = "WITTY_WATCH_STDIN", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = BoolishValueParser::new(), global = true)]
     pub watch_stdin: Option<bool>,
+    /// Run under Windows' service manager, which registered the server with this flag. Not for people.
+    #[arg(long = "windows-service", hide = true, global = true)]
+    pub windows_service: bool,
     /// Open the setup page in a browser on the first start (desktops only). On by default; WITTY_NO_BROWSER=1 and
     /// `--open-browser=false` turn it off.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = BoolishValueParser::new(), global = true)]
@@ -498,7 +501,7 @@ impl Config {
             open_browser,
             memory_limit,
             machine: env.var("WITTY_MACHINE").and_then(|m| MachineClass::parse(&m)),
-            started: Started::read(env),
+            started: Started::read(env).service(options.windows_service),
             portable,
             file: path,
             file_exists,

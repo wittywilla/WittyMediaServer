@@ -37,6 +37,8 @@ pub enum StartedBy {
     Restart,
     /// systemd.
     Systemd,
+    /// Windows' service manager.
+    WindowsService,
 }
 
 impl StartedBy {
@@ -46,6 +48,7 @@ impl StartedBy {
             StartedBy::TrayRestart => "the tray app, after the server stopped unexpectedly",
             StartedBy::Restart => "the server itself, restarting",
             StartedBy::Systemd => "systemd",
+            StartedBy::WindowsService => "Windows' service manager",
         }
     }
 }
@@ -65,6 +68,8 @@ pub struct Started {
     pub tray_restart: bool,
     /// Started by systemd (`INVOCATION_ID`).
     pub systemd: bool,
+    /// Started by Windows' service manager (`--windows-service`).
+    pub windows_service: bool,
     /// Runs in Kubernetes (`KUBERNETES_SERVICE_HOST`).
     pub kubernetes: bool,
     /// Whether the computer has a screen to show a window on: a desktop session on Linux and the BSDs, no remote
@@ -90,6 +95,7 @@ impl Started {
             restarted: env.is_on("WITTY_RESTARTED"),
             tray_restart: env.is_on("WITTY_TRAY_RESTART"),
             systemd,
+            windows_service: false,
             kubernetes: env.var("KUBERNETES_SERVICE_HOST").is_some(),
             desktop,
         }
@@ -103,9 +109,22 @@ impl Started {
             Some(StartedBy::Restart)
         } else if self.systemd {
             Some(StartedBy::Systemd)
+        } else if self.windows_service {
+            Some(StartedBy::WindowsService)
         } else {
             None
         }
+    }
+
+    /// Marks a run Windows' service manager started. It is supervised (the service's recovery rule starts it again),
+    /// and has no desktop to open a browser on, whatever Windows says of the account's.
+    pub fn service(mut self, windows_service: bool) -> Started {
+        if windows_service {
+            self.windows_service = true;
+            self.supervised = true;
+            self.desktop = false;
+        }
+        self
     }
 
     /// Whether something starts the server again after it stops, so that a restart can be a stop. `watch_stdin` is the
@@ -144,5 +163,16 @@ mod tests {
         assert!(all.restarts_on_stop(false));
         assert!(!none.restarts_on_stop(false) && none.restarts_on_stop(true));
         assert_eq!(Started::read(&Environment::empty("/p").with("INVOCATION_ID", "1")).by(), Some(StartedBy::Systemd));
+    }
+
+    #[test]
+    fn a_windows_service_is_supervised_and_has_no_desktop() {
+        let plain = Started::read(&Environment::empty("/p"));
+        assert_eq!(plain.service(false), plain);
+        let s = plain.service(true);
+        assert!(s.windows_service && s.supervised && !s.desktop && s.restarts_on_stop(false));
+        assert_eq!(s.by(), Some(StartedBy::WindowsService));
+        let restarted = Started::read(&Environment::empty("/p").with("WITTY_RESTARTED", "1")).service(true);
+        assert_eq!(restarted.by(), Some(StartedBy::Restart), "a restart says so first");
     }
 }

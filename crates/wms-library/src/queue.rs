@@ -687,7 +687,7 @@ impl Library {
             let viewer = viewer.clone();
             self.db
                 .read(move |c| match load(c, viewer.session)? {
-                    Some(state) => Ok(Some(view(c, &viewer, &state)?)),
+                    Some(state) => Ok::<_, Error>(Some(view(c, &viewer, &state)?)),
                     None => Ok(None),
                 })
                 .await?
@@ -701,7 +701,7 @@ impl Library {
                 let mut state = ensure(tx, &viewer)?;
                 // Nothing to copy: there is no queue to make yet.
                 if state.entries.is_empty() {
-                    return Ok((view(tx, &viewer, &state)?, false));
+                    return Ok::<_, Error>((view(tx, &viewer, &state)?, false));
                 }
                 save(tx, &mut state)?;
                 Ok((view(tx, &viewer, &state)?, true))
@@ -970,16 +970,16 @@ impl Library {
                         Repeat::One => seen.get(here),
                         _ => seen.get(here + 1).or_else(|| (state.repeat == Repeat::All).then(|| &seen[0])),
                     };
-                    Ok(next.map(|e| (e.entry_id, e.item_id)))
+                    Ok::<_, Error>(next.map(|e| (e.entry_id, e.item_id)))
                 })
                 .await?
         };
         if let Some((entry, next)) = from_queue {
-            return self.next_up(&viewer, next, Some(entry), Reason::Queue).await;
+            return self.up_next(&viewer, next, Some(entry), Reason::Queue).await;
         }
         if let Some(list) = collection {
             if let Some(next) = self.next_in_collection(&viewer, list, item).await? {
-                return self.next_up(&viewer, next, None, Reason::Collection).await;
+                return self.up_next(&viewer, next, None, Reason::Collection).await;
             }
         }
         let after = {
@@ -987,12 +987,12 @@ impl Library {
             self.db.read(move |c| next_sibling(c, &viewer, item)).await?
         };
         match after {
-            Some((next, reason)) => self.next_up(&viewer, next, None, reason).await,
+            Some((next, reason)) => self.up_next(&viewer, next, None, reason).await,
             None => Ok(None),
         }
     }
 
-    async fn next_up(
+    async fn up_next(
         &self,
         viewer: &Viewer,
         item: i64,

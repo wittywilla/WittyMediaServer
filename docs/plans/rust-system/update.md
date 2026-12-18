@@ -48,7 +48,7 @@ Rows: SYS-073..084, 086..088, 090..096, 260, 293 and SET-131, 172, 258, 269, 270
 - SET-276: the dialogs on Windows and Mac are a client row; the program works at the terminal.
 - SYS-293 / SET-258 / SET-172: the command, its order of work and the setting names are done and tested with a fake host; the real host (modules, database) comes with the modules crate.
 - SYS-260: the trait and the words are done and tested; the module host implements `ModuleHost` later.
-- SET-131 / SET-279 / SYS-074: `Updater::run(enabled)` takes the setting as a closure and `check_now()` is the "check now" call. The setting itself, and the `POST /api/update/check` route, belong to the server wave.
+- SET-279: the "check now" button is a client row; its route is built (see Routes).
 - No Windows or Linux run of the platform tests yet; see below.
 
 ## Wiring
@@ -64,8 +64,7 @@ The server program (`crates/wms-server`) reaches the crate like this:
 
 The crate offers no `check` or `apply` command line, so none was invented; those are for the server's routes.
 
-Still open: the `updateCheck` setting is not read (the scheduler is always on) and there is no `POST /api/update/check`
-route; the post-update host has no module host, so it never lists modules and `--update` or `--remove` say no such
+Still open: the post-update host has no module host, so it never lists modules and `--update` or `--remove` say no such
 module is installed; `postUpdateFrom` is read and cleared by `--finish`, but nothing sets it at start yet.
 Reqwest's system proxy support is off (not enabled in the workspace features), so a computer that needs a proxy to
 reach GitHub will not be able to check. zip is now version 9 (`ZipFile::name()` returns a `Result`).
@@ -78,3 +77,36 @@ Verify on Windows (`cargo test -p wms-update`):
 - Real run with `--yes --remove-data` on a throwaway VM: the worker copy in `%TEMP%` should do the removal and `--report` file should survive.
 - `wittymediaserver --secure-service-data C:\ProgramData\WittyMediaServer` as administrator: check with `icacls` that only SYSTEM, Administrators and LOCAL SERVICE remain, and that a junction inside is refused.
 - Updating: after `apply`, `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\WittyMediaServer /v DisplayVersion` shows the new version.
+
+## Routes
+
+Contract: `api/client/update.yaml` (tag `update`); handlers: `crates/wms-http/src/api/update.rs`; tests: `crates/wms-http/tests/update.rs`.
+The `Updater` is the area's service (it is already cheap to clone): `App::updater(updater)`, called from `main.rs`'s `start` with a clone of the one `Updating::prepare` builds.
+
+| Decision | Reason |
+|---|---|
+| Without an updater every update operation answers 503 `unavailable` ("Updates aren't available on this server."), through the shared `unavailable(what)` helper in `api/mod.rs` | The owner's rule for a missing service; Go answered 404 |
+| A refused apply or installer download answers 409 `conflict`, the updater's reason as `detail` | As Go (409 with the reason), in the contract's error shape |
+| `POST /update/check` reuses an answer under a minute old; a failed check is still 200 with `checkError` | As Go |
+| `GET /update` is one `UpdateStatus` with phase, bytes done and total, error, `canApply`, `reason`, `method`, the installer's progress and `beforeUpdate` | Go merged the same fields; the field is `beforeUpdate` (Go: `beforeYouUpdate`) |
+| Times are RFC 3339 strings (`checkedAt`, `publishedAt`), not milliseconds | The contract's rule for times |
+| The installer's path on the server's disk is not in the status | Go never needed it on the wire; nobody else needs to know it |
+| `GET /update/installer` streams the file in 64 KiB pieces with `Content-Length`, `attachment`, `no-store`, `nosniff` | Never reads an installer of hundreds of MB into memory. No `Range` support (Go used `ServeContent`): resuming a download is not offered yet |
+| Applying starts in the background and returns 202 with the status; the restart goes through the updater's existing restart callback | As Go |
+
+### Settings
+
+`updateCheck`, `hwEncoders`, `remoteControl`, `remoteStreaming` and `syncplayCreate` are in `wms_core::Settings`, the contract's `Settings`/`SettingsChange` (administrators only, like all settings) and stored under the names and texts Go used (`1`/`0`, `auto`, `standard`, `everyone`...), so crates that read the table directly need nothing translated.
+
+| Key | Default | Read by |
+|---|---|---|
+| `updateCheck` | on | `main.rs`: `updater.run(move \|\| core.update_check_enabled())`. `Core` keeps an `AtomicBool` that is loaded at start and set by every settings change, so turning it off stops automatic checks without polling the database. "Check now" still works when it is off |
+| `hwEncoders` | `auto` | the encoder code in wms-media / the transcode path (not built yet). Checked here only for shape: `auto`, empty (none), or up to 16 lowercase names with letters, digits and underscores; the names are trimmed. Go stored anything |
+| `remoteControl` | on | wms-together (remote-control hub); it has the key `remoteControl` and the `1`/`0` text already |
+| `remoteStreaming` | `standard` | the playback decision in wms-play (away from home: `standard` or `robust`) |
+| `syncplayCreate` | `everyone` | wms-together (watch parties): `everyone`, `adults`, `admins` |
+
+### Partial or missing
+
+- `moduleUpdateCheck` falling back to `updateCheck` (SET-132, SYS-074's module half) needs the module host; only the flag exists.
+- The `GET /api/health` hint about a newer version for the tray app is the health route's, not built here.

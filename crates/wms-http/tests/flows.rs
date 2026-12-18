@@ -275,6 +275,80 @@ async fn settings_change_together_or_not_at_all() {
     assert_eq!(server.client().get_server().await.unwrap().name, "The den");
 }
 
+/// A plain adult may read nothing of the settings and change none of them.
+async fn adult(server: &Server, owner: &Client<Wire>) -> Client<Wire> {
+    add(owner, "adult", Role::Adult).await;
+    server.sign_in("adult").await
+}
+
+#[tokio::test]
+async fn update_check_is_on_until_an_administrator_turns_it_off() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert!(owner.get_settings().await.unwrap().update_check);
+    assert!(server.core.update_check_enabled());
+    let off = SettingsChange { update_check: Some(false), ..Default::default() };
+    assert!(!owner.change_settings(&off).await.unwrap().update_check);
+    assert!(!server.core.update_check_enabled(), "the scheduler's flag follows at once");
+    assert!(!owner.get_settings().await.unwrap().update_check);
+    let other = adult(&server, &owner).await;
+    let on = SettingsChange { update_check: Some(true), ..Default::default() };
+    assert_eq!(code(other.change_settings(&on).await), "forbidden");
+    assert!(!server.core.update_check_enabled());
+}
+
+#[tokio::test]
+async fn hardware_encoders_are_auto_or_a_list() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert_eq!(owner.get_settings().await.unwrap().hw_encoders, "auto");
+    let list = |l: &str| SettingsChange { hw_encoders: Some(l.into()), ..Default::default() };
+    assert_eq!(owner.change_settings(&list("h264_nvenc, h264_qsv")).await.unwrap().hw_encoders, "h264_nvenc,h264_qsv");
+    assert_eq!(owner.change_settings(&list("")).await.unwrap().hw_encoders, "", "none at all");
+    assert_eq!(code(owner.change_settings(&list("nvenc; rm")).await), "invalid");
+    assert_eq!(owner.get_settings().await.unwrap().hw_encoders, "");
+    let other = adult(&server, &owner).await;
+    assert_eq!(code(other.change_settings(&list("auto")).await), "forbidden");
+}
+
+#[tokio::test]
+async fn remote_control_is_on_until_turned_off() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert!(owner.get_settings().await.unwrap().remote_control);
+    let off = SettingsChange { remote_control: Some(false), ..Default::default() };
+    assert!(!owner.change_settings(&off).await.unwrap().remote_control);
+    let other = adult(&server, &owner).await;
+    assert_eq!(code(other.change_settings(&SettingsChange { remote_control: Some(true), ..Default::default() }).await), "forbidden");
+    assert!(!owner.get_settings().await.unwrap().remote_control);
+}
+
+#[tokio::test]
+async fn remote_streaming_is_standard_or_robust() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert_eq!(owner.get_settings().await.unwrap().remote_streaming, RemoteStreaming::Standard);
+    let robust = SettingsChange { remote_streaming: Some(RemoteStreaming::Robust), ..Default::default() };
+    assert_eq!(owner.change_settings(&robust).await.unwrap().remote_streaming, RemoteStreaming::Robust);
+    let other = adult(&server, &owner).await;
+    let standard = SettingsChange { remote_streaming: Some(RemoteStreaming::Standard), ..Default::default() };
+    assert_eq!(code(other.change_settings(&standard).await), "forbidden");
+    assert_eq!(owner.get_settings().await.unwrap().remote_streaming, RemoteStreaming::Robust);
+}
+
+#[tokio::test]
+async fn who_may_start_a_watch_party_is_chosen() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert_eq!(owner.get_settings().await.unwrap().syncplay_create, SyncplayCreate::Everyone);
+    let admins = SettingsChange { syncplay_create: Some(SyncplayCreate::Admins), ..Default::default() };
+    assert_eq!(owner.change_settings(&admins).await.unwrap().syncplay_create, SyncplayCreate::Admins);
+    let other = adult(&server, &owner).await;
+    let adults = SettingsChange { syncplay_create: Some(SyncplayCreate::Adults), ..Default::default() };
+    assert_eq!(code(other.change_settings(&adults).await), "forbidden");
+    assert_eq!(owner.get_settings().await.unwrap().syncplay_create, SyncplayCreate::Admins);
+}
+
 #[tokio::test]
 async fn the_name_is_coloured_and_has_a_badge() {
     let server = Server::start().await;

@@ -126,7 +126,8 @@ async fn every_operation_keeps_the_contract() {
         assert_eq!(refused, operation.auth == Auth::Admin, "{id} for an adult: {adult}");
         let (owner, _) = call(&server, &contract, operation, Some(&token(&server, "owner").await)).await;
         assert_eq!(owner == 501, operation.planned, "{id} for the owner: {owner}");
-        assert!(owner < 500 || owner == 501, "{id} for the owner: {owner}");
+        // 503 is an area this server was started without (the answer is the shared `unavailable` problem).
+        assert!(owner < 500 || owner == 501 || owner == 503, "{id} for the owner: {owner}");
     }
 }
 

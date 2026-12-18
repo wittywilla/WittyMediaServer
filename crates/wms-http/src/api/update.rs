@@ -22,7 +22,7 @@ const REUSE_CHECK: Duration = Duration::from_secs(60);
 const PIECE: usize = 64 << 10;
 
 impl App {
-    fn updater(&self) -> Result<&up::Updater, Problem> {
+    fn updating(&self) -> Result<&up::Updater, Problem> {
         self.updater.as_ref().ok_or_else(|| unavailable("Updates aren't available on this server."))
     }
 }
@@ -123,16 +123,16 @@ fn refused(error: up::Error) -> Problem {
 
 impl UpdateApi for App {
     async fn get_update(&self, _: Caller) -> Outcome<UpdateStatus> {
-        Ok(status(self.updater()?.status()).into())
+        Ok(status(self.updating()?.status()).into())
     }
 
     async fn check_for_update(&self, _: Caller) -> Outcome<UpdateStatus> {
         // A check that failed says why in the status, and is in the log.
-        Ok(status(self.updater()?.check(REUSE_CHECK).await).into())
+        Ok(status(self.updating()?.check(REUSE_CHECK).await).into())
     }
 
     async fn apply_update(&self, caller: Caller) -> Outcome<UpdateStatus> {
-        let updater = self.updater()?;
+        let updater = self.updating()?;
         if let Err(error) = updater.apply() {
             tracing::warn!(cat = "update", %error, "an update was refused");
             return Err(refused(error));
@@ -142,7 +142,7 @@ impl UpdateApi for App {
     }
 
     async fn fetch_update_installer(&self, caller: Caller) -> Outcome<UpdateStatus> {
-        let updater = self.updater()?;
+        let updater = self.updating()?;
         if let Err(error) = updater.fetch_installer() {
             tracing::warn!(cat = "update", %error, "an installer download was refused");
             return Err(refused(error));
@@ -153,7 +153,7 @@ impl UpdateApi for App {
 
     async fn get_update_installer(&self, _: Caller) -> Outcome<Response> {
         let nothing = || Problem::not_found().detail("No installer has been downloaded and checked yet.");
-        let Some((path, name)) = self.updater()?.installer_file() else { return Err(nothing()) };
+        let Some((path, name)) = self.updating()?.installer_file() else { return Err(nothing()) };
         let file = tokio::fs::File::open(&path).await.map_err(|_| nothing())?;
         let size = file.metadata().await.map_err(|_| nothing())?.len();
         let pieces = futures_util::stream::unfold(file, |mut file| async move {

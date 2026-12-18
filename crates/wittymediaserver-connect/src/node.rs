@@ -109,8 +109,8 @@ impl Status {
         })
     }
 
-    /// How a peer is connected right now: \`local\`, \`direct\` or \`relayed\`, and through which relay. The best of its
-    /// connections wins. \`None\` when it isn't connected.
+    /// How a peer is connected right now: `local`, `direct` or `relayed`, and through which relay. The best of its
+    /// connections wins. `None` when it isn't connected.
     pub fn path_of(&self, peer: &PeerId) -> Option<(&'static str, Option<PeerId>)> {
         self.read(|s| path_in(s, peer))
     }
@@ -129,7 +129,7 @@ impl Status {
     }
 }
 
-/// See [\`Status::path_of\`], for code that already holds the status.
+/// See [`Status::path_of`], for code that already holds the status.
 pub fn path_in(s: &StatusInner, peer: &PeerId) -> Option<(&'static str, Option<PeerId>)> {
     let mut best: Option<(&'static str, Option<PeerId>)> = None;
     for (p, addr) in s.conns.values() {

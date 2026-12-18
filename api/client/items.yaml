@@ -83,7 +83,7 @@ paths:
         - { name: itemId, in: path, required: true, schema: { type: string } }
       responses:
         '200':
-          description: The whole file.
+          description: The file, or with a Range header the piece asked for (206), or 416 with Content-Range saying how long it is.
           content:
             audio/mpeg: {}
             audio/flac: {}
@@ -92,8 +92,6 @@ paths:
             audio/ogg: {}
             audio/wav: {}
             application/octet-stream: {}
-        '206': { description: The piece the Range header asked for. }
-        '416': { description: The Range lies outside the file. The Content-Range header says how long it is. }
         default: { $ref: '#/components/responses/Problem' }
   /items/{itemId}/watched:
     put:

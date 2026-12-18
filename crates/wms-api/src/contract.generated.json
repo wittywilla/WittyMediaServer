@@ -2112,7 +2112,6 @@
         "summary": "Say what this device can play, and get the best way to play the title on it.",
         "description": "To change quality, sound or burned-in subtitles, start another playback at the current position, then stop the old one.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "x-witty-max-body": 65536,
         "parameters": [
           {
@@ -2158,8 +2157,45 @@
           "playback"
         ],
         "summary": "Stop. Its addresses end at once, and so does any transcoding.",
+        "description": "Whoever started it, or an administrator, may stop it. With gone, the page that played it is going away and another may be about to open the same title: it ends soon rather than now, unless nothing asks for it again.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gone",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Stopped."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/file": {
+      "get": {
+        "operationId": "getPlaybackFile",
+        "tags": [
+          "playback"
+        ],
+        "summary": "The file of a direct playback, in pieces when a Range header asks for them.",
+        "description": "The playback's own address stands for the sign-in, so a system player needs no headers. It counts as playing for the account's screen time and ends when that time is up.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
         "parameters": [
           {
             "name": "playbackId",
@@ -2171,8 +2207,299 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Stopped."
+          "200": {
+            "description": "The file, or with a Range header the piece asked for (206), or 416 with Content-Range saying how long it is.",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/master.m3u8": {
+      "get": {
+        "operationId": "getPlaybackMaster",
+        "tags": [
+          "playback"
+        ],
+        "summary": "The master playlist of an HLS playback, with its subtitles listed.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The playlist. Every address in it is relative to it.",
+            "content": {
+              "application/vnd.apple.mpegurl": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/playlist.m3u8": {
+      "get": {
+        "operationId": "getPlaybackPlaylist",
+        "tags": [
+          "playback"
+        ],
+        "summary": "The media playlist of an HLS playback.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The playlist. Every address in it is relative to it.",
+            "content": {
+              "application/vnd.apple.mpegurl": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/segments/{segment}": {
+      "get": {
+        "operationId": "getPlaybackSegment",
+        "tags": [
+          "playback"
+        ],
+        "summary": "One piece of an HLS playback, made when it is asked for.",
+        "description": "The segment is a number with .m4s or .ts after it, or init.mp4 for the initialisation segment. A piece that is still being made is answered 503 with Retry-After: ask again, nothing has failed.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "segment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The piece.",
+            "content": {
+              "video/mp4": {},
+              "video/mp2t": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/subtitles/{file}": {
+      "get": {
+        "operationId": "getPlaybackSubtitles",
+        "tags": [
+          "playback"
+        ],
+        "summary": "The subtitles of a playback, as WebVTT (N.vtt) or as an HLS playlist of that file (N.m3u8).",
+        "description": "N is the index of the subtitle track, as in the playback's subtitleTracks.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The subtitles.",
+            "content": {
+              "text/vtt": {},
+              "application/vnd.apple.mpegurl": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/rate": {
+      "put": {
+        "operationId": "setPlaybackRate",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Tell the server how fast the player is playing, so the conversion keeps ahead of it.",
+        "x-witty-auth": "public",
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackRate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "How the conversion is keeping up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackPace"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/work": {
+      "get": {
+        "operationId": "getPlaybackWork",
+        "tags": [
+          "playback"
+        ],
+        "summary": "What a playback's conversion is using, and how it is keeping up.",
+        "x-witty-auth": "public",
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The work and the pace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackWork"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playback/profiles": {
+      "get": {
+        "operationId": "listPlaybackProfiles",
+        "tags": [
+          "playback"
+        ],
+        "summary": "The devices this server knows how to play for, to start from when an app says nothing more about itself.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The profiles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackProfiles"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playback/speedtest": {
+      "get": {
+        "operationId": "getSpeedTest",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Bytes to download, to measure what the connection carries. Send what was measured as measuredKbps.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "kb",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 64,
+              "maximum": 4096
+            },
+            "description": "How many kilobytes. 512 when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Nothing but zeros.",
+            "content": {
+              "application/octet-stream": {}
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -4655,8 +4982,38 @@
           "subtitleTrack": {
             "type": "integer",
             "format": "int32",
+            "minimum": -1,
+            "description": "The index of the subtitles wanted. -1 means none. Left out, the language preferences decide."
+          },
+          "audioLanguage": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "The sound language to prefer when no track is named, such as en."
+          },
+          "subtitleLanguage": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "The subtitle language to prefer when no track is named."
+          },
+          "forceTranscode": {
+            "type": "boolean",
+            "description": "Convert even where the file could be sent as it is."
+          },
+          "burnSubtitles": {
+            "type": "boolean",
+            "description": "Draw the subtitles into the picture."
+          },
+          "videoTrack": {
+            "type": "integer",
+            "format": "int32",
             "minimum": 0,
-            "description": "The index of the subtitles wanted."
+            "description": "Which picture of a file that has several."
+          },
+          "measuredKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "What the connection carried in the app's own test."
           }
         }
       },
@@ -4705,6 +5062,14 @@
           "hls": {
             "type": "boolean",
             "description": "Whether it plays HLS with fragmented MP4."
+          },
+          "surround": {
+            "type": "boolean",
+            "description": "Whether converted sound stays 5.1 instead of becoming stereo. Left out means no."
+          },
+          "switchAudio": {
+            "type": "boolean",
+            "description": "Whether the player can pick another sound track inside a file, so choosing one needs no new playback."
           },
           "display": {
             "$ref": "#/components/schemas/DisplaySupport"
@@ -4796,6 +5161,15 @@
               "$ref": "#/components/schemas/HdrFormat"
             },
             "description": "What it decodes and tone maps itself. Left out means SDR only."
+          },
+          "codecTags": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "description": "Tags it needs, such as hvc1 for HEVC. Left out means any."
           },
           "dolbyVisionProfiles": {
             "type": "array",
@@ -4915,6 +5289,18 @@
           "styled": {
             "type": "boolean",
             "description": "For ass: whether it keeps the styling. Left out means no, so styled subtitles are burned in when someone asks for them as they are."
+          },
+          "embedded": {
+            "type": "boolean",
+            "description": "Whether it draws this format from inside a file played as it is. Left out means yes."
+          },
+          "sidecar": {
+            "type": "boolean",
+            "description": "Whether it draws a separate file of this format. Left out means yes."
+          },
+          "hls": {
+            "type": "boolean",
+            "description": "Whether it draws this format as a subtitle track of an HLS playlist. Left out means no."
           }
         }
       },
@@ -4961,17 +5347,27 @@
         "type": "object",
         "required": [
           "id",
+          "kind",
+          "hasVideo",
           "method",
           "reasons",
           "url",
           "mimeType",
           "positionMs",
           "audioTracks",
-          "subtitleTracks"
+          "subtitleTracks",
+          "chapters"
         ],
         "properties": {
           "id": {
             "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PlaybackKind"
+          },
+          "hasVideo": {
+            "type": "boolean",
+            "description": "False for sound alone, such as a song: show a visualiser, or the cover."
           },
           "method": {
             "$ref": "#/components/schemas/PlaybackMethod"
@@ -5021,6 +5417,177 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Track"
+            }
+          },
+          "chapters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackChapter"
+            }
+          }
+        }
+      },
+      "PlaybackKind": {
+        "type": "string",
+        "description": "What is playing, so a player knows how to show it.",
+        "enum": [
+          "music",
+          "film",
+          "episode",
+          "clip",
+          "recording",
+          "live",
+          "other"
+        ]
+      },
+      "PlaybackChapter": {
+        "type": "object",
+        "required": [
+          "startMs",
+          "endMs"
+        ],
+        "properties": {
+          "startMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "endMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "PlaybackRate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ratePercent"
+        ],
+        "properties": {
+          "ratePercent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 10000,
+            "description": "How fast it plays, 100 being normal speed."
+          }
+        }
+      },
+      "PlaybackPace": {
+        "type": "object",
+        "required": [
+          "speedPercent",
+          "ratePercent",
+          "leadSeconds",
+          "keepingUp",
+          "fastest"
+        ],
+        "properties": {
+          "speedPercent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How much of the title is made for each second that passes, 100 being as fast as it plays. 0 means not measured yet."
+          },
+          "ratePercent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How fast the player plays, 100 being normal speed."
+          },
+          "leadSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many seconds ahead of the player the conversion is."
+          },
+          "keepingUp": {
+            "type": "boolean"
+          },
+          "fastest": {
+            "type": "boolean",
+            "description": "The fastest setting is already in use, so only a lower quality would help."
+          }
+        }
+      },
+      "PlaybackEncoder": {
+        "type": "object",
+        "required": [
+          "encoder",
+          "gpuEncode",
+          "gpuDecode",
+          "gpuToneMap",
+          "hdrLeft",
+          "running"
+        ],
+        "properties": {
+          "encoder": {
+            "type": "string",
+            "description": "FFmpeg's encoder, or copy when the picture isn't converted."
+          },
+          "gpuEncode": {
+            "type": "boolean"
+          },
+          "gpuDecode": {
+            "type": "boolean"
+          },
+          "gpuToneMap": {
+            "type": "boolean"
+          },
+          "hdrLeft": {
+            "type": "boolean"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Converting now. Otherwise this is what the next conversion would use."
+          }
+        }
+      },
+      "PlaybackWork": {
+        "type": "object",
+        "required": [
+          "work",
+          "pace"
+        ],
+        "properties": {
+          "work": {
+            "$ref": "#/components/schemas/PlaybackEncoder"
+          },
+          "pace": {
+            "$ref": "#/components/schemas/PlaybackPace"
+          }
+        }
+      },
+      "PlaybackProfile": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "device"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Such as web, appletv, appletv-hd or androidtv."
+          },
+          "name": {
+            "type": "string"
+          },
+          "device": {
+            "$ref": "#/components/schemas/PlaybackDevice"
+          }
+        }
+      },
+      "PlaybackProfiles": {
+        "type": "object",
+        "required": [
+          "profiles"
+        ],
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackProfile"
             }
           }
         }

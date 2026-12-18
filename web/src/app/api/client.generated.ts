@@ -520,8 +520,20 @@ export interface PlaybackRequest {
   maxBitrateKbps?: number
   /** The index of the sound track wanted. */
   audioTrack?: number
-  /** The index of the subtitles wanted. */
+  /** The index of the subtitles wanted. -1 means none. Left out, the language preferences decide. */
   subtitleTrack?: number
+  /** The sound language to prefer when no track is named, such as en. */
+  audioLanguage?: string
+  /** The subtitle language to prefer when no track is named. */
+  subtitleLanguage?: string
+  /** Convert even where the file could be sent as it is. */
+  forceTranscode?: boolean
+  /** Draw the subtitles into the picture. */
+  burnSubtitles?: boolean
+  /** Which picture of a file that has several. */
+  videoTrack?: number
+  /** What the connection carried in the app's own test. */
+  measuredKbps?: number
 }
 
 /** What the device can play. Only what is listed here is ever sent to it. Names are FFmpeg's, in lower case. What a decoder can do and what the screen can show are said apart: a stream is fitted to both. */
@@ -534,6 +546,10 @@ export interface PlaybackDevice {
   subtitles: SubtitleSupport[]
   /** Whether it plays HLS with fragmented MP4. */
   hls: boolean
+  /** Whether converted sound stays 5.1 instead of becoming stereo. Left out means no. */
+  surround?: boolean
+  /** Whether the player can pick another sound track inside a file, so choosing one needs no new playback. */
+  switchAudio?: boolean
   display?: DisplaySupport
 }
 
@@ -559,6 +575,8 @@ export interface VideoSupport {
   interlaced?: boolean
   /** What it decodes and tone maps itself. Left out means SDR only. */
   hdr?: HdrFormat[]
+  /** Tags it needs, such as hvc1 for HEVC. Left out means any. */
+  codecTags?: string[]
   /** With dolbyVision in hdr, the profiles it plays. Left out means none, so the base layer is used. */
   dolbyVisionProfiles?: DolbyVisionProfile[]
 }
@@ -594,6 +612,12 @@ export interface SubtitleSupport {
   format: string
   /** For ass: whether it keeps the styling. Left out means no, so styled subtitles are burned in when someone asks for them as they are. */
   styled?: boolean
+  /** Whether it draws this format from inside a file played as it is. Left out means yes. */
+  embedded?: boolean
+  /** Whether it draws a separate file of this format. Left out means yes. */
+  sidecar?: boolean
+  /** Whether it draws this format as a subtitle track of an HLS playlist. Left out means no. */
+  hls?: boolean
 }
 
 /** The screen it is showing on now, apart from what it decodes. Left out means the decoder's limits are the screen's. */
@@ -610,6 +634,9 @@ export type PlaybackMethod = 'direct' | 'remux' | 'transcode' | (string & {})
 
 export interface Playback {
   id: string
+  kind: PlaybackKind
+  /** False for sound alone, such as a song: show a visualiser, or the cover. */
+  hasVideo: boolean
   method: PlaybackMethod
   /** Why it isn't direct. Empty when it is. */
   reasons: PlaybackReason[]
@@ -626,6 +653,60 @@ export interface Playback {
   subtitleTrack?: number
   audioTracks: Track[]
   subtitleTracks: Track[]
+  chapters: PlaybackChapter[]
+}
+
+/** What is playing, so a player knows how to show it. */
+export type PlaybackKind = 'music' | 'film' | 'episode' | 'clip' | 'recording' | 'live' | 'other' | (string & {})
+
+export interface PlaybackChapter {
+  startMs: number
+  endMs: number
+  title?: string
+}
+
+export interface PlaybackRate {
+  /** How fast it plays, 100 being normal speed. */
+  ratePercent: number
+}
+
+export interface PlaybackPace {
+  /** How much of the title is made for each second that passes, 100 being as fast as it plays. 0 means not measured yet. */
+  speedPercent: number
+  /** How fast the player plays, 100 being normal speed. */
+  ratePercent: number
+  /** How many seconds ahead of the player the conversion is. */
+  leadSeconds: number
+  keepingUp: boolean
+  /** The fastest setting is already in use, so only a lower quality would help. */
+  fastest: boolean
+}
+
+export interface PlaybackEncoder {
+  /** FFmpeg's encoder, or copy when the picture isn't converted. */
+  encoder: string
+  gpuEncode: boolean
+  gpuDecode: boolean
+  gpuToneMap: boolean
+  hdrLeft: boolean
+  /** Converting now. Otherwise this is what the next conversion would use. */
+  running: boolean
+}
+
+export interface PlaybackWork {
+  work: PlaybackEncoder
+  pace: PlaybackPace
+}
+
+export interface PlaybackProfile {
+  /** Such as web, appletv, appletv-hd or androidtv. */
+  id: string
+  name: string
+  device: PlaybackDevice
+}
+
+export interface PlaybackProfiles {
+  profiles: PlaybackProfile[]
 }
 
 export interface PlaybackReason {
@@ -974,7 +1055,11 @@ export const LIMITS = {
     positionMs: { minimum: 0 },
     maxBitrateKbps: { minimum: 64 },
     audioTrack: { minimum: 0 },
-    subtitleTrack: { minimum: 0 },
+    subtitleTrack: { minimum: -1 },
+    audioLanguage: { maxLength: 20 },
+    subtitleLanguage: { maxLength: 20 },
+    videoTrack: { minimum: 0 },
+    measuredKbps: { minimum: 0 },
   },
   PlaybackDevice: {
     containers: { maxItems: 50 },
@@ -994,6 +1079,7 @@ export const LIMITS = {
     maxBitDepth: { minimum: 8, maximum: 16 },
     modes: { maxItems: 20 },
     hdr: { maxItems: 4 },
+    codecTags: { maxItems: 10 },
     dolbyVisionProfiles: { maxItems: 10 },
   },
   VideoMode: {
@@ -1015,6 +1101,9 @@ export const LIMITS = {
     height: { minimum: 1 },
     framesPerSecond: { minimum: 1 },
     hdr: { maxItems: 4 },
+  },
+  PlaybackRate: {
+    ratePercent: { minimum: 1, maximum: 10000 },
   },
   ScreenParams: {
     item: { minLength: 1, maxLength: 40 },
@@ -1127,6 +1216,17 @@ export interface GetLogoImageQuery {
 export interface ListLogoCandidatesQuery {
   /** Other words to search by than the name. */
   q?: string
+}
+
+/** What `stopPlayback` can be asked. */
+export interface StopPlaybackQuery {
+  gone?: boolean
+}
+
+/** What `getSpeedTest` can be asked. */
+export interface GetSpeedTestQuery {
+  /** How many kilobytes. 512 when left out. */
+  kb?: number
 }
 
 /** What `getPagePersonal` can be asked. */
@@ -1375,19 +1475,80 @@ export const uploadOwnLogoVariant = (http: Http, logoId: string, variant: string
 /** Back to the drawn version. */
 export const removeOwnLogoVariant = (http: Http, logoId: string, variant: string, options?: Options): Promise<Logo> => http.json('DELETE', `/logos/${segment(logoId)}/own/${segment(variant)}`, undefined, options)
 
-/**
- * Say what this device can play, and get the best way to play the title on it.
- *
- * Not built yet.
- */
+/** Say what this device can play, and get the best way to play the title on it. */
 export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest, options?: Options): Promise<Playback> => http.json('POST', `/items/${segment(itemId)}/playback`, body, options)
 
+/** Stop. Its addresses end at once, and so does any transcoding. */
+export const stopPlayback = (http: Http, playbackId: string, query?: StopPlaybackQuery, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${segment(playbackId)}${search(query)}`, undefined, options)
+
 /**
- * Stop. Its addresses end at once, and so does any transcoding.
+ * The file of a direct playback, in pieces when a Range header asks for them.
  *
- * Not built yet.
+ * This only makes the address, without the base, for the app to open with its own reader.
  */
-export const stopPlayback = (http: Http, playbackId: string, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${segment(playbackId)}`, undefined, options)
+export const getPlaybackFilePath = (playbackId: string): string => `/playbacks/${segment(playbackId)}/file`
+
+/** The file of a direct playback, in pieces when a Range header asks for them. */
+export const getPlaybackFile = (http: Http, playbackId: string, options?: Options): Promise<Response> => http.raw('GET', getPlaybackFilePath(playbackId), undefined, options)
+
+/**
+ * The master playlist of an HLS playback, with its subtitles listed.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getPlaybackMasterPath = (playbackId: string): string => `/playbacks/${segment(playbackId)}/master.m3u8`
+
+/** The master playlist of an HLS playback, with its subtitles listed. */
+export const getPlaybackMaster = (http: Http, playbackId: string, options?: Options): Promise<Response> => http.raw('GET', getPlaybackMasterPath(playbackId), undefined, options)
+
+/**
+ * The media playlist of an HLS playback.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getPlaybackPlaylistPath = (playbackId: string): string => `/playbacks/${segment(playbackId)}/playlist.m3u8`
+
+/** The media playlist of an HLS playback. */
+export const getPlaybackPlaylist = (http: Http, playbackId: string, options?: Options): Promise<Response> => http.raw('GET', getPlaybackPlaylistPath(playbackId), undefined, options)
+
+/**
+ * One piece of an HLS playback, made when it is asked for.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getPlaybackSegmentPath = (playbackId: string, segment_: string): string => `/playbacks/${segment(playbackId)}/segments/${segment(segment_)}`
+
+/** One piece of an HLS playback, made when it is asked for. */
+export const getPlaybackSegment = (http: Http, playbackId: string, segment_: string, options?: Options): Promise<Response> => http.raw('GET', getPlaybackSegmentPath(playbackId, segment_), undefined, options)
+
+/**
+ * The subtitles of a playback, as WebVTT (N.vtt) or as an HLS playlist of that file (N.m3u8).
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getPlaybackSubtitlesPath = (playbackId: string, file: string): string => `/playbacks/${segment(playbackId)}/subtitles/${segment(file)}`
+
+/** The subtitles of a playback, as WebVTT (N.vtt) or as an HLS playlist of that file (N.m3u8). */
+export const getPlaybackSubtitles = (http: Http, playbackId: string, file: string, options?: Options): Promise<Response> => http.raw('GET', getPlaybackSubtitlesPath(playbackId, file), undefined, options)
+
+/** Tell the server how fast the player is playing, so the conversion keeps ahead of it. */
+export const setPlaybackRate = (http: Http, playbackId: string, body: PlaybackRate, options?: Options): Promise<PlaybackPace> => http.json('PUT', `/playbacks/${segment(playbackId)}/rate`, body, options)
+
+/** What a playback's conversion is using, and how it is keeping up. */
+export const getPlaybackWork = (http: Http, playbackId: string, options?: Options): Promise<PlaybackWork> => http.json('GET', `/playbacks/${segment(playbackId)}/work`, undefined, options)
+
+/** The devices this server knows how to play for, to start from when an app says nothing more about itself. */
+export const listPlaybackProfiles = (http: Http, options?: Options): Promise<PlaybackProfiles> => http.json('GET', '/playback/profiles', undefined, options)
+
+/**
+ * Bytes to download, to measure what the connection carries. Send what was measured as measuredKbps.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSpeedTestPath = (query?: GetSpeedTestQuery): string => `/playback/speedtest${search(query)}`
+
+/** Bytes to download, to measure what the connection carries. Send what was measured as measuredKbps. */
+export const getSpeedTest = (http: Http, query?: GetSpeedTestQuery, options?: Options): Promise<Response> => http.raw('GET', getSpeedTestPath(query), undefined, options)
 
 /**
  * A page built for this person and this device, as an SDUI document. The first page is called home.

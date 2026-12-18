@@ -2420,10 +2420,34 @@ pub struct PlaybackRequest {
     #[serde(rename = "audioTrack")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_track: Option<i32>,
-    /// The index of the subtitles wanted.
+    /// The index of the subtitles wanted. -1 means none. Left out, the language preferences decide.
     #[serde(rename = "subtitleTrack")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitle_track: Option<i32>,
+    /// The sound language to prefer when no track is named, such as en.
+    #[serde(rename = "audioLanguage")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_language: Option<String>,
+    /// The subtitle language to prefer when no track is named.
+    #[serde(rename = "subtitleLanguage")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_language: Option<String>,
+    /// Convert even where the file could be sent as it is.
+    #[serde(rename = "forceTranscode")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub force_transcode: Option<bool>,
+    /// Draw the subtitles into the picture.
+    #[serde(rename = "burnSubtitles")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub burn_subtitles: Option<bool>,
+    /// Which picture of a file that has several.
+    #[serde(rename = "videoTrack")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_track: Option<i32>,
+    /// What the connection carried in the app's own test.
+    #[serde(rename = "measuredKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measured_kbps: Option<i32>,
 }
 
 impl Validate for PlaybackRequest {
@@ -2441,7 +2465,19 @@ impl Validate for PlaybackRequest {
             check::range(i64::from(*v), Some(0), None, &format!("{at}/audioTrack"))?;
         }
         if let Some(v) = &self.subtitle_track {
-            check::range(i64::from(*v), Some(0), None, &format!("{at}/subtitleTrack"))?;
+            check::range(i64::from(*v), Some(-1), None, &format!("{at}/subtitleTrack"))?;
+        }
+        if let Some(v) = &self.audio_language {
+            check::length(v, None, Some(20), &format!("{at}/audioLanguage"))?;
+        }
+        if let Some(v) = &self.subtitle_language {
+            check::length(v, None, Some(20), &format!("{at}/subtitleLanguage"))?;
+        }
+        if let Some(v) = &self.video_track {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/videoTrack"))?;
+        }
+        if let Some(v) = &self.measured_kbps {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/measuredKbps"))?;
         }
         Ok(())
     }
@@ -2461,6 +2497,13 @@ pub struct PlaybackDevice {
     pub subtitles: Vec<SubtitleSupport>,
     /// Whether it plays HLS with fragmented MP4.
     pub hls: bool,
+    /// Whether converted sound stays 5.1 instead of becoming stereo. Left out means no.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surround: Option<bool>,
+    /// Whether the player can pick another sound track inside a file, so choosing one needs no new playback.
+    #[serde(rename = "switchAudio")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub switch_audio: Option<bool>,
     /// `display`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<DisplaySupport>,
@@ -2580,6 +2623,10 @@ pub struct VideoSupport {
     /// What it decodes and tone maps itself. Left out means SDR only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hdr: Option<Vec<HdrFormat>>,
+    /// Tags it needs, such as hvc1 for HEVC. Left out means any.
+    #[serde(rename = "codecTags")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codec_tags: Option<Vec<String>>,
     /// With dolbyVision in hdr, the profiles it plays. Left out means none, so the base layer is used.
     #[serde(rename = "dolbyVisionProfiles")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2621,6 +2668,15 @@ impl Validate for VideoSupport {
                 let at = &format!("{at}/hdr");
                 for (i, v) in v.iter().enumerate() {
                     v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.codec_tags {
+            check::count(v.len(), None, Some(10), &format!("{at}/codecTags"))?;
+            {
+                let at = &format!("{at}/codecTags");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, None, Some(20), &format!("{at}/{i}"))?;
                 }
             }
         }
@@ -2814,6 +2870,15 @@ pub struct SubtitleSupport {
     /// For ass: whether it keeps the styling. Left out means no, so styled subtitles are burned in when someone asks for them as they are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub styled: Option<bool>,
+    /// Whether it draws this format from inside a file played as it is. Left out means yes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedded: Option<bool>,
+    /// Whether it draws a separate file of this format. Left out means yes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidecar: Option<bool>,
+    /// Whether it draws this format as a subtitle track of an HLS playlist. Left out means no.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hls: Option<bool>,
 }
 
 impl Validate for SubtitleSupport {
@@ -2911,6 +2976,11 @@ impl Validate for PlaybackMethod {
 pub struct Playback {
     /// `id`
     pub id: String,
+    /// `kind`
+    pub kind: PlaybackKind,
+    /// False for sound alone, such as a song: show a visualiser, or the cover.
+    #[serde(rename = "hasVideo")]
+    pub has_video: bool,
     /// `method`
     pub method: PlaybackMethod,
     /// Why it isn't direct. Empty when it is.
@@ -2941,10 +3011,15 @@ pub struct Playback {
     /// `subtitleTracks`
     #[serde(rename = "subtitleTracks")]
     pub subtitle_tracks: Vec<Track>,
+    /// `chapters`
+    pub chapters: Vec<PlaybackChapter>,
 }
 
 impl Validate for Playback {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
         let v = &self.method;
         v.validate(&format!("{at}/method"))?;
 
@@ -2967,6 +3042,220 @@ impl Validate for Playback {
         let v = &self.subtitle_tracks;
         {
             let at = &format!("{at}/subtitleTracks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.chapters;
+        {
+            let at = &format!("{at}/chapters");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// What is playing, so a player knows how to show it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PlaybackKind {
+    /// `music`
+    #[serde(rename = "music")]
+    Music,
+    /// `film`
+    #[serde(rename = "film")]
+    Film,
+    /// `episode`
+    #[serde(rename = "episode")]
+    Episode,
+    /// `clip`
+    #[serde(rename = "clip")]
+    Clip,
+    /// `recording`
+    #[serde(rename = "recording")]
+    Recording,
+    /// `live`
+    #[serde(rename = "live")]
+    Live,
+    /// `other`
+    #[serde(rename = "other")]
+    Other,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl PlaybackKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Music => "music",
+            Self::Film => "film",
+            Self::Episode => "episode",
+            Self::Clip => "clip",
+            Self::Recording => "recording",
+            Self::Live => "live",
+            Self::Other => "other",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for PlaybackKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of music, film, episode, clip, recording, live, other")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `PlaybackChapter`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaybackChapter {
+    /// `startMs`
+    #[serde(rename = "startMs")]
+    pub start_ms: i64,
+    /// `endMs`
+    #[serde(rename = "endMs")]
+    pub end_ms: i64,
+    /// `title`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
+impl Validate for PlaybackChapter {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `PlaybackRate`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlaybackRate {
+    /// How fast it plays, 100 being normal speed.
+    #[serde(rename = "ratePercent")]
+    pub rate_percent: i32,
+}
+
+impl Validate for PlaybackRate {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.rate_percent;
+        check::range(i64::from(*v), Some(1), Some(10000), &format!("{at}/ratePercent"))?;
+
+        Ok(())
+    }
+}
+
+/// `PlaybackPace`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaybackPace {
+    /// How much of the title is made for each second that passes, 100 being as fast as it plays. 0 means not measured yet.
+    #[serde(rename = "speedPercent")]
+    pub speed_percent: i32,
+    /// How fast the player plays, 100 being normal speed.
+    #[serde(rename = "ratePercent")]
+    pub rate_percent: i32,
+    /// How many seconds ahead of the player the conversion is.
+    #[serde(rename = "leadSeconds")]
+    pub lead_seconds: i32,
+    /// `keepingUp`
+    #[serde(rename = "keepingUp")]
+    pub keeping_up: bool,
+    /// The fastest setting is already in use, so only a lower quality would help.
+    pub fastest: bool,
+}
+
+impl Validate for PlaybackPace {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `PlaybackEncoder`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaybackEncoder {
+    /// FFmpeg's encoder, or copy when the picture isn't converted.
+    pub encoder: String,
+    /// `gpuEncode`
+    #[serde(rename = "gpuEncode")]
+    pub gpu_encode: bool,
+    /// `gpuDecode`
+    #[serde(rename = "gpuDecode")]
+    pub gpu_decode: bool,
+    /// `gpuToneMap`
+    #[serde(rename = "gpuToneMap")]
+    pub gpu_tone_map: bool,
+    /// `hdrLeft`
+    #[serde(rename = "hdrLeft")]
+    pub hdr_left: bool,
+    /// Converting now. Otherwise this is what the next conversion would use.
+    pub running: bool,
+}
+
+impl Validate for PlaybackEncoder {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `PlaybackWork`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaybackWork {
+    /// `work`
+    pub work: PlaybackEncoder,
+    /// `pace`
+    pub pace: PlaybackPace,
+}
+
+impl Validate for PlaybackWork {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.work;
+        v.validate(&format!("{at}/work"))?;
+
+        let v = &self.pace;
+        v.validate(&format!("{at}/pace"))?;
+
+        Ok(())
+    }
+}
+
+/// `PlaybackProfile`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaybackProfile {
+    /// Such as web, appletv, appletv-hd or androidtv.
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `device`
+    pub device: PlaybackDevice,
+}
+
+impl Validate for PlaybackProfile {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.device;
+        v.validate(&format!("{at}/device"))?;
+
+        Ok(())
+    }
+}
+
+/// `PlaybackProfiles`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaybackProfiles {
+    /// `profiles`
+    pub profiles: Vec<PlaybackProfile>,
+}
+
+impl Validate for PlaybackProfiles {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.profiles;
+        {
+            let at = &format!("{at}/profiles");
             for (i, v) in v.iter().enumerate() {
                 v.validate(&format!("{at}/{i}"))?;
             }
@@ -4231,6 +4520,39 @@ impl Validate for ListLogoCandidatesQuery {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.q {
             check::length(v, None, Some(200), &format!("{at}/q"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `stopPlayback` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct StopPlaybackQuery {
+    /// `gone`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gone: Option<bool>,
+}
+
+impl Validate for StopPlaybackQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `getSpeedTest` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetSpeedTestQuery {
+    /// How many kilobytes. 512 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kb: Option<i32>,
+}
+
+impl Validate for GetSpeedTestQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.kb {
+            check::range(i64::from(*v), Some(64), Some(4096), &format!("{at}/kb"))?;
         }
         Ok(())
     }

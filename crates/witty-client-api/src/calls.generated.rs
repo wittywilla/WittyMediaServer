@@ -315,17 +315,70 @@ impl<T: Transport> Client<T> {
     }
 
     /// Say what this device can play, and get the best way to play the title on it.
-    ///
-    /// Planned: the server answers 501 for now.
     pub async fn start_playback(&self, item_id: &str, body: &PlaybackRequest) -> Result<Playback, Error> {
         self.send(Method::POST, path(&["items", item_id, "playback"])?, Some(body)).await
     }
 
     /// Stop. Its addresses end at once, and so does any transcoding.
+    pub async fn stop_playback(&self, playback_id: &str, query: &StopPlaybackQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["playbacks", playback_id])?, query)?, None::<&()>).await
+    }
+
+    /// The file of a direct playback, in pieces when a Range header asks for them.
     ///
-    /// Planned: the server answers 501 for now.
-    pub async fn stop_playback(&self, playback_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["playbacks", playback_id])?, None::<&()>).await
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_playback_file_path(&self, playback_id: &str) -> Result<String, Error> {
+        path(&["playbacks", playback_id, "file"])
+    }
+
+    /// The master playlist of an HLS playback, with its subtitles listed.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_playback_master_path(&self, playback_id: &str) -> Result<String, Error> {
+        path(&["playbacks", playback_id, "master.m3u8"])
+    }
+
+    /// The media playlist of an HLS playback.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_playback_playlist_path(&self, playback_id: &str) -> Result<String, Error> {
+        path(&["playbacks", playback_id, "playlist.m3u8"])
+    }
+
+    /// One piece of an HLS playback, made when it is asked for.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_playback_segment_path(&self, playback_id: &str, segment: &str) -> Result<String, Error> {
+        path(&["playbacks", playback_id, "segments", segment])
+    }
+
+    /// The subtitles of a playback, as WebVTT (N.vtt) or as an HLS playlist of that file (N.m3u8).
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_playback_subtitles_path(&self, playback_id: &str, file: &str) -> Result<String, Error> {
+        path(&["playbacks", playback_id, "subtitles", file])
+    }
+
+    /// Tell the server how fast the player is playing, so the conversion keeps ahead of it.
+    pub async fn set_playback_rate(&self, playback_id: &str, body: &PlaybackRate) -> Result<PlaybackPace, Error> {
+        self.send(Method::PUT, path(&["playbacks", playback_id, "rate"])?, Some(body)).await
+    }
+
+    /// What a playback's conversion is using, and how it is keeping up.
+    pub async fn get_playback_work(&self, playback_id: &str) -> Result<PlaybackWork, Error> {
+        self.send(Method::GET, path(&["playbacks", playback_id, "work"])?, None::<&()>).await
+    }
+
+    /// The devices this server knows how to play for, to start from when an app says nothing more about itself.
+    pub async fn list_playback_profiles(&self) -> Result<PlaybackProfiles, Error> {
+        self.send(Method::GET, path(&["playback", "profiles"])?, None::<&()>).await
+    }
+
+    /// Bytes to download, to measure what the connection carries. Send what was measured as measuredKbps.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_speed_test_path(&self, query: &GetSpeedTestQuery) -> Result<String, Error> {
+        with_query(path(&["playback", "speedtest"])?, query)
     }
 
     /// A page built for this person and this device, as an SDUI document. The first page is called home.

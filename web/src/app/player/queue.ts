@@ -42,3 +42,6 @@ export function moveTo(q: Queue, entryId: string, by: -1 | 1): number | null {
   const to = at + by
   return at < 0 || to < 0 || to >= q.items.length ? null : to
 }
+
+/** Repeat goes round: off, then all, then one, then off. */
+export const nextRepeat = (mode: string): 'off' | 'one' | 'all' => (mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off')

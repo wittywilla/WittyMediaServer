@@ -9,13 +9,13 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { t } from '../../i18n'
 import { IconCheck, IconClose, IconExpand, IconNext, IconPrev } from '../../icons'
-import { advanceQueue, getItem, moveInQueue, removeFromQueue, saveProgress, setQueueCurrent, startPlayback, stopPlayback, type Item, type Playback, type QueueDirection, type QueueEntry } from '../api/client.generated'
+import { advanceQueue, changeQueue, getItem, moveInQueue, removeFromQueue, saveProgress, setQueueCurrent, startPlayback, stopPlayback, type Item, type Playback, type Queue, type QueueDirection } from '../api/client.generated'
 import type { Http } from '../api/http'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { thisDevice } from './device'
 import { clock, isHls, progressOf, SAVE_EVERY_MS, soundOnly, trackName } from './media'
-import { canStep, currentIndex, entryLine, isPlaying, moveTo, previousOrRestart, upNext } from './queue'
+import { canStep, currentIndex, entryLine, isPlaying, moveTo, nextRepeat, previousOrRestart } from './queue'
 import { useQueue } from './useQueue'
 import type { PlayerView } from './PlayerHost'
 import { isBackKey } from '../../ui/spatial'
@@ -204,9 +204,10 @@ export default function MediaPlayer({ http, itemId, resume, view }: { http: Http
   const sound = playback ? !playback.hasVideo : soundOnly(item?.kind)
   const steps = inQueue ? canStep(queue) : { previous: false, next: false }
   const previous = () => { if (previousOrRestart(time.now) === 'restart' || !steps.previous) { const m = v(); if (m) m.currentTime = 0 } else void step('previous') }
-  const coming = inQueue ? upNext(queue) : []
-  const queuePanel = (
-    <QueueList entries={coming} onPlay={(id) => void playEntry(id)}
+  const queuePanel = queue && (
+    <QueueList queue={queue} onPlay={(id) => void playEntry(id)}
+      onShuffle={(on) => void q.change((version) => changeQueue(http, { shuffle: on }, { version })).catch(setFailed)}
+      onRepeat={() => void q.change((version) => changeQueue(http, { repeat: nextRepeat(queue.repeat) }, { version })).catch(setFailed)}
       onMove={(id, by) => { const to = queue && moveTo(queue, id, by); if (to !== null && to !== undefined) void q.change((version) => moveInQueue(http, id, { index: to }, { version })).catch(setFailed) }}
       onRemove={(id) => void q.change((version) => removeFromQueue(http, id, { version })).catch(setFailed)} />
   )
@@ -317,25 +318,45 @@ function Sheet({ tab, onTab, onClose, lists, queue }: { tab: Tab; onTab: (t: Tab
   )
 }
 
-// What plays next: each entry with Play, Move up, Move down and Remove, as buttons a remote and a screen reader reach
-// (no dragging needed).
-function QueueList({ entries, onPlay, onMove, onRemove }: { entries: QueueEntry[]; onPlay: (id: string) => void; onMove: (id: string, by: -1 | 1) => void; onRemove: (id: string) => void }) {
-  if (!entries.length) return <p className="ap-none">{t('Nothing plays after this.')}</p>
+// The queue: Shuffle and Repeat first, then every entry in order. Those already played stand above the one playing,
+// dimmed, so someone can go back to one. Each is pressed to play it; all but the one playing have Move up, Move down
+// and Remove, as buttons a remote and a screen reader reach (no dragging needed).
+function QueueList({ queue, onPlay, onMove, onRemove, onShuffle, onRepeat }: {
+  queue: Queue; onPlay: (id: string) => void; onMove: (id: string, by: -1 | 1) => void; onRemove: (id: string) => void
+  onShuffle: (on: boolean) => void; onRepeat: () => void
+}) {
+  const at = currentIndex(queue)
+  const repeat = queue.repeat === 'all' ? t('all') : queue.repeat === 'one' ? t('one') : t('off')
   return (
-    <ol className="ap-list ap-queue" aria-label={t('Up next')}>
-      {entries.map((e, n) => {
-        const line = entryLine(e)
-        return (
-          <li key={e.entryId} className="ap-queue-row">
-            <button type="button" className="ap-choice ap-queue-play" onClick={() => onPlay(e.entryId)} aria-label={t('Play {title}', { title: line })}>
-              <span className="ap-queue-title">{e.title}</span>{e.subtitle && <span className="ap-queue-sub">{e.subtitle}</span>}
-            </button>
-            <button type="button" className="ap-pill ap-small" onClick={() => onMove(e.entryId, -1)} disabled={n === 0} aria-label={t('Move {title} up', { title: line })}>↑</button>
-            <button type="button" className="ap-pill ap-small" onClick={() => onMove(e.entryId, 1)} disabled={n === entries.length - 1} aria-label={t('Move {title} down', { title: line })}>↓</button>
-            <button type="button" className="ap-pill ap-small" onClick={() => onRemove(e.entryId)} aria-label={t('Remove {title}', { title: line })}><IconClose /></button>
-          </li>
-        )
-      })}
-    </ol>
+    <div className="ap-queue-box">
+      <div className="ap-queue-modes">
+        <button type="button" role="switch" aria-checked={queue.shuffle} className={'ap-choice ap-mode' + (queue.shuffle ? ' on' : '')} onClick={() => onShuffle(!queue.shuffle)}>
+          <span>{t('Shuffle')}</span><span className="ap-switch" aria-hidden="true" />
+        </button>
+        <button type="button" className={'ap-choice ap-mode' + (queue.repeat !== 'off' ? ' on' : '')} onClick={onRepeat}>
+          {t('Repeat: {mode}', { mode: repeat })}
+        </button>
+      </div>
+      {at === queue.items.length - 1 && <p className="ap-none">{t('Nothing plays after this.')}</p>}
+      <ol className="ap-list ap-queue" aria-label={t('Up next')}>
+        {queue.items.map((e, n) => {
+          const line = entryLine(e)
+          const playing = n === at
+          return (
+            <li key={e.entryId} className={'ap-queue-row' + (n < at ? ' played' : '') + (playing ? ' now' : '')} aria-current={playing || undefined}>
+              <button type="button" className="ap-choice ap-queue-play" onClick={() => onPlay(e.entryId)} aria-label={playing ? t('Now playing: {title}', { title: line }) : t('Play {title}', { title: line })}>
+                <span className="ap-queue-title">{e.title}</span>{e.subtitle && <span className="ap-queue-sub">{e.subtitle}</span>}
+                {playing && <span className="ap-queue-sub">{t('Now playing')}</span>}
+              </button>
+              {!playing && <>
+                <button type="button" className="ap-pill ap-small" onClick={() => onMove(e.entryId, -1)} disabled={n === 0} aria-label={t('Move {title} up', { title: line })}>↑</button>
+                <button type="button" className="ap-pill ap-small" onClick={() => onMove(e.entryId, 1)} disabled={n === queue.items.length - 1} aria-label={t('Move {title} down', { title: line })}>↓</button>
+                <button type="button" className="ap-pill ap-small" onClick={() => onRemove(e.entryId)} aria-label={t('Remove {title}', { title: line })}><IconClose /></button>
+              </>}
+            </li>
+          )
+        })}
+      </ol>
+    </div>
   )
 }

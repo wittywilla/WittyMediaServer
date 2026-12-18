@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canStep, entryLine, isPlaying, moveTo, previousOrRestart, upNext } from './queue.ts'
+import { canStep, entryLine, isPlaying, moveTo, nextRepeat, previousOrRestart, upNext } from './queue.ts'
 
 const entry = (n, more = {}) => ({ entryId: 'e' + n, itemId: 'i' + n, title: 'Song ' + n, kind: 'track', hasVideo: false, runtimeMs: 1000, played: false, ...more })
 const queue = (current, more = {}) => ({ version: 1, items: [entry(1), entry(2), entry(3)], current, shuffle: false, repeat: 'off', ...more })
@@ -43,4 +43,10 @@ test('an entry moves one place, and not past an end', () => {
   assert.equal(moveTo(queue('e1'), 'e1', -1), null)
   assert.equal(moveTo(queue('e1'), 'e3', 1), null)
   assert.equal(moveTo(queue('e1'), 'e9', 1), null)
+})
+
+test('Repeat goes round off, all, one', () => {
+  assert.equal(nextRepeat('off'), 'all')
+  assert.equal(nextRepeat('all'), 'one')
+  assert.equal(nextRepeat('one'), 'off')
 })

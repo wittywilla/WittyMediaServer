@@ -88,3 +88,12 @@
 .ap-small { min-block-size: 2.2em; min-inline-size: 2.2em; padding: 0 0.6em; }
 .ap-sheet .ap-small { background: var(--bg-3); color: var(--fg); }
 .ap-pill:disabled { opacity: .45; cursor: default; }
+.ap-queue-box { display: grid; gap: var(--sp-2); min-block-size: 0; overflow: auto; }
+.ap-queue-modes { display: grid; gap: var(--sp-1); }
+.ap-mode.on { font-weight: 700; }
+.ap-switch { inline-size: 2.2em; block-size: 1.2em; border-radius: var(--r-full); background: var(--bg-4); position: relative; }
+.ap-switch::after { content: ''; position: absolute; inset-block: .15em; inset-inline-start: .15em; inline-size: .9em; border-radius: var(--r-full); background: var(--fg); }
+.ap-mode.on .ap-switch { background: var(--accent); }
+.ap-mode.on .ap-switch::after { inset-inline-start: auto; inset-inline-end: .15em; background: var(--accent-fg); }
+.ap-queue-row.played { opacity: .6; }
+.ap-queue-row.now .ap-queue-play { font-weight: 700; }

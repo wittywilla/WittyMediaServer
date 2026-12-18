@@ -161,6 +161,11 @@ impl Server {
         Server { address, core, db, network, _folder: folder }
     }
 
+    /// The image cache the server keeps pictures in.
+    pub fn images(&self) -> wms_pictures::ImageCache {
+        wms_pictures::ImageCache::new(self._folder.path().join("metadata").join("images"))
+    }
+
     pub fn wire(&self) -> Wire {
         Wire { address: self.address, http: Http::builder(TokioExecutor::new()).build_http(), extra: Vec::new() }
     }

@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use wms_core::Core;
-use wms_library::{DescribeSettings, Ffmpeg, Library, ScanConfig, ScanHooks, Scanner, Sources};
+use wms_library::{DescribeSettings, Ffmpeg, Library, PictureStore, ScanConfig, ScanHooks, Scanner, Sources};
 use wms_media::{Locate, Tools};
 use wms_metadata::{Config, Fetch, HttpFetch, Secret};
 use wms_pictures::ImageCache;
@@ -111,6 +111,8 @@ pub struct Scan {
     /// Scans, one library at a time.
     pub scanner: Scanner,
     shared: Arc<Shared>,
+    /// The pictures served, and the small copies and video stills made for them.
+    pictures: Arc<PictureStore>,
     pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
@@ -138,7 +140,9 @@ impl Scan {
         });
         let config = ScanConfig { tools, ..ScanConfig::default() };
         let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
-        Scan { scanner, shared, check: Mutex::new(None) }
+        // Two pictures are made at once at most: each holds a decoded picture, which is a lot on a small machine.
+        let pictures = Arc::new(PictureStore::new(metadata_dir.join("cache"), shared.images.clone(), 2));
+        Scan { scanner, shared, pictures, check: Mutex::new(None) }
     }
 
     /// What a server runs with: files read with the tools found on this machine, and the metadata services reached
@@ -160,6 +164,21 @@ impl Scan {
     pub(crate) async fn probe(&self, path: &Path) -> Option<Result<wms_media::MediaInfo, String>> {
         let tools = self.shared.tools.as_ref()?;
         Some(tools.probe(path).await.map_err(|e| e.to_string()))
+    }
+
+    /// The pictures served: the image cache, small copies and video stills.
+    pub(crate) fn pictures(&self) -> &PictureStore {
+        &self.pictures
+    }
+
+    /// The same, to take onto a blocking thread.
+    pub(crate) fn pictures_handle(&self) -> Arc<PictureStore> {
+        Arc::clone(&self.pictures)
+    }
+
+    /// Runs FFmpeg, when there is one here.
+    pub(crate) fn ffmpeg(&self) -> Option<Ffmpeg> {
+        self.shared.ffmpeg.clone()
     }
 
     pub(crate) fn give_logos(&self, logos: Arc<LogoService>) {

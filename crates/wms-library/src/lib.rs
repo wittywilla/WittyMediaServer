@@ -25,8 +25,8 @@ pub use describe::metafolder::{Applied, StopFlag};
 pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
-pub use items::ItemSource;
 pub use items::{Item, ItemKind, Page, Query, Sort};
+pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
 pub use logos::LogoRows;
 pub use matching::{

@@ -449,3 +449,91 @@ impl Library {
             .await
     }
 }
+
+/// A picture of a title, as it is kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemPicture {
+    /// `cache:NAME` for one in the image cache, else a path inside one of the library's folders.
+    pub location: String,
+    /// The role it was kept as (a backdrop that falls back to the poster says `poster`).
+    pub role: String,
+}
+
+/// The file a title is played from, for taking a frame of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ItemFile {
+    /// Where it is.
+    pub path: String,
+    /// Its size.
+    pub size: u64,
+    /// The title's length in seconds.
+    pub runtime_sec: f64,
+    /// What the title is.
+    pub kind: ItemKind,
+}
+
+impl Library {
+    /// A picture of a title the viewer may see, by role (`poster`, `backdrop`, `logo` or `thumbnail`). A backdrop
+    /// falls back to the poster, as the first server did. One beside the media is given only when it lies inside the
+    /// library's own folders. Nothing for a title the viewer may not see, as for one with no such picture.
+    pub async fn item_picture(&self, viewer: &Viewer, id: i64, role: &str) -> Result<Option<ItemPicture>, Error> {
+        let viewer = viewer.clone();
+        let role = role.to_owned();
+        self.db
+            .read(move |c| {
+                let item = get(c, &viewer, id)?;
+                let wanted: &[&str] = match role.as_str() {
+                    "poster" => &["poster", "cover"],
+                    "backdrop" => &["backdrop", "poster", "cover"],
+                    "logo" => &["logo"],
+                    "thumbnail" => &["thumbnail"],
+                    _ => return Ok(None),
+                };
+                let mut roots: Vec<String> = Vec::new();
+                let mut q = c.prepare("SELECT path FROM library_folders WHERE library_id = ?1")?;
+                for r in q.query_map([item.library_id], |r| r.get::<_, String>(0))? {
+                    roots.push(r?);
+                }
+                for want in wanted {
+                    let found: Option<String> = c
+                        .query_row(
+                            "SELECT location FROM item_pictures WHERE item_id = ?1 AND role = ?2",
+                            wms_db::rusqlite::params![id, want],
+                            |r| r.get(0),
+                        )
+                        .optional()?;
+                    let Some(location) = found else { continue };
+                    let inside = location.starts_with("cache:")
+                        || roots.iter().any(|root| std::path::Path::new(&location).starts_with(root));
+                    if inside {
+                        return Ok(Some(ItemPicture { location, role: (*want).to_owned() }));
+                    }
+                }
+                Ok(None)
+            })
+            .await
+    }
+
+    /// The first file of a title the viewer may see, when it has one.
+    pub async fn item_file(&self, viewer: &Viewer, id: i64) -> Result<Option<ItemFile>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                let item = get(c, &viewer, id)?;
+                let found: Option<(String, i64)> = c
+                    .query_row(
+                        "SELECT path, size FROM media_files WHERE item_id = ?1 AND missing = 0 ORDER BY part LIMIT 1",
+                        [id],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()?;
+                Ok(found.map(|(path, size)| ItemFile {
+                    path,
+                    size: size.max(0) as u64,
+                    runtime_sec: item.runtime_ms.unwrap_or(0) as f64 / 1000.0,
+                    kind: item.kind,
+                }))
+            })
+            .await
+    }
+}

@@ -1052,6 +1052,8 @@ export interface PlaybackRequest {
   burnSubtitles?: boolean
   /** Which picture of a file that has several. */
   videoTrack?: number
+  /** The collection being played through, so that what plays next is its next title. */
+  collection?: string
   /** What the connection carried in the app's own test. */
   measuredKbps?: number
   streaming?: StreamingMode
@@ -1156,12 +1158,32 @@ export interface DisplaySupport {
 /** direct sends the file as it is, remux changes only the container, and transcode changes the video, the sound or both. */
 export type PlaybackMethod = 'direct' | 'remux' | 'transcode' | (string & {})
 
+/** queue is the next in the play queue, episode the next episode, album the next song of the album, and collection the next of the collection being played through. */
+export type NextReason = 'queue' | 'episode' | 'album' | 'collection' | (string & {})
+
+export interface NextUp {
+  /** The queue entry, when it comes from the queue. */
+  entryId?: string
+  itemId: string
+  title: string
+  /** The artist, or the show and number. */
+  subtitle?: string
+  picture?: string
+  kind: ItemKind
+  reason: NextReason
+  /** Whether to go on to it without being asked. */
+  autoplay: boolean
+  /** How many seconds to count down first. */
+  countdownSec: number
+}
+
 export interface Playback {
   id: string
   kind: PlaybackKind
   /** False for sound alone, such as a song: show a visualiser, or the cover. */
   hasVideo: boolean
   method: PlaybackMethod
+  next?: NextUp
   /** Set when a module plays this title (a disc, with its menus): the route of that module, relative to the server's address. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used. */
   route?: string
   /** Why it isn't direct. Empty when it is. */
@@ -1820,6 +1842,9 @@ export const LIMITS = {
     height: { minimum: 1 },
     framesPerSecond: { minimum: 1 },
     hdr: { maxItems: 4 },
+  },
+  NextUp: {
+    countdownSec: { minimum: 0 },
   },
   PlaybackRate: {
     ratePercent: { minimum: 1, maximum: 10000 },

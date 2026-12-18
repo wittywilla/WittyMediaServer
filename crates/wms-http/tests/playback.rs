@@ -1485,3 +1485,47 @@ async fn a_stream_with_sound_alone_is_radio() {
     assert!(!started.has_video);
     server.app.stop_stream(viewer.session, &started.id).await;
 }
+
+#[tokio::test]
+async fn starting_a_song_says_what_plays_after_it() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let (song, _) = seed(&server, folder.path(), 4000).await;
+    // The song is the first of an album of two.
+    let second = server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO items (library_id, kind, key, title, sort_title, runtime_ms, added_at, updated_at)
+                 VALUES (1, 'album', 'Record', 'Record', 'record', 0, 0, 0)",
+                [],
+            )?;
+            let album = tx.last_insert_rowid();
+            tx.execute("UPDATE items SET parent_id = ?1, number = 1 WHERE id = ?2", wms_db::rusqlite::params![album, song])?;
+            tx.execute(
+                "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, number, runtime_ms, added_at, updated_at)
+                 VALUES (1, ?1, 'track', 'Second Song', 'Second Song', 'second song', 2, 1000, 0, 0)",
+                [album],
+            )?;
+            Ok::<_, wms_library::Error>(tx.last_insert_rowid())
+        })
+        .await
+        .unwrap();
+    let device = web_device(&server, token.expose()).await;
+    let played = start_with(&server, token.expose(), song, &device).await;
+    let next = &played["next"];
+    assert_eq!(next["itemId"], second.to_string(), "{played}");
+    assert_eq!(next["title"], "Second Song");
+    assert_eq!(next["reason"], "album");
+    assert_eq!(next["autoplay"], true);
+    assert_eq!(next["countdownSec"], 0);
+    // The last one has nothing after it.
+    let (status, last) =
+        post(&server, &format!("/api/v2/items/{second}/playback"), token.expose(), &json!({ "device": device })).await;
+    assert!(status == 201 || status == 404 || status == 422, "{status} {last}");
+    if status == 201 {
+        assert!(last.get("next").is_none_or(Value::is_null), "{last}");
+    }
+}

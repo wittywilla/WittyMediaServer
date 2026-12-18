@@ -8876,6 +8876,10 @@
             "minimum": 0,
             "description": "Which picture of a file that has several."
           },
+          "collection": {
+            "type": "string",
+            "description": "The collection being played through, so that what plays next is its next title."
+          },
           "measuredKbps": {
             "type": "integer",
             "format": "int32",
@@ -9221,6 +9225,62 @@
           "transcode"
         ]
       },
+      "NextReason": {
+        "type": "string",
+        "description": "queue is the next in the play queue, episode the next episode, album the next song of the album, and collection the next of the collection being played through.",
+        "enum": [
+          "queue",
+          "episode",
+          "album",
+          "collection"
+        ]
+      },
+      "NextUp": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "title",
+          "kind",
+          "reason",
+          "autoplay",
+          "countdownSec"
+        ],
+        "properties": {
+          "entryId": {
+            "type": "string",
+            "description": "The queue entry, when it comes from the queue."
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string",
+            "description": "The artist, or the show and number."
+          },
+          "picture": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/NextReason"
+          },
+          "autoplay": {
+            "type": "boolean",
+            "description": "Whether to go on to it without being asked."
+          },
+          "countdownSec": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "How many seconds to count down first."
+          }
+        }
+      },
       "Playback": {
         "type": "object",
         "required": [
@@ -9249,6 +9309,9 @@
           },
           "method": {
             "$ref": "#/components/schemas/PlaybackMethod"
+          },
+          "next": {
+            "$ref": "#/components/schemas/NextUp"
           },
           "route": {
             "type": "string",

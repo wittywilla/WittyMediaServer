@@ -4596,6 +4596,9 @@ pub struct PlaybackRequest {
     #[serde(rename = "videoTrack")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video_track: Option<i32>,
+    /// The collection being played through, so that what plays next is its next title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<String>,
     /// What the connection carried in the app's own test.
     #[serde(rename = "measuredKbps")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5163,6 +5166,92 @@ impl Validate for PlaybackMethod {
     }
 }
 
+/// queue is the next in the play queue, episode the next episode, album the next song of the album, and collection the next of the collection being played through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NextReason {
+    /// `queue`
+    #[serde(rename = "queue")]
+    Queue,
+    /// `episode`
+    #[serde(rename = "episode")]
+    Episode,
+    /// `album`
+    #[serde(rename = "album")]
+    Album,
+    /// `collection`
+    #[serde(rename = "collection")]
+    Collection,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl NextReason {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Queue => "queue",
+            Self::Episode => "episode",
+            Self::Album => "album",
+            Self::Collection => "collection",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for NextReason {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of queue, episode, album, collection")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `NextUp`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NextUp {
+    /// The queue entry, when it comes from the queue.
+    #[serde(rename = "entryId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry_id: Option<String>,
+    /// `itemId`
+    #[serde(rename = "itemId")]
+    pub item_id: String,
+    /// `title`
+    pub title: String,
+    /// The artist, or the show and number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// `picture`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
+    /// `kind`
+    pub kind: ItemKind,
+    /// `reason`
+    pub reason: NextReason,
+    /// Whether to go on to it without being asked.
+    pub autoplay: bool,
+    /// How many seconds to count down first.
+    #[serde(rename = "countdownSec")]
+    pub countdown_sec: i32,
+}
+
+impl Validate for NextUp {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.reason;
+        v.validate(&format!("{at}/reason"))?;
+
+        let v = &self.countdown_sec;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/countdownSec"))?;
+
+        Ok(())
+    }
+}
+
 /// `Playback`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Playback {
@@ -5175,6 +5264,9 @@ pub struct Playback {
     pub has_video: bool,
     /// `method`
     pub method: PlaybackMethod,
+    /// `next`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<NextUp>,
     /// Set when a module plays this title (a disc, with its menus): the route of that module, relative to the server's address. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<String>,
@@ -5218,6 +5310,9 @@ impl Validate for Playback {
         let v = &self.method;
         v.validate(&format!("{at}/method"))?;
 
+        if let Some(v) = &self.next {
+            v.validate(&format!("{at}/next"))?;
+        }
         let v = &self.reasons;
         {
             let at = &format!("{at}/reasons");

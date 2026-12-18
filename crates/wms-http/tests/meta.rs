@@ -275,7 +275,9 @@ async fn a_removed_title_is_hidden_until_it_is_restored() {
     assert!(gone.path.ends_with("Paper Lantern (2011).mkv"));
     let list = || ListItemsQuery { library: Some(library.clone()), ..Default::default() };
     assert_eq!(owner.list_items(&list()).await.unwrap().total, 1);
-    // A scan leaves it out.
+    // Its file changes, and a scan still leaves it out.
+    let file = root.path().join("Films").join("Paper Lantern (2011).mkv");
+    std::fs::OpenOptions::new().write(true).open(&file).unwrap().set_len(7 * 1024 * 1024).unwrap();
     owner.start_scan(&library, &ScanRequest { mode: Some(ScanMode::Full) }).await.unwrap();
     for _ in 0..200 {
         let status = owner.get_scan(&library).await.unwrap();
@@ -681,4 +683,78 @@ async fn a_picture_is_taken_from_a_real_video() {
     assert_eq!(field(&chosen, "poster").value, grabbed.url);
     let poster = TitlePosterInput { title: "Paper Lantern".into(), line: None, hue: None, frame: Some(true) };
     assert!(owner.make_title_poster("item", &film, &poster).await.unwrap().url.starts_with("cache:"));
+}
+
+#[tokio::test]
+async fn a_new_episode_of_a_moved_show_goes_with_the_show() {
+    let (_server, owner) = started().await;
+    let root = tempfile::tempdir().unwrap();
+    let (first, show) = show_library(&owner, root.path()).await;
+    std::fs::create_dir_all(root.path().join("more shows")).unwrap();
+    let input = LibraryInput {
+        name: "More shows".into(),
+        kind: LibraryKind::Shows,
+        folders: vec![root.path().join("more shows").to_string_lossy().into_owned()],
+    };
+    let second = owner.create_library(&input).await.unwrap().id;
+    owner.move_title("show", &show, &MoveInput { library: second.clone() }).await.unwrap();
+    add_episode(&root.path().join("shows").join("Moon Garden"), 3);
+    scan(&owner, &first).await;
+    scan(&owner, &second).await;
+    let seasons = owner.list_items(&ListItemsQuery { parent: Some(show.clone()), ..Default::default() }).await.unwrap();
+    assert_eq!(seasons.items.len(), 1);
+    let episodes = owner
+        .list_items(&ListItemsQuery { parent: Some(seasons.items[0].id.clone()), ..Default::default() })
+        .await
+        .unwrap();
+    assert_eq!(episodes.total, 3);
+    for library in [&first, &second] {
+        let shows = owner
+            .list_items(&ListItemsQuery {
+                library: Some(library.clone()),
+                kind: Some(ItemKind::Show),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(shows.total, i64::from(library == &second), "{library}");
+    }
+}
+
+#[tokio::test]
+async fn the_artwork_choices_ask_every_source_that_has_the_title() {
+    let search = serde_json::json!({"results": [
+        {"id": 21, "name": "Moon Garden", "first_air_date": "2019-01-01", "vote_average": 7.0, "overview": "", "poster_path": "/m.jpg"}
+    ]});
+    let show = serde_json::json!({"id": 21, "name": "Moon Garden", "first_air_date": "2019-01-01", "poster_path": "/m.jpg",
+        "images": {"posters": [{"file_path": "/m1.jpg"}, {"file_path": "/m2.jpg"}]}});
+    let maze_search =
+        serde_json::json!([{"score": 1.0, "show": {"id": 5, "name": "Moon Garden", "premiered": "2019-02-02"}}]);
+    let maze_show = serde_json::json!({"id": 5, "name": "Moon Garden", "premiered": "2019-02-02",
+        "image": {"original": "https://images.invalid/maze-poster.jpg"}});
+    let fetch = wms_metadata::FixtureFetch::new()
+        .json("/search/tv", search)
+        .json("/search/movie", serde_json::json!({"results": []}))
+        .json("/tv/21", show)
+        .json("/search/shows", maze_search)
+        .json("/shows/5", maze_show);
+    let server = Server::start_describing_with_maze(fetch).await;
+    let owner = server.sign_in("owner").await;
+    let root = tempfile::tempdir().unwrap();
+    let (_, show) = show_library(&owner, root.path()).await;
+    keyed(&owner).await;
+    owner
+        .match_title(
+            "show",
+            &show,
+            &MatchChoice { source: "tmdb-tv".into(), id: "21".into(), fields: Some(vec!["title".into()]) },
+        )
+        .await
+        .unwrap();
+    let choices =
+        owner.list_title_artwork("show", &show, &ListTitleArtworkQuery { kind: ArtKind::Poster }).await.unwrap();
+    let from = |source: &str| choices.candidates.iter().filter(|c| c.source == source).count();
+    assert!(from("tmdb-tv") >= 2, "{choices:?}");
+    assert_eq!(from("tvmaze"), 1, "{choices:?}");
+    assert!(choices.candidates.iter().any(|c| c.url == "https://images.invalid/maze-poster.jpg"));
 }

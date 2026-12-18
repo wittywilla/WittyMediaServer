@@ -316,6 +316,14 @@ fn json_list(v: &[String]) -> String {
 /// Saves an item: adds it, or brings what the scan owns up to date. A title the owner locked, or one that has been
 /// matched, keeps its details; what the scan reads from the files (numbers, files, markers) is always current.
 pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64) -> Result<Saved, Error> {
+    // What sits inside a title belongs where the title is: a show moved to another library keeps its new episodes.
+    let scanning = library;
+    let library = match d.parent {
+        Some(p) => {
+            c.query_row("SELECT library_id FROM items WHERE id = ?1", [p], |r| r.get(0)).optional()?.unwrap_or(library)
+        }
+        None => library,
+    };
     type Row = (
         i64,
         String,
@@ -354,7 +362,7 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
         )
         .optional()?;
     if existing.is_none()
-        && let Some(id) = moved_away(c, library, d)?
+        && let Some(id) = moved_away(c, scanning, d)?
     {
         // A title that was moved to another library stays there, whatever happened to its files since.
         return Ok(Saved { id, is_new: false, changed: false });
@@ -411,7 +419,17 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
                     now,
                 ],
             )?;
-            (c.last_insert_rowid(), true, true)
+            let id = c.last_insert_rowid();
+            if library != scanning {
+                // The files are still in the folders of the library that found them; the new library's scans must
+                // not take them for gone.
+                c.execute(
+                    "INSERT OR IGNORE INTO library_moves (item_id, from_library, to_library, title, moved_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![id, scanning, library, d.title, now],
+                )?;
+            }
+            (id, true, true)
         }
         Some((id, locks, state, extra, was_missing, title, number, number_end, disc, year, sort, album)) => {
             let locks: Vec<String> = serde_json::from_str(&locks).unwrap_or_default();
@@ -532,7 +550,7 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
     Ok(Saved { id, is_new, changed })
 }
 
-/// The title this draft is, or sits inside, when it was moved out of `library` into another one.
+/// The title this draft is, when it was moved out of `library` into another one.
 fn moved_away(c: &Connection, library: i64, d: &Draft) -> Result<Option<i64>, Error> {
     let same: Option<i64> = c
         .query_row(
@@ -542,16 +560,7 @@ fn moved_away(c: &Connection, library: i64, d: &Draft) -> Result<Option<i64>, Er
             |r| r.get(0),
         )
         .optional()?;
-    if same.is_some() {
-        return Ok(same);
-    }
-    let Some(parent) = d.parent else { return Ok(None) };
-    let elsewhere: bool = c.query_row(
-        "SELECT coalesce((SELECT library_id != ?2 FROM items WHERE id = ?1), 0)",
-        params![parent, library],
-        |r| r.get(0),
-    )?;
-    Ok(elsewhere.then_some(parent))
+    Ok(same)
 }
 
 fn extra_differs(c: &Connection, id: i64, extra: &Map<String, Value>) -> Result<bool, Error> {

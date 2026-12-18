@@ -99,27 +99,32 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_all(setup_from_home, None, false, None, None).await
+        Server::start_all(setup_from_home, None, false, None, None, false).await
     }
 
     /// With the internet answered by `answer`, so nothing leaves the test.
     pub async fn start_fake(answer: wms_http::Fake) -> Server {
-        Server::start_all(false, Some(answer), false, None, None).await
+        Server::start_all(false, Some(answer), false, None, None, false).await
     }
 
     /// With the first account made already, named `owner`, so a test signs in with `sign_in`.
     pub async fn start_scanning() -> Server {
-        Server::start_all(false, None, true, None, None).await
+        Server::start_all(false, None, true, None, None, false).await
     }
 
     /// The same, with the metadata services answering from these fixtures.
     pub async fn start_describing(fetch: wms_metadata::FixtureFetch) -> Server {
-        Server::start_all(false, None, true, Some(fetch), None).await
+        Server::start_all(false, None, true, Some(fetch), None, false).await
+    }
+
+    /// The same, with TVmaze answering too (from the fixtures), as a second source for shows.
+    pub async fn start_describing_with_maze(fetch: wms_metadata::FixtureFetch) -> Server {
+        Server::start_all(false, None, true, Some(fetch), None, true).await
     }
 
     /// The same, with the programs that read and make pictures from video.
     pub async fn start_describing_with(fetch: wms_metadata::FixtureFetch, tools: Option<wms_media::Tools>) -> Server {
-        Server::start_all(false, None, true, Some(fetch), tools).await
+        Server::start_all(false, None, true, Some(fetch), tools, false).await
     }
 
     async fn start_all(
@@ -128,6 +133,7 @@ impl Server {
         scanning: bool,
         fetch: Option<wms_metadata::FixtureFetch>,
         tools: Option<wms_media::Tools>,
+        tvmaze: bool,
     ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
@@ -143,7 +149,7 @@ impl Server {
         // Nothing here asks the internet: the services answer from fixtures.
         let fetch = std::sync::Arc::new(fetch.unwrap_or_default());
         let base = wms_metadata::Config {
-            tvmaze_on: false,
+            tvmaze_on: tvmaze,
             wikidata_on: false,
             pacing: wms_metadata::config::Pacing::off(),
             ..Default::default()

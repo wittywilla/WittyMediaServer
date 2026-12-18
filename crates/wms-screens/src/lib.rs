@@ -52,7 +52,12 @@ pub trait Titles: Send + Sync {
     /// A show's seasons.
     fn seasons<'a>(&'a self, ask: &'a Ask, show: String) -> BoxFuture<'a, Result<Vec<Item>, SourceError>>;
     /// The choices of each filter for a library.
-    fn facets<'a>(&'a self, ask: &'a Ask, library: String, fields: Vec<String>) -> BoxFuture<'a, Result<Vec<Facet>, SourceError>>;
+    fn facets<'a>(
+        &'a self,
+        ask: &'a Ask,
+        library: String,
+        fields: Vec<String>,
+    ) -> BoxFuture<'a, Result<Vec<Facet>, SourceError>>;
 }
 
 /// The title a detail page is about, and what chooses its page.
@@ -161,7 +166,10 @@ impl std::fmt::Debug for Screens {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mut sources: Vec<&str> = self.0.sources.keys().copied().collect();
         sources.sort_unstable();
-        f.debug_struct("Screens").field("sources", &sources).field("titles", &self.0.titles.is_some()).finish_non_exhaustive()
+        f.debug_struct("Screens")
+            .field("sources", &sources)
+            .field("titles", &self.0.titles.is_some())
+            .finish_non_exhaustive()
     }
 }
 
@@ -181,7 +189,13 @@ impl Screens {
         let session = ask.viewer.session;
         let screen = id.to_owned();
         let job = tokio::task::spawn_blocking(move || {
-            let bridge = Bridge { handle, ask: &ask, sources: &inner.sources, titles: inner.titles.as_deref(), libraries: &libraries };
+            let bridge = Bridge {
+                handle,
+                ask: &ask,
+                sources: &inner.sources,
+                titles: inner.titles.as_deref(),
+                libraries: &libraries,
+            };
             let mut ctx = ask::context(&ask, &settings, &libraries);
             ctx.vars = vars;
             ctx.resolver = Some(&bridge);
@@ -210,9 +224,15 @@ impl Screens {
             ctx.experience = look;
             let menu_libraries: Vec<ws::MenuLibrary> = libraries
                 .iter()
-                .map(|l| ws::MenuLibrary { id: l.id, name: l.name.clone(), kind: ask::library_kind(l.kind).into(), count: 0 })
+                .map(|l| ws::MenuLibrary {
+                    id: l.id,
+                    name: l.name.clone(),
+                    kind: ask::library_kind(l.kind).into(),
+                    count: 0,
+                })
                 .collect();
-            let mut menu = ws::render_navigation(&catalogue.stock_navigation, &ws::catalogue::stock_page, &menu_libraries, &ctx);
+            let mut menu =
+                ws::render_navigation(&catalogue.stock_navigation, &ws::catalogue::stock_page, &menu_libraries, &ctx);
             if let Some(look) = look {
                 menu.shell = Some(ws::shell_for(look, &ask.form_factor));
             }
@@ -252,7 +272,14 @@ impl Screens {
         let page = match id {
             "library" => {
                 let library = number(ask.params.get("library"))?;
-                let l = self.0.core.libraries(&ask.viewer).await?.into_iter().find(|l| l.id == library).ok_or(Error::NotFound)?;
+                let l = self
+                    .0
+                    .core
+                    .libraries(&ask.viewer)
+                    .await?
+                    .into_iter()
+                    .find(|l| l.id == library)
+                    .ok_or(Error::NotFound)?;
                 let kind = ask::library_kind(l.kind);
                 vars.insert("libraryKind".into(), kind.into());
                 vars.insert("libraryName".into(), l.name.clone());

@@ -774,6 +774,10 @@ export interface Settings {
   parentsPinSet: boolean
   /** Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB. */
   ratingCountry: string
+  /** Whether NFO files and pictures are written beside the media. */
+  saveMetadata: boolean
+  /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
+  saveWittyinfo: boolean
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -792,6 +796,10 @@ export interface SettingsChange {
   parentsPin?: string
   /** One of the countries the server knows the certificates of, such as US or GB. */
   ratingCountry?: string
+  /** Whether NFO files and pictures are written beside the media. */
+  saveMetadata?: boolean
+  /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
+  saveWittyinfo?: boolean
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */

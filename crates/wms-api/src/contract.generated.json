@@ -5405,7 +5405,9 @@
           "signInScreen",
           "profilesAway",
           "parentsPinSet",
-          "ratingCountry"
+          "ratingCountry",
+          "saveMetadata",
+          "saveWittyinfo"
         ],
         "properties": {
           "serverName": {
@@ -5446,6 +5448,14 @@
             "minLength": 2,
             "maxLength": 2,
             "description": "Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB."
+          },
+          "saveMetadata": {
+            "type": "boolean",
+            "description": "Whether NFO files and pictures are written beside the media."
+          },
+          "saveWittyinfo": {
+            "type": "boolean",
+            "description": "Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on."
           }
         }
       },
@@ -5501,6 +5511,14 @@
             "minLength": 2,
             "maxLength": 2,
             "description": "One of the countries the server knows the certificates of, such as US or GB."
+          },
+          "saveMetadata": {
+            "type": "boolean",
+            "description": "Whether NFO files and pictures are written beside the media."
+          },
+          "saveWittyinfo": {
+            "type": "boolean",
+            "description": "Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on."
           }
         }
       },

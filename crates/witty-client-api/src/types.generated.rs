@@ -3570,6 +3570,12 @@ pub struct Settings {
     /// Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB.
     #[serde(rename = "ratingCountry")]
     pub rating_country: String,
+    /// Whether NFO files and pictures are written beside the media.
+    #[serde(rename = "saveMetadata")]
+    pub save_metadata: bool,
+    /// Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on.
+    #[serde(rename = "saveWittyinfo")]
+    pub save_wittyinfo: bool,
 }
 
 impl Validate for Settings {
@@ -3669,6 +3675,14 @@ pub struct SettingsChange {
     #[serde(rename = "ratingCountry")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rating_country: Option<String>,
+    /// Whether NFO files and pictures are written beside the media.
+    #[serde(rename = "saveMetadata")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save_metadata: Option<bool>,
+    /// Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on.
+    #[serde(rename = "saveWittyinfo")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save_wittyinfo: Option<bool>,
 }
 
 impl Validate for SettingsChange {

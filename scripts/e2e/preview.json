@@ -3,7 +3,7 @@
   "branches": [
     {
       "branch": "rust-library",
-      "rev": "0f2b3e8bd0b52fa3306d825277ad8dfb4d66585d",
+      "rev": "143515204d89749eb4b3eb77e226eb5421498838",
       "owner": "library",
       "gives": "scans as tasks, metadata, disc playing",
       "groups": [
@@ -13,7 +13,7 @@
     },
     {
       "branch": "lib/routes",
-      "rev": "a531184fbdfbe9d285e7fb252eee50ab77be9c84",
+      "rev": "b1d93516a65c12d7d7faf9c16a07a342a6865bdf",
       "owner": "library",
       "gives": "item lists and pages",
       "groups": [
@@ -21,8 +21,18 @@
       ]
     },
     {
+      "branch": "lib/playroutes",
+      "rev": "e38679dc645ffb1d87e7eb8e6c7f9af42e9614d1",
+      "pr": 1156,
+      "owner": "library",
+      "gives": "playing: direct, HLS, sound alone",
+      "groups": [
+        "library"
+      ]
+    },
+    {
       "branch": "rs5a-modules",
-      "rev": "a13ebbbc70abd73b078a3d1b9f2f5b551365178d",
+      "rev": "d82476de64d2190f34e2ea5fe1961fa7216d2331",
       "pr": 1129,
       "owner": "core",
       "gives": "the module host",

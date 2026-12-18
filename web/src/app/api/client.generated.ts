@@ -464,6 +464,84 @@ export interface LibraryInput {
   folders: string[]
 }
 
+export interface MetaProblem {
+  file: string
+  line?: number
+  field?: string
+  message: string
+  /** error or warning. */
+  severity: string
+}
+
+export interface MetaExported {
+  total: number
+  written: number
+  kept: number
+  unchanged: number
+  problems: MetaProblem[]
+}
+
+export interface MetaJob {
+  running: boolean
+  /** export, preview or apply, while one runs. */
+  what?: string
+  done: number
+  total: number
+  error?: string
+  result?: MetaExported
+}
+
+export interface MetaFolder {
+  path: string
+  files: number
+  pictures: number
+  walkProblems: number
+  job: MetaJob
+  layout: string[]
+}
+
+export interface MetaExportRequest {
+  /** Only this library. Every library when left out. */
+  library?: string
+}
+
+export interface MetaFieldChange {
+  field: string
+  label: string
+  old: string
+  new: string
+  line: number
+}
+
+export interface MetaFileChange {
+  file: string
+  /** item or show. */
+  target?: string
+  id: number
+  name: string
+  fields: MetaFieldChange[]
+}
+
+export interface MetaPreview {
+  files: number
+  unchanged: number
+  changes: MetaFileChange[]
+  /** False when there are more changes than are listed. */
+  listed: boolean
+  total: number
+  problems: MetaProblem[]
+}
+
+export interface MetaApplied {
+  applied: number
+  fields: number
+  skipped: number
+  changes: MetaFileChange[]
+  problems: MetaProblem[]
+  /** Undo the whole apply with this; empty when nothing was saved. */
+  batch: string
+}
+
 export interface ListedService {
   key: string
   name: string
@@ -1749,6 +1827,18 @@ export const getNetworksRefresh = (http: Http, options?: Options): Promise<Netwo
 
 /** Listen to the episodes of a show and keep the intros and credits they share. */
 export const detectIntros = (http: Http, showId: string, body: IntroRequest, options?: Options): Promise<IntroStarted> => http.json('POST', `/shows/${segment(showId)}/detect-intros`, body, options)
+
+/** Where the metadata folder is, what is in it, and how an export is going. */
+export const getMetadataFolder = (http: Http, options?: Options): Promise<MetaFolder> => http.json('GET', '/metadata-folder', undefined, options)
+
+/** Write the folder of files for a library from the server's own records. */
+export const exportMetadataFolder = (http: Http, body: MetaExportRequest, options?: Options): Promise<MetaJob> => http.json('POST', '/metadata-folder/export', body, options)
+
+/** What applying the folder would change. Nothing is written. */
+export const previewMetadataFolder = (http: Http, options?: Options): Promise<MetaPreview> => http.json('GET', '/metadata-folder/preview', undefined, options)
+
+/** Make the changes the files say, in one batch that can be undone. */
+export const applyMetadataFolder = (http: Http, options?: Options): Promise<MetaApplied> => http.json('POST', '/metadata-folder/apply', undefined, options)
 
 /** Look for new, changed and missing files. */
 export const startScan = (http: Http, libraryId: string, body: ScanRequest, options?: Options): Promise<ScanStarted> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, body, options)

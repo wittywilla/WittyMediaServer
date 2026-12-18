@@ -266,6 +266,26 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["shows", show_id, "detect-intros"])?, Some(body)).await
     }
 
+    /// Where the metadata folder is, what is in it, and how an export is going.
+    pub async fn get_metadata_folder(&self) -> Result<MetaFolder, Error> {
+        self.send(Method::GET, path(&["metadata-folder"])?, None::<&()>).await
+    }
+
+    /// Write the folder of files for a library from the server's own records.
+    pub async fn export_metadata_folder(&self, body: &MetaExportRequest) -> Result<MetaJob, Error> {
+        self.send(Method::POST, path(&["metadata-folder", "export"])?, Some(body)).await
+    }
+
+    /// What applying the folder would change. Nothing is written.
+    pub async fn preview_metadata_folder(&self) -> Result<MetaPreview, Error> {
+        self.send(Method::GET, path(&["metadata-folder", "preview"])?, None::<&()>).await
+    }
+
+    /// Make the changes the files say, in one batch that can be undone.
+    pub async fn apply_metadata_folder(&self) -> Result<MetaApplied, Error> {
+        self.send(Method::POST, path(&["metadata-folder", "apply"])?, None::<&()>).await
+    }
+
     /// Look for new, changed and missing files.
     pub async fn start_scan(&self, library_id: &str, body: &ScanRequest) -> Result<ScanStarted, Error> {
         self.send(Method::POST, path(&["libraries", library_id, "scan"])?, Some(body)).await

@@ -1755,6 +1755,119 @@
         }
       }
     },
+    "/metadata-folder": {
+      "get": {
+        "operationId": "getMetadataFolder",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Where the metadata folder is, what is in it, and how an export is going.",
+        "description": "One plain text file per film, show and episode that can be edited in any text editor. Nothing changes until the folder is applied.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaFolder"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/metadata-folder/export": {
+      "post": {
+        "operationId": "exportMetadataFolder",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Write the folder of files for a library from the server's own records.",
+        "description": "Runs in the background. A file someone edited and has not applied is left as it is; a failed write leaves the old file in place.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetaExportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaJob"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/metadata-folder/preview": {
+      "get": {
+        "operationId": "previewMetadataFolder",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "What applying the folder would change. Nothing is written.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The changes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaPreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/metadata-folder/apply": {
+      "post": {
+        "operationId": "applyMetadataFolder",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Make the changes the files say, in one batch that can be undone.",
+        "description": "It finishes even if the page goes away, so a change is not left half made.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "What was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaApplied"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/libraries/{libraryId}/scan": {
       "post": {
         "operationId": "startScan",
@@ -5225,6 +5338,285 @@
               "minLength": 1,
               "maxLength": 4096
             }
+          }
+        }
+      },
+      "MetaProblem": {
+        "type": "object",
+        "required": [
+          "file",
+          "message",
+          "severity"
+        ],
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "description": "error or warning."
+          }
+        }
+      },
+      "MetaExported": {
+        "type": "object",
+        "required": [
+          "total",
+          "written",
+          "kept",
+          "unchanged",
+          "problems"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "written": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "kept": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unchanged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetaProblem"
+            }
+          }
+        }
+      },
+      "MetaJob": {
+        "type": "object",
+        "required": [
+          "running",
+          "done",
+          "total"
+        ],
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "what": {
+            "type": "string",
+            "description": "export, preview or apply, while one runs."
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/MetaExported"
+          }
+        }
+      },
+      "MetaFolder": {
+        "type": "object",
+        "required": [
+          "path",
+          "files",
+          "pictures",
+          "walkProblems",
+          "job",
+          "layout"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pictures": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "walkProblems": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "job": {
+            "$ref": "#/components/schemas/MetaJob"
+          },
+          "layout": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "MetaExportRequest": {
+        "type": "object",
+        "properties": {
+          "library": {
+            "type": "string",
+            "description": "Only this library. Every library when left out."
+          }
+        }
+      },
+      "MetaFieldChange": {
+        "type": "object",
+        "required": [
+          "field",
+          "label",
+          "old",
+          "new",
+          "line"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "old": {
+            "type": "string"
+          },
+          "new": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "MetaFileChange": {
+        "type": "object",
+        "required": [
+          "file",
+          "id",
+          "name",
+          "fields"
+        ],
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "description": "item or show."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetaFieldChange"
+            }
+          }
+        }
+      },
+      "MetaPreview": {
+        "type": "object",
+        "required": [
+          "files",
+          "unchanged",
+          "changes",
+          "listed",
+          "total",
+          "problems"
+        ],
+        "properties": {
+          "files": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unchanged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetaFileChange"
+            }
+          },
+          "listed": {
+            "type": "boolean",
+            "description": "False when there are more changes than are listed."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetaProblem"
+            }
+          }
+        }
+      },
+      "MetaApplied": {
+        "type": "object",
+        "required": [
+          "applied",
+          "fields",
+          "skipped",
+          "changes",
+          "problems",
+          "batch"
+        ],
+        "properties": {
+          "applied": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fields": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetaFileChange"
+            }
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetaProblem"
+            }
+          },
+          "batch": {
+            "type": "string",
+            "description": "Undo the whole apply with this; empty when nothing was saved."
           }
         }
       },

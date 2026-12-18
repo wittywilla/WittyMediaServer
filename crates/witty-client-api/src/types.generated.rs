@@ -2083,6 +2083,257 @@ impl Validate for LibraryInput {
     }
 }
 
+/// `MetaProblem`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetaProblem {
+    /// `file`
+    pub file: String,
+    /// `line`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<i32>,
+    /// `field`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// `message`
+    pub message: String,
+    /// error or warning.
+    pub severity: String,
+}
+
+impl Validate for MetaProblem {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `MetaExported`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetaExported {
+    /// `total`
+    pub total: i32,
+    /// `written`
+    pub written: i32,
+    /// `kept`
+    pub kept: i32,
+    /// `unchanged`
+    pub unchanged: i32,
+    /// `problems`
+    pub problems: Vec<MetaProblem>,
+}
+
+impl Validate for MetaExported {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.problems;
+        {
+            let at = &format!("{at}/problems");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MetaJob`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetaJob {
+    /// `running`
+    pub running: bool,
+    /// export, preview or apply, while one runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<String>,
+    /// `done`
+    pub done: i32,
+    /// `total`
+    pub total: i32,
+    /// `error`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// `result`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<MetaExported>,
+}
+
+impl Validate for MetaJob {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.result {
+            v.validate(&format!("{at}/result"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `MetaFolder`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetaFolder {
+    /// `path`
+    pub path: String,
+    /// `files`
+    pub files: i32,
+    /// `pictures`
+    pub pictures: i32,
+    /// `walkProblems`
+    #[serde(rename = "walkProblems")]
+    pub walk_problems: i32,
+    /// `job`
+    pub job: MetaJob,
+    /// `layout`
+    pub layout: Vec<String>,
+}
+
+impl Validate for MetaFolder {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.job;
+        v.validate(&format!("{at}/job"))?;
+
+        Ok(())
+    }
+}
+
+/// `MetaExportRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct MetaExportRequest {
+    /// Only this library. Every library when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+}
+
+impl Validate for MetaExportRequest {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `MetaFieldChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetaFieldChange {
+    /// `field`
+    pub field: String,
+    /// `label`
+    pub label: String,
+    /// `old`
+    pub old: String,
+    /// `new`
+    pub new: String,
+    /// `line`
+    pub line: i32,
+}
+
+impl Validate for MetaFieldChange {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `MetaFileChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetaFileChange {
+    /// `file`
+    pub file: String,
+    /// item or show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// `id`
+    pub id: i64,
+    /// `name`
+    pub name: String,
+    /// `fields`
+    pub fields: Vec<MetaFieldChange>,
+}
+
+impl Validate for MetaFileChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.fields;
+        {
+            let at = &format!("{at}/fields");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MetaPreview`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetaPreview {
+    /// `files`
+    pub files: i32,
+    /// `unchanged`
+    pub unchanged: i32,
+    /// `changes`
+    pub changes: Vec<MetaFileChange>,
+    /// False when there are more changes than are listed.
+    pub listed: bool,
+    /// `total`
+    pub total: i32,
+    /// `problems`
+    pub problems: Vec<MetaProblem>,
+}
+
+impl Validate for MetaPreview {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.changes;
+        {
+            let at = &format!("{at}/changes");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.problems;
+        {
+            let at = &format!("{at}/problems");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MetaApplied`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetaApplied {
+    /// `applied`
+    pub applied: i32,
+    /// `fields`
+    pub fields: i32,
+    /// `skipped`
+    pub skipped: i32,
+    /// `changes`
+    pub changes: Vec<MetaFileChange>,
+    /// `problems`
+    pub problems: Vec<MetaProblem>,
+    /// Undo the whole apply with this; empty when nothing was saved.
+    pub batch: String,
+}
+
+impl Validate for MetaApplied {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.changes;
+        {
+            let at = &format!("{at}/changes");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.problems;
+        {
+            let at = &format!("{at}/problems");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// `ListedService`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ListedService {

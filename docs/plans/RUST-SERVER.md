@@ -477,7 +477,10 @@ macOS, where the program is about a quarter smaller:
 | The module host (RS5) | to be measured after the SDK's size commit | its own JSON Schema subset in place of jsonschema, and only the tokio and axum features it uses |
 
 An area that adds more than its line says shows its numbers in its pull request. `panic = "abort"` is ruled out: a
-panic in one request must not stop the server.
+panic in one request must not stop the server. The Linux build stays position-independent (PIE): a static,
+non-PIE build is 0.43 MB smaller (12.92 MB against 13.35 MB for #1129 on 2026-12-18), but it would lose address
+randomisation for the main program, and the server can be reachable from the internet through remote access.
+HTTP/2 is left out: the server speaks plain HTTP on the home network, where browsers use only HTTP/1.1.
 
 ### Set now, checked as each part is built
 

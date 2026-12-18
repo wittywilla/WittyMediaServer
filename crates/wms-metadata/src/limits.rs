@@ -46,10 +46,13 @@ mod tests {
 
     #[test]
     fn only_pictures_follow_redirects_and_every_cap_is_set() {
-        for l in [DEFAULT, TMDB, TVDB, TVMAZE, ANILIST, WIKIDATA, AGENT] {
-            assert!(!l.follow_redirects);
+        let followers: Vec<bool> = [DEFAULT, TMDB, TVDB, TVMAZE, ANILIST, WIKIDATA, AGENT, PICTURE]
+            .iter()
+            .map(|l| l.follow_redirects)
+            .collect();
+        assert_eq!(followers, [false, false, false, false, false, false, false, true]);
+        for l in [DEFAULT, TMDB, TVDB, TVMAZE, ANILIST, WIKIDATA, AGENT, PICTURE] {
             assert!(l.max_bytes > 0 && l.max_bytes <= 8 * MIB);
         }
-        assert!(PICTURE.follow_redirects);
     }
 }

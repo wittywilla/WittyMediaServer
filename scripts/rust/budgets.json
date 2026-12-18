@@ -1,5 +1,6 @@
 {
   "binaryMB": 16,
+  "binaryNote": "Metadata moved from reqwest to wms-net: wms-server does not link wms-metadata yet, so today's binary is 10735536 bytes before and 10752096 after (+16560, the address filter in wms-net). Once the library is linked in, the move saves the second HTTPS stack, about 0.96 MB.",
   "startMs": 500,
   "idleMB": 20,
   "idleCpuPercent": 0.5,

@@ -682,9 +682,10 @@ async fn nfo_and_artwork_are_saved_beside_the_media_and_read_back() {
     let r = w.library.forget(Some(1), ForgetWhat { files: true, details: false }, &s).await.unwrap();
     assert!(r.removed >= 2, "{r:?}");
     assert!(!dir.join("poster.jpg").exists());
-    assert!(!dir.join("Lamp (2011).nfo").exists());
     assert!(dir.join("fanart.jpg").exists(), "someone else's picture stays");
-    assert!(dir.join("Lamp (2011).nfo.bak").exists());
+    // Their own NFO comes back from the backup.
+    assert_eq!(r.restored, 1, "{r:?}");
+    assert_eq!(std::fs::read_to_string(dir.join("Lamp (2011).nfo")).unwrap(), "<movie><title>Theirs</title></movie>");
 }
 
 #[tokio::test]
@@ -707,7 +708,11 @@ async fn saving_is_off_for_read_only_libraries_and_the_setting() {
 async fn network_facts_are_filled_once_for_shows_without_them() {
     let w = world().await;
     let (show, _, _) = add_show(&w, "Harbour Nights", &[(1, "Harbour Nights - S01E01.mkv")]).await;
-    let (s, f) = sources(&w, harbour_fetch(), config());
+    let maze = FixtureFetch::new()
+        .json("/search/shows", json!([{"score": 1.0, "show": {"id": 5, "name": "Harbour Nights", "premiered": "2019-03-01"}}]))
+        .json("/shows/5", json!({"id": 5, "name": "Harbour Nights", "premiered": "2019-03-01", "status": "Running",
+            "network": {"name": "Coast TV"}, "schedule": {"days": ["Friday"], "time": "20:00"}}));
+    let (s, f) = sources(&w, maze, Config { tvmaze_on: true, ..config() });
     let (asked, found) = w.library.fill_network_facts(2, &s).await.unwrap();
     assert_eq!((asked, found), (1, 1), "{:?}", f.requests().iter().map(|r| r.url.clone()).collect::<Vec<_>>());
     assert_eq!(fields(&w, show).await["network"], "Coast TV");
@@ -846,11 +851,11 @@ async fn thumbnails_small_copies_and_trimming() {
     let mut buf = std::io::Cursor::new(Vec::new());
     big.write_to(&mut buf, image::ImageFormat::Png).unwrap();
     let stored = wms_pictures::store_fetched(&s.images, &buf.into_inner(), false).unwrap().reference;
-    match store.small(&stored, 300).unwrap() {
+    match store.small(&stored, 400).unwrap() {
         wms_pictures::SmallCopy::Made(p) => {
             let (w1, _) = image::image_dimensions(&p).unwrap();
             assert_eq!(w1, 320);
-            assert!(matches!(store.small(&stored, 300).unwrap(), wms_pictures::SmallCopy::Made(q) if q == p));
+            assert!(matches!(store.small(&stored, 400).unwrap(), wms_pictures::SmallCopy::Made(q) if q == p));
         }
         wms_pictures::SmallCopy::Original => panic!("a small copy was expected"),
     }

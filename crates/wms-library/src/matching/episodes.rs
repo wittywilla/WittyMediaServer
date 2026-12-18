@@ -94,13 +94,26 @@ impl Library {
                         Ok((r.get::<_, i64>(0)?, path, r.get::<_, String>(2)?, r.get::<_, Option<i64>>(3)?, r.get::<_, Option<i64>>(4)?, r.get::<_, Option<i64>>(5)?, locks))
                     })?
                     .collect::<Result<Vec<_>, _>>()?;
-                Ok::<_, Error>(rows)
+                // What a person renumbered stands even if a rescan has put the row back.
+                let mut out = Vec::with_capacity(rows.len());
+                for (id, path, title, season, ep, end, locks) in rows {
+                    let Ok(t) = store::load(c, id) else {
+                        out.push((id, path, title, season, ep, end, locks));
+                        continue;
+                    };
+                    let num = |f: &str, old: Option<i64>| {
+                        if t.state.has_field(f) { t.state.field(f).parse::<i64>().ok() } else { old }
+                    };
+                    let locks = serde_json::to_string(&t.state.meta.locks).unwrap_or(locks);
+                    out.push((id, path, title, num("season", season), num("episode", ep), num("episodeEnd", end), locks));
+                }
+                Ok::<_, Error>(out)
             })
             .await?;
         let rows = rows
             .into_iter()
             .map(|(id, path, title, season, ep, end, locks)| {
-                let locked = serde_json::from_str::<Vec<String>>(&locks).unwrap_or_default().iter().any(|f| f == "episode");
+                let locked = serde_json::from_str::<Vec<String>>(&locks).unwrap_or_default().iter().any(|f| f == "episode" || f == "season");
                 let known = season
                     .zip(ep)
                     .and_then(|(sn, e)| listed_eps.get(&(sn as i32, e as i32)))

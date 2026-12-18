@@ -427,9 +427,11 @@ impl Library {
         self.db
             .read(move |c| {
                 let mut stmt = c.prepare(
-                    "SELECT h.batch, max(h.at), min(h.account_id), min(h.action), count(*), min(h.undone),
-                        coalesce((SELECT i.title FROM items i WHERE i.id = min(h.item_id)), '')
-                     FROM item_history h GROUP BY h.batch ORDER BY max(h.id) DESC LIMIT ?1",
+                    "SELECT g.batch, g.at, g.account, g.action, g.n, g.undone, coalesce(i.title, '')
+                     FROM (SELECT batch, max(at) AS at, min(account_id) AS account, min(action) AS action,
+                                  count(*) AS n, min(undone) AS undone, min(item_id) AS item, max(id) AS last
+                           FROM item_history GROUP BY batch ORDER BY last DESC LIMIT ?1) g
+                     LEFT JOIN items i ON i.id = g.item ORDER BY g.last DESC",
                 )?;
                 let rows = stmt
                     .query_map([limit], |r| {

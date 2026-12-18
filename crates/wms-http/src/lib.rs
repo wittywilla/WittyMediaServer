@@ -35,6 +35,8 @@ pub struct App {
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
+    /// Looks for and installs new releases. Without it, the update operations answer 503.
+    updater: Option<wms_update::Updater>,
 }
 
 /// What a handler is told about the caller.
@@ -65,12 +67,17 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false }
+        App { core, instance, network, setup_from_home: false, updater: None }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
     pub fn setup_from_home(self, on: bool) -> App {
         App { setup_from_home: on, ..self }
+    }
+
+    /// Lets the update operations reach the server's updater. Cloning an updater shares it.
+    pub fn updater(self, updater: wms_update::Updater) -> App {
+        App { updater: Some(updater), ..self }
     }
 
     /// Everything the server answers.

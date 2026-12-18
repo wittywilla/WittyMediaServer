@@ -19,7 +19,10 @@ mod setup;
 mod tasks;
 mod two_factor;
 
-use std::{sync::Arc, time::SystemTime};
+use std::{
+    sync::{Arc, atomic::AtomicBool},
+    time::SystemTime,
+};
 
 pub use accounts::{Account, COLOURS, Role, SHAPES};
 pub use events::{Change, Events};
@@ -29,7 +32,7 @@ pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as
 pub use pairing::{Asking, Pairing};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
-pub use settings::{Settings, SettingsChange, SignInScreen};
+pub use settings::{RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate};
 pub use tasks::{Job, Progress, Task, TaskState, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use wms_db::Db;
@@ -130,6 +133,8 @@ struct Inner {
     screen: screen_time::Tracker,
     setup_code: String,
     server_id: String,
+    /// Whether automatic update checks are on; kept by the settings.
+    update_check: AtomicBool,
 }
 
 impl Core {
@@ -144,6 +149,7 @@ impl Core {
                 Ok::<String, Error>(id)
             })
             .await?;
+        let update_check = db.read(settings::Settings::read).await?.update_check;
         Ok(Core {
             inner: Arc::new(Inner {
                 db,
@@ -155,6 +161,7 @@ impl Core {
                 screen: screen_time::Tracker::default(),
                 setup_code: setup::code()?,
                 server_id,
+                update_check: AtomicBool::new(update_check),
             }),
         })
     }

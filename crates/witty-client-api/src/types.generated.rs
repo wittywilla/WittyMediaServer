@@ -2910,6 +2910,21 @@ pub struct Settings {
     /// Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB.
     #[serde(rename = "ratingCountry")]
     pub rating_country: String,
+    /// Whether the server looks for new releases by itself, twice a day. Checking by hand always works.
+    #[serde(rename = "updateCheck")]
+    pub update_check: bool,
+    /// Which hardware encoders may be used: auto for every working one, encoder names with commas between them such as h264_nvenc,h264_qsv, or empty for none.
+    #[serde(rename = "hwEncoders")]
+    pub hw_encoders: String,
+    /// Whether this server may play on and steer other devices.
+    #[serde(rename = "remoteControl")]
+    pub remote_control: bool,
+    /// `remoteStreaming`
+    #[serde(rename = "remoteStreaming")]
+    pub remote_streaming: RemoteStreaming,
+    /// `syncplayCreate`
+    #[serde(rename = "syncplayCreate")]
+    pub syncplay_create: SyncplayCreate,
 }
 
 impl Validate for Settings {
@@ -2930,6 +2945,12 @@ impl Validate for Settings {
 
         let v = &self.rating_country;
         check::length(v, Some(2), Some(2), &format!("{at}/ratingCountry"))?;
+
+        let v = &self.remote_streaming;
+        v.validate(&format!("{at}/remoteStreaming"))?;
+
+        let v = &self.syncplay_create;
+        v.validate(&format!("{at}/syncplayCreate"))?;
 
         Ok(())
     }
@@ -2964,6 +2985,78 @@ impl Validate for SignInScreen {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
             Self::Unknown => Err(Invalid::new(at, "must be one of profiles, names")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// How streams are sent to viewers away from home. standard is the usual way. robust copes better with a poor connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RemoteStreaming {
+    /// `standard`
+    #[serde(rename = "standard")]
+    Standard,
+    /// `robust`
+    #[serde(rename = "robust")]
+    Robust,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RemoteStreaming {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::Robust => "robust",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RemoteStreaming {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of standard, robust")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SyncplayCreate {
+    /// `everyone`
+    #[serde(rename = "everyone")]
+    Everyone,
+    /// `adults`
+    #[serde(rename = "adults")]
+    Adults,
+    /// `admins`
+    #[serde(rename = "admins")]
+    Admins,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SyncplayCreate {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Everyone => "everyone",
+            Self::Adults => "adults",
+            Self::Admins => "admins",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SyncplayCreate {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of everyone, adults, admins")),
             _ => Ok(()),
         }
     }
@@ -3009,6 +3102,26 @@ pub struct SettingsChange {
     #[serde(rename = "ratingCountry")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rating_country: Option<String>,
+    /// `updateCheck`
+    #[serde(rename = "updateCheck")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_check: Option<bool>,
+    /// auto, empty, or up to 16 encoder names with commas between them.
+    #[serde(rename = "hwEncoders")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hw_encoders: Option<String>,
+    /// `remoteControl`
+    #[serde(rename = "remoteControl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_control: Option<bool>,
+    /// `remoteStreaming`
+    #[serde(rename = "remoteStreaming")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_streaming: Option<RemoteStreaming>,
+    /// `syncplayCreate`
+    #[serde(rename = "syncplayCreate")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub syncplay_create: Option<SyncplayCreate>,
 }
 
 impl Validate for SettingsChange {
@@ -3039,6 +3152,15 @@ impl Validate for SettingsChange {
         }
         if let Some(v) = &self.rating_country {
             check::length(v, Some(2), Some(2), &format!("{at}/ratingCountry"))?;
+        }
+        if let Some(v) = &self.hw_encoders {
+            check::length(v, None, Some(700), &format!("{at}/hwEncoders"))?;
+        }
+        if let Some(v) = &self.remote_streaming {
+            v.validate(&format!("{at}/remoteStreaming"))?;
+        }
+        if let Some(v) = &self.syncplay_create {
+            v.validate(&format!("{at}/syncplayCreate"))?;
         }
         Ok(())
     }
@@ -3380,6 +3502,330 @@ impl Validate for TaskList {
             }
         }
 
+        Ok(())
+    }
+}
+
+/// Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UpdatePhase {
+    /// `idle`
+    #[serde(rename = "idle")]
+    Idle,
+    /// `downloading`
+    #[serde(rename = "downloading")]
+    Downloading,
+    /// `verifying`
+    #[serde(rename = "verifying")]
+    Verifying,
+    /// `installing`
+    #[serde(rename = "installing")]
+    Installing,
+    /// `restarting`
+    #[serde(rename = "restarting")]
+    Restarting,
+    /// `failed`
+    #[serde(rename = "failed")]
+    Failed,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl UpdatePhase {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Downloading => "downloading",
+            Self::Verifying => "verifying",
+            Self::Installing => "installing",
+            Self::Restarting => "restarting",
+            Self::Failed => "failed",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for UpdatePhase {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of idle, downloading, verifying, installing, restarting, failed"))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// How an administrator updates this copy when the server cannot do it itself. apply: the server replaces its own files. installer: download the installer, then run it. docker: pull the new image and recreate the container.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UpdateMethod {
+    /// `apply`
+    #[serde(rename = "apply")]
+    Apply,
+    /// `installer`
+    #[serde(rename = "installer")]
+    Installer,
+    /// `docker`
+    #[serde(rename = "docker")]
+    Docker,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl UpdateMethod {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Apply => "apply",
+            Self::Installer => "installer",
+            Self::Docker => "docker",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for UpdateMethod {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of apply, installer, docker")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `InstallerPhase`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum InstallerPhase {
+    /// `idle`
+    #[serde(rename = "idle")]
+    Idle,
+    /// `downloading`
+    #[serde(rename = "downloading")]
+    Downloading,
+    /// `verifying`
+    #[serde(rename = "verifying")]
+    Verifying,
+    /// `ready`
+    #[serde(rename = "ready")]
+    Ready,
+    /// `failed`
+    #[serde(rename = "failed")]
+    Failed,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl InstallerPhase {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Downloading => "downloading",
+            Self::Verifying => "verifying",
+            Self::Ready => "ready",
+            Self::Failed => "failed",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for InstallerPhase {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of idle, downloading, verifying, ready, failed")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `UpdateRelease`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpdateRelease {
+    /// `version`
+    pub version: String,
+    /// `title`
+    pub title: String,
+    /// The release notes, in Markdown.
+    pub notes: String,
+    /// The release's page.
+    pub url: String,
+    /// `publishedAt`
+    #[serde(rename = "publishedAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_at: Option<String>,
+    /// `prerelease`
+    pub prerelease: bool,
+    /// It carries a signed checksum list. Only a signed release is installed.
+    pub signed: bool,
+    /// The package's size in bytes.
+    pub size: i64,
+}
+
+impl Validate for UpdateRelease {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `UpdateInstaller`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpdateInstaller {
+    /// The release file's name.
+    pub name: String,
+    /// `size`
+    pub size: i64,
+    /// `phase`
+    pub phase: InstallerPhase,
+    /// Bytes downloaded.
+    pub done: i64,
+    /// Why it failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// For packages a package manager installs: the command that installs it. The server never runs it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+}
+
+impl Validate for UpdateInstaller {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.phase;
+        v.validate(&format!("{at}/phase"))?;
+
+        Ok(())
+    }
+}
+
+/// `UpdateImpact`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpdateImpact {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// The version in use now.
+    pub from: String,
+    /// The newest version made for the next server, when one is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    /// A version made for the next server is ready.
+    pub ready: bool,
+    /// One line for a list.
+    pub line: String,
+}
+
+impl Validate for UpdateImpact {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// The modules the new server would turn off until they are updated, in the words people see.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BeforeUpdate {
+    /// `next`
+    pub next: String,
+    /// `title`
+    pub title: String,
+    /// `message`
+    pub message: String,
+    /// `modules`
+    pub modules: Vec<UpdateImpact>,
+    /// `allReady`
+    #[serde(rename = "allReady")]
+    pub all_ready: bool,
+    /// `button`
+    pub button: String,
+    /// `notNow`
+    #[serde(rename = "notNow")]
+    pub not_now: String,
+}
+
+impl Validate for BeforeUpdate {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.modules;
+        {
+            let at = &format!("{at}/modules");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `UpdateStatus`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpdateStatus {
+    /// The running version.
+    pub current: String,
+    /// `latest`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest: Option<UpdateRelease>,
+    /// Why the running version was taken back by the project's signed list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withdrawn: Option<String>,
+    /// When the last check ended.
+    #[serde(rename = "checkedAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked_at: Option<String>,
+    /// Why the last check failed.
+    #[serde(rename = "checkError")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_error: Option<String>,
+    /// `phase`
+    pub phase: UpdatePhase,
+    /// Bytes downloaded.
+    pub done: i64,
+    /// Bytes to download.
+    pub total: i64,
+    /// Why the last install failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// This copy can replace its own files.
+    #[serde(rename = "canApply")]
+    pub can_apply: bool,
+    /// Why it can't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The releases page.
+    pub page: String,
+    /// `method`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<UpdateMethod>,
+    /// `installer`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installer: Option<UpdateInstaller>,
+    /// For docker: the image to pull.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    /// `beforeUpdate`
+    #[serde(rename = "beforeUpdate")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_update: Option<BeforeUpdate>,
+}
+
+impl Validate for UpdateStatus {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.latest {
+            v.validate(&format!("{at}/latest"))?;
+        }
+        let v = &self.phase;
+        v.validate(&format!("{at}/phase"))?;
+
+        if let Some(v) = &self.method {
+            v.validate(&format!("{at}/method"))?;
+        }
+        if let Some(v) = &self.installer {
+            v.validate(&format!("{at}/installer"))?;
+        }
+        if let Some(v) = &self.before_update {
+            v.validate(&format!("{at}/beforeUpdate"))?;
+        }
         Ok(())
     }
 }

@@ -35,7 +35,7 @@ components:
   schemas:
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -51,10 +51,23 @@ components:
         profilesAway: { type: boolean, description: 'Whether the sign-in screen shows profiles away from home too. There, every profile needs its password.' }
         parentsPinSet: { type: boolean, description: 'Whether there''s a parents'' PIN. The PIN itself is never shown.' }
         ratingCountry: { type: string, minLength: 2, maxLength: 2, description: 'Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB.' }
+        updateCheck: { type: boolean, description: 'Whether the server looks for new releases by itself, twice a day. Checking by hand always works.' }
+        hwEncoders: { type: string, description: 'Which hardware encoders may be used: auto for every working one, encoder names with commas between them such as h264_nvenc,h264_qsv, or empty for none.' }
+        remoteControl: { type: boolean, description: 'Whether this server may play on and steer other devices.' }
+        remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
+        syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
     SignInScreen:
       type: string
       description: 'profiles: pictures to pick from ("Who''s watching?"). names: a form for a name and password.'
       enum: [profiles, names]
+    RemoteStreaming:
+      type: string
+      description: 'How streams are sent to viewers away from home. standard is the usual way. robust copes better with a poor connection.'
+      enum: [standard, robust]
+    SyncplayCreate:
+      type: string
+      description: 'Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code.'
+      enum: [everyone, adults, admins]
     SettingsChange:
       type: object
       additionalProperties: false
@@ -68,6 +81,11 @@ components:
         profilesAway: { type: boolean }
         parentsPin: { type: string, format: password, maxLength: 12, description: 'Four to twelve digits. Empty takes it away.' }
         ratingCountry: { type: string, minLength: 2, maxLength: 2, description: 'One of the countries the server knows the certificates of, such as US or GB.' }
+        updateCheck: { type: boolean }
+        hwEncoders: { type: string, maxLength: 700, description: 'auto, empty, or up to 16 encoder names with commas between them.' }
+        remoteControl: { type: boolean }
+        remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
+        syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
     NameColourKind:
       type: string
       description: >-

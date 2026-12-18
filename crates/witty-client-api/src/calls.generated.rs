@@ -378,4 +378,31 @@ impl<T: Transport> Client<T> {
     pub async fn cancel_task(&self, task_id: &str) -> Result<(), Error> {
         self.send_empty(Method::POST, path(&["tasks", task_id, "cancel"])?, None::<&()>).await
     }
+
+    /// Where the server's own update stands. What is installed, what is newer, and how an install is going.
+    pub async fn get_update(&self) -> Result<UpdateStatus, Error> {
+        self.send(Method::GET, path(&["update"])?, None::<&()>).await
+    }
+
+    /// Ask GitHub for a new release now. An answer less than a minute old is reused, so this can't flood GitHub.
+    pub async fn check_for_update(&self) -> Result<UpdateStatus, Error> {
+        self.send(Method::POST, path(&["update", "check"])?, None::<&()>).await
+    }
+
+    /// Download, check and install the newest release in the background, then restart. Follow it with getUpdate. 409 with the reason when this copy can't.
+    pub async fn apply_update(&self) -> Result<UpdateStatus, Error> {
+        self.send(Method::POST, path(&["update", "apply"])?, None::<&()>).await
+    }
+
+    /// Download the installer for this system in the background and check it against the release's signed checksums, for a copy that can't replace its own files. 409 with the reason when it can't.
+    pub async fn fetch_update_installer(&self) -> Result<UpdateStatus, Error> {
+        self.send(Method::POST, path(&["update", "installer"])?, None::<&()>).await
+    }
+
+    /// The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_update_installer_path(&self) -> Result<String, Error> {
+        path(&["update", "installer"])
+    }
 }

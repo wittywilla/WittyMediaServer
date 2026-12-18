@@ -18,6 +18,7 @@ mod screens;
 mod server;
 mod settings;
 mod tasks;
+mod update;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {
@@ -67,6 +68,12 @@ pub(crate) fn problem(error: core::Error) -> Problem {
         }
         core::Error::Database(_) | core::Error::Crypto(_) | core::Error::Kept(_) => Problem::internal(&words),
     }
+}
+
+/// What a missing service answers: this server was started without that area. `what` names it in a sentence, such as
+/// "Updates aren't available on this server".
+pub(crate) fn unavailable(what: &str) -> Problem {
+    Problem::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", "That isn't available").detail(what)
 }
 
 /// An id from an address. One that isn't a number leads nowhere, like one nobody has.

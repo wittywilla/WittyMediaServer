@@ -29,7 +29,7 @@ use tokio::{
 };
 use wms_p2p::{Layers, control::Mapping};
 
-use crate::wire::{PROTO_HTTP, USER_AGENT};
+use crate::wire::USER_AGENT;
 
 /// The well-known computers of the public address book, to start from. Their names are looked up when they are used.
 const BOOTSTRAP: [(&str, &str); 4] = [

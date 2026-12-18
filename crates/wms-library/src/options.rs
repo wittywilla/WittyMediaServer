@@ -100,4 +100,14 @@ impl Library {
         }
         Ok(removed.is_some())
     }
+
+    /// Shows every problem the health page was told to leave alone.
+    pub async fn health_bring_back_all(&self) -> Result<(), Error> {
+        self.db
+            .write(|tx| {
+                tx.execute("DELETE FROM health_aside", [])?;
+                Ok(())
+            })
+            .await
+    }
 }

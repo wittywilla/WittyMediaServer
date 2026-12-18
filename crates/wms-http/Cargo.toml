@@ -34,6 +34,7 @@ wms-core.workspace = true
 wms-library.workspace = true
 wms-metadata.workspace = true
 wms-pictures.workspace = true
+wms-scan.workspace = true
 wms-web.workspace = true
 
 [dev-dependencies]

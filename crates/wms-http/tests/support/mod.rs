@@ -99,15 +99,21 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_all(setup_from_home, None).await
+        Server::start_all(setup_from_home, None, false).await
     }
 
     /// With the internet answered by `answer`, so nothing leaves the test.
     pub async fn start_fake(answer: wms_http::Fake) -> Server {
-        Server::start_all(false, Some(answer)).await
+        Server::start_all(false, Some(answer), false).await
     }
 
-    async fn start_all(setup_from_home: bool, fake: Option<wms_http::Fake>) -> Server {
+    /// With the first account made already (named `owner`, so a test signs in with `sign_in`), and the libraries' files
+    /// looked after: scans run for real over folders the test makes, and nothing is asked of the internet.
+    pub async fn start_scanning() -> Server {
+        Server::start_all(false, None, true).await
+    }
+
+    async fn start_all(setup_from_home: bool, fake: Option<wms_http::Fake>, scanning: bool) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let core = Core::new(db.clone()).await.unwrap();
@@ -115,13 +121,24 @@ impl Server {
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
-        let app = App::new(core.clone(), library, folder.path().join("logos"), "test".into(), network.clone())
-            .setup_from_home(setup_from_home);
-        let router = match fake {
-            Some(answer) => app.with_fake_internet(answer),
-            None => app,
+        let mut app =
+            App::new(core.clone(), library.clone(), folder.path().join("logos"), "test".into(), network.clone())
+                .setup_from_home(setup_from_home);
+        if let Some(answer) = fake {
+            app = app.with_fake_internet(answer);
         }
-        .router();
+        if scanning {
+            let here = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+            let first = core.create_first_account("owner", PASSWORD.into(), "test".into(), None, here).await.unwrap();
+            let admin = core.viewer(&first.token).await.unwrap().unwrap();
+            let scanner =
+                wms_library::Scanner::new(library, admin, wms_library::NoHooks, wms_library::ScanConfig::default());
+            let fetch = std::sync::Arc::new(wms_metadata::FixtureFetch::default());
+            let meta = std::sync::Arc::new(wms_metadata::Sources::new(wms_metadata::Config::default(), fetch.clone()));
+            let images = wms_pictures::ImageCache::new(folder.path().join("images"));
+            app = app.with_scan(wms_http::Scan::new(scanner, wms_library::Sources::new(meta, fetch, images)));
+        }
+        let router = app.router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
         Server { address, core, db, network, _folder: folder }
     }

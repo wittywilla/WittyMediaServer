@@ -381,7 +381,8 @@ async function sduiPlay() {
   // Back to the page: the same player, as the bar in the corner.
   // A remote's Back on the picture, as tv.ts leaves it to the player.
   const picture = document.querySelector<HTMLElement>('.ap-full')
-  if (picture && document.activeElement !== picture && !picture.contains(document.activeElement)) wrong.push('the player did not take the focus, so a remote has nothing to press')
+  // The panel gives the focus back to what opened it: the player keeps it, so a remote still has something to press.
+  await until('closing the panel left the focus outside the player, so a remote has nothing to press', () => !!picture && picture.contains(document.activeElement))
   picture?.focus()
   picture?.dispatchEvent(new KeyboardEvent('keydown', { key: 'GoBack', bubbles: true, cancelable: true }))
   await until('Back did not keep it playing in the corner', () => !!document.querySelector('#home') && !!document.querySelector('.ap-docked .ap-bar'))

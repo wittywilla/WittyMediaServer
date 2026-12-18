@@ -39,6 +39,13 @@ export default function MediaPlayer({ http, itemId, resume, view }: { http: Http
   const [speed, setSpeed] = useState(1)
   const [shown, setShown] = useState(true)
   const [sheet, setSheet] = useState<Tab | null>(null)
+  // The panel gives the focus back to what opened it when it closes, so a remote and a screen reader stay in place.
+  const opener = useRef<HTMLElement | null>(null)
+  const openSheet = (tab: Tab) => { opener.current = document.activeElement as HTMLElement | null; setSheet(tab) }
+  const closeSheet = () => {
+    setSheet(null)
+    requestAnimationFrame(() => { const to = opener.current?.isConnected ? opener.current : root.current; to?.focus({ preventScroll: true }) })
+  }
   const hide = useRef<ReturnType<typeof setTimeout> | null>(null)
   const current = useRef<Playback | null>(null)
   const lastSave = useRef(0)
@@ -191,7 +198,7 @@ export default function MediaPlayer({ http, itemId, resume, view }: { http: Http
           <div className="ap-top">
             <button type="button" className="ap-pill" onClick={view.dock}>{t('Back')}</button>
             <h1 className="ap-title">{title}</h1>
-            <button type="button" className="ap-pill" onClick={() => setSheet('audio')} aria-label={t('Audio, subtitles and speed')}>{t('Settings')}</button>
+            <button type="button" className="ap-pill" onClick={() => openSheet('audio')} aria-label={t('Audio, subtitles and speed')}>{t('Settings')}</button>
           </div>
           <div className="ap-bottom">
             <div className="ap-times">
@@ -211,7 +218,7 @@ export default function MediaPlayer({ http, itemId, resume, view }: { http: Http
         </div>
       )}
       {sheet && !view.docked && (
-        <Sheet tab={sheet} onTab={setSheet} onClose={() => setSheet(null)}
+        <Sheet tab={sheet} onTab={setSheet} onClose={closeSheet}
           lists={{ audio: [audio, chooseAudio], subtitles: [subtitles, (id) => chooseSubtitle(id < 0 ? null : id)], speed: [speeds, chooseSpeed] }} />
       )}
     </div>

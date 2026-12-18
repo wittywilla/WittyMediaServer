@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/frame-wasm.mjs",
     "build": "tsc -b && vite build",
     "dev:app": "vite --config vite.app.config.ts",
     "build:app": "tsc -b && vite build --config vite.app.config.ts",

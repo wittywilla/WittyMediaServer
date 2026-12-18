@@ -29,6 +29,7 @@ go.work
 go.work.sum
 .dev-modules
 web/src/sdui/frame/pkg/
+web/.cache/
 
 # Rust
 /target/

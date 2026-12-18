@@ -453,9 +453,8 @@ if should_run "$SERVER"; then
   note "built from nothing but WittyModule and core libraries"
   if [ $skip_tests = 0 ]; then
     log=$work/$SERVER.log
-    # The server embeds the built web app, so that comes first; its frame is WebAssembly from the pinned WittyModule
-    # (WITTY_MODULE names a checkout at web/sdui-sdk.json's commit).
-    (cd "$dir/web" && npm ci --ignore-scripts --no-audit --no-fund && node scripts/frame-wasm.mjs && npm run build) >"$log" 2>&1 || { tail -30 "$log" | cut -c1-200; die "the web app didn't build: $log"; }
+    # The server embeds the built web app, so that comes first (its build makes the frame first: web/scripts/frame-wasm.mjs).
+    (cd "$dir/web" && npm ci --ignore-scripts --no-audit --no-fund && npm run build) >"$log" 2>&1 || { tail -30 "$log" | cut -c1-200; die "the web app didn't build: $log"; }
     note "the web app builds"
     (cd "$dir" && go build ./... && go vet ./...) >>"$log" 2>&1 || { tail -30 "$log" | cut -c1-200; die "the server didn't build: $log"; }
     (cd "$dir" && go test ./... -count=1 -timeout 30m) >>"$log" 2>&1 || { grep -vE '^ok|no test files' "$log" | tail -30 | cut -c1-200; die "the server's tests failed with no modules: $log"; }

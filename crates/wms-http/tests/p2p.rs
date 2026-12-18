@@ -80,7 +80,7 @@ async fn running() -> (Server, Client<Wire>) {
 
 #[tokio::test]
 async fn without_the_service_every_operation_says_so() {
-    let server = Server::start().await;
+    let server = Server::start_bare().await;
     let owner = server.owner().await;
     assert_eq!(code(owner.get_p2p(&query()).await), "unavailable");
     assert_eq!(code(owner.get_p2p_settings().await), "unavailable");

@@ -150,6 +150,10 @@ pub struct StartedStream {
     pub has_video: bool,
 }
 
+/// A module's stream is a transport stream, said outright so FFmpeg doesn't wait for a live stream to be long enough to
+/// guess it, and looked at briefly so the first piece comes soon.
+const PIPE_FORMAT: [&str; 6] = ["-f", "mpegts", "-probesize", "500000", "-analyzeduration", "1000000"];
+
 const HEAD: usize = 188 * 64;
 
 /// Tells that a folder has a new file in it.
@@ -239,6 +243,9 @@ impl App {
             ["-nostdin", "-hide_banner", "-loglevel", "error"].map(Into::into).into();
         if realtime {
             args.push("-re".into());
+        }
+        if feed.is_some() {
+            args.extend(PIPE_FORMAT.map(Into::into));
         }
         args.extend(input.args());
         let video = if options.has_video {
@@ -341,6 +348,9 @@ impl App {
         };
         let mut args: Vec<std::ffi::OsString> =
             ["-nostdin", "-hide_banner", "-loglevel", "error"].map(Into::into).into();
+        if feed.is_some() {
+            args.extend(PIPE_FORMAT.map(Into::into));
+        }
         args.extend(input.args());
         args.extend(["-map", "0", "-c", "copy", "-f", "mpegts", "pipe:1"].map(Into::into));
         let mut child = Child::spawn_with_stdin(

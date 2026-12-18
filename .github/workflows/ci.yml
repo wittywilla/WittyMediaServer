@@ -142,8 +142,12 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - uses: ./.github/actions/frame-wasm
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund
+      # WittyModule's own Rust version: its checkout sits inside this repository, whose rust-toolchain.toml names another.
       - name: Build witty
-        run: cargo build --quiet --release --bin witty --manifest-path wittymodule/Cargo.toml
+        run: |
+          v=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' wittymodule/Cargo.toml | head -1)
+          rustup toolchain install --profile minimal "$v"
+          RUSTUP_TOOLCHAIN="$v" cargo build --quiet --release --bin witty --manifest-path wittymodule/Cargo.toml
       - name: Every golden case, drawn by the browser
         run: cd web && WV_BROWSER=$(command -v google-chrome) WITTY_MODULE="$GITHUB_WORKSPACE/wittymodule" WITTY="$GITHUB_WORKSPACE/wittymodule/target/release/witty" npm run test:screens
 

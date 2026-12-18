@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The scan job: turns a library's folders into items, files, markers and side files.
+//!
+//! One scan runs at a time across the server. It streams the walk one folder at a time, skips files that did not
+//! change, keeps what has gone as missing, carries on after a restart, gives up when nothing moves, and waits while
+//! people are being served. What it finds is handed on through [`ScanHooks`].
+
+mod books;
+mod by_module;
+mod disc;
+mod health;
+mod hooks;
+mod index;
+mod job;
+mod modules;
+mod music;
+mod photos;
+mod schedule;
+mod store;
+mod tv;
+mod types;
+mod video;
+
+pub use books::{parse_comic_name, pdf_title};
+pub use disc::{DiscKind, disc_source_of, image_kind};
+pub use health::{HealthGuard, OneAtATime};
+pub use hooks::{NoHooks, ScanHooks};
+pub use job::Scanner;
+pub use modules::{ModuleFile, ModuleInfo, ModuleItem, ScanModules, own_scan};
+pub use schedule::{RESCAN_EVERY, rescan_due};
+pub use types::{Ending, Phase, Problem, Progress, STUCK_AFTER, ScanConfig, ScanMode, Started, State, Status};

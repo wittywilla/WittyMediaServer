@@ -114,7 +114,7 @@ async fn enrol_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream) {
         return;
     }
     shared.count(|c| c.enrols += 1);
-    let request: EnrolRequest = match read_message(stream, SMALL).await {
+    let request = match read_message::<_, EnrolRequest>(stream, SMALL).await {
         Ok(r) if r.v == 1 => r,
         _ => {
             let _ = write_message(
@@ -163,7 +163,7 @@ async fn join_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream) {
         return;
     }
     let not_a_code = refuse("wrong", "That isn't a code this server understands.");
-    let hello: JoinHello = match read_message(stream, SMALL).await {
+    let hello = match read_message::<_, JoinHello>(stream, SMALL).await {
         Ok(h) if h.v == 1 => h,
         _ => {
             let _ = write_message(stream, &not_a_code, SMALL).await;

@@ -8,7 +8,6 @@ use std::time::Duration;
 
 use libp2p::{Multiaddr, PeerId, StreamProtocol, multiaddr::Protocol};
 use tokio::time::{Instant, sleep, sleep_until};
-use wms_p2p::control::OwnRelayState;
 
 use crate::{
     frame::{REGISTER, SMALL, read_message, write_message},

@@ -385,6 +385,17 @@ impl App {
                         ["-map", "0:v:0?", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p"]
                             .map(Into::into),
                     );
+                    // A piece starts on a key picture, so it is as long as asked and not as long as the picture's own
+                    // spacing of them.
+                    args.extend(
+                        [
+                            "-force_key_frames".to_owned(),
+                            format!("expr:gte(t,n_forced*{})", options.segment_sec.max(1)),
+                            "-sc_threshold".into(),
+                            "0".into(),
+                        ]
+                        .map(Into::into),
+                    );
                 } else {
                     args.push("-vn".into());
                 }
@@ -405,8 +416,8 @@ impl App {
                         "-hls_flags".into(),
                         flags,
                         "-hls_segment_filename".into(),
-                        dir.join("seg%05d.ts").to_string_lossy().into_owned(),
-                        playlist.to_string_lossy().into_owned(),
+                        dir.join("seg%05d.ts").to_string_lossy().replace('\\', "/"),
+                        playlist.to_string_lossy().replace('\\', "/"),
                     ]
                     .map(Into::into),
                 );

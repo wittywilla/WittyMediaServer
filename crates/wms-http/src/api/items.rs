@@ -16,7 +16,7 @@ fn kind(k: lib::ItemKind) -> ItemKind {
     same(&k.word()).unwrap_or(ItemKind::Unknown)
 }
 
-fn progress(p: lib::Progress) -> Progress {
+pub(super) fn progress(p: lib::Progress) -> Progress {
     Progress { position_ms: p.position_ms, watched: p.watched }
 }
 
@@ -44,7 +44,7 @@ fn version(v: lib::Version) -> ItemVersion {
     }
 }
 
-fn item(i: lib::Item, progress: Option<Progress>) -> Item {
+pub(super) fn item(i: lib::Item, progress: Option<Progress>) -> Item {
     let pictures = pictures(i.id, &i.pictures);
     Item {
         id: i.id.to_string(),
@@ -178,5 +178,21 @@ impl ItemsApi for App {
             ..lib::Query::default()
         };
         Ok(self.item_page(&caller, query).await?.into())
+    }
+}
+
+impl App {
+    /// Titles as the caller sees them, each with where they got to.
+    pub(super) async fn shown(&self, caller: &Caller, found: Vec<lib::Item>) -> Result<Vec<Item>, Problem> {
+        let viewer = caller.viewer()?;
+        let ids: Vec<i64> = found.iter().map(|i| i.id).collect();
+        let mut kept = self.library.progress_of(viewer, &ids).await.map_err(library_problem)?;
+        Ok(found
+            .into_iter()
+            .map(|i| {
+                let started = kept.remove(&i.id).map(progress);
+                item(i, started)
+            })
+            .collect())
     }
 }

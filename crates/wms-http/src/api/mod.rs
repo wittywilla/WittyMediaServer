@@ -10,6 +10,10 @@ use wms_api::Problem;
 use wms_core as core;
 
 mod accounts;
+mod activity;
+mod collections;
+mod comments;
+mod creators;
 mod fs;
 mod health;
 mod items;
@@ -94,6 +98,14 @@ fn same<A: serde::Serialize, B: serde::de::DeserializeOwned>(a: &A) -> Option<B>
 /// An id from an address. One that isn't a number leads nowhere, like one nobody has.
 fn number(id: &str) -> Result<i64, Problem> {
     id.parse().map_err(|_| Problem::not_found())
+}
+
+/// Guests look and don't keep anything: lists, likes and follows are for the other profiles.
+fn not_guest(viewer: &wms_core::Viewer) -> Result<(), Problem> {
+    if viewer.account.role == core::Role::Guest {
+        return Err(problem(core::Error::NotAllowed("A guest can't keep lists, likes or follows.")));
+    }
+    Ok(())
 }
 
 fn when(seconds: i64) -> String {

@@ -22,8 +22,8 @@ mod versions;
 
 use std::time::SystemTime;
 
-pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal, YearReview};
-pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, NewCollection};
+pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal, YearReview, day_number};
+pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
 pub use comments::{Comment, MAX_COMMENT_CHARS};
 pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};
 pub use describe::forget::ForgetWhat;

@@ -161,6 +161,176 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::POST, path(&["pairings", pairing_id, "answer"])?, Some(body)).await
     }
 
+    /// Forget what this account watched and listened to. Its places, likes and lists stay.
+    pub async fn clear_watch_history(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["me", "history"])?, None::<&()>).await
+    }
+
+    /// What this account watched in a year, added up from its own record.
+    pub async fn get_year_in_review(&self, query: &GetYearInReviewQuery) -> Result<YearReview, Error> {
+        self.send(Method::GET, with_query(path(&["me", "review"])?, query)?, None::<&()>).await
+    }
+
+    /// Films, videos and shows to start, picked from what this account watches. Nothing leaves the server.
+    pub async fn list_recommended(&self, query: &ListRecommendedQuery) -> Result<Recommended, Error> {
+        self.send(Method::GET, with_query(path(&["me", "recommended"])?, query)?, None::<&()>).await
+    }
+
+    /// Titles this account started and didn't finish, the latest first.
+    pub async fn list_continue_watching(&self, query: &ListContinueWatchingQuery) -> Result<ItemList, Error> {
+        self.send(Method::GET, with_query(path(&["me", "continue-watching"])?, query)?, None::<&()>).await
+    }
+
+    /// The next episode of each show this account is part way through.
+    pub async fn list_next_up(&self, query: &ListNextUpQuery) -> Result<ItemList, Error> {
+        self.send(Method::GET, with_query(path(&["me", "next-up"])?, query)?, None::<&()>).await
+    }
+
+    /// The most watched titles, shows or libraries, with the time spent on each.
+    pub async fn get_watch_stats(&self, query: &GetWatchStatsQuery) -> Result<WatchStats, Error> {
+        self.send(Method::GET, with_query(path(&["me", "stats"])?, query)?, None::<&()>).await
+    }
+
+    /// A page of a library's For You feed, ordered from this account's own likes, comments, full watches and skips.
+    pub async fn list_for_you(&self, library_id: &str, query: &ListForYouQuery) -> Result<ForYouPage, Error> {
+        self.send(Method::GET, with_query(path(&["libraries", library_id, "for-you"])?, query)?, None::<&()>).await
+    }
+
+    /// Like or dislike a title, or clear it. Guests can't.
+    pub async fn set_reaction(&self, item_id: &str, body: &Reaction) -> Result<Reaction, Error> {
+        self.send(Method::PUT, path(&["items", item_id, "reaction"])?, Some(body)).await
+    }
+
+    /// Count one play of a title, for statistics and the For You feed.
+    pub async fn record_view(&self, item_id: &str, body: &ViewEvent) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["items", item_id, "view"])?, Some(body)).await
+    }
+
+    /// What this account searched for lately, the newest first.
+    pub async fn list_recent_searches(&self) -> Result<RecentSearches, Error> {
+        self.send(Method::GET, path(&["search", "recent"])?, None::<&()>).await
+    }
+
+    /// Keep a search among the recent ones. A search that carries on from the newest one takes its place.
+    pub async fn remember_search(&self, body: &RememberedSearch) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["search", "recent"])?, Some(body)).await
+    }
+
+    /// Forget all recent searches, or with q just that one.
+    pub async fn forget_recent_searches(&self, query: &ForgetRecentSearchesQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["search", "recent"])?, query)?, None::<&()>).await
+    }
+
+    /// The collections this account can see, its own and the shared ones, Watch later first.
+    pub async fn list_collections(&self) -> Result<CollectionList, Error> {
+        self.send(Method::GET, path(&["collections"])?, None::<&()>).await
+    }
+
+    /// Make a collection, or a smart playlist that fills itself from a rule.
+    pub async fn create_collection(&self, body: &CollectionInput) -> Result<Collection, Error> {
+        self.send(Method::POST, path(&["collections"])?, Some(body)).await
+    }
+
+    /// Which of this account's own collections already hold a title.
+    pub async fn list_collections_holding(&self, query: &ListCollectionsHoldingQuery) -> Result<CollectionIds, Error> {
+        self.send(Method::GET, with_query(path(&["collections", "holding"])?, query)?, None::<&()>).await
+    }
+
+    /// What a smart playlist's rule would find, before it is saved.
+    pub async fn preview_collection_rule(&self, body: &CollectionPreviewInput) -> Result<CollectionPreview, Error> {
+        self.send(Method::POST, path(&["collections", "preview"])?, Some(body)).await
+    }
+
+    /// Put titles on this account's Watch later list. Only titles it may see are added. Guests can't.
+    pub async fn add_to_watch_later(&self, body: &CollectionTitles) -> Result<CollectionAdded, Error> {
+        self.send(Method::POST, path(&["collections", "watch-later", "items"])?, Some(body)).await
+    }
+
+    /// Take titles off Watch later. Titles that weren't on it are no error. Guests can't.
+    pub async fn remove_from_watch_later(&self, body: &CollectionTitles) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["collections", "watch-later", "items"])?, Some(body)).await
+    }
+
+    /// Open a collection, with a page of its titles. A smart playlist is worked out now.
+    pub async fn get_collection(
+        &self,
+        collection_id: &str,
+        query: &GetCollectionQuery,
+    ) -> Result<CollectionContents, Error> {
+        self.send(Method::GET, with_query(path(&["collections", collection_id])?, query)?, None::<&()>).await
+    }
+
+    /// Change a collection. What is left out stays. Watch later is never shared.
+    pub async fn update_collection(&self, collection_id: &str, body: &CollectionChange) -> Result<Collection, Error> {
+        self.send(Method::PUT, path(&["collections", collection_id])?, Some(body)).await
+    }
+
+    /// Delete a collection. What it held stays. Watch later can't be deleted.
+    pub async fn delete_collection(&self, collection_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["collections", collection_id])?, None::<&()>).await
+    }
+
+    /// Put titles in one of your own collections. A smart playlist fills itself, so it refuses.
+    pub async fn add_to_collection(
+        &self,
+        collection_id: &str,
+        body: &CollectionTitles,
+    ) -> Result<CollectionAdded, Error> {
+        self.send(Method::POST, path(&["collections", collection_id, "items"])?, Some(body)).await
+    }
+
+    /// Take titles out of one of your own collections.
+    pub async fn remove_from_collection(&self, collection_id: &str, body: &CollectionTitles) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["collections", collection_id, "items"])?, Some(body)).await
+    }
+
+    /// Comments on a title. Refused for a profile whose parents turned comments off.
+    pub async fn list_comments(&self, item_id: &str, query: &ListCommentsQuery) -> Result<CommentPage, Error> {
+        self.send(Method::GET, with_query(path(&["items", item_id, "comments"])?, query)?, None::<&()>).await
+    }
+
+    /// Write a comment. Adults only, and not where comments are turned off. An account may write 5000.
+    pub async fn add_comment(&self, item_id: &str, body: &CommentInput) -> Result<Comment, Error> {
+        self.send(Method::POST, path(&["items", item_id, "comments"])?, Some(body)).await
+    }
+
+    /// Change a comment. Only its writer (or an administrator) may.
+    pub async fn edit_comment(&self, comment_id: &str, body: &CommentText) -> Result<Comment, Error> {
+        self.send(Method::PUT, path(&["comments", comment_id])?, Some(body)).await
+    }
+
+    /// Delete a comment and the replies to it. Only its writer (or an administrator) may.
+    pub async fn delete_comment(&self, comment_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["comments", comment_id])?, None::<&()>).await
+    }
+
+    /// The creators of short videos, channel videos and music videos with something this account may see.
+    pub async fn list_creators(&self, query: &ListCreatorsQuery) -> Result<CreatorList, Error> {
+        self.send(Method::GET, with_query(path(&["creators"])?, query)?, None::<&()>).await
+    }
+
+    /// One creator and its playlists.
+    pub async fn get_creator(&self, creator_id: &str) -> Result<CreatorPage, Error> {
+        self.send(Method::GET, path(&["creators", creator_id])?, None::<&()>).await
+    }
+
+    /// Change what a creator's page says. What is left out stays.
+    pub async fn update_creator(&self, creator_id: &str, body: &CreatorChange) -> Result<Creator, Error> {
+        self.send(Method::PUT, path(&["creators", creator_id])?, Some(body)).await
+    }
+
+    /// A creator's picture, or 404 when it has none.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_creator_art_path(&self, creator_id: &str, kind: &str) -> Result<String, Error> {
+        path(&["creators", creator_id, "art", kind])
+    }
+
+    /// Follow a creator, or stop following. Guests can't.
+    pub async fn subscribe_to_creator(&self, creator_id: &str, body: &SubscribeInput) -> Result<Subscription, Error> {
+        self.send(Method::PUT, path(&["creators", creator_id, "subscribe"])?, Some(body)).await
+    }
+
     /// The folders and files in a folder of the server's computer, to pick a library's folders from.
     pub async fn list_folder(&self, query: &ListFolderQuery) -> Result<FolderListing, Error> {
         self.send(Method::GET, with_query(path(&["fs"])?, query)?, None::<&()>).await
@@ -184,6 +354,16 @@ impl<T: Transport> Client<T> {
     /// Keep where this account got to. Send it every 10 seconds and when stopping.
     pub async fn save_progress(&self, item_id: &str, body: &ProgressInput) -> Result<(), Error> {
         self.send_empty(Method::PUT, path(&["items", item_id, "progress"])?, Some(body)).await
+    }
+
+    /// Make a film or video another copy of a main one, so lists show only the main one.
+    pub async fn make_version(&self, item_id: &str, body: &VersionInput) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["items", item_id, "version"])?, Some(body)).await
+    }
+
+    /// Make a copy a title of its own again.
+    pub async fn split_version(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["items", item_id, "version"])?, None::<&()>).await
     }
 
     /// Mark a title watched or not watched by hand. For a show, a season, an artist or an album, every title in it.

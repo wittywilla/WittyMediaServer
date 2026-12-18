@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AppProvider, ToastHost, useApp } from './state'
 import { musicLibraryFor } from './pages/music/musicRoute'
 import { ReminderWatcher } from './pages/tv/reminders'
 import { api } from './api'
-import { setThemeModule } from './theme'
+import { brandMark, servedBrandParts, setThemeModule, subscribeMark } from './theme'
 import { moduleForPath } from './themeOverrides'
 import { SduiRoute } from './sdui/useSdui'
 import { PageSkeleton, Spinner, VersionTag } from './components/common'
@@ -212,7 +212,9 @@ function AppFrame() {
   const go = useNavigate()
   const [tilt] = useUserPref('posterTilt', true)
   useEffect(() => { syncTilt(tilt) }, [tilt])
-  const frame = useFrame(nav, doc, loc, { name: brandName, colouring: brandColouring })
+  const served = useSyncExternalStore(subscribeMark, servedBrandParts)
+  const mark = brandMark()
+  const frame = useFrame(nav, doc, loc, { name: brandName, colouring: brandColouring, parts: served, mark: mark && mark.kind !== 'image' ? mark.text || mark.shown : '' })
   const [top, right, bottom, left] = frame.insets
   // What choosing an entry does: the frame's action, carried out as a page's would be (sdui/frame/act.ts).
   const run = (a: Action | null) => act(a, { go: (to) => go(to), back: () => go(-1), open: (url) => { window.open(url, '_blank', 'noopener,noreferrer') } })

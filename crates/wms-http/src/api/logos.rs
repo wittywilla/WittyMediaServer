@@ -49,7 +49,7 @@ fn logo_of(g: logo::Logo) -> Logo {
         opaque: g.opaque,
         draw: same(&if g.draw == logo::Draw::Auto { "auto" } else { g.draw.as_str() }),
         cut: Some(i32::from(g.cut)),
-        own: (!g.own.is_empty()).then(|| g.own.iter().filter_map(|v| same(v)).collect()),
+        own: (!g.own.is_empty()).then(|| g.own.iter().filter_map(same).collect()),
         source: some(g.source),
         source_url: some(g.source_url),
         license: some(g.license),

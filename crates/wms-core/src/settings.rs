@@ -19,6 +19,10 @@ const SIGN_IN_SCREEN: &str = "sign-in-screen";
 const PROFILES_AWAY: &str = "profiles-away";
 /// The parents' PIN, hashed as a password is.
 pub(crate) const PARENTS_PIN: &str = "parents-pin";
+/// Whether NFO files and pictures are written beside the media.
+const SAVE_METADATA: &str = "saveMetadata";
+/// Whether a `.wittyinfo` file is written beside the media.
+const SAVE_WITTYINFO: &str = "saveWittyinfo";
 
 /// What the sign-in screen shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +55,10 @@ pub struct Settings {
     /// Whose age certificates titles use, and how letters such as M are read: one of
     /// [`crate::ratings::RATING_COUNTRIES`]' codes.
     pub rating_country: &'static str,
+    /// Whether NFO files and pictures are written beside the media.
+    pub save_metadata: bool,
+    /// Whether a `.wittyinfo` file is written beside the media. Only counts when [`Settings::save_metadata`] is on.
+    pub save_wittyinfo: bool,
 }
 
 /// Settings to change. What's `None` stays.
@@ -74,6 +82,10 @@ pub struct SettingsChange {
     pub parents_pin: Option<String>,
     /// See [`Settings::rating_country`].
     pub rating_country: Option<String>,
+    /// See [`Settings::save_metadata`].
+    pub save_metadata: Option<bool>,
+    /// See [`Settings::save_wittyinfo`].
+    pub save_wittyinfo: Option<bool>,
 }
 
 fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
@@ -103,7 +115,14 @@ impl Settings {
             profiles_away: get(c, PROFILES_AWAY)?.is_some_and(|v| v == "true"),
             parents_pin_set: get(c, PARENTS_PIN)?.is_some_and(|v| !v.is_empty()),
             rating_country: crate::ratings::rating_country(get(c, RATING_COUNTRY)?.as_deref()),
+            save_metadata: get(c, SAVE_METADATA)?.is_none_or(|v| v == "true"),
+            save_wittyinfo: get(c, SAVE_WITTYINFO)?.is_none_or(|v| v == "true"),
         })
+    }
+
+    /// Whether a `.wittyinfo` file is written: it needs both settings on.
+    pub fn writes_wittyinfo(&self) -> bool {
+        self.save_metadata && self.save_wittyinfo
     }
 
     /// The name as it's drawn.
@@ -192,6 +211,12 @@ impl Core {
             }
             if let Some(screen) = change.sign_in_screen {
                 set(tx, SIGN_IN_SCREEN, if screen == SignInScreen::Names { "names" } else { "profiles" })?;
+            }
+            if let Some(on) = change.save_metadata {
+                set(tx, SAVE_METADATA, yes(on))?;
+            }
+            if let Some(on) = change.save_wittyinfo {
+                set(tx, SAVE_WITTYINFO, yes(on))?;
             }
             if let Some(on) = change.profiles_away {
                 set(tx, PROFILES_AWAY, yes(on))?;

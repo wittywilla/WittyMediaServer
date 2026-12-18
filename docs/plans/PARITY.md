@@ -64,11 +64,11 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [Layouts, views and appearance](parity/layouts.md) | 229 |
 | [System](parity/system.md) | 306 |
 | [Module features built into the server](parity/built-in-modules.md) | 385 |
-| [WittyPlay](parity/wittyplay.md) | 671 |
+| [WittyPlay](parity/wittyplay.md) | 677 |
 | [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 |
 | [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 |
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 |
-| **All** | **5,044** |
+| **All** | **5,050** |
 
 Status on 2026-12-16: 185 `done` and 205 `partial` (signing in, *Who's watching?*, two-factor, sessions, accounts,
 profile pictures, pairing, settings, the server's name in colours, the port, libraries as records, tasks, live events,

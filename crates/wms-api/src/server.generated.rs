@@ -2123,6 +2123,7 @@ pub trait PlaybackApi: Host {
         ctx: Self::Ctx,
         playback_id: String,
         file: String,
+        query: GetPlaybackSubtitlesQuery,
     ) -> impl Future<Output = Outcome<Response>> + Send;
     /// Tell the server how fast the player is playing, so the conversion keeps ahead of it.
     fn set_playback_rate(
@@ -3950,7 +3951,8 @@ pub fn router<
                 rt::run(host, &OPERATIONS[146], params, request, |host, ctx, call| async move {
                     let playback_id = call.path("playbackId")?;
                     let file = call.path("file")?;
-                    let reply = host.get_playback_subtitles(ctx, playback_id, file).await?;
+                    let query = call.query()?;
+                    let reply = host.get_playback_subtitles(ctx, playback_id, file, query).await?;
                     Ok(rt::raw(reply))
                 })
                 .await

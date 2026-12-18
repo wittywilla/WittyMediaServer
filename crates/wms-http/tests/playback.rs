@@ -821,6 +821,13 @@ async fn subtitles_are_burned_in_when_asked_for_and_listed_when_the_device_reads
     assert!(list.contains("0.vtt"), "{list}");
     let (status, _, vtt) = server.raw("GET", &format!("{base}subtitles/0.vtt"), None, None).await;
     assert!(status == 200 && vtt.contains("A line of words"), "{vtt}");
+    // The file beside it is converted by the server (LIB-070) and moved earlier when asked (LIB-071): the cue that began
+    // half a second in begins at the start, and what ended before it is gone.
+    assert!(vtt.contains("00:00:00.500 --> 00:00:02.000"), "{vtt}");
+    let (_, _, moved) = server.raw("GET", &format!("{base}subtitles/0.vtt?shiftMs=1000"), None, None).await;
+    assert!(moved.contains("00:00:00.000 --> 00:00:01.000"), "{moved}");
+    let (_, _, gone) = server.raw("GET", &format!("{base}subtitles/0.vtt?shiftMs=5000"), None, None).await;
+    assert!(!gone.contains("A line of words"), "{gone}");
 
     // A track inside the file is listed the same way, read from the file by FFmpeg.
     let inside_id = {

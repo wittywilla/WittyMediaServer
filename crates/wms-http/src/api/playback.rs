@@ -406,8 +406,10 @@ impl App {
         Ok(())
     }
 
-    /// A subtitle track as WebVTT.
-    async fn webvtt(&self, entry: &Entry, sub: &Subtitle) -> Result<Vec<u8>, Problem> {
+    /// A subtitle track as WebVTT, moved `shift` seconds earlier when asked (LIB-070, LIB-071). A file beside the
+    /// title is converted here, from any common text encoding, and kept for the next request; a track inside the file
+    /// is made by FFmpeg.
+    async fn webvtt(&self, entry: &Entry, sub: &Subtitle, shift: f64) -> Result<Vec<u8>, Problem> {
         if !sub.text {
             return Err(Problem::not_found());
         }
@@ -415,33 +417,71 @@ impl App {
             Problem::new(StatusCode::NOT_FOUND, "not_found", "There's nothing here")
                 .detail("Those subtitles can't be read.")
         };
-        let (path, map) = match &sub.source {
-            Source::File(p) => {
-                let vtt = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("vtt"));
-                let size = tokio::fs::metadata(p).await.map_err(|_| cannot())?.len();
-                if vtt && size <= (8 << 20) {
-                    return tokio::fs::read(p).await.map_err(|_| cannot());
+        let text = match &sub.source {
+            Source::File(p) => self.side_vtt(p, shift).await.ok_or_else(cannot)?,
+            Source::Stream(n) => {
+                let key = format!("stream:{}:{}:{}", entry.media.display(), n, shift);
+                if let Some(hit) = self.subtitle_cache.get(&key) {
+                    hit
+                } else {
+                    let raw = self.stream_vtt(&entry.media, *n).await.ok_or_else(cannot)?;
+                    let moved = if shift > 0.0 { wms_scan::subtitles::shift(&raw, shift) } else { raw };
+                    self.subtitle_cache.put(&key, moved)
                 }
-                (p.clone(), None)
             }
-            Source::Stream(n) => (entry.media.clone(), Some(format!("0:s:{n}"))),
         };
-        let engine = self.engine()?;
-        let mut args = wms_media::proc::args(["-nostdin", "-v", "error"]);
-        args.extend(wms_media::file_input(&path));
-        if let Some(map) = map {
-            args.extend(wms_media::proc::args(["-map", &map]));
+        Ok(text.as_bytes().to_vec())
+    }
+
+    /// A subtitle file beside the title as WebVTT, from the cache when it was warmed or asked for before.
+    async fn side_vtt(&self, path: &std::path::Path, shift: f64) -> Option<std::sync::Arc<str>> {
+        let meta = tokio::fs::metadata(path).await.ok()?;
+        let modified =
+            meta.modified().ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+        let key = format!("file:{}:{}:{}:{}", path.display(), meta.len(), modified, shift);
+        if let Some(hit) = self.subtitle_cache.get(&key) {
+            return Some(hit);
         }
-        args.extend(wms_media::proc::args(["-f", "webvtt", "-"]));
+        if meta.len() > wms_scan::subtitles::MAX_INPUT as u64 {
+            return None;
+        }
+        let format = path.extension()?.to_str()?.to_ascii_lowercase();
+        if !wms_scan::subtitles::reads_itself(&format) {
+            return None;
+        }
+        let bytes = tokio::fs::read(path).await.ok()?;
+        let converted =
+            tokio::task::spawn_blocking(move || wms_scan::subtitles::convert(&format, &bytes)).await.ok()?.ok()?;
+        let moved = if shift > 0.0 { wms_scan::subtitles::shift(&converted, shift) } else { converted };
+        Some(self.subtitle_cache.put(&key, moved))
+    }
+
+    /// A subtitle track of the file itself as WebVTT, by FFmpeg.
+    async fn stream_vtt(&self, media: &std::path::Path, n: u32) -> Option<String> {
+        let engine = self.engine().ok()?;
+        let mut args = wms_media::proc::args(["-nostdin", "-v", "error"]);
+        args.extend(wms_media::file_input(media));
+        args.extend(wms_media::proc::args(["-map", &format!("0:s:{n}"), "-f", "webvtt", "-"]));
         let options = wms_media::RunOptions {
             timeout: Some(Duration::from_secs(30)),
             stdout_limit: 8 << 20,
             ..wms_media::RunOptions::default()
         };
         match wms_media::proc::run(&engine.tools.ffmpeg, &args, &options).await {
-            Ok(out) if out.success() && !out.stdout.is_empty() => Ok(out.stdout),
-            _ => Err(cannot()),
+            Ok(out) if out.success() && !out.stdout.is_empty() => String::from_utf8(out.stdout).ok(),
+            _ => None,
         }
+    }
+
+    /// Converts the subtitle files beside a title in the background as playback starts, so the first request for one
+    /// is quick (LIB-073).
+    fn warm_subtitles(&self, files: Vec<std::path::PathBuf>) {
+        let app = self.clone();
+        tokio::spawn(async move {
+            for path in files {
+                let _ = app.side_vtt(&path, 0.0).await;
+            }
+        });
     }
 
     /// What a file holds, from the scan or, when the scan never read it, from FFmpeg now.
@@ -646,14 +686,21 @@ impl PlaybackApi for App {
         Ok(response.into())
     }
 
-    async fn get_playback_subtitles(&self, _: Caller, playback_id: String, file: String) -> Outcome<Response> {
+    async fn get_playback_subtitles(
+        &self,
+        _: Caller,
+        playback_id: String,
+        file: String,
+        query: GetPlaybackSubtitlesQuery,
+    ) -> Outcome<Response> {
         let entry = self.playback(&playback_id).await?;
         let (stem, kind) = file.rsplit_once('.').ok_or_else(Problem::not_found)?;
         let n: usize = stem.parse().map_err(|_| Problem::not_found())?;
         let sub = entry.subtitles.get(n).ok_or_else(Problem::not_found)?;
         match kind {
             "vtt" => {
-                let vtt = self.webvtt(&entry, sub).await?;
+                let shift = f64::from(query.shift_ms.unwrap_or(0).max(0)) / 1000.0;
+                let vtt = self.webvtt(&entry, sub, shift).await?;
                 let mut response = text_answer("text/vtt; charset=utf-8", vtt);
                 response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=300"));
                 Ok(response.into())
@@ -932,6 +979,7 @@ impl App {
             .map(|(n, s)| Subtitle { source: Source::Stream(n as u32), text: is_text_subtitle(&s.codec) })
             .collect();
         subtitles.extend(sides.iter().map(|b| Subtitle { source: Source::File(b.path.clone()), text: true }));
+        self.warm_subtitles(sides.iter().map(|b| b.path.clone()).collect());
         let url_of = |n: usize, text: bool| text.then(|| address(&id, &format!("subtitles/{n}.vtt")));
         let mut subtitle_tracks: Vec<Track> =
             embedded.iter().enumerate().map(|(n, s)| track(n, s, url_of(n, subtitles[n].text))).collect();

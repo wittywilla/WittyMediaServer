@@ -64,6 +64,7 @@ pub struct App {
     /// What is playing.
     playbacks: Arc<play::Playbacks>,
     play_rules: Arc<std::sync::RwLock<play::PlayRules>>,
+    subtitle_cache: Arc<wms_scan::subtitles::SubtitleCache>,
     /// What converts video, when the server has FFmpeg.
     engine: Arc<std::sync::OnceLock<Arc<play::Engine>>>,
     /// How routes of modules are read, for the streams that come from one.
@@ -124,6 +125,7 @@ impl App {
             scan: Arc::new(scan),
             playbacks: Arc::default(),
             play_rules: Arc::default(),
+            subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
             engine: Arc::default(),
             module_reader: Arc::default(),
         }

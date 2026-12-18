@@ -892,8 +892,13 @@ impl<T: Transport> Client<T> {
     /// The subtitles of a playback, as WebVTT (N.vtt) or as an HLS playlist of that file (N.m3u8).
     ///
     /// This only makes the address, for the app to open with its own reader.
-    pub fn get_playback_subtitles_path(&self, playback_id: &str, file: &str) -> Result<String, Error> {
-        path(&["playbacks", playback_id, "subtitles", file])
+    pub fn get_playback_subtitles_path(
+        &self,
+        playback_id: &str,
+        file: &str,
+        query: &GetPlaybackSubtitlesQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["playbacks", playback_id, "subtitles", file])?, query)
     }
 
     /// Tell the server how fast the player is playing, so the conversion keeps ahead of it.

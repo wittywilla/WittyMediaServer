@@ -2611,6 +2611,12 @@ export interface GetPlaybackSegmentQuery {
   rung?: number
 }
 
+/** What `getPlaybackSubtitles` can be asked. */
+export interface GetPlaybackSubtitlesQuery {
+  /** Moves every cue this much earlier, for a player whose clock starts that far into the film. WebVTT only. */
+  shiftMs?: number
+}
+
 /** What `getSpeedTest` can be asked. */
 export interface GetSpeedTestQuery {
   /** How many kilobytes. 512 when left out. */
@@ -3249,10 +3255,10 @@ export const getPlaybackSegment = (http: Http, playbackId: string, segment_: str
  *
  * This only makes the address, without the base, for the app to open with its own reader.
  */
-export const getPlaybackSubtitlesPath = (playbackId: string, file: string): string => `/playbacks/${segment(playbackId)}/subtitles/${segment(file)}`
+export const getPlaybackSubtitlesPath = (playbackId: string, file: string, query?: GetPlaybackSubtitlesQuery): string => `/playbacks/${segment(playbackId)}/subtitles/${segment(file)}${search(query)}`
 
 /** The subtitles of a playback, as WebVTT (N.vtt) or as an HLS playlist of that file (N.m3u8). */
-export const getPlaybackSubtitles = (http: Http, playbackId: string, file: string, options?: Options): Promise<Response> => http.raw('GET', getPlaybackSubtitlesPath(playbackId, file), undefined, options)
+export const getPlaybackSubtitles = (http: Http, playbackId: string, file: string, query?: GetPlaybackSubtitlesQuery, options?: Options): Promise<Response> => http.raw('GET', getPlaybackSubtitlesPath(playbackId, file, query), undefined, options)
 
 /** Tell the server how fast the player is playing, so the conversion keeps ahead of it. */
 export const setPlaybackRate = (http: Http, playbackId: string, body: PlaybackRate, options?: Options): Promise<PlaybackPace> => http.json('PUT', `/playbacks/${segment(playbackId)}/rate`, body, options)

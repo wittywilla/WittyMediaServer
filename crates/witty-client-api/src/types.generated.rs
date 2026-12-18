@@ -9270,6 +9270,25 @@ impl Validate for GetPlaybackSegmentQuery {
     }
 }
 
+/// What `getPlaybackSubtitles` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetPlaybackSubtitlesQuery {
+    /// Moves every cue this much earlier, for a player whose clock starts that far into the film. WebVTT only.
+    #[serde(rename = "shiftMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shift_ms: Option<i32>,
+}
+
+impl Validate for GetPlaybackSubtitlesQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.shift_ms {
+            check::range(i64::from(*v), Some(0), Some(86400000), &format!("{at}/shiftMs"))?;
+        }
+        Ok(())
+    }
+}
+
 /// What `getSpeedTest` can be asked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]

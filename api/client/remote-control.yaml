@@ -11,7 +11,7 @@ paths:
     get:
       operationId: getRemoteControl
       tags: [remoteControl]
-      summary: What remote control offers this profile: the protocol's versions, its limits and what the profile may do.
+      summary: 'What remote control offers this profile: the protocol''s versions, its limits and what the profile may do.'
       x-witty-auth: user
       responses:
         '200':
@@ -185,7 +185,7 @@ paths:
     get:
       operationId: streamRemoteEvents
       tags: [remoteControl]
-      summary: For controllers: the devices this profile may control, as server-sent events.
+      summary: 'For controllers: the devices this profile may control, as server-sent events.'
       description: >-
         snapshot first, with every device. Then device when one appears or changes, gone when one leaves, and bye
         last with the reason. A controller that reads slowly gets fewer, later, whole updates, never a backlog.
@@ -204,39 +204,39 @@ components:
       type: object
       required: [enabled, canControl, v, minV, controlOthers, kinds, features, mediaKinds, navigateKeys, limits]
       properties:
-        enabled: { type: boolean, description: Whether the server has remote control on. }
+        enabled: { type: boolean, description: 'Whether the server has remote control on.' }
         canControl: { type: boolean, description: 'Whether this profile may play on and steer devices. False when the server has it off, or the profile''s limits do.' }
-        v: { type: integer, format: int32, description: The protocol version the server speaks. }
-        minV: { type: integer, format: int32, description: The oldest it accepts. }
-        controlOthers: { type: boolean, description: Whether this account may control devices signed in as other accounts. }
-        kinds: { type: array, items: { type: string }, description: The kinds of device. }
-        features: { type: array, items: { type: string }, description: The features a device can say it has. }
-        mediaKinds: { type: array, items: { type: string }, description: The kinds of item a device can say it plays. }
-        navigateKeys: { type: array, items: { type: string }, description: The keys a navigate command can press. }
+        v: { type: integer, format: int32, description: 'The protocol version the server speaks.' }
+        minV: { type: integer, format: int32, description: 'The oldest it accepts.' }
+        controlOthers: { type: boolean, description: 'Whether this account may control devices signed in as other accounts.' }
+        kinds: { type: array, items: { type: string }, description: 'The kinds of device.' }
+        features: { type: array, items: { type: string }, description: 'The features a device can say it has.' }
+        mediaKinds: { type: array, items: { type: string }, description: 'The kinds of item a device can say it plays.' }
+        navigateKeys: { type: array, items: { type: string }, description: 'The keys a navigate command can press.' }
         limits: { $ref: '#/components/schemas/RemoteLimits' }
     RemoteLimits:
       type: object
       required: [devicesPerAccount, watchersPerAccount, commandQueue, stateBytes, commandBytes, stateEveryMs, commandEveryMs, heartbeatSec, idleSec, reconnectSec, ackTimeoutMs, queueItems]
       properties:
         devicesPerAccount: { type: integer, format: int32 }
-        watchersPerAccount: { type: integer, format: int32, description: How many controllers an account may have watching. }
-        commandQueue: { type: integer, format: int32, description: How many commands may wait for one device. }
+        watchersPerAccount: { type: integer, format: int32, description: 'How many controllers an account may have watching.' }
+        commandQueue: { type: integer, format: int32, description: 'How many commands may wait for one device.' }
         stateBytes: { type: integer, format: int32 }
         commandBytes: { type: integer, format: int32 }
-        stateEveryMs: { type: integer, format: int32, description: The shortest time between a device's reports, on average. }
-        commandEveryMs: { type: integer, format: int32, description: The shortest time between an account's commands, on average. }
-        heartbeatSec: { type: integer, format: int32, description: How often a device must report. }
-        idleSec: { type: integer, format: int32, description: How long a device may be quiet before it is forgotten. }
-        reconnectSec: { type: integer, format: int32, description: How long a device has to open its channel, or to come back to it. }
-        ackTimeoutMs: { type: integer, format: int32, description: How long a command waits for the device's answer. }
-        queueItems: { type: integer, format: int32, description: The most items in a queue. }
+        stateEveryMs: { type: integer, format: int32, description: 'The shortest time between a device''s reports, on average.' }
+        commandEveryMs: { type: integer, format: int32, description: 'The shortest time between an account''s commands, on average.' }
+        heartbeatSec: { type: integer, format: int32, description: 'How often a device must report.' }
+        idleSec: { type: integer, format: int32, description: 'How long a device may be quiet before it is forgotten.' }
+        reconnectSec: { type: integer, format: int32, description: 'How long a device has to open its channel, or to come back to it.' }
+        ackTimeoutMs: { type: integer, format: int32, description: 'How long a command waits for the device''s answer.' }
+        queueItems: { type: integer, format: int32, description: 'The most items in a queue.' }
     RemoteAccount:
       type: object
       required: [id, name, displayName, role, controlOthers]
       properties:
         id: { type: string }
         name: { type: string }
-        displayName: { type: string, description: What other people are shown for it. }
+        displayName: { type: string, description: 'What other people are shown for it.' }
         role: { $ref: '#/components/schemas/Role' }
         controlOthers: { type: boolean }
     RemoteAccountList:
@@ -293,14 +293,14 @@ components:
       properties:
         v: { type: integer, format: int32 }
         status: { type: string, description: 'idle, playing, paused or buffering.' }
-        itemId: { type: string, description: What it is playing. }
+        itemId: { type: string, description: 'What it is playing.' }
         positionSec: { type: number }
         durationSec: { type: number }
         rate: { type: number }
         volume: { type: number, description: '0 to 1, when it has a volume.' }
         muted: { type: boolean }
-        audio: { type: string, description: The sound track in use. }
-        subtitle: { type: string, description: The subtitle track in use. }
+        audio: { type: string, description: 'The sound track in use.' }
+        subtitle: { type: string, description: 'The subtitle track in use.' }
         audioTracks: { type: array, items: { $ref: '#/components/schemas/RemoteTrack' } }
         subtitleTracks: { type: array, items: { $ref: '#/components/schemas/RemoteTrack' } }
         queue: { type: array, items: { type: string } }
@@ -313,15 +313,15 @@ components:
         id: { type: string }
         name: { type: string }
         kind: { type: string }
-        userId: { type: string, description: The account it is signed in as. }
-        userName: { type: string, description: That account's name, as others are shown it. }
+        userId: { type: string, description: 'The account it is signed in as.' }
+        userName: { type: string, description: 'That account''s name, as others are shown it.' }
         v: { type: integer, format: int32 }
         capabilities: { $ref: '#/components/schemas/RemoteCapabilities' }
-        online: { type: boolean, description: Its channel is open, so a command can reach it. }
+        online: { type: boolean, description: 'Its channel is open, so a command can reach it.' }
         state: { $ref: '#/components/schemas/RemoteDeviceState' }
-        stateAt: { type: integer, format: int64, description: When it reported, in server milliseconds. A controller works out where a playing device is now from this and the state. }
-        mine: { type: boolean, description: It is signed in as the caller's own account. }
-        thisSession: { type: boolean, description: And from this very sign-in, which is how an app finds itself in the list. }
+        stateAt: { type: integer, format: int64, description: 'When it reported, in server milliseconds. A controller works out where a playing device is now from this and the state.' }
+        mine: { type: boolean, description: 'It is signed in as the caller''s own account.' }
+        thisSession: { type: boolean, description: 'And from this very sign-in, which is how an app finds itself in the list.' }
         title: { type: string, description: 'What it is playing, when the caller may see that.' }
         itemKind: { type: string }
         hidden: { type: boolean, description: 'It is playing something the caller may not see. The state then says only how it is.' }
@@ -340,7 +340,7 @@ components:
       type: object
       required: [id, ok]
       properties:
-        id: { type: string, description: The command's id, as the channel gave it. }
+        id: { type: string, description: 'The command''s id, as the channel gave it.' }
         ok: { type: boolean }
         error: { type: string, description: 'Why it couldn''t, when it couldn''t.' }
     RemoteCommand:

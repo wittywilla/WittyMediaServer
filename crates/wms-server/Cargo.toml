@@ -21,6 +21,7 @@ wms-backup.workspace = true
 wms-config.workspace = true
 wms-core.workspace = true
 wms-db.workspace = true
+wms-diag.workspace = true
 wms-http.workspace = true
 wms-instance.workspace = true
 wms-log.workspace = true
@@ -34,4 +35,5 @@ name = "wittymediaserver"
 path = "src/main.rs"
 
 [dev-dependencies]
+serde_json.workspace = true
 tempfile.workspace = true

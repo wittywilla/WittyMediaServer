@@ -28,6 +28,7 @@ wms-backup = { path = "crates/wms-backup" }
 wms-config = { path = "crates/wms-config" }
 wms-core = { path = "crates/wms-core" }
 wms-db = { path = "crates/wms-db" }
+wms-diag = { path = "crates/wms-diag" }
 wms-http = { path = "crates/wms-http" }
 wms-instance = { path = "crates/wms-instance" }
 wms-log = { path = "crates/wms-log" }
@@ -72,9 +73,9 @@ jsonschema = { version = "0.66", default-features = false }
 mimalloc = { version = "0.1", default-features = false }
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 rustls-platform-verifier = "0.7"
+regex-lite = "0.1"
 quick-xml = "0.41" # cleans SVG pictures, which can hold scripts
 # Small regular expressions for reading file names (no Unicode tables, linear time like the Go server's)
-regex-lite = "0.1"
 # HTTP client for the online metadata services: rustls with the small `ring` provider (installed by wms-metadata),
 # no JSON feature (answers are read with serde_json), no HTTP/2 or system proxy, to stay light on a weak PC.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
@@ -90,6 +91,7 @@ sha2 = "0.11"
 socket2 = "0.6"
 subtle = "2"
 tar = { version = "0.4", default-features = false }
+sysinfo = { version = "0.37", default-features = false, features = ["system", "disk", "network", "component"] }
 tempfile = "3"
 thiserror = "2"
 unicode-general-category = "1"

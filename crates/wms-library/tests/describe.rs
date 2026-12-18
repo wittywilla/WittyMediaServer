@@ -1135,3 +1135,12 @@ async fn a_real_ffmpeg_makes_a_video_still_and_a_frame_poster() {
     let path = s.images.path_of(loc.trim_start_matches("cache:")).unwrap();
     assert!(image::image_dimensions(&path).is_ok());
 }
+
+/// Describing runs inside the scan job's hooks, which the server spawns onto other threads: its future must be
+/// `Send`. This doesn't need to run; it fails to compile when something that can't cross threads is held across an
+/// await anywhere below (a URL serializer once was).
+#[allow(dead_code)]
+fn describing_can_move_between_threads(library: &Library, sources: &Sources) {
+    fn send<T: Send>(_: T) {}
+    send(library.describe_items(1, &[1], false, sources));
+}

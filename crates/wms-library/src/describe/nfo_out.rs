@@ -237,7 +237,10 @@ fn write_title(c: &Connection, s: &Sources, lib: &LibCtx, t: &Title, at: Place<'
         if !ART_FIELDS.contains(&field) {
             continue;
         }
-        let Some(bytes) = picture_bytes(s, t, field) else { eprintln!("DBG nobytes {field} {:?}", t.state.field(field)); continue };
+        let Some(bytes) = picture_bytes(s, t, field) else {
+            eprintln!("DBG nobytes {field} {:?}", t.state.field(field));
+            continue;
+        };
         if !ours_or_free(c, &dest) {
             eprintln!("DBG notours {dest:?}");
             continue; // someone else's picture

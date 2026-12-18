@@ -93,9 +93,12 @@ fn file_stem(name: &str) -> &str {
 /// Whether `path` is the only video or disc file in its folder.
 pub fn sole_media(dir: &Path, path: &Path) -> bool {
     let Ok(entries) = std::fs::read_dir(dir) else { return false };
+    // By name, not by whole path: the path given may spell its separators or letters otherwise than the listing
+    // does (a Windows path with a `/` in it), and it is the folder's own entry that is looked for.
+    let own = path.file_name().map(|n| n.to_string_lossy().to_lowercase());
     for e in entries.flatten() {
         if e.file_type().is_ok_and(|t| t.is_dir())
-            || e.path().to_string_lossy().eq_ignore_ascii_case(&path.to_string_lossy())
+            || own.as_deref().is_some_and(|n| e.file_name().to_string_lossy().to_lowercase() == n)
         {
             continue;
         }

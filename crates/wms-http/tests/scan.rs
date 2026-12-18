@@ -23,8 +23,10 @@ fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
 /// A library of films with two files in it, in a folder of the test's own.
 async fn films(server: &Server, owner: &Client<Wire>, folder: &std::path::Path) -> String {
     std::fs::create_dir_all(folder).unwrap();
-    std::fs::write(folder.join("Paper Lantern (2011).mkv"), b"not a real film").unwrap();
-    std::fs::write(folder.join("Kite Flyers (2014).mkv"), b"nor is this").unwrap();
+    // Big enough that a scan does not take them for samples; nothing is in them.
+    for name in ["Paper Lantern (2011).mkv", "Kite Flyers (2014).mkv"] {
+        std::fs::File::create(folder.join(name)).unwrap().set_len(6 * 1024 * 1024).unwrap();
+    }
     let input = LibraryInput {
         name: "Films".into(),
         kind: LibraryKind::Movies,

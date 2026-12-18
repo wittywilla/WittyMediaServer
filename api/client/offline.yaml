@@ -123,7 +123,7 @@ components:
       required: [state]
       properties:
         state: { $ref: '#/components/schemas/OfflineState' }
-        progress: { type: number, minimum: 0, maximum: 1, description: 'How much is made, from 0 to 1, while making.' }
+        progress: { type: number, description: 'How much is made, from 0 to 1, while making.' }
         position: { type: integer, format: int32, minimum: 1, description: 'Its place in the queue, 1 for next, while queued.' }
         url: { type: string, description: 'Where to fetch the file, in this API; answers Range requests. Given when ready.' }
         bytes: { type: integer, format: int64, minimum: 0, description: 'The size of the file. Given when ready.' }

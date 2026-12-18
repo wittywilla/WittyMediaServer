@@ -63,9 +63,14 @@ def client(t):
         if out.returncode == 0:
             return
         failures = failed_journeys(text)
-        waiting = [name for name, body in failures if waits_on_screens(body)]
-        assert len(waiting) == len(failures) and failures, (
-            f"{len(failures) - len(waiting)} journeys failed (of {len(failures)} failing):\n" + text[-3000:])
+        # The client says "This server can't do that yet." for a 501; it is the screens' 501 only if the server
+        # really answers renderScreen that way now.
+        from scenarios.web import SCREEN
+        screens_planned = t.admin.raw("POST", "/screens/home", SCREEN).status == 501
+        waiting = [name for name, body in failures if screens_planned and waits_on_screens(body)]
+        real = [(name, body) for name, body in failures if name not in waiting]
+        assert failures and not real, f"{len(real)} journeys failed:\n" + "\n\n".join(
+            f"{name}:\n{body.strip()[:600]}" for name, body in (real or [("cargo test", text[-3000:])])[:12])
         raise Pending(f"{len(waiting)} journeys wait for the server to render screens (POST /screens answers 501: "
                       f"renderScreen, RS5): {', '.join(waiting[:12])}")
 
@@ -90,4 +95,4 @@ def failed_journeys(text):
 
 
 def waits_on_screens(body):
-    return "501" in body and "/screens" in body
+    return ("501" in body and "/screens" in body) or "This server can't do that yet." in body

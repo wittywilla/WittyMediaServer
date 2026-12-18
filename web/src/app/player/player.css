@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
 /* The app's player (MediaPlayer.tsx), drawn as the Rust client draws its own: the picture under the whole window, a shade
    at the top and the bottom, round pills (Back and Settings at the top; Play, back and on below the seek bar), and the
    settings as a panel down the right. Docked, it is a small bar in the corner. */

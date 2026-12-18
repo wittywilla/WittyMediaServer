@@ -58,7 +58,7 @@ const browser = await launch({ width: 1440, height: 900, args: ['--enable-blink-
 const page = await browser.open(`http://127.0.0.1:${server.address().port}/`)
 await page.send('Emulation.setScrollbarsHidden', { hidden: true })
 await page.until('window.sduiCase')
-let failed = 0, drawn = 0
+let failed = 0, drawn = 0, appDrawn = 0
 const only = option('--only')
 for (const name of readdirSync(join(sdk, pin.cases)).filter((f) => f.endsWith('.json')).sort()) {
   const { id, expected } = JSON.parse(readFileSync(join(sdk, pin.cases, name), 'utf8'))
@@ -74,7 +74,16 @@ for (const name of readdirSync(join(sdk, pin.cases)).filter((f) => f.endsWith('.
     if (args.includes('--shots')) writeFileSync(join(out, id + '.png'), await page.shot())
     drawn++
   } catch (e) { failed++; console.error(`${id}: ${e.message.split('\n').slice(0, 4).join('\n  ')}`) }
+  // The same page through the app: its route, its wire to /api/v2 (a fake server here) and its host.
+  try {
+    const app = await page.eval(`window.sduiAppCase(${JSON.stringify(expected.document)})`)
+    const want = [{ path: '/api/v2/screens/home', width, height }]
+    if (!app.same) { failed++; console.error(`${id}: the app draws it differently from the renderer.\n  renderer: ${app.direct.slice(0, 300)}\n  app:      ${app.app.slice(0, 300)}`) }
+    else if (JSON.stringify(app.asked) !== JSON.stringify(want)) { failed++; console.error(`${id}: the app asked ${JSON.stringify(app.asked)}, not ${JSON.stringify(want)}.`) }
+    else appDrawn++
+  } catch (e) { failed++; console.error(`${id} (app): ${e.message.split('\n').slice(0, 4).join('\n  ')}`) }
 }
+console.log(`The app drew ${appDrawn} cases the same as the renderer, through /api/v2.`)
 // The golden frames: each laid out by Frame's test build in the page, drawn by the app's frame painter and read back
 // (tests/screens/frame.ts) as <id>.frame.json.
 const frames = join(sdk, dirname(pin.cases), 'frames')

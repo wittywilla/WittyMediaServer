@@ -30,6 +30,9 @@ import { AudioProvider } from '../../src/audio/player'
 import { SduiHostProvider, setAddresses, type SduiHost } from '../../src/sdui/host'
 import { setCommandSpecs } from '../../src/sdui/routes'
 import { readPage } from './read'
+import { currentDevice } from '../../src/sdui/useDevice'
+import { SessionProvider } from '../../src/app/session'
+import { ScreenRoute } from '../../src/app/screens/ScreenRoute'
 import FrameView from '../../src/sdui/frame/FrameView'
 import { hrefFor } from '../../src/sdui/frame/act'
 import { currentPlace, setCorner } from '../../src/sdui/frame/corner'
@@ -42,6 +45,8 @@ import * as golden from 'frame-golden/witty_screens.js'
 
 // What a press did, for the reader: an action the page was asked to run.
 const done: Action[] = []
+let appDoc: Document | null = null
+const asked: { path: string; body: { width?: number; height?: number } }[] = []
 // The page's personal changes it saved (the Dock's View keeps a grid's way of showing there), for the reader too.
 let saved = 0
 const acted = { take: () => { const a = done.at(-1); done.length = 0; return a }, saved: () => { const n = saved; saved = 0; return n > 0 } }
@@ -49,6 +54,15 @@ const acted = { take: () => { const a = done.at(-1); done.length = 0; return a }
 const fetched = window.fetch.bind(window)
 window.fetch = async (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  // The app's own server, for sduiAppCase: who it is, nobody signed in, no libraries, and the case's page.
+  if (url.startsWith('/api/v2/')) {
+    const path = url.split('?')[0]
+    const json = (v: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', ...headers } })
+    if (path === '/api/v2/server') return json({ product: 'WittyMediaServer', name: 'Test', nameParts: [{ text: 'Test', color: 'auto' }], mark: { kind: 'letter', shown: 'T' }, id: 't', api: 'v2', setupRequired: false })
+    if (path === '/api/v2/libraries') return json({ libraries: [] })
+    if (path.startsWith('/api/v2/screens/') && appDoc) { asked.push({ path, body: JSON.parse(String(init?.body || '{}')) }); return json(appDoc, 200, { ETag: '"case"' }) }
+    return json({ title: 'Not here', status: 404 }, 404)
+  }
   if (/\/personal(\?|$)/.test(url)) {
     if ((init?.method || 'GET').toUpperCase() === 'PUT') saved++
     return new Response(JSON.stringify({ editable: true, personal: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -163,4 +177,43 @@ async function sduiCorner(menu: Menu) {
   return { place, names, stopped, after: currentPlace(), picks: shown.picks }
 }
 
-Object.assign(window, { sduiCase, sduiFrame, sduiAppFrame, sduiCorner })
+// sduiAppCase: the case's page drawn twice with the device this window is. Once straight by the renderer, and once by
+// the app: its route asks its wire, the fake server above answers renderScreen with the page, and its host draws it.
+// The two must make the same markup (the golden pass shows the first is right). Ids React makes up are left out.
+const markup = () => (document.querySelector('main')?.innerHTML || '').replace(/(«|:)r[0-9a-z]+(»|:)/g, '#')
+async function settle(check: () => boolean) {
+  for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 15))
+  await document.fonts.ready
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+}
+async function sduiAppCase(doc: Document) {
+  const layout = buildPage(doc).layout
+  localStorage.clear()
+  setTvMode(layout.formFactor === 'tv')
+  setCommandSpecs([...commandsIn(doc.root)].map((op) => ({ op, method: 'POST', path: '/api/v1/x' })))
+  const device = currentDevice()
+  const handlers = { act: () => {}, more: () => {}, busy: () => false, failed: () => false, menu: () => {}, setQuery: () => {} }
+  const style = { padding: `0 ${sideMargin(layout)}px`, margin: 0, maxWidth: 'none' }
+  flushSync(() => root.render(
+    <MemoryRouter key={++n}><SduiHostProvider value={host}>
+      <main className="content" id="main" style={style}><PageView doc={doc} device={device} handlers={handlers} /></main>
+    </SduiHostProvider></MemoryRouter>,
+  ))
+  await settle(() => true)
+  const direct = markup()
+  appDoc = doc
+  asked.length = 0
+  flushSync(() => root.render(
+    <MemoryRouter key={++n} initialEntries={['/']}>
+      <SessionProvider waiting={() => <p id="waiting" />}>
+        <main className="content" id="main" style={style}><ScreenRoute fallback={<p id="fallback" />} /></main>
+      </SessionProvider>
+    </MemoryRouter>,
+  ))
+  await settle(() => !!document.querySelector('main') && !document.querySelector('main .spinner, main #fallback') && asked.length > 0 && markup().length > 0)
+  const app = markup()
+  appDoc = null
+  return { same: direct === app, direct, app, asked: asked.map((a) => ({ path: a.path, width: a.body.width, height: a.body.height })) }
+}
+
+Object.assign(window, { sduiCase, sduiAppCase, sduiFrame, sduiAppFrame, sduiCorner })

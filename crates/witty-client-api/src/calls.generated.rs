@@ -561,6 +561,192 @@ impl<T: Transport> Client<T> {
         self.send(Method::DELETE, path(&["logos", logo_id, "own", variant])?, None::<&()>).await
     }
 
+    /// Everything the metadata editor needs for one title: its fields with where each came from, its match, and where it can move.
+    pub async fn get_title_editor(&self, target: &str, id: &str) -> Result<TitleEditor, Error> {
+        self.send(Method::GET, path(&["meta", target, id])?, None::<&()>).await
+    }
+
+    /// Change a title's fields and locks. Each changed field becomes the administrator's and, unless keepUnlocked, locked.
+    pub async fn edit_title(&self, target: &str, id: &str, body: &TitleEdit) -> Result<EditorResult, Error> {
+        self.send(Method::PUT, path(&["meta", target, id])?, Some(body)).await
+    }
+
+    /// Take a title out of its library. Its files stay, and a scan leaves it out until it is restored.
+    pub async fn remove_title(&self, target: &str, id: &str) -> Result<TitleRemoved, Error> {
+        self.send(Method::DELETE, path(&["meta", target, id])?, None::<&()>).await
+    }
+
+    /// Choose a metadata source's entry for a title. With fields, only those change.
+    pub async fn match_title(&self, target: &str, id: &str, body: &MatchChoice) -> Result<EditorResult, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "match"])?, Some(body)).await
+    }
+
+    /// Wrong film or show: take the match away and keep only what a person typed.
+    pub async fn unmatch_title(&self, target: &str, id: &str) -> Result<EditorResult, Error> {
+        self.send(Method::DELETE, path(&["meta", target, id, "match"])?, None::<&()>).await
+    }
+
+    /// Put one field back to what the source said.
+    pub async fn revert_title_field(&self, target: &str, id: &str, body: &FieldRevert) -> Result<EditorResult, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "revert"])?, Some(body)).await
+    }
+
+    /// Search the metadata sources for a title. An empty query searches by the title's own name.
+    pub async fn search_title_matches(
+        &self,
+        target: &str,
+        id: &str,
+        body: &MatchSearch,
+    ) -> Result<MatchSearchResult, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "search"])?, Some(body)).await
+    }
+
+    /// What choosing an entry would change, or with no source what a refresh would change. Nothing is changed.
+    pub async fn preview_title_match(
+        &self,
+        target: &str,
+        id: &str,
+        body: &MatchPreviewInput,
+    ) -> Result<MatchPreview, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "preview"])?, Some(body)).await
+    }
+
+    /// Fetch a title's details again from its match.
+    pub async fn refresh_title(&self, target: &str, id: &str, body: &RefreshInput) -> Result<EditorResult, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "refresh"])?, Some(body)).await
+    }
+
+    /// Search for likely matches to one title and keep the best as its suggestions.
+    pub async fn suggest_title_matches(&self, target: &str, id: &str) -> Result<MatchSuggestions, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "suggest"])?, None::<&()>).await
+    }
+
+    /// Stop matching a title, or keep what it has and only stop asking.
+    pub async fn leave_title(&self, target: &str, id: &str, body: &LeaveInput) -> Result<BatchRef, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "leave"])?, Some(body)).await
+    }
+
+    /// Pictures a title could use for one kind of picture: its own, those beside its file and its source's, once each.
+    pub async fn list_title_artwork(
+        &self,
+        target: &str,
+        id: &str,
+        query: &ListTitleArtworkQuery,
+    ) -> Result<ArtChoices, Error> {
+        self.send(Method::GET, with_query(path(&["meta", target, id, "artwork"])?, query)?, None::<&()>).await
+    }
+
+    /// Use a picture of the administrator's own for a title. The body is the picture, up to 20 MB; it is written again from its pixels.
+    pub async fn upload_title_art(
+        &self,
+        target: &str,
+        id: &str,
+        kind: &str,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<EditorResult, Error> {
+        self.upload(Method::PUT, path(&["meta", target, id, "art", kind])?, content_type, body).await
+    }
+
+    /// A title's banner or logo.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_title_art_path(&self, target: &str, id: &str, kind: &str) -> Result<String, Error> {
+        path(&["meta", target, id, "art", kind])
+    }
+
+    /// Keep a picture for the artwork picker to show, without changing the title. Answers its address, which editTitle takes.
+    pub async fn stage_title_art(
+        &self,
+        target: &str,
+        id: &str,
+        kind: &str,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<StagedPicture, Error> {
+        self.upload(Method::PUT, path(&["meta", target, id, "art", kind, "staged"])?, content_type, body).await
+    }
+
+    /// Take a picture from a film or episode for the artwork picker. Nothing changes until it is applied.
+    pub async fn grab_title_frame(&self, target: &str, id: &str) -> Result<StagedPicture, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "frame"])?, None::<&()>).await
+    }
+
+    /// Make a poster from words, on a colour or over a frame from the video, for the artwork picker. Nothing changes until it is applied.
+    pub async fn make_title_poster(
+        &self,
+        target: &str,
+        id: &str,
+        body: &TitlePosterInput,
+    ) -> Result<StagedPicture, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "titleposter"])?, Some(body)).await
+    }
+
+    /// Which streaming services list a title.
+    pub async fn get_title_listings(&self, target: &str, id: &str) -> Result<TitleListings, Error> {
+        self.send(Method::GET, path(&["meta", target, id, "listings"])?, None::<&()>).await
+    }
+
+    /// Move a title to another library of the same kind. Its file stays; scans of both libraries are told.
+    pub async fn move_title(&self, target: &str, id: &str, body: &MoveInput) -> Result<TitleEditor, Error> {
+        self.send(Method::POST, path(&["meta", target, id, "move"])?, Some(body)).await
+    }
+
+    /// Change many titles at once, as one group that one undo takes back.
+    pub async fn bulk_edit_titles(&self, body: &BulkEditInput) -> Result<BulkResult, Error> {
+        self.send(Method::POST, path(&["meta", "bulk"])?, Some(body)).await
+    }
+
+    /// Recent groups of metadata changes, newest first.
+    pub async fn list_meta_history(&self, query: &ListMetaHistoryQuery) -> Result<MetaHistory, Error> {
+        self.send(Method::GET, with_query(path(&["meta", "history"])?, query)?, None::<&()>).await
+    }
+
+    /// Titles taken out of libraries.
+    pub async fn list_removed_titles(&self, query: &ListRemovedTitlesQuery) -> Result<RemovedTitles, Error> {
+        self.send(Method::GET, with_query(path(&["meta", "removed"])?, query)?, None::<&()>).await
+    }
+
+    /// Bring a removed title back.
+    pub async fn restore_removed_title(&self, body: &RestoreInput) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["meta", "removed", "restore"])?, Some(body)).await
+    }
+
+    /// Put back a group of changes. 404 when no group has that name, 409 when it was undone.
+    pub async fn undo_meta_batch(&self, body: &UndoInput) -> Result<UndoResult, Error> {
+        self.send(Method::POST, path(&["meta", "undo"])?, Some(body)).await
+    }
+
+    /// A show's files beside what its source says each number is.
+    pub async fn get_episode_map(&self, target: &str, id: &str) -> Result<EpisodeMap, Error> {
+        self.send(Method::GET, path(&["meta", target, id, "episodes"])?, None::<&()>).await
+    }
+
+    /// Renumber some of a show's files; the numbers are locked so a scan keeps them.
+    pub async fn remap_episodes(&self, target: &str, id: &str, body: &EpisodeRemap) -> Result<RemapResult, Error> {
+        self.send(Method::PUT, path(&["meta", target, id, "episodes"])?, Some(body)).await
+    }
+
+    /// The titles that need a match decision, the least sure first, with the counts for each tab.
+    pub async fn get_match_queue(&self, query: &GetMatchQueueQuery) -> Result<MatchQueue, Error> {
+        self.send(Method::GET, with_query(path(&["match", "queue"])?, query)?, None::<&()>).await
+    }
+
+    /// Search the sources for every title that needs a match and has no suggestions yet, in the background, one title at a time.
+    pub async fn start_match_suggestions(&self, body: &SuggestAllInput) -> Result<SuggestStarted, Error> {
+        self.send(Method::POST, path(&["match", "suggest-all"])?, Some(body)).await
+    }
+
+    /// How the search for suggestions is going.
+    pub async fn get_match_suggestions(&self) -> Result<SuggestProgress, Error> {
+        self.send(Method::GET, path(&["match", "suggest-all"])?, None::<&()>).await
+    }
+
+    /// Stop the search for suggestions after the title it is on.
+    pub async fn stop_match_suggestions(&self) -> Result<SuggestProgress, Error> {
+        self.send(Method::DELETE, path(&["match", "suggest-all"])?, None::<&()>).await
+    }
+
     /// Every installed module, with what it asks for and what was agreed to.
     pub async fn list_modules(&self) -> Result<ModuleList, Error> {
         self.send(Method::GET, path(&["modules"])?, None::<&()>).await

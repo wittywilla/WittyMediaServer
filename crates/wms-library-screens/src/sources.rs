@@ -246,7 +246,7 @@ impl Sources {
 
     async fn collections(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let list = self.library.collections(&ask.viewer).await.map_err(failed)?;
-        let all = list.into_iter().map(|c| collection_card(&c)).collect();
+        let all = list.iter().filter(|c| c.system.is_none()).map(collection_card).collect();
         Ok(cut(all, &req))
     }
 

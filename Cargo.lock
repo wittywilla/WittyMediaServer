@@ -4966,6 +4966,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "wms-p2p"
+version = "0.10.0-alpha"
+dependencies = [
+ "argon2",
+ "base64 0.22.1",
+ "ed25519-dalek",
+ "getrandom 0.4.4",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "subtle",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "wms-core",
+ "wms-db",
+ "zeroize",
+]
+
+[[package]]
 name = "wms-pictures"
 version = "0.10.0-alpha"
 dependencies = [

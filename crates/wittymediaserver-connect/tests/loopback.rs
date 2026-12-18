@@ -11,12 +11,12 @@ use std::time::{Duration, Instant};
 
 use futures::{AsyncReadExt, AsyncWriteExt, StreamExt};
 use libp2p::{
-    Multiaddr, PeerId, StreamProtocol, identify,
+    Multiaddr, PeerId, StreamProtocol, SwarmBuilder, identify,
     identity::Keypair,
     multiaddr::Protocol,
-    relay,
+    noise, relay,
     swarm::{NetworkBehaviour, SwarmEvent},
-    tcp, noise, yamux, SwarmBuilder,
+    tcp, yamux,
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt as _, BufReader, DuplexStream},
@@ -33,7 +33,9 @@ use wms_connect::{
 };
 use wms_p2p::{
     Layers, Seed, codes,
-    control::{Ask, Command, EnrolAnswer, Event, HelperSettings, Limits, RelayAsk, RelayKey, read_event, write_command},
+    control::{
+        Ask, Command, EnrolAnswer, Event, HelperSettings, Limits, RelayAsk, RelayKey, read_event, write_command,
+    },
 };
 
 fn off() -> Layers {
@@ -124,19 +126,23 @@ impl Run {
         self.input.write_all(format!("{line}\n").as_bytes()).await.expect("sends");
     }
 
-    async fn wait_for<T>(&mut self, seconds: u64, mut pick: impl FnMut(&Event) -> Option<T>) -> T {
+    async fn maybe<T>(&mut self, seconds: u64, mut pick: impl FnMut(&Event) -> Option<T>) -> Option<T> {
         let end = Instant::now() + Duration::from_secs(seconds);
         loop {
             let left = end.saturating_duration_since(Instant::now());
             match timeout(left, self.events.recv()).await {
                 Ok(Some(event)) => {
                     if let Some(found) = pick(&event) {
-                        return found;
+                        return Some(found);
                     }
                 }
-                _ => panic!("the helper never said what the test waited for"),
+                _ => return None,
             }
         }
+    }
+
+    async fn wait_for<T>(&mut self, seconds: u64, pick: impl FnMut(&Event) -> Option<T>) -> T {
+        self.maybe(seconds, pick).await.expect("the helper never said what the test waited for")
     }
 
     /// Starts it with these settings and waits until it listens: its first address.
@@ -163,14 +169,9 @@ impl Run {
 fn device_node(byte: u8) -> (Node, Handle, PeerId) {
     let keypair = Keypair::ed25519_from_bytes([byte; 32]).expect("key");
     let id = keypair.public().to_peer_id();
-    let node = Node::start(NodeConfig {
-        keypair,
-        listen: Vec::new(),
-        layers: off(),
-        static_relays: Vec::new(),
-        local: true,
-    })
-    .expect("a node");
+    let node =
+        Node::start(NodeConfig { keypair, listen: Vec::new(), layers: off(), static_relays: Vec::new(), local: true })
+            .expect("a node");
     let handle = node.handle();
     (node, handle, id)
 }
@@ -220,11 +221,11 @@ async fn a_listed_device_reaches_the_server_with_the_three_headers() {
     assert!(head.contains("connection: close"), "{head}");
 
     // The first connection of a listed device is told to the server, and the counts follow.
-    let attempt = helper
-        .wait_for(10, |e| if let Event::Attempt(a) = e { Some(a.clone()) } else { None })
-        .await;
+    let attempt = helper.wait_for(10, |e| if let Event::Attempt(a) = e { Some(a.clone()) } else { None }).await;
     assert!((attempt.kind.as_str(), attempt.ok, attempt.path.as_str()) == ("connect", true, "local"));
-    let counters = helper.wait_for(10, |e| if let Event::Counters(c) = e { (c.streams_direct == 1).then_some(*c) } else { None }).await;
+    let counters = helper
+        .wait_for(10, |e| if let Event::Counters(c) = e { (c.streams_direct == 1).then_some(*c) } else { None })
+        .await;
     assert_eq!(counters.refused_not_listed, 0);
 }
 
@@ -245,7 +246,9 @@ async fn a_device_that_is_not_listed_is_refused() {
         .wait_for(10, |e| if let Event::Attempt(a) = e { (a.code == "not-listed").then(|| a.clone()) } else { None })
         .await;
     assert_eq!(attempt.device, stranger_id.to_string());
-    helper.wait_for(10, |e| if let Event::Counters(c) = e { (c.refused_not_listed == 1).then_some(()) } else { None }).await;
+    helper
+        .wait_for(10, |e| if let Event::Counters(c) = e { (c.refused_not_listed == 1).then_some(()) } else { None })
+        .await;
 
     // With the list turned off, anyone who knows the ID gets through to the server (which then asks them to sign in).
     let mut open = settings(&server_seed, http, Vec::new());
@@ -270,12 +273,17 @@ async fn a_device_that_sends_nothing_is_cut_off() {
 
     // An invite's conversation that is started and never goes on: the helper stops waiting after the limit.
     let mut control = device.control.clone();
-    let mut stream = control.open_stream(server, StreamProtocol::new("/wittymedia/enrol/1.0.0")).await.expect("a stream");
+    let mut stream =
+        control.open_stream(server, StreamProtocol::new("/wittymedia/enrol/1.0.0")).await.expect("a stream");
     let begun = Instant::now();
     let mut buffer = [0_u8; 16];
     let read = timeout(Duration::from_secs(8), stream.read(&mut buffer)).await.expect("it was cut off in time");
     assert!(matches!(read, Ok(0) | Err(_)), "{read:?}");
-    assert!(begun.elapsed() >= Duration::from_millis(900) && begun.elapsed() < Duration::from_secs(5), "{:?}", begun.elapsed());
+    assert!(
+        begun.elapsed() >= Duration::from_millis(900) && begun.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        begun.elapsed()
+    );
 }
 
 #[tokio::test]
@@ -288,13 +296,22 @@ async fn an_invite_is_passed_to_the_server_and_its_answer_back() {
     let addr = helper.up(settings(&server_seed, http, Vec::new())).await;
     client::connect(&device, server, &[addr], Duration::from_secs(10)).await.expect("connects");
 
-    let request = EnrolRequest { v: 1, secret: "an-invite-secret-0123".into(), name: "Phone".into(), platform: "android".into(), ..EnrolRequest::default() };
+    let request = EnrolRequest {
+        v: 1,
+        secret: "an-invite-secret-0123".into(),
+        name: "Phone".into(),
+        platform: "android".into(),
+        ..EnrolRequest::default()
+    };
     let shown = tokio::spawn({
         let device = device.clone();
         async move { client::enrol(&device, server, &request).await }
     });
     let event = helper.wait_for(10, |e| if let Event::Enrol(e) = e { Some(e.clone()) } else { None }).await;
-    assert_eq!((event.kind.as_str(), event.secret.as_str(), event.name.as_str()), ("invite", "an-invite-secret-0123", "Phone"));
+    assert_eq!(
+        (event.kind.as_str(), event.secret.as_str(), event.name.as_str()),
+        ("invite", "an-invite-secret-0123", "Phone")
+    );
     assert_eq!(event.id, device_id.to_string());
     assert!(!event.from.is_empty());
     helper
@@ -310,21 +327,30 @@ async fn an_invite_is_passed_to_the_server_and_its_answer_back() {
     let response = shown.await.expect("joins").expect("an answer");
     assert!(response.ok && response.server_name == "Home" && !response.addrs.is_empty(), "{response:?}");
 
-    // Too many tries from one key are refused by the helper itself, without bothering the server.
-    let mut last = None;
-    for _ in 0..8 {
-        let again = EnrolRequest { v: 1, secret: "x".into(), ..EnrolRequest::default() };
+    // Too many tries from one key are refused by the helper itself, without bothering the server: the sixth within a
+    // minute never becomes an event.
+    for n in 0..6 {
+        let again = EnrolRequest { v: 1, secret: format!("another-secret-{n:04}"), ..EnrolRequest::default() };
         let device = device.clone();
-        last = Some(tokio::spawn(async move { client::enrol(&device, server, &again).await }));
-        if let Ok(Event::Enrol(e)) = helper.events.recv().await.ok_or(()).map_err(|()| ()).map(|e| e) {
-            helper
-                .send(&Command::Enrol(EnrolAnswer { reference: e.reference, ok: false, reason: "wrong".into(), error: "No.".into(), server_name: String::new(), addrs: Vec::new() }))
-                .await;
+        let shown = tokio::spawn(async move { client::enrol(&device, server, &again).await });
+        let asked = helper.maybe(3, |e| if let Event::Enrol(e) = e { Some(e.clone()) } else { None }).await;
+        if let Some(e) = asked {
+            let no = EnrolAnswer {
+                reference: e.reference,
+                ok: false,
+                reason: "wrong".into(),
+                error: "No.".into(),
+                server_name: String::new(),
+                addrs: Vec::new(),
+            };
+            helper.send(&Command::Enrol(no)).await;
         }
+        let response = shown.await.expect("joins").expect("an answer");
+        assert_eq!(response.reason == "too-many-tries", n >= 4, "try {n}: {response:?}");
     }
-    let _ = last;
-    let refused = helper.wait_for(10, |e| if let Event::Counters(c) = e { (c.enrols_refused >= 1).then_some(()) } else { None }).await;
-    let () = refused;
+    helper
+        .wait_for(10, |e| if let Event::Counters(c) = e { (c.enrols_refused >= 1).then_some(()) } else { None })
+        .await;
 }
 
 #[tokio::test]
@@ -358,7 +384,14 @@ async fn a_code_is_proved_both_ways_before_the_server_hears_of_it() {
     let event = helper.wait_for(20, |e| if let Event::Enrol(e) = e { Some(e.clone()) } else { None }).await;
     assert_eq!((event.kind.as_str(), event.find.as_str(), event.proved), ("code", keys.find.as_str(), true));
     helper
-        .send(&Command::Enrol(EnrolAnswer { reference: event.reference, ok: true, reason: String::new(), error: String::new(), server_name: "Home".into(), addrs: Vec::new() }))
+        .send(&Command::Enrol(EnrolAnswer {
+            reference: event.reference,
+            ok: true,
+            reason: String::new(),
+            error: String::new(),
+            server_name: "Home".into(),
+            addrs: Vec::new(),
+        }))
         .await;
     match joined.await.expect("joins") {
         Joined::Done(r) => assert!(r.ok, "{r:?}"),
@@ -374,7 +407,11 @@ async fn the_control_loop_follows_its_script() {
     // The secret, a line that isn't a command, settings with a key that isn't the server's, and the end.
     let script = format!(
         "a-secret\nnot json\n{}\n{{\"type\":\"quit\"}}\n",
-        write_command(&Command::Settings(Box::new(HelperSettings { id: "12D3KooWwrong".into(), ..settings(&seed_of(1), 1, Vec::new()) }))).expect("writes")
+        write_command(&Command::Settings(Box::new(HelperSettings {
+            id: "12D3KooWwrong".into(),
+            ..settings(&seed_of(1), 1, Vec::new())
+        })))
+        .expect("writes")
     );
     let (ours, mut output) = tokio::io::duplex(1 << 16);
     server::run(BufReader::new(script.as_bytes()), ours, server::Options { local: true, ..Default::default() })
@@ -466,9 +503,13 @@ async fn relay_double(answer: RegisterResponse) -> (Multiaddr, PeerId, mpsc::Unb
 async fn the_owners_relay_is_registered_with_first() {
     let (http, _seen) = tiny_http().await;
     let server_seed = seed_of(1);
-    let (relay_addr, _relay_id, mut registered) =
-        relay_double(RegisterResponse { ok: true, ttl_sec: 900, offer: Offer { v: 1, access: "key".into(), kbps: 4000, ..Offer::default() }, ..RegisterResponse::default() })
-            .await;
+    let (relay_addr, _relay_id, mut registered) = relay_double(RegisterResponse {
+        ok: true,
+        ttl_sec: 900,
+        offer: Offer { v: 1, access: "key".into(), kbps: 4000, ..Offer::default() },
+        ..RegisterResponse::default()
+    })
+    .await;
     let mut helper = start_helper("s", true).await;
     let mut s = settings(&server_seed, http, vec![seed_of(2).id()]);
     s.layers.relay = true;
@@ -487,7 +528,15 @@ async fn the_owners_relay_is_registered_with_first() {
         .await;
     assert_eq!(state.own_relays[0].addr, relay_addr.to_string());
     assert!(state.relays.iter().any(|r| r.community), "{state:?}");
-    helper.wait_for(10, |e| if let Event::Counters(c) = e { (c.registrations >= 1 && c.registrations_failed == 0).then_some(()) } else { None }).await;
+    helper
+        .wait_for(10, |e| {
+            if let Event::Counters(c) = e {
+                (c.registrations >= 1 && c.registrations_failed == 0).then_some(())
+            } else {
+                None
+            }
+        })
+        .await;
 }
 
 #[tokio::test]
@@ -506,7 +555,11 @@ async fn a_relay_that_refuses_is_said_so() {
     helper.up(s).await;
     let state = helper
         .wait_for(30, |e| {
-            if let Event::State(s) = e { s.own_relays.iter().any(|r| r.state == "fail").then(|| s.clone()) } else { None }
+            if let Event::State(s) = e {
+                s.own_relays.iter().any(|r| r.state == "fail").then(|| s.clone())
+            } else {
+                None
+            }
         })
         .await;
     assert!(state.own_relays[0].error.contains("access key"), "{state:?}");
@@ -525,7 +578,9 @@ async fn the_relay_check_and_the_connection_test_answer() {
     assert!(checked.allows.contains("4 Mbit/s") && checked.allows.contains("720p"), "{checked:?}");
 
     helper.send(&Command::RelayCheck(RelayAsk { reference: 12, addr: "nonsense".into() })).await;
-    let bad = helper.wait_for(10, |e| if let Event::RelayChecked(c) = e { (c.reference == 12).then(|| c.clone()) } else { None }).await;
+    let bad = helper
+        .wait_for(10, |e| if let Event::RelayChecked(c) = e { (c.reference == 12).then(|| c.clone()) } else { None })
+        .await;
     assert!(!bad.ok && !bad.error.is_empty());
 
     helper.send(&Command::Test(Ask { reference: 21 })).await;

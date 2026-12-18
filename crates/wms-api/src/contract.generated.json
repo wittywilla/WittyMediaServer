@@ -980,6 +980,43 @@
         }
       }
     },
+    "/fs": {
+      "get": {
+        "operationId": "listFolder",
+        "tags": [
+          "fs"
+        ],
+        "summary": "The folders and files in a folder of the server's computer, to pick a library's folders from.",
+        "description": "Without a path, only the places to start from are answered. Names that start with a dot are left out, and no file is ever read.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "An absolute path on the server's computer. Left out, it lists only the places to start from."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The folder, and the places to start from.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderListing"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items": {
       "get": {
         "operationId": "listItems",
@@ -3184,6 +3221,83 @@
           "unrated": {
             "type": "boolean",
             "description": "Whether titles with no rating are allowed."
+          }
+        }
+      },
+      "FolderListing": {
+        "type": "object",
+        "required": [
+          "path",
+          "sep",
+          "entries",
+          "places"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The folder, as the server's computer spells it. Empty when no path was asked for."
+          },
+          "parent": {
+            "type": "string",
+            "description": "The folder it is in. Left out at the top, and when no path was asked for."
+          },
+          "sep": {
+            "type": "string",
+            "description": "What separates the parts of a path on the server's computer: / or \\."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderEntry"
+            },
+            "description": "Folders first, then files, each by name."
+          },
+          "more": {
+            "type": "boolean",
+            "description": "True when the folder has more than the list holds (5000)."
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderPlace"
+            },
+            "description": "Where to start: the libraries' folders, the home folder and what is mounted."
+          }
+        }
+      },
+      "FolderEntry": {
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "dir"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Its whole path. For a link, the link's own path."
+          },
+          "dir": {
+            "type": "boolean",
+            "description": "Whether it is a folder."
+          }
+        }
+      },
+      "FolderPlace": {
+        "type": "object",
+        "required": [
+          "name",
+          "path"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
           }
         }
       },

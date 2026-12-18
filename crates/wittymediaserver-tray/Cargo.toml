@@ -1,0 +1,42 @@
+[package]
+name = "wittymediaserver-tray"
+description = "The tray and menu-bar app: starts and stops the server, and opens its pages"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# The app itself is behind `gui`, so that `cargo build --workspace` and the server's checks never pull in the
+# tray libraries. Everything that decides something (the menu, the state machine, the start-at-login files, the
+# dialogs' commands) is built and tested without it.
+[features]
+default = []
+gui = ["dep:tray-icon", "dep:winit"]
+
+[[bin]]
+name = "wittymediaserver-tray"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+wms-config.workspace = true
+
+# Windows and macOS draw the icon from a event loop that winit runs. Linux needs none: the StatusNotifierItem
+# backend (ksni, over D-Bus) keeps its own thread, so no GTK and no system packages are needed to build it.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+tray-icon = { workspace = true, optional = true }
+winit = { workspace = true, optional = true }
+
+[target.'cfg(not(any(target_os = "macos", target_os = "windows")))'.dependencies]
+tray-icon = { workspace = true, optional = true, features = ["ksni"] }
+
+[dev-dependencies]
+tempfile.workspace = true

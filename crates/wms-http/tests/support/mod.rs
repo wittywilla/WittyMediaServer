@@ -389,6 +389,22 @@ pub fn logging() -> &'static Logging {
     })
 }
 
+/// A server of only these rules, with an empty library and nothing else given to it, for a test that builds its own
+/// router.
+#[allow(dead_code, reason = "not every test program builds its own")]
+pub async fn bare_app(core: Core, db: Db, folder: &std::path::Path, instance: &str, network: wms_http::Network) -> App {
+    let library = wms_library::Library::start(db, core.clone()).await.unwrap();
+    let base = wms_metadata::Config {
+        tvmaze_on: false,
+        wikidata_on: false,
+        pacing: wms_metadata::config::Pacing::off(),
+        ..Default::default()
+    };
+    let fetch = std::sync::Arc::new(wms_metadata::FixtureFetch::default());
+    let scan = wms_http::Scan::build(core.clone(), library.clone(), &folder.join("metadata"), fetch, None, base);
+    App::new(core, library, folder.join("logos"), instance.into(), network, scan)
+}
+
 async fn diag(folder: &TempDir, db: wms_db::Db) -> wms_diag::service::Diag {
     let log = logging();
     let setup = wms_diag::service::Setup {

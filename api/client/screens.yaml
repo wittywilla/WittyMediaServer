@@ -161,11 +161,13 @@ paths:
       tags: [screens]
       summary: A picture, no bigger than asked for.
       description: >-
-        It keeps its shape and fits inside width and height, which are in real pixels. The server has a few fixed sizes
-        and answers with the nearest one that isn't bigger, so it can keep what it made. It never enlarges. The id is a
-        title's id and what the picture is for, as Item.pictures gives it. The answer keeps the picture's own kind (a
-        smaller copy is JPEG), with an ETag and a day of private caching, so a changed picture is fetched again. 404 is a
-        title the person may not see, or one with no such picture.
+        It keeps its shape and fits inside width and height, which are in real pixels. The server has a few fixed
+        widths (160, 320, 480, 640, 1280, 1920 and 2560) and answers with the next one up from what fits, so it can
+        keep what it made: a copy is a little bigger than asked, never wider than the picture itself, and a picture
+        already that small is sent as it is. The id is a title's id and what the picture is for, as Item.pictures
+        gives it. The answer keeps the picture's own kind (a smaller copy is JPEG; a drawing is cleaned and sent
+        sandboxed), with an ETag and a day of private caching, so a changed picture is fetched again. 404 is a title
+        the person may not see, or one with no such picture.
       x-witty-auth: user
       x-witty-raw: true
       parameters:

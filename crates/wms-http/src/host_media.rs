@@ -30,18 +30,27 @@ use crate::{
 /// What a module's route answers, read as a stream.
 pub type ModuleBody = Box<dyn AsyncRead + Send + Unpin>;
 
-/// Reads a route of the module that provides a feature, in this process and as the server. The server uses it for what
-/// a module holds back from addresses, such as a tuner's stream: dropping what it returns ends the read, which is how
-/// a module learns that it may release what it held.
+/// Why a module's route couldn't be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReadError {
+    /// No module provides the feature (or it has no such route).
+    NotFound,
+    /// The module is there and said no, or failed.
+    Failed(String),
+}
+
+/// Reads a route of the module that provides a feature, in this process and as the server (a route the provider marks
+/// for the host alone). The server uses it for what a module holds back from addresses, such as a tuner's stream:
+/// dropping what it returns ends the read, which is how a module learns that it may release what it held.
 pub trait ModuleReader: Send + Sync + std::fmt::Debug {
-    /// Opens `route` (relative to the routes of the module that provides `name`) for reading, with the one-use `ticket`
-    /// the module gave, if it gave one.
-    fn open<'a>(
+    /// Opens `route` (starting with `/`, relative to the routes of the module that provides `feature`) for reading, on
+    /// behalf of `for_person`, the owner of the session that asked.
+    fn read_feature<'a>(
         &'a self,
-        name: &'a str,
+        feature: &'a str,
         route: &'a str,
-        ticket: Option<&'a str>,
-    ) -> Pin<Box<dyn Future<Output = io::Result<ModuleBody>> + Send + 'a>>;
+        for_person: Option<&'a Viewer>,
+    ) -> Pin<Box<dyn Future<Output = Result<ModuleBody, ReadError>> + Send + 'a>>;
 }
 
 /// One title of a playout, and where in it to begin.
@@ -67,9 +76,6 @@ pub enum LiveSource {
         name: String,
         /// The route, relative to the providing module's routes, such as `/stream/slot1`.
         route: String,
-        /// The one-use ticket that goes with it, for as long as modules have no routes only the server may read. Never
-        /// logged.
-        ticket: Option<String>,
     },
 }
 
@@ -77,7 +83,7 @@ impl std::fmt::Debug for LiveSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             LiveSource::Playout { items } => f.debug_struct("Playout").field("items", &items.len()).finish(),
-            LiveSource::Feature { name, route, .. } => {
+            LiveSource::Feature { name, route } => {
                 f.debug_struct("Feature").field("name", name).field("route", route).finish_non_exhaustive()
             }
         }
@@ -112,8 +118,6 @@ pub enum FileSource {
         name: String,
         /// The route.
         route: String,
-        /// The one-use ticket, if any. Never logged.
-        ticket: Option<String>,
     },
 }
 
@@ -121,7 +125,7 @@ impl std::fmt::Debug for FileSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             FileSource::Path(p) => f.debug_tuple("Path").field(p).finish(),
-            FileSource::Feature { name, route, .. } => {
+            FileSource::Feature { name, route } => {
                 f.debug_struct("Feature").field("name", name).field("route", route).finish_non_exhaustive()
             }
         }
@@ -231,8 +235,8 @@ impl App {
                 tokio::fs::write(&list, text).await.map_err(|e| Problem::internal(&e))?;
                 (Input::parts(wms_guard::check(&list, None).map_err(protected)?), None)
             }
-            LiveSource::Feature { name, route, ticket } => {
-                let (head, body) = self.head_of(&name, &route, ticket.as_deref()).await?;
+            LiveSource::Feature { name, route } => {
+                let (head, body) = self.head_of(viewer, &name, &route).await?;
                 let checked = wms_guard::check_stream("pipe:0", &head, None).map_err(protected)?;
                 (Input::file(checked), Some((head, body)))
             }
@@ -340,8 +344,8 @@ impl App {
             .map_err(|e| Problem::internal(&e))?;
         let (input, feed) = match source {
             FileSource::Path(path) => (Input::file(wms_guard::check(&path, None).map_err(protected)?), None),
-            FileSource::Feature { name, route, ticket } => {
-                let (head, body) = self.head_of(&name, &route, ticket.as_deref()).await?;
+            FileSource::Feature { name, route } => {
+                let (head, body) = self.head_of(viewer, &name, &route).await?;
                 let checked = wms_guard::check_stream("pipe:0", &head, None).map_err(protected)?;
                 (Input::file(checked), Some((head, body)))
             }
@@ -421,13 +425,21 @@ impl App {
     }
 
     /// Opens a module's stream and reads the start of it, which the guard looks at before FFmpeg is given anything.
-    async fn head_of(&self, name: &str, route: &str, ticket: Option<&str>) -> Result<(Vec<u8>, ModuleBody), Problem> {
-        let mut body = self.reader()?.open(name, route, ticket).await.map_err(|_| {
-            Problem::new(
+    async fn head_of(&self, viewer: &Viewer, feature: &str, route: &str) -> Result<(Vec<u8>, ModuleBody), Problem> {
+        if !route.starts_with('/') || route.len() > 512 || route.contains("..") {
+            return Err(Problem::new(http::StatusCode::BAD_REQUEST, "invalid", "That route isn't allowed"));
+        }
+        let mut body = self.reader()?.read_feature(feature, route, Some(viewer)).await.map_err(|e| match e {
+            ReadError::NotFound => Problem::new(
+                http::StatusCode::FAILED_DEPENDENCY,
+                "no_provider",
+                "No installed module provides that stream",
+            ),
+            ReadError::Failed(_) => Problem::new(
                 http::StatusCode::BAD_GATEWAY,
                 "source_unavailable",
                 "The module's stream can't be read right now",
-            )
+            ),
         })?;
         let mut head = vec![0u8; HEAD];
         let mut have = 0;

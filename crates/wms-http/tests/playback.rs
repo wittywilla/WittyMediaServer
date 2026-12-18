@@ -1196,8 +1196,8 @@ fn listed_secs(text: &str) -> f64 {
 
 /// A module's stream for the tests: the bytes it was given, then nothing more (`hold`) or the end. It says when it is
 /// let go, which is when a tuner would release its slot.
-/// What was asked for: the feature, the route and the ticket.
-type Seen = (String, String, Option<String>);
+/// What was asked for: the feature, the route and who for.
+type Seen = (String, String, Option<i64>);
 
 #[derive(Debug, Clone)]
 struct FakeModules {
@@ -1235,16 +1235,21 @@ impl tokio::io::AsyncRead for Held {
 }
 
 impl wms_http::ModuleReader for FakeModules {
-    fn open<'a>(
+    fn read_feature<'a>(
         &'a self,
-        name: &'a str,
+        feature: &'a str,
         route: &'a str,
-        ticket: Option<&'a str>,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = std::io::Result<wms_http::ModuleBody>> + Send + 'a>> {
-        self.seen.lock().unwrap().push((name.into(), route.into(), ticket.map(Into::into)));
+        for_person: Option<&'a wms_core::Viewer>,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<wms_http::ModuleBody, wms_http::ReadError>> + Send + 'a>,
+    > {
+        self.seen.lock().unwrap().push((feature.into(), route.into(), for_person.map(|v| v.account.id)));
+        let found = feature == "tv.tuner";
         let held =
             Held { data: std::io::Cursor::new(self.bytes.to_vec()), hold: self.hold, released: self.released.clone() };
-        Box::pin(async move { Ok(Box::new(held) as wms_http::ModuleBody) })
+        Box::pin(async move {
+            if found { Ok(Box::new(held) as wms_http::ModuleBody) } else { Err(wms_http::ReadError::NotFound) }
+        })
     }
 }
 
@@ -1287,11 +1292,7 @@ async fn a_live_stream_from_a_module_slides_and_ends_with_its_stop() {
     let fake = FakeModules { bytes: Arc::new(bytes), hold: true, seen: Arc::default(), released: Arc::default() };
     server.app.with_module_reader(Arc::new(fake.clone()));
     let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
-    let source = wms_http::LiveSource::Feature {
-        name: "tv.tuner".into(),
-        route: "/stream/slot1".into(),
-        ticket: Some("one-use".into()),
-    };
+    let source = wms_http::LiveSource::Feature { name: "tv.tuner".into(), route: "/stream/slot1".into() };
     let options = wms_http::LiveOptions { segment_sec: 1, window: 3, ..wms_http::LiveOptions::default() };
     let started = server.app.start_live(&viewer, source, &options).await.unwrap();
     assert_eq!(
@@ -1333,8 +1334,7 @@ async fn a_recording_appends_and_says_it_is_writing_while_it_runs() {
     server.app.with_module_reader(Arc::new(fake.clone()));
     let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
     let output = folder.path().join("dvr").join("show.ts");
-    let source =
-        || wms_http::FileSource::Feature { name: "tv.tuner".into(), route: "/stream/slot1".into(), ticket: None };
+    let source = || wms_http::FileSource::Feature { name: "tv.tuner".into(), route: "/stream/slot1".into() };
     let options = wms_http::FileOptions { output: output.clone(), append: true, until: None };
     let mut sizes = Vec::new();
     for _ in 0..2 {

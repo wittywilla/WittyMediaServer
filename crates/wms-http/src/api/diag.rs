@@ -122,7 +122,7 @@ impl App {
         } else {
             None
         };
-        let now = time::OffsetDateTime::now_utc().unix_timestamp();
+        let now = jiff::Timestamp::now().as_second();
         let mut out = serde_json::json!({ "time": sample.as_ref().map_or(now, |s| s.time.max(now)) });
         if let Some(map) = out.as_object_mut() {
             let mut put = |k: &str, v: serde_json::Value| {
@@ -447,7 +447,7 @@ impl SystemApi for App {
         let diag = self.system()?;
         let libraries = self.core.libraries(caller.viewer()?).await.map_err(problem)?;
         let mut report = serde_json::json!({
-            "generatedAt": time::OffsetDateTime::now_utc().unix_timestamp(),
+            "generatedAt": jiff::Timestamp::now().as_second(),
             "libraries": libraries.iter().map(|l| serde_json::json!({
                 "id": l.id.to_string(), "name": l.name, "kind": l.kind.word(),
             })).collect::<Vec<_>>(),

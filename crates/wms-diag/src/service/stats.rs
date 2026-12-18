@@ -83,7 +83,7 @@ impl Stats {
 
     /// Takes `n` bytes from today's budget for apps' error reports, or says there isn't room.
     pub(crate) fn spend_client_bytes(&self, n: usize, daily: usize) -> bool {
-        let day = time::OffsetDateTime::now_utc().unix_timestamp() / 86_400;
+        let day = jiff::Timestamp::now().as_second() / 86_400;
         let mut c = self.client.lock().unwrap_or_else(PoisonError::into_inner);
         if c.0 != day {
             *c = (day, 0);
@@ -268,7 +268,7 @@ impl Diag {
     pub async fn reading(&self) -> Sample {
         self.touch();
         let st = &self.inner().stats;
-        let now = time::OffsetDateTime::now_utc().unix_timestamp();
+        let now = jiff::Timestamp::now().as_second();
         let last = st.collector.latest();
         if last.time > 0 && (st.collector.is_watched() || now - last.time <= 5) {
             return last;

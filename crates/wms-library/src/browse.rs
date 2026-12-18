@@ -372,7 +372,7 @@ fn order_of(b: &Browse, a: &mut Vec<Value>) -> String {
         BrowseSort::Artist => ("lower(coalesce(i.album_artist, i.artist, ''))", false),
         BrowseSort::Series => ("lower(coalesce(i.album, '')) || printf('%08d', coalesce(i.number, 0))", false),
         BrowseSort::Shuffle => {
-            a.push(b.seed.rem_euclid(1 << 31));
+            a.push(Value::Integer(b.seed.rem_euclid(1 << 31)));
             return format!("((i.id + ?{}) * 2654435761) % 4294967296, i.id", a.len());
         }
     };

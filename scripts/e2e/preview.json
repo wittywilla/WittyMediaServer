@@ -1,5 +1,5 @@
 {
-  "why": "Preview runs: rust-server-0.10 with open branches merged at their pinned commits, so scenarios whose piece isn't merged yet still run end to end. Branches are in groups that are merged and run separately (rs5a-modules and lib/routes both regenerate the API contract, so they can't go in one build yet). In a group, a branch that doesn't merge cleanly is left out and named in the report. build-modules.py --bump moves these pins too.",
+  "why": "Preview runs: rust-server-0.10 with open branches merged at their pinned commits, so scenarios whose piece isn't merged yet still run end to end. In a group, a branch that doesn't merge cleanly is left out and named in the report. build-modules.py --bump moves these pins too.",
   "branches": [
     {
       "branch": "rust-library",
@@ -7,8 +7,7 @@
       "owner": "library",
       "gives": "scans as tasks, metadata, disc playing",
       "groups": [
-        "library",
-        "modules"
+        "library"
       ]
     },
     {
@@ -22,22 +21,12 @@
     },
     {
       "branch": "lib/playroutes",
-      "rev": "7a7c0288cff21e4e57dcb5eb88eade4421ebe403",
+      "rev": "3bc577109fe84de0458a32b2620867ba5286fc90",
       "pr": 1156,
       "owner": "library",
       "gives": "playing: direct, HLS, sound alone",
       "groups": [
         "library"
-      ]
-    },
-    {
-      "branch": "rs5a-modules",
-      "rev": "d82476de64d2190f34e2ea5fe1961fa7216d2331",
-      "pr": 1129,
-      "owner": "core",
-      "gives": "the module host",
-      "groups": [
-        "modules"
       ]
     }
   ]

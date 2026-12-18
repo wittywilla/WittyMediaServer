@@ -211,7 +211,18 @@ impl Server {
         }
         let router = build(app).router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, notify, remote, p2p, helper, network, data: folder.path().to_path_buf(), db, _folder: folder }
+        Server {
+            address,
+            core,
+            notify,
+            remote,
+            p2p,
+            helper,
+            network,
+            data: folder.path().to_path_buf(),
+            db,
+            _folder: folder,
+        }
     }
 
     pub fn wire(&self) -> Wire {

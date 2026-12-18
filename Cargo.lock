@@ -4757,6 +4757,7 @@ dependencies = [
  "hyper-util",
  "jiff",
  "jsonschema",
+ "rcgen",
  "serde",
  "serde_json",
  "socket2",
@@ -4774,6 +4775,11 @@ dependencies = [
  "wms-db",
  "wms-diag",
  "wms-log",
+ "wms-net",
+ "wms-notify",
+ "wms-p2p",
+ "wms-remote",
+ "wms-together",
  "wms-update",
  "wms-web",
 ]
@@ -4990,6 +4996,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tracing",
+ "wms-db",
  "wms-net",
 ]
 
@@ -5033,6 +5040,10 @@ dependencies = [
  "wms-instance",
  "wms-log",
  "wms-media",
+ "wms-notify",
+ "wms-p2p",
+ "wms-remote",
+ "wms-together",
  "wms-update",
 ]
 

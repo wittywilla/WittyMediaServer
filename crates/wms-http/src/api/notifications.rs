@@ -4,7 +4,6 @@
 //! Each profile's notifications, and an administrator's channels for them.
 
 use http::StatusCode;
-use time::OffsetDateTime;
 use witty_client_api::{Secret, types::*};
 use wms_api::{Outcome, Problem, server::NotificationsApi};
 use wms_notify as notify;
@@ -251,7 +250,7 @@ impl NotificationsApi for App {
         let name = self.core.settings().await.map_err(problem)?.server_name;
         let mut test = notify::Note::new(notify::Kind::Server, format!("A test from {name}"));
         test.body = "Notifications reach you here.".into();
-        test.at = OffsetDateTime::now_utc().unix_timestamp();
+        test.at = jiff::Timestamp::now().as_second();
         sender.deliver(&channel, &test, true).await.map_err(fail)?;
         Ok(().into())
     }

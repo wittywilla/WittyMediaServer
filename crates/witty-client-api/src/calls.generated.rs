@@ -418,6 +418,59 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["libraries", library_id, "scan"])?, None::<&()>).await
     }
 
+    /// Your notifications, the newest first, with how many you haven't read.
+    pub async fn list_notifications(&self, query: &ListNotificationsQuery) -> Result<NotificationList, Error> {
+        self.send(Method::GET, with_query(path(&["me", "notifications"])?, query)?, None::<&()>).await
+    }
+
+    /// Clear all your notifications.
+    pub async fn clear_notifications(&self) -> Result<NotificationCount, Error> {
+        self.send(Method::DELETE, path(&["me", "notifications"])?, None::<&()>).await
+    }
+
+    /// How many notifications you haven't read, and the newest one's id. All a bell needs to ask for while it waits.
+    pub async fn count_notifications(&self) -> Result<NotificationCount, Error> {
+        self.send(Method::GET, path(&["me", "notifications", "count"])?, None::<&()>).await
+    }
+
+    /// Mark notifications as read. Without ids, all of yours.
+    pub async fn read_notifications(&self, body: &NotificationsRead) -> Result<NotificationCount, Error> {
+        self.send(Method::POST, path(&["me", "notifications", "read"])?, Some(body)).await
+    }
+
+    /// Which kinds of notification you get. Administrators' kinds are listed only to administrators.
+    pub async fn get_notification_choices(&self) -> Result<NotificationChoices, Error> {
+        self.send(Method::GET, path(&["me", "notifications", "choices"])?, None::<&()>).await
+    }
+
+    /// Turn kinds of notification on or off. The kinds that aren't named stay as they are. 403 when a kind is for administrators only.
+    pub async fn set_notification_choices(&self, body: &NotificationChoices) -> Result<NotificationChoices, Error> {
+        self.send(Method::PUT, path(&["me", "notifications", "choices"])?, Some(body)).await
+    }
+
+    /// Remove one of your notifications.
+    pub async fn remove_notification(&self, notification_id: &str) -> Result<NotificationCount, Error> {
+        self.send(Method::DELETE, path(&["me", "notifications", notification_id])?, None::<&()>).await
+    }
+
+    /// The server's mail server and your own channels, where your notifications are also sent. Passwords and secrets are never sent back.
+    pub async fn get_notification_channels(&self) -> Result<NotificationChannels, Error> {
+        self.send(Method::GET, path(&["notifications", "channels"])?, None::<&()>).await
+    }
+
+    /// Save the mail server, when it's given, and your own channels. They are checked first, and 400 says what to change.
+    pub async fn save_notification_channels(
+        &self,
+        body: &NotificationChannelsSave,
+    ) -> Result<NotificationChannels, Error> {
+        self.send(Method::PUT, path(&["notifications", "channels"])?, Some(body)).await
+    }
+
+    /// Send a test notification through your saved email and webhook, on or off. 400 when neither is saved, 502 when sending fails.
+    pub async fn test_notification_channels(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["notifications", "channels", "test"])?, None::<&()>).await
+    }
+
     /// What an app needs to reach this server from away with a private connection, when that is on.
     pub async fn get_p2p(&self, query: &GetP2pQuery) -> Result<P2pInfo, Error> {
         self.send(Method::GET, with_query(path(&["p2p"])?, query)?, None::<&()>).await
@@ -571,6 +624,51 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn stream_remote_events_path(&self) -> Result<String, Error> {
         path(&["remote-control", "events"])
+    }
+
+    /// The remote access settings (the way in from away from home) and how they stand.
+    pub async fn get_remote(&self) -> Result<RemoteView, Error> {
+        self.send(Method::GET, path(&["remote"])?, None::<&()>).await
+    }
+
+    /// Change the remote access settings that are given, all or none of them, and leave the others. What can't be started right away (a certificate that doesn't fit its key, a port that's taken) is saved all the same, and the answer's error says what to change.
+    pub async fn change_remote(&self, body: &RemoteChange) -> Result<RemoteView, Error> {
+        self.send(Method::PATCH, path(&["remote"])?, Some(body)).await
+    }
+
+    /// How remote access stands, in the words every app and the tray use. For anyone signed in, and for programs on the server's own computer, which need no account. 401 for anyone else.
+    pub async fn get_remote_status(&self) -> Result<RemoteStatus, Error> {
+        self.send(Method::GET, path(&["remote", "status"])?, None::<&()>).await
+    }
+
+    /// Run the checklist from inside the house: the outside address, the domain name, the HTTPS port, and whether the address answers. Without an outside address it stops at the first step.
+    pub async fn check_remote(&self) -> Result<RemoteCheck, Error> {
+        self.send(Method::POST, path(&["remote", "check"])?, None::<&()>).await
+    }
+
+    /// Look for a router that can forward the port by itself. Takes up to 10 seconds, changes nothing on the router, and the finding is kept for the status.
+    pub async fn look_for_router(&self) -> Result<RemoteRouter, Error> {
+        self.send(Method::POST, path(&["remote", "router"])?, None::<&()>).await
+    }
+
+    /// Ask Let's Encrypt for the HTTPS certificate now. It goes on in the background, and the status follows it. 400 unless HTTPS is running with Let's Encrypt.
+    pub async fn obtain_certificate(&self) -> Result<RemoteView, Error> {
+        self.send(Method::POST, path(&["remote", "certificate"])?, None::<&()>).await
+    }
+
+    /// Let everyone try signing in again, after wrong passwords made them wait.
+    pub async fn clear_remote_lockouts(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["remote", "lockouts"])?, None::<&()>).await
+    }
+
+    /// Sign out every device whose sign-in crossed the internet without encryption.
+    pub async fn end_plain_sessions(&self) -> Result<RemoteEnded, Error> {
+        self.send(Method::DELETE, path(&["remote", "plain-sessions"])?, None::<&()>).await
+    }
+
+    /// Start an outside test: a one-time address that something outside the house has to visit, such as a phone on mobile data. It lasts 15 minutes. 400 unless the address is one of the status's addresses.
+    pub async fn start_remote_test(&self, body: &RemoteTestStart) -> Result<RemoteTest, Error> {
+        self.send(Method::POST, path(&["remote", "test"])?, Some(body)).await
     }
 
     /// A page built for this person and this device, as an SDUI document. The first page is called home.

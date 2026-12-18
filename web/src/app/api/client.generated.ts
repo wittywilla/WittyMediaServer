@@ -1124,6 +1124,109 @@ export interface LibraryInput {
   folders: string[]
 }
 
+/** What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). */
+export type NotificationKind = 'episodes' | 'recordings' | 'scans' | 'modules' | 'server' | (string & {})
+
+export interface Notification {
+  id: string
+  kind: NotificationKind
+  /** The headline. */
+  title: string
+  /** More words, when there are any. */
+  body?: string
+  /** A path in the app, such as /show/12. */
+  link?: string
+  createdAt: string
+  read: boolean
+}
+
+export interface NotificationList {
+  notifications: Notification[]
+  /** How many you haven't read, on every page. */
+  unread: number
+  /** The id of your newest notification, 0 when there are none. */
+  latest: string
+}
+
+export interface NotificationCount {
+  unread: number
+  /** The id of your newest notification, 0 when there are none. */
+  latest: string
+}
+
+export interface NotificationsRead {
+  /** The notifications to mark. Empty or left out marks them all. */
+  ids?: string[]
+}
+
+export interface NotificationChoice {
+  kind: NotificationKind
+  on: boolean
+}
+
+export interface NotificationChoices {
+  choices: NotificationChoice[]
+}
+
+/** starttls starts encryption on the usual port, tls is encrypted from the first byte, none is only for a mail server on this computer. */
+export type MailSecurity = 'starttls' | 'tls' | 'none' | (string & {})
+
+export interface MailServer {
+  /** The mail server's name. Empty means there is none. */
+  host: string
+  port: number
+  security: MailSecurity
+  user: string
+  /** The address mail is sent from. The user is used when this is empty. */
+  from: string
+  /** Whether there is a password. It is never sent back. */
+  passwordSet: boolean
+}
+
+export interface MailServerSave {
+  /** The mail server's name. Empty means there is none, and nothing is checked. */
+  host: string
+  /** 0 or left out is the usual one: 587 for starttls, 465 for tls, 25 for none. */
+  port?: number
+  security?: MailSecurity
+  user?: string
+  from?: string
+  /** Left empty keeps the one there. */
+  password?: string
+  /** Takes the password away. */
+  clearPassword?: boolean
+}
+
+export interface NotificationChannel {
+  emailOn: boolean
+  emailTo: string
+  webhookOn: boolean
+  webhookUrl: string
+  /** Whether the webhook signs what it sends with a secret. The secret is never sent back. */
+  secretSet: boolean
+}
+
+export interface NotificationChannelSave {
+  emailOn?: boolean
+  emailTo?: string
+  webhookOn?: boolean
+  webhookUrl?: string
+  /** Left empty keeps the one there. */
+  webhookSecret?: string
+  /** Takes the secret away. */
+  clearSecret?: boolean
+}
+
+export interface NotificationChannels {
+  smtp: MailServer
+  channel: NotificationChannel
+}
+
+export interface NotificationChannelsSave {
+  smtp?: MailServerSave
+  channel: NotificationChannelSave
+}
+
 /** How a device was put on the list. signed-in means an app did it while signed in; invite means it showed an invite or a code. */
 export type P2pHow = 'signed-in' | 'invite' | (string & {})
 
@@ -1758,6 +1861,245 @@ export interface RemoteCommandDone {
   sourceStopped?: boolean
 }
 
+/** off: no encrypted port. acme: a certificate from Let's Encrypt. cert: the certificate and key files you give. */
+export type HttpsMode = 'off' | 'acme' | 'cert' | (string & {})
+
+export interface RemoteSettings {
+  /** Devices away from home may connect. */
+  enabled: boolean
+  /** How the way in is made: tailscale or netbird (a VPN), router (a forwarded port), proxy (a reverse proxy), vps (a rented server in front). Empty means none is chosen. */
+  method: string
+  /** The address people use from away, https only, such as https://media.example.com. */
+  publicUrl: string
+  /** Reverse proxies whose forwarded addresses are believed: addresses or networks, separated by commas. */
+  trustedProxies: string
+  /** Extra networks that count as home, separated by commas. */
+  homeNets: string
+  /** Networks that count as away even when they look like home, separated by commas. */
+  awayNets: string
+  /** The tallest picture sent to devices away from home: 360, 480, 720, 1080, 1440 or 2160. 0 is no limit. */
+  maxHeight: number
+  /** The most sent to devices away from home, such as 4M. Empty is no limit. */
+  maxBitrate: string
+  httpsMode: HttpsMode
+  /** The port of the encrypted listener. */
+  httpsPort: number
+  /** The domain a Let's Encrypt certificate is for. */
+  domain: string
+  /** Where Let's Encrypt writes about the certificate. Optional. */
+  email: string
+  /** Whether Let's Encrypt's subscriber agreement is accepted. */
+  acceptTerms: boolean
+  /** The full path of your own certificate. */
+  certFile: string
+  /** The full path of its key. */
+  keyFile: string
+  /** Ask the home router to forward the encrypted port. */
+  portMapping: boolean
+  /** The port people use from outside. */
+  externalPort: number
+  /** Let the internet in without encryption. Anyone on the way can read passwords and what is watched. */
+  allowPlainAway: boolean
+}
+
+export interface RemoteChange {
+  enabled?: boolean
+  /** One of tailscale, netbird, router, proxy and vps, or empty for none. */
+  method?: string
+  publicUrl?: string
+  trustedProxies?: string
+  homeNets?: string
+  awayNets?: string
+  maxHeight?: number
+  maxBitrate?: string
+  httpsMode?: HttpsMode
+  /** 0 is the usual 9443. */
+  httpsPort?: number
+  domain?: string
+  email?: string
+  acceptTerms?: boolean
+  certFile?: string
+  keyFile?: string
+  portMapping?: boolean
+  /** 0 is the usual 443. */
+  externalPort?: number
+  /** Turning this on takes acceptPlainAway, and a session confirmed with the password a little while ago (confirmMe). Turning it off signs out the sessions made without encryption. */
+  allowPlainAway?: boolean
+  /** You accept what an unencrypted way in risks. Needed to turn allowPlainAway on. */
+  acceptPlainAway?: boolean
+}
+
+/** good is working as chosen, waiting is asked for and not working yet, fault is something broken. */
+export type StandingLevel = 'good' | 'waiting' | 'fault' | (string & {})
+
+export interface RemoteStanding {
+  level: StandingLevel
+  /** What it is about, with the short answer. */
+  subject: string
+  /** The whole answer, in a sentence or two. */
+  summary: string
+  /** Devices at home. */
+  home: string
+  /** Devices away from home. */
+  away: string
+  /** How that is known. */
+  checked: string
+  /** Stays while the internet is let in unencrypted. */
+  warning?: string
+}
+
+export interface RemoteStatus {
+  standing: RemoteStanding
+  /** Empty until there is one. */
+  publicUrl: string
+}
+
+export type RemoteRouteKind = 'home' | 'vpn' | 'https' | 'plain' | 'proxy' | (string & {})
+
+/** ok has been seen working or proven, waiting is set up and not seen yet, problem has a detail that says what is wrong. */
+export type RouteState = 'ok' | 'waiting' | 'problem' | (string & {})
+
+export interface RemoteRoute {
+  kind: RemoteRouteKind
+  label: string
+  state: RouteState
+  urls: string[]
+  detail?: string
+}
+
+export type NoticeLevel = 'warn' | 'info' | (string & {})
+
+export interface RemoteNotice {
+  level: NoticeLevel
+  text: string
+  /** A path in the app. */
+  link?: string
+}
+
+/** Where a request came from: machine is the server's own computer, home the home network, vpn a VPN, internet anywhere else. */
+export type ClientPlace = 'machine' | 'home' | 'vpn' | 'internet' | (string & {})
+
+export interface RemoteYou {
+  place: ClientPlace
+  /** http or https. */
+  via: string
+  ip: string
+}
+
+export interface RemoteVpn {
+  /** Tailscale, NetBird or VPN. */
+  kind: string
+  ip: string
+}
+
+export interface RemoteCertificate {
+  names: string[]
+  issuer: string
+  expiresAt: string
+  /** Whole days left. Negative once it has ended. */
+  daysLeft: number
+  selfSigned: boolean
+}
+
+export interface RemoteHttps {
+  mode: HttpsMode
+  /** The encrypted port is open. */
+  running: boolean
+  port: number
+  /** What is wrong, when something is. */
+  error?: string
+  /** A certificate is being asked for now. */
+  obtaining: boolean
+  certificate?: RemoteCertificate
+}
+
+export interface RemoteMapping {
+  /** The router is being asked to forward the port. */
+  on: boolean
+  protocol?: string
+  externalIp?: string
+  /** The router's outside address is shared with others, so nothing from the internet can reach it. */
+  shared: boolean
+  /** Every port is forwarded and the outside address is a public one. */
+  working: boolean
+  error?: string
+}
+
+export interface RemoteRouter {
+  /** A router answered. */
+  found: boolean
+  protocol?: string
+  externalIp?: string
+  shared: boolean
+  error?: string
+  checkedAt: string
+}
+
+export interface RemoteHit {
+  at: string
+  place: ClientPlace
+  via: string
+  ip: string
+  /** It really came from outside the house. */
+  proof: boolean
+}
+
+export interface RemoteTest {
+  /** The address to visit from outside. */
+  url: string
+  expiresAt: string
+  hit?: RemoteHit
+}
+
+export interface RemoteTestStart {
+  /** One of the status's addresses. */
+  address: string
+}
+
+export interface RemoteView {
+  settings: RemoteSettings
+  /** A flag, a variable or the config file turns remote access on, and outranks the settings. */
+  forced: boolean
+  standing: RemoteStanding
+  /** Where the server is reached from outside, as far as known. */
+  publicUrl: string
+  routes: RemoteRoute[]
+  notices: RemoteNotice[]
+  you: RemoteYou
+  /** The VPNs found on this computer. */
+  vpns: RemoteVpn[]
+  https: RemoteHttps
+  mapping: RemoteMapping
+  router?: RemoteRouter
+  test?: RemoteTest
+  lastProof?: RemoteHit
+  /** What an outside test can try. */
+  addresses: string[]
+  homePort: string
+  /** Why the saved settings could not be put to use, when they could not. */
+  error?: string
+  /** How many sessions were made without encryption from away. */
+  plainSessions: number
+  /** After a change: how many sessions it signed out. */
+  ended?: number
+}
+
+export type RemoteStepState = 'ok' | 'warn' | 'fail' | (string & {})
+
+export interface RemoteStep {
+  name: string
+  state: RemoteStepState
+  detail: string
+}
+
+export interface RemoteCheck {
+  steps: RemoteStep[]
+}
+
+export interface RemoteEnded {
+  ended: number
+}
+
 export interface PersonalChange {
   /** WittyScreens' Personal, which replaces what was kept. Its schema belongs to WittyScreens; the server checks it with the witty-screens crate. */
   personal: Record<string, unknown>
@@ -2216,6 +2558,24 @@ export const LIMITS = {
     name: { minLength: 1, maxLength: 100 },
     folders: { minItems: 1, maxItems: 100 },
   },
+  NotificationsRead: {
+    ids: { maxItems: 200 },
+  },
+  NotificationChoices: {
+    choices: { maxItems: 5 },
+  },
+  MailServerSave: {
+    host: { maxLength: 253 },
+    port: { minimum: 0, maximum: 65535 },
+    user: { maxLength: 200 },
+    from: { maxLength: 254 },
+    password: { maxLength: 500 },
+  },
+  NotificationChannelSave: {
+    emailTo: { maxLength: 254 },
+    webhookUrl: { maxLength: 2000 },
+    webhookSecret: { maxLength: 200 },
+  },
   P2pDeviceNew: {
     id: { maxLength: 100 },
     name: { maxLength: 200 },
@@ -2290,6 +2650,24 @@ export const LIMITS = {
     height: { minimum: 1 },
     framesPerSecond: { minimum: 1 },
     hdr: { maxItems: 4 },
+  },
+  RemoteChange: {
+    method: { maxLength: 20 },
+    publicUrl: { maxLength: 300 },
+    trustedProxies: { maxLength: 2000 },
+    homeNets: { maxLength: 2000 },
+    awayNets: { maxLength: 2000 },
+    maxHeight: { minimum: 0, maximum: 2160 },
+    maxBitrate: { maxLength: 20 },
+    httpsPort: { minimum: 0, maximum: 65535 },
+    domain: { maxLength: 253 },
+    email: { maxLength: 254 },
+    certFile: { maxLength: 1000 },
+    keyFile: { maxLength: 1000 },
+    externalPort: { minimum: 0, maximum: 65535 },
+  },
+  RemoteTestStart: {
+    address: { maxLength: 300 },
   },
   ScreenParams: {
     item: { minLength: 1, maxLength: 40 },
@@ -2441,6 +2819,14 @@ export interface ListItemsQuery {
   limit?: number
   /** The last page's nextCursor. */
   cursor?: string
+}
+
+/** What `listNotifications` can be asked. */
+export interface ListNotificationsQuery {
+  /** The id of the oldest one you have, to get the ones before it. */
+  before?: string
+  /** 50 when left out. */
+  limit?: number
 }
 
 /** What `getP2p` can be asked. */
@@ -2806,6 +3192,36 @@ export const deleteLibrary = (http: Http, libraryId: string, options?: Options):
  */
 export const startScan = (http: Http, libraryId: string, options?: Options): Promise<Task> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, undefined, options)
 
+/** Your notifications, the newest first, with how many you haven't read. */
+export const listNotifications = (http: Http, query?: ListNotificationsQuery, options?: Options): Promise<NotificationList> => http.json('GET', `/me/notifications${search(query)}`, undefined, options)
+
+/** Clear all your notifications. */
+export const clearNotifications = (http: Http, options?: Options): Promise<NotificationCount> => http.json('DELETE', '/me/notifications', undefined, options)
+
+/** How many notifications you haven't read, and the newest one's id. All a bell needs to ask for while it waits. */
+export const countNotifications = (http: Http, options?: Options): Promise<NotificationCount> => http.json('GET', '/me/notifications/count', undefined, options)
+
+/** Mark notifications as read. Without ids, all of yours. */
+export const readNotifications = (http: Http, body: NotificationsRead, options?: Options): Promise<NotificationCount> => http.json('POST', '/me/notifications/read', body, options)
+
+/** Which kinds of notification you get. Administrators' kinds are listed only to administrators. */
+export const getNotificationChoices = (http: Http, options?: Options): Promise<NotificationChoices> => http.json('GET', '/me/notifications/choices', undefined, options)
+
+/** Turn kinds of notification on or off. The kinds that aren't named stay as they are. 403 when a kind is for administrators only. */
+export const setNotificationChoices = (http: Http, body: NotificationChoices, options?: Options): Promise<NotificationChoices> => http.json('PUT', '/me/notifications/choices', body, options)
+
+/** Remove one of your notifications. */
+export const removeNotification = (http: Http, notificationId: string, options?: Options): Promise<NotificationCount> => http.json('DELETE', `/me/notifications/${segment(notificationId)}`, undefined, options)
+
+/** The server's mail server and your own channels, where your notifications are also sent. Passwords and secrets are never sent back. */
+export const getNotificationChannels = (http: Http, options?: Options): Promise<NotificationChannels> => http.json('GET', '/notifications/channels', undefined, options)
+
+/** Save the mail server, when it's given, and your own channels. They are checked first, and 400 says what to change. */
+export const saveNotificationChannels = (http: Http, body: NotificationChannelsSave, options?: Options): Promise<NotificationChannels> => http.json('PUT', '/notifications/channels', body, options)
+
+/** Send a test notification through your saved email and webhook, on or off. 400 when neither is saved, 502 when sending fails. */
+export const testNotificationChannels = (http: Http, options?: Options): Promise<void> => http.none('POST', '/notifications/channels/test', undefined, options)
+
 /** What an app needs to reach this server from away with a private connection, when that is on. */
 export const getP2p = (http: Http, query?: GetP2pQuery, options?: Options): Promise<P2pInfo> => http.json('GET', `/p2p${search(query)}`, undefined, options)
 
@@ -2916,6 +3332,33 @@ export const streamRemoteEventsPath = (): string => '/remote-control/events'
 
 /** For controllers: the devices this profile may control, as server-sent events. */
 export const streamRemoteEvents = (http: Http, options?: Options): Promise<Response> => http.raw('GET', streamRemoteEventsPath(), undefined, options)
+
+/** The remote access settings (the way in from away from home) and how they stand. */
+export const getRemote = (http: Http, options?: Options): Promise<RemoteView> => http.json('GET', '/remote', undefined, options)
+
+/** Change the remote access settings that are given, all or none of them, and leave the others. What can't be started right away (a certificate that doesn't fit its key, a port that's taken) is saved all the same, and the answer's error says what to change. */
+export const changeRemote = (http: Http, body: RemoteChange, options?: Options): Promise<RemoteView> => http.json('PATCH', '/remote', body, options)
+
+/** How remote access stands, in the words every app and the tray use. For anyone signed in, and for programs on the server's own computer, which need no account. 401 for anyone else. */
+export const getRemoteStatus = (http: Http, options?: Options): Promise<RemoteStatus> => http.json('GET', '/remote/status', undefined, options)
+
+/** Run the checklist from inside the house: the outside address, the domain name, the HTTPS port, and whether the address answers. Without an outside address it stops at the first step. */
+export const checkRemote = (http: Http, options?: Options): Promise<RemoteCheck> => http.json('POST', '/remote/check', undefined, options)
+
+/** Look for a router that can forward the port by itself. Takes up to 10 seconds, changes nothing on the router, and the finding is kept for the status. */
+export const lookForRouter = (http: Http, options?: Options): Promise<RemoteRouter> => http.json('POST', '/remote/router', undefined, options)
+
+/** Ask Let's Encrypt for the HTTPS certificate now. It goes on in the background, and the status follows it. 400 unless HTTPS is running with Let's Encrypt. */
+export const obtainCertificate = (http: Http, options?: Options): Promise<RemoteView> => http.json('POST', '/remote/certificate', undefined, options)
+
+/** Let everyone try signing in again, after wrong passwords made them wait. */
+export const clearRemoteLockouts = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/remote/lockouts', undefined, options)
+
+/** Sign out every device whose sign-in crossed the internet without encryption. */
+export const endPlainSessions = (http: Http, options?: Options): Promise<RemoteEnded> => http.json('DELETE', '/remote/plain-sessions', undefined, options)
+
+/** Start an outside test: a one-time address that something outside the house has to visit, such as a phone on mobile data. It lasts 15 minutes. 400 unless the address is one of the status's addresses. */
+export const startRemoteTest = (http: Http, body: RemoteTestStart, options?: Options): Promise<RemoteTest> => http.json('POST', '/remote/test', body, options)
 
 /**
  * A page built for this person and this device, as an SDUI document. The first page is called home.

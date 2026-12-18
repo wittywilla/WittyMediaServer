@@ -177,11 +177,11 @@ impl App {
             .layer(middleware::from_fn_with_state(p2p, trust::device_key))
             .layer(middleware::from_fn(every_answer))
             .layer(
-            CompressionLayer::new().compress_when(
-                tower_http::compression::DefaultPredicate::new()
-                    .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip")),
-            ),
-        );
+                CompressionLayer::new().compress_when(
+                    tower_http::compression::DefaultPredicate::new()
+                        .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip")),
+                ),
+            );
         if let Some(remote) = remote {
             remote.set_handler(serve::https_handler(router.clone()));
         }

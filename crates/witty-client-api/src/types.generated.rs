@@ -4048,6 +4048,414 @@ impl Validate for LibraryInput {
     }
 }
 
+/// What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NotificationKind {
+    /// `episodes`
+    #[serde(rename = "episodes")]
+    Episodes,
+    /// `recordings`
+    #[serde(rename = "recordings")]
+    Recordings,
+    /// `scans`
+    #[serde(rename = "scans")]
+    Scans,
+    /// `modules`
+    #[serde(rename = "modules")]
+    Modules,
+    /// `server`
+    #[serde(rename = "server")]
+    Server,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl NotificationKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Episodes => "episodes",
+            Self::Recordings => "recordings",
+            Self::Scans => "scans",
+            Self::Modules => "modules",
+            Self::Server => "server",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for NotificationKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of episodes, recordings, scans, modules, server")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `Notification`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Notification {
+    /// `id`
+    pub id: String,
+    /// `kind`
+    pub kind: NotificationKind,
+    /// The headline.
+    pub title: String,
+    /// More words, when there are any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// A path in the app, such as /show/12.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    /// `createdAt`
+    #[serde(rename = "createdAt")]
+    pub created_at: String,
+    /// `read`
+    pub read: bool,
+}
+
+impl Validate for Notification {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// `NotificationList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotificationList {
+    /// `notifications`
+    pub notifications: Vec<Notification>,
+    /// How many you haven't read, on every page.
+    pub unread: i32,
+    /// The id of your newest notification, 0 when there are none.
+    pub latest: String,
+}
+
+impl Validate for NotificationList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.notifications;
+        {
+            let at = &format!("{at}/notifications");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `NotificationCount`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotificationCount {
+    /// `unread`
+    pub unread: i32,
+    /// The id of your newest notification, 0 when there are none.
+    pub latest: String,
+}
+
+impl Validate for NotificationCount {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `NotificationsRead`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationsRead {
+    /// The notifications to mark. Empty or left out marks them all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ids: Option<Vec<String>>,
+}
+
+impl Validate for NotificationsRead {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.ids {
+            check::count(v.len(), None, Some(200), &format!("{at}/ids"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `NotificationChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationChoice {
+    /// `kind`
+    pub kind: NotificationKind,
+    /// `on`
+    pub on: bool,
+}
+
+impl Validate for NotificationChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// `NotificationChoices`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationChoices {
+    /// `choices`
+    pub choices: Vec<NotificationChoice>,
+}
+
+impl Validate for NotificationChoices {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.choices;
+        check::count(v.len(), None, Some(5), &format!("{at}/choices"))?;
+        {
+            let at = &format!("{at}/choices");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// starttls starts encryption on the usual port, tls is encrypted from the first byte, none is only for a mail server on this computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MailSecurity {
+    /// `starttls`
+    #[serde(rename = "starttls")]
+    Starttls,
+    /// `tls`
+    #[serde(rename = "tls")]
+    Tls,
+    /// `none`
+    #[serde(rename = "none")]
+    None,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl MailSecurity {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Starttls => "starttls",
+            Self::Tls => "tls",
+            Self::None => "none",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for MailSecurity {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of starttls, tls, none")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `MailServer`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MailServer {
+    /// The mail server's name. Empty means there is none.
+    pub host: String,
+    /// `port`
+    pub port: i32,
+    /// `security`
+    pub security: MailSecurity,
+    /// `user`
+    pub user: String,
+    /// The address mail is sent from. The user is used when this is empty.
+    pub from: String,
+    /// Whether there is a password. It is never sent back.
+    #[serde(rename = "passwordSet")]
+    pub password_set: bool,
+}
+
+impl Validate for MailServer {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.security;
+        v.validate(&format!("{at}/security"))?;
+
+        Ok(())
+    }
+}
+
+/// `MailServerSave`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailServerSave {
+    /// The mail server's name. Empty means there is none, and nothing is checked.
+    pub host: String,
+    /// 0 or left out is the usual one: 587 for starttls, 465 for tls, 25 for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<i32>,
+    /// `security`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub security: Option<MailSecurity>,
+    /// `user`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
+    /// `from`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// Left empty keeps the one there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<Secret>,
+    /// Takes the password away.
+    #[serde(rename = "clearPassword")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear_password: Option<bool>,
+}
+
+impl Validate for MailServerSave {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.host;
+        check::length(v, None, Some(253), &format!("{at}/host"))?;
+
+        if let Some(v) = &self.port {
+            check::range(i64::from(*v), Some(0), Some(65535), &format!("{at}/port"))?;
+        }
+        if let Some(v) = &self.security {
+            v.validate(&format!("{at}/security"))?;
+        }
+        if let Some(v) = &self.user {
+            check::length(v, None, Some(200), &format!("{at}/user"))?;
+        }
+        if let Some(v) = &self.from {
+            check::length(v, None, Some(254), &format!("{at}/from"))?;
+        }
+        if let Some(v) = &self.password {
+            check::length(v.expose(), None, Some(500), &format!("{at}/password"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `NotificationChannel`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotificationChannel {
+    /// `emailOn`
+    #[serde(rename = "emailOn")]
+    pub email_on: bool,
+    /// `emailTo`
+    #[serde(rename = "emailTo")]
+    pub email_to: String,
+    /// `webhookOn`
+    #[serde(rename = "webhookOn")]
+    pub webhook_on: bool,
+    /// `webhookUrl`
+    #[serde(rename = "webhookUrl")]
+    pub webhook_url: String,
+    /// Whether the webhook signs what it sends with a secret. The secret is never sent back.
+    #[serde(rename = "secretSet")]
+    pub secret_set: bool,
+}
+
+impl Validate for NotificationChannel {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `NotificationChannelSave`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationChannelSave {
+    /// `emailOn`
+    #[serde(rename = "emailOn")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email_on: Option<bool>,
+    /// `emailTo`
+    #[serde(rename = "emailTo")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email_to: Option<String>,
+    /// `webhookOn`
+    #[serde(rename = "webhookOn")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webhook_on: Option<bool>,
+    /// `webhookUrl`
+    #[serde(rename = "webhookUrl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webhook_url: Option<String>,
+    /// Left empty keeps the one there.
+    #[serde(rename = "webhookSecret")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webhook_secret: Option<Secret>,
+    /// Takes the secret away.
+    #[serde(rename = "clearSecret")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear_secret: Option<bool>,
+}
+
+impl Validate for NotificationChannelSave {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.email_to {
+            check::length(v, None, Some(254), &format!("{at}/emailTo"))?;
+        }
+        if let Some(v) = &self.webhook_url {
+            check::length(v, None, Some(2000), &format!("{at}/webhookUrl"))?;
+        }
+        if let Some(v) = &self.webhook_secret {
+            check::length(v.expose(), None, Some(200), &format!("{at}/webhookSecret"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `NotificationChannels`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotificationChannels {
+    /// `smtp`
+    pub smtp: MailServer,
+    /// `channel`
+    pub channel: NotificationChannel,
+}
+
+impl Validate for NotificationChannels {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.smtp;
+        v.validate(&format!("{at}/smtp"))?;
+
+        let v = &self.channel;
+        v.validate(&format!("{at}/channel"))?;
+
+        Ok(())
+    }
+}
+
+/// `NotificationChannelsSave`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationChannelsSave {
+    /// `smtp`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smtp: Option<MailServerSave>,
+    /// `channel`
+    pub channel: NotificationChannelSave,
+}
+
+impl Validate for NotificationChannelsSave {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.smtp {
+            v.validate(&format!("{at}/smtp"))?;
+        }
+        let v = &self.channel;
+        v.validate(&format!("{at}/channel"))?;
+
+        Ok(())
+    }
+}
+
 /// How a device was put on the list. signed-in means an app did it while signed in; invite means it showed an invite or a code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum P2pHow {
@@ -6245,6 +6653,933 @@ impl Validate for RemoteCommandDone {
     }
 }
 
+/// off: no encrypted port. acme: a certificate from Let's Encrypt. cert: the certificate and key files you give.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HttpsMode {
+    /// `off`
+    #[serde(rename = "off")]
+    Off,
+    /// `acme`
+    #[serde(rename = "acme")]
+    Acme,
+    /// `cert`
+    #[serde(rename = "cert")]
+    Cert,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl HttpsMode {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Acme => "acme",
+            Self::Cert => "cert",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for HttpsMode {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of off, acme, cert")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RemoteSettings`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteSettings {
+    /// Devices away from home may connect.
+    pub enabled: bool,
+    /// How the way in is made: tailscale or netbird (a VPN), router (a forwarded port), proxy (a reverse proxy), vps (a rented server in front). Empty means none is chosen.
+    pub method: String,
+    /// The address people use from away, https only, such as https://media.example.com.
+    #[serde(rename = "publicUrl")]
+    pub public_url: String,
+    /// Reverse proxies whose forwarded addresses are believed: addresses or networks, separated by commas.
+    #[serde(rename = "trustedProxies")]
+    pub trusted_proxies: String,
+    /// Extra networks that count as home, separated by commas.
+    #[serde(rename = "homeNets")]
+    pub home_nets: String,
+    /// Networks that count as away even when they look like home, separated by commas.
+    #[serde(rename = "awayNets")]
+    pub away_nets: String,
+    /// The tallest picture sent to devices away from home: 360, 480, 720, 1080, 1440 or 2160. 0 is no limit.
+    #[serde(rename = "maxHeight")]
+    pub max_height: i32,
+    /// The most sent to devices away from home, such as 4M. Empty is no limit.
+    #[serde(rename = "maxBitrate")]
+    pub max_bitrate: String,
+    /// `httpsMode`
+    #[serde(rename = "httpsMode")]
+    pub https_mode: HttpsMode,
+    /// The port of the encrypted listener.
+    #[serde(rename = "httpsPort")]
+    pub https_port: i32,
+    /// The domain a Let's Encrypt certificate is for.
+    pub domain: String,
+    /// Where Let's Encrypt writes about the certificate. Optional.
+    pub email: String,
+    /// Whether Let's Encrypt's subscriber agreement is accepted.
+    #[serde(rename = "acceptTerms")]
+    pub accept_terms: bool,
+    /// The full path of your own certificate.
+    #[serde(rename = "certFile")]
+    pub cert_file: String,
+    /// The full path of its key.
+    #[serde(rename = "keyFile")]
+    pub key_file: String,
+    /// Ask the home router to forward the encrypted port.
+    #[serde(rename = "portMapping")]
+    pub port_mapping: bool,
+    /// The port people use from outside.
+    #[serde(rename = "externalPort")]
+    pub external_port: i32,
+    /// Let the internet in without encryption. Anyone on the way can read passwords and what is watched.
+    #[serde(rename = "allowPlainAway")]
+    pub allow_plain_away: bool,
+}
+
+impl Validate for RemoteSettings {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.https_mode;
+        v.validate(&format!("{at}/httpsMode"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RemoteChange {
+    /// `enabled`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    /// One of tailscale, netbird, router, proxy and vps, or empty for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
+    /// `publicUrl`
+    #[serde(rename = "publicUrl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_url: Option<String>,
+    /// `trustedProxies`
+    #[serde(rename = "trustedProxies")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trusted_proxies: Option<String>,
+    /// `homeNets`
+    #[serde(rename = "homeNets")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_nets: Option<String>,
+    /// `awayNets`
+    #[serde(rename = "awayNets")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away_nets: Option<String>,
+    /// `maxHeight`
+    #[serde(rename = "maxHeight")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<i32>,
+    /// `maxBitrate`
+    #[serde(rename = "maxBitrate")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_bitrate: Option<String>,
+    /// `httpsMode`
+    #[serde(rename = "httpsMode")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub https_mode: Option<HttpsMode>,
+    /// 0 is the usual 9443.
+    #[serde(rename = "httpsPort")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub https_port: Option<i32>,
+    /// `domain`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub domain: Option<String>,
+    /// `email`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    /// `acceptTerms`
+    #[serde(rename = "acceptTerms")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept_terms: Option<bool>,
+    /// `certFile`
+    #[serde(rename = "certFile")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cert_file: Option<String>,
+    /// `keyFile`
+    #[serde(rename = "keyFile")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_file: Option<String>,
+    /// `portMapping`
+    #[serde(rename = "portMapping")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port_mapping: Option<bool>,
+    /// 0 is the usual 443.
+    #[serde(rename = "externalPort")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_port: Option<i32>,
+    /// Turning this on takes acceptPlainAway, and a session confirmed with the password a little while ago (confirmMe). Turning it off signs out the sessions made without encryption.
+    #[serde(rename = "allowPlainAway")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_plain_away: Option<bool>,
+    /// You accept what an unencrypted way in risks. Needed to turn allowPlainAway on.
+    #[serde(rename = "acceptPlainAway")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept_plain_away: Option<bool>,
+}
+
+impl Validate for RemoteChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.method {
+            check::length(v, None, Some(20), &format!("{at}/method"))?;
+        }
+        if let Some(v) = &self.public_url {
+            check::length(v, None, Some(300), &format!("{at}/publicUrl"))?;
+        }
+        if let Some(v) = &self.trusted_proxies {
+            check::length(v, None, Some(2000), &format!("{at}/trustedProxies"))?;
+        }
+        if let Some(v) = &self.home_nets {
+            check::length(v, None, Some(2000), &format!("{at}/homeNets"))?;
+        }
+        if let Some(v) = &self.away_nets {
+            check::length(v, None, Some(2000), &format!("{at}/awayNets"))?;
+        }
+        if let Some(v) = &self.max_height {
+            check::range(i64::from(*v), Some(0), Some(2160), &format!("{at}/maxHeight"))?;
+        }
+        if let Some(v) = &self.max_bitrate {
+            check::length(v, None, Some(20), &format!("{at}/maxBitrate"))?;
+        }
+        if let Some(v) = &self.https_mode {
+            v.validate(&format!("{at}/httpsMode"))?;
+        }
+        if let Some(v) = &self.https_port {
+            check::range(i64::from(*v), Some(0), Some(65535), &format!("{at}/httpsPort"))?;
+        }
+        if let Some(v) = &self.domain {
+            check::length(v, None, Some(253), &format!("{at}/domain"))?;
+        }
+        if let Some(v) = &self.email {
+            check::length(v, None, Some(254), &format!("{at}/email"))?;
+        }
+        if let Some(v) = &self.cert_file {
+            check::length(v, None, Some(1000), &format!("{at}/certFile"))?;
+        }
+        if let Some(v) = &self.key_file {
+            check::length(v, None, Some(1000), &format!("{at}/keyFile"))?;
+        }
+        if let Some(v) = &self.external_port {
+            check::range(i64::from(*v), Some(0), Some(65535), &format!("{at}/externalPort"))?;
+        }
+        Ok(())
+    }
+}
+
+/// good is working as chosen, waiting is asked for and not working yet, fault is something broken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum StandingLevel {
+    /// `good`
+    #[serde(rename = "good")]
+    Good,
+    /// `waiting`
+    #[serde(rename = "waiting")]
+    Waiting,
+    /// `fault`
+    #[serde(rename = "fault")]
+    Fault,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl StandingLevel {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Good => "good",
+            Self::Waiting => "waiting",
+            Self::Fault => "fault",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for StandingLevel {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of good, waiting, fault")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RemoteStanding`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteStanding {
+    /// `level`
+    pub level: StandingLevel,
+    /// What it is about, with the short answer.
+    pub subject: String,
+    /// The whole answer, in a sentence or two.
+    pub summary: String,
+    /// Devices at home.
+    pub home: String,
+    /// Devices away from home.
+    pub away: String,
+    /// How that is known.
+    pub checked: String,
+    /// Stays while the internet is let in unencrypted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
+}
+
+impl Validate for RemoteStanding {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.level;
+        v.validate(&format!("{at}/level"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteStatus`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteStatus {
+    /// `standing`
+    pub standing: RemoteStanding,
+    /// Empty until there is one.
+    #[serde(rename = "publicUrl")]
+    pub public_url: String,
+}
+
+impl Validate for RemoteStatus {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.standing;
+        v.validate(&format!("{at}/standing"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteRouteKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RemoteRouteKind {
+    /// `home`
+    #[serde(rename = "home")]
+    Home,
+    /// `vpn`
+    #[serde(rename = "vpn")]
+    Vpn,
+    /// `https`
+    #[serde(rename = "https")]
+    Https,
+    /// `plain`
+    #[serde(rename = "plain")]
+    Plain,
+    /// `proxy`
+    #[serde(rename = "proxy")]
+    Proxy,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RemoteRouteKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Home => "home",
+            Self::Vpn => "vpn",
+            Self::Https => "https",
+            Self::Plain => "plain",
+            Self::Proxy => "proxy",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RemoteRouteKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of home, vpn, https, plain, proxy")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// ok has been seen working or proven, waiting is set up and not seen yet, problem has a detail that says what is wrong.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RouteState {
+    /// `ok`
+    #[serde(rename = "ok")]
+    Ok,
+    /// `waiting`
+    #[serde(rename = "waiting")]
+    Waiting,
+    /// `problem`
+    #[serde(rename = "problem")]
+    Problem,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RouteState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Waiting => "waiting",
+            Self::Problem => "problem",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RouteState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ok, waiting, problem")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RemoteRoute`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteRoute {
+    /// `kind`
+    pub kind: RemoteRouteKind,
+    /// `label`
+    pub label: String,
+    /// `state`
+    pub state: RouteState,
+    /// `urls`
+    pub urls: Vec<String>,
+    /// `detail`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+impl Validate for RemoteRoute {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// `NoticeLevel`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NoticeLevel {
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `info`
+    #[serde(rename = "info")]
+    Info,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl NoticeLevel {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Warn => "warn",
+            Self::Info => "info",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for NoticeLevel {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of warn, info")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RemoteNotice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteNotice {
+    /// `level`
+    pub level: NoticeLevel,
+    /// `text`
+    pub text: String,
+    /// A path in the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+}
+
+impl Validate for RemoteNotice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.level;
+        v.validate(&format!("{at}/level"))?;
+
+        Ok(())
+    }
+}
+
+/// Where a request came from: machine is the server's own computer, home the home network, vpn a VPN, internet anywhere else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ClientPlace {
+    /// `machine`
+    #[serde(rename = "machine")]
+    Machine,
+    /// `home`
+    #[serde(rename = "home")]
+    Home,
+    /// `vpn`
+    #[serde(rename = "vpn")]
+    Vpn,
+    /// `internet`
+    #[serde(rename = "internet")]
+    Internet,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ClientPlace {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Machine => "machine",
+            Self::Home => "home",
+            Self::Vpn => "vpn",
+            Self::Internet => "internet",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ClientPlace {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of machine, home, vpn, internet")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RemoteYou`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteYou {
+    /// `place`
+    pub place: ClientPlace,
+    /// http or https.
+    pub via: String,
+    /// `ip`
+    pub ip: String,
+}
+
+impl Validate for RemoteYou {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.place;
+        v.validate(&format!("{at}/place"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteVpn`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteVpn {
+    /// Tailscale, NetBird or VPN.
+    pub kind: String,
+    /// `ip`
+    pub ip: String,
+}
+
+impl Validate for RemoteVpn {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RemoteCertificate`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteCertificate {
+    /// `names`
+    pub names: Vec<String>,
+    /// `issuer`
+    pub issuer: String,
+    /// `expiresAt`
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+    /// Whole days left. Negative once it has ended.
+    #[serde(rename = "daysLeft")]
+    pub days_left: i64,
+    /// `selfSigned`
+    #[serde(rename = "selfSigned")]
+    pub self_signed: bool,
+}
+
+impl Validate for RemoteCertificate {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RemoteHttps`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteHttps {
+    /// `mode`
+    pub mode: HttpsMode,
+    /// The encrypted port is open.
+    pub running: bool,
+    /// `port`
+    pub port: i32,
+    /// What is wrong, when something is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// A certificate is being asked for now.
+    pub obtaining: bool,
+    /// `certificate`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<RemoteCertificate>,
+}
+
+impl Validate for RemoteHttps {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.mode;
+        v.validate(&format!("{at}/mode"))?;
+
+        if let Some(v) = &self.certificate {
+            v.validate(&format!("{at}/certificate"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `RemoteMapping`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteMapping {
+    /// The router is being asked to forward the port.
+    pub on: bool,
+    /// `protocol`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
+    /// `externalIp`
+    #[serde(rename = "externalIp")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_ip: Option<String>,
+    /// The router's outside address is shared with others, so nothing from the internet can reach it.
+    pub shared: bool,
+    /// Every port is forwarded and the outside address is a public one.
+    pub working: bool,
+    /// `error`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl Validate for RemoteMapping {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RemoteRouter`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteRouter {
+    /// A router answered.
+    pub found: bool,
+    /// `protocol`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
+    /// `externalIp`
+    #[serde(rename = "externalIp")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_ip: Option<String>,
+    /// `shared`
+    pub shared: bool,
+    /// `error`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// `checkedAt`
+    #[serde(rename = "checkedAt")]
+    pub checked_at: String,
+}
+
+impl Validate for RemoteRouter {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RemoteHit`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteHit {
+    /// `at`
+    pub at: String,
+    /// `place`
+    pub place: ClientPlace,
+    /// `via`
+    pub via: String,
+    /// `ip`
+    pub ip: String,
+    /// It really came from outside the house.
+    pub proof: bool,
+}
+
+impl Validate for RemoteHit {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.place;
+        v.validate(&format!("{at}/place"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteTest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteTest {
+    /// The address to visit from outside.
+    pub url: String,
+    /// `expiresAt`
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+    /// `hit`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hit: Option<RemoteHit>,
+}
+
+impl Validate for RemoteTest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.hit {
+            v.validate(&format!("{at}/hit"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `RemoteTestStart`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RemoteTestStart {
+    /// One of the status's addresses.
+    pub address: String,
+}
+
+impl Validate for RemoteTestStart {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.address;
+        check::length(v, None, Some(300), &format!("{at}/address"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteView`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteView {
+    /// `settings`
+    pub settings: RemoteSettings,
+    /// A flag, a variable or the config file turns remote access on, and outranks the settings.
+    pub forced: bool,
+    /// `standing`
+    pub standing: RemoteStanding,
+    /// Where the server is reached from outside, as far as known.
+    #[serde(rename = "publicUrl")]
+    pub public_url: String,
+    /// `routes`
+    pub routes: Vec<RemoteRoute>,
+    /// `notices`
+    pub notices: Vec<RemoteNotice>,
+    /// `you`
+    pub you: RemoteYou,
+    /// The VPNs found on this computer.
+    pub vpns: Vec<RemoteVpn>,
+    /// `https`
+    pub https: RemoteHttps,
+    /// `mapping`
+    pub mapping: RemoteMapping,
+    /// `router`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub router: Option<RemoteRouter>,
+    /// `test`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test: Option<RemoteTest>,
+    /// `lastProof`
+    #[serde(rename = "lastProof")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_proof: Option<RemoteHit>,
+    /// What an outside test can try.
+    pub addresses: Vec<String>,
+    /// `homePort`
+    #[serde(rename = "homePort")]
+    pub home_port: String,
+    /// Why the saved settings could not be put to use, when they could not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// How many sessions were made without encryption from away.
+    #[serde(rename = "plainSessions")]
+    pub plain_sessions: i32,
+    /// After a change: how many sessions it signed out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<i32>,
+}
+
+impl Validate for RemoteView {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.settings;
+        v.validate(&format!("{at}/settings"))?;
+
+        let v = &self.standing;
+        v.validate(&format!("{at}/standing"))?;
+
+        let v = &self.routes;
+        {
+            let at = &format!("{at}/routes");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.notices;
+        {
+            let at = &format!("{at}/notices");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.you;
+        v.validate(&format!("{at}/you"))?;
+
+        let v = &self.vpns;
+        {
+            let at = &format!("{at}/vpns");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.https;
+        v.validate(&format!("{at}/https"))?;
+
+        let v = &self.mapping;
+        v.validate(&format!("{at}/mapping"))?;
+
+        if let Some(v) = &self.router {
+            v.validate(&format!("{at}/router"))?;
+        }
+        if let Some(v) = &self.test {
+            v.validate(&format!("{at}/test"))?;
+        }
+        if let Some(v) = &self.last_proof {
+            v.validate(&format!("{at}/lastProof"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `RemoteStepState`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RemoteStepState {
+    /// `ok`
+    #[serde(rename = "ok")]
+    Ok,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `fail`
+    #[serde(rename = "fail")]
+    Fail,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RemoteStepState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Warn => "warn",
+            Self::Fail => "fail",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RemoteStepState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ok, warn, fail")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RemoteStep`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteStep {
+    /// `name`
+    pub name: String,
+    /// `state`
+    pub state: RemoteStepState,
+    /// `detail`
+    pub detail: String,
+}
+
+impl Validate for RemoteStep {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteCheck`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteCheck {
+    /// `steps`
+    pub steps: Vec<RemoteStep>,
+}
+
+impl Validate for RemoteCheck {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.steps;
+        {
+            let at = &format!("{at}/steps");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `RemoteEnded`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteEnded {
+    /// `ended`
+    pub ended: i32,
+}
+
+impl Validate for RemoteEnded {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `PersonalChange`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -7969,6 +9304,30 @@ impl Validate for ListItemsQuery {
         }
         if let Some(v) = &self.cursor {
             check::length(v, None, Some(500), &format!("{at}/cursor"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `listNotifications` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListNotificationsQuery {
+    /// The id of the oldest one you have, to get the ones before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+    /// 50 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+}
+
+impl Validate for ListNotificationsQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.before {
+            check::length(v, None, Some(20), &format!("{at}/before"))?;
+        }
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(100), &format!("{at}/limit"))?;
         }
         Ok(())
     }

@@ -2663,6 +2663,305 @@
         }
       }
     },
+    "/me/notifications": {
+      "get": {
+        "operationId": "listNotifications",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Your notifications, the newest first, with how many you haven't read.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "description": "The id of the oldest one you have, to get the ones before it."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "description": "50 when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearNotifications",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Clear all your notifications.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "Cleared. Nothing is left unread.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationCount"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/notifications/count": {
+      "get": {
+        "operationId": "countNotifications",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "How many notifications you haven't read, and the newest one's id. All a bell needs to ask for while it waits.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The count.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationCount"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/notifications/read": {
+      "post": {
+        "operationId": "readNotifications",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Mark notifications as read. Without ids, all of yours.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationsRead"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Marked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationCount"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/notifications/choices": {
+      "get": {
+        "operationId": "getNotificationChoices",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Which kinds of notification you get. Administrators' kinds are listed only to administrators.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "Every kind and whether it's on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChoices"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setNotificationChoices",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Turn kinds of notification on or off. The kinds that aren't named stay as they are. 403 when a kind is for administrators only.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationChoices"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Every kind and whether it's on, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChoices"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/notifications/{notificationId}": {
+      "delete": {
+        "operationId": "removeNotification",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Remove one of your notifications.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "notificationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationCount"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/notifications/channels": {
+      "get": {
+        "operationId": "getNotificationChannels",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "The server's mail server and your own channels, where your notifications are also sent. Passwords and secrets are never sent back.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The channels.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannels"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveNotificationChannels",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Save the mail server, when it's given, and your own channels. They are checked first, and 400 says what to change.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationChannelsSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The channels, as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannels"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/notifications/channels/test": {
+      "post": {
+        "operationId": "testNotificationChannels",
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Send a test notification through your saved email and webhook, on or off. 400 when neither is saved, 502 when sending fails.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "Sent."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/p2p": {
       "get": {
         "operationId": "getP2p",
@@ -3564,6 +3863,242 @@
               "text/event-stream": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote": {
+      "get": {
+        "operationId": "getRemote",
+        "tags": [
+          "remote"
+        ],
+        "summary": "The remote access settings (the way in from away from home) and how they stand.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The settings and the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "changeRemote",
+        "tags": [
+          "remote"
+        ],
+        "summary": "Change the remote access settings that are given, all or none of them, and leave the others. What can't be started right away (a certificate that doesn't fit its key, a port that's taken) is saved all the same, and the answer's error says what to change.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The settings and the status, as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote/status": {
+      "get": {
+        "operationId": "getRemoteStatus",
+        "tags": [
+          "remote"
+        ],
+        "summary": "How remote access stands, in the words every app and the tray use. For anyone signed in, and for programs on the server's own computer, which need no account. 401 for anyone else.",
+        "x-witty-auth": "public",
+        "responses": {
+          "200": {
+            "description": "The standing and the address from outside.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote/check": {
+      "post": {
+        "operationId": "checkRemote",
+        "tags": [
+          "remote"
+        ],
+        "summary": "Run the checklist from inside the house: the outside address, the domain name, the HTTPS port, and whether the address answers. Without an outside address it stops at the first step.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The steps.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteCheck"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote/router": {
+      "post": {
+        "operationId": "lookForRouter",
+        "tags": [
+          "remote"
+        ],
+        "summary": "Look for a router that can forward the port by itself. Takes up to 10 seconds, changes nothing on the router, and the finding is kept for the status.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "What the router said.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteRouter"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote/certificate": {
+      "post": {
+        "operationId": "obtainCertificate",
+        "tags": [
+          "remote"
+        ],
+        "summary": "Ask Let's Encrypt for the HTTPS certificate now. It goes on in the background, and the status follows it. 400 unless HTTPS is running with Let's Encrypt.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "202": {
+            "description": "Asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote/lockouts": {
+      "delete": {
+        "operationId": "clearRemoteLockouts",
+        "tags": [
+          "remote"
+        ],
+        "summary": "Let everyone try signing in again, after wrong passwords made them wait.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "Cleared."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote/plain-sessions": {
+      "delete": {
+        "operationId": "endPlainSessions",
+        "tags": [
+          "remote"
+        ],
+        "summary": "Sign out every device whose sign-in crossed the internet without encryption.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteEnded"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/remote/test": {
+      "post": {
+        "operationId": "startRemoteTest",
+        "tags": [
+          "remote"
+        ],
+        "summary": "Start an outside test: a one-time address that something outside the house has to visit, such as a phone on mobile data. It lasts 15 minutes. 400 unless the address is one of the status's addresses.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteTestStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The test, with the address to visit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteTest"
                 }
               }
             }
@@ -8256,6 +8791,316 @@
           }
         }
       },
+      "NotificationKind": {
+        "type": "string",
+        "description": "What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators).",
+        "enum": [
+          "episodes",
+          "recordings",
+          "scans",
+          "modules",
+          "server"
+        ]
+      },
+      "Notification": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "createdAt",
+          "read"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotificationKind"
+          },
+          "title": {
+            "type": "string",
+            "description": "The headline."
+          },
+          "body": {
+            "type": "string",
+            "description": "More words, when there are any."
+          },
+          "link": {
+            "type": "string",
+            "description": "A path in the app, such as /show/12."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "read": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NotificationList": {
+        "type": "object",
+        "required": [
+          "notifications",
+          "unread",
+          "latest"
+        ],
+        "properties": {
+          "notifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            }
+          },
+          "unread": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many you haven't read, on every page."
+          },
+          "latest": {
+            "type": "string",
+            "description": "The id of your newest notification, 0 when there are none."
+          }
+        }
+      },
+      "NotificationCount": {
+        "type": "object",
+        "required": [
+          "unread",
+          "latest"
+        ],
+        "properties": {
+          "unread": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "latest": {
+            "type": "string",
+            "description": "The id of your newest notification, 0 when there are none."
+          }
+        }
+      },
+      "NotificationsRead": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "string"
+            },
+            "description": "The notifications to mark. Empty or left out marks them all."
+          }
+        }
+      },
+      "NotificationChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "on"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/NotificationKind"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NotificationChoices": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "choices"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/NotificationChoice"
+            }
+          }
+        }
+      },
+      "MailSecurity": {
+        "type": "string",
+        "description": "starttls starts encryption on the usual port, tls is encrypted from the first byte, none is only for a mail server on this computer.",
+        "enum": [
+          "starttls",
+          "tls",
+          "none"
+        ]
+      },
+      "MailServer": {
+        "type": "object",
+        "required": [
+          "host",
+          "port",
+          "security",
+          "user",
+          "from",
+          "passwordSet"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "The mail server's name. Empty means there is none."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "security": {
+            "$ref": "#/components/schemas/MailSecurity"
+          },
+          "user": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "description": "The address mail is sent from. The user is used when this is empty."
+          },
+          "passwordSet": {
+            "type": "boolean",
+            "description": "Whether there is a password. It is never sent back."
+          }
+        }
+      },
+      "MailServerSave": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "host"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "maxLength": 253,
+            "description": "The mail server's name. Empty means there is none, and nothing is checked."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 65535,
+            "description": "0 or left out is the usual one: 587 for starttls, 465 for tls, 25 for none."
+          },
+          "security": {
+            "$ref": "#/components/schemas/MailSecurity"
+          },
+          "user": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "from": {
+            "type": "string",
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 500,
+            "description": "Left empty keeps the one there."
+          },
+          "clearPassword": {
+            "type": "boolean",
+            "description": "Takes the password away."
+          }
+        }
+      },
+      "NotificationChannel": {
+        "type": "object",
+        "required": [
+          "emailOn",
+          "emailTo",
+          "webhookOn",
+          "webhookUrl",
+          "secretSet"
+        ],
+        "properties": {
+          "emailOn": {
+            "type": "boolean"
+          },
+          "emailTo": {
+            "type": "string"
+          },
+          "webhookOn": {
+            "type": "boolean"
+          },
+          "webhookUrl": {
+            "type": "string"
+          },
+          "secretSet": {
+            "type": "boolean",
+            "description": "Whether the webhook signs what it sends with a secret. The secret is never sent back."
+          }
+        }
+      },
+      "NotificationChannelSave": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "emailOn": {
+            "type": "boolean"
+          },
+          "emailTo": {
+            "type": "string",
+            "maxLength": 254
+          },
+          "webhookOn": {
+            "type": "boolean"
+          },
+          "webhookUrl": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "webhookSecret": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 200,
+            "description": "Left empty keeps the one there."
+          },
+          "clearSecret": {
+            "type": "boolean",
+            "description": "Takes the secret away."
+          }
+        }
+      },
+      "NotificationChannels": {
+        "type": "object",
+        "required": [
+          "smtp",
+          "channel"
+        ],
+        "properties": {
+          "smtp": {
+            "$ref": "#/components/schemas/MailServer"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/NotificationChannel"
+          }
+        }
+      },
+      "NotificationChannelsSave": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "channel"
+        ],
+        "properties": {
+          "smtp": {
+            "$ref": "#/components/schemas/MailServerSave"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/NotificationChannelSave"
+          }
+        }
+      },
       "P2pHow": {
         "type": "string",
         "description": "How a device was put on the list. signed-in means an app did it while signed in; invite means it showed an invite or a code.",
@@ -10207,6 +11052,724 @@
           "sourceStopped": {
             "type": "boolean",
             "description": "cast: whether the device that was taken over from stopped. When it didn't, the hand-over still happened."
+          }
+        }
+      },
+      "HttpsMode": {
+        "type": "string",
+        "description": "off: no encrypted port. acme: a certificate from Let's Encrypt. cert: the certificate and key files you give.",
+        "enum": [
+          "off",
+          "acme",
+          "cert"
+        ]
+      },
+      "RemoteSettings": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "method",
+          "publicUrl",
+          "trustedProxies",
+          "homeNets",
+          "awayNets",
+          "maxHeight",
+          "maxBitrate",
+          "httpsMode",
+          "httpsPort",
+          "domain",
+          "email",
+          "acceptTerms",
+          "certFile",
+          "keyFile",
+          "portMapping",
+          "externalPort",
+          "allowPlainAway"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Devices away from home may connect."
+          },
+          "method": {
+            "type": "string",
+            "description": "How the way in is made: tailscale or netbird (a VPN), router (a forwarded port), proxy (a reverse proxy), vps (a rented server in front). Empty means none is chosen."
+          },
+          "publicUrl": {
+            "type": "string",
+            "description": "The address people use from away, https only, such as https://media.example.com."
+          },
+          "trustedProxies": {
+            "type": "string",
+            "description": "Reverse proxies whose forwarded addresses are believed: addresses or networks, separated by commas."
+          },
+          "homeNets": {
+            "type": "string",
+            "description": "Extra networks that count as home, separated by commas."
+          },
+          "awayNets": {
+            "type": "string",
+            "description": "Networks that count as away even when they look like home, separated by commas."
+          },
+          "maxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The tallest picture sent to devices away from home: 360, 480, 720, 1080, 1440 or 2160. 0 is no limit."
+          },
+          "maxBitrate": {
+            "type": "string",
+            "description": "The most sent to devices away from home, such as 4M. Empty is no limit."
+          },
+          "httpsMode": {
+            "$ref": "#/components/schemas/HttpsMode"
+          },
+          "httpsPort": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The port of the encrypted listener."
+          },
+          "domain": {
+            "type": "string",
+            "description": "The domain a Let's Encrypt certificate is for."
+          },
+          "email": {
+            "type": "string",
+            "description": "Where Let's Encrypt writes about the certificate. Optional."
+          },
+          "acceptTerms": {
+            "type": "boolean",
+            "description": "Whether Let's Encrypt's subscriber agreement is accepted."
+          },
+          "certFile": {
+            "type": "string",
+            "description": "The full path of your own certificate."
+          },
+          "keyFile": {
+            "type": "string",
+            "description": "The full path of its key."
+          },
+          "portMapping": {
+            "type": "boolean",
+            "description": "Ask the home router to forward the encrypted port."
+          },
+          "externalPort": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The port people use from outside."
+          },
+          "allowPlainAway": {
+            "type": "boolean",
+            "description": "Let the internet in without encryption. Anyone on the way can read passwords and what is watched."
+          }
+        }
+      },
+      "RemoteChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "One of tailscale, netbird, router, proxy and vps, or empty for none."
+          },
+          "publicUrl": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "trustedProxies": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "homeNets": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "awayNets": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "maxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 2160
+          },
+          "maxBitrate": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "httpsMode": {
+            "$ref": "#/components/schemas/HttpsMode"
+          },
+          "httpsPort": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 65535,
+            "description": "0 is the usual 9443."
+          },
+          "domain": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254
+          },
+          "acceptTerms": {
+            "type": "boolean"
+          },
+          "certFile": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "keyFile": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "portMapping": {
+            "type": "boolean"
+          },
+          "externalPort": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 65535,
+            "description": "0 is the usual 443."
+          },
+          "allowPlainAway": {
+            "type": "boolean",
+            "description": "Turning this on takes acceptPlainAway, and a session confirmed with the password a little while ago (confirmMe). Turning it off signs out the sessions made without encryption."
+          },
+          "acceptPlainAway": {
+            "type": "boolean",
+            "description": "You accept what an unencrypted way in risks. Needed to turn allowPlainAway on."
+          }
+        }
+      },
+      "StandingLevel": {
+        "type": "string",
+        "description": "good is working as chosen, waiting is asked for and not working yet, fault is something broken.",
+        "enum": [
+          "good",
+          "waiting",
+          "fault"
+        ]
+      },
+      "RemoteStanding": {
+        "type": "object",
+        "required": [
+          "level",
+          "subject",
+          "summary",
+          "home",
+          "away",
+          "checked"
+        ],
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/StandingLevel"
+          },
+          "subject": {
+            "type": "string",
+            "description": "What it is about, with the short answer."
+          },
+          "summary": {
+            "type": "string",
+            "description": "The whole answer, in a sentence or two."
+          },
+          "home": {
+            "type": "string",
+            "description": "Devices at home."
+          },
+          "away": {
+            "type": "string",
+            "description": "Devices away from home."
+          },
+          "checked": {
+            "type": "string",
+            "description": "How that is known."
+          },
+          "warning": {
+            "type": "string",
+            "description": "Stays while the internet is let in unencrypted."
+          }
+        }
+      },
+      "RemoteStatus": {
+        "type": "object",
+        "required": [
+          "standing",
+          "publicUrl"
+        ],
+        "properties": {
+          "standing": {
+            "$ref": "#/components/schemas/RemoteStanding"
+          },
+          "publicUrl": {
+            "type": "string",
+            "description": "Empty until there is one."
+          }
+        }
+      },
+      "RemoteRouteKind": {
+        "type": "string",
+        "enum": [
+          "home",
+          "vpn",
+          "https",
+          "plain",
+          "proxy"
+        ]
+      },
+      "RouteState": {
+        "type": "string",
+        "description": "ok has been seen working or proven, waiting is set up and not seen yet, problem has a detail that says what is wrong.",
+        "enum": [
+          "ok",
+          "waiting",
+          "problem"
+        ]
+      },
+      "RemoteRoute": {
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "state",
+          "urls"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/RemoteRouteKind"
+          },
+          "label": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RouteState"
+          },
+          "urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "NoticeLevel": {
+        "type": "string",
+        "enum": [
+          "warn",
+          "info"
+        ]
+      },
+      "RemoteNotice": {
+        "type": "object",
+        "required": [
+          "level",
+          "text"
+        ],
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/NoticeLevel"
+          },
+          "text": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string",
+            "description": "A path in the app."
+          }
+        }
+      },
+      "ClientPlace": {
+        "type": "string",
+        "description": "Where a request came from: machine is the server's own computer, home the home network, vpn a VPN, internet anywhere else.",
+        "enum": [
+          "machine",
+          "home",
+          "vpn",
+          "internet"
+        ]
+      },
+      "RemoteYou": {
+        "type": "object",
+        "required": [
+          "place",
+          "via",
+          "ip"
+        ],
+        "properties": {
+          "place": {
+            "$ref": "#/components/schemas/ClientPlace"
+          },
+          "via": {
+            "type": "string",
+            "description": "http or https."
+          },
+          "ip": {
+            "type": "string"
+          }
+        }
+      },
+      "RemoteVpn": {
+        "type": "object",
+        "required": [
+          "kind",
+          "ip"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Tailscale, NetBird or VPN."
+          },
+          "ip": {
+            "type": "string"
+          }
+        }
+      },
+      "RemoteCertificate": {
+        "type": "object",
+        "required": [
+          "names",
+          "issuer",
+          "expiresAt",
+          "daysLeft",
+          "selfSigned"
+        ],
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "daysLeft": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Whole days left. Negative once it has ended."
+          },
+          "selfSigned": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RemoteHttps": {
+        "type": "object",
+        "required": [
+          "mode",
+          "running",
+          "port",
+          "obtaining"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/HttpsMode"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "The encrypted port is open."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": "string",
+            "description": "What is wrong, when something is."
+          },
+          "obtaining": {
+            "type": "boolean",
+            "description": "A certificate is being asked for now."
+          },
+          "certificate": {
+            "$ref": "#/components/schemas/RemoteCertificate"
+          }
+        }
+      },
+      "RemoteMapping": {
+        "type": "object",
+        "required": [
+          "on",
+          "shared",
+          "working"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "The router is being asked to forward the port."
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "externalIp": {
+            "type": "string"
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "The router's outside address is shared with others, so nothing from the internet can reach it."
+          },
+          "working": {
+            "type": "boolean",
+            "description": "Every port is forwarded and the outside address is a public one."
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "RemoteRouter": {
+        "type": "object",
+        "required": [
+          "found",
+          "shared",
+          "checkedAt"
+        ],
+        "properties": {
+          "found": {
+            "type": "boolean",
+            "description": "A router answered."
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "externalIp": {
+            "type": "string"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RemoteHit": {
+        "type": "object",
+        "required": [
+          "at",
+          "place",
+          "via",
+          "ip",
+          "proof"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "place": {
+            "$ref": "#/components/schemas/ClientPlace"
+          },
+          "via": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "proof": {
+            "type": "boolean",
+            "description": "It really came from outside the house."
+          }
+        }
+      },
+      "RemoteTest": {
+        "type": "object",
+        "required": [
+          "url",
+          "expiresAt"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The address to visit from outside."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hit": {
+            "$ref": "#/components/schemas/RemoteHit"
+          }
+        }
+      },
+      "RemoteTestStart": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "One of the status's addresses."
+          }
+        }
+      },
+      "RemoteView": {
+        "type": "object",
+        "required": [
+          "settings",
+          "forced",
+          "standing",
+          "publicUrl",
+          "routes",
+          "notices",
+          "you",
+          "vpns",
+          "https",
+          "mapping",
+          "addresses",
+          "homePort",
+          "plainSessions"
+        ],
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/RemoteSettings"
+          },
+          "forced": {
+            "type": "boolean",
+            "description": "A flag, a variable or the config file turns remote access on, and outranks the settings."
+          },
+          "standing": {
+            "$ref": "#/components/schemas/RemoteStanding"
+          },
+          "publicUrl": {
+            "type": "string",
+            "description": "Where the server is reached from outside, as far as known."
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteRoute"
+            }
+          },
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteNotice"
+            }
+          },
+          "you": {
+            "$ref": "#/components/schemas/RemoteYou"
+          },
+          "vpns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteVpn"
+            },
+            "description": "The VPNs found on this computer."
+          },
+          "https": {
+            "$ref": "#/components/schemas/RemoteHttps"
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/RemoteMapping"
+          },
+          "router": {
+            "$ref": "#/components/schemas/RemoteRouter"
+          },
+          "test": {
+            "$ref": "#/components/schemas/RemoteTest"
+          },
+          "lastProof": {
+            "$ref": "#/components/schemas/RemoteHit"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What an outside test can try."
+          },
+          "homePort": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "description": "Why the saved settings could not be put to use, when they could not."
+          },
+          "plainSessions": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many sessions were made without encryption from away."
+          },
+          "ended": {
+            "type": "integer",
+            "format": "int32",
+            "description": "After a change: how many sessions it signed out."
+          }
+        }
+      },
+      "RemoteStepState": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "warn",
+          "fail"
+        ]
+      },
+      "RemoteStep": {
+        "type": "object",
+        "required": [
+          "name",
+          "state",
+          "detail"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RemoteStepState"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "RemoteCheck": {
+        "type": "object",
+        "required": [
+          "steps"
+        ],
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteStep"
+            }
+          }
+        }
+      },
+      "RemoteEnded": {
+        "type": "object",
+        "required": [
+          "ended"
+        ],
+        "properties": {
+          "ended": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

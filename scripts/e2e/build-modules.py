@@ -81,13 +81,16 @@ def prepare(folder, env, log):
         run(["cargo", "check", "--locked", "--quiet"], cwd=folder, env=env, log=log)
 
 
-def witty_cli(repo, rev, tools, log=None):
-    """The SDK's witty CLI at one commit, built once and kept in tools/."""
+def witty_cli(repo, rev, tools, log=None, cwd=None, env=None):
+    """The SDK's witty CLI at one commit, built once and kept in tools/. For a module's own pin, it is built with
+    that module's toolchain (cwd and env), never this repository's."""
     exe = tools / f"witty-{rev[:12]}" / "bin" / f"witty{EXE}"
     if not exe.exists():
         print(f"Building the witty CLI at {rev[:9]}…", flush=True)
+        env = dict(env or os.environ)
+        env.pop("CARGO_TARGET_DIR", None)
         run(["cargo", "install", "--quiet", "--locked", "--git", f"https://github.com/{repo}", "--rev", rev,
-             "witty-cli", "--root", str(exe.parent.parent)], log=log)
+             "witty-cli", "--root", str(exe.parent.parent)], cwd=cwd or tools, env=env, log=log)
     return exe
 
 
@@ -146,6 +149,7 @@ def main():
     src = pathlib.Path(a.src).resolve() if a.src else out / "src"
     local = dict(x.split("=", 1) for x in a.local)
     tools = out / ".tools"
+    tools.mkdir(parents=True, exist_ok=True)
     sdk = pins["sdk"]
     witty = pathlib.Path(a.witty) if a.witty else witty_cli(sdk["repo"], sdk["rev"], tools)
     key = out / "e2e-key.pem"
@@ -179,7 +183,7 @@ def main():
                 toolchain(folder, env, log)
                 prepare(folder, env, log)
                 rev_sdk = sdk_rev(folder) or sdk["rev"]
-                cli = witty if rev_sdk == sdk["rev"] else witty_cli(sdk["repo"], rev_sdk, tools, log)
+                cli = witty if rev_sdk == sdk["rev"] else witty_cli(sdk["repo"], rev_sdk, tools, log, folder, env)
                 # From the module's folder, so the CLI sees the module's own toolchain.
                 said = run([str(cli), "-C", str(folder), "--json", "pack", "--key", str(key)], cwd=folder, env=env,
                            log=log)

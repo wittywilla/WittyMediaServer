@@ -55,6 +55,8 @@ pub(crate) struct Inputs {
     pub episodes: Vec<(i64, i32, i32)>,
     /// The id a name carries (`[tmdbid-123]`).
     pub named_id: Option<names::MatchRef>,
+    /// Whether a service's credits are kept for it.
+    pub has_credits: bool,
 }
 
 fn media_of(c: &Connection, id: i64) -> Result<Option<PathBuf>, Error> {
@@ -128,6 +130,13 @@ pub(crate) fn read_inputs(c: &Connection, id: i64) -> Result<Inputs, Error> {
             episodes = stmt
                 .query_map([id], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as i32, r.get::<_, i64>(2)? as i32)))?
                 .collect::<Result<_, _>>()?;
+            // What a person renumbered stands even if a rescan has put the row back (LIB-044, LIB-051).
+            for e in &mut episodes {
+                if let Ok(t) = store::load(c, e.0) {
+                    e.1 = t.state.field("season").parse().unwrap_or(e.1);
+                    e.2 = t.state.field("episode").parse().unwrap_or(e.2);
+                }
+            }
         }
         TitleKind::Episode => {
             at.media = media_of(c, id)?;
@@ -161,7 +170,12 @@ pub(crate) fn read_inputs(c: &Connection, id: i64) -> Result<Inputs, Error> {
             }
         }
     }
-    Ok(Inputs { title, lib, at, file_name, file_year, episodes, named_id })
+    let has_credits = c.query_row(
+        "SELECT EXISTS (SELECT 1 FROM credits WHERE item_id = ?1 AND source IN ('tmdb', 'tvdb', 'tvmaze'))",
+        [id],
+        |r| r.get(0),
+    )?;
+    Ok(Inputs { title, lib, at, file_name, file_year, episodes, named_id, has_credits })
 }
 
 /// Fields a lookup may fill: empty ones, ones read from the file name, a picture the server made itself.
@@ -230,6 +244,8 @@ pub(crate) struct Found {
     pub art_credits: BTreeMap<String, Value>,
     pub failure: Option<String>,
     pub asked: bool,
+    /// The title has no credits kept: take the service's even though nothing else is missing.
+    pub backfill: bool,
 }
 
 /// Looks a title up when it needs one (LIB-033 to LIB-035, LIB-036). `full` refreshes a match from its source too.
@@ -246,7 +262,10 @@ pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found
         .provider
         .clone()
         .filter(|(src, id)| !id.is_empty() && s.meta.is_available(src) && !matches!(src, Source::Agent(_)));
-    let done = !t.field("overview").is_empty() && !t.field("poster").is_empty();
+    let backfill = !inp.has_credits
+        && matches!(provider, Some((Source::Tmdb | Source::TmdbTv | Source::Tvdb | Source::Tvmaze, _)));
+    out.backfill = backfill;
+    let done = !t.field("overview").is_empty() && !t.field("poster").is_empty() && !backfill;
     let details = if let Some((src, id)) = provider {
         if done && !full {
             return out;
@@ -324,6 +343,14 @@ pub(crate) fn apply_found(t: &mut Title, found: &Found, loc: &local::Local) -> A
         if let Some(c) = rep.credits {
             let list = c.iter().filter_map(|c| credits::stored_of(rep.credits_source.unwrap_or("tmdb"), c)).collect();
             out.credits = Some((rep.credits_source, list));
+        }
+        if out.credits.is_none()
+            && found.backfill
+            && !d.credits.is_empty()
+            && let Some(src) = d.source.as_ref().and_then(merge::credit_source_of)
+        {
+            let list = d.credits.iter().filter_map(|c| credits::stored_of(src, c)).collect();
+            out.credits = Some((Some(src), list));
         }
         out.air = rep.air;
         if let Some(air) = &out.air {

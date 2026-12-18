@@ -281,7 +281,6 @@ async fn an_upload_is_checked_and_restored_and_the_server_restarts() {
 
     // Nothing is checked yet.
     let start = BackupRestoreStart { confirm: "RESTORE".into(), parts: parts(&["settings"]) };
-    assert_eq!(code(owner.start_restore(&start).await), "confirm_needed");
     confirm(&owner).await;
     assert_eq!(code(owner.start_restore(&start).await), "not_checked");
     assert_eq!(

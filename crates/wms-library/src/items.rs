@@ -503,8 +503,11 @@ impl Library {
                         )
                         .optional()?;
                     let Some(location) = found else { continue };
+                    // Inside the library's folders as the disk has them now: a link out of them leads nowhere.
                     let inside = location.starts_with("cache:")
-                        || roots.iter().any(|root| std::path::Path::new(&location).starts_with(root));
+                        || std::fs::canonicalize(&location).is_ok_and(|real| {
+                            roots.iter().any(|root| std::fs::canonicalize(root).is_ok_and(|r| real.starts_with(r)))
+                        });
                     if inside {
                         return Ok(Some(ItemPicture { location, role: (*want).to_owned() }));
                     }

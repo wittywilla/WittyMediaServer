@@ -48,7 +48,7 @@ async fn seed(server: &Server) -> Seeded {
                     )?;
                 }
             }
-            Ok::<_, wms_db::rusqlite::Error>(ids)
+            Ok::<_, wms_db::Error>(ids)
         })
         .await
         .unwrap();
@@ -196,4 +196,183 @@ async fn what_is_missing_is_not_found() {
     // The size is checked: too small is refused.
     let (status, ..) = server.bytes("GET", &asked(&gone, 8, 8), token.expose()).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+// ---------------------------------------------------------------- pictures beside the media
+
+fn crc32(data: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffffu32;
+    for &b in data {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
+        }
+    }
+    !crc
+}
+
+fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+    out.extend((data.len() as u32).to_be_bytes());
+    let mut body = kind.to_vec();
+    body.extend(data);
+    out.extend(&body);
+    out.extend(crc32(&body).to_be_bytes());
+}
+
+/// A zlib stream of stored (uncompressed) blocks.
+fn zlib(raw: &[u8]) -> Vec<u8> {
+    let mut out = vec![0x78, 0x01];
+    let blocks: Vec<&[u8]> = raw.chunks(60_000).collect();
+    for (n, block) in blocks.iter().enumerate() {
+        out.push(u8::from(n + 1 == blocks.len()));
+        out.extend((block.len() as u16).to_le_bytes());
+        out.extend((!(block.len() as u16)).to_le_bytes());
+        out.extend(*block);
+    }
+    let (mut a, mut b) = (1u32, 0u32);
+    for &x in raw {
+        a = (a + u32::from(x)) % 65_521;
+        b = (b + a) % 65_521;
+    }
+    out.extend(((b << 16) | a).to_be_bytes());
+    out
+}
+
+/// An animated PNG of two frames, 400 by 300, grey: the first frame dark, the second light.
+fn animated_png() -> Vec<u8> {
+    let (w, h) = (400u32, 300u32);
+    let frame = |grey: u8| -> Vec<u8> {
+        let mut raw = Vec::new();
+        for _ in 0..h {
+            raw.push(0);
+            raw.extend(std::iter::repeat_n(grey, w as usize));
+        }
+        zlib(&raw)
+    };
+    let control = |n: u32| -> Vec<u8> {
+        let mut c = n.to_be_bytes().to_vec();
+        for v in [w, h, 0, 0] {
+            c.extend(v.to_be_bytes());
+        }
+        c.extend([0, 1, 0, 10, 0, 0]); // delay 1/10 s, no disposal, no blend
+        c
+    };
+    let mut out = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+    let mut header = w.to_be_bytes().to_vec();
+    header.extend(h.to_be_bytes());
+    header.extend([8, 0, 0, 0, 0]); // 8-bit grey
+    chunk(&mut out, b"IHDR", &header);
+    chunk(&mut out, b"acTL", &[0, 0, 0, 2, 0, 0, 0, 0]);
+    chunk(&mut out, b"fcTL", &control(0));
+    chunk(&mut out, b"IDAT", &frame(40));
+    chunk(&mut out, b"fcTL", &control(1));
+    let mut next = 2u32.to_be_bytes().to_vec();
+    next.extend(frame(220));
+    chunk(&mut out, b"fdAT", &next);
+    chunk(&mut out, b"IEND", &[]);
+    out
+}
+
+/// A library folder with pictures of other kinds beside its films, and one film each.
+struct Beside {
+    dir: tempfile::TempDir,
+    outside: tempfile::TempDir,
+    ids: std::collections::BTreeMap<&'static str, i64>,
+}
+
+async fn beside(server: &Server) -> Beside {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script><rect width="10" height="10" onload="x()"/></svg>"#;
+    std::fs::write(dir.path().join("logo.svg"), svg).unwrap();
+    std::fs::write(dir.path().join("cover.jpg"), animated_png()).unwrap();
+    std::fs::write(outside.path().join("secret.png"), animated_png()).unwrap();
+    std::fs::write(dir.path().join("notes.jpg"), b"not a picture at all").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(outside.path().join("secret.png"), dir.path().join("link.png")).unwrap();
+    let mut files: Vec<(&'static str, String)> = vec![
+        ("svg", dir.path().join("logo.svg").to_string_lossy().into_owned()),
+        ("apng", dir.path().join("cover.jpg").to_string_lossy().into_owned()),
+        ("away", outside.path().join("secret.png").to_string_lossy().into_owned()),
+        ("text", dir.path().join("notes.jpg").to_string_lossy().into_owned()),
+    ];
+    #[cfg(unix)]
+    files.push(("link", dir.path().join("link.png").to_string_lossy().into_owned()));
+    let folder = dir.path().to_string_lossy().into_owned();
+    let ids = server
+        .db
+        .write(move |tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
+            tx.execute("INSERT INTO library_folders (library_id, position, path) VALUES (1, 0, ?1)", [folder])?;
+            let mut ids = std::collections::BTreeMap::new();
+            for (n, (name, location)) in files.into_iter().enumerate() {
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, runtime_ms, added_at, updated_at)
+                     VALUES (1, 'movie', ?1, ?1, lower(?1), 3600000, ?2, 0)",
+                    wms_db::rusqlite::params![name, n as i64],
+                )?;
+                let id = tx.last_insert_rowid();
+                tx.execute(
+                    "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'logo', 'beside', ?2)",
+                    wms_db::rusqlite::params![id, location],
+                )?;
+                ids.insert(name, id);
+            }
+            Ok::<_, wms_db::Error>(ids)
+        })
+        .await
+        .unwrap();
+    Beside { dir, outside, ids }
+}
+
+#[tokio::test]
+async fn a_drawing_is_cleaned_and_sent_sandboxed() {
+    let server = Server::start_scanning().await;
+    let b = beside(&server).await;
+    let token = server.token("owner").await;
+    let id = format!("{}-logo", b.ids["svg"]);
+    let (status, headers, body) = server.bytes("GET", &asked(&id, 320, 320), token.expose()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "image/svg+xml");
+    assert_eq!(headers["content-security-policy"], "default-src 'none'; sandbox");
+    let text = String::from_utf8(body.to_vec()).unwrap();
+    assert!(text.contains("<rect") && !text.contains("script") && !text.contains("onload"), "{text}");
+    let _ = &b.dir;
+}
+
+#[tokio::test]
+async fn an_animated_picture_named_jpg_is_read_by_its_bytes_and_shrunk_from_its_first_frame() {
+    let server = Server::start_scanning().await;
+    let b = beside(&server).await;
+    let token = server.token("owner").await;
+    let id = format!("{}-logo", b.ids["apng"]);
+    let (status, headers, body) = server.bytes("GET", &asked(&id, 160, 160), token.expose()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "image/jpeg");
+    let small = read_header(std::io::Cursor::new(body.to_vec())).unwrap();
+    assert!(small.width <= 320 && small.width < 400, "{}x{}", small.width, small.height);
+    // Asked for no smaller than it is, it is sent whole, as the picture its bytes say it is.
+    let (_, headers, whole) = server.bytes("GET", &asked(&id, 3840, 3840), token.expose()).await;
+    assert_eq!(headers["content-type"], "image/png");
+    assert_eq!(whole.as_ref(), animated_png().as_slice());
+    // Something named like a picture that isn't one is not sent.
+    let text = format!("{}-logo", b.ids["text"]);
+    assert_eq!(server.bytes("GET", &asked(&text, 320, 320), token.expose()).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn only_what_is_inside_the_library_is_read() {
+    let server = Server::start_scanning().await;
+    let b = beside(&server).await;
+    let token = server.token("owner").await;
+    // A picture outside the library's folders is not served, though the database says it is the title's.
+    let away = format!("{}-logo", b.ids["away"]);
+    assert_eq!(server.bytes("GET", &asked(&away, 320, 320), token.expose()).await.0, StatusCode::NOT_FOUND);
+    // Nor one inside that is a link leading out of them.
+    #[cfg(unix)]
+    {
+        let link = format!("{}-logo", b.ids["link"]);
+        assert_eq!(server.bytes("GET", &asked(&link, 320, 320), token.expose()).await.0, StatusCode::NOT_FOUND);
+    }
+    let _ = &b.outside;
 }

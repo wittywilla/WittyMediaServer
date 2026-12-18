@@ -27,6 +27,11 @@ fn settings(s: core::Settings) -> Settings {
         rating_country: s.rating_country.into(),
         save_metadata: s.save_metadata,
         save_wittyinfo: s.save_wittyinfo,
+        no_poster: match s.no_poster {
+            "title" => NoPosterChoice::Title,
+            "none" => NoPosterChoice::None,
+            _ => NoPosterChoice::Frame,
+        },
         tmdb_key_set: s.tmdb_key_set,
         tvdb_key_set: s.tvdb_key_set,
         tvdb_pin_set: s.tvdb_pin_set,
@@ -57,6 +62,14 @@ impl SettingsApi for App {
             rating_country: body.rating_country,
             save_metadata: body.save_metadata,
             save_wittyinfo: body.save_wittyinfo,
+            no_poster: body.no_poster.map(|n| {
+                match n {
+                    NoPosterChoice::Title => "title",
+                    NoPosterChoice::None => "none",
+                    NoPosterChoice::Frame | NoPosterChoice::Unknown => "frame",
+                }
+                .to_owned()
+            }),
             tmdb_key: body.tmdb_key.map(text),
             tvdb_key: body.tvdb_key.map(text),
             tvdb_pin: body.tvdb_pin.map(text),

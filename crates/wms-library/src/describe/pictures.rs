@@ -56,7 +56,7 @@ impl PictureStore {
         let cache_dir = cache_dir.into();
         let slots = Slots::new(turns.max(1));
         let thumbs = Thumbnailer::new(cache_dir.join("thumbs"), slots.clone(), FailurePolicy::default());
-        PictureStore { images, cache_dir, thumbs, slots, limits: CacheLimits::default(), rounding: Rounding::Down }
+        PictureStore { images, cache_dir, thumbs, slots, limits: CacheLimits::default(), rounding: Rounding::Up }
     }
 
     /// With other limits.

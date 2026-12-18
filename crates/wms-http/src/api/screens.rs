@@ -37,7 +37,10 @@ impl ScreensApi for App {
                 let at = original.clone();
                 // The size it can be sent at is decided from its header; the copy is made once and kept.
                 tokio::task::spawn_blocking(move || -> Option<PathBuf> {
-                    let header = read_header(std::io::BufReader::new(std::fs::File::open(&at).ok()?)).ok()?;
+                    let opened = std::fs::File::open(&at).ok()?;
+                    // Not a picture that can be measured (a drawing, or one that can't be read): sent as it is, if
+                    // it is a picture at all, which is checked below.
+                    let Ok(header) = read_header(std::io::BufReader::new(opened)) else { return Some(at) };
                     let ask = fit_width(header.width, header.height, Some(width), Some(height))?;
                     if ask >= header.width {
                         return Some(at);
@@ -90,7 +93,14 @@ impl ScreensApi for App {
         .ok_or_else(none)?;
         let (bytes, mtime) = sent;
         // Only pictures are ever sent, by what the bytes are: artwork comes from places the owner doesn't control.
-        let kind = sniff(&bytes).ok_or_else(none)?;
+        // A drawing is cleaned of scripts, outside references and the rest first, and sent sandboxed.
+        let (mime, bytes, policy) = match sniff(&bytes) {
+            Some(kind) => (kind.mime(), bytes, "default-src 'none'; sandbox"),
+            None => {
+                let clean = wms_pictures::sanitize_svg(&bytes).map_err(|_| none())?;
+                ("image/svg+xml", clean.into_bytes(), wms_pictures::SVG_CSP)
+            }
+        };
         // What changes the answer: which picture, how big it was asked, and the file's own length and date. A
         // checksum of those (not of the bytes) is enough for a tag, and cheap.
         let tag = {
@@ -104,13 +114,13 @@ impl ScreensApi for App {
         headers.insert(header::ETAG, HeaderValue::from_str(&tag).map_err(|e| Problem::internal(&e))?);
         // Private: the picture may belong to a title other accounts can't see.
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
-        headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
+        headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(policy));
         headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
         let held = caller.if_none_match.as_deref().unwrap_or_default();
         if held.split(',').any(|t| t.trim().trim_start_matches("W/") == tag) {
             return Ok((StatusCode::NOT_MODIFIED, headers).into_response().into());
         }
-        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind.mime()));
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
         Ok((headers, bytes).into_response().into())
     }
 }

@@ -26,6 +26,8 @@ struct Shared {
     tools: Option<Tools>,
     /// The logo service, once the app has made it: a scan ending tells it to look for the logos it now knows names of.
     logos: OnceLock<Arc<LogoService>>,
+    /// The pictures served; a scan ending trims what they made to its limits.
+    pictures: Arc<PictureStore>,
 }
 
 impl Shared {
@@ -43,6 +45,7 @@ impl Shared {
         let switches = DescribeSettings {
             save_metadata: settings.save_metadata,
             save_wittyinfo: settings.save_wittyinfo,
+            no_poster: wms_pictures::NoPoster::parse(settings.no_poster),
             ..DescribeSettings::default()
         };
         Ok(Sources::new(meta, Arc::clone(&self.fetch), self.images.clone()).with_settings(switches))
@@ -81,6 +84,11 @@ impl ScanHooks for Describing {
     async fn finished(&self, library: i64) {
         if let Err(error) = self.0.library.fix_stale_art(library).await {
             tracing::warn!(library, %error, "stale pictures couldn't be put right");
+        }
+        // What can be made again (small copies, stills, lists) is kept to its limits; artwork never is.
+        let pictures = Arc::clone(&self.0.pictures);
+        if let Ok(report) = tokio::task::spawn_blocking(move || pictures.trim()).await {
+            tracing::debug!(library, ?report, "the picture caches were trimmed");
         }
         if let Some(logos) = self.0.logos.get() {
             logos.after_scan();
@@ -128,20 +136,22 @@ impl Scan {
         base: Config,
     ) -> Scan {
         let ffmpeg = tools.as_ref().map(ffmpeg_of);
+        let images = ImageCache::new(metadata_dir.join("images"));
+        // Two pictures are made at once at most: each holds a decoded picture, which is a lot on a small machine.
+        let pictures = Arc::new(PictureStore::new(metadata_dir.join("cache"), images.clone(), 2));
         let shared = Arc::new(Shared {
             core,
             library: library.clone(),
             fetch,
-            images: ImageCache::new(metadata_dir.join("images")),
+            images,
             base,
             ffmpeg,
             tools: tools.clone(),
             logos: OnceLock::new(),
+            pictures: Arc::clone(&pictures),
         });
         let config = ScanConfig { tools, ..ScanConfig::default() };
         let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
-        // Two pictures are made at once at most: each holds a decoded picture, which is a lot on a small machine.
-        let pictures = Arc::new(PictureStore::new(metadata_dir.join("cache"), shared.images.clone(), 2));
         Scan { scanner, shared, pictures, check: Mutex::new(None) }
     }
 

@@ -100,6 +100,22 @@ impl LibrariesApi for App {
         Ok(self.listen_to_show(&show_id, body).await?.into())
     }
 
+    async fn get_metadata_folder(&self, _: Caller) -> Outcome<MetaFolder> {
+        Ok(self.meta_folder()?.into())
+    }
+
+    async fn export_metadata_folder(&self, _: Caller, body: MetaExportRequest) -> Outcome<MetaJob> {
+        Ok(self.meta_export(body)?.into())
+    }
+
+    async fn preview_metadata_folder(&self, _: Caller) -> Outcome<MetaPreview> {
+        Ok(self.meta_preview().await?.into())
+    }
+
+    async fn apply_metadata_folder(&self, caller: Caller) -> Outcome<MetaApplied> {
+        Ok(self.meta_apply(&caller).await?.into())
+    }
+
     async fn set_library_nfo(&self, _: Caller, library_id: String, body: NfoChoice) -> Outcome<()> {
         self.choose_nfo(&library_id, body.r#use).await?;
         Ok(().into())

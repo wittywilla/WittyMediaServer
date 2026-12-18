@@ -46,6 +46,9 @@ pub(crate) struct Shared {
     busy: Arc<OnceLock<Busy>>,
     /// What runs after a scan, one at a time.
     pub(crate) work: Work,
+    /// The metadata folder, and what is running in it.
+    pub(crate) meta: crate::api::Meta,
+    pub(crate) meta_dir: std::path::PathBuf,
 }
 
 impl Shared {
@@ -234,6 +237,8 @@ impl Scan {
             logos: OnceLock::new(),
             busy: Arc::clone(&busy),
             work: Work::default(),
+            meta: crate::api::Meta::default(),
+            meta_dir: metadata_dir.join(wms_scan::metafolder::folder::DIR_NAME),
         });
         let asked = Arc::clone(&busy);
         let config = ScanConfig {

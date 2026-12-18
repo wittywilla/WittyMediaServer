@@ -9,12 +9,15 @@ use witty_client_api::{Invalid, Secret, types::*};
 use wms_api::Problem;
 use wms_core as core;
 
+pub(crate) use metafolder::Meta;
+
 mod accounts;
 mod fs;
 mod health;
 mod items;
 mod libraries;
 mod logos;
+mod metafolder;
 mod name;
 mod playback;
 mod scan;

@@ -104,7 +104,7 @@ impl App {
     }
 
     /// Describing's way to the outside, with the keys and switches as the settings have them now.
-    async fn describing(&self) -> Result<lib::Sources, Problem> {
+    pub(super) async fn describing(&self) -> Result<lib::Sources, Problem> {
         self.scan()?.sources().await.map_err(problem)
     }
 

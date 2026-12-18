@@ -377,3 +377,37 @@ async fn listings_networks_and_listening_answer_as_the_old_server_did() {
     assert_eq!(code(owner.detect_intros("999", &IntroRequest { season: None }).await), "not_found");
     assert_eq!(code(kid.detect_intros("1", &IntroRequest { season: None }).await), "forbidden");
 }
+
+#[tokio::test]
+async fn the_metadata_folder_is_written_in_the_background_and_read_back_as_no_change() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let kid = child(&server, &owner).await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    assert_eq!(code(kid.get_metadata_folder().await), "forbidden");
+    assert_eq!(owner.get_metadata_folder().await.unwrap().files, 0);
+
+    let started = owner.export_metadata_folder(&MetaExportRequest { library: Some(library) }).await.unwrap();
+    assert!(started.running || started.result.is_some());
+    let mut job = owner.get_metadata_folder().await.unwrap();
+    for _ in 0..200 {
+        if !job.job.running {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        job = owner.get_metadata_folder().await.unwrap();
+    }
+    assert!(!job.job.running, "the export ended");
+    assert_eq!(job.job.error, None);
+    assert_eq!(job.job.result.as_ref().map(|r| r.written), Some(2), "a file for each film");
+    assert_eq!(job.files, 2);
+    assert!(!job.layout.is_empty());
+
+    // What was just written reads back as nothing to change, and applying it saves nothing.
+    let preview = owner.preview_metadata_folder().await.unwrap();
+    assert_eq!((preview.changes.len(), preview.total, preview.unchanged), (0, 0, 2));
+    let applied = owner.apply_metadata_folder().await.unwrap();
+    assert_eq!((applied.applied, applied.batch.as_str()), (0, ""));
+    assert_eq!(code(kid.preview_metadata_folder().await), "forbidden");
+}

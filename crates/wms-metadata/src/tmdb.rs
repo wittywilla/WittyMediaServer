@@ -26,15 +26,19 @@ impl Sources {
     pub(crate) async fn tmdb_get(&self, path: &str, query: &[(&str, &str)]) -> Result<Value> {
         let key = self.cfg.tmdb().ok_or_else(|| Error::NotAvailable("TMDB".into()))?;
         let bearer = key.expose().starts_with("eyJ");
-        let mut q = url::form_urlencoded::Serializer::new(String::new());
-        for (k, v) in query {
-            q.append_pair(k, v);
-        }
-        if !bearer {
-            q.append_pair("api_key", key.expose());
-        }
-        let mut req = Request::get(format!("{}{path}?{}", self.cfg.urls.tmdb, q.finish()))
-            .timeout(std::time::Duration::from_secs(15));
+        // Built in a block of its own: the serializer isn't `Sync`, and nothing that is held over an await may be.
+        let query = {
+            let mut q = url::form_urlencoded::Serializer::new(String::new());
+            for (k, v) in query {
+                q.append_pair(k, v);
+            }
+            if !bearer {
+                q.append_pair("api_key", key.expose());
+            }
+            q.finish()
+        };
+        let mut req =
+            Request::get(format!("{}{path}?{query}", self.cfg.urls.tmdb)).timeout(std::time::Duration::from_secs(15));
         if bearer {
             req = req.header("Authorization", &format!("Bearer {}", key.expose()));
         }

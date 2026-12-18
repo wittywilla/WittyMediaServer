@@ -100,6 +100,11 @@ health, backup, connect, touch. Then RS5b–f below.
 - **Features:** `GET /api/v2/server` lists `features`, including those that enabled modules declare, written as
   `<module>.<feature>`. The web app asks only for WittyTV's `tv-sets`.
 
+**Module setup steps (RS5c, with module settings):** `GET /api/v2/setup/module-steps` lists the enabled modules'
+setup steps and where each stands. `POST /api/v2/setup/module-steps/skip` and `/done`, with `{module, step}`, record
+a step as put off or done (the catalogue's `setup.skip` and `setup.done` commands; WittyTuner's wizard Finish).
+Administrators only; an unknown module or step gets 422.
+
 **Owed to the client (2026-12-18, the coordinator's decisions):**
 - **Folder browser:** `GET /api/v2/fs?path=`, admin only. Places with no path; canonical paths, folders first, names
   only. Being built on `core/fs-browser`.

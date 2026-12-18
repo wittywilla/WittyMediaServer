@@ -167,6 +167,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("library_folders", LIBRARY),
     ("settings", SETTINGS),
     ("accounts", USERS),
+    // An administrator's own email and webhook. Without a password, the webhook's address and secret are left out.
+    ("notify_channels", USERS),
     // What each child played each day, and the extra time a parent gave: personal, like watch history.
     ("screen_time", HISTORY),
     // The libraries' titles and what is known about them.
@@ -222,7 +224,6 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
 /// - queues: each belongs to a sign-in, and sign-ins never come back.
 /// - scans in progress and answers kept from other services: they belong to this machine's run, and are asked again.
 /// - notifications: what this machine had to say about itself, then.
-/// - notification channels: an administrator's own, which can hold the keys of the services they go through.
 pub const NEVER_TABLES: &[&str] = &[
     "sessions",
     "tasks",
@@ -234,7 +235,6 @@ pub const NEVER_TABLES: &[&str] = &[
     "watch_answers",
     "listing_checks",
     "notifications",
-    "notify_channels",
 ];
 
 pub(crate) fn table_part(table: &str) -> Option<&'static str> {
@@ -489,8 +489,9 @@ pub struct Manifest {
     pub server_version: String,
     /// When, in seconds since 1970.
     pub created: i64,
-    /// The database's step (see wms-db's migrations) when it was made.
-    pub schema: i64,
+    /// The step each area of the database (see wms-db's migrations) was at when it was made: the core's, the library's
+    /// and every other area's, each counting its own.
+    pub areas: std::collections::BTreeMap<String, i64>,
     /// Made with a password, and holds secrets.
     #[serde(default)]
     pub protected: bool,

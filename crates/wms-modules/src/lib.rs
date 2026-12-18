@@ -42,6 +42,11 @@ pub use witty_hostkit::process::State;
 pub const AREA: &str = "modules";
 const STEPS: &[&str] = &[include_str!("../migrations/0001_modules.sql")];
 
+/// The modules' area of the database.
+pub fn area() -> wms_db::Area {
+    wms_db::Area::new(AREA, STEPS)
+}
+
 /// The longest a route of a module may take to answer.
 const ROUTE_TIME: Duration = Duration::from_secs(30);
 
@@ -187,7 +192,7 @@ impl Modules {
         version: &str,
         command: Option<Vec<String>>,
     ) -> Result<Modules, Error> {
-        db.steps(AREA, STEPS).await?;
+        db.area(area()).await?;
         let (root, data) = (folder.join("modules"), folder.join("module-data"));
         std::fs::create_dir_all(&root)?;
         std::fs::create_dir_all(&data)?;

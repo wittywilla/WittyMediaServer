@@ -53,6 +53,7 @@ impl Error {
 static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
+    wms_media::child_shim::run_if_asked();
     match run(Cli::parse()) {
         Ok(Ended::Stopped) => ExitCode::SUCCESS,
         Ok(Ended::Restart) => match again() {

@@ -25,7 +25,10 @@ impl ScreensApi for App {
         let (item, role) = picture_id.split_once('-').ok_or_else(none)?;
         let item = number(item).map_err(|_| none())?;
         let role = ["poster", "backdrop", "logo", "thumbnail"].into_iter().find(|r| *r == role).ok_or_else(none)?;
-        let (width, height) = (u32::try_from(query.width).unwrap_or(16), u32::try_from(query.height).unwrap_or(16));
+        let clamp = |n: i32| u32::try_from(n).unwrap_or(0).clamp(16, 3840);
+        let (width, height) = (query.w.map(clamp), query.h.map(clamp));
+        // Neither asked for: as stored, but never wider than the most a picture is asked at.
+        let ask_width = if width.is_none() && height.is_none() { Some(3840) } else { width };
         let scan = self.scan()?;
         let pictures = scan.pictures();
 
@@ -41,7 +44,7 @@ impl ScreensApi for App {
                     // Not a picture that can be measured (a drawing, or one that can't be read): sent as it is, if
                     // it is a picture at all, which is checked below.
                     let Ok(header) = read_header(std::io::BufReader::new(opened)) else { return Some(at) };
-                    let ask = fit_width(header.width, header.height, Some(width), Some(height))?;
+                    let ask = fit_width(header.width, header.height, ask_width, height)?;
                     if ask >= header.width {
                         return Some(at);
                     }
@@ -64,7 +67,7 @@ impl ScreensApi for App {
                 }
                 let store = scan.pictures_handle();
                 let mtime = lib::mtime_secs(std::path::Path::new(&of.path));
-                let still_width = snap_width(width, Rounding::Down);
+                let still_width = snap_width(width.or(height).unwrap_or(1280), Rounding::Down);
                 tokio::task::spawn_blocking(move || {
                     let input = vec!["-i".to_owned(), of.path.clone()];
                     let still =
@@ -105,7 +108,7 @@ impl ScreensApi for App {
         // checksum of those (not of the bytes) is enough for a tag, and cheap.
         let tag = {
             let mut sum: u64 = 0xcbf2_9ce4_8422_2325;
-            for b in format!("{picture_id}|{width}x{height}|{}|{mtime}", bytes.len()).bytes() {
+            for b in format!("{picture_id}|{ask_width:?}x{height:?}|{}|{mtime}", bytes.len()).bytes() {
                 sum = (sum ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
             }
             format!("\"{sum:016x}\"")

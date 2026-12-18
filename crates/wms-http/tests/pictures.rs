@@ -71,7 +71,7 @@ async fn child(server: &Server, owner: &witty_client_api::Client<support::Wire>)
 }
 
 fn asked(id: &str, width: u32, height: u32) -> String {
-    format!("/api/v2/pictures/{id}?width={width}&height={height}")
+    format!("/api/v2/pictures/{id}?w={width}&h={height}")
 }
 
 #[tokio::test]
@@ -376,4 +376,33 @@ async fn only_what_is_inside_the_library_is_read() {
         assert_eq!(server.bytes("GET", &asked(&link, 320, 320), token.expose()).await.0, StatusCode::NOT_FOUND);
     }
     let _ = &b.outside;
+}
+
+#[tokio::test]
+async fn one_side_or_none_asked_keeps_the_shape_and_the_stored_size() {
+    let server = Server::start_scanning().await;
+    let s = seed(&server).await;
+    let token = server.token("owner").await;
+    let id = format!("{}-poster", s.open);
+    let source = read_header(std::io::Cursor::new(s.original.clone())).unwrap();
+    // Only a width: the height follows the shape.
+    let (status, _, body) = server.bytes("GET", &format!("/api/v2/pictures/{id}?w=200"), token.expose()).await;
+    assert_eq!(status, StatusCode::OK);
+    let small = read_header(std::io::Cursor::new(body.to_vec())).unwrap();
+    assert!(small.width <= 320 && small.width < source.width, "{}x{}", small.width, small.height);
+    let (ratio, was) =
+        (f64::from(small.width) / f64::from(small.height), f64::from(source.width) / f64::from(source.height));
+    assert!((ratio - was).abs() < 0.02, "{ratio} vs {was}");
+    // Only a height works the same.
+    let (status, _, body) = server.bytes("GET", &format!("/api/v2/pictures/{id}?h=200"), token.expose()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(read_header(std::io::Cursor::new(body.to_vec())).unwrap().width < source.width);
+    // Neither: as stored, since it is less than the cap.
+    let (status, _, body) = server.bytes("GET", &format!("/api/v2/pictures/{id}"), token.expose()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body.as_ref(), s.original.as_slice());
+    // Too big or too small an ask is clamped, not refused.
+    let (status, _, body) = server.bytes("GET", &format!("/api/v2/pictures/{id}?w=99999&h=0"), token.expose()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!body.is_empty());
 }

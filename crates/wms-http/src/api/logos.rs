@@ -24,9 +24,12 @@ fn problem(error: LogoError) -> Problem {
             Problem::new(StatusCode::CONFLICT, "logos_not_agreed", "Logos aren't turned on").detail(words)
         }
         LogoError::NotFound => Problem::new(StatusCode::NOT_FOUND, "not_found", "There's no such logo").detail(words),
-        LogoError::Invalid(_) => Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words),
-        LogoError::Source(_) => Problem::new(StatusCode::BAD_GATEWAY, "logo_source", "The logo source didn't help")
-            .detail(words),
+        LogoError::Invalid(_) => {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words)
+        }
+        LogoError::Source(_) => {
+            Problem::new(StatusCode::BAD_GATEWAY, "logo_source", "The logo source didn't help").detail(words)
+        }
         LogoError::Store(_) | LogoError::Io(_) => Problem::internal(&words),
     }
 }
@@ -107,9 +110,12 @@ impl App {
         } else {
             None
         };
-        let consent = serde_json::to_value(consent).ok().and_then(|v| v.as_str().map(str::to_owned));
         Ok(LogoService {
-            consent: same(&consent.unwrap_or_default()).unwrap_or(LogoConsent::Unknown),
+            consent: match consent {
+                logo::Consent::Yes => LogoConsent::Yes,
+                logo::Consent::No => LogoConsent::No,
+                logo::Consent::Unasked => LogoConsent::Unasked,
+            },
             source: SOURCE.into(),
             source_url: SOURCE_URL.into(),
             counts,
@@ -146,15 +152,22 @@ impl LogosApi for App {
     }
 
     async fn list_logos(&self, _: Caller, query: ListLogosQuery) -> Outcome<LogoPage> {
-        let kind = query.kind.map(|k| same::<_, String>(&k).and_then(|w| logo::LogoKind::parse(&w))).map(|k| k.ok_or_else(|| {
-            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail("That isn't a kind of logo.")
-        }));
+        let kind = query.kind.map(|k| same::<_, String>(&k).and_then(|w| logo::LogoKind::parse(&w))).map(|k| {
+            k.ok_or_else(|| {
+                Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                    .detail("That isn't a kind of logo.")
+            })
+        });
         let kind = kind.transpose()?;
         let limit = query.limit.and_then(|l| usize::try_from(l).ok()).unwrap_or(100);
         let offset = query.offset.and_then(|o| usize::try_from(o).ok()).unwrap_or(0);
-        let (found, total) = self.logos.list(kind, query.q.as_deref().unwrap_or_default(), limit, offset).await.map_err(problem)?;
-        Ok(LogoPage { logos: found.into_iter().map(logo_of).collect(), total: i64::try_from(total).unwrap_or(i64::MAX) }
-            .into())
+        let (found, total) =
+            self.logos.list(kind, query.q.as_deref().unwrap_or_default(), limit, offset).await.map_err(problem)?;
+        Ok(LogoPage {
+            logos: found.into_iter().map(logo_of).collect(),
+            total: i64::try_from(total).unwrap_or(i64::MAX),
+        }
+        .into())
     }
 
     async fn get_logo_preview(&self, _: Caller, query: GetLogoPreviewQuery) -> Outcome<Response> {
@@ -168,7 +181,8 @@ impl LogosApi for App {
         }
         // Fetched here, so a browser never talks to the source, and written again from its pixels.
         let asked = HttpRequest { url: query.src, user_agent: "WittyMediaServer", max_bytes: logo::MAX_LOGO_BYTES + 1 };
-        let HttpReply { status, body } = Internet::new().get(asked).await.map_err(|e| problem(LogoError::Source(e.0)))?;
+        let HttpReply { status, body } =
+            Internet::new().get(asked).await.map_err(|e| problem(LogoError::Source(e.0)))?;
         if status != 200 || body.len() > logo::MAX_LOGO_BYTES {
             return Err(problem(LogoError::Source("the source has no such picture".into())));
         }
@@ -197,7 +211,8 @@ impl LogosApi for App {
     }
 
     async fn get_logo_image(&self, _: Caller, logo_id: String, query: GetLogoImageQuery) -> Outcome<Response> {
-        let nothing = || Problem::new(StatusCode::NOT_FOUND, "not_found", "There's no logo").detail("It has no picture.");
+        let nothing =
+            || Problem::new(StatusCode::NOT_FOUND, "not_found", "There's no logo").detail("It has no picture.");
         let g = self.logo(&logo_id).await.map_err(|_| nothing())?;
         let variant = query.variant.map_or("white", LogoVariant::as_str);
         let path = self.logos.image_path(&g, variant).ok_or_else(nothing)?;

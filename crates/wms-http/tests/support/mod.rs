@@ -106,7 +106,9 @@ impl Server {
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
-        let router = App::new(core.clone(), library, folder.path().join("logos"), "test".into(), network.clone()).setup_from_home(setup_from_home).router();
+        let router = App::new(core.clone(), library, folder.path().join("logos"), "test".into(), network.clone())
+            .setup_from_home(setup_from_home)
+            .router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
         Server { address, core, db, network, _folder: folder }
     }

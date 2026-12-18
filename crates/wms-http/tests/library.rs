@@ -47,10 +47,15 @@ async fn seed(server: &Server) -> Seeded {
                 id
             };
             let titles = ["Lantern A", "Lantern B", "Lantern C", "Lantern D", "Lantern E", "Kite F", "Kite G"];
-            let films = titles.iter().enumerate().map(|(n, t)| add("movie", t, if n == 3 || n == 4 { 18 } else { 0 }, None, n as i64)).collect();
+            let films = titles
+                .iter()
+                .enumerate()
+                .map(|(n, t)| add("movie", t, if n == 3 || n == 4 { 18 } else { 0 }, None, n as i64))
+                .collect();
             let show = add("show", "Paper Show", 0, None, 20);
             let season = add("season", "Season 1", 0, Some(show), 21);
-            let episodes = vec![add("episode", "Pilot", 0, Some(season), 22), add("episode", "Second", 0, Some(season), 23)];
+            let episodes =
+                vec![add("episode", "Pilot", 0, Some(season), 22), add("episode", "Second", 0, Some(season), 23)];
             Ok::<_, wms_library::Error>(Seeded { films, show, episodes })
         })
         .await
@@ -107,7 +112,10 @@ async fn titles_come_in_pages_without_repeats() {
     assert_eq!(titles(&owner.list_items(&reversed).await.unwrap()), ["Paper Show"]);
     let films = ListItemsQuery { kind: Some(ItemKind::Movie), ..Default::default() };
     assert_eq!(owner.list_items(&films).await.unwrap().total, 7);
-    assert_eq!(code(owner.list_items(&ListItemsQuery { cursor: Some("nonsense".into()), ..Default::default() }).await), "invalid");
+    assert_eq!(
+        code(owner.list_items(&ListItemsQuery { cursor: Some("nonsense".into()), ..Default::default() }).await),
+        "invalid"
+    );
 }
 
 #[tokio::test]
@@ -115,14 +123,24 @@ async fn what_is_inside_a_title_is_listed_by_its_parent() {
     let server = Server::start().await;
     let owner = server.owner().await;
     let seeded = seed(&server).await;
-    let seasons = owner.list_items(&ListItemsQuery { parent: Some(seeded.show.to_string()), ..Default::default() }).await.unwrap();
+    let seasons = owner
+        .list_items(&ListItemsQuery { parent: Some(seeded.show.to_string()), ..Default::default() })
+        .await
+        .unwrap();
     assert_eq!(titles(&seasons), ["Season 1"]);
     let season = seasons.items[0].id.clone();
-    let episodes = owner.list_items(&ListItemsQuery { parent: Some(season.clone()), ..Default::default() }).await.unwrap();
+    let episodes =
+        owner.list_items(&ListItemsQuery { parent: Some(season.clone()), ..Default::default() }).await.unwrap();
     assert_eq!(titles(&episodes), ["Pilot", "Second"]);
     assert_eq!(episodes.items[0].parent_id.as_deref(), Some(season.as_str()));
-    assert_eq!(code(owner.list_items(&ListItemsQuery { parent: Some("9999".into()), ..Default::default() }).await), "not_found");
-    assert_eq!(code(owner.list_items(&ListItemsQuery { parent: Some("nope".into()), ..Default::default() }).await), "not_found");
+    assert_eq!(
+        code(owner.list_items(&ListItemsQuery { parent: Some("9999".into()), ..Default::default() }).await),
+        "not_found"
+    );
+    assert_eq!(
+        code(owner.list_items(&ListItemsQuery { parent: Some("nope".into()), ..Default::default() }).await),
+        "not_found"
+    );
 }
 
 #[tokio::test]
@@ -135,7 +153,10 @@ async fn a_child_sees_only_what_their_limits_allow() {
     assert_eq!(all.total, 5, "the two for adults are not counted");
     assert!(!titles(&all).contains(&"Lantern D"));
     // Paging still fills pages and ends at the true total.
-    let first = kid.list_items(&ListItemsQuery { kind: Some(ItemKind::Movie), limit: Some(4), ..Default::default() }).await.unwrap();
+    let first = kid
+        .list_items(&ListItemsQuery { kind: Some(ItemKind::Movie), limit: Some(4), ..Default::default() })
+        .await
+        .unwrap();
     assert_eq!((first.items.len(), first.total, first.next_cursor.is_some()), (4, 5, true));
     // A title they may not see isn't there by its address either, nor can they keep where they got to in it.
     let hidden = seeded.films[3].to_string();
@@ -220,7 +241,11 @@ async fn a_show_is_marked_watched_with_everything_in_it() {
 fn png() -> Bytes {
     let mut picture = image::RgbaImage::new(64, 32);
     for (x, y, pixel) in picture.enumerate_pixels_mut() {
-        *pixel = if (8..56).contains(&x) && (8..24).contains(&y) { image::Rgba([200, 30, 30, 255]) } else { image::Rgba([0, 0, 0, 0]) };
+        *pixel = if (8..56).contains(&x) && (8..24).contains(&y) {
+            image::Rgba([200, 30, 30, 255])
+        } else {
+            image::Rgba([0, 0, 0, 0])
+        };
     }
     let mut out = std::io::Cursor::new(Vec::new());
     picture.write_to(&mut out, image::ImageFormat::Png).unwrap();
@@ -250,7 +275,10 @@ async fn only_an_administrator_adds_names_and_changes_logos() {
     assert_eq!(code(kid.get_logo(&id).await), "forbidden");
     assert_eq!(code(kid.change_logo(&id, &change).await), "forbidden");
     assert_eq!(code(kid.upload_logo(&id, "image/png", png()).await), "forbidden");
-    assert_eq!(code(kid.set_logo_consent(&LogoConsentInput { accepted: true, remove_downloaded: None }).await), "forbidden");
+    assert_eq!(
+        code(kid.set_logo_consent(&LogoConsentInput { accepted: true, remove_downloaded: None }).await),
+        "forbidden"
+    );
     assert_eq!(code(kid.set_logo_drawing(&id, &LogoDrawing { draw: LogoDraw::Shape, cut: None }).await), "forbidden");
     assert_eq!(code(kid.list_logo_candidates(&id, &ListLogoCandidatesQuery::default()).await), "forbidden");
     assert_eq!(code(kid.remove_own_logo_variant(&id, "white").await), "forbidden");
@@ -278,13 +306,17 @@ async fn consent_gates_downloads_and_counts_are_for_administrators() {
     // Only Wikimedia's own addresses are fetched for a preview.
     let elsewhere = "/api/v2/logos/preview?src=http%3A%2F%2F127.0.0.1%2Fa.png";
     assert_eq!(server.raw("GET", elsewhere, Some(token.expose()), None).await.0, 400);
-    let declined = owner.set_logo_consent(&LogoConsentInput { accepted: false, remove_downloaded: Some(true) }).await.unwrap();
+    let declined =
+        owner.set_logo_consent(&LogoConsentInput { accepted: false, remove_downloaded: Some(true) }).await.unwrap();
     assert_eq!(declined.consent, LogoConsent::No);
     assert_eq!(kid.get_logo_service().await.unwrap().consent, LogoConsent::No);
     assert_eq!(code(owner.change_logo(&id, &LogoChange::default()).await), "invalid");
     assert_eq!(code(owner.get_logo("99").await), "not_found");
     assert_eq!(code(owner.get_logo("x").await), "not_found");
-    assert_eq!(code(owner.list_logos(&ListLogosQuery { q: Some("x".into()), limit: Some(0), ..Default::default() }).await), "invalid");
+    assert_eq!(
+        code(owner.list_logos(&ListLogosQuery { q: Some("x".into()), limit: Some(0), ..Default::default() }).await),
+        "invalid"
+    );
 }
 
 #[tokio::test]
@@ -292,7 +324,8 @@ async fn an_uploaded_logo_is_kept_drawn_and_served() {
     let server = Server::start().await;
     let owner = server.owner().await;
     let kid = child(&server, &owner).await;
-    let id = owner.lookup_logos(&lookup(&[(LogoKind::Studio, "Paper Lantern Pictures")])).await.unwrap().logos[0].id.clone();
+    let id =
+        owner.lookup_logos(&lookup(&[(LogoKind::Studio, "Paper Lantern Pictures")])).await.unwrap().logos[0].id.clone();
     let token = server.token("owner").await;
     // Not a picture, and not a kind of file the route takes.
     assert_eq!(code(owner.upload_logo(&id, "image/png", Bytes::from_static(b"not a picture")).await), "invalid");
@@ -302,12 +335,15 @@ async fn an_uploaded_logo_is_kept_drawn_and_served() {
     assert_eq!(kept.status, LogoStatus::Found);
     assert_eq!(kept.source.as_deref(), Some("you"));
     for variant in ["white", "dark", "original"] {
-        let (status, headers, _) = server.raw("GET", &format!("/api/v2/logos/{id}/image?variant={variant}"), Some(token.expose()), None).await;
+        let (status, headers, _) =
+            server.raw("GET", &format!("/api/v2/logos/{id}/image?variant={variant}"), Some(token.expose()), None).await;
         assert_eq!(status, 200, "{variant}");
         assert_eq!(headers["content-type"], "image/png");
     }
     // Anyone signed in may see it, and the credits say where it came from.
-    let (status, ..) = server.raw("GET", &format!("/api/v2/logos/{id}/image"), Some(server.token("Little").await.expose()), None).await;
+    let (status, ..) = server
+        .raw("GET", &format!("/api/v2/logos/{id}/image"), Some(server.token("Little").await.expose()), None)
+        .await;
     assert_eq!(status, 200);
     let credits = kid.get_logo_credits().await.unwrap();
     assert_eq!((credits.logos.len(), credits.channels.len()), (1, 0));
@@ -315,14 +351,18 @@ async fn an_uploaded_logo_is_kept_drawn_and_served() {
     let drawn = owner.set_logo_drawing(&id, &LogoDrawing { draw: LogoDraw::Shape, cut: Some(10) }).await.unwrap();
     assert_eq!((drawn.draw, drawn.cut), (Some(LogoDraw::Shape), Some(10)));
     assert!(drawn.version > kept.version);
-    assert_eq!(code(owner.set_logo_drawing(&id, &LogoDrawing { draw: LogoDraw::Shape, cut: Some(2) }).await), "invalid");
+    assert_eq!(
+        code(owner.set_logo_drawing(&id, &LogoDrawing { draw: LogoDraw::Shape, cut: Some(2) }).await),
+        "invalid"
+    );
     let own = owner.upload_own_logo_variant(&id, "dark", "image/png", png()).await.unwrap();
     assert_eq!(own.own, Some(vec![LogoOwnVariant::Dark]));
     assert_eq!(owner.get_logo(&id).await.unwrap().own, Some(vec![LogoOwnVariant::Dark]));
     assert_eq!(code(owner.upload_own_logo_variant(&id, "grey", "image/png", png()).await), "invalid");
     assert_eq!(owner.remove_own_logo_variant(&id, "dark").await.unwrap().own, None);
     // The name alone, and an upload bigger than 8 MB.
-    let text = owner.change_logo(&id, &LogoChange { status: Some(LogoStatus::Text), ..Default::default() }).await.unwrap();
+    let text =
+        owner.change_logo(&id, &LogoChange { status: Some(LogoStatus::Text), ..Default::default() }).await.unwrap();
     assert_eq!((text.has, text.status), (false, LogoStatus::Text));
     let (status, ..) = server.raw("GET", &format!("/api/v2/logos/{id}/image"), Some(token.expose()), None).await;
     assert_eq!(status, 404, "a logo with no picture has no image");

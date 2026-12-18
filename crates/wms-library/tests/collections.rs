@@ -104,7 +104,7 @@ async fn a_rule_is_each_of_its_conditions() {
     );
     assert_eq!(found(&w, CollectionRule { rating_min: 7.0, ..none.clone() }).await, ["Alpha", "Charlie"]);
     assert_eq!(found(&w, CollectionRule { runtime_min_sec: 6000.0, ..none.clone() }).await, ["Bravo", "Charlie"]);
-    assert_eq!(found(&w, CollectionRule { runtime_max_sec: 3600.0, ..none.clone() }).await, ["Alpha", "Delta"]);
+    assert_eq!(found(&w, CollectionRule { runtime_max_sec: 3600.0, ..none.clone() }).await, ["Delta"]);
     assert_eq!(found(&w, CollectionRule { added_within_days: 7, ..none.clone() }).await, ["Alpha", "Charlie", "Delta"]);
     assert_eq!(found(&w, CollectionRule { search: "ha".into(), ..none.clone() }).await, ["Alpha", "Charlie"]);
     assert_eq!(

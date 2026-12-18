@@ -65,6 +65,12 @@ The SDK head past aaad5d9 (998c9b5 on) needs Rust 1.96: move rust-toolchain.toml
 
 Move the SDK pin to a commit that has both.
 
+**Order after #1129 (2026-12-18, the coordinator):** the web app becomes one app (web/src/app with the SDUI 9
+renderer); the Go shell (web/dist, /api/v1/sdui) is deleted. So RS5 starts with `POST /api/v2/screens/{id}`
+(renderScreen) and `POST /api/v2/menu` (renderMenu), both stubs today, which draw module screens and menus through
+the host. Then the pages the web session's smoke steps need, in the order it sends: film, music, live TV, games,
+health, backup, connect, touch. Then RS5b–f below.
+
 **Owed to the client (2026-12-18, the coordinator's decisions):**
 - **Folder browser:** `GET /api/v2/fs?path=`, admin only. Places with no path; canonical paths, folders first, names
   only. Being built on `core/fs-browser`.

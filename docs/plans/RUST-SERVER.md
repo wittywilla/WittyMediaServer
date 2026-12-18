@@ -100,6 +100,23 @@ health, backup, connect, touch. Then RS5b–f below.
 - **Features:** `GET /api/v2/server` lists `features`, including those that enabled modules declare, written as
   `<module>.<feature>`. The web app asks only for WittyTV's `tv-sets`.
 
+**Decided 2026-12-18 with the library, SDK and SDUI sessions:**
+- Calling a feature contract a module provides (RS5b): `modules.providers(feature)` in preference order, then
+  `provider.call(op, &Value, for_person).await`, through the same consent, grants and person scoping as module routes.
+- startPlayback answers an item's `play_route` (as `route`) instead of a plan when it has one.
+- One registry owns every stream: the library's `Playbacks`. The Host API's transcode (RS5e) goes through a
+  `HostMedia` trait in wms-modules (start_disc, start_live, start_file, stop), which wms-http wires to Playbacks.
+  Live channels are `kind: live`.
+- Next core PR: `LibraryKind::Recordings`, `Change::SessionEnded { session }`, `Change::Written { path }` (a
+  transcode that wrote into a folder ended; for no viewer), `DELETE /sessions` (endOtherSessions).
+  `Core::session_alive` stays as the on-access check.
+- The module call context carries `device {kind, platform}` from the app session's client info; it's left out for
+  jobs and events (RS5b).
+- The `libraries` capability and findLibrary (`GET /v1/libraries/{name}`): system locations only, granted names
+  only, never started without an administrator's grant when it's optIn (RS5d).
+- Module settings GET answers `{page, values, set}`. Secrets are never sent; `set` lists the secret keys that have
+  a value, and a screen's secret controls get `hasValue` from it.
+
 **Module paths the SDK names (2026-12-18):** `GET /api/v2/extensions` and `POST /api/v2/extensions/run`
 `{module, id, item?, at?}` (RS5f); `GET /api/v2/features` (who provides and uses which feature); module images and
 files at `/api/v2/modules/{id}/files/{path}`. The server owns `files/` and `settings/` under a module, and the

@@ -257,15 +257,25 @@ impl Call {
         let kind = self.parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
         let kind = kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
         if !types.iter().any(|t| t.eq_ignore_ascii_case(&kind)) {
-            return Err(Problem::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "wrong_type", "This kind of file isn't taken here")
-                .detail(format!("Send one of: {}.", types.join(", "))));
+            return Err(Problem::new(
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "wrong_type",
+                "This kind of file isn't taken here",
+            )
+            .detail(format!("Send one of: {}.", types.join(", "))));
         }
         let limit = self.operation.body_limit();
         let length = self.parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
         if length.is_some_and(|n| n > limit as u64) {
             return Err(too_large(limit));
         }
-        Ok(Upload { kind, body: self.body, limit, read: 0, by: tokio::time::Instant::now() + self.operation.body_time() })
+        Ok(Upload {
+            kind,
+            body: self.body,
+            limit,
+            read: 0,
+            by: tokio::time::Instant::now() + self.operation.body_time(),
+        })
     }
 
     /// The whole JSON body, within the operation's limit and time. Not generic, so every operation shares it.
@@ -318,7 +328,9 @@ impl Upload {
     pub async fn chunk(&mut self) -> Result<Option<Bytes>, Problem> {
         loop {
             let frame = match tokio::time::timeout_at(self.by, self.body.frame()).await {
-                Err(_) => return Err(Problem::new(StatusCode::REQUEST_TIMEOUT, "too_slow", "The upload took too long")),
+                Err(_) => {
+                    return Err(Problem::new(StatusCode::REQUEST_TIMEOUT, "too_slow", "The upload took too long"));
+                }
                 Ok(None) => return Ok(None),
                 Ok(Some(Err(_))) => return Err(Problem::unreadable("It stopped part-way.".into())),
                 Ok(Some(Ok(frame))) => frame,
@@ -336,12 +348,14 @@ impl Upload {
 
 #[inline(never)]
 fn too_large(limit: usize) -> Problem {
-    Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "The request is too large").detail(format!("At most {limit} bytes."))
+    Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "The request is too large")
+        .detail(format!("At most {limit} bytes."))
 }
 
 #[inline(never)]
 fn wrong_path(name: &str) -> Problem {
-    Problem::new(StatusCode::NOT_FOUND, "not_found", "There's nothing here").detail(format!("The address's {name} isn't right."))
+    Problem::new(StatusCode::NOT_FOUND, "not_found", "There's nothing here")
+        .detail(format!("The address's {name} isn't right."))
 }
 
 /// What a handler is working on: its answer, once it has it.

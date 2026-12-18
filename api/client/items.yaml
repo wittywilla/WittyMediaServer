@@ -68,12 +68,12 @@ paths:
       responses:
         '204': { description: Kept. }
         default: { $ref: '#/components/responses/Problem' }
-  /items/{itemId}/version:
+  /items/{itemId}/link:
     put:
-      operationId: makeVersion
+      operationId: attachItem
       tags: [items]
-      summary: Make a film or video another copy of a main one, so lists show only the main one.
-      description: 'A title can''t be a copy of itself, of a copy, or while it has copies of its own. Episodes can''t be copies.'
+      summary: Attach a title to another, as an extra of it or as another copy (a version), so lists show only the other one.
+      description: 'A title can''t be attached to itself, to something attached, or while it has attachments of its own. Only a film or a video can be a version, of a film or a video. An extra is a film, a video or an episode, attached to a film, a video or a show.'
       x-witty-auth: admin
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
@@ -81,14 +81,14 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/VersionInput' }
+            schema: { $ref: '#/components/schemas/LinkInput' }
       responses:
         '204': { description: Done. }
         default: { $ref: '#/components/responses/Problem' }
     delete:
-      operationId: splitVersion
+      operationId: detachItem
       tags: [items]
-      summary: Make a copy a title of its own again.
+      summary: Make an attached title a title of its own again.
       x-witty-auth: admin
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
@@ -96,18 +96,23 @@ paths:
         '204': { description: Done. }
         default: { $ref: '#/components/responses/Problem' }
   /items/{itemId}/watched:
-    put:
-      operationId: markWatched
+    post:
+      operationId: setWatched
       tags: [items]
-      summary: Mark a title watched or not watched by hand. For a show, a season, an artist or an album, every title in it.
+      summary: Mark a title watched by hand. For a show, a season, an artist or an album, every title in it.
       x-witty-auth: user
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/WatchedInput' }
+      responses:
+        '204': { description: Marked. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: clearWatched
+      tags: [items]
+      summary: Mark a title not watched. For a show, a season, an artist or an album, every title in it.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
       responses:
         '204': { description: Marked. }
         default: { $ref: '#/components/responses/Problem' }
@@ -135,12 +140,6 @@ components:
     ItemKind:
       type: string
       enum: [movie, show, season, episode, artist, album, track, video, extra, photo, book, comic]
-    WatchedInput:
-      type: object
-      additionalProperties: false
-      required: [watched]
-      properties:
-        watched: { type: boolean }
     ItemSort:
       type: string
       enum: [title, added, released, rating, runtime]
@@ -174,34 +173,61 @@ components:
         addedAt: { type: string, format: date-time }
         progress: { $ref: '#/components/schemas/Progress' }
         pictures: { $ref: '#/components/schemas/Pictures' }
-        versions:
+        attached:
           type: array
-          items: { $ref: '#/components/schemas/ItemVersion' }
-          description: 'Other copies of this title, such as a 4K one, played from their own ids. Only getItem tells them, and only when there are some.'
-        versionOf: { $ref: '#/components/schemas/VersionOf' }
-    ItemVersion:
+          items: { $ref: '#/components/schemas/Attached' }
+          description: 'The extras and other copies attached to this title, each played from its own id. Only getItem tells them, and only when there are some.'
+        attachedTo: { $ref: '#/components/schemas/AttachedTo' }
+        source: { $ref: '#/components/schemas/ItemSourceKind' }
+        disc: { $ref: '#/components/schemas/ItemDisc' }
+    ItemSourceKind:
+      type: string
+      description: 'Where its file comes from: a plain file, a disc image, or a disc''s folder.'
+      enum: [file, disc-image, disc-folder]
+    ItemDisc:
       type: object
-      required: [id]
+      description: 'Set when the title comes off a disc, also when it is a file ripped from one.'
+      required: [kind]
+      properties:
+        kind: { $ref: '#/components/schemas/DiscKind' }
+        root: { type: string, description: 'The folder that holds the disc, for a disc folder.' }
+    DiscKind:
+      type: string
+      enum: [dvd, bluray]
+    LinkKind:
+      type: string
+      enum: [extra, version]
+    Attached:
+      type: object
+      required: [id, title, link]
       properties:
         id: { type: string, description: 'Its own title id: play it, and ask for its progress, by this.' }
-        label: { type: string, description: 'What tells it from the main one, such as 4K.' }
+        title: { type: string }
+        link: { $ref: '#/components/schemas/LinkKind' }
+        extraType: { type: string, description: 'For an extra: trailer, featurette, behind-the-scenes, deleted-scene, interview, short or other.' }
+        label: { type: string, description: 'What tells a version from the main title, such as 4K.' }
         runtimeMs: { type: integer, format: int64 }
         width: { type: integer, format: int32 }
         height: { type: integer, format: int32 }
         sizeBytes: { type: integer, format: int64 }
-    VersionOf:
+    AttachedTo:
       type: object
-      description: 'Set when this title is another copy of a main one, which is what lists show.'
-      required: [id]
+      description: 'Set when this title is attached to a main one, which is what lists show.'
+      required: [id, link]
       properties:
         id: { type: string }
+        link: { $ref: '#/components/schemas/LinkKind' }
+        extraType: { type: string }
         label: { type: string }
-    VersionInput:
+    LinkInput:
       type: object
-      required: [mainId]
+      additionalProperties: false
+      required: [link, mainId]
       properties:
-        mainId: { type: string, description: The title this becomes another copy of. }
-        label: { type: string, maxLength: 80, description: 'What tells it from the main one, such as 4K.' }
+        link: { $ref: '#/components/schemas/LinkKind' }
+        mainId: { type: string, description: The title this is attached to. }
+        extraType: { type: string, description: 'For an extra: its kind of bonus feature. Anything unknown is other.' }
+        label: { type: string, maxLength: 80, description: 'What tells a version from the main title, such as 4K.' }
     Pictures:
       type: object
       description: Ids for getPicture. One that is left out doesn't exist.

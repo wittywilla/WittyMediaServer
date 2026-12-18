@@ -12,7 +12,8 @@ import { useReload } from '../forms'
 import { Folders, LibraryForm, NotScanned } from '../libraries'
 import { kindName } from '../roles'
 import { useSession } from '../session'
-import { EmptyState, LoadFailed, PageHead, Row, Section, Spinner } from '../ui/parts'
+import { LoadFailed, PageHead, Row, Section, Spinner } from '../ui/parts'
+import { EmptyState } from '../../ui/EmptyState'
 import { why } from '../words'
 
 // The libraries: what each is called, what it holds, and the folders it comes from.

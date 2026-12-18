@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// A server-driven page, drawn: the document's tree, laid out (model.ts) and drawn (render/), with its focus, its
+// sections' further items and its pressed things handed to whoever draws it (handlers). Loading pages and acting on them
+// is the app's: the old shell's SduiPage, the app's app/screens.
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { EmptyState } from '../ui/EmptyState'
+import { slot } from './host'
+import { IconInfo } from '../icons'
+import { type Device } from './device'
+import { focusMap, next as nextFocus, type Dir } from './focus'
+import { buildPage, cardGap, moreOf, sectionGap } from './model'
+import { Ctx, PressContext, px, type PageCtx, type PressCtx } from './render/context'
+import { Sections } from './render/components'
+import { setPageMove } from '../tv'
+import type { Document, Node } from './screens'
+import { setPageDock, setPageDocument, setPageRegions } from './regions'
+import { t, tn, tx, bidi } from '../i18n'
+import { setWords } from './words'
+import { useInSettings } from '../pages/settings/open'
+import './sdui.css'
+import './play.css'
+
+// The layout step (model.ts) is also run by node's tests, so it is handed the app's words here.
+setWords(t, tn, tx, bidi)
+
+// ---------------------------------------------------------------- the tree, changed without changing it
+
+export function replaceNode(root: Node, id: string, fn: (n: Node) => Node | null): Node {
+  if (root.id === id) return fn(root) || root
+  if (!root.children?.length) return root
+  let changed = false
+  const kids: Node[] = []
+  for (const c of root.children) {
+    if (c.id === id) { const r = fn(c); changed = true; if (r) kids.push(r); continue }
+    const r = replaceNode(c, id, fn)
+    if (r !== c) changed = true
+    kids.push(r)
+  }
+  return changed ? { ...root, children: kids } : root
+}
+
+export function findNode(root: Node, id: string): Node | null {
+  if (root.id === id) return root
+  for (const c of root.children || []) { const hit = findNode(c, id); if (hit) return hit }
+  return null
+}
+
+// carryOver: the page came again while some of it had been filled in here (a row that
+// arrived later, a grid scrolled three pages down). What was drawn stays until the new
+// page has it differently, so nothing flickers back to grey.
+export function carryOver(fresh: Document, drawn: Document | null): Document {
+  if (!drawn || fresh.page.id !== drawn.page.id) return fresh
+  const walk = (n: Node): Node => {
+    const was = n.state === 'deferred' || (moreOf(n) && n.children?.length) ? findNode(drawn.root, n.id) : null
+    if (was && was.type === n.type) {
+      if (n.state === 'deferred' && was.state !== 'deferred' && was.state !== 'error') return was
+      const a = n.children || [], b = was.children || []
+      if (n.state !== 'deferred' && b.length > a.length && a.every((c, i) => c.id === b[i].id)) return { ...n, children: [...a, ...b.slice(a.length)], props: { ...n.props, more: moreOf(was) } } as Node
+    }
+    if (!n.children?.length) return n
+    const kids = n.children.map(walk)
+    return kids.some((k, i) => k !== n.children![i]) ? { ...n, children: kids } : n
+  }
+  const root = walk(fresh.root)
+  return root === fresh.root ? fresh : { ...fresh, root }
+}
+
+// ---------------------------------------------------------------- drawing a document
+
+type Handlers = Pick<PageCtx, 'act' | 'more' | 'busy' | 'failed' | 'setQuery' | 'menu'>
+
+const NOTHING: Handlers = { act: () => {}, more: () => {}, busy: () => false, failed: () => false, setQuery: () => {}, menu: () => {} }
+
+// PageView: a document, drawn. With no handlers it is a still drawing (the editor's preview).
+export function PageView({ doc, device, handlers, width, children }: { doc: Document; device: Device; handlers?: Handlers; width?: number; children?: ReactNode }) {
+  const model = useMemo(() => buildPage(doc), [doc])
+  const l = model.layout
+  const tv = l.formFactor === 'tv'
+  const box = useRef<HTMLDivElement | null>(null)
+  const [boxWidth, setBoxWidth] = useState(width || 0)
+  useLayoutEffect(() => {
+    if (width) { setBoxWidth(width); return }
+    const el = box.current
+    if (!el) return
+    const read = () => setBoxWidth(el.clientWidth)
+    read()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [width])
+  // A television's page is laid out on a canvas 1920 points wide, whatever the window.
+  const canvas = l.canvas?.width || 1920
+  const safe = (l.safeArea?.left || 0) + (l.safeArea?.right || 0)
+  const pt = tv && boxWidth > 0 ? boxWidth / (canvas - safe) : 1
+  const cols = useRef<Record<string, number>>({})
+  const inert = !handlers
+  const h = handlers || NOTHING
+  const reducedMotion = !!l.reducedMotion || device.capabilities.includes('reducedMotion')
+  const ctx = useMemo<PageCtx>(() => ({
+    doc, layout: l, device, tv, touch: device.capabilities.includes('touch') && !device.capabilities.includes('pointer'), reducedMotion, pt, inert,
+    act: h.act, more: h.more, busy: h.busy, failed: h.failed, setQuery: h.setQuery, menu: h.menu,
+    columns: (id, n) => { cols.current[id] = n },
+  }), [doc, l, device, tv, reducedMotion, pt, inert, h.act, h.more, h.busy, h.failed, h.setQuery, h.menu])
+  // What cards need to be pressed, the same from one page of items to the next (render/context.tsx).
+  const latest = useRef(h)
+  useLayoutEffect(() => { latest.current = h })
+  const press = useMemo<PressCtx>(() => ({
+    act: (a, from) => latest.current.act(a, from), menu: (card, at) => latest.current.menu(card, at), inert, externalLinks: l.externalLinks,
+  }), [inert, l.externalLinks])
+
+  // A page whose sections have all taken themselves off (each had nothing to show) says so, instead of a title over a blank page.
+  const [blank, setBlank] = useState(false)
+  useEffect(() => {
+    const el = box.current
+    if (!el || inert) return
+    const look = () => setBlank(!Array.from(el.querySelectorAll('section, .hub, a, button, img, canvas, video, input, select, [role], [aria-busy=true], .sdui-draft, .sdui-screentime, .ui-notice')).some((x) => !x.closest('.sdui-nothing')))
+    const t = window.setTimeout(look, 1500)
+    const mo = new MutationObserver(() => { window.clearTimeout(t); window.setTimeout(look, 600) })
+    mo.observe(el, { childList: true, subtree: true })
+    return () => { window.clearTimeout(t); mo.disconnect() }
+  }, [doc, inert])
+
+  // The shell's optional regions (status bar, system dock) show what this page gives them, while it shows.
+  useEffect(() => { if (inert) return; setPageDocument(doc); return () => setPageDocument(undefined) }, [doc, inert])
+  // The dock's height as drawn, for the frame (FrameState.dock): its corner view stands above it.
+  useEffect(() => {
+    const dock = inert ? null : box.current?.querySelector<HTMLElement>('.sdui-dock')
+    if (!dock) return
+    const seen = new ResizeObserver(() => setPageDock(dock.getBoundingClientRect().height))
+    seen.observe(dock)
+    return () => { seen.disconnect(); setPageDock(0) }
+  }, [doc, inert])
+  useEffect(() => { if (inert) return; setPageRegions(doc.regions && { statusBar: doc.regions.statusBar?.map((s) => (s.text ? { ...s, text: tx(s.text) } : s)), systemDock: doc.regions.systemDock?.map((d) => ({ ...d, label: tx(d.label) })) }); return () => setPageRegions(undefined) }, [doc.regions, inert])
+
+  // The arrows of a remote, a game pad or the keyboard follow the page's order.
+  const left = useRef<Record<string, string>>({})
+  useEffect(() => {
+    const el = box.current
+    if (!el || inert) return
+    const map = focusMap(doc.root, (id, sent) => cols.current[id] || sent)
+    const onFocus = (e: FocusEvent) => {
+      const at = (e.target as HTMLElement).closest?.('[data-sdui-focus]')?.getAttribute('data-sdui-focus')
+      if (at && map.stopOf[at] !== undefined) left.current[map.stops[map.stopOf[at]].id] = at
+    }
+    el.addEventListener('focusin', onFocus)
+    const release = setPageMove(el, (cur, dir, focus) => movePage(el, cur, dir, focus, focusMap(doc.root, (id, sent) => cols.current[id] || sent, (id) => creditLinesIn(el, id)), left.current))
+    return () => { el.removeEventListener('focusin', onFocus); release() }
+  }, [doc.root, inert])
+
+  const first = model.root.children[0]
+  // Home never shows the word "Home" over its own picture: with a featured picture anywhere on it (even below a
+  // "Finish setting up" notice) the page's name is for screen readers only. A look whose Home has no picture keeps it.
+  const homeWithPicture = doc.page.kind === 'home' && model.root.children.some((c) => c.type === 'Hero')
+  const title = model.root.label || tx(doc.page.title)
+  // A page whose first row says the page's name (Photos with one library, "Photos") shows that row's heading only:
+  // the same word twice, one above the other, reads as a mistake. Only a row that draws its heading counts: Collections'
+  // grid is labelled Collections for screen readers but draws no heading, which left the page with no title at all.
+  // A native view that draws its own head: the TV guide, or one whose page says so (ownHeading).
+  // Others (WittyInk's bookshelf starts with its tabs) are under the page's title, as any other row is (#874).
+  const drawsOwnHead = (n: typeof first) => n?.type === 'NativeView' && (n.node.props?.ownHeading === true)
+  const sameWords = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
+  const inSettings = useInSettings()
+  const PageHead = slot('pageHead')
+  const ownHeading = !first || homeWithPicture || first.type === 'Hero' || first.type === 'DetailHeader' || drawsOwnHead(first) || (first.type === 'Text' && first.node.props?.role === 'pageTitle')
+    || ((first.type === 'Shelf' || first.type === 'Grid') && sameWords(first.text?.title, title))
+  const style = {
+    '--sdui-gap': px(sectionGap(l), pt), '--sdui-card-gap': px(cardGap(l), pt), '--sdui-dock-h': px(l.dock.height, pt), '--sdui-text-hint': tv ? px(l.dock.hintSize, pt) : l.dock.hintSize / 16 + 'rem', '--section-gap': px(sectionGap(l), pt), '--sdui-pt': String(pt),
+    '--sdui-xs': px(l.spacing.xs || 4, pt), '--sdui-s': px(l.spacing.s || 8, pt), '--sdui-m': px(l.spacing.m || 16, pt), '--sdui-l': px(l.spacing.l || 24, pt), '--sdui-xl': px(l.spacing.xl || 48, pt),
+    // Its text sizes: on a television in its own points; elsewhere in rem, so that larger text chosen in the browser counts.
+    ...Object.fromEntries(Object.entries(l.text).map(([role, size]) => [`--sdui-text-${role}`, tv ? px(size, pt) : size / 16 + 'rem'])),
+    ...scopeStyle(doc.theme), ...scopeStyle(doc.root),
+  } as CSSProperties
+  return (
+    <Ctx.Provider value={ctx}>
+      <PressContext.Provider value={press}>
+      <div ref={box} className={`sdui ff-${l.formFactor} bp-${l.breakpoint} density-${l.density || 'comfortable'} kind-${doc.page.kind}` + (inert ? ' inert' : '')} style={style}
+        data-sdui-page={doc.page.id} data-node={model.root.id} data-type="Page" data-scope={model.root.scope || doc.theme?.scope || undefined} data-root-scope={model.root.scope} data-focus-engine={l.focusEngine ? '' : undefined} data-page-scope={doc.theme?.scope || undefined} data-source={doc.meta?.source === 'draft' ? 'draft' : undefined}>
+        {/* Opened inside Settings (pages/settings/open.ts), the page has Settings' head, as every Settings page does. */}
+        {title && (inSettings && !tv && PageHead ? <PageHead title={title} /> : <h1 className={tv || ownHeading ? 'sr-only' : 'sdui-page-title'}>{title}</h1>)}
+        {children}
+        <Sections views={model.root.children} />
+        {/* A title's own facts, where else it is listed and the small print go here, after its episodes, cast and more like it (DetailExtras). */}
+        {doc.page.kind === 'detail' && <div className="sdui-page-end" data-sdui-end />}
+        {blank && <div className="sdui-nothing"><EmptyState icon={<IconInfo />} title={t('Nothing here yet')} text={t('When there is something for this page, it will appear here. Check back after you add media or turn a module on.')} /></div>}
+      </div>
+      </PressContext.Provider>
+    </Ctx.Provider>
+  )
+}
+
+// movePage: one press of an arrow on a server-driven page. true: focus moved (or stays,
+// at the end of a row); undefined: nothing on this page that way, so whatever is around
+// the page may have the key.
+// Which parts of a Credits section share each line, as drawn (render/components.tsx, CreditsView).
+function creditLinesIn(page: HTMLElement, id: string): string[][] | undefined {
+  const section = page.querySelector(`[data-credits-for="${CSS.escape(id)}"]`)
+  if (!section) return undefined
+  return Array.from(section.querySelectorAll<HTMLElement>('[data-credits-line]')).map((l) => Array.from(l.querySelectorAll<HTMLElement>('[data-credits-part]')).map((p) => p.dataset.creditsPart || ''))
+}
+
+function movePage(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTMLElement) => void, map: ReturnType<typeof focusMap>, left: Record<string, string>): boolean | undefined {
+  const byId = (id: string) => page.querySelector<HTMLElement>(`[data-sdui-focus="${CSS.escape(id)}"]`)
+  const parts = (stop: HTMLElement) => Array.from(stop.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled])')).filter((el) => !el.hasAttribute('data-nav-skip') && el.tabIndex >= 0 && el.getClientRects().length > 0)
+  const into = (id: string | null): boolean | undefined => {
+    if (!id) return undefined
+    const el = byId(id)
+    if (!el) return undefined
+    // A stop with parts of its own (a spotlight, a title's header) starts on its main one.
+    if (el.hasAttribute('data-sdui-stop')) {
+      const inside = parts(el)
+      const to = inside.find((x) => x.matches('[data-tv-first]')) || inside[0]
+      if (!to) return undefined
+      focus(to)
+      return true
+    }
+    focus(el)
+    return true
+  }
+  const sideways = (list: HTMLElement[]): boolean | undefined => {
+    const i = list.indexOf(cur)
+    const to = list[i + (dir === 'right' ? 1 : -1)]
+    if (to) { focus(to); return true }
+    return dir === 'right' || !document.querySelector('.sidebar:not([aria-hidden=true])') ? true : undefined
+  }
+  // Inside a stop: its own buttons or fields, in the order given.
+  const stop = cur.closest<HTMLElement>('[data-sdui-stop]')
+  if (stop && page.contains(stop)) {
+    const id = stop.getAttribute('data-sdui-stop')!
+    if (dir === 'left' || dir === 'right') {
+      const keys = cur.closest('[data-sdui-keys]')
+      if (keys) return undefined // a keyboard of letters is a grid of its own
+      const list = parts(stop)
+      const i = list.indexOf(cur)
+      const to = list[i + (dir === 'right' ? 1 : -1)]
+      if (to) { focus(to); return true }
+      // Past the ends of a spotlight's buttons: the next or previous title.
+      const dots = Array.from(stop.querySelectorAll<HTMLElement>('[data-sdui-slide]'))
+      if (dots.length > 1) {
+        const at = dots.findIndex((d) => d.getAttribute('aria-current') === 'true')
+        dots[(at + (dir === 'right' ? 1 : -1) + dots.length) % dots.length].click()
+        requestAnimationFrame(() => { const again = parts(stop); (again.find((x) => x.matches('[data-tv-first]')) || again[0])?.focus({ preventScroll: true }) })
+        return true
+      }
+      return sideways(list)
+    }
+    if (cur.closest('[data-sdui-keys]')) return undefined
+    return into(nextFocus(map, id, dir, left))
+  }
+  // A row's heading (its See all, a show's seasons): beside the row, above its cards.
+  const head = cur.closest<HTMLElement>('[data-sdui-head]')
+  if (head && page.contains(head)) {
+    const section = head.parentElement
+    const member = section?.querySelector<HTMLElement>('[data-sdui-focus]:not([data-sdui-stop])')
+    const memberId = member?.getAttribute('data-sdui-focus') || ''
+    if (dir === 'left' || dir === 'right') return sideways(parts(head))
+    if (dir === 'down') {
+      if (!member || map.stopOf[memberId] === undefined) return undefined
+      const group = map.stops[map.stopOf[memberId]]
+      return into(left[group.id] && group.members.includes(left[group.id]) ? left[group.id] : group.members[0])
+    }
+    if (!memberId || map.stopOf[memberId] === undefined) return undefined
+    const above = map.stops[map.stopOf[memberId] - 1]
+    return above ? into(left[above.id] && above.members.includes(left[above.id]) ? left[above.id] : above.members[0]) : undefined
+  }
+  const id = cur.closest('[data-sdui-focus]')?.getAttribute('data-sdui-focus')
+  if (!id || map.stopOf[id] === undefined) return undefined
+  const to = nextFocus(map, id, dir, left)
+  if (to === null) {
+    if (dir === 'left') return document.querySelector('.sidebar:not([aria-hidden=true])') ? undefined : true
+    if (dir === 'right') return true
+    return undefined
+  }
+  // Up out of a group's first row: its own heading first, where that has something to press. A section of several
+  // rows (cast and crew, a row for each part) goes up its own rows before that.
+  const section = byId(id)?.closest('[data-sdui-section], .sdui-tabs')
+  const target = byId(to)
+  if (dir === 'up' && map.stopOf[to] !== map.stopOf[id] && !(target && section?.contains(target))) {
+    const own = section?.querySelector<HTMLElement>(':scope > [data-sdui-head]')
+    const pressable = own ? parts(own) : []
+    if (pressable.length) { focus(pressable.find((x) => x.matches('.active, [aria-selected=true], [aria-checked=true], [aria-pressed=true]')) || pressable[0]); return true }
+  }
+  return into(to)
+}
+

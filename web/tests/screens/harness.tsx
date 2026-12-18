@@ -8,7 +8,7 @@ import { MemoryRouter } from 'react-router-dom'
 // The app's styles, in the order main.tsx has them.
 import '../../src/pages/setup/setup.css'
 import '../../src/pages/pair.css'
-import { PageView } from '../../src/sdui/SduiPage'
+import { PageView } from '../../src/sdui/PageView'
 import '../../src/styles.css'
 import '../../src/design2.css'
 import '../../src/finish.css'

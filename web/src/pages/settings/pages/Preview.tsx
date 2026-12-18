@@ -10,7 +10,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { ApiError } from '../../../api'
 import { fetchPage } from '../../../sdui/client'
 import type { Device } from '../../../sdui/device'
-import { PageView } from '../../../sdui/SduiPage'
+import { PageView } from '../../../sdui/PageView'
 import type { Document } from '../../../sdui/screens'
 import { list, t, tx } from '../../../i18n'
 import { Button, Field, Input, Segmented, Select, Spinner } from '../../../ui'

@@ -5,8 +5,9 @@ import { brandParts, DEFAULT_NAME } from '../../brandName'
 import { markStyle, type BrandColor, type StyledPart } from '../../brandStyle.ts'
 import { BrandText } from '../../components/BrandText'
 import { t } from '../../i18n'
-import { IconCheck, IconFilm, IconInfo } from '../../icons'
+import { IconCheck, IconInfo } from '../../icons'
 import { LinkButton } from '../../ui/Button'
+import { EmptyState } from '../../ui/EmptyState'
 import { Input, Select, Textarea } from '../../ui/Field'
 import type { NamePart, ServerInfo } from '../api/client.generated'
 import { useTitle } from './a11y'
@@ -51,16 +52,6 @@ export function Spinner() {
   return <div className="loading-box" role="status" aria-label={t('Loading')}><div className="spinner" /></div>
 }
 
-export function EmptyState({ title, text, action, icon = <IconFilm /> }: { title: string; text?: ReactNode; action?: ReactNode; icon?: ReactNode }) {
-  return (
-    <div className="empty">
-      <span className="empty-ic" aria-hidden="true">{icon}</span>
-      <h2 className="empty-title">{title}</h2>
-      {text && <p>{text}</p>}
-      {action}
-    </div>
-  )
-}
 
 /** A page that couldn't be read. It is announced, and the person may try again. */
 export function LoadFailed({ what, why, retry }: { what: string; why: string; retry?: () => void }) {

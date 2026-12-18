@@ -6,7 +6,9 @@ import { api, recentMissingModule, recentOutdatedModule } from '../api'
 import LogsLink from '../components/LogsLink'
 import { ModuleMissing } from '../components/ModuleMissing'
 import { useMedia } from './useMedia'
-import { IconFilm, IconInfo, IconLeft, IconPlay, IconRight } from '../icons'
+// Module bundles import this from here (moduleApp.ts, WittyModule kit/web/app-exports.json).
+export { EmptyState } from './EmptyState'
+import { IconInfo, IconLeft, IconPlay, IconRight } from '../icons'
 import { num, t } from '../i18n'
 
 // What the content sits on: Card, the poster card, Shelf (a titled row of them),
@@ -166,16 +168,6 @@ export function shapeFor(path: string): PageShape {
   return 'page'
 }
 
-export function EmptyState({ title, text, action, icon = <IconFilm /> }: { title: string; text?: ReactNode; action?: ReactNode; icon?: ReactNode }) {
-  return (
-    <div className="empty">
-      <span className="empty-ic" aria-hidden="true">{icon}</span>
-      <h2 className="empty-title">{title}</h2>
-      {text && <p>{text}</p>}
-      {action}
-    </div>
-  )
-}
 
 // A page that couldn't load, which is not the same as having nothing to show.
 export function LoadError({ what, onRetry }: { what: string; onRetry?: () => void }) {

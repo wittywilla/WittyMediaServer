@@ -45,6 +45,8 @@ export type Slots = {
   /** A short looping video behind a title's or an album's header. */
   titleCanvas?: ComponentType<{ itemId: number | undefined }>
   albumCanvas?: ComponentType<{ trackIds: number[] }>
+  /** A page's title where it is shown among the app's settings. */
+  pageHead?: ComponentType<{ title: string }>
 }
 let slots: Slots = {}
 export function setSlots(s: Slots) { slots = s }

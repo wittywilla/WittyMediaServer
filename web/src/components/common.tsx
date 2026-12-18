@@ -15,7 +15,10 @@ import { ScanControl, type ScanMode, type ScanProgress } from './ScanControl'
 import { t, tn, bidi } from '../i18n'
 
 // The shared parts, under the names pages import them by.
-export { CardRow, EmptyState, LoadError, PageSkeleton, SkeletonGrid, Spinner } from '../ui/Surface'
+export { CardRow, LoadError, PageSkeleton, SkeletonGrid, Spinner } from '../ui/Surface'
+export { EmptyState } from '../ui/EmptyState'
+// Module bundles import this from here (moduleApp.ts, WittyModule kit/web/app-exports.json).
+export { artHue, Placeholder } from '../ui/Placeholder'
 
 // The way back up: the library (or show) a page belongs to.
 export function BackLink({ to, label }: { to: string; label: string }) {

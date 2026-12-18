@@ -15,7 +15,8 @@ import { kindName, roleName } from './roles'
 import { useSession } from './session'
 import { useHeadingFocus, useTitle } from './ui/a11y'
 import { PlayerHost } from './player/PlayerHost'
-import { Brand, BrandMark, EmptyState, LoadFailed, NotFound, Spinner } from './ui/parts'
+import { Brand, BrandMark, LoadFailed, NotFound, Spinner } from './ui/parts'
+import { EmptyState } from '../ui/EmptyState'
 import { why } from './words'
 
 const Settings = lazy(() => import('./settings/Settings'))

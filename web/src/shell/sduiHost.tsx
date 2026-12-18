@@ -11,6 +11,7 @@ import { setWire, type Answer, type AskOptions, type Wire } from '../sdui/client
 import { query } from '../sdui/device'
 import { setAddresses, setSlots, SduiHostProvider, type SduiHost } from '../sdui/host'
 import { setPrefStore, type UI } from '../ui/userPrefs'
+import { PageHead } from '../pages/settings/ui'
 
 async function askV1<T>(method: string, path: string, opts: AskOptions = {}): Promise<Answer<T>> {
   const headers: Record<string, string> = { ...(opts.headers || {}) }
@@ -60,6 +61,7 @@ setSlots({
   nativeView: lazy(() => import('../sdui/render/NativeViewHost')),
   titleCanvas: lazy(() => import('../canvas/CanvasVideo').then((m) => ({ default: m.TitleCanvas }))),
   albumCanvas: lazy(() => import('../canvas/CanvasVideo').then((m) => ({ default: m.AlbumCanvas }))),
+  pageHead: PageHead,
 })
 
 // SduiHostFromShell: what the renderer needs, from the shell's own state.

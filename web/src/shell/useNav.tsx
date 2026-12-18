@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+// Module bundles import this from here (moduleApp.ts, WittyModule kit/web/app-exports.json).
+export { useMedia } from '../ui/useMedia'
 import { api, getToken, serverBase } from '../api'
 import { tx } from '../i18n'
 import { IconChart, IconHome, IconLibrary, IconPlug, IconTv, libIcon } from '../icons'

@@ -758,3 +758,77 @@ async fn the_artwork_choices_ask_every_source_that_has_the_title() {
     assert_eq!(from("tvmaze"), 1, "{choices:?}");
     assert!(choices.candidates.iter().any(|c| c.url == "https://images.invalid/maze-poster.jpg"));
 }
+
+fn count(queue: &MatchQueue, state: &str) -> i32 {
+    queue.counts.iter().find(|c| c.state == state).map_or(-1, |c| c.count)
+}
+
+#[tokio::test]
+async fn the_match_queue_lists_what_needs_a_look_and_a_search_fills_in_suggestions() {
+    let (server, owner) = started().await;
+    let root = tempfile::tempdir().unwrap();
+    let (library, lantern, _) = films(&server, &owner, root.path(), "Films").await;
+    keyed(&owner).await;
+    let ask = |search: Option<&str>, state: Option<&str>| GetMatchQueueQuery {
+        library: Some(library.clone()),
+        search: search.map(Into::into),
+        state: state.map(Into::into),
+        ..Default::default()
+    };
+    // Nothing is matched, so both films need a look, the least sure first, and the tabs say how many.
+    let queue = owner.get_match_queue(&ask(None, None)).await.unwrap();
+    assert_eq!((queue.total, queue.rows.len()), (2, 2));
+    assert!(queue.rows.iter().all(|r| r.state == "unmatched" && r.confidence == 0 && r.suggestions.is_empty()));
+    assert_eq!(
+        (count(&queue, "review"), count(&queue, "unmatched"), count(&queue, "all"), count(&queue, "ok")),
+        (2, 2, 2, 0)
+    );
+    assert_eq!(queue.rows[0].target, "item");
+    // The text is looked for in the name and the file's name; the tabs are counted before it.
+    let found = owner.get_match_queue(&ask(Some("KITE"), None)).await.unwrap();
+    assert_eq!((found.total, count(&found, "all")), (1, 2));
+    assert_eq!(owner.get_match_queue(&ask(None, Some("manual"))).await.unwrap().total, 0);
+    let paged = GetMatchQueueQuery { limit: Some(1), offset: Some(1), ..ask(None, Some("all")) };
+    let page = owner.get_match_queue(&paged).await.unwrap();
+    assert_eq!((page.rows.len(), page.total), (1, 2));
+    // Only a library that exists, and nobody else may ask.
+    let nobody = GetMatchQueueQuery { library: Some("424242".into()), ..Default::default() };
+    assert_eq!(owner.get_match_queue(&nobody).await.unwrap().total, 0);
+    assert_eq!(code(server.client().get_match_queue(&ask(None, None)).await), "signed_out");
+
+    // Nothing runs until it is asked; then every title with no suggestion gets some, and nothing is chosen.
+    assert!(!owner.get_match_suggestions().await.unwrap().running);
+    assert!(owner.start_match_suggestions(&SuggestAllInput { library: None }).await.unwrap().started);
+    let mut filled = None;
+    for _ in 0..200 {
+        let queue = owner.get_match_queue(&ask(None, None)).await.unwrap();
+        if queue.rows.iter().all(|r| !r.suggestions.is_empty()) && !owner.get_match_suggestions().await.unwrap().running
+        {
+            filled = Some(queue);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let filled = filled.expect("the suggestions did not arrive");
+    assert!(filled.rows.iter().all(|r| r.state == "unmatched" && r.source.is_none()));
+    assert!(filled.rows[0].suggestions.iter().any(|c| c.source == "tmdb" && c.id == "11"));
+    let progress = owner.get_match_suggestions().await.unwrap();
+    assert_eq!((progress.running, progress.done, progress.total), (false, 2, 2));
+    // Chosen, a title leaves the queue; the suggestions are no longer needed.
+    owner
+        .match_title("item", &lantern, &MatchChoice { source: "tmdb".into(), id: "11".into(), fields: None })
+        .await
+        .unwrap();
+    let after = owner.get_match_queue(&ask(None, Some("all"))).await.unwrap();
+    assert_eq!(count(&after, "manual"), 1);
+    // Asking again looks at nothing new, and a run can be stopped.
+    assert!(owner.start_match_suggestions(&SuggestAllInput { library: Some(library.clone()) }).await.unwrap().started);
+    owner.stop_match_suggestions().await.unwrap();
+    for _ in 0..200 {
+        if !owner.get_match_suggestions().await.unwrap().running {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(!owner.get_match_suggestions().await.unwrap().running);
+}

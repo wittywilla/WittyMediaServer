@@ -1087,6 +1087,63 @@ export interface RemapResult {
   changed: number
 }
 
+export interface QueueRow {
+  /** item or show. */
+  target: string
+  id: string
+  libraryId: string
+  title: string
+  year?: number
+  /** The name its file or folder has. */
+  file: string
+  /** movie or show. */
+  kind: string
+  /** The service of its match. */
+  source?: string
+  sourceId?: string
+  sourceLabel?: string
+  url?: string
+  poster: string
+  updatedAt: string
+  /** 0 to 100. */
+  confidence: number
+  reasons: string[]
+  /** unmatched, low, ok, manual or none. */
+  state: string
+  suggestions: MatchCandidate[]
+}
+
+export interface QueueCount {
+  /** review, unmatched, low, ok, manual, none or all. */
+  state: string
+  count: number
+}
+
+export interface MatchQueue {
+  rows: QueueRow[]
+  total: number
+  counts: QueueCount[]
+}
+
+export interface SuggestAllInput {
+  /** Only this library; left out or 0 is all of them. */
+  library?: string
+}
+
+export interface SuggestProgress {
+  running: boolean
+  library?: string
+  done: number
+  total: number
+  /** Titles that got suggestions. */
+  found: number
+}
+
+export interface SuggestStarted {
+  started: boolean
+  job: SuggestProgress
+}
+
 export interface PlaybackRequest {
   device: PlaybackDevice
   /** Where to start. Left out, where this account got to. */
@@ -1852,6 +1909,19 @@ export interface ListRemovedTitlesQuery {
   library?: string
 }
 
+/** What `getMatchQueue` can be asked. */
+export interface GetMatchQueueQuery {
+  /** Only this library. */
+  library?: string
+  /** review (unmatched and low, the default), unmatched, low, ok, manual, none or all. */
+  state?: string
+  /** Only titles whose name or file name holds this text. */
+  search?: string
+  /** 100 when left out. */
+  limit?: number
+  offset?: number
+}
+
 /** What `getPagePersonal` can be asked. */
 export interface GetPagePersonalQuery {
   for: PersonalFor
@@ -2210,6 +2280,18 @@ export const getEpisodeMap = (http: Http, target: string, id: string, options?: 
 
 /** Renumber some of a show's files; the numbers are locked so a scan keeps them. */
 export const remapEpisodes = (http: Http, target: string, id: string, body: EpisodeRemap, options?: Options): Promise<RemapResult> => http.json('PUT', `/meta/${segment(target)}/${segment(id)}/episodes`, body, options)
+
+/** The titles that need a match decision, the least sure first, with the counts for each tab. */
+export const getMatchQueue = (http: Http, query?: GetMatchQueueQuery, options?: Options): Promise<MatchQueue> => http.json('GET', `/match/queue${search(query)}`, undefined, options)
+
+/** Search the sources for every title that needs a match and has no suggestions yet, in the background, one title at a time. */
+export const startMatchSuggestions = (http: Http, body: SuggestAllInput, options?: Options): Promise<SuggestStarted> => http.json('POST', '/match/suggest-all', body, options)
+
+/** How the search for suggestions is going. */
+export const getMatchSuggestions = (http: Http, options?: Options): Promise<SuggestProgress> => http.json('GET', '/match/suggest-all', undefined, options)
+
+/** Stop the search for suggestions after the title it is on. */
+export const stopMatchSuggestions = (http: Http, options?: Options): Promise<SuggestProgress> => http.json('DELETE', '/match/suggest-all', undefined, options)
 
 /**
  * Say what this device can play, and get the best way to play the title on it.

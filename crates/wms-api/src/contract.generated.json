@@ -3802,6 +3802,160 @@
         }
       }
     },
+    "/match/queue": {
+      "get": {
+        "operationId": "getMatchQueue",
+        "tags": [
+          "meta"
+        ],
+        "summary": "The titles that need a match decision, the least sure first, with the counts for each tab.",
+        "description": "Worked out from what is stored: asking does not ask any metadata source.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this library."
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "review (unmatched and low, the default), unmatched, low, ok, manual, none or all."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only titles whose name or file name holds this text."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "description": "100 when left out."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchQueue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/match/suggest-all": {
+      "post": {
+        "operationId": "startMatchSuggestions",
+        "tags": [
+          "meta"
+        ],
+        "summary": "Search the sources for every title that needs a match and has no suggestions yet, in the background, one title at a time.",
+        "description": "Nothing is chosen for anyone, and nothing runs unless this is asked. A run that is going already is left alone: started is false.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestAllInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "What asking did.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestStarted"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "get": {
+        "operationId": "getMatchSuggestions",
+        "tags": [
+          "meta"
+        ],
+        "summary": "How the search for suggestions is going.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestProgress"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "stopMatchSuggestions",
+        "tags": [
+          "meta"
+        ],
+        "summary": "Stop the search for suggestions after the title it is on.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestProgress"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items/{itemId}/playback": {
       "post": {
         "operationId": "startPlayback",
@@ -8216,6 +8370,189 @@
           "changed": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "QueueRow": {
+        "type": "object",
+        "required": [
+          "target",
+          "id",
+          "libraryId",
+          "title",
+          "file",
+          "kind",
+          "poster",
+          "updatedAt",
+          "confidence",
+          "reasons",
+          "state",
+          "suggestions"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "item or show."
+          },
+          "id": {
+            "type": "string"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "file": {
+            "type": "string",
+            "description": "The name its file or folder has."
+          },
+          "kind": {
+            "type": "string",
+            "description": "movie or show."
+          },
+          "source": {
+            "type": "string",
+            "description": "The service of its match."
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "poster": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confidence": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 to 100."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string",
+            "description": "unmatched, low, ok, manual or none."
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchCandidate"
+            }
+          }
+        }
+      },
+      "QueueCount": {
+        "type": "object",
+        "required": [
+          "state",
+          "count"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "review, unmatched, low, ok, manual, none or all."
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "MatchQueue": {
+        "type": "object",
+        "required": [
+          "rows",
+          "total",
+          "counts"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "counts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueCount"
+            }
+          }
+        }
+      },
+      "SuggestAllInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "library": {
+            "type": "string",
+            "description": "Only this library; left out or 0 is all of them."
+          }
+        }
+      },
+      "SuggestProgress": {
+        "type": "object",
+        "required": [
+          "running",
+          "done",
+          "total",
+          "found"
+        ],
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "library": {
+            "type": "string"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "found": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Titles that got suggestions."
+          }
+        }
+      },
+      "SuggestStarted": {
+        "type": "object",
+        "required": [
+          "started",
+          "job"
+        ],
+        "properties": {
+          "started": {
+            "type": "boolean"
+          },
+          "job": {
+            "$ref": "#/components/schemas/SuggestProgress"
           }
         }
       },

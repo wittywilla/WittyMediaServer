@@ -4767,6 +4767,171 @@ impl Validate for RemapResult {
     }
 }
 
+/// `QueueRow`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QueueRow {
+    /// item or show.
+    pub target: String,
+    /// `id`
+    pub id: String,
+    /// `libraryId`
+    #[serde(rename = "libraryId")]
+    pub library_id: String,
+    /// `title`
+    pub title: String,
+    /// `year`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    /// The name its file or folder has.
+    pub file: String,
+    /// movie or show.
+    pub kind: String,
+    /// The service of its match.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// `sourceId`
+    #[serde(rename = "sourceId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_id: Option<String>,
+    /// `sourceLabel`
+    #[serde(rename = "sourceLabel")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_label: Option<String>,
+    /// `url`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// `poster`
+    pub poster: String,
+    /// `updatedAt`
+    #[serde(rename = "updatedAt")]
+    pub updated_at: String,
+    /// 0 to 100.
+    pub confidence: i32,
+    /// `reasons`
+    pub reasons: Vec<String>,
+    /// unmatched, low, ok, manual or none.
+    pub state: String,
+    /// `suggestions`
+    pub suggestions: Vec<MatchCandidate>,
+}
+
+impl Validate for QueueRow {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.suggestions;
+        {
+            let at = &format!("{at}/suggestions");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `QueueCount`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QueueCount {
+    /// review, unmatched, low, ok, manual, none or all.
+    pub state: String,
+    /// `count`
+    pub count: i32,
+}
+
+impl Validate for QueueCount {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `MatchQueue`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatchQueue {
+    /// `rows`
+    pub rows: Vec<QueueRow>,
+    /// `total`
+    pub total: i32,
+    /// `counts`
+    pub counts: Vec<QueueCount>,
+}
+
+impl Validate for MatchQueue {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.rows;
+        {
+            let at = &format!("{at}/rows");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.counts;
+        {
+            let at = &format!("{at}/counts");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `SuggestAllInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct SuggestAllInput {
+    /// Only this library; left out or 0 is all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+}
+
+impl Validate for SuggestAllInput {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SuggestProgress`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SuggestProgress {
+    /// `running`
+    pub running: bool,
+    /// `library`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+    /// `done`
+    pub done: i32,
+    /// `total`
+    pub total: i32,
+    /// Titles that got suggestions.
+    pub found: i32,
+}
+
+impl Validate for SuggestProgress {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SuggestStarted`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SuggestStarted {
+    /// `started`
+    pub started: bool,
+    /// `job`
+    pub job: SuggestProgress,
+}
+
+impl Validate for SuggestStarted {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.job;
+        v.validate(&format!("{at}/job"))?;
+
+        Ok(())
+    }
+}
+
 /// `PlaybackRequest`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -6747,6 +6912,39 @@ pub struct ListRemovedTitlesQuery {
 
 impl Validate for ListRemovedTitlesQuery {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `getMatchQueue` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetMatchQueueQuery {
+    /// Only this library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+    /// review (unmatched and low, the default), unmatched, low, ok, manual, none or all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    /// Only titles whose name or file name holds this text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<String>,
+    /// 100 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+    /// `offset`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<i32>,
+}
+
+impl Validate for GetMatchQueueQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(500), &format!("{at}/limit"))?;
+        }
+        if let Some(v) = &self.offset {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/offset"))?;
+        }
         Ok(())
     }
 }

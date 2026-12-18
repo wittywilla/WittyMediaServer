@@ -6,6 +6,8 @@
 //! `{target}` is a check (an item is a film or an episode, a show is a show) and not a second table.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use axum::response::Response;
 use wms_api::{Outcome, Problem, rt::Upload, server::MetaApi};
@@ -598,5 +600,103 @@ impl MetaApi for App {
         let changed =
             self.library.remap_episodes(item, list, account_of(&caller)?, &s).await.map_err(library_problem)?;
         Ok(RemapResult { changed: i32::try_from(changed).unwrap_or(i32::MAX) }.into())
+    }
+
+    async fn get_match_queue(&self, _: Caller, query: GetMatchQueueQuery) -> Outcome<MatchQueue> {
+        let library = query.library.as_deref().map(number).transpose()?.filter(|l| *l != 0);
+        let count = |n: Option<i32>| n.and_then(|n| usize::try_from(n).ok());
+        let found = self
+            .library
+            .match_queue(lib::QueueQuery {
+                library,
+                state: query.state,
+                search: query.search,
+                limit: count(query.limit).filter(|l| *l > 0),
+                offset: count(query.offset).unwrap_or(0),
+            })
+            .await
+            .map_err(library_problem)?;
+        let to_i32 = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+        Ok(MatchQueue {
+            rows: found
+                .rows
+                .into_iter()
+                .map(|r| QueueRow {
+                    target: if r.kind == "show" { "show" } else { "item" }.to_owned(),
+                    id: r.id.to_string(),
+                    library_id: r.library_id.to_string(),
+                    title: r.title,
+                    year: r.year,
+                    file: r.file_name,
+                    kind: r.kind,
+                    source: r.provider,
+                    source_id: r.provider_id,
+                    source_label: r.source_label,
+                    url: r.url,
+                    poster: r.poster,
+                    updated_at: when(r.updated_at),
+                    confidence: i32::from(r.confidence),
+                    reasons: r.reasons,
+                    state: r.state,
+                    suggestions: r.suggestions.into_iter().map(candidate).collect(),
+                })
+                .collect(),
+            total: to_i32(found.total),
+            counts: found.counts.into_iter().map(|(state, n)| QueueCount { state, count: to_i32(n) }).collect(),
+        }
+        .into())
+    }
+
+    async fn start_match_suggestions(&self, _: Caller, body: SuggestAllInput) -> Outcome<SuggestStarted> {
+        let library = body.library.as_deref().map(number).transpose()?.unwrap_or(0);
+        let stop = Arc::new(AtomicBool::new(false));
+        let started = {
+            let mut held =
+                self.scan.suggesting.lock().map_err(|_| Problem::internal(&"the search's lock is broken"))?;
+            if self.library.suggest_status().running {
+                false
+            } else {
+                *held = Some(Arc::clone(&stop));
+                true
+            }
+        };
+        if started {
+            let sources = self.scan.sources().await.map_err(problem)?;
+            let rows = self.library.clone();
+            tokio::spawn(async move {
+                // What it finds is kept for the queue; one that fails is asked again next time.
+                if let Err(error) = rows.suggest_matches(library, &sources, &stop).await {
+                    tracing::debug!(%error, "the search for suggested matches ended early");
+                }
+            });
+        }
+        Ok(SuggestStarted { started, job: self.suggest_progress() }.into())
+    }
+
+    async fn get_match_suggestions(&self, _: Caller) -> Outcome<SuggestProgress> {
+        Ok(self.suggest_progress().into())
+    }
+
+    async fn stop_match_suggestions(&self, _: Caller) -> Outcome<SuggestProgress> {
+        if let Some(stop) =
+            self.scan.suggesting.lock().map_err(|_| Problem::internal(&"the search's lock is broken"))?.as_ref()
+        {
+            stop.store(true, Ordering::Relaxed);
+        }
+        Ok(self.suggest_progress().into())
+    }
+}
+
+impl App {
+    fn suggest_progress(&self) -> SuggestProgress {
+        let s = self.library.suggest_status();
+        let to_i32 = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+        SuggestProgress {
+            running: s.running,
+            library: s.running.then(|| s.library.to_string()),
+            done: to_i32(s.done),
+            total: to_i32(s.total),
+            found: to_i32(s.found),
+        }
     }
 }

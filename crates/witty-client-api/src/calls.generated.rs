@@ -541,6 +541,26 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, path(&["meta", target, id, "episodes"])?, Some(body)).await
     }
 
+    /// The titles that need a match decision, the least sure first, with the counts for each tab.
+    pub async fn get_match_queue(&self, query: &GetMatchQueueQuery) -> Result<MatchQueue, Error> {
+        self.send(Method::GET, with_query(path(&["match", "queue"])?, query)?, None::<&()>).await
+    }
+
+    /// Search the sources for every title that needs a match and has no suggestions yet, in the background, one title at a time.
+    pub async fn start_match_suggestions(&self, body: &SuggestAllInput) -> Result<SuggestStarted, Error> {
+        self.send(Method::POST, path(&["match", "suggest-all"])?, Some(body)).await
+    }
+
+    /// How the search for suggestions is going.
+    pub async fn get_match_suggestions(&self) -> Result<SuggestProgress, Error> {
+        self.send(Method::GET, path(&["match", "suggest-all"])?, None::<&()>).await
+    }
+
+    /// Stop the search for suggestions after the title it is on.
+    pub async fn stop_match_suggestions(&self) -> Result<SuggestProgress, Error> {
+        self.send(Method::DELETE, path(&["match", "suggest-all"])?, None::<&()>).await
+    }
+
     /// Say what this device can play, and get the best way to play the title on it.
     ///
     /// Planned: the server answers 501 for now.

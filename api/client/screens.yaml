@@ -8,7 +8,7 @@ paths:
       summary: A page built for this person and this device, as an SDUI document. The first page is called home.
       description: The document's schema belongs to WittyScreens. Read it with the witty-screens crate.
       x-witty-auth: user
-            x-witty-raw: true
+      x-witty-raw: true
       parameters:
         - { name: screenId, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -30,7 +30,7 @@ paths:
       summary: The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
       description: Asked with the same request as a page, so it fits the same device. Read it with the witty-screens crate.
       x-witty-auth: user
-            x-witty-raw: true
+      x-witty-raw: true
       requestBody:
         required: true
         content:
@@ -191,7 +191,7 @@ paths:
         this person may not run (or a page that doesn't offer it), 413 an upload over the action's size, and 501 a
         command this server lists but doesn't run yet. A form's field errors are an Answer's errors, in a 200.
       x-witty-auth: user
-            x-witty-raw: true
+      x-witty-raw: true
       parameters:
         - { name: op, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
       requestBody:

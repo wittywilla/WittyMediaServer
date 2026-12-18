@@ -6,13 +6,13 @@ import { readFileSync } from 'node:fs'
 import { applyPatches } from './patch.ts'
 import { plan, resolve, withQuery } from './routes.ts'
 import { focusMap, next } from './focus.ts'
-import { body, draftOf, fromOldHome, move, setCardSize, setHidden, setPinned } from './personal.ts'
+import { body, draftOf, move, setCardSize, setHidden, setPinned } from './personal.ts'
 import { breakpoint, describe, deviceKey, query } from './device.ts'
 
-const fixture = (name) => JSON.parse(readFileSync(new URL(`../../../pkg/sdui/conformance/fixtures/${name}.json`, import.meta.url), 'utf8')).expected.document
+const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8')).expected.document
 
 const doc = () => ({
-  version: 1, catalog: 2, page: { id: 'p', kind: 'custom', title: 'P' }, layout: { formFactor: 'web', breakpoint: 'large', spacing: {}, text: {} }, meta: {},
+  version: 9, page: { id: 'p', kind: 'custom', title: 'P' }, layout: { formFactor: 'web', breakpoint: 'large', spacing: {}, text: {} }, meta: {},
   root: { type: 'Page', id: 'page', children: [
     { type: 'Shelf', id: 'a', props: { title: 'A' }, children: [{ type: 'Card', id: 'a:1' }, { type: 'Card', id: 'a:2' }] },
     { type: 'Text', id: 't', props: { text: 'hello' } },
@@ -205,11 +205,6 @@ test('customise: move, hide and pin as the server will apply them', () => {
   assert.deepEqual(body(d, { ...info, editable: false }), {})
 })
 
-test('customise: what the web app kept before carries over', () => {
-  assert.deepEqual(fromOldHome({ v: 2, order: ['jump', 'hero'], hidden: ['continue-reading', 'onnow'] }), { order: ['jump', 'hero'], hidden: ['jump', 'onnow'] })
-  assert.deepEqual(fromOldHome({ v: 1, order: ['continue'], hidden: [] }), null)
-})
-
 test('device: what each kind of window says it is', () => {
   const facts = { width: 1440, height: 900, tvMode: false, desktopShell: false, touch: false, pointer: true, reducedMotion: false, hdr: false, locale: 'en-GB', uhd: false }
   assert.equal(describe(facts).formFactor, 'web')
@@ -223,8 +218,8 @@ test('device: what each kind of window says it is', () => {
   assert.notEqual(deviceKey(describe(facts), 1440), deviceKey(describe(facts), 1000))
   assert.equal(deviceKey(describe(facts), 1440), deviceKey(describe(facts), 1300))
   const q = new URLSearchParams(query(describe({ ...facts, reducedMotion: true }), { library: '3', tab: undefined }))
-  assert.equal(q.get('catalog'), '8'); assert.equal(q.get('viewport'), '1440x900'); assert.equal(q.get('library'), '3')
-  assert.equal(q.get('views'), 'guide,photoTimeline,photoMap,coverFlow'); assert.ok(q.get('capabilities').includes('reducedMotion')); assert.equal(q.has('tab'), false)
+  assert.equal(q.has('catalog'), false, 'the version is the document\'s, not a request parameter'); assert.equal(q.get('viewport'), '1440x900'); assert.equal(q.get('library'), '3')
+  assert.equal(q.get('views'), 'coverFlow'); assert.ok(q.get('capabilities').includes('reducedMotion')); assert.ok(!q.get('capabilities').includes('moduleViews')); assert.equal(q.has('tab'), false)
 })
 
 test('the app\'s own tools: which pages get them, and which music tabs open the app\'s own page', async () => {
@@ -251,7 +246,7 @@ test('a browser names itself once, randomly, and the name goes with every reques
   assert.match(a, /^web-[a-z0-9]+$/)
   assert.equal(deviceName(false, store, () => 'zzzz'), a, 'kept')
   assert.match(deviceName(true, new Map() && { getItem: () => null, setItem: () => {} }, () => 'q1'), /^desktop-q1$/)
-  const d = describe({ width: 1280, height: 800, tvMode: false, desktopShell: false, touch: false, pointer: true, reducedMotion: false, hdr: false, locale: 'en', uhd: false }, [], a)
+  const d = describe({ width: 1280, height: 800, tvMode: false, desktopShell: false, touch: false, pointer: true, reducedMotion: false, hdr: false, locale: 'en', uhd: false }, a)
   assert.equal(new URLSearchParams(query(d)).get('device'), a)
 })
 

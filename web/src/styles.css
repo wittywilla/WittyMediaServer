@@ -6,7 +6,9 @@
    that only sets colours still gets every state right. */
 /* Inter 4.1 (SIL Open Font License, fonts/Inter-OFL.txt), served from here so every screen
    shows the same letters as the brand pictures (docs/BRAND.md) whatever fonts it has. */
-@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("/fonts/InterVariable.woff2") format("woff2"); }
+/* The one Inter every app measures and draws with (WittyModule crates/witty-screens-assets, copied by scripts/sdui-sdk.mjs):
+   its optical size is fixed, so letters are as wide in the browser as the frame measured them. */
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("/fonts/Inter.woff2") format("woff2"); }
 @font-face { font-family: "Inter"; font-style: italic; font-weight: 100 900; font-display: swap; src: url("/fonts/InterVariable-Italic.woff2") format("woff2"); }
 :root {
   /* ---- colour: set by themes (docs/THEMES.md) ---- */
@@ -288,14 +290,9 @@ input[type=range] { accent-color: var(--accent); }
 
 /* ---------------------------------------------------------------- layout */
 .app { display: flex; min-height: 100%; }
-.sidebar {
-  width: var(--sidebar); flex: none; background: var(--bg-2); border-inline-end: 1px solid var(--border); padding: var(--sp-3);
-  position: sticky; top: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; gap: 2px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin;
-}
+
 /* A server can have a long name of its own: it wraps here rather than being cut off. */
-.sidebar .brand .nav-text { min-width: 0; overflow-wrap: anywhere; }
-.sidebar .brand img { flex: none; }
-.sidebar .brand .brand-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; overflow-wrap: anywhere; line-height: var(--leading-tight); }
+
 .brand { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 var(--sp-2); margin-bottom: var(--sp-3); font-weight: 700; font-size: var(--text-lg); letter-spacing: var(--tracking-heading); font-optical-sizing: none; }
 .brand img { width: 28px; height: 28px; }
 .brand span { color: var(--fg); }
@@ -304,27 +301,19 @@ input[type=range] { accent-color: var(--accent); }
 .brand-name b { color: var(--brand-accent); font-weight: inherit; }
 /* Its copy for screen readers isn't copied with the name. */
 .brand-name > .sr-only { user-select: none; }
-.nav-section { color: var(--fg-3); font-size: var(--text-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: var(--tracking-label); padding: var(--sp-5) var(--sp-3) var(--sp-2); }
-.nav-link { display: flex; align-items: center; gap: var(--sp-3); min-height: 40px; padding: 0 var(--sp-3); border-radius: var(--r-md); color: var(--fg-2); font-weight: 500; font-size: var(--text-md); transition: background var(--dur-2), color var(--dur-2); }
-.nav-link:hover { background: var(--hover); color: var(--fg); }
-.nav-link.active { background: var(--accent-soft); color: var(--fg); font-weight: 600; }
-.nav-link svg { width: 1.125rem; height: 1.125rem; color: var(--fg-3); transition: color var(--dur-2); }
-.nav-link:hover svg { color: var(--fg-2); }
-.nav-link.active svg { color: var(--accent-text); }
-.nav-empty { padding: var(--sp-1) var(--sp-3); font-size: var(--text-sm); color: var(--fg-3); }
-.sidebar-footer { margin-top: auto; padding: var(--sp-4) var(--sp-3) var(--sp-2); color: var(--fg-3); font-size: var(--text-xs); }
+
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.topbar { position: sticky; top: 0; z-index: var(--z-topbar); display: flex; align-items: center; gap: var(--sp-3); min-height: var(--topbar-h); padding: var(--sp-3) var(--page-inset); background: var(--bg); }
+
 /* Content slides under the bar through a soft edge (no blur: a blur repaints on
    every scrolled frame, which low-end devices can't afford). */
-.topbar::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: var(--sp-3); background: linear-gradient(var(--bg), rgb(var(--bg-rgb) / 0)); pointer-events: none; }
+
 /* Over a picture the edge waits until the page is scrolled under the bar (TopBar sets .under). Where
    scroll-driven animations run, the animation below does this; without them (Firefox, older Safari)
    the edge was drawn over the backdrop from the start, as a dark band under the bar. */
-.app:has(.hero, .detail-hero) .topbar:not(.under)::after { opacity: 0; }
+
 /* Over a billboard or a title's header the bar's fade lets the picture through a little: its secondary words (links not
    chosen) come most of the way to the main text colour, to stay at 4.5:1 over a black or white picture. */
-.app:has(.hero, .detail-hero) .topbar { --fg-2: color-mix(in srgb, var(--fg-2) 40%, var(--fg)); }
+
 .search { flex: 1; max-width: 520px; position: relative; }
 .search input {
   width: 100%; height: var(--control-h); background: var(--bg-3); border: 1px solid transparent; border-radius: var(--r-full); padding: 0 var(--sp-4) 0 var(--sp-10); outline: none; color: var(--fg); font-size: var(--text-md);
@@ -335,11 +324,11 @@ input[type=range] { accent-color: var(--accent); }
 .search input:focus { border-color: var(--focus); background: var(--bg-2); }
 .search input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--fg-3); pointer-events: none; z-index: 1; }
-.topbar .spacer { flex: 1; }
+
 .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; font-weight: 700; color: var(--accent-fg); border: 0; }
 .content { flex: 1; padding: var(--page-top) var(--gutter) var(--sp-16); min-width: 0; container-type: inline-size; } /* a title's picture runs out to its edges (100cqi: --hero-bleed) */
 /* Desktop: the hamburger collapses the sidebar entirely. */
-.app:not(.nav-open) .sidebar { display: none; }
+
 .backdrop-dim { display: none; }
 
 /* Pages with a backdrop: it runs up behind the top bar, which turns solid as
@@ -349,16 +338,16 @@ input[type=range] { accent-color: var(--accent); }
   /* The words in the bar sit low in it, so the fade stays strong down to them, and each gets a
      halo of the page's colour: readable on any picture, light or dark. */
   /* The fade eases out to nothing (slow at the end), so its foot reads as no line across the picture. */
-  .app:has(.hero, .detail-hero) .topbar { background: linear-gradient(rgb(var(--bg-rgb) / .9), rgb(var(--bg-rgb) / .86) 30%, rgb(var(--bg-rgb) / .74) 50%, rgb(var(--bg-rgb) / .52) 66%, rgb(var(--bg-rgb) / .28) 80%, rgb(var(--bg-rgb) / .1) 91%, rgb(var(--bg-rgb) / .02) 97%, rgb(var(--bg-rgb) / 0)); }
-  .app:has(.hero, .detail-hero) .topbar :is(.section-row a, .topnav-link, .top-brand) { text-shadow: 0 0 2px rgb(var(--bg-rgb)), 0 0 8px rgb(var(--bg-rgb)); }
+  
+  
   /* A link on a pill of its own (the active one, in most nav styles) is already readable there, and the
      halo would smudge its dark words on the light pill. Crossbar marks it with a line instead, so keeps it. */
-  .app:not([data-nav-style="crossbar"]):has(.hero, .detail-hero) .topbar .topnav-link.active { text-shadow: none; }
-  .app:has(.hero, .detail-hero) .topbar::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--bg); opacity: 0; animation: bar-solid linear both; animation-timeline: scroll(root); animation-range: var(--sp-4) calc(var(--topbar-h) * 3); }
-  .app:has(.hero, .detail-hero) .topbar::after { animation: bar-solid linear both; animation-timeline: scroll(root); animation-range: var(--sp-4) calc(var(--topbar-h) * 3); }
-  .app:has(.home.editing) .topbar { background: var(--bg); }
+  
+  
+  
+  
   /* The legal notice sits right under the bar, so the bar can't run over the picture and cover it. */
-  .app:has(.legal-ack-bar) .topbar { background: var(--bg); }
+  
   @keyframes bar-solid { from { opacity: 0; } to { opacity: 1; } }
 }
 /* The bar always takes its own room above the page, so a page's title, a "Finish setting up" notice or
@@ -369,21 +358,18 @@ input[type=range] { accent-color: var(--accent); }
    picture to run under it, so it starts below the bar like any other page (#679). */
 :root { --bar-space: var(--topbar-h); }
 @supports (animation-timeline: scroll()) {
-  .app:not(:has(.home.editing, .legal-ack-bar, .play-status)) :is(
-    .content > :first-child > :is(.hero, .detail-hero:not(.bare)):first-child,
-    .content > :first-child > .sr-only:first-child + :is(.hero, .detail-hero:not(.bare)),
-    .content > :first-child > .sr-only:first-child + * > .detail-hero:not(.bare):first-child) { margin-top: calc(-1 * (var(--page-top) + var(--bar-space))); }
+  
   /* A title's page wraps its picture (.sdui-detail); the wrapper's own top padding would leave a band of page colour
      above the picture, so it has none while the picture opens the page. */
-  .app:not(:has(.home.editing, .legal-ack-bar, .play-status)) .content > :first-child > .sr-only:first-child + :has(> .detail-hero:not(.bare):first-child) { padding-top: 0; }
+  
 }
 
 @media (max-width: 900px) {
   /* Mobile: the sidebar is a slide-in drawer. */
-  .app .sidebar, .app:not(.nav-open) .sidebar { display: flex; position: fixed; inset-inline-start: 0; top: 0; transform: translateX(-100%); transition: transform var(--dur-3) var(--ease-out); z-index: var(--z-drawer); visibility: hidden; }
-  [dir="rtl"] .app .sidebar, [dir="rtl"] .app:not(.nav-open) .sidebar { transform: translateX(100%); }
-  .app.nav-open .sidebar { transform: none; box-shadow: var(--e-3); visibility: visible; }
-  .app.nav-open .backdrop-dim { display: block; position: fixed; inset: 0; background: var(--overlay); z-index: var(--z-scrim); animation: fade-in var(--dur-2) ease-out; }
+  
+  
+  
+  
 }
 
 /* ---------------------------------------------------------------- buttons */
@@ -411,8 +397,7 @@ input[type=range] { accent-color: var(--accent); }
 .btn.ghost[disabled]:hover, .btn.danger[disabled]:hover { background: transparent; }
 .btn svg { width: 18px; height: 18px; }
 .btn.sm svg { width: 16px; height: 16px; }
-.menu-toggle.btn { background: transparent; }
-.menu-toggle.btn:hover { background: var(--hover); }
+
 .admin-tools { display: flex; gap: var(--sp-1); }
 /* Quiet text that acts like a link. */
 .linkish { background: none; border: 0; padding: 0; color: var(--accent-text); font-weight: 600; }
@@ -448,7 +433,7 @@ input[type=range] { accent-color: var(--accent); }
   rgb(0 0 0 / .86) calc(var(--hero-fade-from) + (100% - var(--hero-fade-from)) * .23), rgb(0 0 0 / .62) calc(var(--hero-fade-from) + (100% - var(--hero-fade-from)) * .44),
   rgb(0 0 0 / .36) calc(var(--hero-fade-from) + (100% - var(--hero-fade-from)) * .63), rgb(0 0 0 / .15) calc(var(--hero-fade-from) + (100% - var(--hero-fade-from)) * .81),
   rgb(0 0 0 / .04) calc(var(--hero-fade-from) + (100% - var(--hero-fade-from)) * .92), transparent 100%); } /* design-ok: a mask takes only alpha; black is fully shown, not a colour */
-.app:has(.home.editing, .legal-ack-bar, .play-status) :is(.hero, .detail-hero) { --hero-top: var(--hero-top-in); }
+
 @supports not (animation-timeline: scroll()) { :is(.hero, .detail-hero) { --hero-top: var(--hero-top-in); } }
 .hero { position: relative; height: 62vh; min-height: 400px; max-height: 660px; margin: calc(-1 * var(--page-top)) var(--hero-bleed) var(--section-gap); overflow: hidden; }
 .hero .bg { position: absolute; inset: 0; background-size: cover; background-position: center 20%; transition: opacity var(--dur-4) var(--ease-standard); }
@@ -908,10 +893,10 @@ h3.section-title { font-size: var(--text-lg); margin-top: var(--sp-6); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   /* Tied to scrolling, not to time: nothing moves, so it stays. */
-  .app:has(.hero, .detail-hero) .topbar::before, .app:has(.hero, .detail-hero) .topbar::after { animation-duration: auto !important; }
+  
 }
 @media (forced-colors: active) {
-  .switch.on, .seg button.active, .picker-tile.active, .chip.active, .nav-link.active { outline: 2px solid CanvasText; }
+  .switch.on, .seg button.active, .picker-tile.active, .chip.active { outline: 2px solid CanvasText; }
 }
 main.content:focus { outline: none; }
 
@@ -935,8 +920,7 @@ main.content:focus { outline: none; }
 
 /* A newer version can be installed (admins): a dot beside Settings. */
 .upd-dot { display: inline-block; width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / .25); flex: none; }
-.tabbar a.tab-upd { position: relative; }
-.tabbar .upd-dot { position: absolute; top: var(--sp-1); right: calc(50% - 18px); margin: 0; }
+
 /* A newer version, for admins, at the top of Home and Settings. */
 .upd-banner { margin: 0 0 var(--sp-4); }
 .home > .upd-banner { margin: var(--sp-3) var(--gutter) 0; }

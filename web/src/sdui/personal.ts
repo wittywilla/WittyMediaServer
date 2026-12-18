@@ -4,9 +4,10 @@
 // the server sent (document.personal) and the changes made to it, as plain data
 // (docs/SDUI.md, "Personalisation"). The page shows the rows and PUTs `body`.
 
-import type { Personal, PersonalInfo, PersonalSection } from './types.ts'
+import type { Personal } from './answers.ts'
+import type { PersonalInfo, PersonalSection } from './screens.ts'
 
-export type Draft = { rows: PersonalSection[]; density: string; cardSize: Record<string, string>; defaultTab: Record<string, string> }
+export type Draft = { rows: PersonalSection[]; density: string; cardSize: Record<string, string>; defaultTab: Record<string, string>; view: Record<string, string> }
 
 export const DENSITIES = ['compact', 'comfortable', 'spacious']
 export const CARD_SIZES = ['s', 'm', 'l']
@@ -17,8 +18,8 @@ export function draftOf(info: PersonalInfo | undefined): Draft {
   return {
     rows: (info?.sections || []).map((s) => ({ ...s })),
     density: info?.density || 'comfortable',
-    cardSize: { ...(info?.cardSize || {}) },
-    defaultTab: { ...(info?.defaultTab || {}) },
+    // The page doesn't say these: Customise asks for the arrangement itself (document.personal.url).
+    cardSize: {}, defaultTab: {}, view: {},
   }
 }
 
@@ -71,6 +72,13 @@ export function setDefaultTab(d: Draft, tabs: string, tab: string): Draft {
   return { ...d, defaultTab }
 }
 
+// setView: how one section is shown (grid or list for a Grid, cards or list for a SeasonList). The usual way is no entry.
+export function setView(d: Draft, id: string, way: string, usual: string): Draft {
+  const view = { ...d.view }
+  if (way && way !== usual) view[id] = way; else delete view[id]
+  return { ...d, view }
+}
+
 export const setDensity = (d: Draft, density: string): Draft => ({ ...d, density: DENSITIES.includes(density) ? density : 'comfortable' })
 
 // body: what to PUT. Only what the page allows is sent.
@@ -82,21 +90,8 @@ export function body(d: Draft, info: PersonalInfo | undefined): Personal {
   if (allows(info, 'density') && d.density !== 'comfortable') out.density = d.density
   if (allows(info, 'cardSize') && Object.keys(d.cardSize).length) out.cardSize = d.cardSize
   if (allows(info, 'defaultTab') && Object.keys(d.defaultTab).length) out.defaultTab = d.defaultTab
+  if (allows(info, 'view') && Object.keys(d.view).length) out.view = d.view
   return out
 }
 
 export const same = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b)
-
-// fromOldHome: Home's order and hidden rows as the web app kept them before pages were
-// server-driven (/me/ui `home`), as an arrangement. The built-in Home's sections have the
-// same IDs, and the three "continue" rows had already become "jump".
-export function fromOldHome(old: unknown): Personal | null {
-  if (!old || typeof old !== 'object') return null
-  const o = old as { v?: number; order?: unknown; hidden?: unknown }
-  const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
-  const hidden = [...new Set(ids(o.hidden).map((h) => (h.startsWith('continue') ? 'jump' : h)))]
-  const order = o.v === 2 ? ids(o.order) : []
-  if (!hidden.length && !order.length) return null
-  return { ...(order.length ? { order } : {}), ...(hidden.length ? { hidden } : {}) }
-}
-

@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// Draws a golden case's document with the app's own page, components and styles. What was drawn is read by read.ts.
+// window.sduiCase(document) is what scripts/test-screens.mjs calls for each case; it answers with the layout as read.
+import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
+import { MemoryRouter } from 'react-router-dom'
+// The app's styles, in the order main.tsx has them.
+import '../../src/pages/setup/setup.css'
+import '../../src/pages/pair.css'
+import { PageView } from '../../src/sdui/SduiPage'
+import '../../src/styles.css'
+import '../../src/design2.css'
+import '../../src/finish.css'
+import '../../src/bidi.css'
+import '../../src/player.css'
+import '../../src/player/bar.css'
+import '../../src/oobe.css'
+import '../../src/shell.css'
+import '../../src/ui/ui.css'
+import '../../src/audio.css'
+import '../../src/pages/settings/settings.css'
+import '../../src/tvmode/tvmode.css'
+import { AppContext } from '../../src/state'
+import { setTvMode } from '../../src/tvmode/mode'
+import type { Device } from '../../src/sdui/device'
+import { buildPage, sideMargin } from '../../src/sdui/model'
+import type { Action, Document, Menu } from '../../src/sdui/screens'
+import { AudioProvider } from '../../src/audio/player'
+import { setCommandSpecs } from '../../src/sdui/routes'
+import { readPage } from './read'
+import FrameView from '../../src/sdui/frame/FrameView'
+import { hrefFor } from '../../src/sdui/frame/act'
+import { currentPlace, setCorner } from '../../src/sdui/frame/corner'
+import type { Scene } from '../../src/sdui/frame/scene'
+import { readFrame } from './frame'
+import { lettersReady, measure } from '../../src/sdui/frame/inputs'
+import { useFrame } from '../../src/sdui/frame/useFrame'
+// The test build of the frame (scripts/frame-wasm.mjs --golden): Frame.golden and goldenDocument.
+import * as golden from 'frame-golden/witty_screens.js'
+
+// What a press did, for the reader: an action the page was asked to run.
+const done: Action[] = []
+// The page's personal changes it saved (the Dock's View keeps a grid's way of showing there), for the reader too.
+let saved = 0
+const acted = { take: () => { const a = done.at(-1); done.length = 0; return a }, saved: () => { const n = saved; saved = 0; return n > 0 } }
+// There is no server: the page's personal changes are read as none and saved as asked.
+const fetched = window.fetch.bind(window)
+window.fetch = async (input, init) => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  if (/\/personal(\?|$)/.test(url)) {
+    if ((init?.method || 'GET').toUpperCase() === 'PUT') saved++
+    return new Response(JSON.stringify({ editable: true, personal: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  return fetched(input, init)
+}
+
+const deviceOf = (doc: Document): Device => {
+  const ff = doc.layout?.formFactor || 'web'
+  return { platform: 'web', formFactor: ff, locale: 'en', views: [], capabilities: ff === 'phone' || ff === 'tablet' ? ['touch'] : ['pointer', 'keyboard'] }
+}
+
+// A server lists the commands of the modules it has, and the golden cases use some. Each is known here, so that it can be pressed.
+const commandsIn = (v: unknown, out = new Set<string>()): Set<string> => {
+  if (v && typeof v === 'object') { const o = v as Record<string, unknown>; if (typeof o.op === 'string') out.add(o.op); Object.values(o).forEach((x) => commandsIn(x, out)) }
+  return out
+}
+
+const app = { libraries: [], user: null, brandName: '', brandColouring: 'auto', refreshLibraries: async () => {}, setUser: () => {} } as unknown as React.ContextType<typeof AppContext>
+const root = createRoot(document.getElementById('root')!)
+let n = 0
+
+async function sduiCase(doc: Document) {
+  const layout = buildPage(doc).layout
+  const tv = layout.formFactor === 'tv'
+  localStorage.clear()
+  setTvMode(tv)
+  setCommandSpecs([...commandsIn(doc.root)].map((op) => ({ op, method: 'POST', path: '/api/v1/x' })))
+  const handlers = {
+    act: (a: Action | undefined) => { if (a) done.push(a) },
+    more: () => {}, busy: () => false, failed: () => false, menu: () => {},
+    setQuery: (q: Record<string, string>) => { done.push({ type: 'query', params: q } as unknown as Action) },
+  }
+  // The app's frame around a page is not part of it, so there is none here: the page's own side margins take its place.
+  flushSync(() => root.render(
+    <MemoryRouter key={++n}>
+      <AppContext.Provider value={app}><AudioProvider>
+        <main className="content" id="main" style={{ padding: `0 ${sideMargin(layout)}px`, margin: 0, maxWidth: 'none' }}>
+          <PageView doc={doc} device={deviceOf(doc)} handlers={handlers} />
+        </main>
+      </AudioProvider></AppContext.Provider>
+    </MemoryRouter>,
+  ))
+  await document.fonts.ready
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  return readPage(doc, acted)
+}
+
+// A golden frame, laid out by witty-screens' Frame in its test build (WebAssembly, measuring with the page's own
+// letters, as the app does) and drawn with the app's frame painter. scripts/test-screens.mjs calls it with the
+// golden frame and the golden case it names; it answers with the frame as the browser drew it.
+let ready: Promise<unknown> | null = null
+async function sduiFrame(frameCase: { state: unknown; rightToLeft?: boolean }, pageCase: unknown) {
+  ready ||= Promise.all([golden.default(), lettersReady()])
+  await ready
+  localStorage.clear()
+  setTvMode(false)
+  const json = JSON.stringify(frameCase)
+  const frame = golden.Frame.golden(json, measure)
+  const doc = golden.goldenDocument(json, pageCase ? JSON.stringify(pageCase) : '')
+  const state = JSON.stringify(frameCase.state)
+  const scene = JSON.parse(frame.scene(state, doc)) as Scene
+  const [top, right, bottom, left] = JSON.parse(frame.page(doc)).insets as number[]
+  const parts = JSON.parse(frame.normalise(state, doc)).parts || []
+  frame.free()
+  flushSync(() => root.render(
+    <div key={++n} id="frame-test" style={{ position: 'fixed', inset: 0 }}>
+      <main id="main" style={{ position: 'absolute', top, right, bottom, left }} />
+      <FrameView scene={scene} rightToLeft={!!frameCase.rightToLeft} parts={parts} onPick={() => {}} hrefOf={(s) => hrefFor(s.action as Action | undefined)} />
+    </div>,
+  ))
+  await document.fonts.ready
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  return readFrame(document.getElementById('frame-test')!, document.getElementById('main')!)
+}
+
+// The app's own frame hook (sdui/frame/useFrame.ts) with a menu: the production build of the frame, the theme the
+// page is drawn in, the letters it measures with, and choosing an entry. For --probe checks; no golden layout.
+function AppFrameProbe({ menu, picks }: { menu: Menu; picks: string[] }) {
+  const f = useFrame(menu, undefined, { pathname: '/library/3', search: '' }, { name: 'Riverside Home', colouring: 'auto' })
+  return <div id="frame-test" style={{ position: 'fixed', inset: 0 }}><main id="main" style={{ position: 'absolute', top: f.insets[0], right: f.insets[1], bottom: f.insets[2], left: f.insets[3] }} />
+    {f.scene && <FrameView scene={f.scene} hrefOf={(s) => hrefFor(s.action as Action | undefined)} onPick={(i) => { const a = f.pick(i); picks.push(JSON.stringify(a)) }} />}</div>
+}
+async function sduiAppFrame(menu: Menu) {
+  const picks: string[] = []
+  flushSync(() => root.render(<AppFrameProbe key={++n} menu={menu} picks={picks} />))
+  for (let i = 0; i < 100 && !document.querySelector('.sdui-frame-stop'); i++) await new Promise((r) => setTimeout(r, 50))
+  const frame = readFrame(document.getElementById('frame-test')!, document.getElementById('main')!)
+  const more = document.querySelector<HTMLElement>('[data-frame-part="more"]')
+  more?.click()
+  await new Promise((r) => setTimeout(r, 100))
+  const after = readFrame(document.getElementById('frame-test')!, document.getElementById('main')!)
+  ;(document.querySelector<HTMLElement>('[data-frame-node="lib-1"]'))?.click()
+  return { frame, afterMore: after.entries?.filter((e) => e.group === 'nav.more').map((e) => e.label), picks }
+}
+
+// The corner (sdui/frame/corner.ts): a view says it plays there; the frame places it, offers Expand and Close, and
+// Close stops it. For --probe checks.
+async function sduiCorner(menu: Menu) {
+  let stopped = 0
+  setCorner({ label: 'Live TV', to: '/tv/watch/7', stop: () => { stopped++; setCorner(null) } })
+  const shown = await sduiAppFrame(menu)
+  for (let i = 0; i < 40 && !currentPlace(); i++) await new Promise((r) => setTimeout(r, 50))
+  const place = currentPlace()
+  const stops = Array.from(document.querySelectorAll<HTMLElement>('.sdui-frame-stop')).filter((e) => /corner/i.test(e.dataset.frameNode || ''))
+  const names = stops.map((e) => e.dataset.frameNode + ':' + e.tagName.toLowerCase() + ':' + (e.getAttribute('aria-label') || ''))
+  stops.find((e) => e.dataset.framePart === 'cornerClose')?.click()
+  await new Promise((r) => setTimeout(r, 100))
+  return { place, names, stopped, after: currentPlace(), picks: shown.picks }
+}
+
+Object.assign(window, { sduiCase, sduiFrame, sduiAppFrame, sduiCorner })

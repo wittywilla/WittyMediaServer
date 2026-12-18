@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+# The app's frame for the browser (web/scripts/frame-wasm.mjs): witty-screens' Frame built as WebAssembly from the
+# WittyModule commit web/sdui-sdk.json pins, into web/src/sdui/frame/pkg, before the web app is built. It is not kept
+# in git. Leaves the checkout in wittymodule/ for steps that need it after (the golden cases).
+name: The app's frame (WebAssembly)
+description: Builds web/src/sdui/frame/pkg from the pinned WittyModule.
+runs:
+  using: composite
+  steps:
+    - name: The WittyModule commit the web app is pinned to
+      id: pin
+      shell: bash
+      run: echo "commit=$(node -p "require('./web/sdui-sdk.json').commit")" >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        repository: wittywilla/WittyModule
+        ref: ${{ steps.pin.outputs.commit }}
+        path: wittymodule
+        persist-credentials: false
+    - name: The wasm-bindgen WittyModule's Cargo.lock has
+      id: bindgen
+      shell: bash
+      run: echo "version=$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' wittymodule/Cargo.lock)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cargo/bin/wasm-bindgen
+        key: wasm-bindgen-${{ runner.os }}-${{ steps.bindgen.outputs.version }}
+    - name: Build the frame
+      shell: bash
+      run: |
+        rustup target add wasm32-unknown-unknown
+        [ "$(wasm-bindgen --version 2>/dev/null | cut -d' ' -f2)" = "${{ steps.bindgen.outputs.version }}" ] || cargo install wasm-bindgen-cli --version "${{ steps.bindgen.outputs.version }}" --locked
+        cd web && WITTY_MODULE="$GITHUB_WORKSPACE/wittymodule" node scripts/frame-wasm.mjs

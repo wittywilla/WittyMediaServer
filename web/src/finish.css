@@ -60,33 +60,25 @@ html[data-type="mono"] body { letter-spacing: 0; }
 @media (prefers-reduced-motion: reduce) { .scene-bubble, .scene-light { animation: none; } }
 /* With a scene, the frame lets it show: the page and the bars stop painting a flat page colour of their own. */
 html[data-scene] :is(.app, .main, .content) { background: transparent; }
-html[data-scene] .topbar { background: transparent; }
+
 /* ...until the page is scrolled under it: then it gains the page's colour, frosted, so its words read over posters. */
-html[data-scene] .app:not([data-nav-style="bevelBar"]) .topbar.under { background: rgb(var(--bg-rgb) / .86); box-shadow: 0 1px 0 var(--border); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); } /* design-ok: one bar, only once scrolled under */
+ /* design-ok: one bar, only once scrolled under */
 /* Not the bevelled bar (Classic Satellite): its words are dark on its own silver, which it keeps (they were black on the
    page's dark colour, 1.1:1). */
-@media (prefers-reduced-transparency: reduce) { html[data-scene] .app:not([data-nav-style="bevelBar"]) .topbar.under { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 
 /* ---- glass: the bars, menus, dialogs, panels and the Dock take the theme's recipe ---- */
-html[data-fx-glass="subtle"] :is(.sidebar, .topbar, .tabbar, .dock:not(.ctv-dock), .modal, [role=menu], .ui-menu, .popover, .sdui-widget, .ui-card) { background-image: linear-gradient(180deg, color-mix(in srgb, var(--glass-hi) 45%, transparent), transparent 70%); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--glass-edge) 60%, transparent); }
-html[data-fx-glass="full"] :is(.sidebar, .topbar, .tabbar, .dock:not(.ctv-dock), .modal, [role=menu], .ui-menu, .popover, .sdui-widget, .ui-card, .spec-rows, .spec-card) { background: var(--glass-paint); border-color: var(--glass-edge); box-shadow: 0 8px 22px var(--glass-shadow), inset 0 1px 0 var(--glass-edge); }
-html[data-fx-glass="full"] .topbar { box-shadow: 0 4px 14px var(--glass-shadow), inset 0 1px 0 var(--glass-edge); }
+
 /* The bars float over whatever is under them, a billboard's picture included, and full glass alone is see-through: under
    the glass, the raised surface, solid enough that their words read over a white or a black picture (web/scripts/test-contrast.mjs). */
-html[data-fx-glass="full"] :is(.topbar, .tabbar, .dock:not(.ctv-dock)) { background-color: color-mix(in srgb, var(--elev-2-fill) 92%, transparent); }
+
 /* Full glass is lighter than a dark theme's page, so in the bars the secondary words (links not chosen, key hints) come
    most of the way to the main text colour: still a step quieter, and 4.5:1 on the glass. */
-html[data-fx-glass="full"] :is(.topbar, .tabbar, .dock:not(.ctv-dock)) { --fg-2: color-mix(in srgb, var(--fg-2) 40%, var(--fg)); }
-html[data-fx-glass="full"] .sidebar { border-inline-end-color: var(--glass-edge); }
+
 /* Glossy rows: a row is a pane of glass, and the one under the pointer or focus lights up. */
-html[data-fx-glass="full"] :is(.sdui-row, .spec-row, .nav-link) { background: var(--glass-paint); box-shadow: inset 0 1px 0 var(--glass-edge); border-radius: var(--r-lg); }
-html[data-fx-glass="full"] :is(.sdui-row, .spec-row, .nav-link):is(:hover, :focus-visible, .active, [aria-current]) { background: var(--gloss-paint); color: var(--accent-fg); border-color: var(--gloss-edge); text-shadow: 0 1px 1px var(--gloss-edge); }
+
 html[data-fx-glass="full"] :is(.sdui-row, .spec-row):is(:hover, :focus-visible) :is(.muted, .spec-row-sub, .spec-row-value) { color: inherit; }
 html[data-fx-glass="full"] .spec-rows, html[data-fx-glass="full"] .sdui-list { gap: var(--space-xs); }
 html[data-fx-glass="full"] .sdui-list li + li { box-shadow: none; }
-@media (prefers-reduced-transparency: reduce) {
-  html[data-fx-glass] :is(.sidebar, .topbar, .tabbar, .dock, .modal, [role=menu], .ui-menu, .popover, .sdui-widget, .ui-card, .spec-rows, .spec-card, .sdui-row, .spec-row, .nav-link) { background: var(--elev-1-fill); background-image: none; box-shadow: none; }
-}
 
 /* ---- gloss: a button is a drop of glass in the theme's five colours ---- */
 html[data-fx-gloss="subtle"] :is(.btn.primary, .dock-btn.primary) { background-image: linear-gradient(180deg, color-mix(in srgb, var(--gloss-hi) 40%, transparent), transparent 52%); }
@@ -100,14 +92,14 @@ html[data-fx-gloss="subtle"] :is(.player .ibtn.play, .skip-intro) { background-i
 
 /* ---- bevel: a lit top edge and a shaded bottom edge, on what can be pressed and on cards ---- */
 html[data-fx-bevel="subtle"] :is(.btn:not(.ghost), .dock-btn, .ui-card, .spec-card, .sdui-widget) { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--on-image) 14%, transparent); }
-html[data-fx-bevel="full"] :is(.btn:not(.ghost), .dock-btn, .ui-card, .spec-card, .sdui-widget, .spec-row, .sdui-row, .topnav-link, .nav-link, .tab, [role=tab], .chip, .spec-chip) { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--on-image) 30%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--picture-bg) 26%, transparent); }
+
 html[data-fx-bevel="full"] :is(.btn, .dock-btn):active:not([disabled]) { box-shadow: inset 0 1px 3px color-mix(in srgb, var(--picture-bg) 40%, transparent); }
 html[data-fx-bevel="full"] :is(.card, .poster) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--on-image) 18%, transparent), var(--e-1); }
 
 /* ---- glow: focus, the selected item and the primary button give off light in the accent ---- */
 html[data-fx-glow="subtle"] :is(.btn.primary, .dock-btn.primary) { box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 38%, transparent); }
 html[data-fx-glow="subtle"] :is(.card, .sdui-item):is(:hover, :focus-within) .poster { box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 32%, transparent), var(--e-2); }
-html[data-fx-glow="full"] :is(.btn.primary, .dock-btn.primary, .topnav-link.active, .nav-link.active) { box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 55%, transparent); }
+
 html[data-fx-glow="full"] :is(.card, .sdui-item):is(:hover, :focus-within) .poster { box-shadow: 0 0 26px color-mix(in srgb, var(--accent) 50%, transparent), var(--e-2); }
 html[data-fx-glow="subtle"] :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { box-shadow: 0 0 8px color-mix(in srgb, var(--focus) 60%, transparent); }
 html[data-focus-style="glow"] .card:focus-visible .poster { outline-color: var(--focus); box-shadow: 0 0 22px color-mix(in srgb, var(--focus) 60%, transparent); }
@@ -127,9 +119,9 @@ html[data-theme="contrast"][data-fx-texture] body::after { content: none; }
 html[data-theme="contrast"][data-fx-texture="full"] body { text-shadow: none; }
 
 /* ---- focus by look: ring (the default), ring-lift (the ring and a small rise), fill (the thing is the highlight) ---- */
-html[data-focus-style="fill"] :is(.btn, .dock-btn, .nav-link, .topnav-link, .sdui-row, .spec-row, [role=tab], [role=menuitem], .tab):focus-visible { background: var(--accent); color: var(--accent-fg); outline: none; box-shadow: none; }
+
 /* What is already filled (the tab of the page you're on) can't show focus by filling: it gets the ring as well. */
-html[data-focus-style="fill"] :is(.active, [aria-current="page"], [aria-selected="true"]):is(.btn, .dock-btn, .nav-link, .topnav-link, .sdui-row, .spec-row, [role=tab], [role=menuitem], .tab):focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
+
 html[data-focus-style="fill"] :is(.sdui-row, .spec-row):focus-visible :is(.muted, .spec-row-sub, .spec-row-value, .sdui-row-go) { color: inherit; }
 html[data-focus-style="fill"] .card:focus-visible .poster { outline-width: calc(var(--focus-width) + 1px); }
 html[data-focus-style="ring-lift"] :is(.card, .sdui-item):focus-visible .poster { transform: translateY(-4px) scale(var(--focus-scale)); }
@@ -151,22 +143,14 @@ html[data-card-set="plate"] .card > .title { align-self: end; margin: 0; padding
 html[data-card-set="plate"] .card:is(:hover, :focus-visible) > .title { background: var(--accent); color: var(--accent-fg); text-shadow: none; }
 /* Big picture: huge type, huge tiles, the strongest focus. */
 html[data-experience="bigpicture"] { font-size: 125%; /* design-ok: the look's own type scale, the same as the ten-foot rule in styles.css */ --focus-width: 4px; --focus-offset: 4px; }
-html[data-experience="bigpicture"] :is(.btn, .nav-link, .topnav-link) { min-block-size: 3.25rem; font-size: var(--text-lg); font-weight: 700; }
+
 html[data-experience="bigpicture"] :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline-color: var(--focus); }
 html[data-card-set="tile"] .card > .title { font-size: var(--role-title-size); font-weight: 700; }
 /* Classic Satellite: brushed-silver bevelled bars with dark words and an orange highlight. */
-.app[data-nav-style="bevelBar"] .topbar { background: linear-gradient(180deg, color-mix(in srgb, var(--on-image) 90%, var(--fg-3)), color-mix(in srgb, var(--on-image) 62%, var(--fg-3))); color: var(--picture-bg); border-block-end: 1px solid var(--border-strong); }
-.app[data-nav-style="bevelBar"] .topbar :is(.brand, .brand-name, .topnav-link) { color: var(--picture-bg); }
-.app[data-nav-style="bevelBar"] .topnav-link { background: linear-gradient(180deg, var(--on-image), color-mix(in srgb, var(--on-image) 70%, var(--fg-3))); border: 1px solid color-mix(in srgb, var(--picture-bg) 40%, transparent); }
-.app[data-nav-style="bevelBar"] .topnav-link.active { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-.app[data-nav-style="bevelBar"] .topbar .brand-name b { color: var(--accent-fg); text-shadow: 0 0 1px var(--picture-bg); }
+
 /* Retro (teletext): flat blocks of colour, capitals, hard edges. */
 html[data-card-set="block"] .card > .title { text-transform: uppercase; letter-spacing: var(--tracking-label); }
 html[data-card-set="block"] :is(.btn, .card .poster) { border: 2px solid var(--fg); box-shadow: none; }
 /* Paper: hairlines in place of shadows. */
 html[data-experience="paper"] :is(.card .poster, .sdui-widget, .modal, [role=menu]) { box-shadow: none; border: 1px solid var(--border-strong); }
-.app[data-nav-style="bevelBar"] .topbar { --fg: var(--picture-bg); --fg-2: color-mix(in srgb, var(--picture-bg) 80%, var(--on-image)); --fg-3: color-mix(in srgb, var(--picture-bg) 65%, var(--on-image)); --brand-accent: color-mix(in srgb, var(--accent) 55%, var(--picture-bg)); --accent-text: color-mix(in srgb, var(--accent) 55%, var(--picture-bg)); }
-.app[data-nav-style="bevelBar"] .topbar :is(input, .search) { background: var(--on-image); color: var(--picture-bg); border-color: color-mix(in srgb, var(--picture-bg) 40%, transparent); }
-.app[data-nav-style="bevelBar"] .topbar .search { background: var(--on-image); border-radius: var(--r-md); }
-.app[data-nav-style="bevelBar"] .topbar .search :is(input, svg) { background: transparent; color: var(--picture-bg); }
-.app[data-nav-style="bevelBar"] .topbar .brand-badge { background: var(--on-image); color: var(--picture-bg); }
+

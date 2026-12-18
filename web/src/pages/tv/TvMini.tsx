@@ -12,6 +12,7 @@ import { rememberChannel } from './look'
 import { nextChannel, programmeShare } from './miniLogic'
 import { fmtClock, getLineup, type GuideChannel } from './tvApi'
 import { t, tx } from '../../i18n'
+import { setCorner, useCornerPlace } from '../../sdui/frame/corner'
 
 // A WittyTV channel in the app's mini player: the player dock (PlayerDock) shows this in its
 // corner once the viewer leaves the watch view, or sends a channel here from the guide's preview.
@@ -83,14 +84,24 @@ export default function TvMini({ tv }: { tv: DockTv }) {
   }
   const label = number || name ? t('Channel {number}, {name}', { number, name }) : t('Live TV')
   useEffect(() => { liveVideo().setAttribute('aria-label', label) }, [label])
+  // The app's frame holds it in its corner (FrameState.corner): the frame draws its name with Expand and Close and
+  // says where the picture goes; the picture keeps its own buttons (pause, channels) over it. Until the frame is
+  // drawn, the mini player places itself and has Expand and Close of its own.
+  const stopRef = useRef(close)
+  stopRef.current = close
+  const to = `/tv/watch/${tv.key}${tv.search}`
+  useEffect(() => { setCorner({ label, to, stop: () => stopRef.current() }) }, [label, to])
+  useEffect(() => () => setCorner(null), [])
+  const place = useCornerPlace()
+  const framed = place ? { inset: 'auto', left: place.view.x, top: place.view.y, width: place.view.w, height: place.view.h, aspectRatio: 'auto' } : undefined
 
   return (
-    <div className="player mini tv-mini" ref={root} tabIndex={-1} role="region" aria-label={t('Mini player: {what}', { what: label })}
-      onDoubleClick={expand}>
+    <div className={'player mini tv-mini' + (place ? ' in-frame' : '')} ref={root} tabIndex={-1} role="region" aria-label={t('Mini player: {what}', { what: label })}
+      onDoubleClick={expand} style={framed}>
       <div className="stage" ref={stage} />
       {!(mine && live.playing) && !(mine && live.err) && <div className="center-spinner"><div className="spinner" /></div>}
       {mine && live.err && <div className="overlay-msg" role="alert"><div className="box">{tx(live.err)}</div></div>}
-      <MiniBar onExpand={expand} onClose={close}
+      <MiniBar onExpand={expand} onClose={close} framed={!!place}
         line={share != null && p ? { label: t('Programme'), max: p.end - p.start, now: share * (p.end - p.start), text: t('{start} to {end}', { start: fmtClock(p.start), end: fmtClock(p.end) }) } : null}
         title={<>{number && <b className="tv-mini-num">{number}</b>} {name || t('Tuning…')}</>}
         sub={<><span className="tv-mini-live">{fromStart ? t('From the start') : t('Live')}</span>{p?.title ? ' · ' + p.title : ''}</>}>

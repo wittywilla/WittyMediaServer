@@ -259,7 +259,7 @@ const LIMIT_COLUMNS: Columns<'static> = Columns {
 };
 
 /// The viewer's limits as SQL over [`FROM`], with its values.
-fn limits(viewer: &Viewer) -> (String, Vec<Value>) {
+pub(crate) fn limits(viewer: &Viewer) -> (String, Vec<Value>) {
     let clause = viewer.limits.clause(&LIMIT_COLUMNS);
     (clause.sql, clause.args.into_iter().map(Value::Text).collect())
 }
@@ -319,6 +319,8 @@ pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Pag
         (None, Some(_)) => {}
         (None, None) => filters.push("i.parent_id IS NULL AND i.kind != 'extra'".into()),
     }
+    // What is attached to a title (an extra, another copy) is listed under it, not beside it.
+    filters.push("i.id NOT IN (SELECT item_id FROM item_links)".into());
     if let Some(words) = &query.search {
         let Some(fts) = crate::search::fts_query(words) else {
             return Ok(Page { items: vec![], total: 0, next_cursor: None });
@@ -400,5 +402,56 @@ impl Library {
     pub async fn item(&self, viewer: &Viewer, id: i64) -> Result<Item, Error> {
         let viewer = viewer.clone();
         self.db.read(move |c| get(c, &viewer, id)).await
+    }
+}
+
+/// Where a title's file comes from: a plain file, a disc image, or a disc's folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemSource {
+    /// `file`, `disc-image` or `disc-folder`.
+    pub source: &'static str,
+    /// For a title off a disc: `dvd` or `bluray`. Also set for a file ripped from one.
+    pub disc_kind: Option<String>,
+    /// For a disc folder, the folder that holds VIDEO_TS or BDMV.
+    pub disc_root: Option<String>,
+}
+
+impl Library {
+    /// Where a title's file comes from, as the scan saw it. Nothing for a title that has no such facts.
+    pub async fn item_source(&self, id: i64) -> Result<ItemSource, Error> {
+        self.db
+            .read(move |c| {
+                let (extra, path): (Option<String>, Option<String>) = c
+                    .query_row(
+                        "SELECT i.extra, (SELECT f.path FROM media_files f WHERE f.item_id = i.id AND f.part = 0)
+                         FROM items i WHERE i.id = ?1",
+                        [id],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()?
+                    .ok_or(Error::NotFound)?;
+                let extra: serde_json::Value =
+                    extra.and_then(|e| serde_json::from_str(&e).ok()).unwrap_or(serde_json::Value::Null);
+                let text = |v: &serde_json::Value| v.as_str().map(str::to_owned);
+                let disc = &extra["disc"];
+                let (format, how) = (text(&disc["format"]), text(&disc["source"]));
+                let kind_of = |f: &str| if f.starts_with("dvd") { "dvd" } else { "bluray" };
+                Ok(match (how.as_deref(), format) {
+                    (Some("folder"), Some(f)) => {
+                        ItemSource { source: "disc-folder", disc_kind: Some(kind_of(&f).to_owned()), disc_root: path }
+                    }
+                    (Some("image"), Some(f)) => {
+                        ItemSource { source: "disc-image", disc_kind: Some(kind_of(&f).to_owned()), disc_root: None }
+                    }
+                    _ => {
+                        let kind = text(&extra["discSource"]);
+                        match text(&extra["discRoot"]) {
+                            Some(root) => ItemSource { source: "disc-folder", disc_kind: kind, disc_root: Some(root) },
+                            None => ItemSource { source: "file", disc_kind: kind, disc_root: None },
+                        }
+                    }
+                })
+            })
+            .await
     }
 }

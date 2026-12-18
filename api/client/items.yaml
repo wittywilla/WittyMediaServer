@@ -93,19 +93,51 @@ paths:
             audio/wav: {}
             application/octet-stream: {}
         default: { $ref: '#/components/responses/Problem' }
-  /items/{itemId}/watched:
+  /items/{itemId}/link:
     put:
-      operationId: markWatched
+      operationId: attachItem
       tags: [items]
-      summary: Mark a title watched or not watched by hand. For a show, a season, an artist or an album, every title in it.
-      x-witty-auth: user
+      summary: Attach a title to another, as an extra of it or as another copy (a version), so lists show only the other one.
+      description: 'A title can''t be attached to itself, to something attached, or while it has attachments of its own. Only a film or a video can be a version, of a film or a video. An extra is a film, a video or an episode, attached to a film, a video or a show.'
+      x-witty-auth: admin
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/WatchedInput' }
+            schema: { $ref: '#/components/schemas/LinkInput' }
+      responses:
+        '204': { description: Done. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: detachItem
+      tags: [items]
+      summary: Make an attached title a title of its own again.
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Done. }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/watched:
+    post:
+      operationId: setWatched
+      tags: [items]
+      summary: Mark a title watched by hand. For a show, a season, an artist or an album, every title in it.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Marked. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: clearWatched
+      tags: [items]
+      summary: Mark a title not watched. For a show, a season, an artist or an album, every title in it.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
       responses:
         '204': { description: Marked. }
         default: { $ref: '#/components/responses/Problem' }
@@ -133,12 +165,6 @@ components:
     ItemKind:
       type: string
       enum: [movie, show, season, episode, artist, album, track, video, extra, photo, book, comic]
-    WatchedInput:
-      type: object
-      additionalProperties: false
-      required: [watched]
-      properties:
-        watched: { type: boolean }
     ItemSort:
       type: string
       enum: [title, added, released, rating, runtime]
@@ -172,6 +198,61 @@ components:
         addedAt: { type: string, format: date-time }
         progress: { $ref: '#/components/schemas/Progress' }
         pictures: { $ref: '#/components/schemas/Pictures' }
+        attached:
+          type: array
+          items: { $ref: '#/components/schemas/Attached' }
+          description: 'The extras and other copies attached to this title, each played from its own id. Only getItem tells them, and only when there are some.'
+        attachedTo: { $ref: '#/components/schemas/AttachedTo' }
+        source: { $ref: '#/components/schemas/ItemSourceKind' }
+        disc: { $ref: '#/components/schemas/ItemDisc' }
+    ItemSourceKind:
+      type: string
+      description: 'Where its file comes from: a plain file, a disc image, or a disc''s folder.'
+      enum: [file, disc-image, disc-folder]
+    ItemDisc:
+      type: object
+      description: 'Set when the title comes off a disc, also when it is a file ripped from one.'
+      required: [kind]
+      properties:
+        kind: { $ref: '#/components/schemas/DiscKind' }
+        root: { type: string, description: 'The folder that holds the disc, for a disc folder.' }
+    DiscKind:
+      type: string
+      enum: [dvd, bluray]
+    LinkKind:
+      type: string
+      enum: [extra, version]
+    Attached:
+      type: object
+      required: [id, title, link]
+      properties:
+        id: { type: string, description: 'Its own title id: play it, and ask for its progress, by this.' }
+        title: { type: string }
+        link: { $ref: '#/components/schemas/LinkKind' }
+        extraType: { type: string, description: 'For an extra: trailer, featurette, behind-the-scenes, deleted-scene, interview, short or other.' }
+        label: { type: string, description: 'What tells a version from the main title, such as 4K.' }
+        runtimeMs: { type: integer, format: int64 }
+        width: { type: integer, format: int32 }
+        height: { type: integer, format: int32 }
+        sizeBytes: { type: integer, format: int64 }
+    AttachedTo:
+      type: object
+      description: 'Set when this title is attached to a main one, which is what lists show.'
+      required: [id, link]
+      properties:
+        id: { type: string }
+        link: { $ref: '#/components/schemas/LinkKind' }
+        extraType: { type: string }
+        label: { type: string }
+    LinkInput:
+      type: object
+      additionalProperties: false
+      required: [link, mainId]
+      properties:
+        link: { $ref: '#/components/schemas/LinkKind' }
+        mainId: { type: string, description: The title this is attached to. }
+        extraType: { type: string, description: 'For an extra: its kind of bonus feature. Anything unknown is other.' }
+        label: { type: string, maxLength: 80, description: 'What tells a version from the main title, such as 4K.' }
     Pictures:
       type: object
       description: Ids for getPicture. One that is left out doesn't exist.

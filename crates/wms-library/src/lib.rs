@@ -7,6 +7,7 @@
 
 mod describe;
 mod items;
+mod links;
 mod logos;
 mod matching;
 mod modules;
@@ -25,7 +26,9 @@ pub use describe::metafolder::{Applied, StopFlag};
 pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
+pub use items::ItemSource;
 pub use items::{Item, ItemKind, Page, Query, Sort};
+pub use links::{Attached, Link};
 pub use logos::LogoRows;
 pub use matching::{
     EpisodeListing, EpisodeMap, EpisodeRow, FieldRow, MatchApplied, MatchPage, MatchQueue, QueueQuery, QueueRow,
@@ -38,8 +41,8 @@ pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, coun
 pub use scan::{
     DiscKind, Ending, HealthGuard, ModuleFile, ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem,
     Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules,
-    Scanner, Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection,
-    rescan_due,
+    Scanner, Started, State, Status, disc_root_of, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title,
+    protection, rescan_due,
 };
 pub use search::fts_query;
 use wms_core::Core;
@@ -106,6 +109,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0004_scan.sql"),
     include_str!("../migrations/0005_describe.sql"),
     include_str!("../migrations/0006_watch.sql"),
+    include_str!("../migrations/0007_links.sql"),
 ];
 
 /// Seconds since 1970.

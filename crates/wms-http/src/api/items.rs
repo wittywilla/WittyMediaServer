@@ -34,6 +34,28 @@ fn pictures(id: i64, roles: &[String]) -> Option<Pictures> {
         .then_some(found)
 }
 
+fn attached(v: lib::Attached) -> Attached {
+    let some = |t: String| (!t.is_empty()).then_some(t);
+    Attached {
+        id: v.id.to_string(),
+        title: v.title,
+        link: link(v.link),
+        extra_type: some(v.extra_type),
+        label: some(v.label),
+        runtime_ms: v.runtime_ms,
+        width: v.width.and_then(|w| i32::try_from(w).ok()),
+        height: v.height.and_then(|h| i32::try_from(h).ok()),
+        size_bytes: (v.size > 0).then_some(v.size),
+    }
+}
+
+fn link(l: lib::Link) -> LinkKind {
+    match l {
+        lib::Link::Extra => LinkKind::Extra,
+        lib::Link::Version => LinkKind::Version,
+    }
+}
+
 fn item(i: lib::Item, progress: Option<Progress>) -> Item {
     let pictures = pictures(i.id, &i.pictures);
     Item {
@@ -50,10 +72,23 @@ fn item(i: lib::Item, progress: Option<Progress>) -> Item {
         added_at: when(i.added_at),
         progress,
         pictures,
+        attached: None,
+        attached_to: None,
+        source: None,
+        disc: None,
     }
 }
 
 impl App {
+    /// Marks a title, or everything under it, watched or not.
+    async fn watched(&self, caller: &Caller, item_id: &str, watched: bool) -> Outcome<()> {
+        let viewer = caller.viewer()?;
+        let input = lib::ProgressInput { position_ms: 0, watched: Some(watched) };
+        self.library.save_progress(viewer, number(item_id)?, input).await.map_err(library_problem)?;
+        self.core.tell(Change::Progress { account: viewer.account.id });
+        Ok(().into())
+    }
+
     /// A page of titles with where the caller got to in each.
     async fn item_page(&self, caller: &Caller, query: lib::Query) -> Result<ItemPage, Problem> {
         let viewer = caller.viewer()?;
@@ -108,7 +143,42 @@ impl ItemsApi for App {
         let id = number(&item_id)?;
         let found = self.library.item(viewer, id).await.map_err(library_problem)?;
         let kept = self.library.progress_of(viewer, &[id]).await.map_err(library_problem)?;
-        Ok(item(found, kept.get(&id).copied().map(progress)).into())
+        let mut shown = item(found, kept.get(&id).copied().map(progress));
+        // What is attached, and where the file comes from, are told here, where a person has chosen a title.
+        let others = self.library.attached_to(viewer, id, None).await.map_err(library_problem)?;
+        shown.attached = (!others.is_empty()).then(|| others.into_iter().map(attached).collect());
+        shown.attached_to =
+            self.library.attached_as(viewer, id).await.map_err(library_problem)?.map(|(main, how, extra, label)| {
+                let some = |t: String| (!t.is_empty()).then_some(t);
+                AttachedTo { id: main.to_string(), link: link(how), extra_type: some(extra), label: some(label) }
+            });
+        let from = self.library.item_source(id).await.map_err(library_problem)?;
+        shown.source = Some(match from.source {
+            "disc-image" => ItemSourceKind::DiscImage,
+            "disc-folder" => ItemSourceKind::DiscFolder,
+            _ => ItemSourceKind::File,
+        });
+        shown.disc = from.disc_kind.map(|k| ItemDisc {
+            kind: if k == "dvd" { DiscKind::Dvd } else { DiscKind::Bluray },
+            root: from.disc_root,
+        });
+        Ok(shown.into())
+    }
+
+    async fn attach_item(&self, _: Caller, item_id: String, body: LinkInput) -> Outcome<()> {
+        let (item, main) = (number(&item_id)?, number(&body.main_id)?);
+        let how = match body.link {
+            LinkKind::Extra => lib::Link::Extra,
+            LinkKind::Version => lib::Link::Version,
+        };
+        let (extra, label) = (body.extra_type.unwrap_or_default(), body.label.unwrap_or_default());
+        self.library.attach(item, main, how, &extra, &label).await.map_err(library_problem)?;
+        Ok(().into())
+    }
+
+    async fn detach_item(&self, _: Caller, item_id: String) -> Outcome<()> {
+        self.library.detach(number(&item_id)?).await.map_err(library_problem)?;
+        Ok(().into())
     }
 
     async fn get_progress(&self, caller: Caller, item_id: String) -> Outcome<Progress> {
@@ -126,12 +196,12 @@ impl ItemsApi for App {
         Ok(().into())
     }
 
-    async fn mark_watched(&self, caller: Caller, item_id: String, body: WatchedInput) -> Outcome<()> {
-        let viewer = caller.viewer()?;
-        let input = lib::ProgressInput { position_ms: 0, watched: Some(body.watched) };
-        self.library.save_progress(viewer, number(&item_id)?, input).await.map_err(library_problem)?;
-        self.core.tell(Change::Progress { account: viewer.account.id });
-        Ok(().into())
+    async fn set_watched(&self, caller: Caller, item_id: String) -> Outcome<()> {
+        self.watched(&caller, &item_id, true).await
+    }
+
+    async fn clear_watched(&self, caller: Caller, item_id: String) -> Outcome<()> {
+        self.watched(&caller, &item_id, false).await
     }
 
     async fn search_items(&self, caller: Caller, query: SearchItemsQuery) -> Outcome<ItemPage> {

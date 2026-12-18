@@ -91,6 +91,8 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
         .write(move |tx| {
             let at = crate::now();
             let mut refused = 0u64;
+            let mut by_path = std::collections::HashMap::new();
+            let mut versions = Vec::new();
             for it in items {
                 let ok = !it.files.is_empty()
                     && it.files.len() <= 64
@@ -128,6 +130,24 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
                     .collect();
                 let saved = store::save(tx, library, &d, &run, at)?;
                 tx.execute("UPDATE items SET identified_by = ?2 WHERE id = ?1", params![saved.id, module])?;
+                by_path.insert(first.clone(), saved.id);
+                if let Some(of) = &it.version_of {
+                    versions.push((saved.id, of.clone(), it.version_label.clone()));
+                }
+            }
+            // Versions: what the module says now replaces what it said before.
+            tx.execute(
+                "DELETE FROM item_links WHERE link = 'version' AND item_id IN (SELECT id FROM items WHERE library_id = ?1)",
+                [library],
+            )?;
+            for (id, of, label) in versions {
+                let Some(main) = by_path.get(&of).copied().filter(|main| *main != id) else { continue };
+                let label: String = label.trim().chars().take(80).collect();
+                tx.execute(
+                    "INSERT INTO item_links (item_id, link, main_id, label, created_at) VALUES (?1, 'version', ?2, ?3, ?4)
+                     ON CONFLICT (item_id) DO UPDATE SET link = 'version', main_id = excluded.main_id, extra_type = '', label = excluded.label",
+                    params![id, main, label, at],
+                )?;
             }
             Ok::<_, Error>(refused)
         })

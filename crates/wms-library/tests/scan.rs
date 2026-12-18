@@ -397,6 +397,33 @@ async fn disc_folders_are_one_disc_and_not_disc_images_are_refused() {
 }
 
 #[tokio::test]
+async fn videos_loose_in_a_disc_folder_take_the_discs_remote() {
+    // LIB-023: no VIDEO_TS.IFO or index.bdmv, so these aren't whole discs, only files copied with the disc's folders.
+    let w = world().await;
+    let root = w.folder("loose");
+    big(&root.join("Film (1999)/video_ts/VTS_01_1.VOB"), MB6);
+    big(&root.join("Other (2004)/BDMV/STREAM/00001.m2ts"), MB6);
+    big(&root.join("Plain (2010).mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let mut rows = w
+        .rows("SELECT title, coalesce(json_extract(extra, '$.discSource'), '-'), coalesce(json_extract(extra, '$.discRoot'), '-') FROM items")
+        .await;
+    rows.sort();
+    let root_of = |name: &str| root.join(name).to_string_lossy().into_owned();
+    assert_eq!(
+        rows,
+        vec![
+            vec!["Film".to_string(), "dvd".into(), root_of("Film (1999)")],
+            vec!["Other".to_string(), "bluray".into(), root_of("Other (2004)")],
+            vec!["Plain".to_string(), "-".into(), "-".into()],
+        ],
+        "{rows:?}"
+    );
+}
+
+#[tokio::test]
 async fn pause_stops_at_the_next_file_and_cancel_ends_it() {
     let w = world().await;
     let root = w.folder("films");

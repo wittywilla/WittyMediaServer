@@ -5,7 +5,7 @@
 
 use serde_json::json;
 use witty_client_api::types::Settings;
-use witty_screens::{Item, Page, Props, PropsExt};
+use witty_screens::{Item, Page, Props};
 use wms_core::ratings::RATING_COUNTRIES;
 use wms_screens::Ask;
 
@@ -60,7 +60,7 @@ pub(crate) fn page(rest: &str) -> Option<Page> {
         ));
     }
     sections.push(links("back", "", vec![go("settings", "All settings", "", "admin/settings", "settings")]));
-    Some(page(&format!("admin-settings-{id}"), title, "settings", sections))
+    Some(document(&format!("admin-settings-{id}"), title, "settings", sections))
 }
 
 /// Every screen of the administrator, as one list to choose from.
@@ -96,7 +96,7 @@ fn index() -> Page {
         links("care", "Looking after the server", care),
         links("reach", "Reaching the server", reach),
     ];
-    page("admin-settings", "Server settings", "settings", sections)
+    document("admin-settings", "Server settings", "settings", sections)
 }
 
 /// The rows of one section of settings.

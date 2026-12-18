@@ -83,7 +83,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
             ],
         ));
     }
-    page(ID, TITLE, "info", s)
+    document(ID, TITLE, "info", s)
 }
 
 /// A list of one of this page's sources.

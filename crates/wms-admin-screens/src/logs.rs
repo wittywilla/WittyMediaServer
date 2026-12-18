@@ -5,7 +5,7 @@
 
 use serde_json::json;
 use witty_client_api::types::{CrashList, LogPage, LogSettings, LogSummary};
-use witty_screens::{Item, Page, Props, PropsExt};
+use witty_screens::{Item, Page, Props};
 use wms_screens::Ask;
 
 use crate::{
@@ -112,7 +112,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         "caption",
         "A bundle of the log for a bug report is the log files in the folder named above.",
     ));
-    page(ID, TITLE, "list", s)
+    document(ID, TITLE, "list", s)
 }
 
 /// The rows of one of the logs page's lists.

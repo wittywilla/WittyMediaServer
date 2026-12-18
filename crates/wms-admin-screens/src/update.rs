@@ -70,7 +70,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         "Save",
         vec![list("settings-rows", "", "admin.updateSettings", json!({}), "")],
     ));
-    page(ID, TITLE, "download", s)
+    document(ID, TITLE, "download", s)
 }
 
 /// The notes of the newest release, or nothing.

@@ -6,7 +6,8 @@
 
 use std::sync::LazyLock;
 
-use witty_screens::{CommandSpec, ModuleUi, PropSpec, SourceSpec, VERSION};
+use witty_screens::catalogue::{CommandSpec, PropSpec, SourceSpec};
+use witty_screens::{ModuleUi, VERSION};
 
 /// One command the admin screens offer.
 #[derive(Debug, Clone, Copy)]

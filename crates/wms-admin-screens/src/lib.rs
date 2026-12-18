@@ -33,7 +33,7 @@ use wms_screens::{Ask, BoxFuture, Error, Pages, Source};
 pub use backend::{Backend, Fault, Read};
 pub use declare::{COMMANDS, Command, declaration, is_command};
 
-use parts::{field, form, heading, item, list, notice, page, secret, text, with_control};
+use parts::{document, field, form, heading, item, list, notice, secret, text, with_control};
 
 /// The prefix of every page's id.
 pub const PREFIX: &str = "admin/";
@@ -67,7 +67,7 @@ impl Admin {
 pub(crate) fn fault_page(id: &str, title: &str, icon: &str, fault: &Fault, missing: &str) -> Page {
     match fault {
         Fault::Unavailable(_) => parts::unavailable(id, title, icon, missing),
-        Fault::Failed(words) => page(
+        Fault::Failed(words) => document(
             id,
             title,
             icon,

@@ -5,7 +5,7 @@
 
 use serde_json::json;
 use witty_client_api::types::{BackupView, CrashList, LogSummary, MetricsNow, RemoteView, SystemFacts, UpdateStatus};
-use witty_screens::{Item, Page, Props, PropsExt};
+use witty_screens::{Item, Page, Props};
 use wms_screens::Ask;
 
 use crate::{
@@ -78,7 +78,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         json!({}),
         "No hardware encoders were found.",
     ));
-    page(ID, TITLE, "chart", s)
+    document(ID, TITLE, "chart", s)
 }
 
 /// Every check there is, from what each area says. An area the server runs without is left out.

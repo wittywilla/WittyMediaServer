@@ -29,7 +29,7 @@ pub(crate) fn holding(id: &str, component: &str, p: Value, children: Vec<Section
 }
 
 /// A page of the administrator's screens: always a page of its own (kind `custom`).
-pub(crate) fn page(id: &str, title: &str, icon: &str, sections: Vec<Section>) -> Page {
+pub(crate) fn document(id: &str, title: &str, icon: &str, sections: Vec<Section>) -> Page {
     Page {
         id: id.into(),
         kind: "custom".into(),
@@ -146,7 +146,7 @@ pub(crate) fn to_page(screen: &str) -> String {
 
 /// The page that says an area isn't on this server.
 pub(crate) fn unavailable(id: &str, title: &str, icon: &str, why: &str) -> Page {
-    page(id, title, icon, vec![notice("unavailable", "warning", "Not available on this server", why)])
+    document(id, title, icon, vec![notice("unavailable", "warning", "Not available on this server", why)])
 }
 
 /// An item for a row: its id is kept short and plain, as the renderer needs.

@@ -5,7 +5,7 @@
 
 use serde_json::json;
 use witty_client_api::types::{BackupFile, BackupJob, BackupView};
-use witty_screens::{Item, Page, Props, PropsExt};
+use witty_screens::{Item, Page, Props};
 use wms_screens::Ask;
 
 use crate::{
@@ -149,7 +149,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         "Use this folder",
         vec![list("folder-rows", "", "admin.backupFolder", json!({}), "")],
     ));
-    page(ID, TITLE, "history", s)
+    document(ID, TITLE, "history", s)
 }
 
 /// The rows of one of the backup page's lists.

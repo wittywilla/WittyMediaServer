@@ -67,7 +67,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         )),
     }
     s.push(tabs("ways", tabs_list));
-    page(ID, TITLE, "globe", s)
+    document(ID, TITLE, "globe", s)
 }
 
 /// Remote access: how it stands, its settings and the checks.

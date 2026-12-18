@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { memo, useSyncExternalStore, type CSSProperties } from 'react'
+import { memo, useSyncExternalStore } from 'react'
 import { brandMark, servedBrandParts, subscribeMark } from '../theme'
 import { markStyle, type StyledPart } from '../brandStyle.ts'
 import { BrandText } from './BrandText'

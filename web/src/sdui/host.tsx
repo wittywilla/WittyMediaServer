@@ -8,7 +8,7 @@
 import { createContext, useContext } from 'react'
 
 export type HostUser = { id: string; name: string; admin: boolean }
-export type HostLibrary = { id: string; name: string; type: string }
+export type HostLibrary = { id: string; name: string; type: string; console?: string }
 
 export interface SduiHost {
   user: HostUser | null

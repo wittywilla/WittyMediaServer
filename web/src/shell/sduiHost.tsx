@@ -57,7 +57,7 @@ export function SduiHostFromShell({ children }: { children: ReactNode }) {
   const token = getToken()
   const host = useMemo<SduiHost>(() => ({
     user: user ? { id: String(user.id), name: profileName(user), admin: user.isAdmin } : null,
-    libraries: libraries.map((l) => ({ id: String(l.id), name: l.name, type: l.type })),
+    libraries: libraries.map((l) => ({ id: String(l.id), name: l.name, type: l.type, console: l.console })),
     who: token + ' ' + serverBase(),
     audio: { current: current ? { id: current.id } : null, playing },
   }), [user, libraries, token, current, playing])

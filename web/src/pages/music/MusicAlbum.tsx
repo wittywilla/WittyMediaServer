@@ -3,7 +3,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtRuntime, type Album, type Item, type Library } from '../../api'
-import { Pop } from '../../audio/controls'
+import { Pop } from '../../ui/Pop'
 import { IconHeart, IconHeartOn, IconMore, IconShuffle, IconStation } from '../../audio/icons'
 import { useAudio } from '../../audio/player'
 import { EmptyState } from '../../components/common'

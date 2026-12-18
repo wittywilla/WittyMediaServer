@@ -360,9 +360,9 @@ async fn photos_pair_a_raw_with_its_jpeg() {
 async fn books_in_several_formats_are_one_book() {
     let w = world().await;
     let root = w.folder("books");
-    let stem = "Mashle - Magic and Muscles 145 (2023) (Digital)";
+    let stem = "Paper Lanterns - Night Market 145 (2023) (Digital)";
     for n in [".cbz", ".epub", ".pdf", "_lcp.epub", "_jp2.zip", "_djvu.txt"] {
-        big(&root.join("Mashle (Manga)").join(format!("{stem}{n}")), 100);
+        big(&root.join("Paper Lanterns (Manga)").join(format!("{stem}{n}")), 100);
     }
     big(&root.join("Moby.epub"), 100);
     let id = w.add(LibraryKind::Books, &[&root]).await;
@@ -371,7 +371,7 @@ async fn books_in_several_formats_are_one_book() {
     let rows = w.rows("SELECT kind, title, number, json_extract(extra, '$.format') FROM items ORDER BY title").await;
     assert_eq!(
         rows,
-        vec![vec!["comic", "Mashle - Magic and Muscles", "145", "cbz"], vec!["book", "Moby", "-", "epub"]]
+        vec![vec!["comic", "Paper Lanterns - Night Market", "145", "cbz"], vec!["book", "Moby", "-", "epub"]]
     );
 }
 

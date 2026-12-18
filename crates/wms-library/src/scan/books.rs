@@ -93,8 +93,8 @@ static COMIC: LazyLock<Regex> = LazyLock::new(|| {
 static PAREN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s*[\[(][^\])]*[\])]").expect("a fixed pattern"));
 static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\((\d{4})\)").expect("a fixed pattern"));
 
-/// A comic's series, issue or volume number and year from its file name (LIB-092): "Mashle 145 (2023) (Digital)" is
-/// series "Mashle", number "145", year 2023.
+/// A comic's series, issue or volume number and year from its file name (LIB-092): "Paper Lanterns 145 (2023) (Digital)" is
+/// series "Paper Lanterns", number "145", year 2023.
 pub fn parse_comic_name(name: &str) -> (String, Option<String>, Option<i32>) {
     let year = YEAR
         .captures(name)
@@ -473,7 +473,11 @@ mod tests {
     #[test]
     fn comic_names_are_read() {
         for (name, series, number) in [
-            ("Mashle - Magic and Muscles 145 (2023) (Digital) (anadius)", "Mashle - Magic and Muscles", Some("145")),
+            (
+                "Paper Lanterns - Night Market 145 (2023) (Digital) (scanteam)",
+                "Paper Lanterns - Night Market",
+                Some("145"),
+            ),
             ("One Piece v03", "One Piece", Some("03")),
             ("Saga #12", "Saga", Some("12")),
             ("Moby Dick", "Moby Dick", None),
@@ -481,7 +485,7 @@ mod tests {
             let (s, n, _) = parse_comic_name(name);
             assert_eq!((s.as_str(), n.as_deref()), (series, number), "{name}");
         }
-        assert_eq!(parse_comic_name("Mashle 145 (2023)").2, Some(2023));
+        assert_eq!(parse_comic_name("Paper Lanterns 145 (2023)").2, Some(2023));
     }
 
     #[test]

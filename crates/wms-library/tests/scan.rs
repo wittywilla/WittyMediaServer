@@ -862,7 +862,7 @@ async fn extras_and_versions_stay_out_of_the_film_list() {
     let w = world().await;
     let root = w.folder("films");
     big(&root.join("Film (2004)/Film (2004).mkv"), MB6);
-    big(&root.join("Film (2004)/Extras/Making of.mkv"), MB6);
+    big(&root.join("Film (2004)/Featurettes/Making of.mkv"), MB6);
     big(&root.join("Film (2004)/Film (2004)-trailer.mkv"), MB6);
     let id = w.add(LibraryKind::Movies, &[&root]).await;
     let s = w.scanner(ScanConfig::default());

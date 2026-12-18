@@ -8,20 +8,20 @@ This document says what was wrong with ours, what replaces it, and what is left.
 
 ## Resume here (2026-12-17, later)
 
-- **Where the code lives:** WittyModule `sdk/witty-0.10` at e15af1f (`sdk/sdui-0.10` is retired). Server-side SDUI is this branch, draft #1097.
+- **Where the code lives:** WittyModule `sdk/witty-0.10` at c8265d9 (`sdk/sdui-0.10` is retired). Server-side SDUI is this branch, draft #1097.
 - **Landed since the last note:**
   - 7c16b38: whole-page `ModulePreset`.
   - 2999231: `colour` and `folder` settings rows, and `scope: "device"`.
   - e15af1f: the `witty-screens-assets` crate (Inter and the golden cases as constants; fonts now in `crates/witty-screens-assets/fonts`), parley 0.14, and Rust 1.96.
 - **In flight:** nothing uncommitted. The server and apps still have to support the page presets, the colour picker, the folder browser and device settings. Disc playRoute for server-built items is agreed: module-sdk adds `items.setPlayRoute`, core's mapper appends `t=`.
 - **Next 3:**
-  1. The frame's corner layout for `ModuleUi.corner`: 16:9 at the end edge, above nav and dock, with expand and close stops, in `FrameState.corner`.
-  2. Validation that an item's `route` resolves.
-  3. Dock position "side".
-  Go `sdui/conform/cases_test.go` still builds livetv cases; drop it with the Go removal.
+  1. Validation that an item's `route` resolves.
+  2. Dock position "side".
+  3. Rechecking the 23 frames in a browser once #1100 uses `Inter.woff2`.
+  The corner layout is done: c8265d9 (`FrameState.corner` and `dock`, `Frame::corner_at`, `cornerAt` in wasm); the apps still have to wire it. Go `sdui/conform/cases_test.go` still builds livetv cases; drop it with the Go removal.
 - **Open PRs:** WittyModule#41 (module SDK); WittyMediaServer#1097 (draft); WittyMediaServer#1100 (web renderer, draft).
 - **#1100:** conflicting with `testing`, and its session stopped at the usage limit. Still to do: the review fixes, pinning the wasm frame to the current rev, and loading `Inter.woff2` from the assets crate's path. Then I recheck the 23 frames in a browser and confirm to the coordinator.
-- **Known failures, not mine (module-sdk's sockets merge, Windows only):** clippy on `witty-host/src/native.rs:25` and `a_socket_that_goes_quiet_is_closed`.
+- **Known failures, not mine (module-sdk's sockets merge, Windows only):** clippy on `witty-host/src/native.rs:25`, plus the socket tests `a_socket_that_goes_quiet_is_closed` and `sockets_close_when_the_module_stops_and_hold_off_an_idle_stop`.
 - **Checks:** run them on `ssh windows-pc` in `D:\WittyDev\Github\sdui-sdk-checks`, whose rustc is 1.100. Mac builds stall.
 
 ## In short

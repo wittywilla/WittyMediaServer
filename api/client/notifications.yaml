@@ -1,0 +1,255 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /me/notifications:
+    get:
+      operationId: listNotifications
+      tags: [notifications]
+      summary: Your notifications, the newest first, with how many you haven't read.
+      x-witty-auth: user
+      parameters:
+        - { name: before, in: query, schema: { type: string, maxLength: 20 }, description: 'The id of the oldest one you have, to get the ones before it.' }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 100 }, description: 50 when left out. }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationList' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: clearNotifications
+      tags: [notifications]
+      summary: Clear all your notifications.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: Cleared. Nothing is left unread.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationCount' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/notifications/count:
+    get:
+      operationId: countNotifications
+      tags: [notifications]
+      summary: How many notifications you haven't read, and the newest one's id. All a bell needs to ask for while it waits.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The count.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationCount' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/notifications/read:
+    post:
+      operationId: readNotifications
+      tags: [notifications]
+      summary: Mark notifications as read. Without ids, all of yours.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotificationsRead' }
+      responses:
+        '200':
+          description: Marked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationCount' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/notifications/choices:
+    get:
+      operationId: getNotificationChoices
+      tags: [notifications]
+      summary: Which kinds of notification you get. Administrators' kinds are listed only to administrators.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: Every kind and whether it's on.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationChoices' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setNotificationChoices
+      tags: [notifications]
+      summary: Turn kinds of notification on or off. The kinds that aren't named stay as they are. 403 when a kind is for administrators only.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotificationChoices' }
+      responses:
+        '200':
+          description: Every kind and whether it's on, as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationChoices' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/notifications/{notificationId}:
+    delete:
+      operationId: removeNotification
+      tags: [notifications]
+      summary: Remove one of your notifications.
+      x-witty-auth: user
+      parameters:
+        - { name: notificationId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Removed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationCount' }
+        default: { $ref: '#/components/responses/Problem' }
+  /notifications/channels:
+    get:
+      operationId: getNotificationChannels
+      tags: [notifications]
+      summary: The server's mail server and your own channels, where your notifications are also sent. Passwords and secrets are never sent back.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The channels.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationChannels' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: saveNotificationChannels
+      tags: [notifications]
+      summary: Save the mail server, when it's given, and your own channels. They are checked first, and 400 says what to change.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotificationChannelsSave' }
+      responses:
+        '200':
+          description: The channels, as they are now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationChannels' }
+        default: { $ref: '#/components/responses/Problem' }
+  /notifications/channels/test:
+    post:
+      operationId: testNotificationChannels
+      tags: [notifications]
+      summary: Send a test notification through your saved email and webhook, on or off. 400 when neither is saved, 502 when sending fails.
+      x-witty-auth: admin
+      responses:
+        '204': { description: Sent. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    NotificationKind:
+      type: string
+      description: >-
+        What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up
+        finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators).
+        server: a new server version (administrators).
+      enum: [episodes, recordings, scans, modules, server]
+    Notification:
+      type: object
+      required: [id, kind, title, createdAt, read]
+      properties:
+        id: { type: string }
+        kind: { $ref: '#/components/schemas/NotificationKind' }
+        title: { type: string, description: The headline. }
+        body: { type: string, description: More words, when there are any. }
+        link: { type: string, description: 'A path in the app, such as /show/12.' }
+        createdAt: { type: string, format: date-time }
+        read: { type: boolean }
+    NotificationList:
+      type: object
+      required: [notifications, unread, latest]
+      properties:
+        notifications: { type: array, items: { $ref: '#/components/schemas/Notification' } }
+        unread: { type: integer, format: int32, description: How many you haven't read, on every page. }
+        latest: { type: string, description: 'The id of your newest notification, 0 when there are none.' }
+    NotificationCount:
+      type: object
+      required: [unread, latest]
+      properties:
+        unread: { type: integer, format: int32 }
+        latest: { type: string, description: 'The id of your newest notification, 0 when there are none.' }
+    NotificationsRead:
+      type: object
+      additionalProperties: false
+      properties:
+        ids: { type: array, maxItems: 200, items: { type: string }, description: 'The notifications to mark. Empty or left out marks them all.' }
+    NotificationChoice:
+      type: object
+      additionalProperties: false
+      required: [kind, on]
+      properties:
+        kind: { $ref: '#/components/schemas/NotificationKind' }
+        on: { type: boolean }
+    NotificationChoices:
+      type: object
+      additionalProperties: false
+      required: [choices]
+      properties:
+        choices: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/NotificationChoice' } }
+    MailSecurity:
+      type: string
+      description: starttls starts encryption on the usual port, tls is encrypted from the first byte, none is only for a mail server on this computer.
+      enum: [starttls, tls, none]
+    MailServer:
+      type: object
+      required: [host, port, security, user, from, passwordSet]
+      properties:
+        host: { type: string, description: 'The mail server''s name. Empty means there is none.' }
+        port: { type: integer, format: int32 }
+        security: { $ref: '#/components/schemas/MailSecurity' }
+        user: { type: string }
+        from: { type: string, description: 'The address mail is sent from. The user is used when this is empty.' }
+        passwordSet: { type: boolean, description: 'Whether there is a password. It is never sent back.' }
+    MailServerSave:
+      type: object
+      additionalProperties: false
+      required: [host]
+      properties:
+        host: { type: string, maxLength: 253, description: 'The mail server''s name. Empty means there is none, and nothing is checked.' }
+        port: { type: integer, format: int32, minimum: 0, maximum: 65535, description: '0 or left out is the usual one: 587 for starttls, 465 for tls, 25 for none.' }
+        security: { $ref: '#/components/schemas/MailSecurity' }
+        user: { type: string, maxLength: 200 }
+        from: { type: string, maxLength: 254 }
+        password: { type: string, format: password, maxLength: 500, description: 'Left empty keeps the one there.' }
+        clearPassword: { type: boolean, description: Takes the password away. }
+    NotificationChannel:
+      type: object
+      required: [emailOn, emailTo, webhookOn, webhookUrl, secretSet]
+      properties:
+        emailOn: { type: boolean }
+        emailTo: { type: string }
+        webhookOn: { type: boolean }
+        webhookUrl: { type: string }
+        secretSet: { type: boolean, description: 'Whether the webhook signs what it sends with a secret. The secret is never sent back.' }
+    NotificationChannelSave:
+      type: object
+      additionalProperties: false
+      properties:
+        emailOn: { type: boolean }
+        emailTo: { type: string, maxLength: 254 }
+        webhookOn: { type: boolean }
+        webhookUrl: { type: string, maxLength: 2000 }
+        webhookSecret: { type: string, format: password, maxLength: 200, description: 'Left empty keeps the one there.' }
+        clearSecret: { type: boolean, description: Takes the secret away. }
+    NotificationChannels:
+      type: object
+      required: [smtp, channel]
+      properties:
+        smtp: { $ref: '#/components/schemas/MailServer' }
+        channel: { $ref: '#/components/schemas/NotificationChannel' }
+    NotificationChannelsSave:
+      type: object
+      additionalProperties: false
+      required: [channel]
+      properties:
+        smtp: { $ref: '#/components/schemas/MailServerSave' }
+        channel: { $ref: '#/components/schemas/NotificationChannelSave' }

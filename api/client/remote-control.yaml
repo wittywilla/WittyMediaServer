@@ -1,0 +1,370 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# Remote control: one signed-in device playing on, and steering, another. Every id is a string, as elsewhere.
+# A device belongs to the sign-in that announced it. Only that sign-in opens its channel, reports its state and
+# answers its commands. An account controls its own devices, and other accounts' only when an administrator has
+# said it may. Parental limits bind both ends. While the server's remote control setting is off, every operation but
+# the first and the administrator's two answers 403 `disabled`.
+paths:
+  /remote-control:
+    get:
+      operationId: getRemoteControl
+      tags: [remoteControl]
+      summary: What remote control offers this profile: the protocol's versions, its limits and what the profile may do.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: What it offers.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteControlInfo' }
+        default: { $ref: '#/components/responses/Problem' }
+  /remote-control/accounts:
+    get:
+      operationId: listRemoteControlAccounts
+      tags: [remoteControl]
+      summary: Every account, and whether it may control devices that are signed in as other accounts.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The accounts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteAccountList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /remote-control/accounts/{accountId}:
+    put:
+      operationId: setRemoteControlAccount
+      tags: [remoteControl]
+      summary: Allow or stop an account controlling other accounts' devices. Open streams of that account see it at once.
+      x-witty-auth: admin
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RemoteAccountChange' }
+      responses:
+        '200':
+          description: The account, as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteAccount' }
+        default: { $ref: '#/components/responses/Problem' }
+  /remote-control/devices:
+    get:
+      operationId: listRemoteDevices
+      tags: [remoteControl]
+      summary: The devices this profile may see and control.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The devices, and the server's time.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteDeviceList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: announceRemoteDevice
+      tags: [remoteControl]
+      summary: A device says it can be controlled. Announcing again with the same deviceId comes back as the same device.
+      description: >-
+        Needs a signed-in session. The device then has the time in openWithinSec to open its channel, and must report
+        its state at least every heartbeatSec.
+      x-witty-auth: user
+      x-witty-max-body: 8192
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RemoteAnnounce' }
+      responses:
+        '200':
+          description: What was agreed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteAnnounced' }
+        default: { $ref: '#/components/responses/Problem' }
+  /remote-control/devices/{deviceId}:
+    delete:
+      operationId: forgetRemoteDevice
+      tags: [remoteControl]
+      summary: A device asks to be forgotten. A device of another sign-in answers like one that isn't there.
+      x-witty-auth: user
+      parameters:
+        - { name: deviceId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Forgotten. }
+        default: { $ref: '#/components/responses/Problem' }
+  /remote-control/devices/{deviceId}/channel:
+    get:
+      operationId: openRemoteChannel
+      tags: [remoteControl]
+      summary: The channel a device keeps open to receive commands, as server-sent events.
+      description: >-
+        The events are hello first, then command for each thing the device is asked to do (it answers each with
+        answerRemoteCommand), and bye last with the reason the server ends it. A line starting with a colon comes
+        now and then to show the connection works. Each account may have a few channels and event streams open.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: deviceId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+  /remote-control/devices/{deviceId}/state:
+    post:
+      operationId: reportRemoteState
+      tags: [remoteControl]
+      summary: A device says what it is playing and how it is. It is also the device's heartbeat.
+      x-witty-auth: user
+      x-witty-max-body: 32768
+      parameters:
+        - { name: deviceId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RemoteDeviceState' }
+      responses:
+        '200':
+          description: Taken.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteStateTaken' }
+        default: { $ref: '#/components/responses/Problem' }
+  /remote-control/devices/{deviceId}/ack:
+    post:
+      operationId: answerRemoteCommand
+      tags: [remoteControl]
+      summary: A device answers a command it was sent, done or not.
+      x-witty-auth: user
+      x-witty-max-body: 8192
+      parameters:
+        - { name: deviceId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RemoteAnswer' }
+      responses:
+        '204': { description: Taken. }
+        default: { $ref: '#/components/responses/Problem' }
+  /remote-control/devices/{deviceId}/commands:
+    post:
+      operationId: sendRemoteCommand
+      tags: [remoteControl]
+      summary: Ask a device to do something, and wait for its answer. 200 means the device said it did it.
+      description: >-
+        A command that names something to play is checked against what the caller may see, what the device's own
+        account may see and what the device plays. cast turns into a play on this device and a stop on the one it
+        names in from. Each account may send a few commands a second (429 rate, with Retry-After).
+      x-witty-auth: user
+      x-witty-max-body: 8192
+      parameters:
+        - { name: deviceId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RemoteCommand' }
+      responses:
+        '200':
+          description: The device did it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteCommandDone' }
+        default: { $ref: '#/components/responses/Problem' }
+  /remote-control/events:
+    get:
+      operationId: streamRemoteEvents
+      tags: [remoteControl]
+      summary: For controllers: the devices this profile may control, as server-sent events.
+      description: >-
+        snapshot first, with every device. Then device when one appears or changes, gone when one leaves, and bye
+        last with the reason. A controller that reads slowly gets fewer, later, whole updates, never a backlog.
+      x-witty-auth: user
+      x-witty-raw: true
+      responses:
+        '200':
+          description: The stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    RemoteControlInfo:
+      type: object
+      required: [enabled, canControl, v, minV, controlOthers, kinds, features, mediaKinds, navigateKeys, limits]
+      properties:
+        enabled: { type: boolean, description: Whether the server has remote control on. }
+        canControl: { type: boolean, description: 'Whether this profile may play on and steer devices. False when the server has it off, or the profile''s limits do.' }
+        v: { type: integer, format: int32, description: The protocol version the server speaks. }
+        minV: { type: integer, format: int32, description: The oldest it accepts. }
+        controlOthers: { type: boolean, description: Whether this account may control devices signed in as other accounts. }
+        kinds: { type: array, items: { type: string }, description: The kinds of device. }
+        features: { type: array, items: { type: string }, description: The features a device can say it has. }
+        mediaKinds: { type: array, items: { type: string }, description: The kinds of item a device can say it plays. }
+        navigateKeys: { type: array, items: { type: string }, description: The keys a navigate command can press. }
+        limits: { $ref: '#/components/schemas/RemoteLimits' }
+    RemoteLimits:
+      type: object
+      required: [devicesPerAccount, watchersPerAccount, commandQueue, stateBytes, commandBytes, stateEveryMs, commandEveryMs, heartbeatSec, idleSec, reconnectSec, ackTimeoutMs, queueItems]
+      properties:
+        devicesPerAccount: { type: integer, format: int32 }
+        watchersPerAccount: { type: integer, format: int32, description: How many controllers an account may have watching. }
+        commandQueue: { type: integer, format: int32, description: How many commands may wait for one device. }
+        stateBytes: { type: integer, format: int32 }
+        commandBytes: { type: integer, format: int32 }
+        stateEveryMs: { type: integer, format: int32, description: The shortest time between a device's reports, on average. }
+        commandEveryMs: { type: integer, format: int32, description: The shortest time between an account's commands, on average. }
+        heartbeatSec: { type: integer, format: int32, description: How often a device must report. }
+        idleSec: { type: integer, format: int32, description: How long a device may be quiet before it is forgotten. }
+        reconnectSec: { type: integer, format: int32, description: How long a device has to open its channel, or to come back to it. }
+        ackTimeoutMs: { type: integer, format: int32, description: How long a command waits for the device's answer. }
+        queueItems: { type: integer, format: int32, description: The most items in a queue. }
+    RemoteAccount:
+      type: object
+      required: [id, name, displayName, role, controlOthers]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        displayName: { type: string, description: What other people are shown for it. }
+        role: { $ref: '#/components/schemas/Role' }
+        controlOthers: { type: boolean }
+    RemoteAccountList:
+      type: object
+      required: [enabled, accounts]
+      properties:
+        enabled: { type: boolean }
+        accounts: { type: array, items: { $ref: '#/components/schemas/RemoteAccount' } }
+    RemoteAccountChange:
+      type: object
+      additionalProperties: false
+      required: [controlOthers]
+      properties:
+        controlOthers: { type: boolean }
+    RemoteCapabilities:
+      type: object
+      description: What a device can do. A word the server doesn't know is left out of what is agreed.
+      properties:
+        mediaKinds: { type: array, items: { type: string } }
+        features: { type: array, items: { type: string } }
+    RemoteAnnounce:
+      type: object
+      properties:
+        v: { type: integer, format: int32, description: 'The protocol version it speaks. Left out means the server''s.' }
+        deviceId: { type: string, description: 'The id it had before, to come back as the same device.' }
+        name: { type: string, description: 'What to call it. Left out means a name made from the request.' }
+        kind: { type: string, description: 'web, tv, phone, tablet, desktop or other.' }
+        capabilities: { $ref: '#/components/schemas/RemoteCapabilities' }
+    RemoteAnnounced:
+      type: object
+      required: [v, minV, deviceId, name, kind, capabilities, heartbeatSec, openWithinSec, serverTimeMs]
+      properties:
+        v: { type: integer, format: int32 }
+        minV: { type: integer, format: int32 }
+        deviceId: { type: string }
+        name: { type: string }
+        kind: { type: string }
+        capabilities: { $ref: '#/components/schemas/RemoteCapabilities' }
+        heartbeatSec: { type: integer, format: int32 }
+        openWithinSec: { type: integer, format: int32 }
+        serverTimeMs: { type: integer, format: int64 }
+    RemoteTrack:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        lang: { type: string }
+    RemoteDeviceState:
+      type: object
+      description: >-
+        What a device is doing. A report is tidied, never refused for being a little wrong. A field a newer protocol
+        adds is ignored.
+      properties:
+        v: { type: integer, format: int32 }
+        status: { type: string, description: 'idle, playing, paused or buffering.' }
+        itemId: { type: string, description: What it is playing. }
+        positionSec: { type: number }
+        durationSec: { type: number }
+        rate: { type: number }
+        volume: { type: number, description: '0 to 1, when it has a volume.' }
+        muted: { type: boolean }
+        audio: { type: string, description: The sound track in use. }
+        subtitle: { type: string, description: The subtitle track in use. }
+        audioTracks: { type: array, items: { $ref: '#/components/schemas/RemoteTrack' } }
+        subtitleTracks: { type: array, items: { $ref: '#/components/schemas/RemoteTrack' } }
+        queue: { type: array, items: { type: string } }
+        queueIndex: { type: integer, format: int32 }
+        screen: { type: string, description: 'Where in its interface it is, when it isn''t playing.' }
+    RemoteDevice:
+      type: object
+      required: [id, name, kind, userId, userName, v, capabilities, online, state, stateAt, mine, thisSession]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind: { type: string }
+        userId: { type: string, description: The account it is signed in as. }
+        userName: { type: string, description: That account's name, as others are shown it. }
+        v: { type: integer, format: int32 }
+        capabilities: { $ref: '#/components/schemas/RemoteCapabilities' }
+        online: { type: boolean, description: Its channel is open, so a command can reach it. }
+        state: { $ref: '#/components/schemas/RemoteDeviceState' }
+        stateAt: { type: integer, format: int64, description: When it reported, in server milliseconds. A controller works out where a playing device is now from this and the state. }
+        mine: { type: boolean, description: It is signed in as the caller's own account. }
+        thisSession: { type: boolean, description: And from this very sign-in, which is how an app finds itself in the list. }
+        title: { type: string, description: 'What it is playing, when the caller may see that.' }
+        itemKind: { type: string }
+        hidden: { type: boolean, description: 'It is playing something the caller may not see. The state then says only how it is.' }
+    RemoteDeviceList:
+      type: object
+      required: [devices, serverTimeMs]
+      properties:
+        devices: { type: array, items: { $ref: '#/components/schemas/RemoteDevice' } }
+        serverTimeMs: { type: integer, format: int64 }
+    RemoteStateTaken:
+      type: object
+      required: [serverTimeMs]
+      properties:
+        serverTimeMs: { type: integer, format: int64 }
+    RemoteAnswer:
+      type: object
+      required: [id, ok]
+      properties:
+        id: { type: string, description: The command's id, as the channel gave it. }
+        ok: { type: boolean }
+        error: { type: string, description: 'Why it couldn''t, when it couldn''t.' }
+    RemoteCommand:
+      type: object
+      description: >-
+        One thing a device is asked to do. type is play, pause, resume, stop, seek, next, previous, volume, mute, audio,
+        subtitle, rate, navigate or cast. Which other fields matter depends on it. The server fills in the rest.
+      required: [type]
+      properties:
+        v: { type: integer, format: int32 }
+        type: { type: string }
+        itemId: { type: string, description: 'play: the item.' }
+        queue: { type: array, items: { type: string }, description: 'play: the queue.' }
+        queueIndex: { type: integer, format: int32, description: 'play: where in the queue to start.' }
+        positionSec: { type: number, description: 'play and seek: where, in seconds from the start.' }
+        bySec: { type: number, description: 'seek: this far from where it is now.' }
+        audio: { type: string, description: 'play and audio: a track''s id.' }
+        subtitle: { type: string, description: 'play and subtitle: a track''s id, or off.' }
+        level: { type: number, description: 'volume: 0 to 1.' }
+        muted: { type: boolean, description: 'mute: on or off.' }
+        rate: { type: number, description: 'rate: 1 is normal speed, 0.25 to 4.' }
+        key: { type: string, description: 'navigate: up, down, left, right, select, back, home, menu or playpause.' }
+        from: { type: string, description: 'cast: the device to take over from.' }
+    RemoteCommandDone:
+      type: object
+      properties:
+        sourceStopped: { type: boolean, description: 'cast: whether the device that was taken over from stopped. When it didn''t, the hand-over still happened.' }

@@ -24,6 +24,7 @@ unwrap_used = "warn"
 [workspace.dependencies]
 witty-client-api = { path = "crates/witty-client-api" }
 wms-api = { path = "crates/wms-api" }
+wms-backup = { path = "crates/wms-backup" }
 wms-config = { path = "crates/wms-config" }
 wms-core = { path = "crates/wms-core" }
 wms-db = { path = "crates/wms-db" }
@@ -46,6 +47,7 @@ ab_glyph = { version = "0.2", default-features = false, features = ["std"] } # d
 argon2 = "0.6"
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio"] }
 base64 = "0.22"
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
 bytes = "1"
 data-encoding = "2"
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
@@ -85,6 +87,8 @@ subtle = "2"
 tempfile = "3"
 thiserror = "2"
 unicode-general-category = "1"
+zeroize = "1"
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 # Folds names for comparing (NFKD, then drop the accents), so every script folds as the Go server did
 unicode-normalization = "0.1"

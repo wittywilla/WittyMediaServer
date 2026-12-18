@@ -204,6 +204,19 @@ impl Stream {
     }
 }
 
+/// Reads a controller's stream to its end, which must be for `reason`. It may first be told of the device going, or
+/// of everything again: those race the end.
+async fn until_bye(watching: &mut Stream, reason: &str) {
+    loop {
+        let (name, data) = watching.next().await.unwrap();
+        if name == "bye" {
+            assert_eq!(data["reason"], reason);
+            return;
+        }
+        assert!(["snapshot", "device", "gone"].contains(&name.as_str()), "{name}");
+    }
+}
+
 fn channel_path(id: &str) -> String {
     format!("/api/v2/remote-control/devices/{id}/channel")
 }
@@ -503,7 +516,7 @@ async fn a_stream_ends_with_the_sign_in_it_was_opened_by() {
     let viewer = w.server.core.viewer(token.expose()).await.unwrap().unwrap();
     w.server.core.sign_out(&viewer, viewer.session).await.unwrap();
     assert_eq!(channel.expect("bye").await["reason"], "signed-out");
-    assert_eq!(watching.expect("bye").await["reason"], "signed-out");
+    until_bye(&mut watching, "signed-out").await;
     assert!(channel.next().await.is_none() && watching.next().await.is_none());
     // The device went with the sign-in.
     assert!(w.service.hub().device(&id).is_none());
@@ -521,15 +534,7 @@ async fn turning_the_feature_off_ends_what_is_open_and_refuses_the_rest() {
 
     w.remote.store(false, Ordering::SeqCst);
     assert_eq!(channel.expect("bye").await["reason"], "disabled");
-    loop {
-        // A controller may be told of the device going, or of everything again, before it is told why it ends.
-        let (name, data) = watching.next().await.unwrap();
-        if name == "bye" {
-            assert_eq!(data["reason"], "disabled");
-            break;
-        }
-        assert!(["snapshot", "device", "gone"].contains(&name.as_str()), "{name}");
-    }
+    until_bye(&mut watching, "disabled").await;
     let off = is(ada.list_remote_devices().await, 403, "disabled");
     assert!(off.detail.unwrap().contains("turned off"));
     is(ada.announce_remote_device(&announce(json!({}))).await, 403, "disabled");

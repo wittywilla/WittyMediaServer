@@ -44,7 +44,9 @@ fn first(code: Option<&str>) -> FirstAccount {
 #[tokio::test]
 async fn the_first_account_needs_the_code_from_elsewhere() {
     let server = Server::start().await;
-    assert!(server.client().get_server().await.unwrap().setup_required);
+    let info = server.client().get_server().await.unwrap();
+    assert!(info.setup_required);
+    assert_eq!(info.fingerprint.as_deref(), Some("ABCD-EF01-2345"), "the key's short form, for the server details");
     assert_eq!(code(server.away().create_first_account(&first(None)).await), "setup_code");
     assert_eq!(code(server.away().create_first_account(&first(Some("AAAAA-AAAAA"))).await), "setup_code");
     let typed = server.core.setup_code().to_lowercase().replace('-', " ");

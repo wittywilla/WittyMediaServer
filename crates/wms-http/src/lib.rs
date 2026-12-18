@@ -29,6 +29,11 @@ use wms_core::{Core, Origin, Viewer};
 pub use network::Network;
 pub use serve::{MAX_CONNECTIONS, bind, serve};
 
+/// The number of this API's major version, which the server names itself with on the home network.
+pub fn api_number() -> u32 {
+    witty_client_api::types::CONTRACT_VERSION.split('.').next().and_then(|n| n.parse().ok()).unwrap_or(0)
+}
+
 /// The server, as its handlers see it.
 #[derive(Debug, Clone)]
 pub struct App {
@@ -52,6 +57,8 @@ pub struct App {
     together: Option<wms_together::Service>,
     /// Private connections away from home. Without it their operations answer 503.
     p2p: Option<wms_p2p::Service>,
+    /// The short form of the server's key, for people to compare by eye. `None` until the server has a key.
+    fingerprint: Option<String>,
 }
 
 /// What a handler is told about the caller.
@@ -106,7 +113,13 @@ impl App {
             remote: None,
             together: None,
             p2p: None,
+            fingerprint: None,
         }
+    }
+
+    /// Gives out the short form of the server's key, which "Server details" in the apps shows.
+    pub fn fingerprint(self, fingerprint: String) -> App {
+        App { fingerprint: Some(fingerprint), ..self }
     }
 
     /// Serves notifications from this service.

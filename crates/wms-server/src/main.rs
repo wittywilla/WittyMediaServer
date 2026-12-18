@@ -210,6 +210,9 @@ async fn start(
     }) {
         tracing::warn!(%error, "programs on this computer won't find where the server answers");
     }
+    // Found on the home network once the port is bound. It says goodbye when the server stops.
+    let discovery =
+        commands::areas::Discovery::start(&core, &db, config.listen, address.port(), core.server_id()).await;
     let notify = commands::areas::notifications(&db).await?;
     let remote = commands::areas::remote(&db, &config.data_dir, address).await?;
     // Sends on what is queued for administrators' channels; asleep while nothing is.
@@ -265,7 +268,12 @@ async fn start(
         }
     };
     let counted = core.clone();
-    let app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
+    let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
+    // Only the short form of the key is shown; without a key the server still serves.
+    match commands::areas::fingerprint(&db).await {
+        Ok(fingerprint) => app = app.fingerprint(fingerprint),
+        Err(error) => tracing::warn!(%error, "the server's key couldn't be read, so its fingerprint isn't shown"),
+    }
     let app = match updater {
         Some(updater) => app.updater(updater),
         None => app,
@@ -278,6 +286,9 @@ async fn start(
     let together_tasks = together.start();
     let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone());
     wms_http::serve(listener, app.router(), stop).await;
+    if let Some(discovery) = discovery {
+        discovery.stop().await;
+    }
     // Closes the encrypted port, and takes back what the router was asked for.
     remote.stop().await;
     sending.abort();

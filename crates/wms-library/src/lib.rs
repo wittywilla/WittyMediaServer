@@ -49,7 +49,7 @@ pub use describe::editor::{
 };
 pub use describe::forget::ForgetWhat;
 pub use describe::health::{HealthQuery, problem_kinds};
-pub use describe::listings::{ListedService, ListingSettings};
+pub use describe::listings::{ListedService, ListingSettings, ListingTarget};
 pub use describe::metafolder::{Applied, StopFlag};
 pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};

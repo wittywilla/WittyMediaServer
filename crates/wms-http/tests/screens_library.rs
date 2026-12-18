@@ -419,7 +419,7 @@ async fn every_source_type_gives_the_titles_it_names() {
     .collect();
     for t in w.sources.types() {
         assert!(
-            asked.contains(t) || ["recommended", "random", "recentSearches", "matchQueue"].contains(t),
+            asked.contains(t) || ["recommended", "random", "recentSearches", "matchQueue", "watchOptions"].contains(t),
             "{t} isn't asked"
         );
     }
@@ -684,4 +684,62 @@ async fn titles_to_check_are_for_administrators_and_open_their_match_page() {
     let _ = made;
     let adult = ask_for(viewer_of(&w.server, "Visitor").await, &[]);
     assert!(ask_source(&w, &adult, json!({"type": "matchQueue", "state": "all"})).await.items.is_empty());
+}
+
+/// Offers made up for the test: nothing asks a service.
+#[derive(Debug)]
+struct Offers(&'static str);
+
+impl wms_library_screens::WatchLookup for Offers {
+    fn offers<'a>(
+        &'a self,
+        target: wms_library::ListingTarget,
+    ) -> wms_screens::BoxFuture<'a, Option<(String, Vec<wms_library_screens::WatchOffer>)>> {
+        let link = self.0.to_owned();
+        Box::pin(async move {
+            assert_eq!((target.title.as_str(), target.region.as_str(), target.show), ("Paper Lantern", "GB", false));
+            let offer = |name: &str, how: &str| wms_library_screens::WatchOffer {
+                name: name.into(),
+                logo: format!("https://images.example/{name}.png"),
+                how: how.into(),
+            };
+            Some((link, vec![offer("Lantern Plus", "Stream"), offer("Moon Store", "Rent"), offer("Moon Store", "Buy")]))
+        })
+    }
+}
+
+#[tokio::test]
+async fn where_to_watch_has_a_row_for_each_way_with_a_link_when_there_is_one() {
+    let w = world().await;
+    w.server
+        .db
+        .write(|tx| {
+            tx.execute(
+                "INSERT INTO describe_kv (key, value) VALUES ('listingsOn', '1'), ('listingsRegion', 'GB')",
+                [],
+            )?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let id = w.ids.lantern.to_string();
+    let with_link = LibrarySources::new(w.library.clone(), w.server.core.clone())
+        .with_watch(std::sync::Arc::new(Offers("https://watch.example/lantern")));
+    let found = with_link.items(&w.ask, request(json!({"type": "watchOptions", "item": id}))).await.unwrap();
+    assert_eq!(names(&found), ["Lantern Plus", "Moon Store", "Moon Store"]);
+    let row = &found.items[1];
+    assert_eq!((row.kind.as_str(), row.subtitle.as_str()), ("view", "Rent"));
+    assert_eq!(found.items[2].subtitle, "Buy");
+    assert_eq!(row.images.get("logo").map(String::as_str), Some("https://images.example/Moon Store.png"));
+    let action = row.action.as_ref().unwrap();
+    assert_eq!((action.kind.as_str(), action.url.as_str()), ("external", "https://watch.example/lantern"));
+    // No link, no action; a title the lookup is not given gives nothing.
+    let bare =
+        LibrarySources::new(w.library.clone(), w.server.core.clone()).with_watch(std::sync::Arc::new(Offers("")));
+    let found = bare.items(&w.ask, request(json!({"type": "watchOptions", "item": id}))).await.unwrap();
+    assert!(found.items.iter().all(|i| i.action.is_none()));
+    let found = with_link.items(&w.ask, request(json!({"type": "watchOptions", "item": "999"}))).await.unwrap();
+    assert!(found.items.is_empty());
+    // Without a way to ask, it is empty.
+    assert!(ask_source(&w, &w.ask, json!({"type": "watchOptions", "item": id})).await.items.is_empty());
 }

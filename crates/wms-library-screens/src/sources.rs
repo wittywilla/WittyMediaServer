@@ -16,6 +16,7 @@ use crate::{Answer, LibrarySources, failed};
 /// The source types this answers.
 pub(crate) const TYPES: &[&str] = &[
     "matchQueue",
+    "watchOptions",
     "continueWatching",
     "nextUp",
     "recommended",
@@ -204,6 +205,7 @@ impl LibrarySources {
             "search" => Box::pin(self.search(ask, req)),
             "recentSearches" => Box::pin(self.recent_searches(ask, req)),
             "matchQueue" => Box::pin(self.match_queue(ask, req)),
+            "watchOptions" => Box::pin(self.watch_options(ask, req)),
             _ => Box::pin(async { Ok(ws::SourceResult::default()) }),
         }
     }
@@ -967,6 +969,48 @@ const MONTHS: [&str; 12] = [
 ];
 
 impl LibrarySources {
+    /// Where a film or show can be streamed, rented or bought in the server's region: a row for each service with its
+    /// logo, how it offers the title, and a link that opens the page of offers (none when there is no link).
+    async fn watch_options(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let (Some(lookup), Some(id)) =
+            (&self.watch, title_id(&req.source, "item").or_else(|| title_id(&req.source, "show")))
+        else {
+            return Ok(ws::SourceResult::default());
+        };
+        let Some(target) = self.library.listing_target(&ask.viewer, id).await.map_err(failed)? else {
+            return Ok(ws::SourceResult::default());
+        };
+        let Some((link, offers)) = lookup.offers(target).await else { return Ok(ws::SourceResult::default()) };
+        let items = offers
+            .into_iter()
+            .map(|o| {
+                let words = match o.how.as_str() {
+                    "Free" => "Free",
+                    "Ads" => "Free with adverts",
+                    other => other,
+                };
+                let action = (!link.is_empty()).then(|| ws::Action {
+                    kind: "external".into(),
+                    url: link.clone(),
+                    ..ws::Action::default()
+                });
+                ws::Item {
+                    id: format!("watch-{}-{}", o.name, o.how),
+                    kind: "view".into(),
+                    title: o.name,
+                    subtitle: words.into(),
+                    images: [("logo".to_owned(), o.logo.clone()), ("square".to_owned(), o.logo)]
+                        .into_iter()
+                        .filter(|(_, u)| !u.is_empty())
+                        .collect(),
+                    action,
+                    ..ws::Item::default()
+                }
+            })
+            .collect();
+        Ok(cut(items, &req))
+    }
+
     /// Administrators: titles whose match is missing or doubtful (or in the state asked for), each opening its match page.
     async fn match_queue(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         if !ask.viewer.is_admin() {

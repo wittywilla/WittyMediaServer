@@ -113,7 +113,9 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
     pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network, scan: Scan) -> App {
+        let scan = Arc::new(scan);
         let screens = wms_library_screens::LibrarySources::new(library.clone(), core.clone())
+            .with_watch(Arc::new(scan::WatchOffers(Arc::clone(&scan))))
             .register(wms_screens::Screens::builder(core.clone()))
             .build();
         let internet = internet::Internet::new();
@@ -128,7 +130,7 @@ impl App {
             instance,
             network,
             setup_from_home: false,
-            scan: Arc::new(scan),
+            scan,
             playbacks: Arc::default(),
             engine: Arc::default(),
             module_reader: Arc::default(),

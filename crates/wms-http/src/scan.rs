@@ -476,3 +476,51 @@ impl std::fmt::Debug for Scan {
         f.write_str("Scan")
     }
 }
+
+/// Where a title can be watched, asked of the metadata services through the scan's way out.
+pub struct WatchOffers(pub Arc<Scan>);
+
+impl std::fmt::Debug for WatchOffers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("WatchOffers")
+    }
+}
+
+impl wms_library_screens::WatchLookup for WatchOffers {
+    fn offers<'a>(
+        &'a self,
+        target: wms_library::ListingTarget,
+    ) -> wms_screens::BoxFuture<'a, Option<(String, Vec<wms_library_screens::WatchOffer>)>> {
+        Box::pin(async move {
+            use wms_metadata::listings::OfferKind;
+            use wms_metadata::merge::TitleKind;
+            let meta = self.0.sources().await.ok()?.meta;
+            let kind = if target.show { TitleKind::Show } else { TitleKind::Film };
+            let (tv, id, _) = meta
+                .check_listing(kind, &target.title, target.year, target.provider, target.no_match, &target.region)
+                .await
+                .ok()?;
+            if id.is_empty() {
+                return None;
+            }
+            let all = meta.watch_offers(tv == "tv", &id, &target.region).await.ok()?;
+            let offers = all
+                .offers
+                .into_iter()
+                .map(|o| wms_library_screens::WatchOffer {
+                    name: o.name,
+                    logo: o.logo,
+                    how: match o.kind {
+                        OfferKind::Stream => "Stream",
+                        OfferKind::Free => "Free",
+                        OfferKind::Ads => "Ads",
+                        OfferKind::Rent => "Rent",
+                        OfferKind::Buy => "Buy",
+                    }
+                    .into(),
+                })
+                .collect();
+            Some((all.link, offers))
+        })
+    }
+}

@@ -18,11 +18,30 @@ use wms_screens::{Ask, BoxFuture, Builder, Source, SourceError, SourceRequest, S
 /// An answer to one question.
 pub(crate) type Answer<'a, T = SourceResult> = BoxFuture<'a, Result<T, SourceError>>;
 
+/// One way to watch a title: a service, how it offers it, and where its logo is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WatchOffer {
+    /// The service's name.
+    pub name: String,
+    /// Its logo, a web address.
+    pub logo: String,
+    /// `Stream`, `Free`, `Ads`, `Rent` or `Buy`.
+    pub how: String,
+}
+
+/// Where a title can be streamed, rented or bought, asked of the metadata services, which only the server's scan has.
+/// The answer is the page that lists the title's offers on the service's side (when there is one) and the offers.
+pub trait WatchLookup: std::fmt::Debug + Send + Sync {
+    /// The offers for a title, or nothing when they can't be found.
+    fn offers<'a>(&'a self, target: wms_library::ListingTarget) -> BoxFuture<'a, Option<(String, Vec<WatchOffer>)>>;
+}
+
 /// What answers for the library.
 #[derive(Debug, Clone)]
 pub struct LibrarySources {
     pub(crate) library: Library,
     pub(crate) core: Core,
+    pub(crate) watch: Option<Arc<dyn WatchLookup>>,
 }
 
 /// A failure of the library, told to the page without the details: they are for the log.
@@ -39,7 +58,14 @@ pub(crate) fn failed(error: wms_library::Error) -> SourceError {
 impl LibrarySources {
     /// Answers for this library, for people of this server's rules.
     pub fn new(library: Library, core: Core) -> LibrarySources {
-        LibrarySources { library, core }
+        LibrarySources { library, core, watch: None }
+    }
+
+    /// Says how to ask where a title can be watched. Without it `watchOptions` is empty.
+    #[must_use]
+    pub fn with_watch(mut self, watch: Arc<dyn WatchLookup>) -> LibrarySources {
+        self.watch = Some(watch);
+        self
     }
 
     /// Registers what the library answers where the pages are put together.

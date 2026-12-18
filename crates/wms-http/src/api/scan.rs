@@ -129,6 +129,15 @@ impl App {
         Ok(api::ScanStarted { outcome, mode: mode_word(mode) })
     }
 
+    /// A library was added or its folders were saved: scan it, as the old server did. A scan that cannot start is
+    /// not a reason to refuse the change.
+    pub(super) async fn scan_after_change(&self, library: i64) {
+        let Ok(scan) = self.scan() else { return };
+        if let Err(error) = scan.scanner.start(library, lib::ScanMode::Changes).await {
+            tracing::warn!(%error, library, "the scan of a changed library couldn't be started");
+        }
+    }
+
     pub(super) async fn scan_of(&self, caller: &Caller, library: &str) -> Result<api::ScanStatus, Problem> {
         let viewer = caller.viewer()?;
         let id = number(library)?;

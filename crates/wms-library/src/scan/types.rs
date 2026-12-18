@@ -182,6 +182,8 @@ pub struct ScanConfig {
     pub probe_timeout: Duration,
     /// How long a busy server is waited on before looking again.
     pub busy_wait: Duration,
+    /// How long one piece of work waits for people being served before it goes through anyway.
+    pub busy_max: Duration,
 }
 
 impl std::fmt::Debug for ScanConfig {
@@ -216,6 +218,7 @@ impl Default for ScanConfig {
             lookahead: default_lookahead(),
             probe_timeout: Duration::from_secs(60),
             busy_wait: Duration::from_secs(1),
+            busy_max: Duration::from_secs(20),
         }
     }
 }

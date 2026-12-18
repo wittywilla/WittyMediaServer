@@ -36,6 +36,27 @@ impl Scanner {
         }
         Ok(started)
     }
+
+    /// Carries on the scans a restart cut short, then scans every library for changes every `every` (a few hours),
+    /// until the returned task is aborted. Between two scans it sleeps: nothing runs when nothing is due.
+    pub fn keep_going(&self, every: Duration) -> tokio::task::JoinHandle<()> {
+        let scanner = self.clone();
+        tokio::spawn(async move {
+            if let Err(error) = scanner.resume_unfinished().await {
+                tracing::warn!(%error, "scans a restart cut short couldn't be carried on");
+            }
+            let mut timer = tokio::time::interval(every);
+            timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            // The first tick is now: the libraries were scanned, or carried on, just before.
+            timer.tick().await;
+            loop {
+                timer.tick().await;
+                if let Err(error) = scanner.tick().await {
+                    tracing::warn!(%error, "the scan of the libraries couldn't be started");
+                }
+            }
+        })
+    }
 }
 
 #[cfg(test)]

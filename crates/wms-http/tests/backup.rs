@@ -46,13 +46,22 @@ async fn make(owner: &Client<Wire>, password: Option<&str>) -> BackupFile {
         parts: parts(&["library", "settings", "users"]),
         password: password.map(IntoSecret::into_secret),
     };
+    let before: Vec<String> = owner.get_backup().await.unwrap().files.into_iter().map(|f| f.name).collect();
     let task = owner.create_backup(&body).await.unwrap();
     assert_eq!(task.state, TaskState::Running);
-    let view = idle(owner).await;
-    assert_eq!(view.job.error, None, "{:?}", view.job);
-    assert_eq!(view.job.kind, Some(BackupJobKind::Create));
-    assert!(view.job.result.unwrap().starts_with("Backed up"));
-    view.files.into_iter().next().unwrap()
+    // The job may not have started when the first look comes, and then the last job's finished view is what's
+    // seen: wait for the new file, and pick it by name rather than by where the list puts it.
+    for _ in 0..600 {
+        let view = idle(owner).await;
+        if let Some(file) = view.files.iter().find(|f| !before.contains(&f.name)) {
+            assert_eq!(view.job.error, None, "{:?}", view.job);
+            assert_eq!(view.job.kind, Some(BackupJobKind::Create));
+            assert!(view.job.result.as_deref().unwrap_or_default().starts_with("Backed up"));
+            return file.clone();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("no new backup was listed");
 }
 
 #[tokio::test]

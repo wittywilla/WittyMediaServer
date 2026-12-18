@@ -161,83 +161,124 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::POST, path(&["pairings", pairing_id, "answer"])?, Some(body)).await
     }
 
-    /// The backups kept, the folder and schedule, and how the job going is.
-    pub async fn get_backup(&self) -> Result<BackupView, Error> {
-        self.send(Method::GET, path(&["backup"])?, None::<&()>).await
+    /// The log settings, files and crash reports, and what is being recorded.
+    pub async fn get_log_settings(&self) -> Result<LogSettings, Error> {
+        self.send(Method::GET, path(&["logs"])?, None::<&()>).await
     }
 
-    /// Stop the backup or check going now. Fine when nothing runs.
-    pub async fn cancel_backup(&self) -> Result<(), Error> {
-        self.send_empty(Method::POST, path(&["backup", "cancel"])?, None::<&()>).await
+    /// Change the log settings. They take effect at once, and are kept for the next start.
+    pub async fn change_log_settings(&self, body: &LogSettingsChange) -> Result<LogSettings, Error> {
+        self.send(Method::PUT, path(&["logs"])?, Some(body)).await
     }
 
-    /// Make a backup now, in the background. 409 when a job runs or the backup folder isn't ready.
-    pub async fn create_backup(&self, body: &BackupCreate) -> Result<Task, Error> {
-        self.send(Method::POST, path(&["backup", "create"])?, Some(body)).await
-    }
-
-    /// Download a backup with a link from linkBackup.
+    /// Download a support bundle, a ZIP of recent logs and crash reports, made now.
     ///
     /// This only makes the address, for the app to open with its own reader.
-    pub fn download_backup_path(&self, query: &DownloadBackupQuery) -> Result<String, Error> {
-        with_query(path(&["backup", "download"])?, query)
+    pub fn download_log_bundle_path(&self, query: &DownloadLogBundleQuery) -> Result<String, Error> {
+        with_query(path(&["logs", "bundle"])?, query)
     }
 
-    /// About how large each part of a backup would be.
-    pub async fn estimate_backup(&self) -> Result<BackupSizes, Error> {
-        self.send(Method::GET, path(&["backup", "estimate"])?, None::<&()>).await
+    /// What the support bundle would hold, and how much sanitizing changes.
+    pub async fn preview_log_bundle(&self, query: &PreviewLogBundleQuery) -> Result<BundlePreview, Error> {
+        self.send(Method::GET, with_query(path(&["logs", "bundle", "preview"])?, query)?, None::<&()>).await
     }
 
-    /// Delete a backup for good. Takes a confirmed session (confirm_needed, then confirmMe).
-    pub async fn delete_backup(&self, name: &str) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["backup", "files", name])?, None::<&()>).await
+    /// Errors from the web app or an app, to go in the log.
+    pub async fn report_client_errors(&self, body: &ClientReport) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["logs", "client"])?, Some(body)).await
     }
 
-    /// Make a short-lived address to download a backup. Takes a confirmed session.
-    pub async fn link_backup(&self, name: &str) -> Result<BackupLink, Error> {
-        self.send(Method::POST, path(&["backup", "files", name, "link"])?, None::<&()>).await
+    /// The crash reports, newest first.
+    pub async fn list_crashes(&self) -> Result<CrashList, Error> {
+        self.send(Method::GET, path(&["logs", "crashes"])?, None::<&()>).await
     }
 
-    /// Choose the folder backups are kept in. Takes a confirmed session.
-    pub async fn set_backup_folder(&self, body: &BackupFolder) -> Result<BackupView, Error> {
-        self.send(Method::PUT, path(&["backup", "folder"])?, Some(body)).await
-    }
-
-    /// Check a kept or uploaded backup from end to end, in the background. Nothing changes.
-    pub async fn inspect_backup(&self, body: &BackupInspect) -> Result<Task, Error> {
-        self.send(Method::POST, path(&["backup", "restore", "inspect"])?, Some(body)).await
-    }
-
-    /// Take back a restore that waits for the next start. 409 while it is still being unpacked.
-    pub async fn cancel_restore(&self) -> Result<Cancelled, Error> {
-        self.send(Method::DELETE, path(&["backup", "restore", "request"])?, None::<&()>).await
-    }
-
-    /// Restore the checked backup. It is unpacked in the background, and the server restarts to bring it in.
-    pub async fn start_restore(&self, body: &BackupRestoreStart) -> Result<Task, Error> {
-        self.send(Method::POST, path(&["backup", "restore", "start"])?, Some(body)).await
-    }
-
-    /// Upload a backup ZIP, to be checked and restored.
+    /// One crash report as text, with secrets taken out.
     ///
     /// This only makes the address, for the app to open with its own reader.
-    pub fn upload_backup_path(&self) -> Result<String, Error> {
-        path(&["backup", "restore", "upload"])
+    pub fn get_crash_path(&self, crash_id: &str, query: &GetCrashQuery) -> Result<String, Error> {
+        with_query(path(&["logs", "crashes", crash_id])?, query)
     }
 
-    /// Set the automatic backups.
-    pub async fn set_backup_schedule(&self, body: &BackupScheduleChange) -> Result<BackupSchedule, Error> {
-        self.send(Method::PUT, path(&["backup", "schedule"])?, Some(body)).await
+    /// Delete one crash report, and what was kept beside it.
+    pub async fn delete_crash(&self, crash_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["logs", "crashes", crash_id])?, None::<&()>).await
     }
 
-    /// Put back what a restore replaced, and restart. Takes a confirmed session. 404 when there is no such copy.
-    pub async fn undo_restore(&self, body: &BackupUndo) -> Result<Restarting, Error> {
-        self.send(Method::POST, path(&["backup", "undo"])?, Some(body)).await
+    /// Mark a crash report as seen, so the banner stops pointing at it.
+    pub async fn mark_crash_seen(&self, crash_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["logs", "crashes", crash_id, "seen"])?, None::<&()>).await
     }
 
-    /// Bring back an earlier copy made by a reset, and restart. Takes a confirmed session.
-    pub async fn restore_reset_copy(&self, body: &BackupUndo) -> Result<Restarting, Error> {
-        self.send(Method::POST, path(&["reset", "restore"])?, Some(body)).await
+    /// Download what was kept beside a crash report: flight (the last minutes of the log) or trace (what the server was doing).
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn download_crash_part_path(&self, crash_id: &str, part: &str) -> Result<String, Error> {
+        path(&["logs", "crashes", crash_id, part])
+    }
+
+    /// Search and follow the log.
+    pub async fn search_log_entries(&self, query: &SearchLogEntriesQuery) -> Result<LogPage, Error> {
+        self.send(Method::GET, with_query(path(&["logs", "entries"])?, query)?, None::<&()>).await
+    }
+
+    /// Download one log file, with secrets taken out.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn download_log_file_path(&self, name: &str) -> Result<String, Error> {
+        path(&["logs", "files", name])
+    }
+
+    /// Show the log folder on the server's own screen.
+    pub async fn open_log_folder(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["logs", "open"])?, None::<&()>).await
+    }
+
+    /// Something just went wrong: save the last minutes as a crash report.
+    pub async fn save_log_evidence(&self, body: &SaveRequest) -> Result<Crash, Error> {
+        self.send(Method::POST, path(&["logs", "save"])?, Some(body)).await
+    }
+
+    /// What a support report starts with: the version, system, disk space and settings that matter, without secrets.
+    pub async fn get_log_summary(&self) -> Result<LogSummary, Error> {
+        self.send(Method::GET, path(&["logs", "summary"])?, None::<&()>).await
+    }
+
+    /// The machine and the server, for the system screen.
+    pub async fn get_system(&self) -> Result<SystemFacts, Error> {
+        self.send(Method::GET, path(&["system"])?, None::<&()>).await
+    }
+
+    /// Which statistics this account may see, and the ranges and series there are.
+    pub async fn get_metrics_catalog(&self) -> Result<MetricsCatalog, Error> {
+        self.send(Method::GET, path(&["system", "metrics"])?, None::<&()>).await
+    }
+
+    /// What each disk says about its own health.
+    pub async fn get_metrics_drives(&self) -> Result<DriveList, Error> {
+        self.send(Method::GET, path(&["system", "metrics", "drives"])?, None::<&()>).await
+    }
+
+    /// Charts' worth of past readings.
+    pub async fn get_metrics_history(&self, query: &GetMetricsHistoryQuery) -> Result<MetricsHistory, Error> {
+        self.send(Method::GET, with_query(path(&["system", "metrics", "history"])?, query)?, None::<&()>).await
+    }
+
+    /// One reading of how things are.
+    pub async fn get_metrics_now(&self, query: &GetMetricsNowQuery) -> Result<MetricsNow, Error> {
+        self.send(Method::GET, with_query(path(&["system", "metrics", "now"])?, query)?, None::<&()>).await
+    }
+
+    /// The libraries and the server's upkeep, in one report.
+    pub async fn get_metrics_report(&self, query: &GetMetricsReportQuery) -> Result<MetricsReport, Error> {
+        self.send(Method::GET, with_query(path(&["system", "metrics", "report"])?, query)?, None::<&()>).await
+    }
+
+    /// A reading every two seconds for as long as the connection stays open, as server-sent events.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn stream_metrics_path(&self, query: &StreamMetricsQuery) -> Result<String, Error> {
+        with_query(path(&["system", "metrics", "stream"])?, query)
     }
 
     /// Titles, filtered and sorted by the server.
@@ -456,32 +497,5 @@ impl<T: Transport> Client<T> {
     /// Ask a running task to stop. It stops at the next safe place. 409 when it isn't running.
     pub async fn cancel_task(&self, task_id: &str) -> Result<(), Error> {
         self.send_empty(Method::POST, path(&["tasks", task_id, "cancel"])?, None::<&()>).await
-    }
-
-    /// Where the server's own update stands. What is installed, what is newer, and how an install is going.
-    pub async fn get_update(&self) -> Result<UpdateStatus, Error> {
-        self.send(Method::GET, path(&["update"])?, None::<&()>).await
-    }
-
-    /// Ask GitHub for a new release now. An answer less than a minute old is reused, so this can't flood GitHub.
-    pub async fn check_for_update(&self) -> Result<UpdateStatus, Error> {
-        self.send(Method::POST, path(&["update", "check"])?, None::<&()>).await
-    }
-
-    /// Download, check and install the newest release in the background, then restart. Follow it with getUpdate. 409 with the reason when this copy can't.
-    pub async fn apply_update(&self) -> Result<UpdateStatus, Error> {
-        self.send(Method::POST, path(&["update", "apply"])?, None::<&()>).await
-    }
-
-    /// Download the installer for this system in the background and check it against the release's signed checksums, for a copy that can't replace its own files. 409 with the reason when it can't.
-    pub async fn fetch_update_installer(&self) -> Result<UpdateStatus, Error> {
-        self.send(Method::POST, path(&["update", "installer"])?, None::<&()>).await
-    }
-
-    /// The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked.
-    ///
-    /// This only makes the address, for the app to open with its own reader.
-    pub fn get_update_installer_path(&self) -> Result<String, Error> {
-        path(&["update", "installer"])
     }
 }

@@ -5,7 +5,7 @@ paths:
     get:
       operationId: getLogSettings
       tags: [logs]
-      summary: The log settings, files and crash reports, and what is being recorded.
+      summary: "The log settings, files and crash reports, and what is being recorded."
       x-witty-auth: admin
       responses:
         '200':
@@ -17,7 +17,7 @@ paths:
     put:
       operationId: changeLogSettings
       tags: [logs]
-      summary: Change the log settings. They take effect at once, and are kept for the next start.
+      summary: "Change the log settings. They take effect at once, and are kept for the next start."
       description: >-
         Each field is optional. A level the server was started with (--log) stays as it is until the next start; fixed
         lists those areas. All of the change is made or none of it.
@@ -38,7 +38,7 @@ paths:
     get:
       operationId: downloadLogBundle
       tags: [logs]
-      summary: Download a support bundle, a ZIP of recent logs and crash reports, made now.
+      summary: "Download a support bundle, a ZIP of recent logs and crash reports, made now."
       description: >-
         Sanitized unless asked otherwise: paths, addresses and known names are replaced. Nothing is sent anywhere but to
         whoever asked.
@@ -58,7 +58,7 @@ paths:
     get:
       operationId: previewLogBundle
       tags: [logs]
-      summary: What the support bundle would hold, and how much sanitizing changes.
+      summary: "What the support bundle would hold, and how much sanitizing changes."
       x-witty-auth: admin
       parameters:
         - { name: days, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 14 }, description: 'How many days back. 3 when left out.' }
@@ -74,7 +74,7 @@ paths:
     post:
       operationId: reportClientErrors
       tags: [logs]
-      summary: Errors from the web app or an app, to go in the log.
+      summary: "Errors from the web app or an app, to go in the log."
       description: >-
         At most 25 events. Each account may send 60 a minute, and everyone together 600 (429, with Retry-After). Nothing
         is kept when logging of app errors is off at warn level. Long messages and stacks are cut.
@@ -92,7 +92,7 @@ paths:
     get:
       operationId: listCrashes
       tags: [logs]
-      summary: The crash reports, newest first.
+      summary: "The crash reports, newest first."
       x-witty-auth: admin
       responses:
         '200':
@@ -105,7 +105,7 @@ paths:
     get:
       operationId: getCrash
       tags: [logs]
-      summary: One crash report as text, with secrets taken out.
+      summary: "One crash report as text, with secrets taken out."
       x-witty-auth: admin
       x-witty-raw: true
       parameters:
@@ -121,7 +121,7 @@ paths:
     delete:
       operationId: deleteCrash
       tags: [logs]
-      summary: Delete one crash report, and what was kept beside it.
+      summary: "Delete one crash report, and what was kept beside it."
       x-witty-auth: admin
       parameters:
         - { name: crashId, in: path, required: true, schema: { type: string } }
@@ -132,7 +132,7 @@ paths:
     post:
       operationId: markCrashSeen
       tags: [logs]
-      summary: Mark a crash report as seen, so the banner stops pointing at it.
+      summary: "Mark a crash report as seen, so the banner stops pointing at it."
       x-witty-auth: admin
       parameters:
         - { name: crashId, in: path, required: true, schema: { type: string } }
@@ -143,7 +143,7 @@ paths:
     get:
       operationId: downloadCrashPart
       tags: [logs]
-      summary: Download what was kept beside a crash report: flight (the last minutes of the log) or trace (what the server was doing).
+      summary: "Download what was kept beside a crash report: flight (the last minutes of the log) or trace (what the server was doing)."
       x-witty-auth: admin
       x-witty-raw: true
       parameters:
@@ -160,7 +160,7 @@ paths:
     get:
       operationId: searchLogEntries
       tags: [logs]
-      summary: Search and follow the log.
+      summary: "Search and follow the log."
       description: >-
         Busy searches of the files answer 429.
       x-witty-auth: admin
@@ -186,7 +186,7 @@ paths:
     get:
       operationId: downloadLogFile
       tags: [logs]
-      summary: Download one log file, with secrets taken out.
+      summary: "Download one log file, with secrets taken out."
       x-witty-auth: admin
       x-witty-raw: true
       parameters:
@@ -202,7 +202,7 @@ paths:
     post:
       operationId: openLogFolder
       tags: [logs]
-      summary: Show the log folder on the server's own screen.
+      summary: "Show the log folder on the server's own screen."
       description: >-
         Only from the server's own computer. 501 otherwise.
       x-witty-auth: admin
@@ -213,7 +213,7 @@ paths:
     post:
       operationId: saveLogEvidence
       tags: [logs]
-      summary: Something just went wrong: save the last minutes as a crash report.
+      summary: "Something just went wrong: save the last minutes as a crash report."
       description: >-
         Keeps the flight recorder and the execution trace beside the report. Once in ten seconds (429).
       x-witty-auth: admin
@@ -233,7 +233,7 @@ paths:
     get:
       operationId: getLogSummary
       tags: [logs]
-      summary: What a support report starts with: the version, system, disk space and settings that matter, without secrets.
+      summary: "What a support report starts with: the version, system, disk space and settings that matter, without secrets."
       x-witty-auth: admin
       responses:
         '200':
@@ -246,7 +246,7 @@ paths:
     get:
       operationId: getSystem
       tags: [system]
-      summary: The machine and the server, for the system screen.
+      summary: "The machine and the server, for the system screen."
       description: >-
         The first ask starts testing the hardware encoders in the background; hwTested says when that is done.
       x-witty-auth: admin
@@ -261,7 +261,7 @@ paths:
     get:
       operationId: getMetricsCatalog
       tags: [system]
-      summary: Which statistics this account may see, and the ranges and series there are.
+      summary: "Which statistics this account may see, and the ranges and series there are."
       description: >-
         Who may see them is the owner's statsViewers setting: administrators, adults or everyone. Administrators always
         have the whole machine.
@@ -277,7 +277,7 @@ paths:
     get:
       operationId: getMetricsDrives
       tags: [system]
-      summary: What each disk says about its own health.
+      summary: "What each disk says about its own health."
       description: >-
         Kept for ten minutes, since asking can start a program and wake a disk.
       x-witty-auth: admin
@@ -292,7 +292,7 @@ paths:
     get:
       operationId: getMetricsHistory
       tags: [system]
-      summary: Charts' worth of past readings.
+      summary: "Charts' worth of past readings."
       description: >-
         Readings are kept only while somebody asks for them, and for ten minutes after.
       x-witty-auth: admin
@@ -310,7 +310,7 @@ paths:
     get:
       operationId: getMetricsNow
       tags: [system]
-      summary: One reading of how things are.
+      summary: "One reading of how things are."
       description: >-
         403 when this account may not see statistics. Without the whole machine only the server section is given.
       x-witty-auth: user
@@ -327,7 +327,7 @@ paths:
     get:
       operationId: getMetricsReport
       tags: [system]
-      summary: The libraries and the server's upkeep, in one report.
+      summary: "The libraries and the server's upkeep, in one report."
       description: >-
         Kept for a minute for each account. Without the whole machine only the libraries this account may open are
         given.
@@ -345,7 +345,7 @@ paths:
     get:
       operationId: streamMetrics
       tags: [system]
-      summary: A reading every two seconds for as long as the connection stays open, as server-sent events.
+      summary: "A reading every two seconds for as long as the connection stays open, as server-sent events."
       description: >-
         Each event's data is a MetricsNow in JSON. Samples are taken only while a stream is open. An account may have a
         few open (429 when too many).
@@ -384,7 +384,7 @@ components:
       required: [dir, dropped, waiting]
       properties:
         dir: { type: string }
-        problem: { type: string, description: 'Why the folder can't be used, when it can't.' }
+        problem: { type: string, description: 'Why the folder can''t be used, when it can''t.' }
         dropped: { type: integer, description: 'Lines lost because the queue was full.' , format: int64 }
         waiting: { type: integer, format: int32 }
     LogFile:
@@ -446,11 +446,11 @@ components:
         on: { type: array, items: { type: string }, description: The areas at the most detailed level. }
         fixed: { type: array, items: { type: string }, description: 'Areas the --log flag fixed: they keep their level until the next start.' }
         files: { type: array, items: { $ref: '#/components/schemas/LogFile' } }
-        canOpen: { type: boolean, description: 'Whether this request came from the server's own computer, where the folder can be opened.' }
+        canOpen: { type: boolean, description: 'Whether this request came from the server''s own computer, where the folder can be opened.' }
         health: { $ref: '#/components/schemas/LogHealth' }
         crashes: { type: array, items: { $ref: '#/components/schemas/Crash' } }
         modules: { type: array, items: { $ref: '#/components/schemas/LogModule' } }
-        recordingUntil: { type: string, format: date-time, description: When recording everything ends, if it is on. }
+        recordingUntil: { type: string, format: date-time, description: 'When recording everything ends, if it is on.' }
         flight: { type: boolean, description: 'Whether the last minutes are kept in memory for when something goes wrong.' }
         trace: { type: boolean, description: 'Whether the execution trace of the last seconds is kept.' }
         kinds: { type: array, items: { $ref: '#/components/schemas/SessionKind' } }
@@ -543,7 +543,7 @@ components:
         request: { type: string }
         module: { type: string }
         count: { type: integer, format: int32 }
-        time: { type: string, description: 'When, by the app's clock.' }
+        time: { type: string, description: 'When, by the app''s clock.' }
     ClientReport:
       type: object
       description: Errors from an app.
@@ -662,14 +662,14 @@ components:
         title: { type: string }
         available: { type: boolean }
         why: { type: string }
-        full: { type: boolean, description: 'Whether only the whole machine's view has it.' }
+        full: { type: boolean, description: 'Whether only the whole machine''s view has it.' }
     MetricsAccess:
       type: object
       description: What this account gets.
       required: [visible, full]
       properties:
         visible: { type: boolean }
-        full: { type: boolean, description: 'The whole machine, not only the server's own.' }
+        full: { type: boolean, description: 'The whole machine, not only the server''s own.' }
     MetricsCatalog:
       type: object
       description: What can be shown here.
@@ -702,8 +702,8 @@ components:
       required: [name, values]
       properties:
         name: { type: string }
-        values: { type: array, items: { type: number, format: double } }
-        peak: { type: array, items: { type: number, format: double }, description: The highest within each point. }
+        values: { type: array, items: { type: number } }
+        peak: { type: array, items: { type: number }, description: The highest within each point. }
     MetricsHistory:
       type: object
       description: A chart's worth of past readings.
@@ -720,14 +720,14 @@ components:
       required: [name, celsius]
       properties:
         name: { type: string }
-        celsius: { type: number, format: double }
+        celsius: { type: number }
     CpuNow:
       type: object
       description: The processor.
       required: [percent, cores]
       properties:
-        percent: { type: number, format: double }
-        cores: { type: array, items: { type: number, format: double } }
+        percent: { type: number }
+        cores: { type: array, items: { type: number } }
         temps: { type: array, items: { $ref: '#/components/schemas/Temperature' } }
     MemoryNow:
       type: object
@@ -747,8 +747,8 @@ components:
         name: { type: string }
         up: { type: boolean }
         speedMbps: { type: integer, format: int64 }
-        rxRate: { type: number, format: double }
-        txRate: { type: number, format: double }
+        rxRate: { type: number }
+        txRate: { type: number }
         rxBytes: { type: integer, format: int64 }
         txBytes: { type: integer, format: int64 }
         rxErrs: { type: integer, format: int64 }
@@ -759,9 +759,9 @@ components:
       required: [name, readRate, writeRate, busyPercent]
       properties:
         name: { type: string }
-        readRate: { type: number, format: double }
-        writeRate: { type: number, format: double }
-        busyPercent: { type: number, format: double }
+        readRate: { type: number }
+        writeRate: { type: number }
+        busyPercent: { type: number }
     VolumeNow:
       type: object
       description: One mounted volume.
@@ -778,7 +778,7 @@ components:
       description: This server.
       required: [cpuPercent, rss, uptimeSec]
       properties:
-        cpuPercent: { type: number, format: double }
+        cpuPercent: { type: number }
         rss: { type: integer, format: int64 }
         threads: { type: integer, format: int32 }
         handles: { type: integer, format: int32 }
@@ -789,14 +789,14 @@ components:
       required: [name]
       properties:
         name: { type: string }
-        percent: { type: number, format: double }
-        encoderPercent: { type: number, format: double }
-        decoderPercent: { type: number, format: double }
+        percent: { type: number }
+        encoderPercent: { type: number }
+        decoderPercent: { type: number }
         memoryUsed: { type: integer, format: int64 }
         memoryTotal: { type: integer, format: int64 }
-        celsius: { type: number, format: double }
+        celsius: { type: number }
         encoderSessions: { type: integer, format: int32 }
-        encoderFps: { type: number, format: double }
+        encoderFps: { type: number }
     ServerNow:
       type: object
       description: The server itself.

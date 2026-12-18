@@ -480,15 +480,14 @@ impl App {
         if let Some(folder) = options.output.parent() {
             tokio::fs::create_dir_all(folder).await.map_err(|e| Problem::internal(&e))?;
         }
-        let open = |append: bool| {
-            tokio::fs::OpenOptions::new()
-                .create(true)
-                .write(true)
-                .append(append)
-                .truncate(!append)
-                .open(&options.output)
-        };
-        let file = open(options.append).await.map_err(|e| Problem::internal(&e))?;
+        let file = tokio::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .append(options.append)
+            .truncate(!options.append)
+            .open(&options.output)
+            .await
+            .map_err(|e| Problem::internal(&e))?;
         let (input, first, again) = match source {
             FileSource::Path(path) => (Input::file(wms_guard::check(&path, None).map_err(protected)?), None, None),
             FileSource::Feature { name, route } => {

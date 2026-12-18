@@ -141,9 +141,9 @@ components:
     SubscribeInput:
       type: object
       additionalProperties: false
-      required: [on]
+      required: ['on']
       properties:
-        on: { type: boolean, description: 'True follows, false stops following.' }
+        'on': { type: boolean, description: 'True follows, false stops following.' }
     Subscription:
       type: object
       required: [subscribed]

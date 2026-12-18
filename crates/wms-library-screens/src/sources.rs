@@ -125,7 +125,7 @@ fn merged(source: &Props, filter: &std::collections::BTreeMap<String, String>) -
 }
 
 impl LibrarySources {
-    fn shown<'a>(&'a self, ask: &'a Ask) -> Shown<'a> {
+    pub(crate) fn shown<'a>(&'a self, ask: &'a Ask) -> Shown<'a> {
         Shown { library: &self.library, core: &self.core, ask }
     }
 
@@ -674,8 +674,10 @@ impl LibrarySources {
             }
             all.push(r);
         };
-        let own =
-            line(&[item.runtime_ms.map(|ms| runtime_words(ms / 1000)), item.format.clone().map(|f| f.to_uppercase())]);
+        let own = line(&[
+            item.runtime_ms.and_then(|ms| runtime_words(ms / 1000)),
+            item.format.clone().map(|f| f.to_uppercase()),
+        ]);
         row(item.id, item.title.clone(), own, true);
         for v in others {
             let title = if v.label.is_empty() { item.title.clone() } else { v.label.clone() };
@@ -685,7 +687,7 @@ impl LibrarySources {
                 (Some(w), Some(h)) if w >= 1200 || h >= 700 => Some("720p".to_owned()),
                 _ => None,
             };
-            let sub = line(&[quality, v.runtime_ms.map(|ms| runtime_words(ms / 1000)), size_words(v.size)]);
+            let sub = line(&[quality, v.runtime_ms.and_then(|ms| runtime_words(ms / 1000)), size_words(v.size)]);
             row(v.id, title, sub, false);
         }
         Ok(cut(all, &req))

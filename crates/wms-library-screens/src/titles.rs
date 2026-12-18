@@ -7,15 +7,10 @@ use witty_screens as ws;
 use wms_library::{BrowseSort, ItemKind};
 use wms_screens::{Ask, Facet, Item, SourceError, Subject, Titles};
 
-use crate::shown::Shown;
 use crate::sources::collection_card;
 use crate::{Answer, LibrarySources, failed};
 
 impl LibrarySources {
-    fn shown<'a>(&'a self, ask: &'a Ask) -> Shown<'a> {
-        Shown { library: &self.library, core: &self.core, ask }
-    }
-
     async fn subject_of(&self, ask: &Ask) -> Result<Subject, SourceError> {
         let param = |key: &str| ask.params.get(key).map(String::as_str).unwrap_or_default();
         let number =

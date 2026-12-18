@@ -416,8 +416,8 @@ impl App {
                         "-hls_flags".into(),
                         flags,
                         "-hls_segment_filename".into(),
-                        dir.join("seg%05d.ts").to_string_lossy().into_owned(),
-                        playlist.to_string_lossy().into_owned(),
+                        dir.join("seg%05d.ts").to_string_lossy().replace('\\', "/"),
+                        playlist.to_string_lossy().replace('\\', "/"),
                     ]
                     .map(Into::into),
                 );

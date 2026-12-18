@@ -17,7 +17,7 @@ mod redirect;
 pub mod tls;
 
 pub use body::Body;
-pub use client::{Client, Options, ProxyMode, Request, Response};
+pub use client::{AddressFilter, Client, Options, ProxyMode, Request, Response};
 pub use error::Error;
 pub use proxy::ProxyConfig;
 pub use redirect::Redirects;

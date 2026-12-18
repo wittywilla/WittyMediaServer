@@ -32,7 +32,11 @@ impl Sources {
             self.gates.tvmaze.pass(self.cfg.pacing.tvmaze).await;
             let res = self
                 .http
-                .fetch(Request::get(format!("{}{path}", self.cfg.urls.tvmaze)).header("User-Agent", UA))
+                .fetch(
+                    Request::get(format!("{}{path}", self.cfg.urls.tvmaze))
+                        .header("User-Agent", UA)
+                        .limits(crate::limits::TVMAZE),
+                )
                 .await?;
             match res.status {
                 429 => {

@@ -34,6 +34,7 @@ impl Sources {
             q.append_pair("api_key", key.expose());
         }
         let mut req = Request::get(format!("{}{path}?{}", self.cfg.urls.tmdb, q.finish()))
+            .limits(crate::limits::TMDB)
             .timeout(std::time::Duration::from_secs(15));
         if bearer {
             req = req.header("Authorization", &format!("Bearer {}", key.expose()));

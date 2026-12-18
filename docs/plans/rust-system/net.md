@@ -7,7 +7,7 @@ system's certificate store through `rustls-platform-verifier`.
 
 API: `Client::new(Options)`, `client.send(Request).await -> Response`; `Request::get/post/header/body/follow(Redirects)`;
 `Response::{status, header, content_length, read_all(limit).await, into_body()}`; `Body::chunk().await` streams, and
-`Body::limit(n)` refuses more than `n` bytes. `ProxyConfig` holds the proxy rules as a pure type.
+`Body::limit(n)` refuses more than `n` bytes. `ProxyConfig` holds the proxy rules as a pure type. `Options::address_filter` (an `AddressFilter`) limits connections to addresses a rule accepts, checked on every resolved address at connect time (through a proxy only numeric hosts are checked); a refusal is `Error::AddressRefused`.
 
 For protocols that run their own TLS over a plain socket (mail), `wms_net::tls` gives the same setup the client uses:
 `tls::connector(extra_roots: &[Vec<u8>]) -> Result<TlsConnector, Error>` (ring provider passed in, the system's
@@ -36,6 +36,7 @@ re-exported there so callers need no `tokio-rustls` dependency. The client build
 - wms-update: done. `Fetcher` holds a `Client`; downloads stream through `Download::next_chunk`.
 - wms-notify: done. Webhooks use one `Client`; mail uses `tls::connector`. Its tests trust their loopback TLS server
   through `extra_roots`.
+- wms-metadata: done. `HttpFetch` holds two `Client`s (one with `Options::address_filter` for internet addresses only, one for the owner's own agents). Each source's body cap and redirect rule sit in `limits.rs`: redirects off, except Wikimedia pictures (five at most, https only). A request's own `User-Agent` replaces the default one.
 - wms-remote: stop using `instant-acme`'s `hyper-rustls` feature; implement its HTTP client trait over `Client::send`.
 - Modules and metadata fetchers: take a `Client` clone; never add another HTTP client crate.
 

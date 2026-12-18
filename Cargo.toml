@@ -52,6 +52,8 @@ encoding_rs = "0.8"
 rpassword = "7"
 clap = { version = "4", features = ["derive", "env"] }
 flate2 = "1"
+# Reads the inside of an EPUB to see whether it is copy-protected (deflate only: no encryption, no extra codecs)
+zip = { version = "2", default-features = false, features = ["deflate"] }
 futures-util = { version = "0.3", default-features = false }
 getrandom = "0.4"
 # Reads and writes pictures. Only the four formats a poster comes in, and none of the rest (no threads, no colour tables).

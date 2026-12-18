@@ -100,6 +100,8 @@ health, backup, connect, touch. Then RS5b–f below.
 - **Features:** `GET /api/v2/server` lists `features`, including those that enabled modules declare, written as
   `<module>.<feature>`. The web app asks only for WittyTV's `tv-sets`.
 
+**Ending a person's other sessions:** `DELETE /api/v2/sessions` (endOtherSessions), in the next core PR; it sends `Change::SessionEnded` for each.
+
 **Module setup steps (RS5c, with module settings):** `GET /api/v2/setup/module-steps` lists the enabled modules'
 setup steps and where each stands. `POST /api/v2/setup/module-steps/skip` and `/done`, with `{module, step}`, record
 a step as put off or done (the catalogue's `setup.skip` and `setup.done` commands; WittyTuner's wizard Finish).

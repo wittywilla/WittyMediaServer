@@ -101,7 +101,7 @@ components:
         libraryId: { type: string }
         name: { type: string }
         handle: { type: string }
-        description: { type: string }
+        description: '{ type: string' }
         platform: { type: string }
         url: { type: string }
         hasAvatar: { type: boolean }
@@ -135,7 +135,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 200 }
         handle: { type: string, maxLength: 200 }
-        description: { type: string, maxLength: 8000 }
+        description: '{ type: string, maxLength: 8000' }
         platform: { type: string, maxLength: 80 }
         url: { type: string, maxLength: 2000, description: 'A web address starting with http:// or https://, or empty.' }
     SubscribeInput:
@@ -143,7 +143,7 @@ components:
       additionalProperties: false
       required: [on]
       properties:
-        on: { type: boolean, description: True follows, false stops following. }
+        on: { type: boolean, description: 'True follows, false stops following.' }
     Subscription:
       type: object
       required: [subscribed]

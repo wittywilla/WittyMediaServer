@@ -81,7 +81,7 @@ paths:
         - { name: by, in: query, schema: { type: string }, description: 'title (the default), show or library.' }
         - { name: days, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 3660 }, description: Only the last this many days. All time when left out. }
         - { name: library, in: query, schema: { type: string }, description: Only this library. }
-        - { name: everyone, in: query, schema: { type: boolean }, description: Everyone's time, not just this account's. Administrators only. }
+        - { name: everyone, in: query, schema: { type: boolean }, description: 'Everyone''s time, not just this account''s. Administrators only.' }
         - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 500 }, description: 20 when left out. }
       responses:
         '200':
@@ -199,7 +199,7 @@ components:
       type: object
       required: [name, seconds]
       properties:
-        id: { type: string, description: The title or show, when the line is one. }
+        id: { type: string, description: 'The title or show, when the line is one.' }
         name: { type: string }
         sub: { type: string }
         seconds: { type: number, format: double }
@@ -215,13 +215,13 @@ components:
         busiestDay: { type: integer, format: int32, description: 'YYYYMMDD.' }
         busiestSeconds: { type: number, format: double }
         byType: { type: array, items: { $ref: '#/components/schemas/ReviewEntry' }, description: Time by kind of library. }
-        byMonth: { type: array, items: { type: number, format: double }, description: Twelve numbers, January first. }
+        byMonth: { type: array, items: { type: number, format: double }, description: 'Twelve numbers, January first.' }
         topTitles: { type: array, items: { $ref: '#/components/schemas/ReviewEntry' } }
         topShows: { type: array, items: { $ref: '#/components/schemas/ReviewEntry' } }
         topArtists: { type: array, items: { $ref: '#/components/schemas/ReviewEntry' } }
         topCreators: { type: array, items: { $ref: '#/components/schemas/ReviewEntry' } }
         topGenres: { type: array, items: { $ref: '#/components/schemas/ReviewEntry' } }
-        years: { type: array, items: { type: integer, format: int32 }, description: The years with something watched, newest first. }
+        years: { type: array, items: { type: integer, format: int32 }, description: 'The years with something watched, newest first.' }
     WatchTotal:
       type: object
       required: [id, name, seconds, people, titles]
@@ -253,7 +253,7 @@ components:
       additionalProperties: false
       required: [value]
       properties:
-        value: { type: integer, format: int32, minimum: -1, maximum: 1, description: 1 likes, -1 dislikes, 0 clears. }
+        value: { type: integer, format: int32, minimum: -1, maximum: 1, description: '1 likes, -1 dislikes, 0 clears.' }
     ViewEvent:
       type: object
       additionalProperties: false

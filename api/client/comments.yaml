@@ -76,7 +76,7 @@ components:
         id: { type: string }
         itemId: { type: string }
         parentId: { type: string, description: The comment this answers. }
-        accountId: { type: string, description: Who wrote it, while their account is there. }
+        accountId: { type: string, description: 'Who wrote it, while their account is there.' }
         author: { type: string }
         body: { type: string }
         imported: { type: boolean, description: Came with an archive; it can't be changed. }

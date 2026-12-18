@@ -195,7 +195,7 @@ components:
         genres: { type: array, maxItems: 50, items: { type: string, maxLength: 100 }, description: Any of these genres. }
         tags: { type: array, maxItems: 50, items: { type: string, maxLength: 100 }, description: Any of these tags. }
         search: { type: string, maxLength: 200, description: 'Words in the title, the original title or the overview.' }
-        artist: { type: string, maxLength: 200, description: An artist, album artist or studio. }
+        artist: { type: string, maxLength: 200, description: 'An artist, album artist or studio.' }
         yearFrom: { type: integer, format: int32, minimum: 0 }
         yearTo: { type: integer, format: int32, minimum: 0 }
         ratingMin: { type: number, format: double, minimum: 0 }
@@ -217,7 +217,7 @@ components:
         owner: { type: string, description: Who made it. }
         mine: { type: boolean, description: Whether it's this account's own. Only its owner (or an administrator) changes it. }
         name: { type: string }
-        description: { type: string }
+        description: '{ type: string' }
         kind: { $ref: '#/components/schemas/CollectionKind' }
         rule: { $ref: '#/components/schemas/CollectionRule' }
         shared: { type: boolean, description: Whether everyone can see it. }
@@ -236,7 +236,7 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 200 }
-        description: { type: string, maxLength: 4000 }
+        description: '{ type: string, maxLength: 4000' }
         kind: { $ref: '#/components/schemas/CollectionKind' }
         shared: { type: boolean }
         rule: { $ref: '#/components/schemas/CollectionRule' }
@@ -245,7 +245,7 @@ components:
       additionalProperties: false
       properties:
         name: { type: string, minLength: 1, maxLength: 200 }
-        description: { type: string, maxLength: 4000 }
+        description: '{ type: string, maxLength: 4000' }
         shared: { type: boolean }
         rule: { $ref: '#/components/schemas/CollectionRule' }
     CollectionIds:
@@ -284,4 +284,4 @@ components:
       properties:
         collection: { $ref: '#/components/schemas/Collection' }
         items: { type: array, items: { $ref: '#/components/schemas/Item' } }
-        more: { type: boolean, description: True when a full page came back, so there may be more. }
+        more: { type: boolean, description: 'True when a full page came back, so there may be more.' }

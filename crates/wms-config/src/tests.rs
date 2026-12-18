@@ -371,3 +371,15 @@ fn a_saved_port_keeps_the_rest_of_the_file() {
     save_port(&c.file, c.listen, 8101).expect("saved");
     assert_eq!(empty.load(empty.options()).expect("config").listen.port(), 8101);
 }
+
+#[test]
+fn folders_inside_the_data_folder_follow_a_move() {
+    let dir = tempfile::tempdir().expect("temp");
+    let (old, new, elsewhere) = (dir.path().join("old"), dir.path().join("new"), dir.path().join("elsewhere"));
+    let options = Options { data_dir: Some(old), transcode_dir: Some(elsewhere.clone()), ..Options::default() };
+    let mut config = Config::load_in(options, &Environment::empty(dir.path().join("program"))).expect("load");
+    config.move_data_dir(&new);
+    assert_eq!(config.data_dir, new);
+    assert_eq!(config.log_dir, new.join("logs"));
+    assert_eq!(config.transcode_dir, elsewhere);
+}

@@ -50,8 +50,11 @@ the base got #1116's deny.toml change (23c484e4). #1126 (child shim in `main`) i
 #1129 (module host, 6a70f084) is pinned at SDK aaad5d9 (zip 9.9.0, no advisories) with lto "fat". Only the size
 budget fails: Linux musl 16.20 MB against 16 (it was 17.03 on thin), and the base now holds the library too. Don't
 raise the budget: the goal is back toward 12 MB. Find what makes the Linux musl build about 4 MB bigger than macOS.
-The SDK rules out its own crates (no Linux-only parts that the server links), so look at musl's libc and allocator,
-and at `cargo bloat --target x86_64-unknown-linux-musl` against the darwin build. Then merge.
+Ruled out (2026-12-18): the SDK's own crates (no Linux-only parts linked), aws-lc (not in the tree; wms-net will use
+ring), and any musl-only allocator (none). Not yet done: `cargo bloat --release --crates --target
+x86_64-unknown-linux-musl -p wms-server` in Linux CI or under WSL on windows-pc; this Mac has no musl target. Part of
+the gap is likely the comparison itself: the Mac figure is arm64 (denser code, compact unwind tables), while CI's is
+x86_64 ELF with full `.eh_frame` and a static libc. So compare section sizes (`size -A`) too. Then merge.
 The SDK head past aaad5d9 (998c9b5 on) needs Rust 1.96: move rust-toolchain.toml and CI to 1.96 when the pin moves on.
 
 **Also owed (SDK sdk/witty-0.10, from SDUI):** when RS5c and RS5f are built, support two SDK forms.
@@ -61,6 +64,32 @@ The SDK head past aaad5d9 (998c9b5 on) needs Rust 1.96: move rust-toolchain.toml
 - **Whole-page module presets (7c16b38):** `kind: "page"` with `pageKinds`, served with the other module views.
 
 Move the SDK pin to a commit that has both.
+
+**Owed to the client (2026-12-18, the coordinator's decisions):**
+- **Folder browser:** `GET /api/v2/fs?path=`, admin only. Places with no path; canonical paths, folders first, names
+  only. Being built on `core/fs-browser`.
+- **Module settings pages (RS5c):** `GET /api/v2/modules/{module}/settings/{page}` returns `{page, values}`, with
+  server-scope values plus the caller's profile-scope ones, and never secrets (reported only as set or unset) or
+  device-scope values. `PUT` takes `{scope: server|profile, values}`: every value passes `check_setting`; 422 names a
+  bad or unknown key or scope "device"; 403 for scope "server" from a non-admin; all or nothing; 204.
+- **Module page presets (RS5f):** a module's `kind: "page"` presets, with their pageKinds, are listed beside the stock
+  ones.
+- **Module files (RS5f):** `GET /api/v2/modules/{module}/files/{path}` serves only what witty.json declares
+  (`extends.*` files and declared asset folders), with relative paths only (no `..`, nothing absolute, no symlinks
+  out). Content type by extension (.wgsl and .glsl text/plain). ETag = module version + file hash; immutable
+  caching with `?v=<version>`. Signed-in people only, enabled modules only.
+- **Playback response:** gains `kind` (music, film, episode, clip, recording, live or other, from the item's type)
+  and `hasVideo` (from the probed streams). The client shows the visualizer when there's no video.
+
+**Also owed, from the SDK (2026-12-18):**
+- **RS5e, transcode:** reset the audio encoder's clock at each playout entry, so an entry's audio starts with its
+  video (WittyTV #1102). Use `aresample=async=1:first_pts=0` per entry, or fresh priming. The SDK's transcode
+  description promises it, and only the server encodes, so test it on a two-entry playout. Also `PATCH
+  /v1/transcode/{session} {maxHeight?, maxKbps?}`: applied at a segment boundary, on one timeline. And drawn playout
+  slates.
+- **RS5b/RS5c:** `POST /v1/ratings/allowed` and `GET /v1/server`. Feature events are delivered as `<feature>.<type>`.
+  `x-witty-capability` may name alternatives with `|`.
+- **From sdk/recordings:** wakes, activities, folder space, append, and disc titles.
 
 **Open PRs into rust-server-0.10 (2026-12-17):**
 
@@ -448,7 +477,10 @@ macOS, where the program is about a quarter smaller:
 | The module host (RS5) | to be measured after the SDK's size commit | its own JSON Schema subset in place of jsonschema, and only the tokio and axum features it uses |
 
 An area that adds more than its line says shows its numbers in its pull request. `panic = "abort"` is ruled out: a
-panic in one request must not stop the server.
+panic in one request must not stop the server. The Linux build stays position-independent (PIE): a static,
+non-PIE build is 0.43 MB smaller (12.92 MB against 13.35 MB for #1129 on 2026-12-18), but it would lose address
+randomisation for the main program, and the server can be reachable from the internet through remote access.
+HTTP/2 is left out: the server speaks plain HTTP on the home network, where browsers use only HTTP/1.1.
 
 ### Set now, checked as each part is built
 

@@ -1,0 +1,668 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What a backup can hold, what each table belongs to, which folders are taken from, and the backups kept.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{Error, Folders, MANIFEST_NAME, crypt::CryptHeader, zipsafe};
+
+/// One of the things a backup can hold.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Part {
+    /// Its name in commands and requests.
+    pub id: &'static str,
+    /// Its name for people.
+    pub label: &'static str,
+    /// What it holds, in a sentence or two.
+    pub desc: &'static str,
+    /// Whether it is included unless someone says otherwise.
+    pub default: bool,
+    /// Parts it makes no sense without.
+    pub needs: &'static [&'static str],
+    /// Whether it holds database tables.
+    pub has_tables: bool,
+}
+
+pub(crate) const LIBRARY: &str = "library";
+pub(crate) const SETTINGS: &str = "settings";
+pub(crate) const USERS: &str = "users";
+pub(crate) const HISTORY: &str = "history";
+pub(crate) const CHANNELS: &str = "channels";
+pub(crate) const ARTWORK: &str = "artwork";
+pub(crate) const MODULES: &str = "modules";
+pub(crate) const META_FILES: &str = "metadatafiles";
+pub(crate) const LYRICS: &str = "lyrics";
+pub(crate) const RECORDINGS: &str = "recordings";
+
+/// The parts included unless someone says otherwise. Lyrics corrections and recordings are left out unless asked for.
+pub const DEFAULT_PARTS: [&str; 8] = [LIBRARY, SETTINGS, USERS, HISTORY, CHANNELS, ARTWORK, MODULES, META_FILES];
+
+const ALL: [Part; 10] = [
+    Part {
+        id: LIBRARY,
+        label: "Libraries and metadata",
+        desc: "Your libraries, and everything known about what's in them: titles, matches, edits, locks and history. \
+               The media files themselves are never in a backup.",
+        default: true,
+        needs: &[],
+        has_tables: true,
+    },
+    Part {
+        id: SETTINGS,
+        label: "Settings",
+        desc: "Everything under Settings, your server's name and logo, and your own themes.",
+        default: true,
+        needs: &[],
+        has_tables: true,
+    },
+    Part {
+        id: USERS,
+        label: "Accounts and profiles",
+        desc: "Everyone's name, profile and password (kept only as a hash). Sign-ins are never in a backup: after a \
+               restore, everyone signs in again.",
+        default: true,
+        needs: &[],
+        has_tables: true,
+    },
+    Part {
+        id: HISTORY,
+        label: "Watch history and personal data",
+        desc: "Progress, what's been watched, favourites, ratings, playlists, collections, notes and share links.",
+        default: true,
+        needs: &[LIBRARY, USERS],
+        has_tables: true,
+    },
+    Part {
+        id: CHANNELS,
+        label: "Channels and TV",
+        desc: "WittyTV channels, tuners, the guide, scheduled recordings, bumpers and channel logos.",
+        default: true,
+        needs: &[LIBRARY],
+        has_tables: true,
+    },
+    Part {
+        id: ARTWORK,
+        label: "Artwork",
+        desc: "Posters, backdrops and logos the server has saved. They can be fetched again, so leave this out if \
+               space is tight.",
+        default: true,
+        needs: &[],
+        has_tables: false,
+    },
+    Part {
+        id: MODULES,
+        label: "Module settings",
+        desc: "Which modules are on and how each one updates. Their programs aren't kept: they install again from \
+               their signed releases.",
+        default: true,
+        needs: &[],
+        has_tables: false,
+    },
+    Part {
+        id: META_FILES,
+        label: "Metadata files",
+        desc: "The folder of text files for fixing titles by hand, if you've made one. It stays readable inside the \
+               ZIP unless you set a password.",
+        default: true,
+        needs: &[],
+        has_tables: false,
+    },
+    Part {
+        id: LYRICS,
+        label: "Lyrics corrections",
+        desc: "Lyrics someone corrected on this server. Left out unless you ask, because they're the words of songs.",
+        default: false,
+        needs: &[],
+        has_tables: false,
+    },
+    Part {
+        id: RECORDINGS,
+        label: "TV recordings",
+        desc: "Recordings kept in the data folder. These can be very large.",
+        default: false,
+        needs: &[CHANNELS],
+        has_tables: false,
+    },
+];
+
+/// Every part, in the order they're offered.
+pub fn parts() -> &'static [Part] {
+    &ALL
+}
+
+pub(crate) fn part_by_id(id: &str) -> Option<&'static Part> {
+    ALL.iter().find(|p| p.id == id)
+}
+
+/// Checks a list of part IDs against what exists, and returns it in order.
+pub fn clean_parts<S: AsRef<str>>(ids: &[S]) -> Result<Vec<&'static str>, Error> {
+    for id in ids {
+        if part_by_id(id.as_ref()).is_none() {
+            return Err(Error::Failed(format!("There's no such part of a backup: \"{}\".", id.as_ref())));
+        }
+    }
+    let out: Vec<&'static str> =
+        ALL.iter().filter(|p| ids.iter().any(|id| id.as_ref() == p.id)).map(|p| p.id).collect();
+    if out.is_empty() {
+        return Err(Error::Failed("Choose at least one thing to include.".into()));
+    }
+    Ok(out)
+}
+
+/// The parts that are on unless someone says otherwise.
+pub fn default_parts() -> Vec<&'static str> {
+    DEFAULT_PARTS.to_vec()
+}
+
+/// Which part each database table belongs to. A table nobody has chosen for isn't in any backup, which is the safe
+/// direction, and the test `every_table_is_classified` fails until someone chooses.
+pub const TABLE_PARTS: &[(&str, &str)] = &[
+    ("libraries", LIBRARY),
+    ("library_folders", LIBRARY),
+    ("settings", SETTINGS),
+    ("accounts", USERS),
+    // What each child played each day, and the extra time a parent gave: personal, like watch history.
+    ("screen_time", HISTORY),
+];
+
+/// Tables that stay out of every backup, for a reason:
+/// - sign-ins: a backup must not let anyone in, and nobody expects a sign-in to come back.
+/// - tasks: what ran on this machine, at that time.
+/// - migrations and sqlite's own: the new database has its own.
+pub const NEVER_TABLES: &[&str] = &["sessions", "tasks", "migrations", "sqlite_sequence"];
+
+pub(crate) fn table_part(table: &str) -> Option<&'static str> {
+    TABLE_PARTS.iter().find(|(t, _)| *t == table).map(|(_, p)| *p)
+}
+
+pub(crate) fn never(table: &str) -> bool {
+    NEVER_TABLES.contains(&table)
+}
+
+/// Says whether a file is a picture this server serves, from its first bytes.
+pub(crate) fn picture_ext(head: &[u8]) -> Option<&'static str> {
+    if head.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some(".jpg")
+    } else if head.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some(".png")
+    } else if head.len() >= 12 && &head[..4] == b"RIFF" && &head[8..12] == b"WEBP" {
+        Some(".webp")
+    } else if head.starts_with(b"GIF87a") || head.starts_with(b"GIF89a") {
+        Some(".gif")
+    } else {
+        None
+    }
+}
+
+/// Where one kind of file comes from, and where it goes in an archive.
+pub(crate) struct Source {
+    pub part: &'static str,
+    /// In the archive, with the slash.
+    pub prefix: &'static str,
+    root: fn(&Folders) -> PathBuf,
+    check: fn(&str, &[u8]) -> Result<(), &'static str>,
+    skip: Option<fn(&str) -> bool>,
+}
+
+impl Source {
+    pub(crate) fn root(&self, f: &Folders) -> PathBuf {
+        (self.root)(f)
+    }
+
+    pub(crate) fn check(&self, rel: &str, head: &[u8]) -> Result<(), &'static str> {
+        (self.check)(rel, head)
+    }
+
+    pub(crate) fn skips(&self, rel: &str) -> bool {
+        self.skip.is_some_and(|f| f(rel))
+    }
+
+    /// The folder's name in the archive, without the slash.
+    pub(crate) fn name(&self) -> &'static str {
+        self.prefix.trim_end_matches('/')
+    }
+}
+
+/// Every folder a backup takes from. Nothing else in the data folder is read: not logs, reports, caches, modules, keys
+/// or certificates.
+pub(crate) fn sources() -> [Source; 9] {
+    let data = |sub: &'static str| -> fn(&Folders) -> PathBuf {
+        match sub {
+            "branding" => |f| f.data.join("branding"),
+            "channel-logos" => |f| f.data.join("channel-logos"),
+            "bumpers" => |f| f.data.join("bumpers"),
+            "metadata" => |f| f.data.join("metadata"),
+            "lyrics-corrections" => |f| f.data.join("lyrics-corrections"),
+            "recordings" => |f| f.data.join("recordings"),
+            "themes" => |f| f.data.join("themes"),
+            _ => |f| f.data.join("modules"),
+        }
+    };
+    [
+        Source { part: ARTWORK, prefix: "artwork/", root: |f| f.images.clone(), check: must_be_picture, skip: None },
+        Source { part: SETTINGS, prefix: "branding/", root: data("branding"), check: must_be_picture, skip: None },
+        Source {
+            part: CHANNELS,
+            prefix: "channel-logos/",
+            root: data("channel-logos"),
+            check: must_be_picture,
+            skip: None,
+        },
+        Source { part: CHANNELS, prefix: "bumpers/", root: data("bumpers"), check: not_a_program, skip: None },
+        Source { part: META_FILES, prefix: "metadata/", root: data("metadata"), check: metadata_file, skip: None },
+        Source {
+            part: LYRICS,
+            prefix: "lyrics-corrections/",
+            root: data("lyrics-corrections"),
+            check: must_be_json_file,
+            skip: None,
+        },
+        Source { part: RECORDINGS, prefix: "recordings/", root: data("recordings"), check: not_a_program, skip: None },
+        Source {
+            part: SETTINGS,
+            prefix: "themes/",
+            root: data("themes"),
+            check: must_be_zip_name,
+            skip: Some(|rel| rel.contains('/')),
+        },
+        Source {
+            part: MODULES,
+            prefix: "modules/",
+            root: data("modules"),
+            check: module_settings_file,
+            skip: Some(|rel| !MODULE_SETTINGS.contains(&rel)),
+        },
+    ]
+}
+
+/// The only files taken from the modules folder.
+pub(crate) const MODULE_SETTINGS: [&str; 2] = ["state.json", "library-names.json"];
+
+/// Finds which rules a name in an archive falls under, and the rest of the name.
+pub(crate) fn source_for(name: &str) -> Option<(Source, &str)> {
+    sources().into_iter().find_map(|s| {
+        let rest = name.strip_prefix(s.prefix).filter(|r| !r.is_empty())?;
+        Some((s, rest))
+    })
+}
+
+/// Can never come out of an archive, whichever folder they say they're for: nothing in a backup is a program or a web
+/// page.
+const PROGRAM_EXTENSIONS: &[&str] = &[
+    "exe", "dll", "so", "dylib", "bat", "cmd", "com", "ps1", "psm1", "sh", "bash", "py", "pyc", "rb", "pl", "php",
+    "js", "mjs", "cjs", "html", "htm", "xhtml", "svg", "jar", "class", "app", "msi", "msix", "scr", "lnk", "url",
+    "desktop", "hta", "vbs", "wsf", "wasm", "pif", "cpl", "sys", "drv", "service", "plist", "deb", "rpm", "pkg", "dmg",
+];
+
+fn ext(rel: &str) -> String {
+    let base = rel.rsplit('/').next().unwrap_or(rel);
+    base.rfind('.').map(|i| base[i + 1..].to_lowercase()).unwrap_or_default()
+}
+
+fn check_program_name(rel: &str) -> Result<(), &'static str> {
+    if PROGRAM_EXTENSIONS.contains(&ext(rel).as_str()) {
+        return Err("programs and web pages can't be in a backup");
+    }
+    Ok(())
+}
+
+fn must_be_picture(rel: &str, head: &[u8]) -> Result<(), &'static str> {
+    check_program_name(rel)?;
+    picture_ext(head).map(drop).ok_or("it should be a picture, and isn't a JPEG, PNG, WebP or GIF")
+}
+
+fn not_a_program(rel: &str, head: &[u8]) -> Result<(), &'static str> {
+    check_program_name(rel)?;
+    // Windows, Linux, macOS and script programs, whatever they're called.
+    let program = head.starts_with(b"MZ\x90\x00")
+        || head.starts_with(b"\x7fELF")
+        || head.starts_with(&[0xcf, 0xfa, 0xed, 0xfe])
+        || head.starts_with(&[0xce, 0xfa, 0xed, 0xfe])
+        || head.starts_with(&[0xca, 0xfe, 0xba, 0xbe])
+        || head.starts_with(b"#!");
+    if program { Err("it's a program") } else { Ok(()) }
+}
+
+fn metadata_file(rel: &str, head: &[u8]) -> Result<(), &'static str> {
+    check_program_name(rel)?;
+    match ext(rel).as_str() {
+        "json" | "txt" => Ok(()),
+        "jpg" | "jpeg" | "png" | "webp" | "gif" => {
+            picture_ext(head).map(drop).ok_or("it's named as a picture, and isn't one")
+        }
+        _ => Err("only text files and pictures belong in the metadata folder"),
+    }
+}
+
+fn must_be_json_file(rel: &str, _: &[u8]) -> Result<(), &'static str> {
+    if ext(rel) == "json" { Ok(()) } else { Err("only JSON files belong here") }
+}
+
+fn must_be_zip_name(rel: &str, head: &[u8]) -> Result<(), &'static str> {
+    if rel.contains('/') || ext(rel) != "zip" {
+        return Err("a theme is one ZIP file");
+    }
+    if head.starts_with(b"PK") { Ok(()) } else { Err("it isn't a ZIP file") }
+}
+
+fn module_settings_file(rel: &str, _: &[u8]) -> Result<(), &'static str> {
+    if MODULE_SETTINGS.contains(&rel) {
+        Ok(())
+    } else {
+        Err("only a module's settings can be in a backup, never its program")
+    }
+}
+
+/// Reads the first bytes of a file.
+pub(crate) fn read_head(path: &Path) -> Vec<u8> {
+    use std::io::Read;
+    let mut head = vec![0; 16];
+    let n = fs::File::open(path).and_then(|mut f| f.read(&mut head)).unwrap_or(0);
+    head.truncate(n);
+    head
+}
+
+/// Calls `f` for each ordinary file under `root`, in name order. Links and other special files are skipped: they would
+/// lead somewhere else, and a restore wouldn't take them. A folder that isn't there has nothing in it.
+pub(crate) fn walk_regular(root: &Path, mut f: impl FnMut(&str, u64) -> Result<(), Error>) -> Result<(), Error> {
+    fn go(dir: &Path, rel: &str, f: &mut dyn FnMut(&str, u64) -> Result<(), Error>) -> Result<(), Error> {
+        let Ok(read) = fs::read_dir(dir) else { return Ok(()) };
+        let mut entries: Vec<_> = read.filter_map(Result::ok).collect();
+        entries.sort_by_key(|e| e.file_name());
+        for e in entries {
+            let Ok(meta) = fs::symlink_metadata(e.path()) else { continue };
+            let Some(name) = e.file_name().to_str().map(str::to_owned) else { continue };
+            let rel = if rel.is_empty() { name } else { format!("{rel}/{name}") };
+            if meta.is_dir() {
+                go(&e.path(), &rel, f)?;
+            } else if meta.is_file() {
+                f(&rel, meta.len())?;
+            }
+        }
+        Ok(())
+    }
+    go(root, "", &mut f)
+}
+
+/// What the manifest says about one part.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartSummary {
+    /// The part.
+    pub id: String,
+    /// Files taken for it.
+    #[serde(default)]
+    pub files: u64,
+    /// Their size.
+    #[serde(default)]
+    pub bytes: u64,
+}
+
+/// One file in an archive.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileEntry {
+    /// Its name in the archive.
+    pub path: String,
+    /// The part it belongs to; empty for the database.
+    pub part: String,
+    /// Its size.
+    pub size: u64,
+    /// Its SHA-256, in hex.
+    pub sha256: String,
+}
+
+/// Describes an archive: what made it, what's in it, and a hash of each file. The hashes catch damage. They can't prove
+/// nobody changed the archive on purpose, as anyone can write new ones: only a password can do that.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Manifest {
+    /// The layout of the archive.
+    pub format: u32,
+    /// Always "WittyMediaServer".
+    pub app: String,
+    /// The version that made it.
+    #[serde(rename = "serverVersion")]
+    pub server_version: String,
+    /// When, in seconds since 1970.
+    pub created: i64,
+    /// The database's step (see wms-db's migrations) when it was made.
+    pub schema: i64,
+    /// Made with a password, and holds secrets.
+    #[serde(default)]
+    pub protected: bool,
+    /// Made by the schedule.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto: bool,
+    /// What was asked for and found.
+    #[serde(default)]
+    pub parts: Vec<PartSummary>,
+    /// Each file. Left out of the outer manifest of a protected archive.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<FileEntry>,
+    /// Where the data folder was, to point recordings at the new one.
+    #[serde(default, rename = "dataDir", skip_serializing_if = "String::is_empty")]
+    pub data_dir: String,
+    /// How the payload is protected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crypt: Option<CryptHeader>,
+}
+
+/// A backup kept on this server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Info {
+    /// Its file's name.
+    pub name: String,
+    /// Its size.
+    pub size: u64,
+    /// When it was made, in seconds since 1970.
+    pub created: i64,
+    /// Made by the schedule.
+    pub auto: bool,
+    /// Protected with a password.
+    pub protected: bool,
+    /// The version that made it, when known.
+    pub version: Option<String>,
+    /// Kept in the folder an administrator chose, not the data folder.
+    pub elsewhere: bool,
+}
+
+/// Names of backups this crate makes. Anything else in the folder isn't listed, can't be opened or deleted through
+/// here, and so a path can't be passed in as a name.
+pub(crate) const NAME_PREFIX: &str = "wms-backup-";
+pub(crate) const AUTO_PREFIX: &str = "wms-backup-auto-";
+pub(crate) const NAME_SUFFIX: &str = ".zip";
+
+/// Says whether a name is one of this folder's backups, and nothing cleverer.
+pub fn valid_name(name: &str) -> bool {
+    name.starts_with(NAME_PREFIX)
+        && name.ends_with(NAME_SUFFIX)
+        && name.len() <= 120
+        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '.')
+        && !name.contains("..")
+}
+
+pub(crate) fn path_of(f: &Folders, name: &str) -> Result<PathBuf, Error> {
+    let none = || Error::Failed("There's no such backup.".into());
+    if !valid_name(name) {
+        return Err(none());
+    }
+    f.archive_dirs()
+        .into_iter()
+        .map(|dir| dir.join(name))
+        .find(|p| fs::symlink_metadata(p).is_ok_and(|m| m.is_file()))
+        .ok_or_else(none)
+}
+
+/// Reads the outer manifest of an archive, with limits, for a listing.
+pub(crate) fn peek_manifest(path: &Path) -> Option<Manifest> {
+    const LISTED: u64 = 16 << 20;
+    let mut archive = zip::ZipArchive::new(fs::File::open(path).ok()?).ok()?;
+    if archive.len() > 8 {
+        return None;
+    }
+    let file = archive.by_name(MANIFEST_NAME).ok()?;
+    if file.size() > LISTED {
+        return None;
+    }
+    serde_json::from_reader(std::io::Read::take(file, LISTED)).ok()
+}
+
+/// The backups in the folder, newest first.
+pub fn list(f: &Folders) -> Vec<Info> {
+    let mut out: Vec<Info> = Vec::new();
+    let dirs = f.archive_dirs();
+    for (i, dir) in dirs.iter().enumerate() {
+        let Ok(read) = fs::read_dir(dir) else { continue };
+        for e in read.filter_map(Result::ok) {
+            let Some(name) = e.file_name().to_str().map(str::to_owned) else { continue };
+            // The same name in both: the chosen folder's is the one path_of finds.
+            if !valid_name(&name) || out.iter().any(|b| b.name == name) {
+                continue;
+            }
+            let Ok(meta) = fs::symlink_metadata(e.path()) else { continue };
+            if !meta.is_file() {
+                continue;
+            }
+            let modified = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_secs() as i64);
+            let mut info = Info {
+                auto: name.starts_with(AUTO_PREFIX),
+                name,
+                size: meta.len(),
+                created: modified,
+                protected: false,
+                version: None,
+                elsewhere: i == 0 && dirs.len() > 1,
+            };
+            if let Some(m) = peek_manifest(&e.path()) {
+                (info.created, info.protected, info.version) = (m.created, m.crypt.is_some(), Some(m.server_version));
+            }
+            out.push(info);
+        }
+    }
+    out.sort_by(|a, b| b.created.cmp(&a.created).then_with(|| b.name.cmp(&a.name)));
+    out
+}
+
+/// Removes a backup from the folder.
+pub fn delete(f: &Folders, name: &str) -> Result<(), Error> {
+    Ok(fs::remove_file(path_of(f, name)?)?)
+}
+
+/// Reads the mark in a scheduled backup's name: `None` for one made before names carried a mark, or by a server that
+/// has none.
+fn auto_owner(name: &str) -> Option<&str> {
+    let rest = name.strip_prefix(AUTO_PREFIX)?;
+    let tag = rest.get(..9)?;
+    let valid = tag.starts_with('s')
+        && rest.as_bytes().get(9) == Some(&b'-')
+        && tag[1..].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    valid.then_some(tag)
+}
+
+/// Keeps the newest few scheduled backups. Ones someone made by hand are theirs.
+///
+/// Only this server's own are counted and removed: the ones whose names carry its mark. A folder can be shared
+/// ([`crate::check_folder`] accepts one another server has marked), and two servers that each took every scheduled
+/// backup for their own would remove each other's. One with no mark in its name was made before names carried one: it
+/// is this server's while nobody else's are in the folder, and nobody's to remove once someone else's are, since it
+/// can't be told whose it was.
+pub fn prune(f: &Folders, keep: usize) -> Vec<String> {
+    let keep = keep.max(1);
+    let all = list(f);
+    let mine = f.owner.as_deref();
+    let shared = all.iter().any(|b| b.auto && auto_owner(&b.name).is_some_and(|o| Some(o) != mine));
+    let mut removed = Vec::new();
+    let mut n = 0;
+    for b in all.iter().filter(|b| b.auto) {
+        let owner = auto_owner(&b.name);
+        if owner != mine && (owner.is_some() || shared) {
+            continue;
+        }
+        n += 1;
+        if n > keep && delete(f, &b.name).is_ok() {
+            removed.push(b.name.clone());
+        }
+    }
+    removed
+}
+
+/// Says why a name inside an archive can't be used, as an error.
+pub(crate) fn check_name(name: &str) -> Result<(), Error> {
+    match zipsafe::unsafe_name(name.strip_suffix('/').unwrap_or(name)) {
+        Some(why) => Err(crate::refused(name, why)),
+        None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_parts_are_in_order_and_the_defaults_are_the_documented_ones() {
+        let ids: Vec<_> = parts().iter().map(|p| p.id).collect();
+        assert_eq!(
+            ids,
+            [
+                "library",
+                "settings",
+                "users",
+                "history",
+                "channels",
+                "artwork",
+                "modules",
+                "metadatafiles",
+                "lyrics",
+                "recordings"
+            ]
+        );
+        let defaults: Vec<_> = parts().iter().filter(|p| p.default).map(|p| p.id).collect();
+        assert_eq!(defaults, DEFAULT_PARTS);
+        assert!(
+            !parts().iter().any(|p| p.id == "lyrics" && p.default)
+                && !parts().iter().any(|p| p.id == "recordings" && p.default)
+        );
+        assert_eq!(clean_parts(&["users", "library", "users"]).expect("clean"), ["library", "users"]);
+        assert!(clean_parts(&["nonsense"]).is_err());
+        assert!(clean_parts::<&str>(&[]).is_err());
+    }
+
+    #[test]
+    fn names_that_are_not_backups_are_not_found() {
+        assert!(valid_name("wms-backup-20260101-000000.zip"));
+        for bad in [
+            "../wms-backup-1.zip",
+            "wms-backup-A.zip",
+            "other.zip",
+            "wms-backup-1.zip/x",
+            "wms-backup-..zip",
+            "wms-backup-a b.zip",
+        ] {
+            assert!(!valid_name(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn what_is_in_a_folder_must_be_what_it_says() {
+        assert!(must_be_picture("a.png", b"\x89PNG\r\n\x1a\n").is_ok());
+        assert!(must_be_picture("a.png", b"not a picture").is_err());
+        assert!(must_be_picture("a.svg", b"\x89PNG\r\n\x1a\n").is_err());
+        assert!(not_a_program("a.mp4", b"\x7fELF").is_err());
+        assert!(not_a_program("a.mp4", b"#!/bin/sh").is_err());
+        assert!(not_a_program("a.mp4", b"\0\0\0\x18ftyp").is_ok());
+        assert!(metadata_file("a/b.json", b"{}").is_ok());
+        assert!(metadata_file("a.exe", b"").is_err());
+        assert!(module_settings_file("state.json", b"").is_ok());
+        assert!(module_settings_file("mod/prog", b"").is_err());
+        assert!(must_be_zip_name("t.zip", b"PK\x03\x04").is_ok());
+        assert!(must_be_zip_name("a/t.zip", b"PK").is_err());
+    }
+}

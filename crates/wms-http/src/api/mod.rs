@@ -15,7 +15,9 @@ mod accounts;
 mod activity;
 mod collections;
 mod comments;
+mod convert;
 mod creators;
+pub(crate) use convert::Converts;
 mod fs;
 mod health;
 mod items;
@@ -27,6 +29,7 @@ mod metafolder;
 mod modules;
 mod music;
 mod name;
+mod offline;
 mod playback;
 mod queue;
 pub use playback::StartedDisc;
@@ -193,6 +196,12 @@ pub(crate) fn task(t: core::Task) -> Task {
         detail: t.detail,
         started_at: when(t.started_at),
         ended_at: t.ended_at.map(when),
+        done: t.done,
+        total: t.total,
+        unit: t.unit,
+        by: t.by.map(|a| a.to_string()),
+        library: t.library.map(|(id, name)| TaskLibrary { id: id.to_string(), name }),
+        admin_only: t.admin_only,
     }
 }
 

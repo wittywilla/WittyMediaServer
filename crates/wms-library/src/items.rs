@@ -504,6 +504,8 @@ pub struct ItemFile {
     pub runtime_sec: f64,
     /// What the title is.
     pub kind: ItemKind,
+    /// What the probe found in the file, when it has been read.
+    pub info: Option<wms_media::MediaInfo>,
 }
 
 impl Library {
@@ -553,22 +555,30 @@ impl Library {
 
     /// The first file of a title the viewer may see, when it has one.
     pub async fn item_file(&self, viewer: &Viewer, id: i64) -> Result<Option<ItemFile>, Error> {
+        self.item_file_at(viewer, id, 0).await
+    }
+
+    /// The file at an index of a title the viewer may see (the first is 0; a claim's other files follow it, in the
+    /// order the module named them), when it has one.
+    pub async fn item_file_at(&self, viewer: &Viewer, id: i64, index: u32) -> Result<Option<ItemFile>, Error> {
         let viewer = viewer.clone();
         self.db
             .read(move |c| {
                 let item = get(c, &viewer, id)?;
-                let found: Option<(String, i64)> = c
+                let found: Option<(String, i64, Option<String>)> = c
                     .query_row(
-                        "SELECT path, size FROM media_files WHERE item_id = ?1 AND missing = 0 ORDER BY part LIMIT 1",
-                        [id],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
+                        "SELECT path, size, probe FROM media_files WHERE item_id = ?1 AND missing = 0
+                         ORDER BY part LIMIT 1 OFFSET ?2",
+                        wms_db::rusqlite::params![id, index],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                     )
                     .optional()?;
-                Ok(found.map(|(path, size)| ItemFile {
+                Ok(found.map(|(path, size, probe)| ItemFile {
                     path,
                     size: size.max(0) as u64,
                     runtime_sec: item.runtime_ms.unwrap_or(0) as f64 / 1000.0,
                     kind: item.kind,
+                    info: probe.and_then(|json| serde_json::from_str(&json).ok()),
                 }))
             })
             .await

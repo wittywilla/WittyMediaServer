@@ -52,6 +52,11 @@ pub struct ModuleItem {
     pub container: String,
     /// The module's own facts (a console).
     pub facets: BTreeMap<String, String>,
+    /// Files that belong to the first, as a cue sheet belongs to its BIN or a picture to its clip, by the names the
+    /// module wrote: in the first's folder, at most 63. The server finds each (the exact name, else the one file whose
+    /// name differs only in ASCII case; none or two leaves it out), makes them the item's files after the first, in
+    /// this order, with their real names, and never scans one as an item of its own while this claim stands.
+    pub members: Vec<String>,
     /// The first file of the item this one is another version of, when it is.
     pub version_of: Option<PathBuf>,
     /// What tells this version from the main one ("4K"). At most 80 characters.
@@ -95,4 +100,167 @@ pub fn own_scan(kind: &str) -> bool {
             | "musicvideos"
             | "radio"
     )
+}
+
+/// The most files one item holds.
+pub const MAX_ITEM_FILES: usize = 64;
+
+/// What lies in a folder, for finding a claim's members: the plain files' names.
+pub fn plain_files(dir: &std::path::Path) -> Vec<String> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    rd.flatten()
+        .take(20_000)
+        // file_type() does not follow a link, so a link (which may lead out of the library) is not a file here.
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
+/// The files a claim's member names stand for, by their real names, beside `first`: the exact name, else the one file
+/// whose name differs only in ASCII case. A name that is empty, `.`, `..`, has a back slash, or is in another folder
+/// than the claimed file's (`rel_dir`, the folder as `/`-separated parts under the library's folder), is left out; so
+/// is one that matches none or two, the claimed file itself, and a repeat. At most 63.
+pub fn resolve_members(first: &std::path::Path, rel_dir: &str, names: &[String], listing: &[String]) -> Vec<PathBuf> {
+    let Some(dir) = first.parent() else { return Vec::new() };
+    let mut out: Vec<PathBuf> = Vec::new();
+    let own = first.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    for name in names {
+        if out.len() + 1 >= MAX_ITEM_FILES {
+            break;
+        }
+        let (folder, file) = name.rsplit_once('/').unwrap_or((rel_dir, name.as_str()));
+        if file.is_empty() || file == "." || file == ".." || name.contains('\\') || folder.trim_matches('/') != rel_dir
+        {
+            continue;
+        }
+        let real = if listing.iter().any(|n| n == file) {
+            Some(file)
+        } else {
+            let mut like = listing.iter().filter(|n| n.eq_ignore_ascii_case(file));
+            match (like.next(), like.next()) {
+                (Some(one), None) => Some(one.as_str()),
+                _ => None,
+            }
+        };
+        let Some(real) = real.filter(|r| *r != own) else { continue };
+        let path = dir.join(real);
+        if !out.contains(&path) {
+            out.push(path);
+        }
+    }
+    out
+}
+
+/// Resolves every claim's members, and drops an item that is a member of another's claim: its file is the claim's, not
+/// an item of its own while the claim stands. Of two that claim each other, the earlier stands.
+pub fn apply_claims(mut items: Vec<ModuleItem>, roots: &[PathBuf]) -> Vec<ModuleItem> {
+    let mut listings: std::collections::HashMap<PathBuf, Vec<String>> = std::collections::HashMap::new();
+    for it in &mut items {
+        let Some(first) = it.files.first().cloned() else { continue };
+        if it.members.is_empty() {
+            continue;
+        }
+        let rel = roots.iter().find_map(|r| first.parent().and_then(|p| p.strip_prefix(r).ok()));
+        let (Some(rel), Some(dir)) = (rel, first.parent()) else { continue };
+        let rel_dir =
+            rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
+        let listing = listings.entry(dir.to_path_buf()).or_insert_with(|| plain_files(dir));
+        let found = resolve_members(&first, &rel_dir, &it.members, listing);
+        it.files.truncate(1);
+        it.files.extend(found);
+    }
+    // Who claims each file: the index of each item that lists it after its own.
+    let mut claimants: std::collections::HashMap<&PathBuf, Vec<usize>> = std::collections::HashMap::new();
+    for (j, it) in items.iter().enumerate() {
+        for f in it.files.iter().skip(1) {
+            claimants.entry(f).or_default().push(j);
+        }
+    }
+    let drop: Vec<bool> = items
+        .iter()
+        .enumerate()
+        .map(|(i, it)| {
+            let Some(first) = it.files.first() else { return false };
+            claimants.get(first).is_some_and(|js| {
+                js.iter().any(|&j| {
+                    j != i && !(j > i && items[i].files.iter().skip(1).any(|f| Some(f) == items[j].files.first()))
+                })
+            })
+        })
+        .collect();
+    items.into_iter().zip(drop).filter_map(|(it, d)| (!d).then_some(it)).collect()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    fn names(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn members_are_found_by_the_exact_name_else_the_one_name_that_differs_in_case() {
+        let listing = names(&["Disc.bin", "DISC.cue", "Same.wav", "SAME.wav", "same.WAV", "track.wav", "TRACK.wav2"]);
+        let first = Path::new("/lib/games/Disc.bin");
+        let asked = names(&[
+            "disc.cue",    // the one file that differs only in case: the real name is kept
+            "Same.wav",    // exact, though others differ in case
+            "SAME.WAV",    // matches two (SAME.wav and same.WAV... and Same.wav): left out
+            "Track.wav",   // one: track.wav
+            "nothing.wav", // none: left out
+            "Disc.bin",    // the claimed file itself: left out
+            "Same.wav",    // a repeat: left out
+            "other/x.wav", // another folder: left out
+            "../x.wav",    // out of the folder: left out
+            "a\\b.wav",    // a back slash: left out
+            "..",
+            ".",
+            "",
+        ]);
+        let got = resolve_members(first, "games", &asked, &listing);
+        let got: Vec<String> = got.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(got, vec!["DISC.cue", "Same.wav", "track.wav"]);
+        // A folder part is the claimed file's own folder, relative to the library's folder.
+        let same = resolve_members(first, "games", &names(&["games/disc.cue"]), &listing);
+        assert_eq!(same.len(), 1);
+        assert!(resolve_members(first, "games", &names(&["other/disc.cue"]), &listing).is_empty());
+    }
+
+    #[test]
+    fn a_member_is_no_item_of_its_own_wherever_it_comes_in_the_list_and_of_two_claims_on_each_other_the_earlier_stands()
+    {
+        let dir = tempfile::tempdir().unwrap();
+        for n in ["a.bin", "a.cue", "x.bin", "y.bin"] {
+            std::fs::write(dir.path().join(n), b"1").unwrap();
+        }
+        let item = |name: &str, members: &[&str]| ModuleItem {
+            kind: "disc".into(),
+            files: vec![dir.path().join(name)],
+            members: names(members),
+            ..ModuleItem::default()
+        };
+        let roots = vec![dir.path().to_path_buf()];
+        // The member comes before the claim in the list.
+        let out = apply_claims(vec![item("a.cue", &[]), item("a.bin", &["A.CUE"])], &roots);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].files.len(), 2);
+        assert_eq!(out[0].files[1].file_name().unwrap(), "a.cue", "the real name");
+        // Two that claim each other: the earlier stands.
+        let out = apply_claims(vec![item("x.bin", &["y.bin"]), item("y.bin", &["x.bin"])], &roots);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].files[0].file_name().unwrap(), "x.bin");
+    }
+
+    #[test]
+    fn a_claim_holds_at_most_64_files() {
+        let listing: Vec<String> = (0..100).map(|n| format!("t{n:03}.wav")).collect();
+        let asked = listing.clone();
+        let got = resolve_members(Path::new("/lib/a.bin"), "", &asked, &listing);
+        assert_eq!(got.len(), 63, "the claimed file and 63 more");
+        assert_eq!(got[0].file_name().unwrap(), "t000.wav");
+    }
 }

@@ -9,6 +9,7 @@ mod folders;
 mod host_media;
 mod internet;
 mod network;
+mod offline;
 mod pages;
 mod play;
 mod scan;

@@ -31,162 +31,33 @@ The design of WittyMediaServer for 0.10.0-alpha: a new server in Rust that repla
 
 ---
 
-## Resume here (core session, 2026-12-17)
+## Resume here (core session, 2026-12-18)
 
-**In flight:** RS5a, the module host, is draft #1129 on branch `rs5a-modules` (worktree
-`/Volumes/WittyDev/Github/rust-rs5a`, pushed at a9836675, tests pass). It is pinned to WittyModule `sdk/witty-0.10` at
-cd83313, and waits on the SDK's size commit from branch `sdk/size`: jsonschema out of hosts, and only the tokio and
-axum features each crate uses. Then move the pin, measure against the 16 MB budget, and mark it ready.
+**In flight:**
+- **#1129 (RS5a, module host, `rs5a-modules`):** pinned at SDK 7a4ece4. It builds, clippy is clean and the tests pass. It
+  measures 15.88 MB on x86_64 musl without the web app, against 13.93 MB for the base, so it's over budget once the
+  web app is in. cargo bloat puts the cost in axum (+548 KiB) and std (+614 KiB), from the SDK's generated Host API
+  router compiling one axum handler per route. The SDK is making it dispatch through non-generic code
+  (`sdk/thin-router`). Pin that rev, together with 0f903c4's host-only routes, feature source and pictures; measure;
+  merge.
+- **#1166 (RS5, pages, `rs5-screens`, stacked on #1129; clone `/Volumes/WittyDev2/Github/core/rs5`):** the new
+  crate `wms-screens` renders the catalogue's pages and menu with witty-screens (no `scene` feature).
+  - renderScreen and renderMenu send an ETag and answer 304.
+  - runCommand checks that the session's last page offered the op (403 `not_offered`), then dispatches it in
+    wms-http `server_command`.
+  - Areas register `Source`, `Titles` and `Pages`. The library is building its sources; rust-system is building the
+    admin/ Pages and its sources.
 
-**Next three:**
-1. Merge #1129 once it fits; tell rust-discs that module routes are mounted, so they can test the disc player end to end.
-2. RS5b, the Host API for items through a `Viewer`, including `items.setPlayRoute` with the rules in the RS5 table.
-   It needs #1117 (library) merged, and the library to record which module identified each item.
-3. The limits dialog's missing parts (WEB-261: other kinds' ages, always and never titles, collections), the
-   activity log (RT4-147), a child asking for extra time (RT2-098), and `GET`/`PUT /me/limits` (SET-227).
-
-**Status (2026-12-18):** #1117 (library and playing core) is merged; core fixed its last Windows test failures, and
-the base got #1116's deny.toml change (23c484e4). #1126 (child shim in `main`) is merged too.
-#1129 (module host, 6a70f084) is pinned at SDK aaad5d9 (zip 9.9.0, no advisories) with lto "fat". Only the size
-budget fails: Linux musl 16.20 MB against 16 (it was 17.03 on thin), and the base now holds the library too. Don't
-raise the budget: the goal is back toward 12 MB. Find what makes the Linux musl build about 4 MB bigger than macOS.
-Ruled out (2026-12-18): the SDK's own crates (no Linux-only parts linked), aws-lc (not in the tree; wms-net will use
-ring), and any musl-only allocator (none). Not yet done: `cargo bloat --release --crates --target
-x86_64-unknown-linux-musl -p wms-server` in Linux CI or under WSL on windows-pc; this Mac has no musl target. Part of
-the gap is likely the comparison itself: the Mac figure is arm64 (denser code, compact unwind tables), while CI's is
-x86_64 ELF with full `.eh_frame` and a static libc. So compare section sizes (`size -A`) too. Then merge.
-The SDK head past aaad5d9 (998c9b5 on) needs Rust 1.96: move rust-toolchain.toml and CI to 1.96 when the pin moves on.
-
-**Also owed (SDK sdk/witty-0.10, from SDUI):** when RS5c and RS5f are built, support two SDK forms.
-- **Settings rows (2999231):** `colour` and `folder` rows, both validated by `check_setting`. Folder rows appear only on
-  admin pages and use the server's folder browser. `scope: "device"` settings are never stored by the server: refuse them
-  on write, and leave them out of reads.
-- **Whole-page module presets (7c16b38):** `kind: "page"` with `pageKinds`, served with the other module views.
-
-Move the SDK pin to a commit that has both.
-
-**Order after #1129 (2026-12-18, the coordinator):** the web app becomes one app (web/src/app with the SDUI 9
-renderer); the Go shell (web/dist, /api/v1/sdui) is deleted. So RS5 starts with `POST /api/v2/screens/{id}`
-(renderScreen) and `POST /api/v2/menu` (renderMenu), both stubs today, which draw module screens and menus through
-the host. Then the pages the web session's smoke steps need, in the order it sends: film, music, live TV, games,
-health, backup, connect, touch. Then RS5b–f below.
-- **renderScreen and renderMenu details (agreed with the web session):** the whole screen is sent with an ETag;
-  If-None-Match gets 304, and events say when to refetch (no diff route). `POST /screens/{id}/sections/{s}/items?cursor=`
-  pages a section. `GET /looks` lists the looks for the picker. ScreenRequest gains `size` (compact, medium,
-  expanded or large, which the client works out from its window) and, for admins, `preview` (a draft's token, for
-  the layout editor). The device's chosen layout comes from the session's device, not the request.
-- **Done means (the coordinator, 2026-12-18):** the RS5 PR with renderScreen and renderMenu also sets
-  `__SERVER_SCREENS__` to true (`define` in web/vite.app.config.ts) and deletes the app's fallbacks in the same
-  change: `Home` in web/src/app/Frame.tsx, ScreenRoute's `fallback` prop, the constant's check in
-  web/src/app/screens/ScreenRoute.tsx and its declaration in web/src/globals.d.ts. There's no `features` flag in
-  ServerInfo: the web app ships inside the server. The same PR adds `Change::SessionEnded { session }` (sign-out,
-  switch, expiry, revoke; sent to no viewer), so playback ids die with their session.
-- **Where screens come from (`wms-screens`, built first in RS5):** areas implement `ScreenSource` (`prefixes`,
-  `who`, `screen`, `section`, `command`, with boxed futures so it's dyn-compatible) and register it on App.
-  renderScreen picks a source by the id's longest prefix and checks `who` before calling it. `Ask` carries the
-  Viewer, the size class and `upload(&params)`, which takes the single-use upload bound to that screen and action.
-  The SDUI 9 types come from WittyModule's witty-screens. rust-system's ids: admin/settings/<section>,
-  admin/backup, admin/logs, admin/health, admin/update, admin/connect, admin/notifications.
-- **Section paging:** `POST /screens/{id}/sections/{s}/items`. With no cursor it answers the whole section, which an
-  Answer's `refresh: [sectionIds]` relies on. For Tables it takes `?sort=<key>&dir=asc|desc`, and a key that isn't
-  one of the table's declared sortable columns gets 422.
-- **Uploads (admin screens: backup restore, theme import; design in the shared notes' sdui9-admin-design.md):**
-  `POST /api/v2/uploads?action=<screen>/<action>`, signed in only. The body is the file's raw bytes with its own
-  Content-Type, using the generator's raw-body support (WittyModule#52), and is streamed to a temp file, never held
-  in memory. The cap is the named action's declared `maxMb`, looked up by the server (no client number is
-  trusted), and anything over it gets 413. The answer is `{upload: id}`, and the app then runs the command with
-  `params.upload = id`, so commands stay JSON. An id is single-use, belongs to whoever uploaded it, and is bound to the action it was uploaded for (any other command gets 409); the file is
-  deleted once used, or after an hour.
-- **Features:** `GET /api/v2/server` lists `features`, including those that enabled modules declare, written as
-  `<module>.<feature>`. The web app asks only for WittyTV's `tv-sets`.
-
-**Decided 2026-12-18 with the library, SDK and SDUI sessions:**
-- Calling a feature contract a module provides (RS5b): `modules.providers(feature)` in preference order, then
-  `provider.call(op, &Value, for_person).await`, through the same consent, grants and person scoping as module routes.
-- startPlayback answers an item's `play_route` (as `route`) instead of a plan when it has one.
-- One registry owns every stream: the library's `Playbacks`. The Host API's transcode (RS5e) goes through a
-  `HostMedia` trait in wms-modules (start_disc, start_live, start_file, stop), which wms-http wires to Playbacks.
-  Live channels are `kind: live`.
-- Next core PR: `LibraryKind::Recordings`, `Change::SessionEnded { session }`, `Change::Written { path }` (a
-  transcode that wrote into a folder ended; for no viewer), `DELETE /sessions` (endOtherSessions).
-  `Core::session_alive` stays as the on-access check.
-- The module call context carries `device {kind, platform}` from the app session's client info; it's left out for
-  jobs and events (RS5b).
-- The `libraries` capability and findLibrary (`GET /v1/libraries/{name}`): system locations only, granted names
-  only, never started without an administrator's grant when it's optIn (RS5d).
-- Module settings GET answers `{page, values, set}`. Secrets are never sent; `set` lists the secret keys that have
-  a value, and a screen's secret controls get `hasValue` from it.
-
-**Commands (runCommand, `POST /commands/{op}`):** a form's field errors come back as `Answer.errors {name: message}`
-in a 200, for server and module ops alike. There's no 422 with field errors, so fix runCommand's description when RS5
-regenerates. A module op `<module>:<op>` goes to the module's `uiCommand` (`POST /v1/ui/commands/{command}`,
-prefix stripped) and its Answer is forwarded as is. A module's 404 stays 404; 501 is only for a declared server op
-that isn't built yet.
-
-**Release signing (Go removal):** `scripts/sign` (Go, PEM, secret WMS_SIGNING_KEY) moves to Rust and the SDK's
-one-line key format, using the SDK's signing code (no second implementation). It switches together with
-`witty catalog sign`. Once it's ready, the owner converts both secrets once with the SDK's
-`scripts/convert-witty-keys.sh`. Its callers are release.yml, build-release.sh and publish-all.sh.
-
-**Module host additions from the SDK (RS5b and RS5e):** routes marked `x-witty-auth: "host"` are never mounted
-under /api/v2/modules/<id>/ and are reached only in-process. `modules.read_feature(feature, route, for_person)` is
-an AsyncRead of a provider's route; dropping it ends the request. The transcode source `{feature: {name, route}}`
-needs the feature in `uses` (403 otherwise; 404 when nothing provides it). Item pictures are
-`{poster?, backdrop?, logo?, thumbnail?}`, using the client API's picture ids.
-
-**Module paths the SDK names (2026-12-18):** `GET /api/v2/extensions` and `POST /api/v2/extensions/run`
-`{module, id, item?, at?}` (RS5f); `GET /api/v2/features` (who provides and uses which feature); module images and
-files at `/api/v2/modules/{id}/files/{path}`. The server owns `files/` and `settings/` under a module, and the
-manifest schema refuses module routes there. Transcodes handed to modules use `/api/v2/playbacks/{session}/index.m3u8`,
-and stills `/api/v2/stills/{id}.jpg` (RS5e).
-
-**Ending a person's other sessions:** `DELETE /api/v2/sessions` (endOtherSessions), in the next core PR; it sends `Change::SessionEnded` for each.
-
-**Module setup steps (RS5c, with module settings):** `GET /api/v2/setup/module-steps` lists the enabled modules'
-setup steps and where each stands. `POST /api/v2/setup/module-steps/skip` and `/done`, with `{module, step}`, record
-a step as put off or done (the catalogue's `setup.skip` and `setup.done` commands; WittyTuner's wizard Finish).
-Administrators only; an unknown module or step gets 422.
-
-**Owed to the client (2026-12-18, the coordinator's decisions):**
-- **Folder browser:** `GET /api/v2/fs?path=`, admin only. Places with no path; canonical paths, folders first, names
-  only. Being built on `core/fs-browser`.
-- **Module settings pages (RS5c):** `GET /api/v2/modules/{module}/settings/{page}` returns `{page, values}`, with
-  server-scope values plus the caller's profile-scope ones, and never secrets (reported only as set or unset) or
-  device-scope values. `PUT` takes `{scope: server|profile, values}`: every value passes `check_setting`; 422 names a
-  bad or unknown key or scope "device"; 403 for scope "server" from a non-admin; all or nothing; 204.
-- **Module page presets (RS5f):** a module's `kind: "page"` presets, with their pageKinds, are listed beside the stock
-  ones.
-- **Module files (RS5f):** `GET /api/v2/modules/{module}/files/{path}` serves only what witty.json declares
-  (`extends.*` files and declared asset folders), with relative paths only (no `..`, nothing absolute, no symlinks
-  out). Content type by extension (.wgsl and .glsl text/plain). ETag = module version + file hash; immutable
-  caching with `?v=<version>`. Signed-in people only, enabled modules only.
-- **Playback response:** gains `kind` (music, film, episode, clip, recording, live or other, from the item's type)
-  and `hasVideo` (from the probed streams). The client shows the visualizer when there's no video.
-
-**Also owed, from the SDK (2026-12-18):**
-- **RS5e, transcode:** reset the audio encoder's clock at each playout entry, so an entry's audio starts with its
-  video (WittyTV #1102). Use `aresample=async=1:first_pts=0` per entry, or fresh priming. The SDK's transcode
-  description promises it, and only the server encodes, so test it on a two-entry playout. Also `PATCH
-  /v1/transcode/{session} {maxHeight?, maxKbps?}`: applied at a segment boundary, on one timeline. And drawn playout
-  slates.
-- **RS5b/RS5c:** `POST /v1/ratings/allowed` and `GET /v1/server`. Feature events are delivered as `<feature>.<type>`.
-  `x-witty-capability` may name alternatives with `|`.
-- **From sdk/recordings:** wakes, activities, folder space, append, and disc titles.
-
-**Open PRs into rust-server-0.10 (2026-12-17):**
-
-| PR | What | State |
-|---|---|---|
-| #1117 | Library and playing core (library session) | draft, conflicts with the base; #1126, the child_shim line, follows it |
-| #1129 | RS5a, the module host (core) | draft, waits on the SDK's size commit |
-| #1111, #1116, #1121, #1122, #1127 | Tray, instance, remote access, backup, updates (system session) | CI running; merge when green |
-| #1118 | Notifications (system) | fails cargo-deny on webpki-roots until it moves to `wms-net` |
-| #1128 | Logging, doctor, hardware (system) | one failure, CI running |
-| #1113 | Windows service mode | five failures; ask the system session |
-
-**Decided today:** the program size budget is 16 MB, with a table of what each area adds (Budgets), and one
-outgoing HTTPS client, `wms-net` (hyper and tokio-rustls, ring, the system's certificates and proxy, no HTTP/2).
-No `panic = "abort"`. Read Go code from `origin/alpha` (PARITY.md).
+**Next:**
+1. Uploads, after #1149 merges: make `rt::Upload` stream to a temp file with the action's own `maxMb` (an `upload`
+   action's `params.name` and `maxMb` are recorded per page, like commands); single use, owner-bound and
+   action-bound (409), gone after an hour.
+2. Commands for each area as their functions land (watchLater.*, watched.*, collection.*, meta.*, library.*,
+   sessions.endOthers, setup.skip, search.forgetRecent, history.clear), plus module ops through the SDK's
+   `uiCommand`.
+3. Once home has data: flip `__SERVER_SCREENS__`, delete the web's fallbacks, add `Change::SessionEnded` (which
+   calls `Screens::forget`), and do personal arrangements and the look choice.
+4. Release signing in Rust (scripts/sign) on the SDK's `sign_bytes`, switched together with `witty catalog sign`.
 
 ## In short
 

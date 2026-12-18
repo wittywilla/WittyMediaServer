@@ -99,16 +99,29 @@ impl LibrariesApi for App {
         Ok(self.network_progress().into())
     }
 
-    async fn detect_intros(&self, _: Caller, show_id: String, body: IntroRequest) -> Outcome<IntroStarted> {
-        Ok(self.listen_to_show(&show_id, body).await?.into())
+    async fn detect_intros(&self, caller: Caller, show_id: String, body: IntroRequest) -> Outcome<IntroStarted> {
+        Ok(self.listen_to_show(caller.viewer()?, &show_id, body).await?.into())
+    }
+
+    async fn get_convert_counts(&self, _: Caller, q: GetConvertCountsQuery) -> Outcome<ConvertCountsAnswer> {
+        Ok(self.convert_counts(q.libraries).await?.into())
+    }
+
+    async fn get_convert_report(&self, _: Caller, q: GetConvertReportQuery) -> Outcome<ConvertReport> {
+        Ok(self.convert_report(&q.task).await?.into())
+    }
+
+    async fn convert_wittyinfo(&self, caller: Caller, body: ConvertStart) -> Outcome<ConvertStarted> {
+        let by = caller.viewer()?.account.id;
+        Ok(self.convert_start(by, body).await?.into())
     }
 
     async fn get_metadata_folder(&self, _: Caller) -> Outcome<MetaFolder> {
         Ok(self.meta_folder()?.into())
     }
 
-    async fn export_metadata_folder(&self, _: Caller, body: MetaExportRequest) -> Outcome<MetaJob> {
-        Ok(self.meta_export(body).await?.into())
+    async fn export_metadata_folder(&self, caller: Caller, body: MetaExportRequest) -> Outcome<MetaJob> {
+        Ok(self.meta_export(caller.viewer()?.account.id, body).await?.into())
     }
 
     async fn preview_metadata_folder(&self, _: Caller) -> Outcome<MetaPreview> {

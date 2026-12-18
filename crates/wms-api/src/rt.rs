@@ -282,6 +282,7 @@ impl Call {
     }
 
     /// The whole body, within the operation's limit and time.
+    #[inline(never)]
     async fn read(self) -> Result<bytes::Bytes, Problem> {
         let limit = self.operation.body_limit();
         let read = Limited::new(self.body, limit).collect();

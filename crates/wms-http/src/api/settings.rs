@@ -28,6 +28,7 @@ fn settings(s: core::Settings) -> Settings {
         save_metadata: s.save_metadata,
         save_wittyinfo: s.save_wittyinfo,
         lyrics_online: s.lyrics_online,
+        offline_cache_gb: i32::try_from(s.offline_cache_gb).unwrap_or(i32::MAX),
         no_poster: match s.no_poster {
             "title" => NoPosterChoice::Title,
             "none" => NoPosterChoice::None,
@@ -64,6 +65,7 @@ impl SettingsApi for App {
             save_metadata: body.save_metadata,
             save_wittyinfo: body.save_wittyinfo,
             lyrics_online: body.lyrics_online,
+            offline_cache_gb: body.offline_cache_gb.and_then(|gb| u32::try_from(gb).ok()),
             no_poster: body.no_poster.map(|n| {
                 match n {
                     NoPosterChoice::Title => "title",

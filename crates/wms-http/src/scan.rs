@@ -55,6 +55,8 @@ pub(crate) struct Shared {
     /// The metadata folder, and what is running in it.
     pub(crate) meta: crate::api::Meta,
     pub(crate) meta_dir: std::path::PathBuf,
+    /// What finished conversions did.
+    pub(crate) converts: crate::api::Converts,
 }
 
 impl Shared {
@@ -117,23 +119,63 @@ impl Shared {
         }
         let this = Arc::clone(self);
         tokio::spawn(async move {
-            loop {
-                let next = this.work.credits.lock().ok().and_then(|mut q| (!q.is_empty()).then(|| q.remove(0)));
-                let Some(library) = next else { break };
-                if let Err(error) = this.listen_to(library, &ffmpeg).await {
-                    tracing::warn!(library, %error, "finding credits stopped");
-                    if let Ok(mut q) = this.work.credits.lock() {
-                        q.clear();
+            let runner = Arc::clone(&this);
+            let spec = wms_core::TaskSpec {
+                quiet: true,
+                ..wms_core::TaskSpec::new("credits", "Finding credits after a scan")
+            };
+            let started = this
+                .core
+                .start_task(spec, move |progress| async move {
+                    let mut heard = 0usize;
+                    loop {
+                        let next =
+                            runner.work.credits.lock().ok().and_then(|mut q| (!q.is_empty()).then(|| q.remove(0)));
+                        let Some(library) = next else { break };
+                        if progress.check().is_err() {
+                            if let Ok(mut q) = runner.work.credits.lock() {
+                                q.clear();
+                            }
+                            runner.work.credits_running.store(false, Ordering::SeqCst);
+                            return Err(wms_core::Unfinished::Cancelled);
+                        }
+                        if let Err(error) = runner.listen_to(library, &ffmpeg, &progress).await {
+                            tracing::warn!(library, %error, "finding credits stopped");
+                            if let Ok(mut q) = runner.work.credits.lock() {
+                                q.clear();
+                            }
+                            runner.work.credits_running.store(false, Ordering::SeqCst);
+                            return Err(wms_core::Unfinished::Failed(error.to_string()));
+                        }
+                        heard += 1;
                     }
+                    runner.work.credits_running.store(false, Ordering::SeqCst);
+                    Ok(format!("{heard} libraries listened to"))
+                })
+                .await;
+            if let Err(error) = started {
+                // Another task of this kind is running, or the task couldn't be kept: nothing is waiting on this one.
+                tracing::debug!(%error, "credits aren't being looked for as a task");
+                if let Ok(mut q) = this.work.credits.lock() {
+                    q.clear();
                 }
+                this.work.credits_running.store(false, Ordering::SeqCst);
             }
-            this.work.credits_running.store(false, Ordering::SeqCst);
         });
     }
 
-    async fn listen_to(&self, library: i64, ffmpeg: &Path) -> Result<(), wms_library::Error> {
+    async fn listen_to(
+        &self,
+        library: i64,
+        ffmpeg: &Path,
+        progress: &wms_core::Progress,
+    ) -> Result<(), wms_library::Error> {
         let run = self.listening();
-        for show in self.library.shows_to_listen(library).await? {
+        let shows = self.library.shows_to_listen(library).await?;
+        let total = i64::try_from(shows.len()).unwrap_or(i64::MAX);
+        for (n, show) in shows.into_iter().enumerate() {
+            // Told only when there is something to listen to, so a task that finds nothing leaves no history.
+            progress.report_count(i64::try_from(n).unwrap_or(i64::MAX), total, "shows");
             if !self.take_listening().await {
                 return Ok(());
             }
@@ -198,8 +240,30 @@ impl ScanHooks for Describing {
         self.0.match_music_after_scan(library);
         if let Ok(sources) = self.0.sources().await {
             // Titles matched before credits were kept: a bounded batch each scan.
-            if let Err(error) = self.0.library.backfill_credits(library, &sources).await {
-                tracing::warn!(library, %error, "credits couldn't be filled in");
+            let (shared, library_id) = (Arc::clone(&self.0), library);
+            let spec =
+                wms_core::TaskSpec { quiet: true, ..wms_core::TaskSpec::new("credits-fill", "Filling in credits") };
+            let started = self
+                .0
+                .core
+                .start_task(spec, move |progress| async move {
+                    match shared.library.backfill_credits(library_id, &sources).await {
+                        Ok(n) => {
+                            if n > 0 {
+                                let n = i64::try_from(n).unwrap_or(i64::MAX);
+                                progress.report_count(n, n, "titles");
+                            }
+                            Ok(format!("{n} titles had their credits filled in"))
+                        }
+                        Err(error) => {
+                            tracing::warn!(library = library_id, %error, "credits couldn't be filled in");
+                            Err(wms_core::Unfinished::Failed(error.to_string()))
+                        }
+                    }
+                })
+                .await;
+            if let Err(error) = started {
+                tracing::debug!(library, %error, "credits aren't being filled in as a task");
             }
         }
         if let Err(error) = self.0.library.fix_stale_art(library).await {
@@ -249,6 +313,8 @@ pub struct Scan {
     pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Ends the search for suggestions that is running, if one is.
     pub(crate) suggesting: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
+    /// Copies for keeping on devices.
+    offline: Arc<crate::offline::Offline>,
 }
 
 impl Scan {
@@ -263,6 +329,7 @@ impl Scan {
         base: Config,
     ) -> Scan {
         let ffmpeg = tools.as_ref().map(ffmpeg_of);
+        let offline = Arc::new(crate::offline::Offline::new(core.clone(), tools.clone(), metadata_dir.join("offline")));
         let images = ImageCache::new(metadata_dir.join("images"));
         // Two pictures are made at once at most: each holds a decoded picture, which is a lot on a small machine.
         let pictures = Arc::new(PictureStore::new(metadata_dir.join("cache"), images.clone(), 2));
@@ -281,6 +348,7 @@ impl Scan {
             work: Work::default(),
             meta: crate::api::Meta::default(),
             meta_dir: metadata_dir.join(wms_scan::metafolder::folder::DIR_NAME),
+            converts: crate::api::Converts::default(),
         });
         let asked = Arc::clone(&busy);
         let config = ScanConfig {
@@ -296,6 +364,7 @@ impl Scan {
             pictures,
             check: Mutex::new(None),
             suggesting: Mutex::new(None),
+            offline,
         }
     }
 
@@ -367,6 +436,11 @@ impl Scan {
     /// The same, to take onto a blocking thread.
     pub(crate) fn pictures_handle(&self) -> Arc<PictureStore> {
         Arc::clone(&self.pictures)
+    }
+
+    /// What makes copies for devices.
+    pub(crate) fn offline(&self) -> Arc<crate::offline::Offline> {
+        Arc::clone(&self.offline)
     }
 
     /// Runs FFmpeg, when there is one here.

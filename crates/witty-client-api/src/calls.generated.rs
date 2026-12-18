@@ -516,6 +516,21 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["music", "links", item_id, "candidates"])?, query)?, None::<&()>).await
     }
 
+    /// How much there is to convert between NFO files and pictures and .wittyinfo files.
+    pub async fn get_convert_counts(&self, query: &GetConvertCountsQuery) -> Result<ConvertCountsAnswer, Error> {
+        self.send(Method::GET, with_query(path(&["wittyinfo", "convert", "counts"])?, query)?, None::<&()>).await
+    }
+
+    /// What a finished conversion did, counted by kind.
+    pub async fn get_convert_report(&self, query: &GetConvertReportQuery) -> Result<ConvertReport, Error> {
+        self.send(Method::GET, with_query(path(&["wittyinfo", "convert", "report"])?, query)?, None::<&()>).await
+    }
+
+    /// Gather NFO files, pictures, skips and lyrics into .wittyinfo and .wittyaudio files, or spread them back out.
+    pub async fn convert_wittyinfo(&self, body: &ConvertStart) -> Result<ConvertStarted, Error> {
+        self.send(Method::POST, path(&["wittyinfo", "convert"])?, Some(body)).await
+    }
+
     /// What a title's .wittyinfo says, as used and as kept.
     pub async fn get_wittyinfo(&self, target: &str, id: &str, query: &GetWittyinfoQuery) -> Result<WittyInfo, Error> {
         self.send(Method::GET, with_query(path(&["wittyinfo", target, id])?, query)?, None::<&()>).await
@@ -1013,6 +1028,28 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, path(&["modules", module_id])?, Some(body)).await
     }
 
+    /// The sizes a title can be kept offline in, and how big each would be.
+    pub async fn get_offline_sizes(&self, item_id: &str) -> Result<OfflineSizes, Error> {
+        self.send(Method::GET, path(&["offline", "items", item_id])?, None::<&()>).await
+    }
+
+    /// Ask for a copy to keep on the device, in one of the sizes.
+    pub async fn keep_offline(&self, item_id: &str, body: &KeepOffline) -> Result<OfflineCopy, Error> {
+        self.send(Method::POST, path(&["offline", "items", item_id])?, Some(body)).await
+    }
+
+    /// The file of a copy that is ready. Range requests are answered, so a download can carry on.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_offline_file_path(&self, item_id: &str, quality: &str) -> Result<String, Error> {
+        path(&["offline", "items", item_id, "copies", quality])
+    }
+
+    /// Extend the licence of the copies a device holds.
+    pub async fn renew_offline(&self, body: &RenewOffline) -> Result<OfflineRenewals, Error> {
+        self.send(Method::POST, path(&["offline", "renew"])?, Some(body)).await
+    }
+
     /// Say what this device can play, and get the best way to play the title on it.
     pub async fn start_playback(&self, item_id: &str, body: &PlaybackRequest) -> Result<Playback, Error> {
         self.send(Method::POST, path(&["items", item_id, "playback"])?, Some(body)).await
@@ -1277,7 +1314,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
     }
 
-    /// The work the server is doing and has done lately, the newest first.
+    /// The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else.
     pub async fn list_tasks(&self) -> Result<TaskList, Error> {
         self.send(Method::GET, path(&["tasks"])?, None::<&()>).await
     }
@@ -1287,7 +1324,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["tasks"])?, Some(body)).await
     }
 
-    /// One task.
+    /// One task. 404 for a task for administrators only, to anyone else.
     pub async fn get_task(&self, task_id: &str) -> Result<Task, Error> {
         self.send(Method::GET, path(&["tasks", task_id])?, None::<&()>).await
     }

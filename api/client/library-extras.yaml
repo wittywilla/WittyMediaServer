@@ -266,6 +266,55 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MusicSideList' }
         default: { $ref: '#/components/responses/Problem' }
+  /wittyinfo/convert/counts:
+    get:
+      operationId: getConvertCounts
+      tags: [libraries]
+      summary: 'How much there is to convert between NFO files and pictures and .wittyinfo files.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraries, in: query, schema: { type: string }, description: 'Library ids separated by commas; left out, every library of films, shows or music.' }
+      responses:
+        '200':
+          description: What there is.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConvertCountsAnswer' }
+        default: { $ref: '#/components/responses/Problem' }
+  /wittyinfo/convert/report:
+    get:
+      operationId: getConvertReport
+      tags: [libraries]
+      summary: 'What a finished conversion did, counted by kind.'
+      x-witty-auth: admin
+      parameters:
+        - { name: task, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The counts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConvertReport' }
+        default: { $ref: '#/components/responses/Problem' }
+  /wittyinfo/convert:
+    post:
+      operationId: convertWittyinfo
+      tags: [libraries]
+      summary: 'Gather NFO files, pictures, skips and lyrics into .wittyinfo and .wittyaudio files, or spread them back out.'
+      description: 'Runs as a task. What a .wittyinfo already says is never replaced by what lies beside it. Spreading writes beside the media, so needs saving of metadata to be on.'
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConvertStart' }
+      responses:
+        '202':
+          description: Started.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConvertStarted' }
+        default: { $ref: '#/components/responses/Problem' }
   /wittyinfo/{target}/{id}:
     get:
       operationId: getWittyinfo
@@ -694,6 +743,89 @@ components:
         canWrite: { type: boolean, description: 'An edit is written beside the media; otherwise the server keeps it.' }
         identity: { type: object, description: 'Which video a new file is for (items only).' }
         durationSec: { type: number }
+        match: { $ref: '#/components/schemas/WittyInfoMatch' }
+        problems: { type: array, items: { $ref: '#/components/schemas/WittyInfoProblem' }, description: 'What is wrong with a file beside the media that can not be used, each with where.' }
+        defaults: { type: object, description: 'For an episode: the season''s and the show''s files, each as {origin, segments, error?}.' }
+        chapters: { type: array, items: { $ref: '#/components/schemas/WittyInfoChapter' }, description: 'The video file''s own chapters, to copy into scenes.' }
+    ConvertStart:
+      type: object
+      required: [direction]
+      properties:
+        direction: { type: string, description: 'gather puts NFO files, pictures and skips in .wittyinfo files; spread writes them back out.' }
+        libraries: { type: array, items: { type: integer, format: int64 } }
+        subtitles: { type: boolean }
+        retire: { type: boolean, description: 'Rename what was converted from to .bak.' }
+        format: { type: string, description: 'wittyinfo (films and shows) or wittyaudio (songs and albums); left out, both.' }
+    ConvertStarted:
+      type: object
+      required: [task, libraries, format]
+      properties:
+        task: { type: string }
+        libraries: { type: array, items: { type: integer, format: int64 } }
+        format: { type: string }
+    ConvertCountsAnswer:
+      type: object
+      required: [counts, canWrite, saveMetadata]
+      properties:
+        counts: { $ref: '#/components/schemas/ConvertCounts' }
+        canWrite: { type: boolean }
+        saveMetadata: { type: boolean }
+    ConvertCounts:
+      type: object
+      required: [titles, withNfo, withArt, withSkips, withInfo, shows, showsWithInfo, showsWithNfo, songs, songsWithLyrics, songsWithInfo, albums, albumsWithArt, albumsWithInfo, libraries, readOnlyLibraries]
+      properties:
+        titles: { type: integer, format: int64 }
+        withNfo: { type: integer, format: int64 }
+        withArt: { type: integer, format: int64 }
+        withSkips: { type: integer, format: int64 }
+        withInfo: { type: integer, format: int64 }
+        shows: { type: integer, format: int64 }
+        showsWithInfo: { type: integer, format: int64 }
+        showsWithNfo: { type: integer, format: int64 }
+        songs: { type: integer, format: int64 }
+        songsWithLyrics: { type: integer, format: int64 }
+        songsWithInfo: { type: integer, format: int64 }
+        albums: { type: integer, format: int64 }
+        albumsWithArt: { type: integer, format: int64 }
+        albumsWithInfo: { type: integer, format: int64 }
+        libraries: { type: integer, format: int64 }
+        readOnlyLibraries: { type: integer, format: int64 }
+    ConvertReport:
+      type: object
+      required: [titles, shows, converted, titlesConverted, showsConverted, songs, songsConverted, albums, albumsConverted, unchanged, failed, retired]
+      properties:
+        titles: { type: integer, format: int64 }
+        shows: { type: integer, format: int64 }
+        converted: { type: integer, format: int64 }
+        titlesConverted: { type: integer, format: int64 }
+        showsConverted: { type: integer, format: int64 }
+        songs: { type: integer, format: int64 }
+        songsConverted: { type: integer, format: int64 }
+        albums: { type: integer, format: int64 }
+        albumsConverted: { type: integer, format: int64 }
+        unchanged: { type: integer, format: int64 }
+        failed: { type: integer, format: int64 }
+        retired: { type: integer, format: int64 }
+    WittyInfoMatch:
+      type: object
+      required: [result, usable]
+      properties:
+        result: { type: string, description: 'exact, same-cut, unchecked, other-cut, forced or defaults.' }
+        usable: { type: boolean, description: 'The file''s times are used on this video.' }
+        message: { type: string }
+        deltaSec: { type: number, description: 'The video''s length less the one the file was made for.' }
+    WittyInfoProblem:
+      type: object
+      required: [where, what]
+      properties:
+        where: { type: string }
+        what: { type: string }
+    WittyInfoChapter:
+      type: object
+      required: [start, title]
+      properties:
+        start: { type: number }
+        title: { type: string }
     WittyInfoEdit:
       type: object
       required: [info]

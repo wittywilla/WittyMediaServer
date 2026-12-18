@@ -9,6 +9,7 @@ mod activity;
 mod browse;
 mod collections;
 mod comments;
+mod convert;
 mod creators;
 mod credits;
 mod describe;
@@ -27,6 +28,7 @@ mod rules;
 mod scan;
 mod search;
 mod wittyinfo;
+mod wittyinfo_play;
 
 use std::time::SystemTime;
 
@@ -37,6 +39,7 @@ pub use browse::{
 };
 pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
 pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
+pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
 pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};
 pub use credits::{Heard, Listening};
 pub use describe::backfill::BACKFILL_TITLES;
@@ -81,6 +84,7 @@ pub use scan::{
 };
 pub use search::fts_query;
 pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
+pub use wittyinfo_play::{FileChapter, InfoFilter, InfoPlayback, InfoScene, InfoSummary, ItemInfos};
 use wms_core::Core;
 use wms_db::Db;
 

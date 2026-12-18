@@ -6,14 +6,22 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { resolve } from '../../sdui/routes'
+import type { ServerInfo } from '../api/client.generated'
+import { useSession } from '../session'
 import { Spinner } from '../ui/parts'
 
 const ScreenPage = lazy(() => import('./ScreenPage'))
 
-// The page at this address, or `fallback` where the address is no server page, or the server doesn't draw pages yet.
+// Whether the server draws pages (renderScreen): it says so in GET /server's features. Until it does, the app doesn't
+// ask, so a server that hasn't built renderScreen is never asked for what it can't answer.
+export const SCREENS_FEATURE = 'screens'
+export const drawsScreens = (server: ServerInfo) => !!(server as ServerInfo & { features?: string[] }).features?.includes(SCREENS_FEATURE)
+
+// The page at this address, or `fallback` where the address is no server page, or the server doesn't draw pages.
 export function ScreenRoute({ fallback }: { fallback: ReactNode }) {
   const loc = useLocation()
+  const { server } = useSession()
   const at = resolve(loc.pathname, loc.search)
-  if (!at || at.kind !== 'page' || !at.page) return <>{fallback}</>
+  if (!drawsScreens(server) || !at || at.kind !== 'page' || !at.page) return <>{fallback}</>
   return <Suspense fallback={<Spinner />}><ScreenPage page={at.page} params={at.params} fallback={fallback} /></Suspense>
 }

@@ -6,18 +6,23 @@
 SDUI (server-driven UI) means that the server says what a screen is made of, and the app draws it.
 This document says what was wrong with ours, what replaces it, and what is left.
 
-## Resume here (2026-12-17)
+## Resume here (2026-12-17, later)
 
-- **Where the code lives:** WittyModule `sdk/witty-0.10` at 17ed1ee. `sdk/sdui-0.10` is retired (WittyModule#42 merged), so SDUI work lands on `sdk/witty-0.10`. Server-side SDUI: this branch, `sdui-sdk-0.10`, draft #1097.
-- **In flight:** nothing uncommitted. Agreed but not built: a stored per-item `playRoute` for disc items the server builds. The host-API call `items.setPlayRoute` belongs to module-sdk, and the item mapper adding `t=` belongs to core.
+- **Where the code lives:** WittyModule `sdk/witty-0.10` at e15af1f (`sdk/sdui-0.10` is retired). Server-side SDUI is this branch, draft #1097.
+- **Landed since the last note:**
+  - 7c16b38: whole-page `ModulePreset`.
+  - 2999231: `colour` and `folder` settings rows, and `scope: "device"`.
+  - e15af1f: the `witty-screens-assets` crate (Inter and the golden cases as constants; fonts now in `crates/witty-screens-assets/fonts`), parley 0.14, and Rust 1.96.
+- **In flight:** nothing uncommitted. The server and apps still have to support the page presets, the colour picker, the folder browser and device settings. Disc playRoute for server-built items is agreed: module-sdk adds `items.setPlayRoute`, core's mapper appends `t=`.
 - **Next 3:**
-  1. A whole-page `ModulePreset` form, for WittyTV's home-tv preset.
-  2. Module settings rows `colour` and `folder`, with `scope: "device"`.
-  3. The frame's corner layout for `ModuleUi.corner`: 16:9 at the end edge, above nav and dock, with expand and close stops, in `FrameState.corner`.
-  Then: validation that an item's `route` resolves; dock position "side"; Go `sdui/conform/cases_test.go` still builds livetv cases from the stock page (Go is being deleted, so drop it rather than fix it).
-- **Open PRs:** WittyModule#41 (`sdk/witty-0.10`, the module SDK, draft); WittyMediaServer#1097 (this plan, draft); WittyMediaServer#1100 (web renderer, draft).
-- **#1100:** at 93a8406d, conflicting with `testing`. Its session stopped at its usage limit before it applied the review fixes (unchecked `window.open`, silent frame failure, `<a href="#">`, reduced motion, tests) and before it pinned the wasm frame to the current rev with `Inter.woff2`. Then: rebase, fix, recheck the 23 frames in a browser with `Inter.woff2`, and I confirm to the coordinator, who merges.
-- **Checks:** run them on `ssh windows-pc` in `D:\WittyDev\Github\sdui-sdk-checks`; Mac builds stall.
+  1. The frame's corner layout for `ModuleUi.corner`: 16:9 at the end edge, above nav and dock, with expand and close stops, in `FrameState.corner`.
+  2. Validation that an item's `route` resolves.
+  3. Dock position "side".
+  Go `sdui/conform/cases_test.go` still builds livetv cases; drop it with the Go removal.
+- **Open PRs:** WittyModule#41 (module SDK); WittyMediaServer#1097 (draft); WittyMediaServer#1100 (web renderer, draft).
+- **#1100:** conflicting with `testing`, and its session stopped at the usage limit. Still to do: the review fixes, pinning the wasm frame to the current rev, and loading `Inter.woff2` from the assets crate's path. Then I recheck the 23 frames in a browser and confirm to the coordinator.
+- **Known failures, not mine (module-sdk's sockets merge, Windows only):** clippy on `witty-host/src/native.rs:25` and `a_socket_that_goes_quiet_is_closed`.
+- **Checks:** run them on `ssh windows-pc` in `D:\WittyDev\Github\sdui-sdk-checks`, whose rustc is 1.100. Mac builds stall.
 
 ## In short
 

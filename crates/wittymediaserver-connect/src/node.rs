@@ -667,20 +667,15 @@ fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: Behaviour
             }
         }
         BehaviourEvent::Kad(kad::Event::RoutingUpdated { .. }) => me.snapshot(swarm),
-        BehaviourEvent::Identify(identify::Event::Received { peer_id, info, .. }) => {
-            if info.protocols.iter().any(|p| p.as_ref() == crate::wire::PROTO_REGISTER) {
-                me.status.write(|s| {
-                    if s.registrars.len() < 256 {
-                        s.registrars.insert(peer_id);
-                    }
-                });
-            }
+        BehaviourEvent::Identify(identify::Event::Received { peer_id, info, .. })
+            if info.protocols.iter().any(|p| p.as_ref() == crate::wire::PROTO_REGISTER) =>
+        {
+            me.status.write(|s| {
+                if s.registrars.len() < 256 {
+                    s.registrars.insert(peer_id);
+                }
+            });
         }
         _ => {}
     }
-}
-
-/// The protocol name a stream of HTTP is opened with.
-pub fn http_protocol() -> libp2p::StreamProtocol {
-    libp2p::StreamProtocol::new(PROTO_HTTP)
 }

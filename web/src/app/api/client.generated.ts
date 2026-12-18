@@ -746,6 +746,347 @@ export interface LogoDrawing {
   cut?: number
 }
 
+export type TitleKind = 'movie' | 'show' | 'episode' | (string & {})
+
+/** auto is whatever a lookup found; manual is a person's choice, which lookups leave alone; none says the title has no match. */
+export type MatchMode = 'auto' | 'manual' | 'none' | (string & {})
+
+export type ArtKind = 'poster' | 'backdrop' | 'banner' | 'logo' | (string & {})
+
+export interface TitleField {
+  name: string
+  /** The field's name for people. */
+  label: string
+  /** As text. A list is joined with |. A picture is a cache: picture, a file of a library or empty. */
+  value: string
+  /** Where it came from: you, file, nfo, tmdb and so on. */
+  source?: string
+  sourceLabel?: string
+  /** A person owns it: nothing changes it but them. */
+  locked: boolean
+  canRevert: boolean
+  /** What a service said before it was typed over. */
+  revertTo?: string
+  revertFrom?: string
+}
+
+export interface FieldValue {
+  name: string
+  value: string
+}
+
+export interface MatchCandidate {
+  source: string
+  id: string
+  /** movie or show. */
+  kind: string
+  title: string
+  year?: number
+  rating?: number
+  overview: string
+  poster: string
+  url: string
+  /** 0 to 100. */
+  score: number
+  reasons: string[]
+}
+
+export interface TitleMatching {
+  source?: string
+  sourceLabel?: string
+  /** The entry's id at the source. */
+  id?: string
+  url?: string
+  mode: MatchMode
+  confidence: number
+  reasons: string[]
+  suggestions: MatchCandidate[]
+  canUndo: boolean
+}
+
+export interface MoveOption {
+  id: string
+  name: string
+  /** The library's kind. */
+  kind: string
+}
+
+export interface MoveInfo {
+  can: boolean
+  /** Why it can't move, in words. */
+  why?: string
+  options: MoveOption[]
+  movedFromId?: string
+  movedFromName?: string
+}
+
+export interface TitleEditor {
+  /** item or show. */
+  target: string
+  id: string
+  libraryId: string
+  name: string
+  file: string
+  kind: TitleKind
+  updatedAt: string
+  runtimeMs?: number
+  /** In the order the editor shows them. */
+  fields: TitleField[]
+  matching: TitleMatching
+  moveInfo: MoveInfo
+  /** The intro's end was found by the server. */
+  introAuto: boolean
+  canDelete: boolean
+}
+
+export interface EditorResult {
+  editor: TitleEditor
+  /** The group of changes, for undoMetaBatch. */
+  batch: string
+}
+
+export interface BatchRef {
+  batch: string
+}
+
+export interface TitleEdit {
+  fields?: FieldValue[]
+  lock?: string[]
+  unlock?: string[]
+  lockAll?: boolean
+  unlockAll?: boolean
+  /** A change that doesn't lock what it changes. Locked when left out. */
+  keepUnlocked?: boolean
+}
+
+export interface TitleRemoved {
+  path: string
+  libraryId: string
+}
+
+export interface MatchChoice {
+  source: string
+  id: string
+  /** When given, only these fields are filled. */
+  fields?: string[]
+}
+
+export interface FieldRevert {
+  field: string
+}
+
+export interface MatchSearch {
+  query: string
+  year?: number
+}
+
+export interface MatchSearchResult {
+  results: MatchCandidate[]
+  /** Sources that couldn't answer. */
+  warnings: string[]
+  sources: string[]
+  exact: boolean
+}
+
+export interface MatchPreviewInput {
+  /** Leave out to preview a refresh. */
+  source?: string
+  id?: string
+}
+
+export interface FieldChange {
+  field: string
+  label: string
+  current: string
+  incoming: string
+  source?: string
+  locked: boolean
+  change: boolean
+  /** It changes unless someone unticks it. */
+  apply: boolean
+  note: string
+}
+
+export interface EpisodePreview {
+  total: number
+  known: number
+  unknown: string[]
+}
+
+export interface MatchPreview {
+  source?: string
+  id: string
+  kind?: string
+  url: string
+  sourceLabel: string
+  title: string
+  changes: FieldChange[]
+  unchanged: number
+  episodes?: EpisodePreview
+}
+
+export interface RefreshInput {
+  /** When given, only these fields are refreshed. */
+  fields?: string[]
+}
+
+export interface MatchSuggestions {
+  suggestions: MatchCandidate[]
+}
+
+export interface LeaveInput {
+  /** true keeps what it has and only stops asking; false stops matching and says it has no match. */
+  keep: boolean
+}
+
+export interface ArtChoice {
+  url: string
+  source: string
+  sourceLabel: string
+  selected: boolean
+}
+
+export interface ArtChoices {
+  candidates: ArtChoice[]
+  warnings: string[]
+}
+
+export interface StagedPicture {
+  /** A picture kept by the server. editTitle takes it as a field's value. */
+  url: string
+}
+
+export interface TitlePosterInput {
+  title: string
+  line?: string
+  /** -1 for the title's own colour. */
+  hue?: number
+  /** Over a picture from the video. Films and episodes only. */
+  frame?: boolean
+}
+
+export interface ListingPlatform {
+  key: string
+  name: string
+}
+
+export interface TitleListings {
+  platforms: ListingPlatform[]
+  /** When the title was last asked about. */
+  asOf?: string
+  region: string
+  /** Listings are turned on. */
+  on?: boolean
+  attribution: string
+}
+
+export interface MoveInput {
+  library: string
+}
+
+export interface BulkTitle {
+  target: string
+  id: string
+}
+
+export interface BulkEditInput {
+  titles: BulkTitle[]
+  set?: FieldValue[]
+  addGenres?: string[]
+  removeGenres?: string[]
+  addTags?: string[]
+  removeTags?: string[]
+  lock?: string[]
+  unlock?: string[]
+}
+
+export interface BulkResult {
+  done: number
+  failed: string[]
+  batch: string
+}
+
+export interface HistoryEntry {
+  batch: string
+  at: string
+  /** The account that made it. */
+  user?: string
+  action: string
+  title: string
+  count: number
+  undone: boolean
+}
+
+export interface MetaHistory {
+  history: HistoryEntry[]
+}
+
+export interface RemovedTitle {
+  path: string
+  title: string
+  libraryId: string
+  at: string
+}
+
+export interface RemovedTitles {
+  removed: RemovedTitle[]
+}
+
+export interface RestoreInput {
+  path: string
+}
+
+export interface UndoInput {
+  batch: string
+}
+
+export interface UndoResult {
+  /** How many titles were put back. */
+  undone: number
+}
+
+export interface EpisodeRow {
+  id: string
+  file: string
+  title: string
+  season?: number
+  episode?: number
+  episodeEnd?: number
+  locked: boolean
+  /** What the source calls this number. */
+  known?: string
+}
+
+export interface EpisodeListing {
+  season: number
+  episode: number
+  title: string
+  aired: string
+}
+
+export interface EpisodeMap {
+  rows: EpisodeRow[]
+  listed: EpisodeListing[]
+  source?: string
+  /** Why there is nothing to compare with, when there isn't. */
+  note?: string
+}
+
+export interface EpisodeNumber {
+  id: string
+  season?: number
+  episode?: number
+  episodeEnd?: number
+}
+
+export interface EpisodeRemap {
+  episodes: EpisodeNumber[]
+}
+
+export interface RemapResult {
+  changed: number
+}
+
 export interface PlaybackRequest {
   device: PlaybackDevice
   /** Where to start. Left out, where this account got to. */
@@ -1253,6 +1594,62 @@ export const LIMITS = {
   LogoDrawing: {
     cut: { minimum: 0, maximum: 255 },
   },
+  FieldValue: {
+    name: { maxLength: 60 },
+    value: { maxLength: 20000 },
+  },
+  TitleEdit: {
+    fields: { maxItems: 40 },
+    lock: { maxItems: 40 },
+    unlock: { maxItems: 40 },
+  },
+  MatchChoice: {
+    source: { maxLength: 40 },
+    id: { maxLength: 200 },
+    fields: { maxItems: 40 },
+  },
+  FieldRevert: {
+    field: { maxLength: 60 },
+  },
+  MatchSearch: {
+    query: { maxLength: 500 },
+  },
+  MatchPreviewInput: {
+    source: { maxLength: 40 },
+    id: { maxLength: 200 },
+  },
+  RefreshInput: {
+    fields: { maxItems: 40 },
+  },
+  TitlePosterInput: {
+    title: { maxLength: 120 },
+    line: { maxLength: 60 },
+    hue: { minimum: -1, maximum: 359 },
+  },
+  BulkEditInput: {
+    titles: { minItems: 1, maxItems: 500 },
+    set: { maxItems: 40 },
+    addGenres: { maxItems: 50 },
+    removeGenres: { maxItems: 50 },
+    addTags: { maxItems: 50 },
+    removeTags: { maxItems: 50 },
+    lock: { maxItems: 40 },
+    unlock: { maxItems: 40 },
+  },
+  RestoreInput: {
+    path: { maxLength: 4096 },
+  },
+  UndoInput: {
+    batch: { maxLength: 100 },
+  },
+  EpisodeNumber: {
+    season: { minimum: 0, maximum: 9999 },
+    episode: { minimum: 0, maximum: 99999 },
+    episodeEnd: { minimum: 0, maximum: 99999 },
+  },
+  EpisodeRemap: {
+    episodes: { minItems: 1, maxItems: 5000 },
+  },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
     maxBitrateKbps: { minimum: 64 },
@@ -1436,6 +1833,23 @@ export interface GetLogoImageQuery {
 export interface ListLogoCandidatesQuery {
   /** Other words to search by than the name. */
   q?: string
+}
+
+/** What `listTitleArtwork` can be asked. */
+export interface ListTitleArtworkQuery {
+  kind: ArtKind
+}
+
+/** What `listMetaHistory` can be asked. */
+export interface ListMetaHistoryQuery {
+  /** 50 when left out. */
+  limit?: number
+}
+
+/** What `listRemovedTitles` can be asked. */
+export interface ListRemovedTitlesQuery {
+  /** Only this library. */
+  library?: string
 }
 
 /** What `getPagePersonal` can be asked. */
@@ -1711,6 +2125,91 @@ export const uploadOwnLogoVariant = (http: Http, logoId: string, variant: string
 
 /** Back to the drawn version. */
 export const removeOwnLogoVariant = (http: Http, logoId: string, variant: string, options?: Options): Promise<Logo> => http.json('DELETE', `/logos/${segment(logoId)}/own/${segment(variant)}`, undefined, options)
+
+/** Everything the metadata editor needs for one title: its fields with where each came from, its match, and where it can move. */
+export const getTitleEditor = (http: Http, target: string, id: string, options?: Options): Promise<TitleEditor> => http.json('GET', `/meta/${segment(target)}/${segment(id)}`, undefined, options)
+
+/** Change a title's fields and locks. Each changed field becomes the administrator's and, unless keepUnlocked, locked. */
+export const editTitle = (http: Http, target: string, id: string, body: TitleEdit, options?: Options): Promise<EditorResult> => http.json('PUT', `/meta/${segment(target)}/${segment(id)}`, body, options)
+
+/** Take a title out of its library. Its files stay, and a scan leaves it out until it is restored. */
+export const removeTitle = (http: Http, target: string, id: string, options?: Options): Promise<TitleRemoved> => http.json('DELETE', `/meta/${segment(target)}/${segment(id)}`, undefined, options)
+
+/** Choose a metadata source's entry for a title. With fields, only those change. */
+export const matchTitle = (http: Http, target: string, id: string, body: MatchChoice, options?: Options): Promise<EditorResult> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/match`, body, options)
+
+/** Wrong film or show: take the match away and keep only what a person typed. */
+export const unmatchTitle = (http: Http, target: string, id: string, options?: Options): Promise<EditorResult> => http.json('DELETE', `/meta/${segment(target)}/${segment(id)}/match`, undefined, options)
+
+/** Put one field back to what the source said. */
+export const revertTitleField = (http: Http, target: string, id: string, body: FieldRevert, options?: Options): Promise<EditorResult> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/revert`, body, options)
+
+/** Search the metadata sources for a title. An empty query searches by the title's own name. */
+export const searchTitleMatches = (http: Http, target: string, id: string, body: MatchSearch, options?: Options): Promise<MatchSearchResult> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/search`, body, options)
+
+/** What choosing an entry would change, or with no source what a refresh would change. Nothing is changed. */
+export const previewTitleMatch = (http: Http, target: string, id: string, body: MatchPreviewInput, options?: Options): Promise<MatchPreview> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/preview`, body, options)
+
+/** Fetch a title's details again from its match. */
+export const refreshTitle = (http: Http, target: string, id: string, body: RefreshInput, options?: Options): Promise<EditorResult> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/refresh`, body, options)
+
+/** Search for likely matches to one title and keep the best as its suggestions. */
+export const suggestTitleMatches = (http: Http, target: string, id: string, options?: Options): Promise<MatchSuggestions> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/suggest`, undefined, options)
+
+/** Stop matching a title, or keep what it has and only stop asking. */
+export const leaveTitle = (http: Http, target: string, id: string, body: LeaveInput, options?: Options): Promise<BatchRef> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/leave`, body, options)
+
+/** Pictures a title could use for one kind of picture: its own, those beside its file and its source's, once each. */
+export const listTitleArtwork = (http: Http, target: string, id: string, query: ListTitleArtworkQuery, options?: Options): Promise<ArtChoices> => http.json('GET', `/meta/${segment(target)}/${segment(id)}/artwork${search(query)}`, undefined, options)
+
+/** Use a picture of the administrator's own for a title. The body is the picture, up to 20 MB; it is written again from its pixels. */
+export const uploadTitleArt = (http: Http, target: string, id: string, kind: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp', options?: Options): Promise<EditorResult> => http.upload('PUT', `/meta/${segment(target)}/${segment(id)}/art/${segment(kind)}`, body, contentType, options).then(async (r) => (await r.json()) as EditorResult)
+
+/**
+ * A title's banner or logo.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getTitleArtPath = (target: string, id: string, kind: string): string => `/meta/${segment(target)}/${segment(id)}/art/${segment(kind)}`
+
+/** A title's banner or logo. */
+export const getTitleArt = (http: Http, target: string, id: string, kind: string, options?: Options): Promise<Response> => http.raw('GET', getTitleArtPath(target, id, kind), undefined, options)
+
+/** Keep a picture for the artwork picker to show, without changing the title. Answers its address, which editTitle takes. */
+export const stageTitleArt = (http: Http, target: string, id: string, kind: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp', options?: Options): Promise<StagedPicture> => http.upload('PUT', `/meta/${segment(target)}/${segment(id)}/art/${segment(kind)}/staged`, body, contentType, options).then(async (r) => (await r.json()) as StagedPicture)
+
+/** Take a picture from a film or episode for the artwork picker. Nothing changes until it is applied. */
+export const grabTitleFrame = (http: Http, target: string, id: string, options?: Options): Promise<StagedPicture> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/frame`, undefined, options)
+
+/** Make a poster from words, on a colour or over a frame from the video, for the artwork picker. Nothing changes until it is applied. */
+export const makeTitlePoster = (http: Http, target: string, id: string, body: TitlePosterInput, options?: Options): Promise<StagedPicture> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/titleposter`, body, options)
+
+/** Which streaming services list a title. */
+export const getTitleListings = (http: Http, target: string, id: string, options?: Options): Promise<TitleListings> => http.json('GET', `/meta/${segment(target)}/${segment(id)}/listings`, undefined, options)
+
+/** Move a title to another library of the same kind. Its file stays; scans of both libraries are told. */
+export const moveTitle = (http: Http, target: string, id: string, body: MoveInput, options?: Options): Promise<TitleEditor> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/move`, body, options)
+
+/** Change many titles at once, as one group that one undo takes back. */
+export const bulkEditTitles = (http: Http, body: BulkEditInput, options?: Options): Promise<BulkResult> => http.json('POST', '/meta/bulk', body, options)
+
+/** Recent groups of metadata changes, newest first. */
+export const listMetaHistory = (http: Http, query?: ListMetaHistoryQuery, options?: Options): Promise<MetaHistory> => http.json('GET', `/meta/history${search(query)}`, undefined, options)
+
+/** Titles taken out of libraries. */
+export const listRemovedTitles = (http: Http, query?: ListRemovedTitlesQuery, options?: Options): Promise<RemovedTitles> => http.json('GET', `/meta/removed${search(query)}`, undefined, options)
+
+/** Bring a removed title back. */
+export const restoreRemovedTitle = (http: Http, body: RestoreInput, options?: Options): Promise<void> => http.none('POST', '/meta/removed/restore', body, options)
+
+/** Put back a group of changes. 404 when no group has that name, 409 when it was undone. */
+export const undoMetaBatch = (http: Http, body: UndoInput, options?: Options): Promise<UndoResult> => http.json('POST', '/meta/undo', body, options)
+
+/** A show's files beside what its source says each number is. */
+export const getEpisodeMap = (http: Http, target: string, id: string, options?: Options): Promise<EpisodeMap> => http.json('GET', `/meta/${segment(target)}/${segment(id)}/episodes`, undefined, options)
+
+/** Renumber some of a show's files; the numbers are locked so a scan keeps them. */
+export const remapEpisodes = (http: Http, target: string, id: string, body: EpisodeRemap, options?: Options): Promise<RemapResult> => http.json('PUT', `/meta/${segment(target)}/${segment(id)}/episodes`, body, options)
 
 /**
  * Say what this device can play, and get the best way to play the title on it.

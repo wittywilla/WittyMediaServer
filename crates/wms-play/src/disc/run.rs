@@ -108,11 +108,7 @@ impl Runner {
     }
 
     /// Opens the title from `from_seg`'s time, probes the head of it, and looks at the first bytes.
-    async fn open(
-        &self,
-        res: &Resolved,
-        byte: u64,
-    ) -> Result<(GuardedReader, Option<MediaInfo>, Vec<u8>), DiscError> {
+    async fn open(&self, res: &Resolved, byte: u64) -> Result<(GuardedReader, Option<MediaInfo>, Vec<u8>), DiscError> {
         let mut reader = res.plan().open(byte);
         let head = match reader.peek(PROBE_BYTES) {
             Ok(h) => h.to_vec(),
@@ -137,7 +133,9 @@ impl Runner {
         from_seg: u32,
     ) -> Result<Running, DiscError> {
         let res = media.resolve(listed)?;
-        tokio::fs::create_dir_all(dir).await.map_err(|e| DiscError::Ffmpeg(format!("no folder for the stream: {e}")))?;
+        tokio::fs::create_dir_all(dir)
+            .await
+            .map_err(|e| DiscError::Ffmpeg(format!("no folder for the stream: {e}")))?;
         let seg_len = if self.settings.segment_sec > 0.0 { self.settings.segment_sec } else { 4.0 };
         let at = res.locate(f64::from(from_seg) * seg_len);
         let (reader, info, head) = self.open(&res, at.byte).await?;
@@ -145,15 +143,9 @@ impl Runner {
         drop(head);
         let (args, _) = hls_args(&res, info.as_ref(), input, dir, from_seg, &self.settings);
         tracing::debug!(target: "transcode", args = %wms_media::redact_args(&args), "disc ffmpeg command");
-        let mut child = Child::spawn_with_stdin(
-            &self.tools.ffmpeg,
-            &args,
-            false,
-            Stdio::piped(),
-            Stdio::null(),
-            Stdio::piped(),
-        )
-        .map_err(|e| DiscError::Ffmpeg(e.to_string()))?;
+        let mut child =
+            Child::spawn_with_stdin(&self.tools.ffmpeg, &args, false, Stdio::piped(), Stdio::null(), Stdio::piped())
+                .map_err(|e| DiscError::Ffmpeg(e.to_string()))?;
         let stdin = child.inner_mut().stdin.take().ok_or_else(|| DiscError::Ffmpeg("no pipe to FFmpeg".into()))?;
         let mut err = child.inner_mut().stderr.take();
         let stderr = tokio::spawn(async move {
@@ -181,15 +173,9 @@ impl Runner {
         let start = res.locate(at);
         let (reader, info, _head) = self.open(&res, start.byte).await?;
         let args: Vec<OsString> = still_args(&res, info.as_ref(), start.skip_sec);
-        let mut child = Child::spawn_with_stdin(
-            &self.tools.ffmpeg,
-            &args,
-            false,
-            Stdio::piped(),
-            Stdio::piped(),
-            Stdio::null(),
-        )
-        .map_err(|e| DiscError::Ffmpeg(e.to_string()))?;
+        let mut child =
+            Child::spawn_with_stdin(&self.tools.ffmpeg, &args, false, Stdio::piped(), Stdio::piped(), Stdio::null())
+                .map_err(|e| DiscError::Ffmpeg(e.to_string()))?;
         let stdin = child.inner_mut().stdin.take().ok_or_else(|| DiscError::Ffmpeg("no pipe to FFmpeg".into()))?;
         let mut stdout = child.inner_mut().stdout.take().ok_or_else(|| DiscError::Ffmpeg("no output".into()))?;
         let refused = Arc::new(Mutex::new(None));
@@ -238,7 +224,11 @@ impl Running {
             return Ok(());
         }
         let said = self.stderr.await.unwrap_or_default();
-        Err(DiscError::Ffmpeg(format!("FFmpeg failed ({}): {}", wms_media::proc::describe_status(&status), said.trim())))
+        Err(DiscError::Ffmpeg(format!(
+            "FFmpeg failed ({}): {}",
+            wms_media::proc::describe_status(&status),
+            said.trim()
+        )))
     }
 
     /// Stops it now.

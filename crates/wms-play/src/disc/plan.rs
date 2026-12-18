@@ -148,11 +148,8 @@ fn patch(mut args: Vec<OsString>, res: &Resolved, skip: f64) -> Vec<OsString> {
     let media = res.media();
     let container = res.plan().container();
     // Stream ids: the engine counts streams (`0:v:0`); a disc names them.
-    let pins = [
-        ("0:v:0", media.video),
-        ("0:a:0", if media.audio_first { 0 } else { media.audio }),
-        ("0:s:0", media.subtitle),
-    ];
+    let pins =
+        [("0:v:0", media.video), ("0:a:0", if media.audio_first { 0 } else { media.audio }), ("0:s:0", media.subtitle)];
     for a in &mut args {
         let Some(text) = a.to_str() else { continue };
         let mut text = text.to_string();
@@ -306,7 +303,12 @@ mod tests {
             default: false,
             forced: false,
             accessibility: false,
-            video: Some(VideoFacts { height, width: 720, color_transfer: Some(transfer.into()), ..VideoFacts::default() }),
+            video: Some(VideoFacts {
+                height,
+                width: 720,
+                color_transfer: Some(transfer.into()),
+                ..VideoFacts::default()
+            }),
             audio: None,
             filename: None,
         };

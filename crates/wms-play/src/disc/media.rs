@@ -356,7 +356,10 @@ mod tests {
             f(&mut m);
             m.resolve(&l).unwrap_err()
         };
-        assert!(matches!(bad(&|m| m.extents[0] = [0, 6144, 4096]), DiscError::Extent(ExtentError::OutOfRange { index: 0 })));
+        assert!(matches!(
+            bad(&|m| m.extents[0] = [0, 6144, 4096]),
+            DiscError::Extent(ExtentError::OutOfRange { index: 0 })
+        ));
         assert!(matches!(bad(&|m| m.extents[1] = [2, 0, 1]), DiscError::Extent(ExtentError::NoSuchFile { .. })));
         assert!(matches!(bad(&|m| m.extents[1] = [1, 0, -5]), DiscError::Extent(ExtentError::OutOfRange { .. })));
         assert!(matches!(bad(&|m| m.files[0] = "../secret".into()), DiscError::Invalid(_)));

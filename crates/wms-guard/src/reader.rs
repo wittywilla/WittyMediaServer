@@ -108,8 +108,8 @@ impl ExtentPlan {
     pub fn new(container: Container, files: Vec<PathBuf>, extents: &[[i64; 3]]) -> Result<Self, ExtentError> {
         let mut sizes = Vec::with_capacity(files.len());
         for (i, f) in files.iter().enumerate() {
-            let meta = std::fs::metadata(f)
-                .map_err(|e| ExtentError::Unreadable { file: i, why: e.kind().to_string() })?;
+            let meta =
+                std::fs::metadata(f).map_err(|e| ExtentError::Unreadable { file: i, why: e.kind().to_string() })?;
             if !meta.is_file() {
                 return Err(ExtentError::Unreadable { file: i, why: "not a file".to_string() });
             }
@@ -385,11 +385,11 @@ impl GuardedReader {
     fn scrambled(&self, unit: &[u8], whole: bool) -> Option<Mark> {
         match self.mode {
             Mode::Ps => ps_unit_scrambled(unit).then_some(Mark::Css),
-            Mode::Aacs => {
-                (whole && stream::unit_encrypted(unit)).then_some(Mark::Aacs).or_else(|| {
-                    unit.chunks_exact(SOURCE_PACKET).any(|p| packet_scrambled(p, SOURCE_PACKET)).then_some(Mark::TransportScrambling)
-                })
-            }
+            Mode::Aacs => (whole && stream::unit_encrypted(unit)).then_some(Mark::Aacs).or_else(|| {
+                unit.chunks_exact(SOURCE_PACKET)
+                    .any(|p| packet_scrambled(p, SOURCE_PACKET))
+                    .then_some(Mark::TransportScrambling)
+            }),
             Mode::Ts { unit: size, .. } => {
                 if size == SOURCE_PACKET && whole && stream::unit_encrypted(unit) {
                     return Some(Mark::Aacs);

@@ -286,6 +286,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["metadata-folder", "apply"])?, None::<&()>).await
     }
 
+    /// The music videos of every music video library a person can see, with the song each is tied to.
+    pub async fn list_music_videos(&self, query: &ListMusicVideosQuery) -> Result<MusicVideoList, Error> {
+        self.send(Method::GET, with_query(path(&["music", "videos"])?, query)?, None::<&()>).await
+    }
+
     /// Songs and music videos that might belong together, waiting for someone to look.
     pub async fn get_music_suggestions(&self, query: &GetMusicSuggestionsQuery) -> Result<MusicLinkList, Error> {
         self.send(Method::GET, with_query(path(&["music", "links"])?, query)?, None::<&()>).await

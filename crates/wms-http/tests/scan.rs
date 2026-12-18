@@ -430,6 +430,8 @@ async fn music_links_answer_for_any_title_and_only_the_owner_edits_them() {
     assert_eq!(code(kid.get_music_links(&film).await), "not_found", "what a child may not see is not there");
     assert_eq!(code(kid.get_music_suggestions(&GetMusicSuggestionsQuery::default()).await), "forbidden");
     assert!(owner.get_music_suggestions(&GetMusicSuggestionsQuery::default()).await.unwrap().links.is_empty());
+    let videos = owner.list_music_videos(&ListMusicVideosQuery::default()).await.unwrap();
+    assert!(videos.videos.is_empty() && !videos.more, "a film is no music video");
     let round = owner.match_music().await.unwrap();
     assert_eq!((round.tied, round.suggested), (0, 0));
 
@@ -548,4 +550,52 @@ async fn a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not
         .await
         .unwrap();
     assert!(!beside.exists() && films_dir.join("Paper Lantern (2011).wittyinfo.bak").is_file());
+
+    // A file made elsewhere is imported as it is, another cut can be used anyway, and a picture can be shown first.
+    let old = Bytes::from(std::fs::read(films_dir.join("Paper Lantern (2011).wittyinfo.bak")).unwrap());
+    let imported = owner
+        .import_wittyinfo("item", &film, &ImportWittyinfoQuery::default(), "application/octet-stream", old)
+        .await
+        .unwrap();
+    assert_eq!(imported.origin, "file");
+    assert!(beside.is_file());
+    assert_eq!(
+        code(
+            owner
+                .import_wittyinfo(
+                    "item",
+                    &film,
+                    &ImportWittyinfoQuery::default(),
+                    "application/octet-stream",
+                    Bytes::from_static(b"nonsense")
+                )
+                .await
+        ),
+        "invalid"
+    );
+    assert!(
+        owner
+            .use_wittyinfo_anyway("item", &film, &UseWittyinfoAnywayQuery::default(), &WittyInfoForce { r#use: true })
+            .await
+            .unwrap()
+            .force
+    );
+    let png = || Bytes::from_static(b"\x89PNG\r\n");
+    let add = PutWittyinfoImageQuery { add: Some(true), ..Default::default() };
+    owner
+        .put_wittyinfo_image("item", &film, "poster", &PutWittyinfoImageQuery::default(), "image/png", png())
+        .await
+        .unwrap();
+    let two = owner.put_wittyinfo_image("item", &film, "poster", &add, "image/png", png()).await.unwrap();
+    assert_eq!(two.info.unwrap()["artwork"]["poster"], serde_json::json!(["images/poster.png", "images/poster-2.png"]));
+    let first = owner
+        .show_wittyinfo_image_first(
+            "item",
+            &film,
+            "poster",
+            &ShowWittyinfoImageFirstQuery { name: "images/poster-2.png".into(), ..Default::default() },
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.info.unwrap()["artwork"]["poster"][0], "images/poster-2.png");
 }

@@ -2401,6 +2401,55 @@ impl Validate for MusicLinkView {
     }
 }
 
+/// `MusicVideoCard`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MusicVideoCard {
+    /// `video`
+    pub video: MusicLinkSide,
+    /// `song`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub song: Option<MusicLinkSide>,
+    /// `syncMs`
+    #[serde(rename = "syncMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync_ms: Option<i64>,
+}
+
+impl Validate for MusicVideoCard {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.video;
+        v.validate(&format!("{at}/video"))?;
+
+        if let Some(v) = &self.song {
+            v.validate(&format!("{at}/song"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `MusicVideoList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MusicVideoList {
+    /// `videos`
+    pub videos: Vec<MusicVideoCard>,
+    /// `more`
+    pub more: bool,
+}
+
+impl Validate for MusicVideoList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.videos;
+        {
+            let at = &format!("{at}/videos");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// `MusicLinkList`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MusicLinkList {
@@ -6138,6 +6187,39 @@ impl Validate for SearchItemsQuery {
         }
         if let Some(v) = &self.cursor {
             check::length(v, None, Some(500), &format!("{at}/cursor"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `listMusicVideos` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListMusicVideosQuery {
+    /// `search`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<String>,
+    /// artist (the default) or latest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort: Option<String>,
+    /// 60 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+    /// `offset`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<i32>,
+}
+
+impl Validate for ListMusicVideosQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.search {
+            check::length(v, None, Some(200), &format!("{at}/search"))?;
+        }
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(100), &format!("{at}/limit"))?;
+        }
+        if let Some(v) = &self.offset {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/offset"))?;
         }
         Ok(())
     }

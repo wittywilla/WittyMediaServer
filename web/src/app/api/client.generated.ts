@@ -567,6 +567,17 @@ export interface MusicLinkView {
   video: MusicLinkSide
 }
 
+export interface MusicVideoCard {
+  video: MusicLinkSide
+  song?: MusicLinkSide
+  syncMs?: number
+}
+
+export interface MusicVideoList {
+  videos: MusicVideoCard[]
+  more: boolean
+}
+
 export interface MusicLinkList {
   links: MusicLinkView[]
 }
@@ -1671,6 +1682,16 @@ export interface SearchItemsQuery {
   cursor?: string
 }
 
+/** What `listMusicVideos` can be asked. */
+export interface ListMusicVideosQuery {
+  search?: string
+  /** artist (the default) or latest. */
+  sort?: string
+  /** 60 when left out. */
+  limit?: number
+  offset?: number
+}
+
 /** What `getMusicSuggestions` can be asked. */
 export interface GetMusicSuggestionsQuery {
   /** At most this many. 100 when left out. */
@@ -2035,6 +2056,9 @@ export const previewMetadataFolder = (http: Http, options?: Options): Promise<Me
 
 /** Make the changes the files say, in one batch that can be undone. */
 export const applyMetadataFolder = (http: Http, options?: Options): Promise<MetaApplied> => http.json('POST', '/metadata-folder/apply', undefined, options)
+
+/** The music videos of every music video library a person can see, with the song each is tied to. */
+export const listMusicVideos = (http: Http, query?: ListMusicVideosQuery, options?: Options): Promise<MusicVideoList> => http.json('GET', `/music/videos${search(query)}`, undefined, options)
 
 /** Songs and music videos that might belong together, waiting for someone to look. */
 export const getMusicSuggestions = (http: Http, query?: GetMusicSuggestionsQuery, options?: Options): Promise<MusicLinkList> => http.json('GET', `/music/links${search(query)}`, undefined, options)

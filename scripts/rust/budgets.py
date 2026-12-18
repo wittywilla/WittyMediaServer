@@ -123,7 +123,7 @@ def main():
             def browse(_):
                 connection, times = connect(), []
                 # What a device does while someone browses: reads, and the pages and the menu.
-                screen = {"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100}
+                screen = {"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100, "locale": "en-GB"}
                 asks = [("GET", p, None) for p in ["/me", "/libraries", "/server", "/sessions"]]
                 asks += [("POST", "/screens/home", screen), ("POST", "/menu", screen)]
                 for method, path, ask in asks * 34:

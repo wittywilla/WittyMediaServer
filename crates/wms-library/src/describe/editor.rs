@@ -19,6 +19,7 @@ use wms_pictures::{
     MAX_ART_PIXELS, TitlePoster, clean_picture, decode, grab_frame, made_poster_name, poster_frame_time,
     render_title_poster, web_address,
 };
+use wms_scan::sidecars::wittyinfo;
 
 use super::pictures::Ffmpeg;
 use super::run::read_inputs;
@@ -549,6 +550,17 @@ impl Library {
                          UPDATE items SET hidden = 0 WHERE id IN (SELECT id FROM under)",
                         [item],
                     )?;
+                    // What came in while it was hidden was never put in the search.
+                    let shown: Vec<i64> = tx
+                        .prepare(
+                            "WITH RECURSIVE under (id) AS (SELECT ?1 UNION SELECT i.id FROM items i JOIN under u ON i.parent_id = u.id)
+                             SELECT id FROM under",
+                        )?
+                        .query_map([item], |r| r.get(0))?
+                        .collect::<Result<_, _>>()?;
+                    for id in shown {
+                        crate::search::index(tx, id)?;
+                    }
                 }
                 tx.execute("DELETE FROM title_removals WHERE path = ?1", [&path])?;
                 Ok::<_, Error>(rows.into_iter().map(|r| r.1).collect::<BTreeSet<_>>())
@@ -673,6 +685,20 @@ impl Library {
             &own.as_ref().map_or_else(|| "local".to_owned(), Source::as_str),
             own.as_ref().map_or_else(|| "Beside the file".to_owned(), Source::label),
         );
+        // The pictures the title's own `.wittyinfo` holds for the kind, the one it shows first.
+        let info_paths: Vec<PathBuf> = match (inp.title.state.kind, &inp.at.media) {
+            (TitleKind::Show, _) => {
+                inp.at.show_dir.as_deref().map(|d| wittyinfo::show_paths(d, None, None)).unwrap_or_default()
+            }
+            (_, Some(m)) => wittyinfo::item_paths(&m.to_string_lossy(), false, inp.at.disc),
+            _ => Vec::new(),
+        };
+        let (cache, role) = (s.images.clone(), kind.to_owned());
+        let held =
+            tokio::task::spawn_blocking(move || info_pictures(&info_paths, &role, &cache)).await.unwrap_or_default();
+        for reference in held {
+            add(&reference, "wittyinfo", Source::WittyInfo.label());
+        }
         // What sits beside the media.
         let dir = match inp.title.state.kind {
             TitleKind::Show => inp.at.show_dir.clone(),
@@ -685,20 +711,42 @@ impl Library {
             }
         }
         let mut warnings = Vec::new();
-        if let Some((source, id)) = inp.title.state.provider.clone() {
-            match s.meta.artwork(&source, &id).await {
-                Ok(all) => {
-                    let list = match kind {
-                        "poster" => all.posters,
-                        "backdrop" => all.backdrops,
-                        "banner" => all.banners,
-                        _ => all.logos,
-                    };
-                    for c in list {
-                        add(&c.url, &c.source.as_str(), c.source.label());
-                    }
+        let pick = |all: wms_metadata::lookups::ArtworkChoices| match kind {
+            "poster" => all.posters,
+            "backdrop" => all.backdrops,
+            "banner" => all.banners,
+            _ => all.logos,
+        };
+        let mut asked: BTreeSet<String> = BTreeSet::new();
+        let mut total = 0usize;
+        let mut ask = |list: Vec<wms_metadata::model::ArtCandidate>, add: &mut dyn FnMut(&str, &str, String)| {
+            for c in list {
+                if total < 120 {
+                    total += 1;
+                    add(&c.url, &c.source.as_str(), c.source.label());
                 }
-                Err(e) => warnings.push(format!("{}: {e}", source.label())),
+            }
+        };
+        if let Some((source, id)) = inp.title.state.provider.clone() {
+            asked.insert(source.as_str());
+            match s.meta.artwork(&source, &id).await {
+                Ok(all) => ask(pick(all), &mut add),
+                Err(_) => warnings.push(format!("{} couldn't answer just now.", source.label())),
+            }
+        }
+        // The best result on each other source that has pictures, unless the title is set to have no match.
+        if inp.title.state.meta.match_state == merge::MatchState::None {
+            return Ok(ArtChoices { candidates: out, warnings });
+        }
+        if let Ok(found) = self.match_search(item, "", None, s).await {
+            for c in found.results.iter().filter(|c| c.score >= wms_metadata::matching::AUTO_MATCH_SCORE) {
+                if !asked.insert(c.source.as_str()) {
+                    continue;
+                }
+                match s.meta.artwork(&c.source, &c.id).await {
+                    Ok(all) => ask(pick(all), &mut add),
+                    Err(_) => warnings.push(format!("{} couldn't answer just now.", c.source.label())),
+                }
             }
         }
         Ok(ArtChoices { candidates: out, warnings })
@@ -948,4 +996,20 @@ impl Library {
             })
             .await
     }
+}
+
+/// Every picture a `.wittyinfo` holds for a role, kept in the image cache, as `cache:` references.
+fn info_pictures(paths: &[PathBuf], role: &str, cache: &wms_pictures::ImageCache) -> Vec<String> {
+    for p in paths {
+        let Ok(file) = std::fs::File::open(p) else { continue };
+        let size = file.metadata().map(|m| m.len()).unwrap_or(0);
+        let Ok(data) = wittyinfo::read_limited(file, size, wittyinfo::MAX_FILE) else { return Vec::new() };
+        let Ok(info) = wittyinfo::parse(&data) else { return Vec::new() };
+        let names = info.artwork.get(role).cloned().unwrap_or_default();
+        return wittyinfo::members(&data, &names)
+            .into_iter()
+            .filter_map(|(_, bytes)| cache.put(&bytes).ok().map(|s| s.reference()))
+            .collect();
+    }
+    Vec::new()
 }

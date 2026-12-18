@@ -316,6 +316,9 @@ async fn a_title_moves_to_another_library_of_its_kind() {
     let moved = owner.move_title("item", &lantern, &MoveInput { library: second.clone() }).await.unwrap();
     assert_eq!(moved.library_id, second);
     assert_eq!(moved.move_info.moved_from_id.as_deref(), Some(first.as_str()));
+    // Its file changes after the move: the library it left must not make a second title of it.
+    let file = root.path().join("Films").join("Paper Lantern (2011).mkv");
+    std::fs::OpenOptions::new().write(true).open(&file).unwrap().set_len(7 * 1024 * 1024).unwrap();
     // The first library's scan doesn't mark it missing, and the second's leaves it alone though its file is elsewhere.
     for library in [&first, &second] {
         owner.start_scan(library, &ScanRequest { mode: Some(ScanMode::Full) }).await.unwrap();
@@ -327,6 +330,9 @@ async fn a_title_moves_to_another_library_of_its_kind() {
         }
     }
     assert_eq!(owner.get_item(&lantern).await.unwrap().library_id, second);
+    let count = |library: &str| ListItemsQuery { library: Some(library.to_owned()), ..Default::default() };
+    assert_eq!(owner.list_items(&count(&first)).await.unwrap().total, 1);
+    assert_eq!(owner.list_items(&count(&second)).await.unwrap().total, 3);
     // Back where it came from, and the note is gone.
     let back = owner.move_title("item", &lantern, &MoveInput { library: first.clone() }).await.unwrap();
     assert_eq!((back.library_id, back.move_info.moved_from_id), (first, None));
@@ -500,4 +506,178 @@ async fn a_shows_episodes_are_listed_and_renumbered() {
         episodes: vec![EpisodeNumber { id: show.clone(), season: Some(1), episode: Some(1), episode_end: None }],
     };
     assert_eq!(code(owner.remap_episodes("show", &show, &stranger).await), "invalid");
+}
+
+/// A show library with one show of two episodes, scanned, and the show's id.
+async fn show_library(owner: &Client<Wire>, root: &std::path::Path) -> (String, String) {
+    let show_dir = root.join("shows").join("Moon Garden");
+    std::fs::create_dir_all(show_dir.join("Season 1")).unwrap();
+    add_episode(&show_dir, 1);
+    add_episode(&show_dir, 2);
+    let input = LibraryInput {
+        name: "Shows".into(),
+        kind: LibraryKind::Shows,
+        folders: vec![root.join("shows").to_string_lossy().into_owned()],
+    };
+    let library = owner.create_library(&input).await.unwrap().id;
+    scan(owner, &library).await;
+    let shows = owner
+        .list_items(&ListItemsQuery {
+            library: Some(library.clone()),
+            kind: Some(ItemKind::Show),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let show = shows.items[0].id.clone();
+    (library, show)
+}
+
+fn add_episode(show_dir: &std::path::Path, n: u32) {
+    std::fs::File::create(show_dir.join("Season 1").join(format!("Moon Garden S01E{n:02}.mkv")))
+        .unwrap()
+        .set_len(6 * 1024 * 1024)
+        .unwrap();
+}
+
+async fn scan(owner: &Client<Wire>, library: &str) {
+    owner.start_scan(library, &ScanRequest { mode: Some(ScanMode::Full) }).await.unwrap();
+    for _ in 0..200 {
+        let status = owner.get_scan(library).await.unwrap();
+        if !status.scanning && status.result.is_some() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the scan did not end");
+}
+
+#[tokio::test]
+async fn what_is_new_inside_a_removed_show_stays_hidden_until_it_is_restored() {
+    let (_server, owner) = started().await;
+    let root = tempfile::tempdir().unwrap();
+    let (library, show) = show_library(&owner, root.path()).await;
+    let episodes =
+        || ListItemsQuery { library: Some(library.clone()), kind: Some(ItemKind::Episode), ..Default::default() };
+    assert_eq!(owner.list_items(&episodes()).await.unwrap().total, 2);
+    let gone = owner.remove_title("show", &show).await.unwrap();
+    assert_eq!(owner.list_items(&episodes()).await.unwrap().total, 0);
+    // A third episode turns up, and a scan finds it.
+    add_episode(&root.path().join("shows").join("Moon Garden"), 3);
+    scan(&owner, &library).await;
+    assert_eq!(owner.list_items(&episodes()).await.unwrap().total, 0);
+    owner.restore_removed_title(&RestoreInput { path: gone.path }).await.unwrap();
+    assert_eq!(owner.list_items(&episodes()).await.unwrap().total, 3);
+}
+
+/// An archive that stores its members as they are, which is all a test needs.
+fn archive(members: &[(&str, &[u8])]) -> Vec<u8> {
+    let (mut out, mut directory) = (Vec::new(), Vec::new());
+    for (name, bytes) in members {
+        let at = out.len() as u32;
+        let (n, size) = (name.len() as u16, bytes.len() as u32);
+        out.extend_from_slice(b"PK\x03\x04");
+        out.extend_from_slice(&[20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        out.extend_from_slice(&size.to_le_bytes());
+        out.extend_from_slice(&size.to_le_bytes());
+        out.extend_from_slice(&n.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(bytes);
+        directory.extend_from_slice(b"PK\x01\x02");
+        directory.extend_from_slice(&[20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        directory.extend_from_slice(&size.to_le_bytes());
+        directory.extend_from_slice(&size.to_le_bytes());
+        directory.extend_from_slice(&n.to_le_bytes());
+        directory.extend_from_slice(&[0; 12]);
+        directory.extend_from_slice(&at.to_le_bytes());
+        directory.extend_from_slice(name.as_bytes());
+    }
+    let start = out.len() as u32;
+    out.extend_from_slice(&directory);
+    out.extend_from_slice(b"PK\x05\x06\0\0\0\0");
+    out.extend_from_slice(&(members.len() as u16).to_le_bytes());
+    out.extend_from_slice(&(members.len() as u16).to_le_bytes());
+    out.extend_from_slice(&(directory.len() as u32).to_le_bytes());
+    out.extend_from_slice(&start.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out
+}
+
+fn coloured(rgb: [u8; 3]) -> Vec<u8> {
+    let img = image::RgbaImage::from_pixel(6, 9, image::Rgba([rgb[0], rgb[1], rgb[2], 255]));
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
+}
+
+#[tokio::test]
+async fn the_artwork_choices_hold_what_the_wittyinfo_file_has() {
+    let (server, owner) = started().await;
+    let root = tempfile::tempdir().unwrap();
+    let (_, lantern, _) = films(&server, &owner, root.path(), "Films").await;
+    keyed(&owner).await;
+    let manifest =
+        br#"{"format":"wittyinfo","version":1,"scope":"item","artwork":{"poster":["images/a.png","images/b.png"]}}"#;
+    let (a, b) = (coloured([200, 10, 10]), coloured([10, 10, 200]));
+    let file = archive(&[("manifest.json", manifest), ("images/a.png", &a), ("images/b.png", &b)]);
+    std::fs::write(root.path().join("Films").join("Paper Lantern (2011).wittyinfo"), file).unwrap();
+    owner
+        .match_title(
+            "item",
+            &lantern,
+            &MatchChoice { source: "tmdb".into(), id: "11".into(), fields: Some(vec!["title".into()]) },
+        )
+        .await
+        .unwrap();
+    let choices =
+        owner.list_title_artwork("item", &lantern, &ListTitleArtworkQuery { kind: ArtKind::Poster }).await.unwrap();
+    let held: Vec<_> = choices.candidates.iter().filter(|c| c.source == "wittyinfo").collect();
+    assert_eq!(held.len(), 2, "{choices:?}");
+    assert!(held.iter().all(|c| c.url.starts_with("cache:")));
+    // Each is chosen like any picture.
+    let chosen = owner.edit_title("item", &lantern, &set("poster", &held[1].url)).await.unwrap().editor;
+    assert_eq!(field(&chosen, "poster").value, held[1].url);
+    // A kind it holds none of lists none.
+    let none =
+        owner.list_title_artwork("item", &lantern, &ListTitleArtworkQuery { kind: ArtKind::Banner }).await.unwrap();
+    assert!(none.candidates.iter().all(|c| c.source != "wittyinfo"));
+}
+
+#[tokio::test]
+async fn a_picture_is_taken_from_a_real_video() {
+    let Ok(tools) = wms_media::Tools::locate(wms_media::Locate::from_env()).await else {
+        eprintln!("skipped: no ffmpeg on this machine");
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("Films");
+    std::fs::create_dir_all(&folder).unwrap();
+    let video = folder.join("Paper Lantern (2011).mp4");
+    let made = std::process::Command::new(&tools.ffmpeg)
+        .args(["-v", "error", "-f", "lavfi", "-i", "testsrc=duration=3:size=64x48:rate=5", "-y"])
+        .arg(&video)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    // Big enough that a scan does not take it for a sample.
+    let size = std::fs::metadata(&video).unwrap().len();
+    std::fs::OpenOptions::new().write(true).open(&video).unwrap().set_len(size.max(6 * 1024 * 1024)).unwrap();
+    let server = Server::start_describing_with(services(), Some(tools)).await;
+    let owner = server.sign_in("owner").await;
+    let input = LibraryInput {
+        name: "Films".into(),
+        kind: LibraryKind::Movies,
+        folders: vec![folder.to_string_lossy().into_owned()],
+    };
+    let library = owner.create_library(&input).await.unwrap().id;
+    scan(&owner, &library).await;
+    let page = owner.list_items(&ListItemsQuery { library: Some(library), ..Default::default() }).await.unwrap();
+    let film = page.items[0].id.clone();
+    let grabbed = owner.grab_title_frame("item", &film).await.unwrap();
+    assert!(grabbed.url.starts_with("cache:"), "{grabbed:?}");
+    let chosen = owner.edit_title("item", &film, &set("poster", &grabbed.url)).await.unwrap().editor;
+    assert_eq!(field(&chosen, "poster").value, grabbed.url);
+    let poster = TitlePosterInput { title: "Paper Lantern".into(), line: None, hue: None, frame: Some(true) };
+    assert!(owner.make_title_poster("item", &film, &poster).await.unwrap().url.starts_with("cache:"));
 }

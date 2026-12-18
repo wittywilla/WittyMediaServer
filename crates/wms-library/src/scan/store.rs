@@ -353,6 +353,12 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
             },
         )
         .optional()?;
+    if existing.is_none()
+        && let Some(id) = moved_away(c, library, d)?
+    {
+        // A title that was moved to another library stays there, whatever happened to its files since.
+        return Ok(Saved { id, is_new: false, changed: false });
+    }
     let extra_new = |old: &str| -> String {
         let mut m: Map<String, Value> = serde_json::from_str(old).unwrap_or_default();
         for (k, v) in &d.extra {
@@ -366,6 +372,15 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
     };
     let (id, is_new, mut changed) = match existing {
         None => {
+            // What is new inside a removed show stays out of sight with the rest of it.
+            let hidden = d.hidden
+                || match d.parent {
+                    Some(p) => c
+                        .query_row("SELECT hidden FROM items WHERE id = ?1", [p], |r| r.get::<_, i64>(0))
+                        .optional()?
+                        .is_some_and(|h| h != 0),
+                    None => false,
+                };
             c.execute(
                 "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, number, number_end,
                    disc_number, year, genres, tags, runtime_ms, artist, album_artist, album, content_rating, min_age,
@@ -392,7 +407,7 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
                     d.content_rating,
                     d.min_age,
                     extra_new("{}"),
-                    i64::from(d.hidden),
+                    i64::from(hidden),
                     now,
                 ],
             )?;
@@ -510,10 +525,33 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
     if let Some(pics) = &d.pictures {
         save_pictures(c, id, pics)?;
     }
-    if !d.hidden && (is_new || changed) {
+    let hidden_now: bool = c.query_row("SELECT hidden != 0 FROM items WHERE id = ?1", [id], |r| r.get(0))?;
+    if !d.hidden && !hidden_now && (is_new || changed) {
         crate::search::index(c, id)?;
     }
     Ok(Saved { id, is_new, changed })
+}
+
+/// The title this draft is, or sits inside, when it was moved out of `library` into another one.
+fn moved_away(c: &Connection, library: i64, d: &Draft) -> Result<Option<i64>, Error> {
+    let same: Option<i64> = c
+        .query_row(
+            "SELECT i.id FROM items i JOIN library_moves lm ON lm.item_id = i.id
+             WHERE lm.from_library = ?1 AND i.library_id != ?1 AND i.kind = ?2 AND i.key = ?3",
+            params![library, d.kind, d.key],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if same.is_some() {
+        return Ok(same);
+    }
+    let Some(parent) = d.parent else { return Ok(None) };
+    let elsewhere: bool = c.query_row(
+        "SELECT coalesce((SELECT library_id != ?2 FROM items WHERE id = ?1), 0)",
+        params![parent, library],
+        |r| r.get(0),
+    )?;
+    Ok(elsewhere.then_some(parent))
 }
 
 fn extra_differs(c: &Connection, id: i64, extra: &Map<String, Value>) -> Result<bool, Error> {

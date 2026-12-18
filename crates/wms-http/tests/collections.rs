@@ -69,7 +69,11 @@ async fn make(owner: &Client<Wire>, name: &str, role: Role) -> Account {
 /// A child who may see what's fit for seven-year-olds, and has no say in comments.
 async fn child(server: &Server, owner: &Client<Wire>) -> Client<Wire> {
     let made = make(owner, "Little", Role::Kids).await;
-    let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: false }), ..Limits::default() };
+    let limits = Limits {
+        ages: Some(AgeLimit { age: 7, unrated: false }),
+        off: Some(vec![LimitFeature::Comments]),
+        ..Limits::default()
+    };
     owner.set_limits(&made.id, &limits).await.unwrap();
     server.sign_in("Little").await
 }
@@ -212,6 +216,18 @@ async fn collections_manual_smart_shared_and_owned() {
     assert_eq!(owner.get_collection(&mine.id, &open()).await.unwrap().items.len(), 1);
     owner.delete_collection(&mine.id).await.unwrap();
     assert_eq!(code(owner.get_collection(&mine.id, &open()).await), "not_found");
+    // Played through, the next one is the next in its order, as the viewer sees it.
+    let line = owner.create_collection(&manual("Line")).await.unwrap();
+    let three = ids(&[s.films[2], s.films[0], s.films[1]]);
+    owner.add_to_collection(&line.id, &titles(&three)).await.unwrap();
+    let after = |id: i64| GetNextInCollectionQuery { after: id.to_string() };
+    assert_eq!(
+        owner.get_next_in_collection(&line.id, &after(s.films[2])).await.unwrap().next_id,
+        Some(s.films[0].to_string())
+    );
+    assert_eq!(owner.get_next_in_collection(&line.id, &after(s.films[1])).await.unwrap().next_id, None);
+    assert_eq!(owner.get_next_in_collection(&line.id, &after(s.films[5])).await.unwrap().next_id, None);
+    assert_eq!(code(adult.get_next_in_collection(&line.id, &after(s.films[2])).await), "not_found");
     // What a collection held stays.
     assert_eq!(owner.list_items(&ListItemsQuery::default()).await.unwrap().total, 7);
 }
@@ -415,6 +431,12 @@ async fn history_statistics_and_recent_searches() {
     assert!(parent.list_recent_searches().await.unwrap().recent.is_empty(), "each account has its own");
     owner.forget_recent_searches(&ForgetRecentSearchesQuery { q: None }).await.unwrap();
     assert!(owner.list_recent_searches().await.unwrap().recent.is_empty());
+    // A search made is a search remembered, without a call of its own; a guest keeps nothing.
+    let ask = |q: &str| SearchItemsQuery { q: q.into(), library: None, kind: None, limit: None, cursor: None };
+    owner.search_items(&ask("lantern")).await.unwrap();
+    assert_eq!(owner.list_recent_searches().await.unwrap().recent, vec!["lantern"]);
+    guest.search_items(&ask("paper")).await.unwrap();
+    assert!(guest.list_recent_searches().await.unwrap().recent.is_empty());
 }
 
 #[tokio::test]

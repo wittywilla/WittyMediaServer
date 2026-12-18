@@ -29,7 +29,7 @@ fn comment(mine: i64, c: lib::Comment) -> Comment {
 impl CommentsApi for App {
     async fn list_comments(&self, caller: Caller, item_id: String, query: ListCommentsQuery) -> Outcome<CommentPage> {
         let viewer = caller.viewer()?;
-        may_comment(viewer)?;
+        viewer.may(Feature::Comments).map_err(problem)?;
         let limit = query.limit.and_then(|l| u32::try_from(l).ok()).unwrap_or(0);
         let offset = query.offset.and_then(|o| u32::try_from(o).ok()).unwrap_or(0);
         let (found, total) =
@@ -39,7 +39,7 @@ impl CommentsApi for App {
 
     async fn add_comment(&self, caller: Caller, item_id: String, body: CommentInput) -> Outcome<Comment> {
         let viewer = caller.viewer()?;
-        may_comment(viewer)?;
+        viewer.may(Feature::Comments).map_err(problem)?;
         let parent = body.parent_id.as_deref().map(number).transpose()?;
         let written =
             self.library.add_comment(viewer, number(&item_id)?, parent, &body.body).await.map_err(library_problem)?;
@@ -48,7 +48,7 @@ impl CommentsApi for App {
 
     async fn edit_comment(&self, caller: Caller, comment_id: String, body: CommentText) -> Outcome<Comment> {
         let viewer = caller.viewer()?;
-        may_comment(viewer)?;
+        viewer.may(Feature::Comments).map_err(problem)?;
         let changed =
             self.library.edit_comment(viewer, number(&comment_id)?, &body.body).await.map_err(library_problem)?;
         Ok(comment(viewer.account.id, changed).into())
@@ -56,16 +56,8 @@ impl CommentsApi for App {
 
     async fn delete_comment(&self, caller: Caller, comment_id: String) -> Outcome<()> {
         let viewer = caller.viewer()?;
-        may_comment(viewer)?;
+        viewer.may(Feature::Comments).map_err(problem)?;
         self.library.delete_comment(viewer, number(&comment_id)?).await.map_err(library_problem)?;
         Ok(().into())
     }
-}
-
-/// Comments are for adults and for whoever the limits leave them on for; a child's profile never has them.
-fn may_comment(viewer: &wms_core::Viewer) -> Result<(), Problem> {
-    if viewer.account.role == wms_core::Role::Kids {
-        return Err(problem(wms_core::Error::FeatureOff(Feature::Comments)));
-    }
-    viewer.may(Feature::Comments).map_err(problem)
 }

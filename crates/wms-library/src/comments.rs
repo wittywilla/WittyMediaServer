@@ -39,6 +39,22 @@ pub struct Comment {
     pub edited_at: Option<i64>,
 }
 
+/// The most comments kept from one archive.
+const MAX_IMPORTED: usize = 500;
+
+/// A comment that came with an archive (a saved video page), as the scan reads it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ImportedComment {
+    /// The name it was written under.
+    pub author: String,
+    /// What it says.
+    pub text: String,
+    /// When it was written, in seconds since 1970, if the archive says.
+    pub written_at: Option<i64>,
+    /// How many liked it there.
+    pub likes: Option<i64>,
+}
+
 /// Trims a comment, drops control characters except line breaks, and refuses an empty one or one that is too long.
 fn clean(body: &str) -> Result<String, Error> {
     let mut text = String::with_capacity(body.len());
@@ -92,6 +108,33 @@ fn changeable(c: &Connection, viewer: &Viewer, id: i64) -> Result<Comment, Error
 }
 
 impl Library {
+    /// Replaces the comments that came with a title's archive with these: the most liked 500 that have any text. What
+    /// people wrote on this server stays.
+    pub async fn import_comments(&self, item: i64, mut found: Vec<ImportedComment>) -> Result<usize, Error> {
+        found.sort_by_key(|c| std::cmp::Reverse(c.likes.unwrap_or(0)));
+        self.db
+            .write(move |tx| {
+                tx.execute("DELETE FROM item_comments WHERE item_id = ?1 AND imported = 1", [item])?;
+                let mut kept = 0;
+                for c in found {
+                    let text: String = c.text.chars().take(MAX_COMMENT_CHARS).collect();
+                    let Ok(body) = clean(&text) else { continue };
+                    let author: String = c.author.trim().chars().take(120).collect();
+                    tx.execute(
+                        "INSERT INTO item_comments (item_id, author, body, imported, likes, created_at)
+                         VALUES (?1, ?2, ?3, 1, ?4, ?5)",
+                        params![item, author, body, c.likes.unwrap_or(0).max(0), c.written_at.unwrap_or(0).max(0)],
+                    )?;
+                    kept += 1;
+                    if kept >= MAX_IMPORTED {
+                        break;
+                    }
+                }
+                Ok(kept)
+            })
+            .await
+    }
+
     /// The comments on a title the viewer may see: those of accounts on this server, newest first, then those that
     /// came with an archive, by likes. `limit` 0 gives 50 and at most 200 are given.
     pub async fn comments(

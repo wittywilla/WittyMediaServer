@@ -209,6 +209,12 @@ impl ItemsApi for App {
     }
 
     async fn search_items(&self, caller: Caller, query: SearchItemsQuery) -> Outcome<ItemPage> {
+        // Searches are remembered for the profiles that keep things; typing asks again every few letters, and the
+        // library folds a search that carries on from the last one into it. Only the first page counts.
+        let viewer = caller.viewer()?;
+        if query.cursor.is_none() && viewer.account.role != wms_core::Role::Guest {
+            self.library.note_search(viewer, &query.q).await.map_err(library_problem)?;
+        }
         let query = lib::Query {
             library: query.library.as_deref().map(number).transpose()?,
             search: Some(query.q),

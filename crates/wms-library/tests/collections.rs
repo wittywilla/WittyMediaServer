@@ -10,7 +10,8 @@ use std::net::{IpAddr, Ipv4Addr};
 use wms_core::{Core, Viewer};
 use wms_db::Db;
 use wms_library::{
-    CollectionChange, CollectionKind, CollectionRule, Error, Library, NewCollection, ProgressInput, WatchBy, WatchQuery,
+    CollectionChange, CollectionKind, CollectionRule, CreatorChange, Error, ImportedComment, Library, NewCollection,
+    ProgressInput, WatchBy, WatchQuery,
 };
 
 const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
@@ -185,4 +186,55 @@ async fn playing_on_counts_as_time_watched() {
     // Everyone's time is for an administrator alone, and a day in the future counts nothing.
     let future = WatchQuery { account: Some(w.me.account.id), from_day: 99_990_101, ..WatchQuery::default() };
     assert!(w.library.most_watched(&w.me, future).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_renamed_creator_renames_the_studio_of_its_videos() {
+    let w = world().await;
+    let ids = seed(&w).await;
+    w.db.write(move |tx| {
+        tx.execute(
+            "INSERT INTO creators (id, library_id, key, name, added_at, updated_at) VALUES (1, 1, 'k', 'Old', 0, 0)",
+            [],
+        )?;
+        tx.execute("INSERT INTO creator_items (item_id, creator_id) VALUES (?1, 1)", [ids[0]])?;
+        tx.execute("UPDATE items SET kind = 'video', studios = '[\"Old\"]' WHERE id = ?1", [ids[0]])?;
+        Ok::<_, Error>(())
+    })
+    .await
+    .unwrap();
+    let change = CreatorChange { name: Some("New".into()), ..CreatorChange::default() };
+    w.library.update_creator(&w.me, 1, change).await.unwrap();
+    let studios: (String, String) =
+        w.db.read(move |c| {
+            let one = |id: i64| c.query_row("SELECT studios FROM items WHERE id = ?1", [id], |r| r.get::<_, String>(0));
+            Ok::<_, Error>((one(ids[0])?, one(ids[1])?))
+        })
+        .await
+        .unwrap();
+    assert_eq!(studios, (r#"["New"]"#.to_owned(), "[]".to_owned()));
+}
+
+#[tokio::test]
+async fn archive_comments_replace_the_last_ones_and_keep_the_most_liked() {
+    let w = world().await;
+    let ids = seed(&w).await;
+    let said = |who: &str, text: &str, likes: i64| ImportedComment {
+        author: who.into(),
+        text: text.into(),
+        written_at: Some(1_000),
+        likes: Some(likes),
+    };
+    // What people wrote here stays beside what came with the archive.
+    let own = w.library.add_comment(&w.me, ids[0], None, "Mine").await.unwrap();
+    let first = vec![said("Ann", "old", 1), said("Bo", "   ", 9), said("Cy", "good", 7)];
+    assert_eq!(w.library.import_comments(ids[0], first).await.unwrap(), 2, "the empty one is dropped");
+    let many: Vec<ImportedComment> = (0..600).map(|n| said("Dee", &format!("c{n}"), n)).collect();
+    assert_eq!(w.library.import_comments(ids[0], many).await.unwrap(), 500);
+    let (all, total) = w.library.comments(&w.me, ids[0], 200, 0).await.unwrap();
+    assert_eq!(total, 501);
+    assert!(all.iter().any(|c| c.id == own.id && !c.imported));
+    let imported: Vec<_> = all.iter().filter(|c| c.imported).collect();
+    assert_eq!(imported[0].body, "c599", "the most liked first");
+    assert!(imported.iter().all(|c| c.author == "Dee"), "the first archive's comments are gone");
 }

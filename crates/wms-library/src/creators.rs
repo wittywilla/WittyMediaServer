@@ -220,6 +220,14 @@ impl Library {
                        updated_at = ?7 WHERE id = ?1",
                     wms_db::rusqlite::params![id, name, handle, description, platform, url, now()],
                 )?;
+                // A video's studio is the creator it came from, so a new name goes onto all of them.
+                if name != found.name {
+                    tx.execute(
+                        "UPDATE items SET studios = json_array(?2), updated_at = ?3
+                         WHERE id IN (SELECT item_id FROM creator_items WHERE creator_id = ?1)",
+                        wms_db::rusqlite::params![id, name, now()],
+                    )?;
+                }
                 one(tx, &viewer, id)
             })
             .await

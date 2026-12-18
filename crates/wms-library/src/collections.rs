@@ -709,7 +709,7 @@ impl Library {
         self.db
             .read(move |c| {
                 let found = visible(c, &viewer, id)?;
-                let all = page(c, &viewer, &found, 200, 0)?;
+                let all = page(c, &viewer, &found, 1_000_000, 0)?;
                 Ok(all.iter().position(|i| i.id == after).and_then(|n| all.get(n + 1)).map(|i| i.id))
             })
             .await

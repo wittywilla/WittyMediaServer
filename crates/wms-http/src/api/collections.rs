@@ -133,6 +133,19 @@ impl CollectionsApi for App {
         Ok(collection(viewer.account.id, made).into())
     }
 
+    async fn get_next_in_collection(
+        &self,
+        caller: Caller,
+        collection_id: String,
+        query: GetNextInCollectionQuery,
+    ) -> Outcome<NextInCollection> {
+        let viewer = caller.viewer()?;
+        let after = title(&query.after)?;
+        let next =
+            self.library.next_in_collection(viewer, number(&collection_id)?, after).await.map_err(library_problem)?;
+        Ok(NextInCollection { next_id: next.map(|id| id.to_string()) }.into())
+    }
+
     async fn list_collections_holding(
         &self,
         caller: Caller,

@@ -36,7 +36,9 @@ impl Shared {
         config.rating_country = settings.rating_country.to_owned();
         config.tmdb_key = keys.tmdb.map(Secret::new);
         config.tvdb = keys.tvdb.map(|key| (Secret::new(key), Secret::new(keys.tvdb_pin.unwrap_or_default())));
-        let meta = Arc::new(wms_metadata::Sources::new(config, Arc::clone(&self.fetch)));
+        let meta =
+            wms_metadata::Sources::new(config, Arc::clone(&self.fetch)).with_watch_store(self.library.watch_store());
+        let meta = Arc::new(meta);
         let switches = DescribeSettings {
             save_metadata: settings.save_metadata,
             save_wittyinfo: settings.save_wittyinfo,

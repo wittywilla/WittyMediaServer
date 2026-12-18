@@ -398,7 +398,7 @@ impl Diag {
             .setup
             .db
             .read(|c| {
-                let mut q = c.prepare_cached("SELECT value FROM settings WHERE key = 'stats-viewers'")?;
+                let mut q = c.prepare_cached("SELECT value FROM settings WHERE key = 'statsViewers'")?;
                 let found: Option<String> =
                     wms_db::rusqlite::OptionalExtension::optional(q.query_row([], |r| r.get(0)))?;
                 Ok::<_, Error>(found)

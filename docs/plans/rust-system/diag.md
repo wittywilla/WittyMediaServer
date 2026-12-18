@@ -99,7 +99,7 @@ the repair area and need hooks that do not exist yet.
 | Changing the log folder moves new lines at once | No restart. |
 | `GET /api/logs/entries` answers 429 `busy` if a search is running | Keeps one slow search from piling up. |
 | The bundle is built in memory and holds no `doctor.json` or `features.json` | The hooks for them do not exist yet. |
-| Statistics access reads the shared `stats-viewers` setting (admins by default, adults, everyone) | The settings area (SET-147) owns the key. |
+| Statistics access reads the shared `statsViewers` setting (admins by default, adults, everyone) | The settings area (SET-147) owns the key. |
 | `streams` and `games` sections say they are unavailable, and library item statistics (codecs, duplicates, savings, scans, most watched, bandwidth, peak) are absent | Playback and the libraries do not exist in Rust yet. |
 | The encoders list holds only the hardware encoders this build can use | The Go list named ones the server could not run. |
 | `POST /api/logs/open` only runs from the server's own screen, 501 `not_here` otherwise; tests never open a folder | It starts a program on the owner's machine. |

@@ -5377,6 +5377,7 @@ dependencies = [
  "unicode-general-category",
  "wms-db",
  "wms-instance",
+ "wms-media",
 ]
 
 [[package]]

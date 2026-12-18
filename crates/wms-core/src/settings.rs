@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-use std::sync::atomic::Ordering;
+use std::{collections::BTreeMap, sync::atomic::Ordering};
+
+use serde_json::{Map, Value};
 
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
@@ -9,6 +11,7 @@ use crate::{
     Core, Error, clean_name,
     events::Change,
     name::{self, MAX_NAME, Mark, Part, Span},
+    setting_table,
 };
 
 const SERVER_NAME: &str = "server-name";
@@ -94,6 +97,10 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
+    /// Every setting in [`setting_table::TABLE`] that isn't a secret, by name, with its default filled in.
+    pub values: Map<String, Value>,
+    /// The names of the secrets in the table that have been saved. Their values are never given out.
+    pub secrets_set: Vec<String>,
 }
 
 /// Settings to change. What's `None` stays.
@@ -127,6 +134,9 @@ pub struct SettingsChange {
     pub remote_streaming: Option<RemoteStreaming>,
     /// See [`Settings::syncplay_create`].
     pub syncplay_create: Option<SyncplayCreate>,
+    /// Settings from [`setting_table::TABLE`] to change, by name. A secret's empty text takes it away. Every value is
+    /// checked first, and a name that isn't in the table is refused.
+    pub values: Option<Map<String, Value>>,
 }
 
 fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
@@ -140,9 +150,26 @@ fn set(c: &Connection, key: &str, value: &str) -> Result<(), Error> {
     Ok(())
 }
 
+/// What is kept for the settings in the table.
+fn read_table(c: &Connection) -> Result<BTreeMap<String, String>, Error> {
+    let mut query = c.prepare_cached("SELECT key, value FROM settings")?;
+    let rows = query.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    let mut kept = BTreeMap::new();
+    for row in rows {
+        let (key, value) = row?;
+        if setting_table::find(&key).is_some() {
+            kept.insert(key, value);
+        }
+    }
+    Ok(kept)
+}
+
 impl Settings {
     pub(crate) fn read(c: &Connection) -> Result<Settings, Error> {
+        let (values, secrets_set) = setting_table::show_all(&read_table(c)?);
         Ok(Settings {
+            values,
+            secrets_set,
             server_name: get(c, SERVER_NAME)?.unwrap_or_else(|| "WittyMediaServer".into()),
             name_colouring: get(c, NAME_COLOURING)?.unwrap_or_else(|| "auto".into()),
             // Kept as JSON. What can't be read is drawn as if there were none, never stops the server.
@@ -313,6 +340,21 @@ impl Core {
             }
             if let Some(pin) = pin {
                 set(tx, PARENTS_PIN, &pin)?;
+            }
+            if let Some(values) = change.values {
+                // All are checked before the first is kept, so a refused one leaves nothing half done.
+                let mut checked = Vec::with_capacity(values.len());
+                for (key, value) in &values {
+                    let field = format!("/values/{key}");
+                    let Some(def) = setting_table::find(key) else {
+                        return Err(Error::invalid(field, "There is no setting by that name."));
+                    };
+                    let text = def.check(value).map_err(|message| Error::invalid(field, message))?;
+                    checked.push((def.key, text));
+                }
+                for (key, text) in checked {
+                    set(tx, key, &text)?;
+                }
             }
             Settings::read(tx)
         });

@@ -226,12 +226,12 @@ async fn statistics_follow_the_owners_choice_of_who_may_see_them() {
         code(bea.get_metrics_history(&GetMetricsHistoryQuery { range: "1h".into(), series: None }).await),
         "forbidden"
     );
-    server.set_setting("stats-viewers", "everyone").await;
+    server.set_setting("statsViewers", "everyone").await;
     let seen = bea.get_metrics_catalog().await.unwrap();
     assert!(seen.access.visible && !seen.access.full);
     let now = bea.get_metrics_now(&GetMetricsNowQuery::default()).await.unwrap();
     assert!(now.server.is_some() && now.cpu.is_none());
-    server.set_setting("stats-viewers", "admins").await;
+    server.set_setting("statsViewers", "admins").await;
 }
 
 #[tokio::test]

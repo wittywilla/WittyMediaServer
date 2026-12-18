@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The server's settings that are one stored word each: kept, defaulted, checked and served, all from one list.
+
+#![allow(clippy::unwrap_used)]
+
+mod support;
+
+use std::collections::BTreeSet;
+
+use serde_json::{Map, Value, json};
+use support::{IntoSecret, PASSWORD, Server, Wire};
+use witty_client_api::{Client, Error, types::*};
+
+/// The code of the problem a call ended in.
+fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
+    match result {
+        Err(Error::Problem(problem)) => problem.code,
+        other => panic!("expected a problem, not {other:?}"),
+    }
+}
+
+fn change(key: &str, value: Value) -> SettingsChange {
+    let mut values = Map::new();
+    values.insert(key.into(), value);
+    SettingsChange { values: Some(values), ..Default::default() }
+}
+
+/// Whether two JSON values are the same, a whole number and the same number with a point counting as equal.
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
+        _ => a == b,
+    }
+}
+
+/// What the database keeps for a setting.
+async fn kept(server: &Server, key: &'static str) -> Option<String> {
+    server
+        .db
+        .read(move |c| {
+            let mut q = c.prepare("SELECT value FROM settings WHERE key = ?1").map_err(wms_db::Error::from)?;
+            let mut rows = q.query([key]).map_err(wms_db::Error::from)?;
+            let row = rows.next().map_err(wms_db::Error::from)?;
+            row.map(|r| r.get::<_, String>(0)).transpose().map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap()
+}
+
+/// For every setting in the list: a value that is allowed, and one that is not.
+fn samples() -> Vec<(&'static str, Value, Value)> {
+    vec![
+        ("tmdbKey", json!("k-one"), json!(5)),
+        ("tvdbKey", json!("k-two"), json!(true)),
+        ("tvdbPin", json!("2468"), json!(["x"])),
+        ("tvmaze", json!(false), json!("yes")),
+        ("wikidata", json!(false), json!(0)),
+        ("musicbrainz", json!(false), json!("0")),
+        ("animeIn", json!("anime"), json!("other")),
+        ("animeTitles", json!("romaji"), json!("klingon")),
+        ("saveMetadata", json!(false), json!("1")),
+        ("saveWittyinfo", json!(false), json!(2)),
+        ("noPoster", json!("title"), json!("blank")),
+        ("libraryGrouping", json!("separate"), json!("joined")),
+        ("menuLanguage", json!("de"), json!("not a code!")),
+        ("audioLanguage", json!("ja"), json!("x".repeat(13))),
+        ("subtitleLanguage", json!("pt-BR"), json!("\u{e9}")),
+        ("theme", json!("midnight"), json!("neon")),
+        ("timeZone", json!("Europe/London"), json!("Mars/Olympus")),
+        ("navDefault", json!(r#"{"order":["home"]}"#), json!(r#"{"bogus":1}"#)),
+        ("maxHeight", json!(1080), json!(4321)),
+        ("maxSpeed", json!(8), json!(17)),
+        ("directPlay", json!(false), json!("off")),
+        ("lowPower", json!(true), json!("1")),
+        ("audioCodec", json!("mp3"), json!("flac")),
+        ("qualityMode", json!("expert"), json!("hard")),
+        ("qualityProfile", json!("quality"), json!("fast")),
+        ("x264Preset", json!("slow"), json!("placebo")),
+        ("crf", json!(18), json!(52)),
+        ("maxBitrate", json!("8M"), json!("8G")),
+        ("audioBitrate", json!("192k"), json!("lots")),
+        ("ffmpegVideoArgs", json!("-tune film"), json!("-i /etc/passwd")),
+        ("ffmpegOutputArgs", json!("-g 48"), json!("-nothing 1")),
+        ("gpuPathsOff", json!("pipeline:cuda"), json!("pipeline:bogus")),
+        ("bdjEnabled", json!(true), json!("1")),
+        ("dvdRegion", json!(2), json!(-1)),
+        ("blurayRegion", json!(1), json!(70000)),
+        ("dvdParental", json!(6), json!("six")),
+        ("blurayAge", json!(12), json!(1.5)),
+        ("discCountry", json!("NL"), json!("a\nb")),
+        ("insertFx", json!(false), json!("no")),
+        ("insertSound", json!(false), json!(null)),
+        ("moduleUpdateCheck", json!("1"), json!("2")),
+        ("moduleAutoInstall", json!(true), json!("1")),
+        ("uploads", json!(false), json!("x")),
+        ("uploadMaxMb", json!(512), json!(0)),
+        ("uploadAccountMb", json!(0), json!(1_073_741_825_i64)),
+        ("shareLinks", json!(false), json!("x")),
+        ("lanDiscovery", json!(false), json!("x")),
+        ("pairRequirePin", json!(true), json!("x")),
+        ("syncplay", json!(false), json!("x")),
+        ("legalOwnerNotice", json!("Our house rules.\nBe kind."), json!("x".repeat(4001))),
+        ("legalOwnerContact", json!("owner@example.test"), json!("two\nlines")),
+        ("statsViewers", json!("everyone"), json!("nobody")),
+        ("activityEnabled", json!(false), json!("x")),
+        ("activityViewers", json!("adults"), json!("some")),
+        ("activityKeepCount", json!(1000), json!(9)),
+        ("activityKeepDays", json!(60), json!(0)),
+        ("lyricsOnline", json!(true), json!("x")),
+        ("lyricsLrclib", json!(false), json!("x")),
+        ("lyricsMirror", json!("https://lyrics.example/api"), json!("ftp://x.example")),
+        ("lyricsMusixmatchKey", json!("mm-key"), json!(false)),
+        ("musicInfoOnline", json!(true), json!("x")),
+    ]
+}
+
+#[tokio::test]
+async fn the_samples_cover_every_setting_in_the_list() {
+    let listed: BTreeSet<&str> = wms_core::SETTING_TABLE.iter().map(|d| d.key).collect();
+    let sampled: BTreeSet<&str> = samples().iter().map(|s| s.0).collect();
+    assert_eq!(listed, sampled, "a setting added to the list needs a sample here");
+}
+
+#[tokio::test]
+async fn every_setting_is_served_with_its_default() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let now = owner.get_settings().await.unwrap();
+    assert!(now.secrets_set.is_empty(), "no key is saved yet");
+    for d in wms_core::SETTING_TABLE {
+        if d.is_secret() {
+            assert!(!now.values.contains_key(d.key), "{} is a secret and is never listed", d.key);
+        } else {
+            let shown = now.values.get(d.key).unwrap_or_else(|| panic!("{} is not served", d.key));
+            assert!(same(shown, &d.show(None)), "{}: {shown}", d.key);
+        }
+    }
+    // A few from Go 0.9.5, by name, so a mistake in the list shows here too.
+    for (key, default) in [
+        ("saveMetadata", json!(true)),
+        ("crf", json!(21)),
+        ("maxSpeed", json!(4)),
+        ("x264Preset", json!("veryfast")),
+        ("audioCodec", json!("aac")),
+        ("uploadMaxMb", json!(4096)),
+        ("uploadAccountMb", json!(102_400)),
+        ("activityKeepCount", json!(500)),
+        ("activityKeepDays", json!(30)),
+        ("animeTitles", json!("english")),
+        ("lyricsOnline", json!(false)),
+        ("statsViewers", json!("admins")),
+        ("menuLanguage", json!("en")),
+    ] {
+        assert!(same(&now.values[key], &default), "{key}");
+    }
+}
+
+#[tokio::test]
+async fn every_setting_is_saved_when_allowed_and_refused_when_not() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    for (key, good, bad) in samples() {
+        let secret = wms_core::find_setting(key).unwrap().is_secret();
+        let saved = owner.change_settings(&change(key, good.clone())).await.unwrap();
+        let again = owner.get_settings().await.unwrap();
+        assert_eq!(saved, again, "{key}: the change answers with the settings as they are now");
+        if secret {
+            assert!(again.secrets_set.iter().any(|k| k == key), "{key} is named as set");
+            assert!(!again.values.contains_key(key), "{key} is never shown");
+        } else {
+            assert!(same(&again.values[key], &good), "{key}: {}", again.values[key]);
+        }
+        let before = again;
+        assert_eq!(code(owner.change_settings(&change(key, bad.clone())).await), "invalid", "{key}: {bad}");
+        assert_eq!(owner.get_settings().await.unwrap(), before, "{key}: a refused value changes nothing");
+    }
+}
+
+#[tokio::test]
+async fn a_value_is_kept_the_way_the_other_crates_read_it() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let mut values = Map::new();
+    for (key, value) in [
+        ("lanDiscovery", json!(false)),
+        ("syncplay", json!(false)),
+        ("saveMetadata", json!(false)),
+        ("statsViewers", json!("everyone")),
+        ("maxSpeed", json!(6)),
+        ("gpuPathsOff", json!(" pipeline:qsv , tonemap:libplacebo ")),
+        ("crf", json!(23)),
+    ] {
+        values.insert(key.into(), value);
+    }
+    owner.change_settings(&SettingsChange { values: Some(values), ..Default::default() }).await.unwrap();
+    for (key, text) in [
+        ("lanDiscovery", "0"),
+        ("syncplay", "0"),
+        ("saveMetadata", "0"),
+        ("statsViewers", "everyone"),
+        ("maxSpeed", "6"),
+        ("gpuPathsOff", "pipeline:qsv,tonemap:libplacebo"),
+        ("crf", "23"),
+    ] {
+        assert_eq!(kept(&server, key).await.as_deref(), Some(text), "{key}");
+    }
+}
+
+#[tokio::test]
+async fn a_key_or_pin_is_set_but_never_given_back() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let set = owner.change_settings(&change("tvdbPin", json!("2468"))).await.unwrap();
+    assert_eq!(set.secrets_set, ["tvdbPin"]);
+    assert!(!set.values.contains_key("tvdbPin"));
+    assert_eq!(
+        kept(&server, "tvdbPin").await.as_deref(),
+        Some("2468"),
+        "the server keeps it for the service that needs it"
+    );
+    let text = serde_json::to_string(&owner.get_settings().await.unwrap()).unwrap();
+    assert!(!text.contains("2468"), "the answer never holds the PIN: {text}");
+    // Changing something else leaves it alone, and empty text takes it away.
+    let other = owner.change_settings(&change("tmdbKey", json!("abc"))).await.unwrap();
+    assert_eq!(other.secrets_set, ["tmdbKey", "tvdbPin"]);
+    let cleared = owner.change_settings(&change("tvdbPin", json!(""))).await.unwrap();
+    assert_eq!(cleared.secrets_set, ["tmdbKey"]);
+}
+
+#[tokio::test]
+async fn one_refused_value_leaves_the_rest_unsaved() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let mut values = Map::new();
+    values.insert("saveMetadata".into(), json!(false));
+    values.insert("crf".into(), json!(99));
+    let both = SettingsChange { values: Some(values), server_name: Some("Elsewhere".into()), ..Default::default() };
+    assert_eq!(code(owner.change_settings(&both).await), "invalid");
+    let now = owner.get_settings().await.unwrap();
+    assert_eq!(now.values["saveMetadata"], json!(true));
+    assert_ne!(now.server_name, "Elsewhere");
+    assert_eq!(kept(&server, "saveMetadata").await, None);
+}
+
+#[tokio::test]
+async fn a_name_the_list_does_not_have_is_refused() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    // `javaPath` is a Go setting older builds saved: here Java is named in the config file and never in the settings.
+    for name in ["nonsense", "updateCheck", "serverName", "__proto__", "", "javaPath"] {
+        assert_eq!(code(owner.change_settings(&change(name, json!(true))).await), "invalid", "{name:?}");
+    }
+}
+
+#[tokio::test]
+async fn only_an_administrator_reads_or_changes_them() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    owner
+        .create_account(&NewAccount {
+            name: "adult".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Adult,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let other: Client<Wire> = server.sign_in("adult").await;
+    assert_eq!(code(other.get_settings().await), "forbidden");
+    assert_eq!(code(other.change_settings(&change("saveMetadata", json!(false))).await), "forbidden");
+    assert_eq!(owner.get_settings().await.unwrap().values["saveMetadata"], json!(true));
+}

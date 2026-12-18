@@ -37,6 +37,8 @@ fn settings(s: core::Settings) -> Settings {
             core::SyncplayCreate::Adults => SyncplayCreate::Adults,
             core::SyncplayCreate::Admins => SyncplayCreate::Admins,
         },
+        values: s.values,
+        secrets_set: s.secrets_set,
     }
 }
 
@@ -75,6 +77,7 @@ impl SettingsApi for App {
             remote_control: body.remote_control,
             remote_streaming,
             syncplay_create,
+            values: body.values,
         };
         Ok(settings(self.core.change_settings(change).await.map_err(problem)?).into())
     }

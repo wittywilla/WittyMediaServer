@@ -113,7 +113,7 @@ async fn the_sizes_come_from_the_ladder_and_the_original_is_always_there() {
     // Not made yet: an estimate from the rate and the length.
     assert!(!small.ready && small.bytes > 0 && small.max_bitrate_kbps.unwrap() > 0, "{small:?}");
     // Nobody is signed in, or may not download, or may not see the title.
-    assert_eq!(code(s.server.client().get_offline_sizes(&s.open.to_string()).await), "unauthorized");
+    assert_eq!(code(s.server.client().get_offline_sizes(&s.open.to_string()).await), "signed_out");
     let off = child(&s.server, &owner, true).await;
     assert_eq!(code(off.get_offline_sizes(&s.open.to_string()).await), "feature_off");
     assert_eq!(code(owner.get_offline_sizes("999").await), "not_found");

@@ -286,6 +286,7 @@ pub fn read_part(file: &Path, at: u64, len: usize) -> std::io::Result<Vec<u8>> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

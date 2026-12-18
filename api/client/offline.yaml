@@ -12,7 +12,6 @@ paths:
         and ready false. 403 when the profile may not download (features.downloads), 404 for a title the profile may
         not see.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
       responses:
@@ -31,7 +30,6 @@ paths:
         again is quick. Asking for a size that is ready answers at once. The licence on the copy lasts 30 days;
         renewOffline extends it. When a copy becomes ready the live event offline is sent, with the title's id.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-max-body: 4096
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
@@ -56,7 +54,6 @@ paths:
         This is the url keepOffline gives. 404 when the copy is not ready or was trimmed away, and 403 once the
         profile may no longer download it.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-raw: true
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
@@ -78,7 +75,6 @@ paths:
         longer download, the limits now hide the title, or the title is gone. A licence lasts 30 days from the
         renewal.
       x-witty-auth: user
-      x-witty-status: planned
       x-witty-max-body: 65536
       requestBody:
         required: true

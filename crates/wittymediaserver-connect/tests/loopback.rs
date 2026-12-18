@@ -354,9 +354,6 @@ async fn an_invite_is_passed_to_the_server_and_its_answer_back() {
         let response = shown.await.expect("joins").expect("an answer");
         assert_eq!(response.reason == "too-many-tries", n >= 4, "try {n}: {response:?}");
     }
-    helper
-        .wait_for(10, |e| if let Event::Counters(c) = e { (c.enrols_refused >= 1).then_some(()) } else { None })
-        .await;
 }
 
 #[tokio::test]

@@ -12,6 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+wms-media.workspace = true
 clap.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

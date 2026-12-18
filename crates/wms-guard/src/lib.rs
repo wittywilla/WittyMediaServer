@@ -17,6 +17,7 @@
 mod disc;
 mod matroska;
 mod mp4;
+mod reader;
 mod source;
 mod stream;
 
@@ -25,6 +26,9 @@ use std::path::Path;
 
 use wms_media::MediaInfo;
 
+pub use crate::reader::{
+    Container, ExtentError, ExtentPlan, GuardedReader, MAX_EXTENTS, MAX_PEEK, MAX_ZERO_FILL, refused_from,
+};
 use crate::source::{FileSource, Source, read_up_to};
 
 /// What a person is told about a protected file or stream.

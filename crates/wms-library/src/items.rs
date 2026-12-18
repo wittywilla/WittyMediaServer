@@ -443,13 +443,7 @@ impl Library {
                     (Some("image"), Some(f)) => {
                         ItemSource { source: "disc-image", disc_kind: Some(kind_of(&f).to_owned()), disc_root: None }
                     }
-                    _ => {
-                        let kind = text(&extra["discSource"]);
-                        match text(&extra["discRoot"]) {
-                            Some(root) => ItemSource { source: "disc-folder", disc_kind: kind, disc_root: Some(root) },
-                            None => ItemSource { source: "file", disc_kind: kind, disc_root: None },
-                        }
-                    }
+                    _ => ItemSource { source: "file", disc_kind: text(&extra["discSource"]), disc_root: None },
                 })
             })
             .await

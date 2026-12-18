@@ -63,32 +63,6 @@ jobs:
       - run: cargo test --locked --workspace
 
   # The program as it ships on Linux, held to one processor core and 256 MB of memory.
-  size-report:
-    # Temporary (RS5a): where the musl binary's size goes. Remove before merging.
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app
-      - run: sudo apt-get install -y --no-install-recommends musl-tools
-      - run: rustup target add x86_64-unknown-linux-musl
-      - run: cargo install --locked cargo-bloat
-      - name: Sections of the stripped binary
-        run: |
-          cargo build --locked --release --target x86_64-unknown-linux-musl -p wms-server
-          size -A target/x86_64-unknown-linux-musl/release/wittymediaserver | sort -k2 -n -r | head -20
-      - name: Crates
-        env:
-          CARGO_PROFILE_RELEASE_STRIP: none
-        run: cargo bloat --locked --release --target x86_64-unknown-linux-musl -p wms-server --crates -n 40
   budgets:
     runs-on: ubuntu-latest
     timeout-minutes: 20

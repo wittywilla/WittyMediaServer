@@ -52,7 +52,7 @@ def write(folder, meta, steps, known):
     L.append("")
     pv = meta.get("preview")
     if pv:
-        L.append("**Preview run**: the base with these open branches merged, so their pieces are tested before "
+        L.append(f"**Preview run ({pv.get('group')})**: the base with these open branches merged, so their pieces are tested before "
                  "they land. " + "; ".join(f"`{b['branch']}`@{b['rev'][:9]} ({b.get('gives', '')})"
                                            for b in pv["merged"]) + ".")
         for b in pv["left out"]:

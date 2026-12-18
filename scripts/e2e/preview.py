@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
-"""Merges the open branches pinned in preview.json into this checkout, for the preview run.
+"""Merges one group of the open branches pinned in preview.json into this checkout, for a preview run.
 
-Each branch is fetched at its pinned commit and merged in order. One that conflicts is left out (the merge is
+Usage: preview.py GROUP [OUT.json]. Each branch of the group is fetched at its pinned commit and merged in order. One that conflicts is left out (the merge is
 undone) and listed, so the rest still go in. Writes what happened to the file given (JSON), which e2e.py --preview
 puts in the report. Run it only in a throwaway checkout (CI's, or a worktree of your own)."""
 import json
@@ -22,11 +22,12 @@ def git(*args, check=True):
 
 
 def main():
-    out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
+    group = sys.argv[1]
+    out = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
     pins = json.loads((HERE / "preview.json").read_text())
-    done = {"base": git("rev-parse", "HEAD").stdout.strip(), "merged": [], "left out": []}
+    done = {"group": group, "base": git("rev-parse", "HEAD").stdout.strip(), "merged": [], "left out": []}
     ident = ["-c", "user.name=e2e preview", "-c", "user.email=e2e-preview@localhost"]
-    for b in pins["branches"]:
+    for b in (b for b in pins["branches"] if group in b["groups"]):
         entry = {k: b[k] for k in ("branch", "rev", "owner", "gives") if k in b}
         try:
             git("fetch", "-q", "origin", b["rev"])

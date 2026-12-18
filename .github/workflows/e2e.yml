@@ -115,24 +115,26 @@ jobs:
           path: pkg
           retention-days: 3
 
-  # The server as it ships, with the web app inside it, and the synthetic disc maker. "preview" is the same with the
-  # open branches in scripts/e2e/preview.json merged at their pinned commits, so their pieces are tested before they
-  # land.
+  # The server as it ships, with the web app inside it, and the synthetic disc maker. The preview-* variants are the
+  # same with a group of the open branches in scripts/e2e/preview.json merged at their pinned commits, so their
+  # pieces are tested before they land.
   server:
     strategy:
       fail-fast: false
       matrix:
-        variant: [base, preview]
+        variant: [base, preview-library, preview-modules]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          fetch-depth: ${{ matrix.variant == 'preview' && '0' || '1' }}
+          fetch-depth: ${{ matrix.variant != 'base' && '0' || '1' }}
       - name: Merge the open branches
-        if: matrix.variant == 'preview'
-        run: mkdir -p bin && python3 scripts/e2e/preview.py bin/preview.json
+        if: matrix.variant != 'base'
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: mkdir -p bin && python3 scripts/e2e/preview.py "${VARIANT#preview-}" bin/preview.json
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
@@ -164,8 +166,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [base, preview]
-    continue-on-error: ${{ matrix.variant == 'preview' }}
+        variant: [base, preview-library, preview-modules]
+    continue-on-error: ${{ matrix.variant != 'base' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -199,7 +201,7 @@ jobs:
           VARIANT: ${{ matrix.variant }}
         run: |
           preview=()
-          if [ "$VARIANT" = preview ]; then preview=(--preview bin/preview.json); fi
+          if [ "$VARIANT" != base ]; then preview=(--preview bin/preview.json); fi
           python3 scripts/e2e/e2e.py --server bin/wittymediaserver --packages pkg --report e2e-report "${preview[@]}"
       - name: The report
         if: always()

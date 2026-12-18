@@ -418,6 +418,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["libraries", library_id, "scan"])?, None::<&()>).await
     }
 
+    /// Every installed module, with what it asks for and what was agreed to.
+    pub async fn list_modules(&self) -> Result<ModuleList, Error> {
+        self.send(Method::GET, path(&["modules"])?, None::<&()>).await
+    }
+
+    /// Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to.
+    pub async fn set_module(&self, module_id: &str, body: &ModuleChange) -> Result<Module, Error> {
+        self.send(Method::PUT, path(&["modules", module_id])?, Some(body)).await
+    }
+
     /// Your notifications, the newest first, with how many you haven't read.
     pub async fn list_notifications(&self, query: &ListNotificationsQuery) -> Result<NotificationList, Error> {
         self.send(Method::GET, with_query(path(&["me", "notifications"])?, query)?, None::<&()>).await

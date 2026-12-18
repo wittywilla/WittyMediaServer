@@ -324,21 +324,19 @@ impl Tracker {
     }
 }
 
-fn load(c: &Connection, account: i64, day: i32, today: Date) -> Result<Usage, Error> {
+/// An account's day as it was written down, and whether nothing was yet (the day's first look). It only reads: it runs
+/// on a read-only connection.
+fn load(c: &Connection, account: i64, day: i32) -> Result<(Usage, bool), Error> {
     let sql = "SELECT seconds, extra_seconds, extra_until FROM screen_time WHERE account_id = ?1 AND day = ?2";
     let row: Option<(u32, u32, i64)> =
         c.query_row(sql, params![account, day], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
-    if row.is_none() {
-        // The first look of a day: a good moment to drop what's too old to show.
-        let old = today.checked_sub(KEPT_DAYS.days()).map_or(0, day_number);
-        c.execute("DELETE FROM screen_time WHERE account_id = ?1 AND day < ?2", params![account, old])?;
-    }
+    let first = row.is_none();
     let (used, extra, until) = row.unwrap_or_default();
     // More time given late in the evening is kept with that day, and may run past midnight: the new day honours it.
     let sql = "SELECT IFNULL(MAX(extra_until), 0) FROM screen_time WHERE account_id = ?1 AND day < ?2";
     let before: i64 = c.query_row(sql, params![account, day], |r| r.get(0))?;
     let extra_until = Timestamp::from_second(until.max(before)).unwrap_or(Timestamp::UNIX_EPOCH);
-    Ok(Usage { used, extra, extra_until })
+    Ok((Usage { used, extra, extra_until }, first))
 }
 
 impl Core {
@@ -360,7 +358,19 @@ impl Core {
         if t.day != day || !t.loaded {
             self.flush_one(account, t).await; // what was held belongs to the day it was played on
             let (today, db) = (now.date(), self.inner.db.clone());
-            let usage = db.read(move |c| load(c, account, day, today)).await;
+            let usage = db.read(move |c| load(c, account, day)).await;
+            if let Ok((_, true)) = usage {
+                // The first look of a day: a good moment to drop what's too old to show. It can wait if it fails.
+                let old = today.checked_sub(KEPT_DAYS.days()).map_or(0, day_number);
+                let prune = self.inner.db.write(move |tx| {
+                    let sql = "DELETE FROM screen_time WHERE account_id = ?1 AND day < ?2";
+                    tx.execute(sql, params![account, old]).map(drop).map_err(Error::from)
+                });
+                if let Err(error) = prune.await {
+                    tracing::warn!(%error, account, "couldn't drop an account's old screen time");
+                }
+            }
+            let usage = usage.map(|(usage, _)| usage);
             t.day = day;
             t.pending_ms = 0;
             t.loaded = usage.is_ok();
@@ -732,5 +742,41 @@ mod tests {
     #[test]
     fn days_are_numbered() {
         assert_eq!(day_number(on(14, 12, 0).date()), 20261214);
+    }
+
+    /// The day is read on a read-only connection: dropping old days goes through a write of its own, and what was
+    /// played earlier in the day is kept.
+    #[tokio::test]
+    async fn a_day_is_read_with_what_was_played_and_old_days_go() {
+        let folder = tempfile::tempdir().expect("folder");
+        let core = Core::new(wms_db::Db::open(folder.path()).expect("database")).await.expect("core");
+        let now = on(14, 12, 0);
+        let (today, long_ago) =
+            (day_number(now.date()), day_number(on(14, 12, 0).date().checked_sub(500.days()).expect("a day")));
+        let setup = core.inner.db.write(move |tx| {
+            tx.execute("INSERT INTO accounts (id, name, name_key, role, password_hash, created_at) VALUES (7, 'k', 'k', 'kids', '', 0)", [])?;
+            tx.execute("INSERT INTO accounts (id, name, name_key, role, password_hash, created_at) VALUES (8, 'j', 'j', 'kids', '', 0)", [])?;
+            tx.execute("INSERT INTO screen_time (account_id, day, seconds) VALUES (7, ?1, 50)", params![today])?;
+            tx.execute("INSERT INTO screen_time (account_id, day, seconds) VALUES (8, ?1, 60)", params![long_ago])?;
+            Ok::<_, Error>(())
+        });
+        setup.await.expect("set up");
+        let mut tracked = HashMap::new();
+        let t = core.entry(&mut tracked, 7, &now).await;
+        assert!(t.loaded);
+        assert_eq!(t.usage.used, 50, "what was played today is kept");
+        let t = core.entry(&mut tracked, 8, &now).await;
+        assert!(t.loaded, "the day's first look reads");
+        assert_eq!(t.usage.used, 0);
+        let left: i64 = core
+            .inner
+            .db
+            .read(|c| {
+                c.query_row("SELECT COUNT(*) FROM screen_time WHERE account_id = 8", [], |r| r.get(0))
+                    .map_err(Error::from)
+            })
+            .await
+            .expect("count");
+        assert_eq!(left, 0, "too old to show");
     }
 }

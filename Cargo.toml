@@ -6,7 +6,7 @@ default-members = ["crates/wms-server"]
 [workspace.package]
 version = "0.10.0-alpha"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.96"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/wittywilla/WittyMediaServer"
 publish = false
@@ -22,6 +22,15 @@ todo = "warn"
 unwrap_used = "warn"
 
 [workspace.dependencies]
+# The module system, from WittyModule's SDK, all from the same commit as witty-gen below.
+witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
+witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
+witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
+witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
+witty-doc = { git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
+witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
+witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
+witty = { git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
 witty-client-api = { path = "crates/witty-client-api" }
 wms-api = { path = "crates/wms-api" }
 wms-backup = { path = "crates/wms-backup" }
@@ -31,6 +40,7 @@ wms-db = { path = "crates/wms-db" }
 wms-diag = { path = "crates/wms-diag" }
 wms-http = { path = "crates/wms-http" }
 wms-instance = { path = "crates/wms-instance" }
+wms-modules = { path = "crates/wms-modules" }
 wms-log = { path = "crates/wms-log" }
 wms-net = { path = "crates/wms-net" }
 wms-notify = { path = "crates/wms-notify" }
@@ -49,7 +59,7 @@ wms-p2p = { path = "crates/wms-p2p" }
 wms-web = { path = "crates/wms-web" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
-witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "2602be7157303af4b7322fe3e438a87cbb6c1931" }
+witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "65dadd47cbd069137102bb0dbebc1666415c6008" }
 
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] } # draws the words of a made title poster
 argon2 = "0.6"
@@ -118,12 +128,28 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 
 [profile.release]
+# Optimised for size: it has to fit a small PC (scripts/rust/budgets.json). Measured on the library's build, "z" is
+# about 30% smaller than 3 and uses less memory, with requests still well within the p95 budget. The crates where speed
+# shows are optimised for speed below, each kept only while the budgets job shows it pays.
+opt-level = "z"
 # Whole-program optimisation across every crate: a smaller and no slower program, for a longer release build.
 lto = "fat"
 codegen-units = 1
 # Without the symbol table: over a megabyte, and a panic still says its file and line. Keeps the binary in its budget
 # (scripts/rust/budgets.json).
 strip = "symbols"
+
+# Signing in hashes passwords on purpose slowly; sessions and backups hash and encrypt; SQLite runs every query.
+[profile.release.package.argon2]
+opt-level = 3
+[profile.release.package.blake2]
+opt-level = 3
+[profile.release.package.chacha20poly1305]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.libsqlite3-sys]
+opt-level = 3
 
 [profile.dev]
 debug = "line-tables-only"

@@ -19,6 +19,7 @@ use axum::{
     extract::Request,
     middleware::{self, Next},
     response::{IntoResponse, Response},
+    routing,
 };
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts};
 use tower_http::compression::{CompressionLayer, Predicate};
@@ -57,6 +58,8 @@ pub struct App {
     together: Option<wms_together::Service>,
     /// Private connections away from home. Without it their operations answer 503.
     p2p: Option<wms_p2p::Service>,
+    /// The installed modules, when they run.
+    modules: Option<wms_modules::Modules>,
 }
 
 /// What a handler is told about the caller.
@@ -111,7 +114,13 @@ impl App {
             remote: None,
             together: None,
             p2p: None,
+            modules: None,
         }
+    }
+
+    /// Serves the installed modules: their routes, and installing and turning them on.
+    pub fn modules(self, modules: wms_modules::Modules) -> App {
+        App { modules: Some(modules), ..self }
     }
 
     /// Serves notifications from this service.
@@ -159,7 +168,8 @@ impl App {
 
     /// Everything the server answers.
     pub fn router(self) -> Router {
-        let upload = self.clone();
+        // Two routes the contract can't describe: a package as the body, and a module's own routes (api/client/modules.yaml).
+        let (install, route, upload) = (self.clone(), self.clone(), self.clone());
         let remote = self.remote.clone();
         let p2p = self.p2p.clone();
         let reaching = self.clone();
@@ -170,6 +180,8 @@ impl App {
                     reach::answer(reaching.clone(), nonce, request)
                 }),
             )
+            .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
+            .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
             .layer(middleware::from_fn_with_state(upload, api::backup::upload_before_router))
             .fallback(async || Problem::not_found())
             .method_not_allowed_fallback(async || {

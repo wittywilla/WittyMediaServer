@@ -15,6 +15,7 @@ mod diag;
 mod fs;
 mod items;
 mod libraries;
+mod modules;
 mod name;
 mod notifications;
 mod p2p;

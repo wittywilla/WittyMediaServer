@@ -162,6 +162,7 @@ impl Server {
     ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
+        let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
@@ -170,8 +171,10 @@ impl Server {
         let rules = wms_backup::Rules { protect: Vec::new(), free_floor: 1 << 20 };
         let folders = wms_backup::Folders::new(folder.path());
         let backups = wms_backup::Service::open(db.clone(), folders, "test", rules).await.unwrap();
-        let mut app =
-            App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home).backup(backups);
+        let mut app = App::new(core.clone(), "test".into(), network.clone())
+            .setup_from_home(setup_from_home)
+            .backup(backups)
+            .modules(modules);
         if let Some(updater) = updater {
             app = app.updater(updater);
         }

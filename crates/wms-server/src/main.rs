@@ -177,6 +177,14 @@ async fn start(
         async move { backups.serve().await }
     });
     let diag = commands::diag::start(&config, &db, kept).await;
+    // Without them the server still runs: Settings says why modules aren't.
+    let modules = match wms_modules::Modules::open(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION")).await {
+        Ok(m) => Some(m),
+        Err(error) => {
+            tracing::error!(%error, "modules can't run");
+            None
+        }
+    };
     let core = Core::new(db.clone()).await?;
     // Private connections away from home stay idle, with no helper and no network, until the owner turns them on.
     let p2p = wms_p2p::Service::start(db.clone(), std::sync::Arc::new(wms_p2p::NoHelper)).await?;
@@ -269,15 +277,15 @@ async fn start(
     };
     let counted = core.clone();
     let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
-    // Only the short form of the key is shown; without a key the server still serves.
-    let app = match updater {
-        Some(updater) => app.updater(updater),
-        None => app,
-    };
-    let app = match diag {
-        Some(diag) => app.diag(diag),
-        None => app,
-    };
+    if let Some(m) = modules.clone() {
+        app = app.modules(m);
+    }
+    if let Some(updater) = updater {
+        app = app.updater(updater);
+    }
+    if let Some(diag) = diag {
+        app = app.diag(diag);
+    }
     let together = wms_together::Service::new(commands::areas::CoreSwitches(counted.clone()), wms_together::NoItems);
     let together_tasks = together.start();
     let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone());
@@ -292,6 +300,9 @@ async fn start(
     jobs.abort();
     for task in together_tasks {
         task.abort();
+    }
+    if let Some(m) = modules {
+        m.stop().await;
     }
     if let Some(checks) = checks {
         checks.abort();

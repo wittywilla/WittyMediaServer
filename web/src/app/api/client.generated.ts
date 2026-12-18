@@ -1124,6 +1124,41 @@ export interface LibraryInput {
   folders: string[]
 }
 
+export interface ModuleAsk {
+  /** Such as library.read. */
+  capability: string
+  /** Why the module says it needs it. */
+  why: string
+  /** Whether the module works without it. */
+  optional: boolean
+}
+
+/** How the module's main process is, while it's on. stopped starts at the next call; waiting is after a crash, before it starts again; disabled crashed too often, and stays off until it is turned on again. */
+export type ModuleState = 'stopped' | 'starting' | 'running' | 'waiting' | 'disabled' | (string & {})
+
+export interface Module {
+  id: string
+  version: string
+  name: string
+  summary: string
+  enabled: boolean
+  asks: ModuleAsk[]
+  /** The capabilities agreed to. */
+  grants: string[]
+  state?: ModuleState
+  /** Why it is in that state, when that says more. */
+  why?: string
+}
+
+export interface ModuleList {
+  modules: Module[]
+}
+
+export interface ModuleChange {
+  enabled: boolean
+  grants: string[]
+}
+
 /** What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). */
 export type NotificationKind = 'episodes' | 'recordings' | 'scans' | 'modules' | 'server' | (string & {})
 
@@ -2571,6 +2606,9 @@ export const LIMITS = {
     name: { minLength: 1, maxLength: 100 },
     folders: { minItems: 1, maxItems: 100 },
   },
+  ModuleChange: {
+    grants: { maxItems: 64 },
+  },
   NotificationsRead: {
     ids: { maxItems: 200 },
   },
@@ -3209,6 +3247,12 @@ export const deleteLibrary = (http: Http, libraryId: string, options?: Options):
  * Not built yet.
  */
 export const startScan = (http: Http, libraryId: string, options?: Options): Promise<Task> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, undefined, options)
+
+/** Every installed module, with what it asks for and what was agreed to. */
+export const listModules = (http: Http, options?: Options): Promise<ModuleList> => http.json('GET', '/modules', undefined, options)
+
+/** Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to. */
+export const setModule = (http: Http, moduleId: string, body: ModuleChange, options?: Options): Promise<Module> => http.json('PUT', `/modules/${segment(moduleId)}`, body, options)
 
 /** Your notifications, the newest first, with how many you haven't read. */
 export const listNotifications = (http: Http, query?: ListNotificationsQuery, options?: Options): Promise<NotificationList> => http.json('GET', `/me/notifications${search(query)}`, undefined, options)

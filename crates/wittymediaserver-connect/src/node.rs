@@ -39,8 +39,6 @@ const BOOTSTRAP: [(&str, &str); 4] = [
     ("QmcZf59bWwK5XFi76CZX8cbJ4BhTzzA3gU1ZjYZcYW3dwt", "/dnsaddr/bootstrap.libp2p.io"),
 ];
 
-/// How many relays are asked for a place at once, for the public ones.
-
 /// What a node is made from.
 pub struct NodeConfig {
     /// The key it runs with.
@@ -652,18 +650,21 @@ fn behaviour_event(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: Behaviour
             };
             me.status.write(|s| s.mapping = mapping);
         }
-        BehaviourEvent::Kad(kad::Event::OutboundQueryProgressed { id, result, step, .. }) => {
-            if let kad::QueryResult::GetProviders(found) = result {
-                if let (Some((list, _)), Ok(kad::GetProvidersOk::FoundProviders { providers, .. })) =
-                    (me.asking.get_mut(&id), found)
-                {
-                    list.extend(providers);
-                }
-                if step.last
-                    && let Some((list, reply)) = me.asking.remove(&id)
-                {
-                    let _ = reply.send(list);
-                }
+        BehaviourEvent::Kad(kad::Event::OutboundQueryProgressed {
+            id,
+            result: kad::QueryResult::GetProviders(found),
+            step,
+            ..
+        }) => {
+            if let (Some((list, _)), Ok(kad::GetProvidersOk::FoundProviders { providers, .. })) =
+                (me.asking.get_mut(&id), found)
+            {
+                list.extend(providers);
+            }
+            if step.last
+                && let Some((list, reply)) = me.asking.remove(&id)
+            {
+                let _ = reply.send(list);
             }
         }
         BehaviourEvent::Kad(kad::Event::RoutingUpdated { .. }) => me.snapshot(swarm),

@@ -2,13 +2,14 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // Draws a golden case's document with the app's own page, components and styles. What was drawn is read by read.ts.
 // window.sduiCase(document) is what scripts/test-screens.mjs calls for each case; it answers with the layout as read.
+import { useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { MemoryRouter } from 'react-router-dom'
 // The app's styles, in the order main.tsx has them.
 import '../../src/pages/setup/setup.css'
 import '../../src/pages/pair.css'
-import { PageView } from '../../src/sdui/PageView'
+import { findNode, PageView } from '../../src/sdui/PageView'
 import '../../src/styles.css'
 import '../../src/design2.css'
 import '../../src/finish.css'
@@ -24,7 +25,7 @@ import '../../src/tvmode/tvmode.css'
 import { AppContext } from '../../src/state'
 import { setTvMode } from '../../src/tvmode/mode'
 import type { Device } from '../../src/sdui/device'
-import { buildPage, sideMargin } from '../../src/sdui/model'
+import { buildPage, moreOf, sideMargin } from '../../src/sdui/model'
 import type { Action, Document, Menu } from '../../src/sdui/screens'
 import { AudioProvider } from '../../src/audio/player'
 import { SduiHostProvider, setAddresses, type SduiHost } from '../../src/sdui/host'
@@ -66,7 +67,9 @@ window.fetch = async (input, init) => {
     if (path === '/api/v2/server') return json({ product: 'WittyMediaServer', name: 'Test', nameParts: [{ text: 'Test', color: 'auto' }], mark: { kind: 'letter', shown: 'T' }, id: 't', api: 'v2', setupRequired: false })
     if (path === '/api/v2/libraries') return json({ libraries: [] })
     if (path.startsWith('/api/v2/screens/') && appDoc) { asked.push({ path, body: JSON.parse(String(init?.body || '{}')) }); return json(appDoc, 200, { ETag: '"case"' }) }
-    return json({ title: 'Not here', status: 404 }, 404)
+    // Anything else, such as a section's further items, is still on its way when the page is read; the straight pass
+    // (DirectPage) shows the same section as busy.
+    return new Promise<Response>(() => {})
   }
   return fetched(input, init)
 }
@@ -194,12 +197,30 @@ async function sduiCorner(menu: Menu) {
 // sduiAppCase: the case's page drawn twice with the device this window is. Once straight by the renderer, and once by
 // the app: its route asks its wire, the fake server above answers renderScreen with the page, and its host draws it.
 // The two must make the same markup (the golden pass shows the first is right). Ids React makes up are left out.
-const markup = () => (document.querySelector('main')?.innerHTML || '').replace(/(«|:)r[0-9a-z]+(»|:)/g, '#')
+// The clock's own moment is left out too: the two passes draw it some milliseconds apart.
+const markup = () => (document.querySelector('main')?.innerHTML || '').replace(/(«|:)r[0-9a-z]+(»|:)/g, '#').replace(/ datetime="[^"]*"/g, '')
 async function settle(check: () => boolean) {
   for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 15))
   await document.fonts.ready
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  // A row near its end asks for more when it is seen, which is after layout: give both passes the same time for it.
+  await new Promise((r) => setTimeout(r, 150))
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
 }
+// The page drawn straight, asking for a section's further items as ScreenPage does: the section is busy from then on.
+function DirectPage({ doc, device }: { doc: Document; device: Device }) {
+  const [busy, setBusy] = useState<Set<string>>(() => new Set())
+  const handlers = useMemo(() => ({
+    act: () => {}, failed: () => false, menu: () => {}, setQuery: () => {},
+    busy: (id: string) => busy.has(id),
+    more: (id: string, url?: string) => {
+      const node = findNode(doc.root, id)
+      if (url || (node && moreOf(node)?.url)) setBusy((b) => (b.has(id) ? b : new Set(b).add(id)))
+    },
+  }), [busy, doc])
+  return <PageView doc={doc} device={device} handlers={handlers} />
+}
+
 async function sduiAppCase(doc: Document) {
   const layout = buildPage(doc).layout
   localStorage.clear()
@@ -207,11 +228,10 @@ async function sduiAppCase(doc: Document) {
   setCommandSpecs([...commandsIn(doc.root)].map((op) => ({ op, method: 'POST', path: '/api/v1/x' })))
   setWire(testWire)
   const device = currentDevice()
-  const handlers = { act: () => {}, more: () => {}, busy: () => false, failed: () => false, menu: () => {}, setQuery: () => {} }
   const style = { padding: `0 ${sideMargin(layout)}px`, margin: 0, maxWidth: 'none' }
   flushSync(() => root.render(
     <MemoryRouter key={++n}><SduiHostProvider value={host}>
-      <main className="content" id="main" style={style}><PageView doc={doc} device={device} handlers={handlers} /></main>
+      <main className="content" id="main" style={style}><DirectPage doc={doc} device={device} /></main>
     </SduiHostProvider></MemoryRouter>,
   ))
   await settle(() => true)

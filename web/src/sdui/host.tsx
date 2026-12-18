@@ -52,11 +52,9 @@ let slots: Slots = {}
 export function setSlots(s: Slots) { slots = s }
 export const slot = <K extends keyof Slots>(k: K): Slots[K] => slots[k]
 
-const Host = createContext<SduiHost | null>(null)
+// Without an app around it (a test drawing one part), the renderer draws for nobody signed in, with no libraries.
+const NOBODY: SduiHost = { user: null, libraries: [], who: '', audio: { current: null, playing: false } }
+const Host = createContext<SduiHost>(NOBODY)
 export const SduiHostProvider = Host.Provider
 
-export function useHost(): SduiHost {
-  const h = useContext(Host)
-  if (!h) throw new Error('useHost is for what SduiHostProvider draws')
-  return h
-}
+export const useHost = (): SduiHost => useContext(Host)

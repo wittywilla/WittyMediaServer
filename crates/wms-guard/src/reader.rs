@@ -517,7 +517,7 @@ mod tests {
     /// An encrypted unit as AACS leaves it: copy bits set, the first packet header kept, the rest noise.
     fn aacs_unit() -> Vec<u8> {
         let mut u: Vec<u8> = (0..ALIGNED_UNIT).map(|i| (i * 7 % 251) as u8 | 1).collect();
-        u.iter_mut().skip(0).enumerate().for_each(|(i, b)| {
+        u.iter_mut().enumerate().for_each(|(i, b)| {
             if i % SOURCE_PACKET == 4 {
                 *b = 0x12;
             }

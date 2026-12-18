@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/frame-wasm.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test:unit": "node scripts/test-unit.mjs",

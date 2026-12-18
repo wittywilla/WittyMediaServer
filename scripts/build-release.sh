@@ -50,8 +50,6 @@ MISSING=()
 if [ "${SKIP_WEB:-}" != "1" ]; then
   echo "==> building web client"
   # Exactly what the lock file says, and no install scripts from packages.
-  # The app's frame (WebAssembly from the pinned WittyModule; WITTY_MODULE names its checkout), unless it is built.
-  [ -f web/src/sdui/frame/pkg/witty_screens.js ] || (cd web && node scripts/frame-wasm.mjs)
   (cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
 fi
 

@@ -60,6 +60,7 @@ jobs:
       - name: FFmpeg
         timeout-minutes: 8
         run: bash scripts/smoke/ffmpeg.sh "$RUNNER_TEMP/smoke-ffmpeg"
+      - uses: ./.github/actions/frame-wasm
       - name: Build the server and a catalogue with WittyTuner
         run: bash scripts/smoke/build.sh "$RUNNER_TEMP/smoke-build"
       # The browsers get a screen and a sound card of their own: Xvfb, and PulseAudio with a sink that goes nowhere.

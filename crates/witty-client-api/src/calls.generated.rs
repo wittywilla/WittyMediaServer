@@ -355,6 +355,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["items", item_id])?, None::<&()>).await
     }
 
+    /// A song's words, timed when they can be.
+    pub async fn get_item_lyrics(&self, item_id: &str) -> Result<Lyrics, Error> {
+        self.send(Method::GET, path(&["items", item_id, "lyrics"])?, None::<&()>).await
+    }
+
     /// Where this account got to in a title. Nothing kept yet reads as the start.
     pub async fn get_progress(&self, item_id: &str) -> Result<Progress, Error> {
         self.send(Method::GET, path(&["items", item_id, "progress"])?, None::<&()>).await

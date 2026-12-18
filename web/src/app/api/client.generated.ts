@@ -712,6 +712,20 @@ export interface LinkInput {
   label?: string
 }
 
+export interface Lyrics {
+  /** Each line with the time it starts at. Left out when the words have no times. */
+  synced?: LyricLine[]
+  /** The words without times. Left out when there are timed lines. */
+  plain?: string
+  /** Where the words came from: sidecar (a file beside the song), embedded (the song's tags), or online (a lyrics service). */
+  source: string
+}
+
+export interface LyricLine {
+  startMs: number
+  text: string
+}
+
 /** Ids for getPicture. One that is left out doesn't exist. */
 export interface Pictures {
   poster?: string
@@ -1931,6 +1945,8 @@ export interface Settings {
   saveMetadata: boolean
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo: boolean
+  /** Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared. */
+  lyricsOnline: boolean
   noPoster: NoPosterChoice
   /** Whether there is a TMDB key. The key itself is never shown. */
   tmdbKeySet: boolean
@@ -1962,6 +1978,8 @@ export interface SettingsChange {
   saveMetadata?: boolean
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo?: boolean
+  /** Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared. */
+  lyricsOnline?: boolean
   noPoster?: NoPosterChoice
   /** A TMDB key, a short v3 key or a long v4 read token. Empty takes it away. */
   tmdbKey?: string
@@ -2168,6 +2186,9 @@ export const LIMITS = {
   },
   LinkInput: {
     label: { maxLength: 80 },
+  },
+  LyricLine: {
+    startMs: { minimum: 0 },
   },
   LibraryInput: {
     name: { minLength: 1, maxLength: 100 },
@@ -2927,6 +2948,9 @@ export const listItems = (http: Http, query?: ListItemsQuery, options?: Options)
 
 /** One title. */
 export const getItem = (http: Http, itemId: string, options?: Options): Promise<Item> => http.json('GET', `/items/${segment(itemId)}`, undefined, options)
+
+/** A song's words, timed when they can be. */
+export const getItemLyrics = (http: Http, itemId: string, options?: Options): Promise<Lyrics> => http.json('GET', `/items/${segment(itemId)}/lyrics`, undefined, options)
 
 /** Where this account got to in a title. Nothing kept yet reads as the start. */
 export const getProgress = (http: Http, itemId: string, options?: Options): Promise<Progress> => http.json('GET', `/items/${segment(itemId)}/progress`, undefined, options)

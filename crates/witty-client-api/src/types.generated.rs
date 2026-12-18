@@ -2920,6 +2920,52 @@ impl Validate for LinkInput {
     }
 }
 
+/// `Lyrics`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Lyrics {
+    /// Each line with the time it starts at. Left out when the words have no times.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synced: Option<Vec<LyricLine>>,
+    /// The words without times. Left out when there are timed lines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plain: Option<String>,
+    /// Where the words came from: sidecar (a file beside the song), embedded (the song's tags), or online (a lyrics service).
+    pub source: String,
+}
+
+impl Validate for Lyrics {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.synced {
+            {
+                let at = &format!("{at}/synced");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `LyricLine`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LyricLine {
+    /// `startMs`
+    #[serde(rename = "startMs")]
+    pub start_ms: i64,
+    /// `text`
+    pub text: String,
+}
+
+impl Validate for LyricLine {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.start_ms;
+        check::range(*v, Some(0), None, &format!("{at}/startMs"))?;
+
+        Ok(())
+    }
+}
+
 /// Ids for getPicture. One that is left out doesn't exist.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Pictures {
@@ -8128,6 +8174,9 @@ pub struct Settings {
     /// Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on.
     #[serde(rename = "saveWittyinfo")]
     pub save_wittyinfo: bool,
+    /// Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared.
+    #[serde(rename = "lyricsOnline")]
+    pub lyrics_online: bool,
     /// `noPoster`
     #[serde(rename = "noPoster")]
     pub no_poster: NoPosterChoice,
@@ -8253,6 +8302,10 @@ pub struct SettingsChange {
     #[serde(rename = "saveWittyinfo")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_wittyinfo: Option<bool>,
+    /// Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared.
+    #[serde(rename = "lyricsOnline")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lyrics_online: Option<bool>,
     /// `noPoster`
     #[serde(rename = "noPoster")]
     #[serde(default, skip_serializing_if = "Option::is_none")]

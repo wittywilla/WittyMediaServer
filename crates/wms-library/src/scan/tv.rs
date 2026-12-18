@@ -141,8 +141,11 @@ fn build(r: &Runner, u: &Unit, infos: &[Option<MediaInfo>], disc: Option<DiscKin
     d.subtitles = Some(subtitle_rows(&first.path));
     let base = stem_lower(&first.path);
     let thumb = pics.find(Role::Thumb, &base).filter(|p| stem_lower(p).starts_with(&base));
-    d.pictures =
-        Some(thumb.map(|p| vec![Pic { role: "thumbnail", source: "beside", location: p.to_string_lossy().into_owned() }]).unwrap_or_default());
+    d.pictures = Some(
+        thumb
+            .map(|p| vec![Pic { role: "thumbnail", source: "beside", location: p.to_string_lossy().into_owned() }])
+            .unwrap_or_default(),
+    );
     Job { ancestors, draft: d, attach: None }
 }
 
@@ -152,4 +155,3 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
     let units = r.units(dir, cands);
     process(r, dir, units, build).await
 }
-

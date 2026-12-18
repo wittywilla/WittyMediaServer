@@ -19,9 +19,10 @@ pub use logos::LogoRows;
 pub use modules::ItemModules;
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use scan::{
-    Ending, HealthGuard, ModuleFile, ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem, Progress as ScanProgress, RESCAN_EVERY,
-    STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules, Scanner, Started, State, Status, own_scan, parse_comic_name,
-    pdf_title, protection, Protection, rescan_due, DiscKind, disc_source_of, image_kind,
+    DiscKind, Ending, HealthGuard, ModuleFile, ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem,
+    Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules,
+    Scanner, Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection,
+    rescan_due,
 };
 pub use search::fts_query;
 use wms_core::Core;

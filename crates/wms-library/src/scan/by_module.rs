@@ -133,7 +133,10 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
         })
         .await?;
     if refused > 0 {
-        r.problem("", &format!("{} named items that aren't files in this library's folders, so they were left out.", m.name));
+        r.problem(
+            "",
+            &format!("{} named items that aren't files in this library's folders, so they were left out.", m.name),
+        );
     }
     Ok(())
 }

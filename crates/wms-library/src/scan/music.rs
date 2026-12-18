@@ -8,6 +8,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
+use wms_db::rusqlite::{Connection, params, params_from_iter};
 use wms_media::MediaInfo;
 use wms_scan::music::group::album_folder;
 use wms_scan::music::tags::{fill_from_names, tags_from_info, tags_from_map};
@@ -15,10 +16,9 @@ use wms_scan::music::{
     Track, TrackTags, VARIOUS_ARTISTS, album_cover, parse_entries, playlist_format, playlist_target, read_tags_file,
     resolve_playlist, stem_owners, unify_folder_albums,
 };
-use wms_scan::names::kinds::FileClass;
 use wms_scan::names::LibraryKind;
+use wms_scan::names::kinds::FileClass;
 use wms_scan::walk::WalkItem;
-use wms_db::rusqlite::{Connection, params, params_from_iter};
 
 use super::disc::{DiscKind, image_kind};
 use super::index::{Cand, Job};
@@ -62,9 +62,8 @@ fn containers(kind: LibraryKind, t: &TrackTags, pic: Option<Pic>, dir_cover: Opt
     if kind == LibraryKind::Podcasts {
         album.extra.insert("podcast".into(), json!(true));
     }
-    let cover = dir_cover
-        .map(|p| Pic { role: "cover", source: "beside", location: p.to_string_lossy().into_owned() })
-        .or(pic);
+    let cover =
+        dir_cover.map(|p| Pic { role: "cover", source: "beside", location: p.to_string_lossy().into_owned() }).or(pic);
     album.pictures = Some(cover.into_iter().collect());
     (artist, album)
 }
@@ -92,7 +91,9 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
     let mut playlists = Vec::new();
     for item in items {
         match &item {
-            WalkItem::File(f) if f.class == FileClass::Other && playlist_format(&f.path.to_string_lossy()).is_some() => {
+            WalkItem::File(f)
+                if f.class == FileClass::Other && playlist_format(&f.path.to_string_lossy()).is_some() =>
+            {
                 playlists.push(f.clone());
             }
             _ => songs.push(item),
@@ -191,7 +192,11 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
                 location: c.key(),
             });
             let embedded = embedded.or_else(|| {
-                info.as_ref().and_then(|i| i.cover()).map(|_| Pic { role: "cover", source: "embedded", location: c.key() })
+                info.as_ref().and_then(|i| i.cover()).map(|_| Pic {
+                    role: "cover",
+                    source: "embedded",
+                    location: c.key(),
+                })
             });
             jobs.push(track_job(r, &c, info.as_ref(), &tags, embedded, dir_cover));
         }
@@ -209,9 +214,20 @@ fn disc_track(c: &Cand, k: DiscKind) -> Draft {
     d
 }
 
-fn track_job(r: &Runner, c: &Cand, info: Option<&MediaInfo>, t: &TrackTags, embedded: Option<Pic>, dir_cover: Option<PathBuf>) -> Job {
+fn track_job(
+    r: &Runner,
+    c: &Cand,
+    info: Option<&MediaInfo>,
+    t: &TrackTags,
+    embedded: Option<Pic>,
+    dir_cover: Option<PathBuf>,
+) -> Job {
     let (artist, album) = containers(r.kind, t, embedded, dir_cover);
-    let title = if t.title.is_empty() { c.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default() } else { t.title.clone() };
+    let title = if t.title.is_empty() {
+        c.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+    } else {
+        t.title.clone()
+    };
     let mut d = Draft::new("track", c.key(), title);
     d.describe = true;
     d.reidentify = true;
@@ -347,7 +363,11 @@ fn unify(tx: &Connection, library: i64, run: &Run, folder: &Path) -> Result<(), 
         let mut artist = Draft::new("artist", artist_key(&owner), owner.clone());
         artist.describe = true;
         let artist_id = store::save(tx, library, &artist, run, at)?.id;
-        let mut album = Draft::new("album", album_key(&owner, &t.album), if t.album.is_empty() { UNKNOWN_ALBUM.into() } else { t.album.clone() });
+        let mut album = Draft::new(
+            "album",
+            album_key(&owner, &t.album),
+            if t.album.is_empty() { UNKNOWN_ALBUM.into() } else { t.album.clone() },
+        );
         album.parent = Some(artist_id);
         album.artist = Some(owner.clone());
         album.album_artist = Some(owner.clone());
@@ -367,14 +387,18 @@ fn unify(tx: &Connection, library: i64, run: &Run, folder: &Path) -> Result<(), 
 async fn import_playlists(r: &mut Runner) -> R<()> {
     let (library, token) = (r.library, r.run.token);
     r.write(move |tx| {
-        tx.execute("UPDATE playlist_files SET missing = 1 WHERE library_id = ?1 AND seen != ?2", params![library, token])?;
+        tx.execute(
+            "UPDATE playlist_files SET missing = 1 WHERE library_id = ?1 AND seen != ?2",
+            params![library, token],
+        )?;
         Ok::<_, Error>(())
     })
     .await?;
     let lists = r
         .read(move |c| {
             let mut q = c.prepare("SELECT id, path FROM playlist_files WHERE library_id = ?1 AND missing = 0")?;
-            Ok(q.query_map([library], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?.collect::<Result<Vec<_>, _>>()?)
+            Ok(q.query_map([library], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
+                .collect::<Result<Vec<_>, _>>()?)
         })
         .await?;
     let roots = r.roots.clone();
@@ -386,7 +410,9 @@ async fn import_playlists(r: &mut Runner) -> R<()> {
         let bytes = r
             .blocking(move || {
                 let md = std::fs::metadata(&p).ok()?;
-                (md.is_file() && md.len() <= wms_scan::music::playlist::MAX_PLAYLIST_FILE as u64).then(|| std::fs::read(&p).ok()).flatten()
+                (md.is_file() && md.len() <= wms_scan::music::playlist::MAX_PLAYLIST_FILE as u64)
+                    .then(|| std::fs::read(&p).ok())
+                    .flatten()
             })
             .await?;
         let Some(bytes) = bytes else { continue };

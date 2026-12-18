@@ -116,7 +116,13 @@ impl Runner {
     }
 
     /// The draft of one title from what its name and its probe say.
-    pub(crate) fn video_job(&self, u: &Unit, infos: &[Option<MediaInfo>], disc: Option<DiscKind>, pics: &FolderPictures) -> Job {
+    pub(crate) fn video_job(
+        &self,
+        u: &Unit,
+        infos: &[Option<MediaInfo>],
+        disc: Option<DiscKind>,
+        pics: &FolderPictures,
+    ) -> Job {
         let first = &u.cands[0];
         let p = &u.parsed;
         let commercials = self.kind == wms_scan::names::LibraryKind::Commercials;
@@ -140,7 +146,11 @@ impl Runner {
         } else {
             first.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
         };
-        let dir = if first.folder.is_some() { first.path.clone() } else { first.path.parent().map(Path::to_path_buf).unwrap_or_default() };
+        let dir = if first.folder.is_some() {
+            first.path.clone()
+        } else {
+            first.path.parent().map(Path::to_path_buf).unwrap_or_default()
+        };
         // Facts the probe gave, over all parts.
         let mut runtime = 0i64;
         for info in infos.iter().flatten() {
@@ -151,7 +161,11 @@ impl Runner {
             if runtime > 0 {
                 d.runtime_ms = Some(runtime);
             }
-            if let Some(src) = disc_source_of(&first.path, info.video().map_or("", |s| s.codec.as_str()), info.video().and_then(|s| s.video.as_ref()).map_or(0, |v| v.height)) {
+            if let Some(src) = disc_source_of(
+                &first.path,
+                info.video().map_or("", |s| s.codec.as_str()),
+                info.video().and_then(|s| s.video.as_ref()).map_or(0, |v| v.height),
+            ) {
                 d.extra.insert("discSource".into(), json!(src));
             }
         } else if first.folder.is_none()
@@ -187,7 +201,12 @@ impl Runner {
             d.extra.insert("creator".into(), json!(c.creator));
             d.extra.insert("playlist".into(), json!(c.playlist));
         }
-        d.files = u.cands.iter().zip(infos.iter().chain(std::iter::repeat(&None))).map(|(c, i)| c.file_row(i.as_ref())).collect();
+        d.files = u
+            .cands
+            .iter()
+            .zip(infos.iter().chain(std::iter::repeat(&None)))
+            .map(|(c, i)| c.file_row(i.as_ref()))
+            .collect();
         if first.folder.is_none() {
             d.subtitles = Some(subtitle_rows(&first.path));
         }
@@ -216,10 +235,8 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
     let cands = r.candidates(items).await?;
     // A canvas goes with a title and isn't a title (LIB-104): "canvas.mp4" goes with the folder, "Film.canvas.mp4" with
     // the film beside it.
-    let stems: std::collections::HashSet<String> = cands
-        .iter()
-        .filter_map(|c| c.path.file_stem().map(|s| s.to_string_lossy().to_lowercase()))
-        .collect();
+    let stems: std::collections::HashSet<String> =
+        cands.iter().filter_map(|c| c.path.file_stem().map(|s| s.to_string_lossy().to_lowercase())).collect();
     let keeps = !is_clip_library(r.kind);
     let cands: Vec<Cand> = cands
         .into_iter()
@@ -247,9 +264,10 @@ where
     let mut same = Vec::new();
     let mut todo = Vec::new();
     for u in units {
-        let unchanged = u.cands.iter().all(|c| {
-            known.get(&c.key()).is_some_and(|k| super::store::unchanged(k, c.size, c.mtime_ns, &r.run))
-        });
+        let unchanged = u
+            .cands
+            .iter()
+            .all(|c| known.get(&c.key()).is_some_and(|k| super::store::unchanged(k, c.size, c.mtime_ns, &r.run)));
         if unchanged {
             same.extend(u.cands.iter().map(Cand::key));
         } else {
@@ -283,7 +301,9 @@ where
         let mut jobs = Vec::new();
         for u in chunk {
             let mut disc = None;
-            if matches!(u.cands[0].class, FileClass::DiscImage | FileClass::MaybeDiscImage) && u.cands[0].folder.is_none() {
+            if matches!(u.cands[0].class, FileClass::DiscImage | FileClass::MaybeDiscImage)
+                && u.cands[0].folder.is_none()
+            {
                 let (p, s) = (u.cands[0].path.clone(), u.cands[0].size);
                 disc = r.blocking(move || image_kind(&p, s)).await?;
                 if disc.is_none() {
@@ -312,4 +332,3 @@ where
     }
     Ok(())
 }
-

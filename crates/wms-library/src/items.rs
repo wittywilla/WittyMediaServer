@@ -89,7 +89,17 @@ impl ItemKind {
 
     /// Whether it has a file of its own to play.
     pub fn playable(self) -> bool {
-        matches!(self, ItemKind::Movie | ItemKind::Episode | ItemKind::Track | ItemKind::Video | ItemKind::Extra | ItemKind::Photo | ItemKind::Book | ItemKind::Comic)
+        matches!(
+            self,
+            ItemKind::Movie
+                | ItemKind::Episode
+                | ItemKind::Track
+                | ItemKind::Video
+                | ItemKind::Extra
+                | ItemKind::Photo
+                | ItemKind::Book
+                | ItemKind::Comic
+        )
     }
 }
 

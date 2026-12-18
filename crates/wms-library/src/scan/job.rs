@@ -214,7 +214,13 @@ impl Scanner {
         }
         let handle = Arc::new(Handle {
             ctl: Control::new(),
-            status: Mutex::new(Status { library, state: State::Queued, progress: None, problems: vec![], result: None }),
+            status: Mutex::new(Status {
+                library,
+                state: State::Queued,
+                progress: None,
+                problems: vec![],
+                result: None,
+            }),
         });
         {
             let mut runs = lock(&inner.runs);
@@ -383,7 +389,11 @@ impl Runner {
                 resumed: self.run.resumed,
             });
             change(p);
-            let what = if p.current.is_empty() { format!("it was {}", p.phase.words().to_lowercase()) } else { format!("it was on {}", p.current) };
+            let what = if p.current.is_empty() {
+                format!("it was {}", p.phase.words().to_lowercase())
+            } else {
+                format!("it was on {}", p.current)
+            };
             self.handle.ctl.doing(what);
             p.clone()
         };
@@ -727,7 +737,9 @@ impl Runner {
                                 }
                                 self.problem(
                                     &path.to_string_lossy(),
-                                    &format!("Some of this folder couldn't be read ({error}). What it held is kept for now."),
+                                    &format!(
+                                        "Some of this folder couldn't be read ({error}). What it held is kept for now."
+                                    ),
                                 );
                             }
                             continue;
@@ -773,8 +785,12 @@ impl Runner {
         self.point().await?;
         self.progress(|p| p.current = dir.to_string_lossy().into_owned());
         match self.kind.info().profile {
-            ScanProfile::Video | ScanProfile::Clips if self.kind.is_episodic() => super::tv::group(self, dir, items).await,
-            ScanProfile::Video | ScanProfile::Clips | ScanProfile::Creator => super::video::group(self, dir, items).await,
+            ScanProfile::Video | ScanProfile::Clips if self.kind.is_episodic() => {
+                super::tv::group(self, dir, items).await
+            }
+            ScanProfile::Video | ScanProfile::Clips | ScanProfile::Creator => {
+                super::video::group(self, dir, items).await
+            }
             ScanProfile::Audio => super::music::group(self, dir, items).await,
             ScanProfile::Books => super::books::group(self, dir, items).await,
             ScanProfile::Photos => super::photos::group(self, dir, items).await,
@@ -851,5 +867,9 @@ fn minutes(d: Duration) -> String {
 fn result_words(files: u64, problems: u64, took: Duration) -> String {
     let plural = |n: u64, one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
     let s = format!("Looked at {} in {}s", plural(files, "file", "files"), took.as_secs());
-    if problems == 0 { format!("{s}, with no problems.") } else { format!("{s}, with {}.", plural(problems, "problem", "problems")) }
+    if problems == 0 {
+        format!("{s}, with no problems.")
+    } else {
+        format!("{s}, with {}.", plural(problems, "problem", "problems"))
+    }
 }

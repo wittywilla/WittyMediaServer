@@ -18,8 +18,8 @@ use super::store::Draft;
 
 /// Camera RAW files.
 const RAW: &[&str] = &[
-    "dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "srf", "sr2", "orf", "raf", "rw2", "pef", "raw", "rwl", "3fr", "erf",
-    "mef", "mos", "mrw", "kdc", "dcr", "x3f", "srw", "iiq",
+    "dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "srf", "sr2", "orf", "raf", "rw2", "pef", "raw", "rwl", "3fr",
+    "erf", "mef", "mos", "mrw", "kdc", "dcr", "x3f", "srw", "iiq",
 ];
 
 fn ext(c: &Cand) -> String {
@@ -77,12 +77,18 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
             seen.push(p);
             unit.push(c);
         }
-        let pair = if unit.len() > 1 { Some(if unit.iter().any(|c| part_of(c) == Part::Raw) { "raw" } else { "motion" }) } else { None };
+        let pair = if unit.len() > 1 {
+            Some(if unit.iter().any(|c| part_of(c) == Part::Raw) { "raw" } else { "motion" })
+        } else {
+            None
+        };
         jobs.push((unit, pair));
     }
     let mut todo = Vec::new();
     for (unit, pair) in jobs {
-        let unchanged = unit.iter().all(|c| known.get(&c.key()).is_some_and(|k| super::store::unchanged(k, c.size, c.mtime_ns, &r.run)));
+        let unchanged = unit
+            .iter()
+            .all(|c| known.get(&c.key()).is_some_and(|k| super::store::unchanged(k, c.size, c.mtime_ns, &r.run)));
         if unchanged {
             same.extend(unit.iter().map(Cand::key));
             continue;
@@ -94,7 +100,14 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         d.describe = true;
         d.files = unit.iter().map(|c| c.file_row(None)).collect();
         d.extra.insert("pair".into(), pair.map_or(serde_json::Value::Null, |p| json!(p)));
-        let roles: Vec<&str> = unit.iter().map(|c| match part_of(c) { Part::Picture => "picture", Part::Raw => "raw", Part::Clip => "clip" }).collect();
+        let roles: Vec<&str> = unit
+            .iter()
+            .map(|c| match part_of(c) {
+                Part::Picture => "picture",
+                Part::Raw => "raw",
+                Part::Clip => "clip",
+            })
+            .collect();
         d.extra.insert("parts".into(), json!(roles));
         todo.push(Job::of(d));
     }

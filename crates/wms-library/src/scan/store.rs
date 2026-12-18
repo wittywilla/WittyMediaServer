@@ -100,9 +100,8 @@ pub(crate) struct Options {
 
 /// Reads a library's rules (LIB-030) and the country whose certificates it keeps.
 pub(crate) fn options(c: &Connection, library: i64) -> Result<Options, Error> {
-    let text: Option<String> = c
-        .query_row("SELECT options FROM library_options WHERE library_id = ?1", [library], |r| r.get(0))
-        .optional()?;
+    let text: Option<String> =
+        c.query_row("SELECT options FROM library_options WHERE library_id = ?1", [library], |r| r.get(0)).optional()?;
     let json: Value = text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
     let rating_country = json.get("ratingCountry").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
     let mut q = c.prepare(
@@ -154,14 +153,7 @@ pub(crate) fn known(c: &Connection, paths: &[String]) -> Result<HashMap<String, 
         );
         let mut q = c.prepare(&sql)?;
         let rows = q.query_map(params_from_iter(chunk.iter()), |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                Known {
-                    size: r.get(2)?,
-                    modified: r.get(3)?,
-                    read_at: r.get(4)?,
-                },
-            ))
+            Ok((r.get::<_, String>(0)?, Known { size: r.get(2)?, modified: r.get(3)?, read_at: r.get(4)? }))
         })?;
         for row in rows {
             let (path, k) = row?;
@@ -207,12 +199,18 @@ pub(crate) fn rebase(c: &Connection, item: i64, old: &str, new: &str) -> Result<
 }
 
 /// An item that was at `path`'s file id before the file moved here, when the old path is gone from the disk.
-pub(crate) fn moved_from(c: &Connection, library: i64, file_id: &str, size: u64) -> Result<Option<(i64, String)>, Error> {
+pub(crate) fn moved_from(
+    c: &Connection,
+    library: i64,
+    file_id: &str,
+    size: u64,
+) -> Result<Option<(i64, String)>, Error> {
     let mut q = c.prepare_cached(
         "SELECT m.item_id, m.path FROM media_files m JOIN items i ON i.id = m.item_id
          WHERE i.library_id = ?1 AND m.file_id = ?2 AND m.size = ?3 LIMIT 4",
     )?;
-    let rows = q.query_map(params![library, file_id, size as i64], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+    let rows =
+        q.query_map(params![library, file_id, size as i64], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
     for row in rows {
         let (item, old) = row?;
         if !Path::new(&old).exists() {
@@ -291,7 +289,13 @@ pub(crate) struct Draft {
 impl Draft {
     pub(crate) fn new(kind: &str, key: impl Into<String>, title: impl Into<String>) -> Draft {
         let title = title.into();
-        Draft { kind: kind.into(), key: key.into(), sort_title: wms_scan::names::sort_title(&title), title, ..Draft::default() }
+        Draft {
+            kind: kind.into(),
+            key: key.into(),
+            sort_title: wms_scan::names::sort_title(&title),
+            title,
+            ..Draft::default()
+        }
     }
 }
 
@@ -312,7 +316,20 @@ fn json_list(v: &[String]) -> String {
 /// Saves an item: adds it, or brings what the scan owns up to date. A title the owner locked, or one that has been
 /// matched, keeps its details; what the scan reads from the files (numbers, files, markers) is always current.
 pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64) -> Result<Saved, Error> {
-    type Row = (i64, String, String, String, i64, String, Option<i64>, Option<i64>, Option<i64>, Option<i64>, String, Option<String>);
+    type Row = (
+        i64,
+        String,
+        String,
+        String,
+        i64,
+        String,
+        Option<i64>,
+        Option<i64>,
+        Option<i64>,
+        Option<i64>,
+        String,
+        Option<String>,
+    );
     let existing: Option<Row> = c
         .query_row(
             "SELECT id, locks, match_state, extra, missing, title, number, number_end, disc_number, year, sort_title,
@@ -530,7 +547,8 @@ pub(crate) fn save_pictures(c: &Connection, item: i64, pics: &[Pic]) -> Result<(
     let roles: BTreeSet<&str> = pics.iter().map(|p| p.role).collect();
     let mut stale = Vec::new();
     {
-        let mut q = c.prepare("SELECT role FROM item_pictures WHERE item_id = ?1 AND source IN ('beside', 'embedded')")?;
+        let mut q =
+            c.prepare("SELECT role FROM item_pictures WHERE item_id = ?1 AND source IN ('beside', 'embedded')")?;
         for row in q.query_map([item], |r| r.get::<_, String>(0))? {
             let role = row?;
             if !roles.contains(role.as_str()) {
@@ -548,7 +566,12 @@ pub(crate) fn save_pictures(c: &Connection, item: i64, pics: &[Pic]) -> Result<(
 
 /// Marks what a scan didn't see as missing, and what it saw again as back (LIB-011). `offline` are places that
 /// couldn't be looked at: what they held is kept (LIB-010).
-pub(crate) fn mark_missing(c: &Connection, library: i64, run: &Run, offline: &[std::path::PathBuf]) -> Result<u64, Error> {
+pub(crate) fn mark_missing(
+    c: &Connection,
+    library: i64,
+    run: &Run,
+    offline: &[std::path::PathBuf],
+) -> Result<u64, Error> {
     let mut gone: Vec<i64> = Vec::new();
     {
         let mut q = c.prepare(
@@ -565,7 +588,10 @@ pub(crate) fn mark_missing(c: &Connection, library: i64, run: &Run, offline: &[s
     let n = gone.len() as u64;
     for chunk in gone.chunks(CHUNK) {
         let marks = vec!["?"; chunk.len()].join(",");
-        c.execute(&format!("UPDATE media_files SET missing = 1 WHERE id IN ({marks})"), params_from_iter(chunk.iter()))?;
+        c.execute(
+            &format!("UPDATE media_files SET missing = 1 WHERE id IN ({marks})"),
+            params_from_iter(chunk.iter()),
+        )?;
     }
     // Files first, then what holds them, then what holds those.
     c.execute(
@@ -617,9 +643,11 @@ pub(crate) fn to_describe(c: &Connection, library: i64, after: i64, limit: usize
 
 /// How many items wait to be described.
 pub(crate) fn describe_count(c: &Connection, library: i64) -> Result<u64, Error> {
-    Ok(c.query_row("SELECT count(*) FROM items WHERE library_id = ?1 AND missing = 0 AND describe = 1", [library], |r| {
-        r.get::<_, i64>(0)
-    })? as u64)
+    Ok(c.query_row(
+        "SELECT count(*) FROM items WHERE library_id = ?1 AND missing = 0 AND describe = 1",
+        [library],
+        |r| r.get::<_, i64>(0),
+    )? as u64)
 }
 
 /// Says a batch has been described.

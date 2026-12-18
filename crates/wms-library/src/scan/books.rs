@@ -60,8 +60,27 @@ fn junk(name: &str) -> bool {
 fn junk_text(stem: &str) -> bool {
     let l = stem.to_ascii_lowercase();
     [
-        "readme", "read me", "license", "licence", "copying", "changelog", "changes", "history", "note", "info", "index",
-        "toc", "contents", "author", "credits", "contributing", "install", "manifest", "about", "description", "comicinfo",
+        "readme",
+        "read me",
+        "license",
+        "licence",
+        "copying",
+        "changelog",
+        "changes",
+        "history",
+        "note",
+        "info",
+        "index",
+        "toc",
+        "contents",
+        "author",
+        "credits",
+        "contributing",
+        "install",
+        "manifest",
+        "about",
+        "description",
+        "comicinfo",
     ]
     .iter()
     .any(|w| l.starts_with(w))
@@ -120,7 +139,11 @@ fn hex_bytes(h: &[u8]) -> Vec<u8> {
     let digits: Vec<u8> = h.iter().filter(|b| b.is_ascii_hexdigit()).copied().collect();
     digits
         .chunks(2)
-        .filter_map(|p| std::str::from_utf8(p).ok().and_then(|s| u8::from_str_radix(s, 16).ok().or_else(|| u8::from_str_radix(&format!("{s}0"), 16).ok())))
+        .filter_map(|p| {
+            std::str::from_utf8(p)
+                .ok()
+                .and_then(|s| u8::from_str_radix(s, 16).ok().or_else(|| u8::from_str_radix(&format!("{s}0"), 16).ok()))
+        })
         .collect()
 }
 
@@ -175,7 +198,9 @@ pub fn pdf_title(path: &Path) -> Option<String> {
                     }
                     end.map(|e| pdf_string(&hay[j + 1..e]))
                 }
-                Some(b'<') => hay[j + 1..].iter().position(|b| *b == b'>').map(|e| pdf_string(&hex_bytes(&hay[j + 1..j + 1 + e]))),
+                Some(b'<') => {
+                    hay[j + 1..].iter().position(|b| *b == b'>').map(|e| pdf_string(&hex_bytes(&hay[j + 1..j + 1 + e])))
+                }
                 _ => None,
             };
             if let Some(t) = title.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty() && t.chars().count() < 500) {
@@ -200,8 +225,9 @@ static ENCRYPTED: LazyLock<Regex> = LazyLock::new(|| {
 });
 static ALGORITHM: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?is)Algorithm\s*=\s*["']([^"']*)["']"#).expect("a fixed pattern"));
-static TARGET: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?is)<(?:\w+:)?CipherReference\b[^>]*URI\s*=\s*["']([^"']*)["']"#).expect("a fixed pattern"));
+static TARGET: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?is)<(?:\w+:)?CipherReference\b[^>]*URI\s*=\s*["']([^"']*)["']"#).expect("a fixed pattern")
+});
 
 fn extension(name: &str) -> String {
     name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default()
@@ -209,7 +235,10 @@ fn extension(name: &str) -> String {
 
 /// A font file locked away does not stop a book reading; the text does.
 fn is_font(name: &str) -> bool {
-    matches!(extension(name).as_str(), "otf" | "ttf" | "ttc" | "woff" | "woff2" | "eot" | "pfb" | "pfa" | "dfont" | "cff" | "odttf")
+    matches!(
+        extension(name).as_str(),
+        "otf" | "ttf" | "ttc" | "woff" | "woff2" | "eot" | "pfb" | "pfa" | "dfont" | "cff" | "odttf"
+    )
 }
 
 fn is_chapter(name: &str) -> bool {
@@ -338,7 +367,9 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
         let Some(rk) = rank(&ext) else { continue };
         let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s).to_owned();
-        if matches!(ext.as_str(), "txt" | "md" | "markdown" | "html" | "htm") && (c.size < MIN_TEXT_BOOK || junk_text(&stem)) {
+        if matches!(ext.as_str(), "txt" | "md" | "markdown" | "html" | "htm")
+            && (c.size < MIN_TEXT_BOOK || junk_text(&stem))
+        {
             continue;
         }
         let e = best.entry(stem).or_insert_with(|| (rk, c.clone(), Vec::new()));
@@ -389,7 +420,9 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
     for c in todo {
         r.point().await?;
         let name = c.name();
-        let (stem, ext) = name.rsplit_once('.').map_or((name.clone(), String::new()), |(s, e)| (s.to_owned(), e.to_ascii_lowercase()));
+        let (stem, ext) = name
+            .rsplit_once('.')
+            .map_or((name.clone(), String::new()), |(s, e)| (s.to_owned(), e.to_ascii_lowercase()));
         let comic = matches!(ext.as_str(), "cbz" | "cbr" | "cb7" | "cbt");
         let (series, number, year) = parse_comic_name(&stem);
         let mut title = if series.is_empty() { stem.clone() } else { series.clone() };
@@ -420,14 +453,17 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         d.files = vec![c.file_row(None)];
         let pics = wms_scan::sidecars::pictures::FolderPictures::read(dir);
         if let Some(p) = pics.find(wms_scan::sidecars::pictures::Role::Poster, &stem.to_lowercase()) {
-            d.pictures = Some(vec![super::store::Pic { role: "cover", source: "beside", location: p.to_string_lossy().into_owned() }]);
+            d.pictures = Some(vec![super::store::Pic {
+                role: "cover",
+                source: "beside",
+                location: p.to_string_lossy().into_owned(),
+            }]);
         }
         jobs.push(Job::of(d));
     }
     r.commit(jobs, Vec::new()).await?;
     Ok(())
 }
-
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
@@ -488,7 +524,11 @@ mod tests {
         let plain = epub(dir.path(), "plain.epub", &[("OEBPS/ch1.xhtml", b"<html>hello</html>")]);
         assert_eq!(epub_protection(&plain), None);
         let fonts = enc("http://www.idpf.org/2008/embedding", "OEBPS/f.otf");
-        let scrambled_font = epub(dir.path(), "font.epub", &[("META-INF/encryption.xml", fonts.as_bytes()), ("OEBPS/ch1.xhtml", b"<html/>")]);
+        let scrambled_font = epub(
+            dir.path(),
+            "font.epub",
+            &[("META-INF/encryption.xml", fonts.as_bytes()), ("OEBPS/ch1.xhtml", b"<html/>")],
+        );
         assert_eq!(epub_protection(&scrambled_font), None, "a scrambled font does not lock the text");
         let locked = enc("http://www.w3.org/2001/04/xmlenc#aes128-cbc", "OEBPS/ch1.xhtml");
         let drm = epub(dir.path(), "drm.epub", &[("META-INF/encryption.xml", locked.as_bytes())]);
@@ -496,9 +536,14 @@ mod tests {
         let scrambled_text = enc("http://www.idpf.org/2008/embedding", "OEBPS/ch1.xhtml");
         let weird = epub(dir.path(), "weird.epub", &[("META-INF/encryption.xml", scrambled_text.as_bytes())]);
         assert_eq!(epub_protection(&weird), Some(Protection::Copy));
-        let broken = epub(dir.path(), "broken.epub", &[("META-INF/encryption.xml", b"<<<"), ("META-INF/rights.xml", b"x")]);
+        let broken =
+            epub(dir.path(), "broken.epub", &[("META-INF/encryption.xml", b"<<<"), ("META-INF/rights.xml", b"x")]);
         assert_eq!(epub_protection(&broken), Some(Protection::Copy));
-        let noise = epub(dir.path(), "noise.epub", &[("META-INF/encryption.xml", b"<<<"), ("OEBPS/ch1.xhtml", &[0xC3, 0x28, 0, 0xFF, 0x80])]);
+        let noise = epub(
+            dir.path(),
+            "noise.epub",
+            &[("META-INF/encryption.xml", b"<<<"), ("OEBPS/ch1.xhtml", &[0xC3, 0x28, 0, 0xFF, 0x80])],
+        );
         assert_eq!(epub_protection(&noise), Some(Protection::Copy));
         let not_zip = dir.path().join("x.epub");
         std::fs::write(&not_zip, b"nothing").unwrap();

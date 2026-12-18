@@ -50,8 +50,11 @@ the base got #1116's deny.toml change (23c484e4). #1126 (child shim in `main`) i
 #1129 (module host, 6a70f084) is pinned at SDK aaad5d9 (zip 9.9.0, no advisories) with lto "fat". Only the size
 budget fails: Linux musl 16.20 MB against 16 (it was 17.03 on thin), and the base now holds the library too. Don't
 raise the budget: the goal is back toward 12 MB. Find what makes the Linux musl build about 4 MB bigger than macOS.
-The SDK rules out its own crates (no Linux-only parts that the server links), so look at musl's libc and allocator,
-and at `cargo bloat --target x86_64-unknown-linux-musl` against the darwin build. Then merge.
+Ruled out (2026-12-18): the SDK's own crates (no Linux-only parts linked), aws-lc (not in the tree; wms-net will use
+ring), and any musl-only allocator (none). Not yet done: `cargo bloat --release --crates --target
+x86_64-unknown-linux-musl -p wms-server` in Linux CI or under WSL on windows-pc; this Mac has no musl target. Part of
+the gap is likely the comparison itself: the Mac figure is arm64 (denser code, compact unwind tables), while CI's is
+x86_64 ELF with full `.eh_frame` and a static libc. So compare section sizes (`size -A`) too. Then merge.
 The SDK head past aaad5d9 (998c9b5 on) needs Rust 1.96: move rust-toolchain.toml and CI to 1.96 when the pin moves on.
 
 **Also owed (SDK sdk/witty-0.10, from SDUI):** when RS5c and RS5f are built, support two SDK forms.

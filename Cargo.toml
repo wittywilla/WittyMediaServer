@@ -132,12 +132,28 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 
 [profile.release]
+# Optimised for size: it has to fit a small PC (scripts/rust/budgets.json). Measured on the library's build, "z" is
+# about 30% smaller than 3 and uses less memory, with requests still well within the p95 budget. The crates where speed
+# shows are optimised for speed below, each kept only while the budgets job shows it pays.
+opt-level = "z"
 # Whole-program optimisation across every crate: a smaller and no slower program, for a longer release build.
 lto = "fat"
 codegen-units = 1
 # Without the symbol table: over a megabyte, and a panic still says its file and line. Keeps the binary in its budget
 # (scripts/rust/budgets.json).
 strip = "symbols"
+
+# Signing in hashes passwords on purpose slowly; sessions and backups hash and encrypt; SQLite runs every query.
+[profile.release.package.argon2]
+opt-level = 3
+[profile.release.package.blake2]
+opt-level = 3
+[profile.release.package.chacha20poly1305]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.libsqlite3-sys]
+opt-level = 3
 
 [profile.dev]
 debug = "line-tables-only"

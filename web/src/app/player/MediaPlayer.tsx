@@ -235,8 +235,10 @@ function Sheet({ tab, onTab, onClose, lists }: { tab: Tab; onTab: (t: Tab) => vo
     if (to > -2 && all.length) { e.preventDefault(); all[(to + all.length) % all.length].focus() }
   }
   return (
-    <div className="ap-dim" onClick={onClose}>
-      <div className="ap-sheet" ref={box} role="dialog" aria-modal="true" aria-label={t('Playback settings')} onClick={(e) => e.stopPropagation()} onKeyDown={keys}>
+    <>
+      {/* The picture behind, dimmed: pressing it puts the panel away, as the Rust client's does. */}
+      <button type="button" className="ap-dim" tabIndex={-1} aria-label={t('Close settings')} onClick={onClose} />
+      <div className="ap-sheet" ref={box} role="dialog" aria-modal="true" aria-label={t('Playback settings')} onKeyDown={keys}>
         <div className="ap-tabs" role="tablist">
           {TABS.map(([k, label]) => (
             <button key={k} type="button" role="tab" aria-selected={k === tab} className={'ap-tab' + (k === tab ? ' on' : '')} onClick={() => onTab(k)}>{t(label)}</button>
@@ -250,6 +252,6 @@ function Sheet({ tab, onTab, onClose, lists }: { tab: Tab; onTab: (t: Tab) => vo
           )) : <p className="ap-none">{t('Nothing here to choose from.')}</p>}
         </div>
       </div>
-    </div>
+    </>
   )
 }

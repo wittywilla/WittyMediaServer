@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Backups: making them, keeping them, checking one and bringing it back.
+
+use serde_json::json;
+use witty_client_api::types::{BackupFile, BackupJob, BackupView};
+use witty_screens::{Item, Page, Props, PropsExt};
+use wms_screens::Ask;
+
+use crate::{
+    Fault, Listing,
+    backend::{Backend, Read, get},
+    confirm_form, fault_page,
+    parts::*,
+};
+
+const ID: &str = "admin-backup";
+const TITLE: &str = "Backup";
+
+/// The weekdays, as the schedule counts them.
+const WEEKDAYS: [(&str, &str); 7] = [
+    ("0", "Sunday"),
+    ("1", "Monday"),
+    ("2", "Tuesday"),
+    ("3", "Wednesday"),
+    ("4", "Thursday"),
+    ("5", "Friday"),
+    ("6", "Saturday"),
+];
+
+/// The backup page.
+pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
+    let view: BackupView = match get(backend, &ask.viewer, Read::Backup).await {
+        Ok(v) => v,
+        Err(fault) => return fault_page(ID, TITLE, "history", &fault, "Backups aren't available on this server."),
+    };
+    let mut s = vec![text(
+        "about",
+        "body",
+        "A backup is one file with the server's accounts, settings, libraries and what it knows about them. Your media files themselves are not in it.",
+    )];
+    s.extend(confirm_form(
+        ask,
+        "Deleting a backup, changing where they are kept and bringing one back all ask for your password first.",
+    ));
+    // What is happening now.
+    if view.job.running || view.job.error.is_some() || view.job.result.is_some() {
+        s.push(list("job", "Now", "admin.backupJob", json!({}), ""));
+        if view.job.running {
+            s.push(button(
+                "stop",
+                "Stop",
+                "admin.backup.cancel",
+                json!({}),
+                "Stop what the server is doing?",
+                "secondary",
+            ));
+        }
+    }
+    if let Some(p) = &view.pending {
+        let words = format!(
+            "A restore of {} is waiting for the server to start again. Nothing has changed yet.",
+            p.name.as_deref().unwrap_or("a backup")
+        );
+        s.push(notice("pending", "warning", "A restore is waiting", &words));
+        s.push(button(
+            "cancel-restore",
+            "Take the restore back",
+            "admin.backup.cancelRestore",
+            json!({}),
+            "Take the waiting restore back?",
+            "secondary",
+        ));
+    }
+    if let Some(last) = &view.last {
+        let (tone, title) =
+            if last.ok { ("success", "The last restore worked") } else { ("danger", "The last restore failed") };
+        let mut words = format!("{} on {}.", last.name.as_deref().unwrap_or("A backup"), when(&last.at));
+        if let Some(e) = &last.error {
+            words = format!("{words} {e}");
+        }
+        s.push(notice("last-restore", tone, title, &words));
+    }
+    if let Some(e) = &view.last_error {
+        s.push(notice("last-error", "danger", "The last scheduled backup failed", e));
+    }
+    // Making one.
+    s.push(heading("make-heading", "Back up now"));
+    s.push(form(
+        "make",
+        "",
+        "admin.backup.run",
+        "",
+        "Back up now",
+        vec![list("parts", "", "admin.backupParts", json!({}), "")],
+    ));
+    // The ones there are.
+    s.push(heading("files-heading", "Your backups"));
+    s.push(list("files", "", "admin.backupFiles", json!({}), "There are no backups yet."));
+    if !view.files.is_empty() {
+        s.push(heading("restore-heading", "Bring one back"));
+        s.push(form(
+            "check",
+            "Check a backup first",
+            "admin.backup.check",
+            "",
+            "Check it",
+            vec![list("check-rows", "", "admin.backupCheck", json!({}), "")],
+        ));
+        // SDUI 9: an `upload` action, so that a backup from another computer can be sent and checked here. Until
+        // POST /api/v2/uploads exists, only a backup already in the server's backup folder can be brought back.
+        s.push(text(
+            "upload-note",
+            "caption",
+            "To bring back a backup from another computer, put its file in the backup folder first.",
+        ));
+    }
+    if view.inspection.is_some() {
+        s.push(form(
+            "restore",
+            "This backup",
+            "admin.backup.restore",
+            "",
+            "Restore",
+            vec![list("restore-rows", "", "admin.backupRestore", json!({}), "")],
+        ));
+    }
+    if !view.safety.is_empty() {
+        s.push(heading("safety-heading", "Copies kept before a restore"));
+        s.push(list("safety", "", "admin.backupSafety", json!({}), ""));
+    }
+    // Looking after them.
+    s.push(heading("schedule-heading", "Back up by itself"));
+    s.push(form(
+        "schedule",
+        "",
+        "admin.backup.schedule",
+        "",
+        "Save the schedule",
+        vec![list("schedule-rows", "", "admin.backupSchedule", json!({}), "")],
+    ));
+    s.push(heading("folder-heading", "Where they are kept"));
+    s.push(form(
+        "folder",
+        "",
+        "admin.backup.folder",
+        "",
+        "Use this folder",
+        vec![list("folder-rows", "", "admin.backupFolder", json!({}), "")],
+    ));
+    page(ID, TITLE, "history", s)
+}
+
+/// The rows of one of the backup page's lists.
+pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source: &Props) -> Result<Listing, Fault> {
+    let v: BackupView = get(backend, &ask.viewer, Read::Backup).await?;
+    Ok(match kind {
+        "admin.backupJob" => job(&v.job),
+        "admin.backupParts" => {
+            let mut rows: Vec<Item> = v
+                .parts
+                .iter()
+                .map(|p| {
+                    with_control(item(&format!("part-{}", p.id), &p.label, &p.description), switch(&format!("part-{}", p.id), p.default))
+                })
+                .collect();
+            rows.push(with_control(
+                item("password", "Password", "Optional. A password keeps the backup private, and is needed to bring it back."),
+                secret("password", "No password"),
+            ));
+            rows.into()
+        }
+        "admin.backupFiles" => v.files.iter().map(file).collect::<Vec<_>>().into(),
+        "admin.backupCheck" => {
+            let options: Vec<(&str, &str)> = v.files.iter().map(|f| (f.name.as_str(), f.name.as_str())).collect();
+            let first = v.files.first().map(|f| f.name.as_str()).unwrap_or("");
+            vec![
+                with_control(item("file", "Backup", "Which of your backups to look at"), select("file", first, &options)),
+                with_control(item("password", "Password", "Only if the backup has one"), secret("password", "No password")),
+            ]
+            .into()
+        }
+        "admin.backupRestore" => restore(&v),
+        "admin.backupSafety" => v
+            .safety
+            .iter()
+            .map(|c| {
+                with_actions(
+                    item(&c.name, &c.name, &format!("Made {}", when(&c.at))),
+                    vec![(
+                        "undo",
+                        "Go back to this",
+                        command(
+                            "admin.backup.undo",
+                            json!({"copy": c.name}),
+                            "Put the server back the way it was before that restore? What changed since is lost, and the server restarts.",
+                        ),
+                    )],
+                )
+            })
+            .collect::<Vec<_>>()
+            .into(),
+        "admin.backupSchedule" => {
+            let s = &v.schedule;
+            let mut rows = vec![
+                with_control(
+                    item("frequency", "How often", "Off, every day or once a week"),
+                    select("frequency", &word(&s.frequency), &[("off", "Never"), ("daily", "Every day"), ("weekly", "Every week")]),
+                ),
+                with_control(item("hour", "At what hour", "On the server's own clock, 0 to 23"), number("hour", i64::from(s.hour), 0, 23, "o'clock")),
+                with_control(
+                    item("weekday", "On which day", "For a weekly backup"),
+                    select("weekday", &s.weekday.to_string(), &WEEKDAYS),
+                ),
+                with_control(item("keep", "How many to keep", "The oldest automatic ones are removed"), number("keep", i64::from(s.keep), 1, 365, "backups")),
+                with_control(
+                    item(
+                        "password",
+                        "Password",
+                        if s.protected { "Automatic backups have a password. Type a new one to change it." } else { "Optional. Protects automatic backups." },
+                    ),
+                    secret("password", "No password"),
+                ),
+            ];
+            if s.protected {
+                rows.push(with_control(
+                    item("clearPassword", "Stop using a password", "Automatic backups will have none"),
+                    switch("clearPassword", false),
+                ));
+            }
+            if let Some(last) = &v.last_auto {
+                rows.push(fact("last-auto", "The last automatic backup", &when(last)));
+            }
+            rows.into()
+        }
+        "admin.backupFolder" => {
+            let mut rows = vec![with_control(
+                item(
+                    "folder",
+                    "Folder",
+                    &format!("Now: {}. The default is {}.", v.folder.as_deref().unwrap_or("not chosen"), v.default_folder.as_deref().unwrap_or("not set")),
+                ),
+                field("folder", v.chosen_folder.as_deref().unwrap_or(""), "text", "The server's own folder"),
+            )];
+            if let Some(problem) = &v.folder_problem {
+                rows.push(item("problem", "This folder can't be used", problem));
+            }
+            rows.into()
+        }
+        _ => Vec::new().into(),
+    })
+}
+
+/// What the job is doing, or how it ended.
+fn job(j: &BackupJob) -> Listing {
+    let mut rows = Vec::new();
+    let kind = match j.kind.as_ref().map(word).as_deref() {
+        Some("create") => "Backing up",
+        Some("inspect") => "Checking a backup",
+        Some("restore") => "Restoring",
+        _ => "Working",
+    };
+    if j.running {
+        let percent = if j.total > 0 { format!("{}%", (j.done * 100 / j.total).clamp(0, 100)) } else { String::new() };
+        let mut it = item("job", j.phase.as_deref().unwrap_or(kind), j.item.as_deref().unwrap_or(""));
+        it.trailing = percent;
+        rows.push(it);
+    }
+    if let Some(e) = &j.error {
+        let title = if j.needs_password { "A password is needed" } else { "It didn't work" };
+        rows.push(item("error", title, e));
+    }
+    if let Some(r) = &j.result {
+        rows.push(item("result", r, ""));
+    }
+    for (i, p) in j.problems.iter().enumerate() {
+        rows.push(item(&format!("problem-{i}"), "Needs a look", p));
+    }
+    // While it runs the page asks again every couple of seconds.
+    Listing { items: rows, refresh_sec: if j.running { 2 } else { 0 } }
+}
+
+/// One backup in the list.
+fn file(f: &BackupFile) -> Item {
+    let mut bits = vec![when(&f.created_at), if f.auto { "automatic".into() } else { "made by hand".into() }];
+    if f.protected {
+        bits.push("has a password".into());
+    }
+    if let Some(v) = &f.version {
+        bits.push(format!("server {v}"));
+    }
+    if f.elsewhere {
+        bits.push("in another folder".into());
+    }
+    let mut it = item(&f.name, &f.name, &bits.join(" · "));
+    it.trailing = bytes(f.size);
+    with_actions(
+        it,
+        vec![
+            ("download", "Download", command("admin.backup.download", json!({"name": f.name}), "")),
+            (
+                "delete",
+                "Delete",
+                command("admin.backup.delete", json!({"name": f.name}), "Delete this backup? This can't be undone."),
+            ),
+        ],
+    )
+}
+
+/// The checked backup: what is in it, and what to bring back.
+fn restore(v: &BackupView) -> Listing {
+    let Some(i) = &v.inspection else { return Vec::new().into() };
+    let mut rows = vec![
+        fact("name", "Backup", &i.name),
+        fact("made", "Made", &when(&i.created_at)),
+        fact("size", "Size", &bytes(i.size)),
+        fact("version", "From server version", &i.server_version),
+        fact("accounts", "Accounts in it", &i.accounts.len().to_string()),
+        fact("libraries", "Libraries in it", &i.libraries.len().to_string()),
+        fact("needed", "Room it needs", &bytes(i.needed)),
+    ];
+    if i.older {
+        rows.push(item("older", "From an older server", "It will be brought up to date as it is restored."));
+    }
+    for (n, line) in i.problems.iter().enumerate() {
+        rows.push(item(&format!("problem-{n}"), "A problem", line));
+    }
+    for (n, line) in i.notes.iter().enumerate() {
+        rows.push(item(&format!("note-{n}"), "Note", line));
+    }
+    for p in &i.parts {
+        let about = format!("{} · {} files, {}", p.description, p.files, bytes(p.bytes));
+        rows.push(with_control(
+            item(&format!("part-{}", p.id), &p.label, &about),
+            switch(&format!("part-{}", p.id), true),
+        ));
+    }
+    rows.push(with_control(
+        item(
+            "confirm",
+            "Type RESTORE to bring it back",
+            "This replaces what the server has now. A copy of it is kept first.",
+        ),
+        field("confirm", "", "text", "RESTORE"),
+    ));
+    rows.into()
+}

@@ -85,6 +85,12 @@ impl<T> Reply<T> {
         self.headers.append(name, value);
         self
     }
+
+    /// The value, for a caller inside the server that asks a handler the way a request would and wants the answer
+    /// itself, not its wire form.
+    pub fn into_value(self) -> T {
+        self.value
+    }
 }
 
 impl<T> From<T> for Reply<T> {
@@ -112,6 +118,21 @@ impl Problem {
             field: None,
         };
         Problem { body: Box::new(body), headers: HeaderMap::new() }
+    }
+
+    /// The status it answers with.
+    pub fn status(&self) -> u16 {
+        u16::try_from(self.body.status).unwrap_or(500)
+    }
+
+    /// Its stable code.
+    pub fn code(&self) -> &str {
+        &self.body.code
+    }
+
+    /// What it says, fit to show: the more, when there is more, else the title.
+    pub fn words(&self) -> String {
+        self.body.detail.clone().unwrap_or_else(|| self.body.title.clone())
     }
 
     /// Adds more about it, fit to show.

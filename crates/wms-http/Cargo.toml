@@ -30,6 +30,7 @@ tower-http.workspace = true
 tempfile.workspace = true
 tracing.workspace = true
 witty-client-api.workspace = true
+wms-admin-screens.workspace = true
 wms-api.workspace = true
 wms-backup.workspace = true
 wms-config.workspace = true

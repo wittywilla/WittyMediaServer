@@ -113,6 +113,8 @@ struct Inner {
     sources: HashMap<&'static str, Arc<dyn Source>>,
     titles: Option<Arc<dyn Titles>>,
     pages: Vec<Arc<dyn Pages>>,
+    /// The sources and commands areas declared, which pages may name.
+    declared: ws::ModuleSet,
     offered: Offered,
 }
 
@@ -122,6 +124,7 @@ pub struct Builder {
     sources: HashMap<&'static str, Arc<dyn Source>>,
     titles: Option<Arc<dyn Titles>>,
     pages: Vec<Arc<dyn Pages>>,
+    declared: Vec<ws::ModuleUi>,
 }
 
 impl Builder {
@@ -148,6 +151,14 @@ impl Builder {
         self
     }
 
+    /// Declares the data sources and commands an area's pages name (`<area>.<name>`), the way a module's screens file
+    /// does, so that a page can use them and the renderer knows to ask for them.
+    #[must_use]
+    pub fn declare(mut self, ui: ws::ModuleUi) -> Self {
+        self.declared.push(ui);
+        self
+    }
+
     /// The screens.
     pub fn build(self) -> Screens {
         // The catalogue is read on first use; read it now rather than in someone's first page.
@@ -157,6 +168,7 @@ impl Builder {
             sources: self.sources,
             titles: self.titles,
             pages: self.pages,
+            declared: ws::ModuleSet::new(self.declared),
             offered: Offered::default(),
         }))
     }
@@ -176,7 +188,7 @@ impl std::fmt::Debug for Screens {
 impl Screens {
     /// Starts putting them together.
     pub fn builder(core: Core) -> Builder {
-        Builder { core, sources: HashMap::new(), titles: None, pages: Vec::new() }
+        Builder { core, sources: HashMap::new(), titles: None, pages: Vec::new(), declared: Vec::new() }
     }
 
     /// A page for this person on this device.
@@ -199,6 +211,7 @@ impl Screens {
             let mut ctx = ask::context(&ask, &settings, &libraries);
             ctx.vars = vars;
             ctx.resolver = Some(&bridge);
+            ctx.ui = Some(&inner.declared);
             let doc = ws::render(&page, &ctx).map_err(|e| match e {
                 ws::RenderError::NotFound => Error::NotFound,
                 ws::RenderError::Source(m) => Error::Failed(m),

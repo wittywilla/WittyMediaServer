@@ -153,6 +153,12 @@ impl Server {
         Server::start_app(false, None, false, true, build).await
     }
 
+    /// With the administrator's screens, over the areas this server has: `with_diag` adds the logs and system facts,
+    /// `areas` the notifications, remote access and private connections.
+    pub async fn start_admin(with_diag: bool, areas: bool) -> Server {
+        Server::start_app(false, None, with_diag, areas, |app| app.admin_screens()).await
+    }
+
     async fn start_app(
         setup_from_home: bool,
         updater: Option<wms_update::Updater>,

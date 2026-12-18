@@ -34,6 +34,7 @@ witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "7a4ec
 witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "7a4ece4e88170a54986239fc459823efb0bf4e6a", default-features = false }
 witty = { git = "https://github.com/wittywilla/WittyModule", rev = "7a4ece4e88170a54986239fc459823efb0bf4e6a" }
 witty-client-api = { path = "crates/witty-client-api" }
+wms-admin-screens = { path = "crates/wms-admin-screens" }
 wms-screens = { path = "crates/wms-screens" }
 wms-api = { path = "crates/wms-api" }
 wms-backup = { path = "crates/wms-backup" }

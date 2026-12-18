@@ -287,7 +287,7 @@ async fn start(
     };
     let together = wms_together::Service::new(commands::areas::CoreSwitches(counted.clone()), wms_together::NoItems);
     let together_tasks = together.start();
-    let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone());
+    let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone()).admin_screens();
     wms_http::serve(listener, app.router(), stop).await;
     // Closes the encrypted port, and takes back what the router was asked for.
     remote.stop().await;

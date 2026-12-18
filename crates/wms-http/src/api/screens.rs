@@ -48,7 +48,7 @@ impl ScreensApi for App {
 
 impl App {
     /// Runs one of the server's own commands, answering WittyScreens' Answer.
-    async fn server_command(&self, caller: &Caller, op: &str, _body: &CommandRequest) -> Result<Value, Problem> {
+    async fn server_command(&self, caller: &Caller, op: &str, body: &CommandRequest) -> Result<Value, Problem> {
         let viewer = caller.viewer()?;
         match op {
             "refresh" => Ok(json!({"refresh": true})),
@@ -56,6 +56,8 @@ impl App {
                 self.core.sign_out(viewer, viewer.session).await.map_err(problem)?;
                 Ok(json!({"go": "/"}))
             }
+            // The administrator's screens; each handler checks the caller is an administrator again.
+            op if wms_admin_screens::is_command(op) => self.admin_command(caller, op, body).await,
             // Commands the catalogue lists that this server doesn't run yet.
             _ if witty_screens::catalogue::command(op).is_some() => Err(Problem::planned(op)),
             _ => Err(no_such_command()),

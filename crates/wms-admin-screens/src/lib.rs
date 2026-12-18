@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The administrator's screens: settings, backup, logs, health, updates, remote access and private connections, and
+//! notifications.
+//!
+//! They replace the hand-built admin pages. Each is a WittyScreens page the server renders for an administrator, from
+//! what the server's areas say (through [`Backend`], which answers the way the areas' own JSON routes do), so every app
+//! draws them the same way. The pages' data sources and commands are declared here under the name `admin`
+//! ([`declaration`]), and the commands themselves run in the server's HTTP layer, which calls the same functions as the
+//! JSON routes.
+//!
+//! Page ids: `admin/settings` (an index of every screen), `admin/settings/<section>`, `admin/backup`, `admin/logs`,
+//! `admin/health`, `admin/update`, `admin/connect` and `admin/notifications`.
+
+mod backend;
+mod backup;
+mod connect;
+mod declare;
+mod health;
+mod logs;
+mod notifications;
+mod parts;
+mod settings;
+mod update;
+
+use std::sync::Arc;
+
+use serde_json::json;
+use witty_screens::{Item, Page, SourceError, SourceRequest, SourceResult};
+use wms_screens::{Ask, BoxFuture, Error, Pages, Source};
+
+pub use backend::{Backend, Fault, Read};
+pub use declare::{COMMANDS, Command, declaration, is_command};
+
+use parts::{field, form, heading, item, list, notice, page, secret, text, with_control};
+
+/// The prefix of every page's id.
+pub const PREFIX: &str = "admin/";
+
+/// What a data source answers: the rows, and how soon the page should ask again.
+#[derive(Debug, Default)]
+pub(crate) struct Listing {
+    pub items: Vec<Item>,
+    pub refresh_sec: i64,
+}
+
+impl From<Vec<Item>> for Listing {
+    fn from(items: Vec<Item>) -> Self {
+        Listing { items, refresh_sec: 0 }
+    }
+}
+
+/// The administrator's screens.
+pub struct Admin {
+    backend: Arc<dyn Backend>,
+}
+
+impl Admin {
+    /// The screens, over what the server's areas say.
+    pub fn new(backend: Arc<dyn Backend>) -> Arc<Admin> {
+        Arc::new(Admin { backend })
+    }
+}
+
+/// The page that says why an area has nothing to show: it isn't on this server, or it failed.
+pub(crate) fn fault_page(id: &str, title: &str, icon: &str, fault: &Fault, missing: &str) -> Page {
+    match fault {
+        Fault::Unavailable(_) => parts::unavailable(id, title, icon, missing),
+        Fault::Failed(words) => page(
+            id,
+            title,
+            icon,
+            vec![
+                notice("failed", "danger", "That didn't work", words),
+                parts::button("again", "Try again", "refresh", json!({}), "", "primary"),
+            ],
+        ),
+    }
+}
+
+/// A form that asks for the password again, shown only while this session has not been confirmed lately. What can't be
+/// undone asks for it, and it stays good for ten minutes.
+pub(crate) fn confirm_form(ask: &Ask, why: &str) -> Vec<witty_screens::Section> {
+    if ask.viewer.confirmed().is_ok() {
+        return Vec::new();
+    }
+    vec![
+        heading("confirm-heading", "Confirm it's you"),
+        text("confirm-why", "body", why),
+        form(
+            "confirm",
+            "",
+            "admin.confirm",
+            "",
+            "Confirm",
+            vec![list("confirm-rows", "", "admin.confirmFields", json!({}), "")],
+        ),
+    ]
+}
+
+/// The rows of the confirm form: the password, and the sign-in code when the account has one.
+fn confirm_items(ask: &Ask) -> Vec<Item> {
+    let mut rows = vec![with_control(item("password", "Your password", ""), secret("password", ""))];
+    if ask.viewer.account.two_factor {
+        rows.push(with_control(
+            item("code", "Your sign-in code", "From your authenticator"),
+            field("code", "", "text", "123456"),
+        ));
+    }
+    rows
+}
+
+impl Pages for Admin {
+    fn prefix(&self) -> &str {
+        PREFIX
+    }
+
+    fn page<'a>(&'a self, ask: &'a Ask, id: &'a str) -> BoxFuture<'a, Result<Option<Page>, Error>> {
+        Box::pin(async move {
+            // Only administrators have these screens; for anyone else there are none.
+            if !ask.viewer.is_admin() {
+                return Ok(None);
+            }
+            let Some(rest) = id.strip_prefix(PREFIX) else { return Ok(None) };
+            let backend = self.backend.as_ref();
+            Ok(match rest {
+                "backup" => Some(backup::page(backend, ask).await),
+                "logs" => Some(logs::page(backend, ask).await),
+                "health" => Some(health::page(backend, ask).await),
+                "update" => Some(update::page(backend, ask).await),
+                "connect" => Some(connect::page(backend, ask).await),
+                "notifications" => Some(notifications::page(backend, ask).await),
+                other => settings::page(other),
+            })
+        })
+    }
+}
+
+impl Source for Admin {
+    fn types(&self) -> &[&'static str] {
+        &declare::SOURCE_TYPES
+    }
+
+    fn items<'a>(&'a self, ask: &'a Ask, req: SourceRequest) -> BoxFuture<'a, Result<SourceResult, SourceError>> {
+        Box::pin(async move {
+            // A source never answers for anyone but an administrator, whatever page asked.
+            if !ask.viewer.is_admin() {
+                return Err(SourceError::NotFound);
+            }
+            let kind = req.source.get("type").and_then(serde_json::Value::as_str).unwrap_or_default().to_owned();
+            let backend = self.backend.as_ref();
+            let source = &req.source;
+            let listing = match kind.as_str() {
+                "admin.confirmFields" => Ok(confirm_items(ask).into()),
+                "admin.settings" => settings::items(backend, ask, source).await,
+                k if k.starts_with("admin.backup") => backup::items(backend, ask, k, source).await,
+                k if k.starts_with("admin.log") => logs::items(backend, ask, k, source).await,
+                k if k.starts_with("admin.health") => health::items(backend, ask, k, source).await,
+                k if k.starts_with("admin.update") => update::items(backend, ask, k, source).await,
+                k if k.starts_with("admin.remote") || k.starts_with("admin.p2p") => {
+                    connect::items(backend, ask, k, source).await
+                }
+                k if k.starts_with("admin.notify") => notifications::items(backend, ask, k, source).await,
+                _ => return Err(SourceError::NotFound),
+            };
+            match listing {
+                Ok(l) => {
+                    let total = l.items.len();
+                    let items: Vec<Item> = l.items.into_iter().skip(req.offset).take(req.limit.max(1)).collect();
+                    let more = req.offset + items.len() < total;
+                    Ok(SourceResult { items, more, total, refresh_sec: l.refresh_sec, ..SourceResult::default() })
+                }
+                Err(fault) => Err(SourceError::Failed(fault.words().to_owned())),
+            }
+        })
+    }
+}

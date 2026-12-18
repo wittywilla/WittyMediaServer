@@ -75,6 +75,7 @@ async fn a_command_runs_only_when_a_page_offered_it() {
     let ask = r#"{"screen":"home"}"#;
     let (status, _, body) = server.json("/api/v2/commands/refresh", &auth, ask).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "nothing was offered yet: {body}");
+    assert!(body.contains(r#""code":"not_offered""#), "{body}");
     let (status, _, _) = server.json("/api/v2/commands/a%20b", &auth, ask).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _, _) = server.json("/api/v2/commands/refresh", &[], ask).await;

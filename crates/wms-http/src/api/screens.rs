@@ -34,7 +34,8 @@ impl ScreensApi for App {
         }
         // The page this person was sent has to have offered it; the command's own handler checks permission again.
         if !self.screens.offered(viewer.session, &body.screen, &op) {
-            return Err(Problem::forbidden().detail("That page didn't offer this command."));
+            return Err(Problem::new(StatusCode::FORBIDDEN, "not_offered", "That page didn't offer this command")
+                .detail("Ask for the page again: the command has to be on the page this device was last sent."));
         }
         let answer = match op.split_once(':') {
             Some((module, _)) => self.module_command(module, &op).await?,

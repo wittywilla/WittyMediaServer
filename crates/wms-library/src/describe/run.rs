@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 use wms_core::Change;
 use wms_db::rusqlite::{Connection, OptionalExtension};
+use wms_metadata::SearchQuery;
 use wms_metadata::merge::{self, MatchState, TitleKind, TitleState};
 use wms_metadata::model::{Details, Episodes, Source};
-use wms_metadata::SearchQuery;
 use wms_scan::names;
 
 use super::local::{self, Where};
@@ -94,7 +94,9 @@ fn show_dir_of(c: &Connection, t: &Title, lib: &LibCtx) -> Result<Option<PathBuf
     // The folder above the file, and above a season folder.
     let mut dir = Path::new(&first).parent().map(Path::to_path_buf);
     if let Some(d) = &dir
-        && d.file_name().and_then(|n| n.to_str()).is_some_and(|n| names::episode::season_dir_number(n).is_some() || names::episode::is_specials_dir(n))
+        && d.file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| names::episode::season_dir_number(n).is_some() || names::episode::is_specials_dir(n))
     {
         dir = d.parent().map(Path::to_path_buf);
     }
@@ -112,7 +114,10 @@ pub(crate) fn read_inputs(c: &Connection, id: i64) -> Result<Inputs, Error> {
     let mut episodes = Vec::new();
     match title.state.kind {
         TitleKind::Show => {
-            let base = Path::new(&title.key).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| title.key.clone());
+            let base = Path::new(&title.key)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| title.key.clone());
             let (n, y) = names::parse_name(&base);
             file_name = n;
             file_year = y;
@@ -140,7 +145,12 @@ pub(crate) fn read_inputs(c: &Connection, id: i64) -> Result<Inputs, Error> {
         TitleKind::Film => {
             at.media = media_of(c, id)?;
             if let Some(m) = &at.media {
-                let root = lib.roots.iter().find(|r| m.starts_with(r)).cloned().unwrap_or_else(|| m.parent().unwrap_or(m).to_path_buf());
+                let root = lib
+                    .roots
+                    .iter()
+                    .find(|r| m.starts_with(r))
+                    .cloned()
+                    .unwrap_or_else(|| m.parent().unwrap_or(m).to_path_buf());
                 at.disc = m.is_dir();
                 let opts = names::ParseOptions { disc: at.disc, ..names::ParseOptions::default() };
                 let p = names::parse_path_with(lib.kind, &root, m, &opts);
@@ -150,7 +160,10 @@ pub(crate) fn read_inputs(c: &Connection, id: i64) -> Result<Inputs, Error> {
                 at.name_year = file_year;
             }
             if file_name.is_empty() {
-                let base = Path::new(&title.key).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| title.key.clone());
+                let base = Path::new(&title.key)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| title.key.clone());
                 let (n, y) = names::parse_name(&base);
                 file_name = n;
                 file_year = y;
@@ -245,8 +258,12 @@ pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found
     if t.meta.match_state == MatchState::None {
         return out;
     }
-    let provider = t.provider.clone().filter(|(src, id)| !id.is_empty() && s.meta.is_available(src) && !matches!(src, Source::Agent(_)));
-    let backfill = !inp.has_credits && matches!(provider, Some((Source::Tmdb | Source::TmdbTv | Source::Tvdb | Source::Tvmaze, _)));
+    let provider = t
+        .provider
+        .clone()
+        .filter(|(src, id)| !id.is_empty() && s.meta.is_available(src) && !matches!(src, Source::Agent(_)));
+    let backfill = !inp.has_credits
+        && matches!(provider, Some((Source::Tmdb | Source::TmdbTv | Source::Tvdb | Source::Tvmaze, _)));
     out.backfill = backfill;
     let done = !t.field("overview").is_empty() && !t.field("poster").is_empty() && !backfill;
     let details = if let Some((src, id)) = provider {
@@ -277,7 +294,8 @@ pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found
     let Some(mut d) = details else { return out };
     let matched_before = inp.title.state.provider.is_some();
     // A refresh of a match from its source takes what the source says now; a first lookup fills gaps.
-    let only = if full && matched_before && t.meta.match_state == MatchState::Auto { None } else { Some(fillable(t, &d)) };
+    let only =
+        if full && matched_before && t.meta.match_state == MatchState::Auto { None } else { Some(fillable(t, &d)) };
     let wanted: BTreeSet<String> = match &only {
         Some(o) => art_in(o),
         None => ART_FIELDS.iter().map(|f| (*f).to_string()).filter(|f| t.has_field(f)).collect(),
@@ -360,7 +378,9 @@ pub(crate) fn fill_episode(t: &mut Title, provider: &Source, eps: &Episodes) -> 
         t.state.meta.sources.insert("title".into(), provider.clone());
         t.state.meta.sources.insert("sortTitle".into(), provider.clone());
     }
-    if !t.state.field("overview").is_empty() && t.state.source_of("overview").is_none_or(|s| !matches!(s, Source::You | Source::Nfo | Source::WittyInfo)) {
+    if !t.state.field("overview").is_empty()
+        && t.state.source_of("overview").is_none_or(|s| !matches!(s, Source::You | Source::Nfo | Source::WittyInfo))
+    {
         t.state.meta.sources.insert("overview".into(), provider.clone());
     }
     t.state.keep_locked(&prev);

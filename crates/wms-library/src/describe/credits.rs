@@ -107,7 +107,11 @@ pub(crate) fn stored_of_file(source: &str, c: &wms_scan::sidecars::people::Credi
 fn person_for(c: &Connection, cr: &StoredCredit) -> Result<i64, Error> {
     for (svc, id) in &cr.ids {
         let found: Option<i64> = c
-            .query_row("SELECT id FROM people WHERE json_extract(ids, '$.' || ?1) = ?2 LIMIT 1", params![svc, id], |r| r.get(0))
+            .query_row(
+                "SELECT id FROM people WHERE json_extract(ids, '$.' || ?1) = ?2 LIMIT 1",
+                params![svc, id],
+                |r| r.get(0),
+            )
             .optional()?;
         if let Some(p) = found {
             merge_person(c, p, cr)?;

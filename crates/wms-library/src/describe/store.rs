@@ -230,7 +230,8 @@ pub(crate) fn load(c: &Connection, id: i64) -> Result<Title, Error> {
         }
     }
     let _ = &mut put;
-    let locks: BTreeSet<String> = serde_json::from_str::<Vec<String>>(&row.21).unwrap_or_default().into_iter().collect();
+    let locks: BTreeSet<String> =
+        serde_json::from_str::<Vec<String>>(&row.21).unwrap_or_default().into_iter().collect();
     let mut meta = TitleMeta { locks, sources, ..TitleMeta::default() };
     let m: Option<(String, String, String, String, i64, String)> = c
         .query_row(
@@ -250,13 +251,17 @@ pub(crate) fn load(c: &Connection, id: i64) -> Result<Title, Error> {
         let base: BTreeMap<String, (String, String)> = serde_json::from_str(&baseline).unwrap_or_default();
         meta.baseline = base
             .into_iter()
-            .map(|(f, (value, source))| (f, Baseline { value, source: (!source.is_empty()).then(|| Source::parse(&source)) }))
+            .map(|(f, (value, source))| {
+                (f, Baseline { value, source: (!source.is_empty()).then(|| Source::parse(&source)) })
+            })
             .collect();
         facts_asked = asked != 0;
     }
     // What was suggested in the background.
     let sug: Option<(String, i64)> = c
-        .query_row("SELECT candidates, at FROM match_suggestions WHERE item_id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .query_row("SELECT candidates, at FROM match_suggestions WHERE item_id = ?1", [id], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
         .optional()?;
     if let Some((cands, at)) = sug {
         meta.suggestions = serde_json::from_str(&cands).unwrap_or_default();
@@ -298,7 +303,11 @@ pub(crate) fn id_key(s: &Source) -> String {
 /// Finds the season of a show with this number, or makes it. Returns its id.
 fn season_of(c: &Connection, show: i64, library: i64, number: i64) -> Result<i64, Error> {
     if let Some(id) = c
-        .query_row("SELECT id FROM items WHERE parent_id = ?1 AND kind = 'season' AND number = ?2", params![show, number], |r| r.get(0))
+        .query_row(
+            "SELECT id FROM items WHERE parent_id = ?1 AND kind = 'season' AND number = ?2",
+            params![show, number],
+            |r| r.get(0),
+        )
         .optional()?
     {
         return Ok(id);
@@ -353,7 +362,9 @@ pub(crate) fn save(c: &Connection, t: &mut Title, country: &str) -> Result<(), E
         (MatchState::Manual, _) => "manual",
         (MatchState::None, _) => "none",
         (MatchState::Auto, Some(_)) => "matched",
-        (MatchState::Auto, None) if t.match_word == "needs-look" && !t.state.meta.suggestions.is_empty() => "needs-look",
+        (MatchState::Auto, None) if t.match_word == "needs-look" && !t.state.meta.suggestions.is_empty() => {
+            "needs-look"
+        }
         (MatchState::Auto, None) => "unmatched",
     };
     t.match_word = word.to_string();

@@ -222,7 +222,10 @@ fn forget_details(
             for f in ART_FIELDS {
                 if store::role_of(kind, f) == role && !keep.contains_key(f) && t.state.has_field(f) {
                     t.state.fields.insert(f.into(), location.clone());
-                    t.state.meta.sources.insert(f.into(), if source == "embedded" { Source::Probe } else { Source::Local });
+                    t.state
+                        .meta
+                        .sources
+                        .insert(f.into(), if source == "embedded" { Source::Probe } else { Source::Local });
                 }
             }
         }

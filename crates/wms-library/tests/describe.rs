@@ -14,9 +14,9 @@ use serde_json::json;
 use wms_core::Core;
 use wms_db::Db;
 use wms_library::{DescribeSettings, Library, Sources};
+use wms_library::{ForgetWhat, HealthQuery, StopFlag};
 use wms_metadata::config::{Config, Pacing, Secret};
 use wms_metadata::merge::EpisodeNumber;
-use wms_library::{ForgetWhat, HealthQuery, StopFlag};
 use wms_metadata::{FixtureFetch, Source};
 use wms_pictures::ImageCache;
 
@@ -61,8 +61,11 @@ pub fn sources(w: &World, f: FixtureFetch, cfg: Config) -> (Sources, Arc<Fixture
     let f = Arc::new(f);
     let meta = Arc::new(wms_metadata::Sources::new(cfg, f.clone()));
     let images = ImageCache::new(w.dir.path().join("images"));
-    let s = Sources::new(meta, f.clone(), images)
-        .with_settings(DescribeSettings { save_metadata: false, save_wittyinfo: false, ..DescribeSettings::default() });
+    let s = Sources::new(meta, f.clone(), images).with_settings(DescribeSettings {
+        save_metadata: false,
+        save_wittyinfo: false,
+        ..DescribeSettings::default()
+    });
     (s, f)
 }
 
@@ -100,29 +103,31 @@ pub async fn add_film(w: &World, file: &str) -> i64 {
     std::fs::write(&path, b"x").unwrap();
     let media = w.media.to_string_lossy().into_owned();
     let (path, name) = (path.to_string_lossy().into_owned(), file.to_string());
-    w.db
-        .write(move |tx| {
-            tx.execute("INSERT OR IGNORE INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
-            tx.execute("INSERT OR IGNORE INTO library_folders (library_id, position, path) VALUES (1, 0, ?1)", [media])?;
-            let stem = name.rsplit_once('.').map_or(name.as_str(), |x| x.0).rsplit('/').next().unwrap().to_string();
-            let (title, year) = match stem.rsplit_once(" (") {
-                Some((t, y)) => (t.to_string(), y.trim_end_matches(')').parse::<i64>().ok()),
-                None => (stem.clone(), None),
-            };
-            tx.execute(
-                "INSERT INTO items (library_id, kind, key, title, sort_title, year, added_at, updated_at, describe)
+    w.db.write(move |tx| {
+        tx.execute(
+            "INSERT OR IGNORE INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)",
+            [],
+        )?;
+        tx.execute("INSERT OR IGNORE INTO library_folders (library_id, position, path) VALUES (1, 0, ?1)", [media])?;
+        let stem = name.rsplit_once('.').map_or(name.as_str(), |x| x.0).rsplit('/').next().unwrap().to_string();
+        let (title, year) = match stem.rsplit_once(" (") {
+            Some((t, y)) => (t.to_string(), y.trim_end_matches(')').parse::<i64>().ok()),
+            None => (stem.clone(), None),
+        };
+        tx.execute(
+            "INSERT INTO items (library_id, kind, key, title, sort_title, year, added_at, updated_at, describe)
                  VALUES (1, 'movie', ?1, ?2, lower(?2), ?3, 0, 0, 1)",
-                wms_db::rusqlite::params![path, title, year],
-            )?;
-            let id = tx.last_insert_rowid();
-            tx.execute(
-                "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 0, ?2, 1, 0)",
-                wms_db::rusqlite::params![id, path],
-            )?;
-            Ok::<_, wms_library::Error>(id)
-        })
-        .await
-        .unwrap()
+            wms_db::rusqlite::params![path, title, year],
+        )?;
+        let id = tx.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 0, ?2, 1, 0)",
+            wms_db::rusqlite::params![id, path],
+        )?;
+        Ok::<_, wms_library::Error>(id)
+    })
+    .await
+    .unwrap()
 }
 
 pub async fn fields(w: &World, id: i64) -> BTreeMap<String, String> {
@@ -148,7 +153,10 @@ async fn a_film_is_matched_and_described() {
 }
 
 fn with_second(f: FixtureFetch) -> FixtureFetch {
-    f.json("/movie/12", json!({"id": 12, "title": "Paper Lantern Returns", "release_date": "2015-01-01", "overview": "Again."}))
+    f.json(
+        "/movie/12",
+        json!({"id": 12, "title": "Paper Lantern Returns", "release_date": "2015-01-01", "overview": "Again."}),
+    )
 }
 
 async fn provider(w: &World, id: i64) -> (Option<String>, String) {
@@ -168,9 +176,13 @@ async fn a_corrected_match_survives_refresh_and_rescan() {
     w.library.refresh_item(id, None, &s).await.unwrap();
     assert_eq!(provider(&w, id).await.0.as_deref(), Some("12"));
     // A rescan rewrites the item row from the file name.
-    w.db.write(move |tx| Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET title = 'The Paper Lantern', overview = NULL WHERE id = ?1", [id])?))
-        .await
-        .unwrap();
+    w.db.write(move |tx| {
+        Ok::<_, wms_library::Error>(
+            tx.execute("UPDATE items SET title = 'The Paper Lantern', overview = NULL WHERE id = ?1", [id])?,
+        )
+    })
+    .await
+    .unwrap();
     w.library.describe_items(1, &[id], false, &s).await.unwrap();
     assert_eq!(provider(&w, id).await, (Some("12".into()), "manual".into()));
 }
@@ -187,9 +199,11 @@ async fn locked_fields_survive_everything() {
     w.library.edit_item(id, ch, true, None).await.unwrap();
     w.library.refresh_item(id, None, &s).await.unwrap();
     assert_eq!(fields(&w, id).await["overview"], "Mine.");
-    w.db.write(move |tx| Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET overview = 'Other' WHERE id = ?1", [id])?))
-        .await
-        .unwrap();
+    w.db.write(move |tx| {
+        Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET overview = 'Other' WHERE id = ?1", [id])?)
+    })
+    .await
+    .unwrap();
     w.library.describe_items(1, &[id], true, &s).await.unwrap();
     assert_eq!(fields(&w, id).await["overview"], "Mine.");
     w.library.forget(Some(1), ForgetWhat { files: false, details: true }, &s).await.unwrap();
@@ -310,13 +324,23 @@ async fn stale_art_points_at_the_next_best_picture() {
     let id = add_film(&w, "Lamp (2011)/Lamp (2011).mkv").await;
     let old = w.media.join("Lamp (2011)/gone.jpg").to_string_lossy().into_owned();
     std::fs::write(w.media.join("Lamp (2011)/poster.jpg"), png()).unwrap();
-    w.db.write(move |tx| Ok::<_, wms_library::Error>(tx.execute("INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'poster', 'beside', ?2)", wms_db::rusqlite::params![id, old])?))
-        .await
-        .unwrap();
+    w.db.write(move |tx| {
+        Ok::<_, wms_library::Error>(tx.execute(
+            "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'poster', 'beside', ?2)",
+            wms_db::rusqlite::params![id, old],
+        )?)
+    })
+    .await
+    .unwrap();
     assert_eq!(w.library.fix_stale_art(1).await.unwrap(), 1);
-    let loc: String = w
-        .db
-        .read(move |c| Ok::<_, wms_library::Error>(c.query_row("SELECT location FROM item_pictures WHERE item_id = ?1 AND role = 'poster'", [id], |r| r.get(0))?))
+    let loc: String =
+        w.db.read(move |c| {
+            Ok::<_, wms_library::Error>(c.query_row(
+                "SELECT location FROM item_pictures WHERE item_id = ?1 AND role = 'poster'",
+                [id],
+                |r| r.get(0),
+            )?)
+        })
         .await
         .unwrap();
     assert!(loc.ends_with("poster.jpg"));
@@ -330,9 +354,14 @@ async fn a_title_with_no_poster_gets_one_made_from_its_title() {
     s.settings.no_poster = wms_pictures::NoPoster::Title;
     let r = w.library.make_posters(1, &s, None).await.unwrap();
     assert_eq!(r.titles, 1);
-    let loc: String = w
-        .db
-        .read(move |c| Ok::<_, wms_library::Error>(c.query_row("SELECT location FROM item_pictures WHERE item_id = ?1 AND role = 'poster'", [id], |r| r.get(0))?))
+    let loc: String =
+        w.db.read(move |c| {
+            Ok::<_, wms_library::Error>(c.query_row(
+                "SELECT location FROM item_pictures WHERE item_id = ?1 AND role = 'poster'",
+                [id],
+                |r| r.get(0),
+            )?)
+        })
         .await
         .unwrap();
     assert!(loc.starts_with("cache:"));
@@ -344,46 +373,46 @@ pub async fn add_show(w: &World, name: &str, episodes: &[(i64, &str)]) -> (i64, 
     let dir = w.media.join(name);
     std::fs::create_dir_all(&dir).unwrap();
     let folder = w.media.to_string_lossy().into_owned();
-    let (name, eps): (String, Vec<(i64, String)>) = (name.into(), episodes.iter().map(|(n, f)| (*n, (*f).into())).collect());
+    let (name, eps): (String, Vec<(i64, String)>) =
+        (name.into(), episodes.iter().map(|(n, f)| (*n, (*f).into())).collect());
     let dirs = dir.to_string_lossy().into_owned();
     for (_, f) in &eps {
         std::fs::write(dir.join(f), b"x").unwrap();
     }
-    w.db
-        .write(move |tx| {
-            tx.execute("INSERT OR IGNORE INTO libraries (id, name, kind, created_at) VALUES (2, 'Shows', 'shows', 0)", [])?;
-            tx.execute("INSERT OR IGNORE INTO library_folders (library_id, position, path) VALUES (2, 0, ?1)", [folder])?;
-            tx.execute(
-                "INSERT INTO items (library_id, kind, key, title, sort_title, added_at, updated_at, describe)
+    w.db.write(move |tx| {
+        tx.execute("INSERT OR IGNORE INTO libraries (id, name, kind, created_at) VALUES (2, 'Shows', 'shows', 0)", [])?;
+        tx.execute("INSERT OR IGNORE INTO library_folders (library_id, position, path) VALUES (2, 0, ?1)", [folder])?;
+        tx.execute(
+            "INSERT INTO items (library_id, kind, key, title, sort_title, added_at, updated_at, describe)
                  VALUES (2, 'show', ?1, ?2, lower(?2), 0, 0, 1)",
-                wms_db::rusqlite::params![dirs, name],
-            )?;
-            let show = tx.last_insert_rowid();
+            wms_db::rusqlite::params![dirs, name],
+        )?;
+        let show = tx.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, number, added_at, updated_at)
+                 VALUES (2, ?1, 'season', 'season:1', 'Season 1', 'season 1', 1, 0, 0)",
+            [show],
+        )?;
+        let season = tx.last_insert_rowid();
+        let mut ids = vec![];
+        for (n, f) in &eps {
+            let path = format!("{dirs}/{f}");
             tx.execute(
                 "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, number, added_at, updated_at)
-                 VALUES (2, ?1, 'season', 'season:1', 'Season 1', 'season 1', 1, 0, 0)",
-                [show],
-            )?;
-            let season = tx.last_insert_rowid();
-            let mut ids = vec![];
-            for (n, f) in &eps {
-                let path = format!("{dirs}/{f}");
-                tx.execute(
-                    "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, number, added_at, updated_at)
                      VALUES (2, ?1, 'episode', ?2, ?3, lower(?3), ?4, 0, 0)",
-                    wms_db::rusqlite::params![season, path, format!("Episode {n}"), n],
-                )?;
-                let id = tx.last_insert_rowid();
-                tx.execute(
-                    "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 0, ?2, 1, 0)",
-                    wms_db::rusqlite::params![id, path],
-                )?;
-                ids.push(id);
-            }
-            Ok::<_, wms_library::Error>((show, season, ids))
-        })
-        .await
-        .unwrap()
+                wms_db::rusqlite::params![season, path, format!("Episode {n}"), n],
+            )?;
+            let id = tx.last_insert_rowid();
+            tx.execute(
+                "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 0, ?2, 1, 0)",
+                wms_db::rusqlite::params![id, path],
+            )?;
+            ids.push(id);
+        }
+        Ok::<_, wms_library::Error>((show, season, ids))
+    })
+    .await
+    .unwrap()
 }
 
 fn harbour_fetch() -> FixtureFetch {
@@ -399,16 +428,15 @@ fn harbour_fetch() -> FixtureFetch {
 }
 
 async fn episode_numbers(w: &World, id: i64) -> (Option<i64>, Option<i64>) {
-    w.db
-        .read(move |c| {
-            Ok::<_, wms_library::Error>(c.query_row(
-                "SELECT p.number, e.number FROM items e JOIN items p ON p.id = e.parent_id WHERE e.id = ?1",
-                [id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )?)
-        })
-        .await
-        .unwrap()
+    w.db.read(move |c| {
+        Ok::<_, wms_library::Error>(c.query_row(
+            "SELECT p.number, e.number FROM items e JOIN items p ON p.id = e.parent_id WHERE e.id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    })
+    .await
+    .unwrap()
 }
 
 // Go: TestRenumberedEpisodesStay
@@ -420,16 +448,24 @@ async fn renumbered_episodes_stay() {
     let ep = eps[0];
     let n = w
         .library
-        .remap_episodes(show, vec![EpisodeNumber { id: ep, season: Some(3), episode: Some(7), episode_end: None }], None, &s)
+        .remap_episodes(
+            show,
+            vec![EpisodeNumber { id: ep, season: Some(3), episode: Some(7), episode_end: None }],
+            None,
+            &s,
+        )
         .await
         .unwrap();
     assert_eq!(n, 1);
     assert_eq!(episode_numbers(&w, ep).await, (Some(3), Some(7)));
     // A rescan finds the file again and puts it back where its name says.
-    w.db
-        .write(move |tx| Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET parent_id = ?2, number = 1 WHERE id = ?1", [ep, season])?))
-        .await
-        .unwrap();
+    w.db.write(move |tx| {
+        Ok::<_, wms_library::Error>(
+            tx.execute("UPDATE items SET parent_id = ?2, number = 1 WHERE id = ?1", [ep, season])?,
+        )
+    })
+    .await
+    .unwrap();
     let map = w.library.episode_map(show, &s).await.unwrap();
     assert_eq!((map.rows[0].season, map.rows[0].episode, map.rows[0].locked), (Some(3), Some(7), true));
     w.library.describe_items(2, &[ep], true, &s).await.unwrap();
@@ -453,7 +489,12 @@ async fn a_remapped_episode_is_filled_from_the_service() {
     assert_eq!(map.listed.len(), 2);
     let n = w
         .library
-        .remap_episodes(show, vec![EpisodeNumber { id: eps[0], season: Some(1), episode: Some(2), episode_end: None }], None, &s)
+        .remap_episodes(
+            show,
+            vec![EpisodeNumber { id: eps[0], season: Some(1), episode: Some(2), episode_end: None }],
+            None,
+            &s,
+        )
         .await
         .unwrap();
     assert_eq!(n, 1);
@@ -474,7 +515,11 @@ async fn the_match_queue_filters_scores_and_suggests() {
     w.library.describe_items(1, &[known], false, &s).await.unwrap();
     w.library.match_apply(chosen, Source::Tmdb, "12", None, None, &s).await.unwrap();
 
-    let q = |state: Option<&str>| wms_library::QueueQuery { library: Some(1), state: state.map(Into::into), ..Default::default() };
+    let q = |state: Option<&str>| wms_library::QueueQuery {
+        library: Some(1),
+        state: state.map(Into::into),
+        ..Default::default()
+    };
     let all = w.library.match_queue(q(Some("all"))).await.unwrap();
     assert_eq!(all.total, 3);
     let by = |id: i64| all.rows.iter().find(|r| r.id == id).unwrap();
@@ -490,7 +535,16 @@ async fn the_match_queue_filters_scores_and_suggests() {
     assert!(look.rows.iter().any(|r| r.id == odd));
     assert!(look.rows.iter().all(|r| r.id != chosen));
     assert_eq!(w.library.match_queue(q(Some("manual"))).await.unwrap().total, 1);
-    let paged = w.library.match_queue(wms_library::QueueQuery { limit: Some(1), offset: 1, state: Some("all".into()), ..Default::default() }).await.unwrap();
+    let paged = w
+        .library
+        .match_queue(wms_library::QueueQuery {
+            limit: Some(1),
+            offset: 1,
+            state: Some("all".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
     assert_eq!((paged.rows.len(), paged.total), (1, 3));
 
     // Background suggestions fill what needs a look and choose nothing.
@@ -593,14 +647,13 @@ async fn health_lists_each_kind_of_problem_with_fixes() {
     let dup = add_film(&w, "copies/The Paper Lantern (2011).mkv").await;
     let (s, _) = sources(&w, lantern_fetch(), config());
     w.library.describe_items(1, &[a, dup], false, &s).await.unwrap();
-    w.db
-        .write(move |tx| {
-            tx.execute("UPDATE media_files SET missing = 1 WHERE item_id = ?1", [gone])?;
-            tx.execute("UPDATE items SET missing = 1 WHERE id = ?1", [gone])?;
-            Ok::<_, wms_library::Error>(())
-        })
-        .await
-        .unwrap();
+    w.db.write(move |tx| {
+        tx.execute("UPDATE media_files SET missing = 1 WHERE item_id = ?1", [gone])?;
+        tx.execute("UPDATE items SET missing = 1 WHERE id = ?1", [gone])?;
+        Ok::<_, wms_library::Error>(())
+    })
+    .await
+    .unwrap();
     let q = || HealthQuery { limit: 25, ..HealthQuery::default() };
     let r = w.library.health(q()).await.unwrap();
     let unmatched = section(&r, "unmatched");
@@ -696,10 +749,13 @@ async fn saving_is_off_for_read_only_libraries_and_the_setting() {
     w.library.describe_items(1, &[id], false, &s).await.unwrap();
     assert!(w.library.save_item_metadata(id, &s).await.unwrap().skipped.is_some());
     let s = with_saving(s);
-    w.db
-        .write(|tx| Ok::<_, wms_library::Error>(tx.execute("INSERT INTO library_options (library_id, options) VALUES (1, '{\"readOnly\": true}')", [])?))
-        .await
-        .unwrap();
+    w.db.write(|tx| {
+        Ok::<_, wms_library::Error>(
+            tx.execute("INSERT INTO library_options (library_id, options) VALUES (1, '{\"readOnly\": true}')", [])?,
+        )
+    })
+    .await
+    .unwrap();
     assert!(w.library.save_item_metadata(id, &s).await.unwrap().skipped.is_some());
     assert!(!w.media.join("Lamp (2011)/poster.jpg").exists());
 }
@@ -709,9 +765,15 @@ async fn network_facts_are_filled_once_for_shows_without_them() {
     let w = world().await;
     let (show, _, _) = add_show(&w, "Harbour Nights", &[(1, "Harbour Nights - S01E01.mkv")]).await;
     let maze = FixtureFetch::new()
-        .json("/search/shows", json!([{"score": 1.0, "show": {"id": 5, "name": "Harbour Nights", "premiered": "2019-03-01"}}]))
-        .json("/shows/5", json!({"id": 5, "name": "Harbour Nights", "premiered": "2019-03-01", "status": "Running",
-            "network": {"name": "Coast TV"}, "schedule": {"days": ["Friday"], "time": "20:00"}}));
+        .json(
+            "/search/shows",
+            json!([{"score": 1.0, "show": {"id": 5, "name": "Harbour Nights", "premiered": "2019-03-01"}}]),
+        )
+        .json(
+            "/shows/5",
+            json!({"id": 5, "name": "Harbour Nights", "premiered": "2019-03-01", "status": "Running",
+            "network": {"name": "Coast TV"}, "schedule": {"days": ["Friday"], "time": "20:00"}}),
+        );
     let (s, f) = sources(&w, maze, Config { tvmaze_on: true, ..config() });
     let (asked, found) = w.library.fill_network_facts(2, &s).await.unwrap();
     assert_eq!((asked, found), (1, 1), "{:?}", f.requests().iter().map(|r| r.url.clone()).collect::<Vec<_>>());
@@ -761,13 +823,21 @@ async fn credits_are_backfilled_for_titles_matched_without_them() {
     let count = |w: &World| {
         let db = w.db.clone();
         async move {
-            db.read(move |c| Ok::<_, wms_library::Error>(c.query_row("SELECT count(*) FROM credits WHERE item_id = ?1", [id], |r| r.get::<_, i64>(0))?))
-                .await
-                .unwrap()
+            db.read(move |c| {
+                Ok::<_, wms_library::Error>(c.query_row(
+                    "SELECT count(*) FROM credits WHERE item_id = ?1",
+                    [id],
+                    |r| r.get::<_, i64>(0),
+                )?)
+            })
+            .await
+            .unwrap()
         }
     };
     assert_eq!(count(&w).await, 2);
-    w.db.write(move |tx| Ok::<_, wms_library::Error>(tx.execute("DELETE FROM credits WHERE item_id = ?1", [id])?)).await.unwrap();
+    w.db.write(move |tx| Ok::<_, wms_library::Error>(tx.execute("DELETE FROM credits WHERE item_id = ?1", [id])?))
+        .await
+        .unwrap();
     assert_eq!(count(&w).await, 0);
     let rep = w.library.describe_items(1, &[id], false, &s).await.unwrap();
     assert_eq!(count(&w).await, 2, "{rep:?}");
@@ -792,11 +862,13 @@ async fn a_free_commons_poster_is_fetched_and_credited() {
     let cfg = Config { tmdb_key: None, wikidata_on: true, ..config() };
     let (s, _) = sources(&w, f, cfg);
     w.library.describe_items(1, &[id], false, &s).await.unwrap();
-    let (poster, extra): (Option<String>, String) = w
-        .db
-        .read(move |c| {
+    let (poster, extra): (Option<String>, String) =
+        w.db.read(move |c| {
             Ok::<_, wms_library::Error>((
-                c.query_row("SELECT location FROM item_pictures WHERE item_id = ?1 AND role = 'poster'", [id], |r| r.get(0)).ok(),
+                c.query_row("SELECT location FROM item_pictures WHERE item_id = ?1 AND role = 'poster'", [id], |r| {
+                    r.get(0)
+                })
+                .ok(),
                 c.query_row("SELECT extra FROM items WHERE id = ?1", [id], |r| r.get(0))?,
             ))
         })
@@ -825,9 +897,14 @@ async fn frames_make_posters_and_stills_are_kept() {
     assert_eq!(w.library.make_posters(1, &s, None).await.unwrap().left, 1);
     let r = w.library.make_posters(1, &s, Some(fake_ffmpeg())).await.unwrap();
     assert_eq!((r.frames, r.titles), (1, 0));
-    let loc: String = w
-        .db
-        .read(move |c| Ok::<_, wms_library::Error>(c.query_row("SELECT location FROM item_pictures WHERE item_id = ?1 AND role = 'poster'", [id], |r| r.get(0))?))
+    let loc: String =
+        w.db.read(move |c| {
+            Ok::<_, wms_library::Error>(c.query_row(
+                "SELECT location FROM item_pictures WHERE item_id = ?1 AND role = 'poster'",
+                [id],
+                |r| r.get(0),
+            )?)
+        })
         .await
         .unwrap();
     assert!(loc.starts_with("cache:"));
@@ -873,7 +950,13 @@ async fn thumbnails_small_copies_and_trimming() {
         })
     };
     let input = vec!["-i".to_string(), video.to_string_lossy().into_owned()];
-    let of = wms_library::StillOf { input: &input, path: &video.to_string_lossy(), mtime: wms_library::mtime_secs(&video), size: 1, runtime_sec: 600.0 };
+    let of = wms_library::StillOf {
+        input: &input,
+        path: &video.to_string_lossy(),
+        mtime: wms_library::mtime_secs(&video),
+        size: 1,
+        runtime_sec: 600.0,
+    };
     let still = store.video_still(&of, 320, &run).unwrap();
     assert!(still.exists());
     let n = calls.load(std::sync::atomic::Ordering::Relaxed);
@@ -881,8 +964,12 @@ async fn thumbnails_small_copies_and_trimming() {
     assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), n, "kept, not made again");
     // Trimming removes what can be made again, never the artwork.
     assert_eq!(store.trim().removed, 0);
-    let tiny = wms_library::PictureStore::new(&cache, s.images.clone(), 2)
-        .with_limits(wms_pictures::CacheLimits { thumbs: 0, stills: 0, lists: 0, small_copies: 0 });
+    let tiny = wms_library::PictureStore::new(&cache, s.images.clone(), 2).with_limits(wms_pictures::CacheLimits {
+        thumbs: 0,
+        stills: 0,
+        lists: 0,
+        small_copies: 0,
+    });
     assert!(tiny.trim().removed >= 2);
     assert!(!still.exists());
     assert!(s.images.path_of(stored.trim_start_matches("cache:")).unwrap().exists());

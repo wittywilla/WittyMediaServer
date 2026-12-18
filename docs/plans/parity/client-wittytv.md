@@ -2,6 +2,8 @@
 
 These are the Rust client's Live TV parity rows (WittyMediaClient `docs/PARITY.md`, branch `rust-rebuild`) that WittyTV's pages and the client's player must provide.
 
+TimeGrid (SDUI session): rows {key, number string, name, logo, favourite, encrypted, dim}; cells {kind programme|gap, row, start, stop, title, sub, flags, picture}; logos and pictures are host picture ids or WittyTV's own routes; looks are theme roles; `shift` takes now.
+
 Decision WittyTV D39: the guide, sets, channels, recordings and reminders become SDUI pages drawn by the shared Stage (a generic time-grid component in witty-screens, not yet built). The live player is the client's own, driven by WittyTV's routes (contract: shared note `wittytv-client-contract.md`).
 
 Status: `todo` everywhere, because no SDUI guide exists yet. The web guide in `WittyTV/crates/wittytv/views/web/js` is the current implementation. Server rows are BIM ids in `built-in-modules.md` and RT4 ids in `routes-4.md`.
@@ -68,6 +70,7 @@ Status: `todo` everywhere, because no SDUI guide exists yet. The web guide in `W
 | CTV-058 | CSP-055 (759) | Live TV settings: channel sets, channels per page, Look (theme, preview, logos) | WittyTV SDUI page | BIM-333, BIM-373, BIM-329, BIM-336 | todo | from client-pages.md (#1162); a settings page, not the guide |
 | CTV-059 | CSP-061 (773) | Recording options (keep, start early, end late) | WittyTV SDUI page | BIM-352, BIM-161, BIM-164 | todo | from client-pages.md (#1162) |
 | CTV-060 | CSP-090 (970) | Record a programme: start early and finish late (on time, or padding minutes) | WittyTV SDUI page | BIM-352, BIM-160, BIM-161 | todo | same form as CTV-059 |
+| CTV-061 | (BIM-336) | The guide's preview: the highlighted channel live and muted in the hero, the back-soon slate in a gap | client player + SDUI | BIM-336, BIM-047 | later | TimeGrid v1's hero is picture and text; a muted live hero is shared player work (budgets, low-end refusal), after v1 |
 
 ## Checked
 

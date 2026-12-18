@@ -75,6 +75,12 @@ health, backup, connect, touch. Then RS5b–f below.
   pages a section. `GET /looks` lists the looks for the picker. ScreenRequest gains `size` (compact, medium,
   expanded or large, which the client works out from its window) and, for admins, `preview` (a draft's token, for
   the layout editor). The device's chosen layout comes from the session's device, not the request.
+- **Done means (the coordinator, 2026-12-18):** the RS5 PR with renderScreen and renderMenu also sets
+  `__SERVER_SCREENS__` to true (`define` in web/vite.app.config.ts) and deletes the app's fallbacks in the same
+  change: `Home` in web/src/app/Frame.tsx, ScreenRoute's `fallback` prop, the constant's check in
+  web/src/app/screens/ScreenRoute.tsx and its declaration in web/src/globals.d.ts. There's no `features` flag in
+  ServerInfo: the web app ships inside the server. The same PR adds `Change::SessionEnded { session }` (sign-out,
+  switch, expiry, revoke; sent to no viewer), so playback ids die with their session.
 - **Where screens come from (`wms-screens`, built first in RS5):** areas implement `ScreenSource` (`prefixes`,
   `who`, `screen`, `section`, `command`, with boxed futures so it's dyn-compatible) and register it on App.
   renderScreen picks a source by the id's longest prefix and checks `who` before calling it. `Ask` carries the

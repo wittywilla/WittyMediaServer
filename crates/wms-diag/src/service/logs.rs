@@ -735,12 +735,12 @@ impl Diag {
                         return;
                     }
                 }
-                if out.len() >= 60 << 10 && tx.blocking_send(Ok(std::mem::take(&mut out).into())).is_err() {
+                if out.len() >= 60 << 10 && tx.blocking_send(Ok(std::mem::take(&mut out))).is_err() {
                     return;
                 }
             }
             if !out.is_empty() {
-                let _ = tx.blocking_send(Ok(out.into()));
+                let _ = tx.blocking_send(Ok(out));
             }
         });
         Ok(rx)

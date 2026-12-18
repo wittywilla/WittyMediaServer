@@ -21,6 +21,16 @@
       ]
     },
     {
+      "branch": "lib/playroutes",
+      "rev": "e38679dc645ffb1d87e7eb8e6c7f9af42e9614d1",
+      "pr": 1156,
+      "owner": "library",
+      "gives": "playing: direct, HLS, sound alone",
+      "groups": [
+        "library"
+      ]
+    },
+    {
       "branch": "rs5a-modules",
       "rev": "7c582039c9fcaffaafbdd6b3810314372ca2cafc",
       "pr": 1129,

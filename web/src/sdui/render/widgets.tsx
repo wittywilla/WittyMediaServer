@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { useMedia } from '../../shell/useNav'
-import { useApp } from '../../state'
-import { profileName } from '../../api'
+import { useMedia } from '../../ui/useMedia'
+import { useHost } from '../host'
 import { sduiIcon } from './icons'
 import { drawn } from './context'
 import type { View, ViewOf } from '../model'
@@ -31,8 +30,7 @@ export function WidgetGridView({ view, draw }: { view: ViewOf<'WidgetGrid'>; dra
   // Rows with nothing in them take no room: the rows tiles ask for are counted off in order (a tile hidden for this
   // profile, or one with nothing to show, leaves no gap).
   const rows = [...new Set(tiles.map((c) => int(c.node.props?.y, 0, 0, 40)))].sort((a, b) => a - b)
-  const { user } = useApp()
-  const who = user ? profileName(user) : ''
+  const who = useHost().user?.name || ''
   return (
     <>
     <p className="sdui-greet">{greeting(new Date().getHours(), who)}</p>

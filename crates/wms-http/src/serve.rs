@@ -61,7 +61,10 @@ fn open(address: SocketAddr) -> io::Result<TcpListener> {
 /// The way connections are spoken to, on either port: HTTP/1.1 only. HTTP/2 stays out of the program (it's about half
 /// a megabyte), and the encrypted port offers only HTTP/1.1 in its TLS handshake to match.
 fn builder() -> http1::Builder {
-    let http = builder();
+    let mut http = http1::Builder::new();
+    // Someone who opens a connection and says nothing doesn't keep it. The buffers are what a connection costs in
+    // memory, so they're small: headers fit, and bodies are streamed through them.
+    http.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(15)).max_buf_size(32 << 10);
     http
 }
 

@@ -290,9 +290,9 @@ components:
         certificate: { $ref: '#/components/schemas/RemoteCertificate' }
     RemoteMapping:
       type: object
-      required: [on, shared, working]
+      required: ['on', shared, working]
       properties:
-        on: { type: boolean, description: The router is being asked to forward the port. }
+        'on': { type: boolean, description: The router is being asked to forward the port. }
         protocol: { type: string }
         externalIp: { type: string }
         shared: { type: boolean, description: 'The router''s outside address is shared with others, so nothing from the internet can reach it.' }

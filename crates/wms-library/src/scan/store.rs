@@ -198,26 +198,43 @@ pub(crate) fn rebase(c: &Connection, item: i64, old: &str, new: &str) -> Result<
     Ok(())
 }
 
-/// An item that was at `path`'s file id before the file moved here, when the old path is gone from the disk.
+/// An item that was at a file's id before the file moved here, when the old path is gone from the disk. A system
+/// that has no file ids (Windows, where std doesn't offer them) finds it by the file's size and modified time instead:
+/// a rename keeps both, and the move is only taken when exactly one file that is gone from its place fits.
 pub(crate) fn moved_from(
     c: &Connection,
     library: i64,
-    file_id: &str,
+    file_id: Option<&str>,
     size: u64,
+    modified: i64,
 ) -> Result<Option<(i64, String)>, Error> {
-    let mut q = c.prepare_cached(
-        "SELECT m.item_id, m.path FROM media_files m JOIN items i ON i.id = m.item_id
-         WHERE i.library_id = ?1 AND m.file_id = ?2 AND m.size = ?3 LIMIT 4",
-    )?;
-    let rows =
-        q.query_map(params![library, file_id, size as i64], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
-    for row in rows {
-        let (item, old) = row?;
-        if !Path::new(&old).exists() {
-            return Ok(Some((item, old)));
+    let found: Vec<(i64, String)> = match file_id {
+        Some(id) => {
+            let mut q = c.prepare_cached(
+                "SELECT m.item_id, m.path FROM media_files m JOIN items i ON i.id = m.item_id
+                 WHERE i.library_id = ?1 AND m.file_id = ?2 AND m.size = ?3 LIMIT 4",
+            )?;
+            let rows = q.query_map(params![library, id, size as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<Result<_, _>>()?
         }
-    }
-    Ok(None)
+        None => {
+            let mut q = c.prepare_cached(
+                "SELECT m.item_id, m.path FROM media_files m JOIN items i ON i.id = m.item_id
+                 WHERE i.library_id = ?1 AND m.file_id IS NULL AND m.size = ?2 AND m.modified = ?3 AND m.part = 0
+                 LIMIT 8",
+            )?;
+            let rows = q.query_map(params![library, size as i64, modified], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<Result<_, _>>()?
+        }
+    };
+    let mut gone = found.into_iter().filter(|(_, old)| !Path::new(old).exists());
+    let first = gone.next();
+    Ok(match (file_id, first) {
+        (Some(_), first) => first,
+        // By size and time alone, two candidates are two guesses: none is taken.
+        (None, Some(one)) if gone.next().is_none() => Some(one),
+        (None, _) => None,
+    })
 }
 
 // ------------------------------------------------------------------------------------------------ writing items

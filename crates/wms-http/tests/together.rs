@@ -210,7 +210,7 @@ fn channel_path(id: &str) -> String {
 
 #[tokio::test]
 async fn a_server_without_the_service_says_so_everywhere() {
-    let server = Server::start().await;
+    let server = Server::start_bare().await;
     let owner = server.owner().await;
     let id = "x";
     let body = RemoteAccountChange { control_others: true };

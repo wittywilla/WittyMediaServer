@@ -129,7 +129,7 @@ async fn the_helper_starts_with_a_fresh_secret_and_the_settings() {
     assert!(rig.service.verify_secret(secret.as_bytes()));
     assert!(!rig.service.verify_secret(b""));
     assert!(!rig.service.verify_secret(b"not it"));
-    assert!(!rig.service.verify_secret(secret[..secret.len() - 1].as_bytes()));
+    assert!(!rig.service.verify_secret(&secret.as_bytes()[..secret.len() - 1]));
     assert!(!rig.service.verify_secret(format!("{secret}x").as_bytes()));
     let sent = rig.helper.last_settings().expect("settings were sent first");
     let id = rig.service.server_id().await.unwrap().expect("a key was made");

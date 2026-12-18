@@ -204,7 +204,7 @@ pub struct Page {
     pub next_cursor: Option<String>,
 }
 
-const COLUMNS: &str = "i.id, i.library_id, i.parent_id, i.kind, i.title, i.sort_title, i.number, i.number_end, \
+pub(crate) const COLUMNS: &str = "i.id, i.library_id, i.parent_id, i.kind, i.title, i.sort_title, i.number, i.number_end, \
     i.year, i.overview, i.genres, i.rating, i.content_rating, i.min_age, i.runtime_ms, i.ids, i.added_at, \
     (SELECT group_concat(role) FROM item_pictures p WHERE p.item_id = i.id)";
 
@@ -212,7 +212,7 @@ fn json<T: for<'de> Deserialize<'de> + Default>(text: Option<String>) -> T {
     text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
-fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
+pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
     let kind: String = r.get(3)?;
     let pictures: Option<String> = r.get(17)?;
     Ok(Item {
@@ -239,7 +239,7 @@ fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
 
 /// The rows a list reads: a title, what holds it and what holds that. A tree is at most three deep (show, season,
 /// episode; artist, album, track).
-const FROM: &str = "items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id";
+pub(crate) const FROM: &str = "items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id";
 
 /// Where the viewer's limits find what they look at, over [`FROM`]. A title is limited by what holds it too: an
 /// episode of a show rated 15 is rated 15 whatever the episode says, and it has its show's genres.
@@ -254,8 +254,9 @@ const LIMIT_COLUMNS: Columns<'static> = Columns {
              (SELECT group_concat(value, '|') FROM json_each(p.genres)), \
              (SELECT group_concat(value, '|') FROM json_each(g.genres)))",
     tags: "(SELECT group_concat(value, '|') FROM json_each(i.tags))",
-    // Collections come with LIB-145; until then nothing is in one.
-    in_collections: "0",
+    // A collection lists a title, or the show or season or album it is in.
+    in_collections: "EXISTS (SELECT 1 FROM collection_items l WHERE l.collection_id IN ({ids}) \
+                     AND l.item_id IN (i.id, p.id, g.id))",
 };
 
 /// The viewer's limits as SQL over [`FROM`], with its values.

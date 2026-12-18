@@ -4866,6 +4866,7 @@ name = "wms-library"
 version = "0.10.0-alpha"
 dependencies = [
  "image",
+ "jiff",
  "regex-lite",
  "rusqlite",
  "serde",

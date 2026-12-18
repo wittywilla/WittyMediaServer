@@ -5,6 +5,10 @@
 //!
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
+mod activity;
+mod collections;
+mod comments;
+mod creators;
 mod describe;
 mod items;
 mod logos;
@@ -18,6 +22,10 @@ mod versions;
 
 use std::time::SystemTime;
 
+pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal, YearReview};
+pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, NewCollection};
+pub use comments::{Comment, MAX_COMMENT_CHARS};
+pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};
 pub use describe::forget::ForgetWhat;
 pub use describe::health::{HealthQuery, problem_kinds};
 pub use describe::listings::{ListedService, ListingSettings};
@@ -59,6 +67,9 @@ pub enum Error {
         /// What's wrong, in plain words.
         message: String,
     },
+    /// What was asked can't be done now: a limit is reached.
+    #[error("{0}")]
+    Conflict(String),
     /// The database failed.
     #[error(transparent)]
     Database(#[from] wms_db::rusqlite::Error),
@@ -107,6 +118,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0005_describe.sql"),
     include_str!("../migrations/0006_watch.sql"),
     include_str!("../migrations/0007_versions.sql"),
+    include_str!("../migrations/0008_collections.sql"),
 ];
 
 /// Seconds since 1970.

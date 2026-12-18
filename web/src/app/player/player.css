@@ -76,3 +76,15 @@
 
 @media (prefers-reduced-motion: no-preference) { .ap-pill, .ap-choice, .ap-tab { transition: background var(--dur-3, 150ms) var(--ease-standard, ease); } }
 @media (forced-colors: active) { .ap-pill, .ap-tab.on { border: 1px solid ButtonText; } }
+
+/* Music and the queue: a second line under the title, the queue's rows (title with its buttons), and Previous and Next. */
+.ap-sound-title { gap: var(--sp-2); align-content: center; }
+.ap-sound-sub, .ap-title-sub, .ap-bar-sub, .ap-queue-sub { display: block; font-size: var(--text-sm); font-weight: 400; opacity: .8; }
+.ap-bar-title { display: grid; }
+.ap-queue { margin: 0; padding: 0; list-style: none; }
+.ap-queue-row { display: flex; align-items: center; gap: var(--sp-1); }
+.ap-queue-play { flex: 1; min-inline-size: 0; display: grid; justify-content: start; }
+.ap-queue-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-small { min-block-size: 2.2em; min-inline-size: 2.2em; padding: 0 0.6em; }
+.ap-sheet .ap-small { background: var(--bg-3); color: var(--fg); }
+.ap-pill:disabled { opacity: .45; cursor: default; }

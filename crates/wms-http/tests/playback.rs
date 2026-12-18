@@ -1577,19 +1577,22 @@ async fn a_title_says_its_intro_and_credits_and_offers_the_next_at_the_credits()
                 "INSERT INTO items (library_id, kind, key, title, sort_title, runtime_ms, added_at, updated_at)
                  VALUES (1, 'album', 'Record', 'Record', 'record', 0, 0, 0)",
                 [],
-            )?;
+            )
+            .unwrap();
             let album = tx.last_insert_rowid();
-            tx.execute("UPDATE items SET parent_id = ?1, number = 1 WHERE id = ?2", wms_db::rusqlite::params![album, song])?;
+            tx.execute("UPDATE items SET parent_id = ?1, number = 1 WHERE id = ?2", wms_db::rusqlite::params![album, song]).unwrap();
             tx.execute(
                 "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, number, runtime_ms, added_at, updated_at)
                  VALUES (1, ?1, 'track', 'Second Song', 'Second Song', 'second song', 2, 1000, 0, 0)",
                 [album],
-            )?;
+            )
+            .unwrap();
             for (kind, source, start, end) in [("intro", "file", 100, 400), ("credits", "detected", 700, 1000), ("other", "file", 5, 6)] {
                 tx.execute(
                     "INSERT INTO markers (item_id, kind, source, start_ms, end_ms) VALUES (?1, ?2, ?3, ?4, ?5)",
                     wms_db::rusqlite::params![song, kind, source, start, end],
-                )?;
+                )
+                .unwrap();
             }
             Ok::<_, wms_library::Error>(tx.last_insert_rowid())
         })
@@ -1605,7 +1608,14 @@ async fn a_title_says_its_intro_and_credits_and_offers_the_next_at_the_credits()
     assert_eq!(played["next"]["itemId"], second.to_string(), "{played}");
     assert_eq!(played["next"]["showAtMs"], 700);
     // One with no markers has none to show.
-    server.db.write(|tx| tx.execute("DELETE FROM markers", []).map(|_| ())).await.unwrap();
+    server
+        .db
+        .write(|tx| {
+            tx.execute("DELETE FROM markers", []).unwrap();
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
     let again = start_with(&server, token.expose(), song, &device).await;
     assert_eq!(again["segments"], json!([]));
     assert!(again.get("stereo3d").is_none_or(Value::is_null));

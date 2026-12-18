@@ -140,7 +140,7 @@ fn run(cli: Cli) -> Result<Ended, Error> {
         .thread_keep_alive(std::time::Duration::from_secs(5))
         .enable_all()
         .build()?
-        .block_on(start(config, db, updating, &started, &recorder));
+        .block_on(start(config, db, updating, &started, &recorder, &_log));
     recorder.log_stopping();
     if let Err(error) = &ended {
         recorder.stop_on_error("the server", error);
@@ -157,6 +157,7 @@ async fn start(
     updating: Option<commands::Updating>,
     started: &wms_instance::start::Started,
     recorder: &wms_instance::RunRecorder,
+    kept: &commands::Kept,
 ) -> Result<Ended, Error> {
     // Registered first, so that a stop asked for while the server starts isn't lost.
     let mut signals = wms_instance::signals::StopSignals::new(config.started.windows_service)?;
@@ -173,6 +174,7 @@ async fn start(
         let backups = backups.clone();
         async move { backups.serve().await }
     });
+    let diag = commands::diag::start(&config, &db, kept).await;
     let core = Core::new(db).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
@@ -249,6 +251,10 @@ async fn start(
     let app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
     let app = match updater {
         Some(updater) => app.updater(updater),
+        None => app,
+    };
+    let app = match diag {
+        Some(diag) => app.diag(diag),
         None => app,
     };
     wms_http::serve(listener, app.router(), stop).await;

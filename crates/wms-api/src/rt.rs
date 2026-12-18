@@ -360,7 +360,8 @@ mod tests {
 
     #[test]
     fn one_field_is_also_in_the_list_with_the_detail() {
-        let p = Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail("Too long.").field("/a");
+        let p =
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail("Too long.").field("/a");
         let errors = p.body.errors.unwrap_or_default();
         assert_eq!((errors[0].field.as_str(), errors[0].detail.as_str()), ("/a", "Too long."));
     }

@@ -5,6 +5,7 @@
 
 mod api;
 mod events;
+mod folders;
 mod network;
 mod pages;
 mod serve;

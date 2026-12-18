@@ -810,3 +810,89 @@ async fn screen_time_is_counted_and_runs_out() {
     let me = owner.get_me().await.unwrap();
     assert!(owner.get_screen_time(&me.id).await.unwrap().allowed);
 }
+
+fn at(path: &std::path::Path) -> ListFolderQuery {
+    ListFolderQuery { path: Some(path.to_str().unwrap().to_owned()) }
+}
+
+#[tokio::test]
+async fn an_administrator_looks_into_folders() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    add(&owner, "adult", Role::Adult).await;
+    let root = tempfile::tempdir().unwrap();
+    let canonical = std::fs::canonicalize(root.path()).unwrap();
+    for dir in ["b-folder", "A-folder", ".hidden"] {
+        std::fs::create_dir(canonical.join(dir)).unwrap();
+    }
+    for file in ["z.txt", "C.txt", ".dot"] {
+        std::fs::write(canonical.join(file), "x").unwrap();
+    }
+    let library = LibraryInput {
+        name: "Films".into(),
+        kind: LibraryKind::Movies,
+        folders: vec![canonical.to_str().unwrap().to_owned()],
+    };
+    owner.create_library(&library).await.unwrap();
+
+    let found = owner.list_folder(&at(&canonical)).await.unwrap();
+    assert_eq!(found.path, canonical.to_str().unwrap());
+    assert_eq!(found.parent.as_deref(), canonical.parent().unwrap().to_str());
+    assert_eq!(found.sep, std::path::MAIN_SEPARATOR.to_string());
+    assert_eq!(found.more, None);
+    let entries: Vec<_> = found.entries.iter().map(|e| (e.name.as_str(), e.dir)).collect();
+    assert_eq!(entries, [("A-folder", true), ("b-folder", true), ("C.txt", false), ("z.txt", false)]);
+    assert_eq!(found.entries[0].path, canonical.join("A-folder").to_str().unwrap());
+    assert!(found.places.iter().any(|p| p.name == "Films" && p.path == canonical.to_str().unwrap()));
+
+    // Everyone else is refused, and so is nobody.
+    let adult = server.sign_in("adult").await;
+    assert_eq!(code(adult.list_folder(&at(&canonical)).await), "forbidden");
+    assert_eq!(code(server.client().list_folder(&at(&canonical)).await), "signed_out");
+    let (status, ..) = server.raw("GET", "/api/v2/fs", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let token = server.token("adult").await;
+    let (status, ..) = server.raw("GET", "/api/v2/fs", Some(token.expose()), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn without_a_path_there_are_places_to_start_from() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().to_str().unwrap().to_owned();
+    let library = LibraryInput { name: "Shows".into(), kind: LibraryKind::Shows, folders: vec![path.clone()] };
+    owner.create_library(&library).await.unwrap();
+
+    for query in [ListFolderQuery::default(), ListFolderQuery { path: Some(String::new()) }] {
+        let found = owner.list_folder(&query).await.unwrap();
+        assert_eq!(found.path, "");
+        assert_eq!(found.parent, None);
+        assert!(found.entries.is_empty());
+        assert_eq!(found.places[0].name, "Shows");
+        assert_eq!(found.places[0].path, path);
+    }
+}
+
+#[tokio::test]
+async fn paths_that_cant_be_looked_into_are_refused_in_words() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("file.txt");
+    std::fs::write(&file, "x").unwrap();
+
+    let relative = ListFolderQuery { path: Some("some/where".into()) };
+    assert_eq!(code(owner.list_folder(&relative).await), "invalid");
+    assert_eq!(code(owner.list_folder(&at(&folder.path().join("missing"))).await), "not_found");
+    assert_eq!(code(owner.list_folder(&at(&file)).await), "invalid");
+    let (status, _, body) =
+        server.raw("GET", "/api/v2/fs?path=some/where", Some(owner_token(&server).await.expose()), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body.contains("whole one"), "{body}");
+}
+
+async fn owner_token(server: &Server) -> witty_client_api::Secret {
+    server.token("owner").await
+}

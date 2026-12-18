@@ -314,6 +314,34 @@ export interface AgeLimit {
   unrated: boolean
 }
 
+export interface FolderListing {
+  /** The folder, as the server's computer spells it. Empty when no path was asked for. */
+  path: string
+  /** The folder it is in. Left out at the top, and when no path was asked for. */
+  parent?: string
+  /** What separates the parts of a path on the server's computer: / or \. */
+  sep: string
+  /** Folders first, then files, each by name. */
+  entries: FolderEntry[]
+  /** True when the folder has more than the list holds (5000). */
+  more?: boolean
+  /** Where to start: the libraries' folders, the home folder and what is mounted. */
+  places: FolderPlace[]
+}
+
+export interface FolderEntry {
+  name: string
+  /** Its whole path. For a link, the link's own path. */
+  path: string
+  /** Whether it is a folder. */
+  dir: boolean
+}
+
+export interface FolderPlace {
+  name: string
+  path: string
+}
+
 export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | (string & {})
 
 export type ItemSort = 'title' | 'added' | 'released' | 'rating' | 'runtime' | (string & {})
@@ -918,6 +946,12 @@ export const LIMITS = {
   },
 } as const
 
+/** What `listFolder` can be asked. */
+export interface ListFolderQuery {
+  /** An absolute path on the server's computer. Left out, it lists only the places to start from. */
+  path?: string
+}
+
 /** What `listItems` can be asked. */
 export interface ListItemsQuery {
   /** Only this library. */
@@ -1072,6 +1106,9 @@ export const findPairing = (http: Http, body: PairingCode, options?: Options): P
 
 /** Approve the device, which signs it in, or refuse it. */
 export const answerPairing = (http: Http, pairingId: string, body: PairingAnswer, options?: Options): Promise<void> => http.none('POST', `/pairings/${segment(pairingId)}/answer`, body, options)
+
+/** The folders and files in a folder of the server's computer, to pick a library's folders from. */
+export const listFolder = (http: Http, query?: ListFolderQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/fs${search(query)}`, undefined, options)
 
 /**
  * Titles, filtered and sorted by the server.

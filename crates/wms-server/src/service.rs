@@ -81,7 +81,8 @@ fn serve() {
     report(ServiceState::Running, ServiceExitCode::NO_ERROR, Duration::ZERO);
     let exit = match crate::run(cli) {
         Ok(crate::Ended::Stopped) => ServiceExitCode::NO_ERROR,
-        Ok(crate::Ended::Restart) => {
+        Ok(crate::Ended::Restart | crate::Ended::Updated) => {
+            // New files or a new port: the service manager owns the process, so its recovery rule starts it again.
             tracing::info!("the service stops, for its recovery rule to start it again");
             ServiceExitCode::ServiceSpecific(RESTART)
         }

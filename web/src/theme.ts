@@ -138,7 +138,7 @@ export async function loadThemeOverrides() {
   // screen. Without it the server answered with the computer's, so a phone took Retro's type from a desktop.
   const q = new URLSearchParams(themeQuery(device, deviceTheme(), !!lightDevice?.matches).slice(1))
   try {
-    const { currentDevice } = await import('./sdui/useSdui')
+    const { currentDevice } = await import('./sdui/useDevice')
     const d = currentDevice()
     q.set('formFactor', d.formFactor); q.set('platform', d.platform)
     if (d.deviceClass) q.set('deviceClass', d.deviceClass)

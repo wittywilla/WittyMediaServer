@@ -821,7 +821,9 @@ async fn an_administrator_looks_into_folders() {
     let owner = server.owner().await;
     add(&owner, "adult", Role::Adult).await;
     let root = tempfile::tempdir().unwrap();
+    // Without Windows' \\?\ prefix, which canonicalize adds: the server answers paths without it.
     let canonical = std::fs::canonicalize(root.path()).unwrap();
+    let canonical = std::path::PathBuf::from(canonical.to_str().unwrap().trim_start_matches(r"\\?\"));
     for dir in ["b-folder", "A-folder", ".hidden"] {
         std::fs::create_dir(canonical.join(dir)).unwrap();
     }

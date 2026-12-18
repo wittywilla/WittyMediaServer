@@ -6,7 +6,7 @@
 // to the previous or next stop in the page's order, landing where that group was left.
 // Plain data in, an ID out, so the rule is tested here and the page only carries it out.
 
-import type { Node } from './types.ts'
+import type { Node } from './screens.ts'
 
 export type Dir = 'up' | 'down' | 'left' | 'right'
 
@@ -50,14 +50,14 @@ export function focusMap(root: Node, columns: (gridId: string, sent: number) => 
     // Cast and crew are one group in the document, drawn as lines of parts (the cast, the guest stars, each
     // department): each line is a stop of its own, so left and right move along it, across the parts that share it,
     // and up and down between lines (docs/SDUI.md, Credits). A line is named for its first part.
-    const part = holder?.type === 'Credits' && typeof node.props?.group === 'string' ? node.props.group : ''
+    const part = holder?.type === 'Credits' && node.type === 'Card' ? node.props?.group || '' : ''
     const line = part ? lines(f.group)?.find((l) => l.includes(part)) : undefined
     const key = part ? f.group + '/' + (line ? line[0] : part) : f.group
     let at = byGroup.get(key)
     if (at === undefined) {
       // A show's episodes are a grid of cards, or a playlist of one column (render/components.tsx).
       const grid = holder?.type === 'Grid' || holder?.type === 'List' || holder?.type === 'TrackList' || holder?.type === 'SeasonList'
-      const sent = typeof holder?.props?.columns === 'number' ? holder.props.columns as number : 1
+      const sent = holder?.type === 'Grid' ? holder.props?.columns || 1 : 1
       const cols = holder?.type === 'Grid' || holder?.type === 'SeasonList' ? Math.max(1, columns(f.group, sent)) : 1
       at = stops.length
       byGroup.set(key, at)

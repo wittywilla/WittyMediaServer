@@ -3,8 +3,8 @@
 
 //! One log entry, as it is kept in memory and written as a line of JSON.
 
+use jiff::{Timestamp, tz::TimeZone};
 use serde_json::{Map, Value};
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::level::Level;
 
@@ -12,7 +12,7 @@ use crate::level::Level;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Record {
     /// When it happened (UTC).
-    pub time: OffsetDateTime,
+    pub time: Timestamp,
     /// How serious.
     pub level: Level,
     /// The area.
@@ -36,7 +36,7 @@ impl Record {
     /// A record made now.
     pub fn new(level: Level, cat: &str, msg: impl Into<String>) -> Record {
         Record {
-            time: OffsetDateTime::now_utc(),
+            time: Timestamp::now(),
             level,
             cat: cat.into(),
             msg: msg.into(),
@@ -61,7 +61,7 @@ impl Record {
     /// The line written to a log file (no line break at the end).
     pub fn to_line(&self) -> String {
         let mut m = Map::new();
-        m.insert("time".into(), self.time.format(&Rfc3339).unwrap_or_default().into());
+        m.insert("time".into(), self.time.to_string().into());
         m.insert("level".into(), self.level.name().into());
         m.insert("cat".into(), self.cat.clone().into());
         m.insert("msg".into(), self.msg.clone().into());
@@ -84,7 +84,7 @@ impl Record {
     pub fn parse(line: &str) -> Option<Record> {
         let Value::Object(m) = serde_json::from_str::<Value>(line.trim()).ok()? else { return None };
         let text = |k: &str| m.get(k).and_then(Value::as_str).map(str::to_string);
-        let time = OffsetDateTime::parse(m.get("time")?.as_str()?, &Rfc3339).ok()?;
+        let time = m.get("time")?.as_str()?.parse::<Timestamp>().ok()?;
         let level = Level::parse(m.get("level")?.as_str()?)
             .or_else(|| (m.get("level")?.as_str()? == "crash").then_some(Level::Crash))?;
         let mut attrs = Vec::new();
@@ -109,7 +109,7 @@ impl Record {
 
     /// The line shown on a console: time, level, area, message and attributes.
     pub fn to_console(&self) -> String {
-        let t = self.time;
+        let t = self.time.to_zoned(TimeZone::UTC);
         let mut s = format!(
             "{:02}:{:02}:{:02} {:<5} {} {}",
             t.hour(),
@@ -139,10 +139,20 @@ mod tests {
         r.attrs.push(("user".into(), "ann".into()));
         r.session = Some("game-1".into());
         r.audit = true;
-        r.time = r.time.replace_nanosecond(123_000_000).expect("time");
+        r.time = Timestamp::new(1_800_000_000, 123_000_000).expect("time");
         let back = Record::parse(&r.to_line()).expect("parse");
         assert_eq!(back, r);
         assert!(Record::parse("not json").is_none());
         assert!(r.to_console().contains("user=ann"));
+    }
+
+    #[test]
+    fn the_timestamp_text_is_pinned() {
+        let mut r = Record::new(Level::Info, "server", "up");
+        r.time = Timestamp::new(1_781_000_000, 123_000_000).expect("time");
+        assert!(r.to_line().starts_with("{\"time\":\"2026-06-09T10:13:20.123Z\","), "{}", r.to_line());
+        r.time = Timestamp::new(1_781_000_000, 0).expect("time");
+        assert!(r.to_line().starts_with("{\"time\":\"2026-06-09T10:13:20Z\","), "{}", r.to_line());
+        assert_eq!(r.to_console().get(..8), Some("10:13:20"));
     }
 }

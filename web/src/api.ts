@@ -3,6 +3,7 @@
 // Thin API client. The server sets an HttpOnly cookie on login; we also keep
 // the token in localStorage for native wrappers / cross-origin use.
 import { reportRequestFailure } from './errorReport'
+import { SduiError } from './sdui/errors'
 import { date, language, t, tk, tx, bidi } from './i18n'
 
 export type User = { id: number; name: string; displayName?: string; showUsername?: boolean; isAdmin: boolean; createdAt: number; kind: 'adult' | 'kids' | 'guest'; hasPassword: boolean; twoFactor?: boolean; avatar?: string }
@@ -216,9 +217,10 @@ const inLanguage = (s: string) => { const w = s.trim(), here = tx(w); return her
 
 // message is what people read, in the app's language; english is the same words as they came, for error reports,
 // logs and code that looks for particular words.
-export class ApiError extends Error {
+export class ApiError extends SduiError {
   readonly english: string
-  constructor(public status: number, message: string, public data?: any) { super(inLanguage(message)); this.english = sentence(message) }
+  declare data?: any
+  constructor(status: number, message: string, data?: any) { super(status, inLanguage(message), data); this.english = sentence(message) }
 }
 
 const NO_SERVER = tk("Can't reach your server. Check that WittyMediaServer is running and that this device can reach it: on the same network, or through Remote access.")

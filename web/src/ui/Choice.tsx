@@ -39,21 +39,22 @@ export function Segmented<T extends string>({ value, onChange, options, label, b
   )
 }
 
-export type TabItem<T extends string> = { value: T; label: ReactNode; to?: string; badge?: ReactNode }
+// data: attributes for the tab's element (what a server-driven page calls it).
+export type TabItem<T extends string> = { value: T; label: ReactNode; to?: string; badge?: ReactNode; data?: Record<`data-${string}`, string | undefined> }
 
 // Tabs with `to` are links to their own address; the others call onChange.
-// panelId names the element the tabs control, when there is one to point at.
-export function Tabs<T extends string>({ value, onChange, items, label, panelId, className }: { value: T; onChange?: (v: T) => void; items: TabItem<T>[]; label: string; panelId?: string; className?: string }) {
+// panelId names the element the tabs control, when there is one to point at. look: drawn as a strip, or as segments.
+export function Tabs<T extends string>({ value, onChange, items, label, panelId, className, look = 'tabs' }: { value: T; onChange?: (v: T) => void; items: TabItem<T>[]; label: string; panelId?: string; className?: string; look?: 'tabs' | 'seg' }) {
   const box = useRef<HTMLDivElement | null>(null)
   const at = Math.max(0, items.findIndex((t) => t.value === value))
   // Manual activation: the arrows move along the tabs and Enter or Space chooses one, so a remote or a pad can pass over a
   // tab without changing the page under it (and the arrows reach every tab).
   const go = (i: number) => { box.current?.querySelectorAll<HTMLElement>('[role=tab]')[i]?.focus() }
   return (
-    <div ref={box} className={'tabs' + (className ? ' ' + className : '')} role="tablist" aria-label={label} onKeyDown={(e) => { const tabs = Array.from(box.current?.querySelectorAll<HTMLElement>('[role=tab]') || []); const here = tabs.indexOf(document.activeElement as HTMLElement); moveAlong(e, items.length, here >= 0 ? here : at, go) }}>
+    <div ref={box} className={look + (className ? ' ' + className : '')} role="tablist" aria-label={label} onKeyDown={(e) => { const tabs = Array.from(box.current?.querySelectorAll<HTMLElement>('[role=tab]') || []); const here = tabs.indexOf(document.activeElement as HTMLElement); moveAlong(e, items.length, here >= 0 ? here : at, go) }}>
       {items.map((t) => {
         const on = t.value === value
-        const props = { role: 'tab', 'aria-selected': on, 'aria-controls': on ? panelId : undefined, tabIndex: on ? 0 : -1, className: on ? 'active' : '' }
+        const props = { ...t.data, role: 'tab', 'aria-selected': on, 'aria-controls': on ? panelId : undefined, tabIndex: on ? 0 : -1, className: on ? 'active' : '' }
         return t.to
           ? <Link key={t.value} to={t.to} {...props} onClick={() => onChange?.(t.value)}>{t.label}{t.badge}</Link>
           : <button key={t.value} type="button" {...props} onClick={() => onChange?.(t.value)}>{t.label}{t.badge}</button>

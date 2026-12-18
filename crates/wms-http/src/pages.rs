@@ -14,8 +14,10 @@ use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use wms_api::Problem;
 use wms_web::File;
 
-/// What a page of ours may do: use this server, and nothing else. Nobody may put it in a frame.
-const POLICY: &str = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; \
+/// What a page of ours may do: use this server, and nothing else. Nobody may put it in a frame. Scripts may compile
+/// WebAssembly (the menu frame lays itself out with witty-screens' wasm), but never run text as code.
+const POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; \
+                      media-src 'self' blob:; worker-src 'self' blob:; \
                       style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; \
                       frame-ancestors 'none'";
 

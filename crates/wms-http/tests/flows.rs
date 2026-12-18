@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use http::StatusCode;
 use support::{IntoSecret, PASSWORD, Server, Wire};
-use witty_client_api::{Client, Error, types::*};
+use witty_client_api::{Client, Error, Transport, types::*};
 
 /// The code of the problem a call ended in.
 fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
@@ -44,7 +44,11 @@ fn first(code: Option<&str>) -> FirstAccount {
 #[tokio::test]
 async fn the_first_account_needs_the_code_from_elsewhere() {
     let server = Server::start().await;
-    assert!(server.client().get_server().await.unwrap().setup_required);
+    let info = server.client().get_server().await.unwrap();
+    assert!(info.setup_required);
+    // One identity: the ID and the key's short form (for the server details) come from it.
+    assert_eq!(info.id, server.core.server_id());
+    assert_eq!(info.fingerprint, Some(server.core.fingerprint()), "the key's short form, for the server details");
     assert_eq!(code(server.away().create_first_account(&first(None)).await), "setup_code");
     assert_eq!(code(server.away().create_first_account(&first(Some("AAAAA-AAAAA"))).await), "setup_code");
     let typed = server.core.setup_code().to_lowercase().replace('-', " ");
@@ -61,6 +65,26 @@ async fn the_home_network_can_skip_the_code_when_the_config_says_so() {
     let server = Server::start_with(true).await;
     assert_eq!(code(server.away().create_first_account(&first(None)).await), "setup_code", "never from outside");
     assert_eq!(server.home().create_first_account(&first(None)).await.unwrap().account.role, Role::Admin);
+}
+
+#[tokio::test]
+async fn modules_are_for_administrators() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert!(owner.list_modules().await.unwrap().modules.is_empty());
+    let change = ModuleChange { enabled: true, grants: vec![] };
+    assert_eq!(code(owner.set_module("echo", &change).await), "not_found");
+
+    // The routes the contract can't describe: a package as the body, and a module's own routes.
+    let raw = async |method: &str, path: &str, body: &'static [u8]| {
+        let r =
+            http::Request::builder().method(method).uri(format!("/api/v2{path}")).body(bytes::Bytes::from_static(body));
+        let a = server.wire().send(r.unwrap()).await.unwrap();
+        (a.status().as_u16(), serde_json::from_slice::<serde_json::Value>(a.body()).unwrap_or_default())
+    };
+    assert_eq!(raw("POST", "/modules/install", b"not a package").await.0, 401, "only for administrators");
+    let (status, answer) = raw("GET", "/modules/echo/hello", b"").await;
+    assert_eq!((status, answer["code"].as_str()), (404, Some("WM5004")), "no such module is on");
 }
 
 #[tokio::test]
@@ -273,6 +297,83 @@ async fn settings_change_together_or_not_at_all() {
     let now = owner.change_settings(&both(" The den ")).await.unwrap();
     assert_eq!((now.server_name.as_str(), now.adults_manage_kids), ("The den", false));
     assert_eq!(server.client().get_server().await.unwrap().name, "The den");
+}
+
+/// A plain adult may read nothing of the settings and change none of them.
+async fn adult(server: &Server, owner: &Client<Wire>) -> Client<Wire> {
+    add(owner, "adult", Role::Adult).await;
+    server.sign_in("adult").await
+}
+
+#[tokio::test]
+async fn update_check_is_on_until_an_administrator_turns_it_off() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert!(owner.get_settings().await.unwrap().update_check);
+    assert!(server.core.update_check_enabled());
+    let off = SettingsChange { update_check: Some(false), ..Default::default() };
+    assert!(!owner.change_settings(&off).await.unwrap().update_check);
+    assert!(!server.core.update_check_enabled(), "the scheduler's flag follows at once");
+    assert!(!owner.get_settings().await.unwrap().update_check);
+    let other = adult(&server, &owner).await;
+    let on = SettingsChange { update_check: Some(true), ..Default::default() };
+    assert_eq!(code(other.change_settings(&on).await), "forbidden");
+    assert!(!server.core.update_check_enabled());
+}
+
+#[tokio::test]
+async fn hardware_encoders_are_auto_or_a_list() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert_eq!(owner.get_settings().await.unwrap().hw_encoders, "auto");
+    let list = |l: &str| SettingsChange { hw_encoders: Some(l.into()), ..Default::default() };
+    assert_eq!(owner.change_settings(&list("h264_nvenc, h264_qsv")).await.unwrap().hw_encoders, "h264_nvenc,h264_qsv");
+    assert_eq!(owner.change_settings(&list("")).await.unwrap().hw_encoders, "", "none at all");
+    assert_eq!(code(owner.change_settings(&list("nvenc; rm")).await), "invalid");
+    assert_eq!(owner.get_settings().await.unwrap().hw_encoders, "");
+    let other = adult(&server, &owner).await;
+    assert_eq!(code(other.change_settings(&list("auto")).await), "forbidden");
+}
+
+#[tokio::test]
+async fn remote_control_is_on_until_turned_off() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert!(owner.get_settings().await.unwrap().remote_control);
+    let off = SettingsChange { remote_control: Some(false), ..Default::default() };
+    assert!(!owner.change_settings(&off).await.unwrap().remote_control);
+    let other = adult(&server, &owner).await;
+    assert_eq!(
+        code(other.change_settings(&SettingsChange { remote_control: Some(true), ..Default::default() }).await),
+        "forbidden"
+    );
+    assert!(!owner.get_settings().await.unwrap().remote_control);
+}
+
+#[tokio::test]
+async fn remote_streaming_is_standard_or_robust() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert_eq!(owner.get_settings().await.unwrap().remote_streaming, RemoteStreaming::Standard);
+    let robust = SettingsChange { remote_streaming: Some(RemoteStreaming::Robust), ..Default::default() };
+    assert_eq!(owner.change_settings(&robust).await.unwrap().remote_streaming, RemoteStreaming::Robust);
+    let other = adult(&server, &owner).await;
+    let standard = SettingsChange { remote_streaming: Some(RemoteStreaming::Standard), ..Default::default() };
+    assert_eq!(code(other.change_settings(&standard).await), "forbidden");
+    assert_eq!(owner.get_settings().await.unwrap().remote_streaming, RemoteStreaming::Robust);
+}
+
+#[tokio::test]
+async fn who_may_start_a_watch_party_is_chosen() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert_eq!(owner.get_settings().await.unwrap().syncplay_create, SyncplayCreate::Everyone);
+    let admins = SettingsChange { syncplay_create: Some(SyncplayCreate::Admins), ..Default::default() };
+    assert_eq!(owner.change_settings(&admins).await.unwrap().syncplay_create, SyncplayCreate::Admins);
+    let other = adult(&server, &owner).await;
+    let adults = SettingsChange { syncplay_create: Some(SyncplayCreate::Adults), ..Default::default() };
+    assert_eq!(code(other.change_settings(&adults).await), "forbidden");
+    assert_eq!(owner.get_settings().await.unwrap().syncplay_create, SyncplayCreate::Admins);
 }
 
 #[tokio::test]
@@ -809,4 +910,92 @@ async fn screen_time_is_counted_and_runs_out() {
     // Nothing limits an adult, but what they play is still counted.
     let me = owner.get_me().await.unwrap();
     assert!(owner.get_screen_time(&me.id).await.unwrap().allowed);
+}
+
+fn at(path: &std::path::Path) -> ListFolderQuery {
+    ListFolderQuery { path: Some(path.to_str().unwrap().to_owned()) }
+}
+
+#[tokio::test]
+async fn an_administrator_looks_into_folders() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    add(&owner, "adult", Role::Adult).await;
+    let root = tempfile::tempdir().unwrap();
+    // Without Windows' \\?\ prefix, which canonicalize adds: the server answers paths without it.
+    let canonical = std::fs::canonicalize(root.path()).unwrap();
+    let canonical = std::path::PathBuf::from(canonical.to_str().unwrap().trim_start_matches(r"\\?\"));
+    for dir in ["b-folder", "A-folder", ".hidden"] {
+        std::fs::create_dir(canonical.join(dir)).unwrap();
+    }
+    for file in ["z.txt", "C.txt", ".dot"] {
+        std::fs::write(canonical.join(file), "x").unwrap();
+    }
+    let library = LibraryInput {
+        name: "Films".into(),
+        kind: LibraryKind::Movies,
+        folders: vec![canonical.to_str().unwrap().to_owned()],
+    };
+    owner.create_library(&library).await.unwrap();
+
+    let found = owner.list_folder(&at(&canonical)).await.unwrap();
+    assert_eq!(found.path, canonical.to_str().unwrap());
+    assert_eq!(found.parent.as_deref(), canonical.parent().unwrap().to_str());
+    assert_eq!(found.sep, std::path::MAIN_SEPARATOR.to_string());
+    assert_eq!(found.more, None);
+    let entries: Vec<_> = found.entries.iter().map(|e| (e.name.as_str(), e.dir)).collect();
+    assert_eq!(entries, [("A-folder", true), ("b-folder", true), ("C.txt", false), ("z.txt", false)]);
+    assert_eq!(found.entries[0].path, canonical.join("A-folder").to_str().unwrap());
+    assert!(found.places.iter().any(|p| p.name == "Films" && p.path == canonical.to_str().unwrap()));
+
+    // Everyone else is refused, and so is nobody.
+    let adult = server.sign_in("adult").await;
+    assert_eq!(code(adult.list_folder(&at(&canonical)).await), "forbidden");
+    assert_eq!(code(server.client().list_folder(&at(&canonical)).await), "signed_out");
+    let (status, ..) = server.raw("GET", "/api/v2/fs", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let token = server.token("adult").await;
+    let (status, ..) = server.raw("GET", "/api/v2/fs", Some(token.expose()), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn without_a_path_there_are_places_to_start_from() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().to_str().unwrap().to_owned();
+    let library = LibraryInput { name: "Shows".into(), kind: LibraryKind::Shows, folders: vec![path.clone()] };
+    owner.create_library(&library).await.unwrap();
+
+    for query in [ListFolderQuery::default(), ListFolderQuery { path: Some(String::new()) }] {
+        let found = owner.list_folder(&query).await.unwrap();
+        assert_eq!(found.path, "");
+        assert_eq!(found.parent, None);
+        assert!(found.entries.is_empty());
+        assert_eq!(found.places[0].name, "Shows");
+        assert_eq!(found.places[0].path, path);
+    }
+}
+
+#[tokio::test]
+async fn paths_that_cant_be_looked_into_are_refused_in_words() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("file.txt");
+    std::fs::write(&file, "x").unwrap();
+
+    let relative = ListFolderQuery { path: Some("some/where".into()) };
+    assert_eq!(code(owner.list_folder(&relative).await), "invalid");
+    assert_eq!(code(owner.list_folder(&at(&folder.path().join("missing"))).await), "not_found");
+    assert_eq!(code(owner.list_folder(&at(&file)).await), "invalid");
+    let (status, _, body) =
+        server.raw("GET", "/api/v2/fs?path=some/where", Some(owner_token(&server).await.expose()), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body.contains("whole one"), "{body}");
+}
+
+async fn owner_token(server: &Server) -> witty_client_api::Secret {
+    server.token("owner").await
 }

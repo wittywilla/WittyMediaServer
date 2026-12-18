@@ -19,8 +19,8 @@ use std::{
 use tokio::{net::UdpSocket, sync::watch};
 use wms_remote::{
     discovery::{
-        Config, DEAF_AFTER, Ended, Info, LocalNet, MdnsConn, NetSlot, Service, UDP_LIMIT, UDP_QUESTION, ask, keep,
-        reachable, reopen_wait, udp_reply,
+        Config, DEAF_AFTER, Ended, Info, LocalNet, MdnsConn, NetSlot, Network, Open, Service, UDP_LIMIT, UDP_QUESTION,
+        ask, keep, local_nets, reachable, reopen_wait, udp_reply,
     },
     settings::lan_discovery_on,
 };
@@ -91,6 +91,7 @@ fn config(info: Info, enabled: Arc<Mutex<bool>>) -> Config {
         bind: Some(Ipv4Addr::LOCALHOST),
         udp_port: 0,
         mdns: false,
+        network: None,
     }
 }
 
@@ -302,4 +303,168 @@ async fn a_quiet_network_is_fine_where_deaf_is_off() {
     stop.send(true).unwrap();
     task.await.unwrap();
     assert_eq!(opens.load(Ordering::SeqCst), 0);
+}
+
+// ------------------------------------------------- what is sent, read back
+
+/// One packet read back: the type and lifetime of each answer and each extra record.
+struct Packet {
+    id: u16,
+    answers: Vec<(u16, u32)>,
+    extra: Vec<(u16, u32)>,
+}
+
+fn name_end(b: &[u8], mut at: usize) -> usize {
+    loop {
+        match b[at] {
+            0 => return at + 1,
+            l if l & 0xc0 == 0xc0 => return at + 2,
+            l => at += 1 + usize::from(l),
+        }
+    }
+}
+
+fn read_packet(b: &[u8]) -> Packet {
+    let count = |at: usize| usize::from(u16::from_be_bytes([b[at], b[at + 1]]));
+    let mut at = 12;
+    for _ in 0..count(4) {
+        at = name_end(b, at) + 4;
+    }
+    let mut records = |n: usize| {
+        let mut out = Vec::new();
+        for _ in 0..n {
+            let n = name_end(b, at);
+            let typ = u16::from_be_bytes([b[n], b[n + 1]]);
+            let ttl = u32::from_be_bytes([b[n + 4], b[n + 5], b[n + 6], b[n + 7]]);
+            at = n + 10 + usize::from(u16::from_be_bytes([b[n + 8], b[n + 9]]));
+            out.push((typ, ttl));
+        }
+        out
+    };
+    let answers = records(count(6));
+    let _ = records(count(8));
+    let extra = records(count(10));
+    Packet { id: u16::from_be_bytes([b[0], b[1]]), answers, extra }
+}
+
+fn browse_question(id: u16, class: u16) -> Vec<u8> {
+    let mut q = id.to_be_bytes().to_vec();
+    q.extend_from_slice(&[0, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
+    for l in ["_wittymedia", "_tcp", "local"] {
+        q.push(l.len() as u8);
+        q.extend_from_slice(l.as_bytes());
+    }
+    q.push(0);
+    q.extend_from_slice(&[0, 12]);
+    q.extend_from_slice(&class.to_be_bytes());
+    q
+}
+
+const PTR: u16 = 12;
+const TXT: u16 = 16;
+const A: u16 = 1;
+const SRV: u16 = 33;
+
+/// A browser asks with the unicast-response bit set, as the apps do, and the answer comes straight back to it:
+/// the pointer, and with it the service, the text and the address, and nothing goes to the group.
+#[tokio::test]
+async fn a_unicast_question_gets_a_unicast_answer_with_everything() {
+    let (listener, to) = sink().await;
+    let c = Arc::new(conn(Some(to)).await);
+    let (stop, rx) = watch::channel(false);
+    let serving = {
+        let c = c.clone();
+        tokio::spawn(async move { c.serve(&info(), rx, Duration::ZERO, false).await })
+    };
+    let mut buf = vec![0u8; 2000];
+    for _ in 0..2 {
+        tokio::time::timeout(Duration::from_secs(3), listener.recv_from(&mut buf))
+            .await
+            .expect("an announcement")
+            .unwrap();
+    }
+    let asker = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    asker.send_to(&browse_question(0x4242, 0x8001), c.local_addr()).await.unwrap();
+    let (n, from) =
+        tokio::time::timeout(Duration::from_secs(3), asker.recv_from(&mut buf)).await.expect("an answer").unwrap();
+    assert_eq!(from, c.local_addr());
+    let got = &buf[..n];
+    let p = read_packet(got);
+    assert_eq!(p.id, 0x4242, "a plain DNS asker gets its own question number back");
+    assert_eq!(p.answers.iter().map(|r| r.0).collect::<Vec<_>>(), [PTR]);
+    let mut extra: Vec<u16> = p.extra.iter().map(|r| r.0).collect();
+    extra.sort_unstable();
+    assert_eq!(extra, [A, TXT, SRV], "the service, its text and its address come with the pointer");
+    // The text says the ID and the name, as the apps read them, and the address is this network's.
+    assert!(contains(got, b"id=0123456789abcdef0123456789abcdef"));
+    assert!(contains(got, b"name=Home.Server"));
+    assert!(contains(got, &[127, 0, 0, 1]));
+    // It went to the asker only.
+    let again = tokio::time::timeout(Duration::from_millis(300), listener.recv_from(&mut buf)).await;
+    assert!(again.is_err(), "nothing was said to the group");
+    stop.send(true).unwrap();
+    assert_eq!(serving.await.unwrap(), Ended::Stopped);
+}
+
+/// Turning the setting off says goodbye on the network and stops answering; turning it on announces again, and
+/// stopping the server says goodbye once more.
+#[tokio::test]
+async fn turning_the_setting_off_says_goodbye_and_stops_answering() {
+    let (listener, to) = sink().await;
+    let opened: Arc<Mutex<Vec<SocketAddr>>> = Arc::default();
+    let open: Open = {
+        let opened = opened.clone();
+        Arc::new(move |n: &LocalNet| {
+            let s = std::net::UdpSocket::bind("127.0.0.1:0")?;
+            s.set_nonblocking(true)?;
+            let s = UdpSocket::from_std(s)?;
+            opened.lock().unwrap().push(s.local_addr()?);
+            Ok(MdnsConn::with_socket(n.clone(), s, to))
+        })
+    };
+    let on = Arc::new(Mutex::new(true));
+    let mut cfg = config(info(), on.clone());
+    cfg.network = Some(Network { nets: Arc::new(|| vec![net()]), open });
+    let svc = Service::spawn(cfg);
+    let mut buf = vec![0u8; 2000];
+    let next = |what: &'static str| {
+        let listener = &listener;
+        let mut buf = vec![0u8; 2000];
+        async move {
+            let (n, _) =
+                tokio::time::timeout(Duration::from_secs(5), listener.recv_from(&mut buf)).await.expect(what).unwrap();
+            read_packet(&buf[..n])
+        }
+    };
+    for _ in 0..2 {
+        let p = next("an announcement").await;
+        assert!(p.answers.iter().all(|r| r.1 > 0) && !p.answers.is_empty());
+    }
+    *on.lock().unwrap() = false;
+    svc.refresh();
+    let bye = next("a goodbye").await;
+    assert!(!bye.answers.is_empty() && bye.answers.iter().all(|r| r.1 == 0), "the same records with no lifetime");
+    // Nobody answers on the network's socket any more.
+    let asker = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let was = opened.lock().unwrap()[0];
+    asker.send_to(&browse_question(1, 0x8001), was).await.unwrap();
+    let heard = tokio::time::timeout(Duration::from_millis(400), asker.recv_from(&mut buf)).await;
+    assert!(!matches!(heard, Ok(Ok(_))), "it answered after being turned off");
+    // On again: it announces again, and stopping says goodbye.
+    *on.lock().unwrap() = true;
+    svc.refresh();
+    assert!(next("an announcement again").await.answers.iter().all(|r| r.1 > 0));
+    let _ = next("the second announcement").await;
+    svc.stop().await;
+    let bye = next("a goodbye at stop").await;
+    assert!(bye.answers.iter().all(|r| r.1 == 0));
+}
+
+/// A server that answers on this computer only is never announced: there is no network to announce on.
+#[test]
+fn nothing_is_announced_when_the_server_listens_on_loopback_only() {
+    for listen in ["127.0.0.1:9797", "[::1]:9797", "localhost:9797"] {
+        assert!(!reachable(listen).0, "{listen}");
+    }
+    assert!(local_nets(Some(Ipv4Addr::LOCALHOST)).is_empty(), "loopback is not a network to announce on");
 }

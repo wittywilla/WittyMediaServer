@@ -8,10 +8,10 @@
 
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { api, codecName, discName, getPrefs, isBluray, isDisc, type Item, type Show } from '../../api'
+import { api, codecName, discName, isBluray, isDisc, type Item, type Show } from '../../api'
 import { toast, useApp } from '../../state'
 import { fileSizeText } from '../../sizeText'
-import { onEpisodeViewChosen, setEpisodeView, useEpisodeView, type EpisodeView } from './episodeView'
+import { onEpisodeViewChosen } from './episodeView'
 import TitleArtPicker, { appliedOnPage } from '../../components/edit/TitleArtPicker'
 import LegalNote from '../../components/LegalNote'
 import { IconChapters, IconEdit, IconFilm, IconImage, IconMore, IconPlay, IconRefresh, IconSettings } from '../../icons'
@@ -21,7 +21,7 @@ import { desktopOnlyWords, editorAllowed } from '../../wittyinfo/desktopOnly'
 import { Menu, type MenuEntry } from '../../ui/Menu'
 import { bump } from '../client'
 import { useModuleItemMenu } from '../../moduleRegistry'
-import type { Document, Node } from '../types'
+import type { Document, Node, NodeOf } from '../screens'
 import { t, tn, tx } from '../../i18n'
 import { LangList } from '../../components/LangList'
 
@@ -41,8 +41,8 @@ function infoEntry(open: () => void, label = t('Edit scenes and skips')): MenuEn
 
 type Target = { target: 'item'; id: number } | { target: 'show'; id: number } | null
 
-function targetOf(header: Node): Target {
-  const id = typeof header.props?.itemId === 'string' ? header.props.itemId : ''
+function targetOf(header: NodeOf<'DetailHeader'>): Target {
+  const id = header.props?.itemId || ''
   if (/^\d+$/.test(id)) return { target: 'item', id: Number(id) }
   const show = /^show-(\d+)$/.exec(id)
   return show ? { target: 'show', id: Number(show[1]) } : null
@@ -77,7 +77,7 @@ function Credit({ provider, providerId }: { provider?: string; providerId?: stri
   return null
 }
 
-export default function DetailExtras({ place, header, doc }: { place: 'tools' | 'below'; header: Node; doc: Document }) {
+export default function DetailExtras({ place, header, doc }: { place: 'tools' | 'below'; header: NodeOf<'DetailHeader'>; doc: Document }) {
   const { user } = useApp()
   const tg = targetOf(header)
   const title = useTitle(tg, doc.meta?.etag || '')
@@ -157,23 +157,14 @@ function ShowTools({ show, admin, onPick, open, close, tg, changed }: {
   show: Show; admin: boolean; onPick: (w: 'art' | 'edit' | 'refresh' | 'info') => void; open: string; close: () => void; tg: NonNullable<Target>; changed: () => void
 }) {
   const key = `show-${show.id}`
-  const now = useEpisodeView(key)
-  useEffect(() => {
-    if (now) return
-    let live = true
-    const own = (show as Show & { view?: string }).view
-    if (own === 'cards' || own === 'list') { setEpisodeView(key, own); return }
-    getPrefs().then((p) => { const v = (p as { episodeView?: string }).episodeView; if (live && (v === 'cards' || v === 'list')) setEpisodeView(key, v as EpisodeView) }).catch(() => {})
-    return () => { live = false }
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
-  // An administrator's choice is kept for the show; anyone else's lasts while they are here.
+  // An administrator's choice is also kept for the show, for everyone (the server draws it where a profile has none).
   useEffect(() => {
     if (!admin) return
     return onEpisodeViewChosen((which, v) => {
       if (which !== key) return
-      api.put(`/shows/${show.id}/view`, { view: v }).catch((e) => toast((e as Error).message, { tone: 'danger' }))
+      api.put(`/shows/${show.id}/view`, { view: v }).then(changed).catch((e) => toast((e as Error).message, { tone: 'danger' }))
     })
-  }, [admin, key, show.id])
+  }, [admin, key, show.id, changed])
   if (!admin) return null
   const findIntros = async () => {
     try { await api.post(`/shows/${show.id}/detect-intros`, {}); toast(t('Looking for intros and credits. Tasks shows how far it has got.')) } catch (e) { toast((e as Error).message, { tone: 'danger' }) }
@@ -233,8 +224,8 @@ function AlbumCanvasTool({ doc }: { doc: Document }) {
   const [open, setOpen] = useState(false)
   const songs: { id: number; title: string; track?: number | null; runtimeSec: number }[] = []
   const walk = (n: Node) => {
-    const id = typeof n.props?.itemId === 'string' ? n.props.itemId : ''
-    if (n.type === 'Track' && /^\d+$/.test(id)) songs.push({ id: Number(id), title: String(n.props?.title || ''), track: typeof n.props?.number === 'number' ? n.props.number : null, runtimeSec: typeof n.props?.durationSec === 'number' ? n.props.durationSec : 0 })
+    const id = n.type === 'Track' ? n.props?.itemId || '' : ''
+    if (n.type === 'Track' && /^\d+$/.test(id)) songs.push({ id: Number(id), title: n.props?.title || '', track: n.props?.number ?? null, runtimeSec: n.props?.durationSec ?? 0 })
     for (const c of n.children || []) walk(c)
   }
   walk(doc.root)

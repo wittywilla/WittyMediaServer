@@ -12,8 +12,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use jiff::{Timestamp, ToSpan, civil::Date};
 use serde::Serialize;
-use time::{Date, Duration as Span, OffsetDateTime, macros::format_description};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use crate::{
@@ -151,13 +151,13 @@ enum Kind {
 
 fn file_day(name: &str) -> Option<Date> {
     let d = name.strip_prefix("server-")?.get(..10)?;
-    Date::parse(d, format_description!("[year]-[month]-[day]")).ok()
+    d.parse::<Date>().ok()
 }
 
 fn collect(opts: &BundleOptions, logs: &Path, crashes: &Path) -> Vec<Source> {
     let days = i64::from(opts.days.clamp(1, MAX_DAYS));
-    let today = opts.today.unwrap_or_else(|| OffsetDateTime::now_utc().date());
-    let first = today - Span::days(days - 1);
+    let today = opts.today.unwrap_or_else(|| crate::writer::day_of(Timestamp::now()));
+    let first = today.checked_sub((days - 1).days()).unwrap_or(Date::MIN);
     let mut out = Vec::new();
     let mut add = |prefix: &str, logs: &Path, crashes: &Path| {
         for e in fs::read_dir(logs).into_iter().flatten().flatten() {
@@ -173,7 +173,10 @@ fn collect(opts: &BundleOptions, logs: &Path, crashes: &Path) -> Vec<Source> {
         }
         for e in fs::read_dir(crashes).into_iter().flatten().flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
-            let recent = e.metadata().and_then(|m| m.modified()).is_ok_and(|t| OffsetDateTime::from(t).date() >= first);
+            let recent = e
+                .metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| Timestamp::try_from(t).is_ok_and(|t| crate::writer::day_of(t) >= first));
             if name.ends_with(".txt") && recent {
                 out.push(Source {
                     name: format!("{prefix}crash/{name}"),
@@ -349,8 +352,8 @@ pub fn write_bundle(
 
 /// The default name of a bundle: `wittymediaserver-logs-<date>.zip`.
 pub fn default_name() -> String {
-    let d = OffsetDateTime::now_utc().date();
-    format!("wittymediaserver-logs-{}.zip", d.format(format_description!("[year][month][day]")).unwrap_or_default())
+    let d = crate::writer::day_of(Timestamp::now());
+    format!("wittymediaserver-logs-{}.zip", d.strftime("%Y%m%d"))
 }
 
 #[cfg(test)]
@@ -375,7 +378,7 @@ mod tests {
         let (logs, crashes) = (dir.path().join("logs"), dir.path().join("crash"));
         fs::create_dir_all(&logs).expect("logs");
         fs::create_dir_all(&crashes).expect("crash");
-        let today = OffsetDateTime::now_utc().date();
+        let today = crate::writer::day_of(Timestamp::now());
         let line = r#"{"time":"2026-01-01T00:00:00Z","level":"info","cat":"auth","msg":"signed in","user":"zed","ip":"198.51.100.4","token":"abc123secret"}"#;
         fs::write(logs.join(crate::writer::file_name(today, 1)), format!("{line}\n")).expect("log");
         fs::write(logs.join("server-2001-01-01.log"), "old\n").expect("old");
@@ -426,7 +429,7 @@ mod tests {
         let (d, logs, crashes) = setup();
         let old = d.path().join("before-reset");
         fs::create_dir_all(&old).expect("dir");
-        let today = OffsetDateTime::now_utc().date();
+        let today = crate::writer::day_of(Timestamp::now());
         fs::write(old.join(crate::writer::file_name(today, 1)), "{\"x\":1}\n").expect("log");
         let opts = BundleOptions {
             earlier: vec![Earlier { name: "before-reset-1".into(), logs: Some(old), crashes: None }],

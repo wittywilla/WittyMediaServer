@@ -25,6 +25,18 @@ fn settings(s: core::Settings) -> Settings {
         profiles_away: s.profiles_away,
         parents_pin_set: s.parents_pin_set,
         rating_country: s.rating_country.into(),
+        update_check: s.update_check,
+        hw_encoders: s.hw_encoders,
+        remote_control: s.remote_control,
+        remote_streaming: match s.remote_streaming {
+            core::RemoteStreaming::Standard => RemoteStreaming::Standard,
+            core::RemoteStreaming::Robust => RemoteStreaming::Robust,
+        },
+        syncplay_create: match s.syncplay_create {
+            core::SyncplayCreate::Everyone => SyncplayCreate::Everyone,
+            core::SyncplayCreate::Adults => SyncplayCreate::Adults,
+            core::SyncplayCreate::Admins => SyncplayCreate::Admins,
+        },
     }
 }
 
@@ -39,6 +51,15 @@ impl SettingsApi for App {
             // The contract's checks have refused `Unknown` already.
             SignInScreen::Profiles | SignInScreen::Unknown => core::SignInScreen::Profiles,
         });
+        let remote_streaming = body.remote_streaming.map(|s| match s {
+            RemoteStreaming::Robust => core::RemoteStreaming::Robust,
+            RemoteStreaming::Standard | RemoteStreaming::Unknown => core::RemoteStreaming::Standard,
+        });
+        let syncplay_create = body.syncplay_create.map(|s| match s {
+            SyncplayCreate::Adults => core::SyncplayCreate::Adults,
+            SyncplayCreate::Admins => core::SyncplayCreate::Admins,
+            SyncplayCreate::Everyone | SyncplayCreate::Unknown => core::SyncplayCreate::Everyone,
+        });
         let change = core::SettingsChange {
             server_name: body.server_name,
             name_colouring: body.name_colouring,
@@ -49,6 +70,11 @@ impl SettingsApi for App {
             profiles_away: body.profiles_away,
             parents_pin: body.parents_pin.map(text),
             rating_country: body.rating_country,
+            update_check: body.update_check,
+            hw_encoders: body.hw_encoders,
+            remote_control: body.remote_control,
+            remote_streaming,
+            syncplay_create,
         };
         Ok(settings(self.core.change_settings(change).await.map_err(problem)?).into())
     }

@@ -481,10 +481,9 @@ fn json_of(path: &Path) -> Option<serde_json::Value> {
 }
 
 fn when_words(path: &Path) -> String {
-    use time::{OffsetDateTime, macros::format_description};
     let Ok(modified) = fs::metadata(path).and_then(|m| m.modified()) else { return "an earlier time".into() };
-    OffsetDateTime::from(modified)
-        .format(format_description!("[day padding:none] [month repr:short] [year] [hour]:[minute]"))
+    jiff::Timestamp::try_from(modified)
+        .map(|t| t.strftime("%-d %b %Y %H:%M").to_string())
         .unwrap_or_else(|_| "an earlier time".into())
 }
 
@@ -625,9 +624,7 @@ fn fix_reset_state(env: &DoctorEnv, issue: &Issue, ctx: &mut FixContext) -> Resu
             Ok("The waiting database was removed, and the one in use stays.".into())
         }
         FixData::Name(copy) => {
-            let at = time::OffsetDateTime::now_utc()
-                .format(&time::format_description::well_known::Rfc3339)
-                .unwrap_or_default();
+            let at = jiff::Timestamp::now().to_string();
             write_json(
                 &env.data.join("reset-request.json"),
                 &serde_json::json!({ "mode": "restore", "copy": copy, "at": at }),

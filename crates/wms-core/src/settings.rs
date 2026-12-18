@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
+use std::sync::atomic::Ordering;
+
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
@@ -17,6 +19,16 @@ const ADULTS_MANAGE_KIDS: &str = "adults-manage-kids";
 const RATING_COUNTRY: &str = "rating-country";
 const SIGN_IN_SCREEN: &str = "sign-in-screen";
 const PROFILES_AWAY: &str = "profiles-away";
+// These five are kept under the names and texts the settings table has always had for them (`1` or `0`, and words),
+// so that the crates that read the table directly (the updater's scheduler, the remote-control and watch-party hub, the
+// encoder code) need nothing translated.
+const UPDATE_CHECK: &str = "updateCheck";
+const HW_ENCODERS: &str = "hwEncoders";
+const REMOTE_CONTROL: &str = "remoteControl";
+const REMOTE_STREAMING: &str = "remoteStreaming";
+const SYNCPLAY_CREATE: &str = "syncplayCreate";
+/// The most hardware encoders a list can name.
+const MAX_ENCODERS: usize = 16;
 /// The parents' PIN, hashed as a password is.
 pub(crate) const PARENTS_PIN: &str = "parents-pin";
 
@@ -27,6 +39,26 @@ pub enum SignInScreen {
     Profiles,
     /// A form for a name and password.
     Names,
+}
+
+/// How remote streams are sent to viewers away from home.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoteStreaming {
+    /// The usual way.
+    Standard,
+    /// A way that copes better with a poor connection.
+    Robust,
+}
+
+/// Who may start a watch party. Anyone signed in may join with a code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SyncplayCreate {
+    /// Every profile.
+    Everyone,
+    /// Adults and administrators.
+    Adults,
+    /// Administrators only.
+    Admins,
 }
 
 /// The server's settings. What it must know before it opens the database is in its config file instead.
@@ -51,6 +83,17 @@ pub struct Settings {
     /// Whose age certificates titles use, and how letters such as M are read: one of
     /// [`crate::ratings::RATING_COUNTRIES`]' codes.
     pub rating_country: &'static str,
+    /// Whether the server looks for new releases by itself, twice a day.
+    pub update_check: bool,
+    /// Which hardware encoders may be used: `auto` for every working one, a comma-separated list of encoder names, or
+    /// empty for none. The encoder code decides which names exist.
+    pub hw_encoders: String,
+    /// Whether this server may play on and steer other devices.
+    pub remote_control: bool,
+    /// How streams are sent to viewers away from home.
+    pub remote_streaming: RemoteStreaming,
+    /// Who may start a watch party.
+    pub syncplay_create: SyncplayCreate,
 }
 
 /// Settings to change. What's `None` stays.
@@ -74,6 +117,16 @@ pub struct SettingsChange {
     pub parents_pin: Option<String>,
     /// See [`Settings::rating_country`].
     pub rating_country: Option<String>,
+    /// See [`Settings::update_check`].
+    pub update_check: Option<bool>,
+    /// See [`Settings::hw_encoders`].
+    pub hw_encoders: Option<String>,
+    /// See [`Settings::remote_control`].
+    pub remote_control: Option<bool>,
+    /// See [`Settings::remote_streaming`].
+    pub remote_streaming: Option<RemoteStreaming>,
+    /// See [`Settings::syncplay_create`].
+    pub syncplay_create: Option<SyncplayCreate>,
 }
 
 fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
@@ -103,6 +156,18 @@ impl Settings {
             profiles_away: get(c, PROFILES_AWAY)?.is_some_and(|v| v == "true"),
             parents_pin_set: get(c, PARENTS_PIN)?.is_some_and(|v| !v.is_empty()),
             rating_country: crate::ratings::rating_country(get(c, RATING_COUNTRY)?.as_deref()),
+            update_check: get(c, UPDATE_CHECK)?.is_none_or(|v| v != "0"),
+            hw_encoders: get(c, HW_ENCODERS)?.unwrap_or_else(|| "auto".into()),
+            remote_control: get(c, REMOTE_CONTROL)?.is_none_or(|v| v != "0"),
+            remote_streaming: match get(c, REMOTE_STREAMING)?.as_deref() {
+                Some("robust") => RemoteStreaming::Robust,
+                _ => RemoteStreaming::Standard,
+            },
+            syncplay_create: match get(c, SYNCPLAY_CREATE)?.as_deref() {
+                Some("adults") => SyncplayCreate::Adults,
+                Some("admins") => SyncplayCreate::Admins,
+                _ => SyncplayCreate::Everyone,
+            },
         })
     }
 
@@ -122,11 +187,34 @@ pub(crate) fn parents_pin(c: &Connection) -> Result<Option<String>, Error> {
     Ok(get(c, PARENTS_PIN)?.filter(|v| !v.is_empty()))
 }
 
+fn one(on: bool) -> &'static str {
+    if on { "1" } else { "0" }
+}
+
+/// `auto`, nothing, or encoder names (letters, digits and underscores) with commas between them.
+fn valid_encoders(list: &str) -> bool {
+    let list = list.trim();
+    if list.is_empty() || list == "auto" {
+        return true;
+    }
+    let names: Vec<&str> = list.split(',').map(str::trim).collect();
+    names.len() <= MAX_ENCODERS
+        && names.iter().all(|n| {
+            (1..=40).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        })
+}
+
 fn yes(on: bool) -> &'static str {
     if on { "true" } else { "false" }
 }
 
 impl Core {
+    /// Whether the server looks for new releases by itself. A flag the settings change keeps up to date, so asking
+    /// costs nothing and nothing reads the database.
+    pub fn update_check_enabled(&self) -> bool {
+        self.inner.update_check.load(Ordering::Relaxed)
+    }
+
     /// Every setting.
     pub async fn settings(&self) -> Result<Settings, Error> {
         self.inner.db.read(Settings::read).await
@@ -196,12 +284,40 @@ impl Core {
             if let Some(on) = change.profiles_away {
                 set(tx, PROFILES_AWAY, yes(on))?;
             }
+            if let Some(on) = change.update_check {
+                set(tx, UPDATE_CHECK, one(on))?;
+            }
+            if let Some(list) = change.hw_encoders {
+                if !valid_encoders(&list) {
+                    return Err(Error::invalid(
+                        "/hwEncoders",
+                        "Use auto, nothing at all, or encoder names with commas between them, such as h264_nvenc,h264_qsv.",
+                    ));
+                }
+                let list = list.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+                set(tx, HW_ENCODERS, &list)?;
+            }
+            if let Some(on) = change.remote_control {
+                set(tx, REMOTE_CONTROL, one(on))?;
+            }
+            if let Some(mode) = change.remote_streaming {
+                set(tx, REMOTE_STREAMING, if mode == RemoteStreaming::Robust { "robust" } else { "standard" })?;
+            }
+            if let Some(who) = change.syncplay_create {
+                let who = match who {
+                    SyncplayCreate::Everyone => "everyone",
+                    SyncplayCreate::Adults => "adults",
+                    SyncplayCreate::Admins => "admins",
+                };
+                set(tx, SYNCPLAY_CREATE, who)?;
+            }
             if let Some(pin) = pin {
                 set(tx, PARENTS_PIN, &pin)?;
             }
             Settings::read(tx)
         });
         let settings = write.await?;
+        self.inner.update_check.store(settings.update_check, Ordering::Relaxed);
         self.tell(Change::Server);
         Ok(settings)
     }

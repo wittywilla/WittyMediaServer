@@ -121,7 +121,7 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["accounts", account_id, "password"])?, None::<&()>).await
     }
 
-    /// What an account is limited to.
+    /// What an account is limited to. Anyone may see their own; an adult sees the accounts they look after.
     pub async fn get_limits(&self, account_id: &str) -> Result<Limits, Error> {
         self.send(Method::GET, path(&["accounts", account_id, "limits"])?, None::<&()>).await
     }
@@ -159,6 +159,210 @@ impl<T: Transport> Client<T> {
     /// Approve the device, which signs it in, or refuse it.
     pub async fn answer_pairing(&self, pairing_id: &str, body: &PairingAnswer) -> Result<(), Error> {
         self.send_empty(Method::POST, path(&["pairings", pairing_id, "answer"])?, Some(body)).await
+    }
+
+    /// The backups kept, the folder and schedule, and how the job going is.
+    pub async fn get_backup(&self) -> Result<BackupView, Error> {
+        self.send(Method::GET, path(&["backup"])?, None::<&()>).await
+    }
+
+    /// Stop the backup or check going now. Fine when nothing runs.
+    pub async fn cancel_backup(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["backup", "cancel"])?, None::<&()>).await
+    }
+
+    /// Make a backup now, in the background. 409 when a job runs or the backup folder isn't ready.
+    pub async fn create_backup(&self, body: &BackupCreate) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["backup", "create"])?, Some(body)).await
+    }
+
+    /// Download a backup with a link from linkBackup.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn download_backup_path(&self, query: &DownloadBackupQuery) -> Result<String, Error> {
+        with_query(path(&["backup", "download"])?, query)
+    }
+
+    /// About how large each part of a backup would be.
+    pub async fn estimate_backup(&self) -> Result<BackupSizes, Error> {
+        self.send(Method::GET, path(&["backup", "estimate"])?, None::<&()>).await
+    }
+
+    /// Delete a backup for good. Takes a confirmed session (confirm_needed, then confirmMe).
+    pub async fn delete_backup(&self, name: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["backup", "files", name])?, None::<&()>).await
+    }
+
+    /// Make a short-lived address to download a backup. Takes a confirmed session.
+    pub async fn link_backup(&self, name: &str) -> Result<BackupLink, Error> {
+        self.send(Method::POST, path(&["backup", "files", name, "link"])?, None::<&()>).await
+    }
+
+    /// Choose the folder backups are kept in. Takes a confirmed session.
+    pub async fn set_backup_folder(&self, body: &BackupFolder) -> Result<BackupView, Error> {
+        self.send(Method::PUT, path(&["backup", "folder"])?, Some(body)).await
+    }
+
+    /// Check a kept or uploaded backup from end to end, in the background. Nothing changes.
+    pub async fn inspect_backup(&self, body: &BackupInspect) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["backup", "restore", "inspect"])?, Some(body)).await
+    }
+
+    /// Take back a restore that waits for the next start. 409 while it is still being unpacked.
+    pub async fn cancel_restore(&self) -> Result<Cancelled, Error> {
+        self.send(Method::DELETE, path(&["backup", "restore", "request"])?, None::<&()>).await
+    }
+
+    /// Restore the checked backup. It is unpacked in the background, and the server restarts to bring it in.
+    pub async fn start_restore(&self, body: &BackupRestoreStart) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["backup", "restore", "start"])?, Some(body)).await
+    }
+
+    /// Upload a backup ZIP, to be checked and restored.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn upload_backup_path(&self) -> Result<String, Error> {
+        path(&["backup", "restore", "upload"])
+    }
+
+    /// Set the automatic backups.
+    pub async fn set_backup_schedule(&self, body: &BackupScheduleChange) -> Result<BackupSchedule, Error> {
+        self.send(Method::PUT, path(&["backup", "schedule"])?, Some(body)).await
+    }
+
+    /// Put back what a restore replaced, and restart. Takes a confirmed session. 404 when there is no such copy.
+    pub async fn undo_restore(&self, body: &BackupUndo) -> Result<Restarting, Error> {
+        self.send(Method::POST, path(&["backup", "undo"])?, Some(body)).await
+    }
+
+    /// Bring back an earlier copy made by a reset, and restart. Takes a confirmed session.
+    pub async fn restore_reset_copy(&self, body: &BackupUndo) -> Result<Restarting, Error> {
+        self.send(Method::POST, path(&["reset", "restore"])?, Some(body)).await
+    }
+
+    /// The log settings, files and crash reports, and what is being recorded.
+    pub async fn get_log_settings(&self) -> Result<LogSettings, Error> {
+        self.send(Method::GET, path(&["logs"])?, None::<&()>).await
+    }
+
+    /// Change the log settings. They take effect at once, and are kept for the next start.
+    pub async fn change_log_settings(&self, body: &LogSettingsChange) -> Result<LogSettings, Error> {
+        self.send(Method::PUT, path(&["logs"])?, Some(body)).await
+    }
+
+    /// Download a support bundle, a ZIP of recent logs and crash reports, made now.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn download_log_bundle_path(&self, query: &DownloadLogBundleQuery) -> Result<String, Error> {
+        with_query(path(&["logs", "bundle"])?, query)
+    }
+
+    /// What the support bundle would hold, and how much sanitizing changes.
+    pub async fn preview_log_bundle(&self, query: &PreviewLogBundleQuery) -> Result<BundlePreview, Error> {
+        self.send(Method::GET, with_query(path(&["logs", "bundle", "preview"])?, query)?, None::<&()>).await
+    }
+
+    /// Errors from the web app or an app, to go in the log.
+    pub async fn report_client_errors(&self, body: &ClientReport) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["logs", "client"])?, Some(body)).await
+    }
+
+    /// The crash reports, newest first.
+    pub async fn list_crashes(&self) -> Result<CrashList, Error> {
+        self.send(Method::GET, path(&["logs", "crashes"])?, None::<&()>).await
+    }
+
+    /// One crash report as text, with secrets taken out.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_crash_path(&self, crash_id: &str, query: &GetCrashQuery) -> Result<String, Error> {
+        with_query(path(&["logs", "crashes", crash_id])?, query)
+    }
+
+    /// Delete one crash report, and what was kept beside it.
+    pub async fn delete_crash(&self, crash_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["logs", "crashes", crash_id])?, None::<&()>).await
+    }
+
+    /// Mark a crash report as seen, so the banner stops pointing at it.
+    pub async fn mark_crash_seen(&self, crash_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["logs", "crashes", crash_id, "seen"])?, None::<&()>).await
+    }
+
+    /// Download what was kept beside a crash report: flight (the last minutes of the log) or trace (what the server was doing).
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn download_crash_part_path(&self, crash_id: &str, part: &str) -> Result<String, Error> {
+        path(&["logs", "crashes", crash_id, part])
+    }
+
+    /// Search and follow the log.
+    pub async fn search_log_entries(&self, query: &SearchLogEntriesQuery) -> Result<LogPage, Error> {
+        self.send(Method::GET, with_query(path(&["logs", "entries"])?, query)?, None::<&()>).await
+    }
+
+    /// Download one log file, with secrets taken out.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn download_log_file_path(&self, name: &str) -> Result<String, Error> {
+        path(&["logs", "files", name])
+    }
+
+    /// Show the log folder on the server's own screen.
+    pub async fn open_log_folder(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["logs", "open"])?, None::<&()>).await
+    }
+
+    /// Something just went wrong: save the last minutes as a crash report.
+    pub async fn save_log_evidence(&self, body: &SaveRequest) -> Result<Crash, Error> {
+        self.send(Method::POST, path(&["logs", "save"])?, Some(body)).await
+    }
+
+    /// What a support report starts with: the version, system, disk space and settings that matter, without secrets.
+    pub async fn get_log_summary(&self) -> Result<LogSummary, Error> {
+        self.send(Method::GET, path(&["logs", "summary"])?, None::<&()>).await
+    }
+
+    /// The machine and the server, for the system screen.
+    pub async fn get_system(&self) -> Result<SystemFacts, Error> {
+        self.send(Method::GET, path(&["system"])?, None::<&()>).await
+    }
+
+    /// Which statistics this account may see, and the ranges and series there are.
+    pub async fn get_metrics_catalog(&self) -> Result<MetricsCatalog, Error> {
+        self.send(Method::GET, path(&["system", "metrics"])?, None::<&()>).await
+    }
+
+    /// What each disk says about its own health.
+    pub async fn get_metrics_drives(&self) -> Result<DriveList, Error> {
+        self.send(Method::GET, path(&["system", "metrics", "drives"])?, None::<&()>).await
+    }
+
+    /// Charts' worth of past readings.
+    pub async fn get_metrics_history(&self, query: &GetMetricsHistoryQuery) -> Result<MetricsHistory, Error> {
+        self.send(Method::GET, with_query(path(&["system", "metrics", "history"])?, query)?, None::<&()>).await
+    }
+
+    /// One reading of how things are.
+    pub async fn get_metrics_now(&self, query: &GetMetricsNowQuery) -> Result<MetricsNow, Error> {
+        self.send(Method::GET, with_query(path(&["system", "metrics", "now"])?, query)?, None::<&()>).await
+    }
+
+    /// The libraries and the server's upkeep, in one report.
+    pub async fn get_metrics_report(&self, query: &GetMetricsReportQuery) -> Result<MetricsReport, Error> {
+        self.send(Method::GET, with_query(path(&["system", "metrics", "report"])?, query)?, None::<&()>).await
+    }
+
+    /// A reading every two seconds for as long as the connection stays open, as server-sent events.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn stream_metrics_path(&self, query: &StreamMetricsQuery) -> Result<String, Error> {
+        with_query(path(&["system", "metrics", "stream"])?, query)
+    }
+
+    /// The folders and files in a folder of the server's computer, to pick a library's folders from.
+    pub async fn list_folder(&self, query: &ListFolderQuery) -> Result<FolderListing, Error> {
+        self.send(Method::GET, with_query(path(&["fs"])?, query)?, None::<&()>).await
     }
 
     /// Titles, filtered and sorted by the server.
@@ -212,6 +416,69 @@ impl<T: Transport> Client<T> {
     /// Planned: the server answers 501 for now.
     pub async fn start_scan(&self, library_id: &str) -> Result<Task, Error> {
         self.send(Method::POST, path(&["libraries", library_id, "scan"])?, None::<&()>).await
+    }
+
+    /// Every installed module, with what it asks for and what was agreed to.
+    pub async fn list_modules(&self) -> Result<ModuleList, Error> {
+        self.send(Method::GET, path(&["modules"])?, None::<&()>).await
+    }
+
+    /// Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to.
+    pub async fn set_module(&self, module_id: &str, body: &ModuleChange) -> Result<Module, Error> {
+        self.send(Method::PUT, path(&["modules", module_id])?, Some(body)).await
+    }
+
+    /// Your notifications, the newest first, with how many you haven't read.
+    pub async fn list_notifications(&self, query: &ListNotificationsQuery) -> Result<NotificationList, Error> {
+        self.send(Method::GET, with_query(path(&["me", "notifications"])?, query)?, None::<&()>).await
+    }
+
+    /// Clear all your notifications.
+    pub async fn clear_notifications(&self) -> Result<NotificationCount, Error> {
+        self.send(Method::DELETE, path(&["me", "notifications"])?, None::<&()>).await
+    }
+
+    /// How many notifications you haven't read, and the newest one's id. All a bell needs to ask for while it waits.
+    pub async fn count_notifications(&self) -> Result<NotificationCount, Error> {
+        self.send(Method::GET, path(&["me", "notifications", "count"])?, None::<&()>).await
+    }
+
+    /// Mark notifications as read. Without ids, all of yours.
+    pub async fn read_notifications(&self, body: &NotificationsRead) -> Result<NotificationCount, Error> {
+        self.send(Method::POST, path(&["me", "notifications", "read"])?, Some(body)).await
+    }
+
+    /// Which kinds of notification you get. Administrators' kinds are listed only to administrators.
+    pub async fn get_notification_choices(&self) -> Result<NotificationChoices, Error> {
+        self.send(Method::GET, path(&["me", "notifications", "choices"])?, None::<&()>).await
+    }
+
+    /// Turn kinds of notification on or off. The kinds that aren't named stay as they are. 403 when a kind is for administrators only.
+    pub async fn set_notification_choices(&self, body: &NotificationChoices) -> Result<NotificationChoices, Error> {
+        self.send(Method::PUT, path(&["me", "notifications", "choices"])?, Some(body)).await
+    }
+
+    /// Remove one of your notifications.
+    pub async fn remove_notification(&self, notification_id: &str) -> Result<NotificationCount, Error> {
+        self.send(Method::DELETE, path(&["me", "notifications", notification_id])?, None::<&()>).await
+    }
+
+    /// The server's mail server and your own channels, where your notifications are also sent. Passwords and secrets are never sent back.
+    pub async fn get_notification_channels(&self) -> Result<NotificationChannels, Error> {
+        self.send(Method::GET, path(&["notifications", "channels"])?, None::<&()>).await
+    }
+
+    /// Save the mail server, when it's given, and your own channels. They are checked first, and 400 says what to change.
+    pub async fn save_notification_channels(
+        &self,
+        body: &NotificationChannelsSave,
+    ) -> Result<NotificationChannels, Error> {
+        self.send(Method::PUT, path(&["notifications", "channels"])?, Some(body)).await
+    }
+
+    /// Send a test notification through your saved email and webhook, on or off. 400 when neither is saved, 502 when sending fails.
+    pub async fn test_notification_channels(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["notifications", "channels", "test"])?, None::<&()>).await
     }
 
     /// What an app needs to reach this server from away with a private connection, when that is on.
@@ -298,6 +565,118 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["playbacks", playback_id])?, None::<&()>).await
     }
 
+    /// What remote control offers this profile: the protocol's versions, its limits and what the profile may do.
+    pub async fn get_remote_control(&self) -> Result<RemoteControlInfo, Error> {
+        self.send(Method::GET, path(&["remote-control"])?, None::<&()>).await
+    }
+
+    /// Every account, and whether it may control devices that are signed in as other accounts.
+    pub async fn list_remote_control_accounts(&self) -> Result<RemoteAccountList, Error> {
+        self.send(Method::GET, path(&["remote-control", "accounts"])?, None::<&()>).await
+    }
+
+    /// Allow or stop an account controlling other accounts' devices. Open streams of that account see it at once.
+    pub async fn set_remote_control_account(
+        &self,
+        account_id: &str,
+        body: &RemoteAccountChange,
+    ) -> Result<RemoteAccount, Error> {
+        self.send(Method::PUT, path(&["remote-control", "accounts", account_id])?, Some(body)).await
+    }
+
+    /// The devices this profile may see and control.
+    pub async fn list_remote_devices(&self) -> Result<RemoteDeviceList, Error> {
+        self.send(Method::GET, path(&["remote-control", "devices"])?, None::<&()>).await
+    }
+
+    /// A device says it can be controlled. Announcing again with the same deviceId comes back as the same device.
+    pub async fn announce_remote_device(&self, body: &RemoteAnnounce) -> Result<RemoteAnnounced, Error> {
+        self.send(Method::POST, path(&["remote-control", "devices"])?, Some(body)).await
+    }
+
+    /// A device asks to be forgotten. A device of another sign-in answers like one that isn't there.
+    pub async fn forget_remote_device(&self, device_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["remote-control", "devices", device_id])?, None::<&()>).await
+    }
+
+    /// The channel a device keeps open to receive commands, as server-sent events.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn open_remote_channel_path(&self, device_id: &str) -> Result<String, Error> {
+        path(&["remote-control", "devices", device_id, "channel"])
+    }
+
+    /// A device says what it is playing and how it is. It is also the device's heartbeat.
+    pub async fn report_remote_state(
+        &self,
+        device_id: &str,
+        body: &RemoteDeviceState,
+    ) -> Result<RemoteStateTaken, Error> {
+        self.send(Method::POST, path(&["remote-control", "devices", device_id, "state"])?, Some(body)).await
+    }
+
+    /// A device answers a command it was sent, done or not.
+    pub async fn answer_remote_command(&self, device_id: &str, body: &RemoteAnswer) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["remote-control", "devices", device_id, "ack"])?, Some(body)).await
+    }
+
+    /// Ask a device to do something, and wait for its answer. 200 means the device said it did it.
+    pub async fn send_remote_command(&self, device_id: &str, body: &RemoteCommand) -> Result<RemoteCommandDone, Error> {
+        self.send(Method::POST, path(&["remote-control", "devices", device_id, "commands"])?, Some(body)).await
+    }
+
+    /// For controllers: the devices this profile may control, as server-sent events.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn stream_remote_events_path(&self) -> Result<String, Error> {
+        path(&["remote-control", "events"])
+    }
+
+    /// The remote access settings (the way in from away from home) and how they stand.
+    pub async fn get_remote(&self) -> Result<RemoteView, Error> {
+        self.send(Method::GET, path(&["remote"])?, None::<&()>).await
+    }
+
+    /// Change the remote access settings that are given, all or none of them, and leave the others. What can't be started right away (a certificate that doesn't fit its key, a port that's taken) is saved all the same, and the answer's error says what to change.
+    pub async fn change_remote(&self, body: &RemoteChange) -> Result<RemoteView, Error> {
+        self.send(Method::PATCH, path(&["remote"])?, Some(body)).await
+    }
+
+    /// How remote access stands, in the words every app and the tray use. For anyone signed in, and for programs on the server's own computer, which need no account. 401 for anyone else.
+    pub async fn get_remote_status(&self) -> Result<RemoteStatus, Error> {
+        self.send(Method::GET, path(&["remote", "status"])?, None::<&()>).await
+    }
+
+    /// Run the checklist from inside the house: the outside address, the domain name, the HTTPS port, and whether the address answers. Without an outside address it stops at the first step.
+    pub async fn check_remote(&self) -> Result<RemoteCheck, Error> {
+        self.send(Method::POST, path(&["remote", "check"])?, None::<&()>).await
+    }
+
+    /// Look for a router that can forward the port by itself. Takes up to 10 seconds, changes nothing on the router, and the finding is kept for the status.
+    pub async fn look_for_router(&self) -> Result<RemoteRouter, Error> {
+        self.send(Method::POST, path(&["remote", "router"])?, None::<&()>).await
+    }
+
+    /// Ask Let's Encrypt for the HTTPS certificate now. It goes on in the background, and the status follows it. 400 unless HTTPS is running with Let's Encrypt.
+    pub async fn obtain_certificate(&self) -> Result<RemoteView, Error> {
+        self.send(Method::POST, path(&["remote", "certificate"])?, None::<&()>).await
+    }
+
+    /// Let everyone try signing in again, after wrong passwords made them wait.
+    pub async fn clear_remote_lockouts(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["remote", "lockouts"])?, None::<&()>).await
+    }
+
+    /// Sign out every device whose sign-in crossed the internet without encryption.
+    pub async fn end_plain_sessions(&self) -> Result<RemoteEnded, Error> {
+        self.send(Method::DELETE, path(&["remote", "plain-sessions"])?, None::<&()>).await
+    }
+
+    /// Start an outside test: a one-time address that something outside the house has to visit, such as a phone on mobile data. It lasts 15 minutes. 400 unless the address is one of the status's addresses.
+    pub async fn start_remote_test(&self, body: &RemoteTestStart) -> Result<RemoteTest, Error> {
+        self.send(Method::POST, path(&["remote", "test"])?, Some(body)).await
+    }
+
     /// A page built for this person and this device, as an SDUI document. The first page is called home.
     ///
     /// Planned: the server answers 501 for now.
@@ -380,6 +759,13 @@ impl<T: Transport> Client<T> {
         with_query(path(&["pictures", picture_id])?, query)
     }
 
+    /// Run a button's command from a page, and answer with what the app should do next.
+    ///
+    /// Planned: the server answers 501 for now.
+    pub async fn run_command(&self, op: &str, body: &CommandRequest) -> Result<bytes::Bytes, Error> {
+        self.exchange(Method::POST, path(&["commands", op])?, Some(body)).await
+    }
+
     /// Whether the server is up.
     pub async fn get_health(&self) -> Result<Health, Error> {
         self.send(Method::GET, path(&["health"])?, None::<&()>).await
@@ -429,6 +815,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
     }
 
+    /// End a watch party for everyone. The host may, and so may an administrator.
+    pub async fn close_sync_room(&self, room_id: &str, query: &CloseSyncRoomQuery) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, with_query(path(&["syncplay", "rooms", room_id])?, query)?, None::<&()>).await
+    }
+
+    /// Leave a watch party and give up the seat. The room goes on without you; it closes when it is empty.
+    pub async fn leave_sync_room(&self, room_id: &str, body: &SyncSeat) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["syncplay", "rooms", room_id, "leave"])?, Some(body)).await
+    }
+
     /// The work the server is doing and has done lately, the newest first.
     pub async fn list_tasks(&self) -> Result<TaskList, Error> {
         self.send(Method::GET, path(&["tasks"])?, None::<&()>).await
@@ -447,5 +843,32 @@ impl<T: Transport> Client<T> {
     /// Ask a running task to stop. It stops at the next safe place. 409 when it isn't running.
     pub async fn cancel_task(&self, task_id: &str) -> Result<(), Error> {
         self.send_empty(Method::POST, path(&["tasks", task_id, "cancel"])?, None::<&()>).await
+    }
+
+    /// Where the server's own update stands. What is installed, what is newer, and how an install is going.
+    pub async fn get_update(&self) -> Result<UpdateStatus, Error> {
+        self.send(Method::GET, path(&["update"])?, None::<&()>).await
+    }
+
+    /// Ask GitHub for a new release now. An answer less than a minute old is reused, so this can't flood GitHub.
+    pub async fn check_for_update(&self) -> Result<UpdateStatus, Error> {
+        self.send(Method::POST, path(&["update", "check"])?, None::<&()>).await
+    }
+
+    /// Download, check and install the newest release in the background, then restart. Follow it with getUpdate. 409 with the reason when this copy can't.
+    pub async fn apply_update(&self) -> Result<UpdateStatus, Error> {
+        self.send(Method::POST, path(&["update", "apply"])?, None::<&()>).await
+    }
+
+    /// Download the installer for this system in the background and check it against the release's signed checksums, for a copy that can't replace its own files. 409 with the reason when it can't.
+    pub async fn fetch_update_installer(&self) -> Result<UpdateStatus, Error> {
+        self.send(Method::POST, path(&["update", "installer"])?, None::<&()>).await
+    }
+
+    /// The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_update_installer_path(&self) -> Result<String, Error> {
+        path(&["update", "installer"])
     }
 }

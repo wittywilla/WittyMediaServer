@@ -118,6 +118,7 @@ components:
         nameParts: { type: array, items: { $ref: '#/components/schemas/NamePart' }, description: 'The name as it''s drawn: joined, the parts give the name.' }
         mark: { $ref: '#/components/schemas/NameBadge' }
         id: { type: string, description: Stays the same for as long as the server keeps its data. }
+        fingerprint: { type: string, description: 'The short form of the server''s key, such as ABCD-EF01-2345, for people to compare by eye in the app''s server details. Left out when the server has no key yet.' }
         api: { type: string, description: The version of this contract. }
         version: { type: string, description: The server's version. Only for someone signed in. }
         setupRequired: { type: boolean, description: True until the first account exists. }

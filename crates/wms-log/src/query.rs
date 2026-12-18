@@ -10,8 +10,8 @@ use std::{
     path::Path,
 };
 
+use jiff::Timestamp;
 use serde::Serialize;
-use time::OffsetDateTime;
 
 use crate::{level::Level, record::Record, writer};
 
@@ -70,7 +70,7 @@ pub struct Query {
     /// Text anywhere in the record, any case.
     pub text: Option<String>,
     /// Only records before this moment.
-    pub before: Option<OffsetDateTime>,
+    pub before: Option<Timestamp>,
     /// Only records after this number (to follow the log live).
     pub after_seq: Option<u64>,
     /// How many to return, newest; 0 means [`DEFAULT_LIMIT`].
@@ -201,7 +201,7 @@ mod tests {
         assert_eq!(q(|q| q.kind = Some("audit".into())), 1);
         assert_eq!(q(|q| q.text = Some("TUNER".into())), 1);
         assert_eq!(q(|q| q.limit = 2), 2);
-        assert_eq!(q(|q| q.before = Some(OffsetDateTime::UNIX_EPOCH)), 0);
+        assert_eq!(q(|q| q.before = Some(Timestamp::UNIX_EPOCH)), 0);
     }
 
     #[test]

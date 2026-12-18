@@ -6,7 +6,7 @@ import { api, fitWidth, fmtTime, posterUrl, sized, type Album, type Artist, type
 import { useAudio } from '../../audio/player'
 import { isFinger } from '../../player/gestures'
 import { IconHeart, IconHeartOn } from '../../audio/icons'
-import { Placeholder } from '../../components/common'
+import { Placeholder } from '../../ui/Placeholder'
 import { IconLeft, IconPause, IconPlay, IconRight } from '../../icons'
 import { toast } from '../../state'
 import { useTvMode } from '../../tvmode/mode'

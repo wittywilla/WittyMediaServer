@@ -17,8 +17,8 @@ use std::{
     time::Duration,
 };
 
+use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use serde::Serialize;
-use time::{Date, macros::format_description};
 
 /// Start a new file after this many bytes.
 pub const MAX_FILE: u64 = 20 << 20;
@@ -45,6 +45,7 @@ pub struct Health {
 pub(crate) enum Msg {
     Line(Date, String),
     Flush(SyncSender<()>),
+    Dir(PathBuf, SyncSender<Result<(), String>>),
     Stop,
 }
 
@@ -65,7 +66,7 @@ pub fn check_dir(dir: &Path) -> Result<(), String> {
 
 /// The log file of a day.
 pub fn file_name(day: Date, part: u32) -> String {
-    let d = day.format(format_description!("[year]-[month]-[day]")).unwrap_or_default();
+    let d = day.to_string();
     if part <= 1 { format!("server-{d}.log") } else { format!("server-{d}.{part}.log") }
 }
 
@@ -114,6 +115,16 @@ impl State {
         let mut h = self.health.lock().unwrap_or_else(PoisonError::into_inner);
         h.problem = problem;
         h.waiting = self.waiting.len();
+    }
+
+    fn move_to(&mut self, dir: PathBuf) -> Result<(), String> {
+        check_dir(&dir)?;
+        self.flush();
+        self.file = None;
+        self.dir = dir.clone();
+        self.health.lock().unwrap_or_else(PoisonError::into_inner).dir = dir;
+        self.retry();
+        Ok(())
     }
 
     fn open(&mut self, day: Date) -> Result<(), String> {
@@ -223,6 +234,13 @@ impl Writer {
         }
     }
 
+    /// Moves new lines to another folder, which must be usable. Lines waiting for the old folder are tried there.
+    pub(crate) fn set_dir(&self, dir: &Path) -> Result<(), String> {
+        let (ack, wait) = sync_channel(1);
+        self.tx.send(Msg::Dir(dir.to_path_buf(), ack)).map_err(|e| e.to_string())?;
+        wait.recv_timeout(Duration::from_secs(5)).map_err(|e| e.to_string())?
+    }
+
     pub(crate) fn stop(&self) {
         let _ = self.tx.send(Msg::Stop);
         if let Some(t) = self.thread.lock().unwrap_or_else(PoisonError::into_inner).take() {
@@ -247,6 +265,9 @@ fn run(state: &mut State, rx: &Receiver<Msg>) {
         };
         match msg {
             Ok(Msg::Line(day, line)) => state.put(day, line),
+            Ok(Msg::Dir(dir, ack)) => {
+                let _ = ack.send(state.move_to(dir));
+            }
             Ok(Msg::Flush(ack)) => {
                 state.retry();
                 state.flush();
@@ -268,15 +289,29 @@ fn run(state: &mut State, rx: &Receiver<Msg>) {
     }
 }
 
+/// The UTC day a moment falls on: the day whose file it is written to.
+pub fn day_of(at: Timestamp) -> Date {
+    at.to_zoned(TimeZone::UTC).date()
+}
+
 /// Today's date in UTC.
 #[cfg(test)]
 pub(crate) fn today() -> Date {
-    time::OffsetDateTime::now_utc().date()
+    day_of(Timestamp::now())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_utc_day_rolls_to_its_own_file_name() {
+        let late = Timestamp::new(1_781_000_000, 0).expect("time"); // 2026-06-09 10:13:20 UTC
+        let next = Timestamp::new(1_781_000_000 + 14 * 3600, 0).expect("time"); // 2026-06-10 00:13:20 UTC
+        assert_eq!(file_name(day_of(late), 1), "server-2026-06-09.log");
+        assert_eq!(file_name(day_of(late), 3), "server-2026-06-09.3.log");
+        assert_eq!(file_name(day_of(next), 1), "server-2026-06-10.log");
+    }
 
     #[test]
     fn lines_are_written_and_old_files_cleaned() {
@@ -313,5 +348,27 @@ mod tests {
         w.stop();
         let text = fs::read_to_string(blocker.join("logs").join(file_name(today(), 1))).expect("file");
         assert_eq!(text, "kept\n");
+    }
+}
+
+#[cfg(test)]
+mod dir_tests {
+    use super::*;
+
+    #[test]
+    fn new_lines_go_to_a_new_folder() {
+        let (a, b) = (tempfile::tempdir().expect("a"), tempfile::tempdir().expect("b"));
+        let w = Writer::start(a.path(), 16);
+        w.send(today(), "one".into());
+        w.set_dir(b.path()).expect("moved");
+        w.send(today(), "two".into());
+        w.flush();
+        assert_eq!(fs::read_to_string(a.path().join(file_name(today(), 1))).expect("a"), "one\n");
+        assert_eq!(fs::read_to_string(b.path().join(file_name(today(), 1))).expect("b"), "two\n");
+        assert_eq!(w.health.lock().expect("health").dir, b.path());
+        let blocker = a.path().join("f");
+        fs::write(&blocker, "x").expect("write");
+        assert!(w.set_dir(&blocker.join("sub")).is_err());
+        w.stop();
     }
 }

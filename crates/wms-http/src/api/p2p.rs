@@ -187,7 +187,7 @@ fn now() -> i64 {
 }
 
 impl App {
-    fn service(&self) -> Result<&p2p::Service, Problem> {
+    fn p2p_service(&self) -> Result<&p2p::Service, Problem> {
         self.p2p.as_ref().ok_or_else(|| unavailable("Private connections away from home aren't part of this server."))
     }
 
@@ -248,7 +248,7 @@ impl App {
 
 impl P2pApi for App {
     async fn get_p2p(&self, caller: Caller, query: GetP2pQuery) -> Outcome<P2pInfo> {
-        let service = self.service()?;
+        let service = self.p2p_service()?;
         let viewer = caller.viewer()?;
         let enrolled = query.device.map(|id| service.device(&id).is_some_and(|d| d.account_id == viewer.account.id));
         let Some(info) = service.info() else {
@@ -279,7 +279,7 @@ impl P2pApi for App {
     }
 
     async fn list_p2p_devices(&self, caller: Caller, query: ListP2pDevicesQuery) -> Outcome<P2pDeviceList> {
-        let service = self.service()?;
+        let service = self.p2p_service()?;
         let viewer = caller.viewer()?;
         let all = query.all.unwrap_or(false);
         if all && !viewer.is_admin() {
@@ -296,7 +296,7 @@ impl P2pApi for App {
     }
 
     async fn add_p2p_device(&self, caller: Caller, body: P2pDeviceNew) -> Outcome<P2pDevice> {
-        let service = self.service()?;
+        let service = self.p2p_service()?;
         let viewer = caller.viewer()?;
         viewer.may(core::Feature::Away).map_err(problem)?;
         let name = body.name.unwrap_or_default();
@@ -309,7 +309,7 @@ impl P2pApi for App {
     }
 
     async fn remove_p2p_device(&self, caller: Caller, device_id: String) -> Outcome<()> {
-        let service = self.service()?;
+        let service = self.p2p_service()?;
         let viewer = caller.viewer()?;
         let removed = service.remove_device(&device_id, viewer.account.id, viewer.is_admin()).await.map_err(failed)?;
         tracing::info!(
@@ -320,7 +320,7 @@ impl P2pApi for App {
     }
 
     async fn create_p2p_invite(&self, caller: Caller, body: P2pInviteRequest) -> Outcome<P2pInvite> {
-        let service = self.service()?;
+        let service = self.p2p_service()?;
         let viewer = caller.viewer()?;
         // Off is said before anyone is asked for a password.
         service.require_running().map_err(failed)?;
@@ -338,7 +338,7 @@ impl P2pApi for App {
     }
 
     async fn join_p2p(&self, caller: Caller, body: P2pJoinRequest) -> Outcome<P2pJoin> {
-        let service = self.service()?;
+        let service = self.p2p_service()?;
         let viewer = caller.viewer()?;
         service.can_take_codes().map_err(failed)?;
         let target =
@@ -352,12 +352,12 @@ impl P2pApi for App {
     }
 
     async fn get_p2p_settings(&self, _: Caller) -> Outcome<P2pSettingsView> {
-        let service = self.service()?;
+        let service = self.p2p_service()?;
         Ok(self.settings_view(service, None).await?.into())
     }
 
     async fn update_p2p_settings(&self, caller: Caller, body: P2pSettingsChange) -> Outcome<P2pSettingsView> {
-        let service = self.service()?;
+        let service = self.p2p_service()?;
         let relays = body.own_relays.map(|list| {
             list.into_iter()
                 .map(|r| p2p::OwnRelayChange { addr: r.addr, key: r.key.map(|k| k.expose().to_owned()) })
@@ -384,7 +384,7 @@ impl P2pApi for App {
     }
 
     async fn get_p2p_status(&self, _: Caller) -> Outcome<P2pStatus> {
-        let service = self.service()?;
+        let service = self.p2p_service()?;
         let status = service.status().await.map_err(failed)?;
         let c = status.counters;
         let counters = P2pCounters {
@@ -423,7 +423,7 @@ impl P2pApi for App {
     }
 
     async fn check_p2p(&self, _: Caller) -> Outcome<P2pCheckResult> {
-        let service = self.service()?;
+        let service = self.p2p_service()?;
         let status = service.status().await.map_err(failed)?;
         Ok(P2pCheckResult {
             checks: status.checks.into_iter().map(check).collect(),
@@ -434,7 +434,7 @@ impl P2pApi for App {
     }
 
     async fn test_p2p(&self, _: Caller) -> Outcome<P2pTestResult> {
-        let service = self.service()?;
+        let service = self.p2p_service()?;
         let steps = service.connection_test().await.map_err(failed)?;
         let failed_steps = steps.iter().filter(|s| s.state == "fail").count();
         let steps = steps
@@ -454,7 +454,7 @@ impl P2pApi for App {
     }
 
     async fn rotate_p2p(&self, caller: Caller, body: Confirmation) -> Outcome<P2pSettingsView> {
-        let service = self.service()?;
+        let service = self.p2p_service()?;
         let viewer = caller.viewer()?;
         let confirmed = self.core.confirm(viewer, text(body.password), body.code, caller.origin.address).await;
         confirmed.map_err(problem)?;
@@ -467,7 +467,7 @@ impl P2pApi for App {
     }
 
     async fn check_p2p_relay(&self, _: Caller, body: P2pRelayCheck) -> Outcome<P2pRelayCheckResult> {
-        let service = self.service()?;
+        let service = self.p2p_service()?;
         let said = service.relay_check(&body.addr).await.map_err(failed)?;
         Ok(P2pRelayCheckResult {
             ok: said.ok,
@@ -478,7 +478,7 @@ impl P2pApi for App {
     }
 
     async fn list_p2p_attempts(&self, _: Caller, query: ListP2pAttemptsQuery) -> Outcome<P2pAttemptList> {
-        let service = self.service()?;
+        let service = self.p2p_service()?;
         let attempts = service
             .attempts(query.device.as_deref().unwrap_or(""))
             .into_iter()

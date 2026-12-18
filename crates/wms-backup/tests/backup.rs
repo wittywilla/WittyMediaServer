@@ -39,7 +39,8 @@ fn server(root: &Path, name: &str, admin: &str) -> Folders {
     for (k, v) in [
         ("server-name", name),
         ("api-key", "TOPSECRET"),
-        ("server-id", "the-id"),
+        ("serverId", "the-id"),
+        ("serverKey", "a-seed"),
         ("hook-url", "https://u:p@example.org/x?token=abc&a=b"),
         ("remote-access", "true"),
         ("cache-dir", "/elsewhere"),
@@ -190,7 +191,7 @@ fn a_plain_backup_holds_no_secrets_and_a_protected_one_keeps_them() {
     let result = restore(&plain, None, &b, &[]);
     assert!(result.ok, "{}", result.error);
     assert!(
-        rows(&b, "SELECT key FROM settings WHERE key IN ('api-key', 'server-id', 'hook-url')").is_empty(),
+        rows(&b, "SELECT key FROM settings WHERE key IN ('api-key', 'serverId', 'serverKey', 'hook-url')").is_empty(),
         "secret settings left out"
     );
     assert_eq!(rows(&b, "SELECT coalesce(totp_secret, 'none') FROM accounts WHERE name = 'root'"), ["none"]);

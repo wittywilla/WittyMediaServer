@@ -8,34 +8,21 @@
 /* The links take the room left between the brand and the search. Their own width
    never decides that room (flex-basis 0), so working out what fits can't go round in
    circles. What doesn't fit goes under More, or scrolls if someone prefers it. */
-.topnav { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 1 1 0; }
-.topnav:has(.topnav-measure) { overflow: hidden; }
-.topnav.scrolls { overflow-x: auto; scrollbar-width: none; padding: var(--sp-1) var(--sp-1); }
-.topnav.scrolls::-webkit-scrollbar { display: none; }
-.topnav-link { display: inline-flex; align-items: center; gap: var(--sp-2); height: calc(var(--control-h) - var(--sp-1)); padding: 0 var(--sp-3); border: 0; border-radius: var(--r-full); background: none; color: var(--fg-2); font-weight: 600; font-size: var(--text-md); white-space: nowrap; flex: none; transition: background var(--dur-2), color var(--dur-2); }
-.topnav-link svg { width: var(--sp-4); height: var(--sp-4); opacity: .85; }
-.topnav-link:hover, .topnav-link[aria-expanded="true"] { background: var(--bg-3); color: var(--fg); }
-.topnav-link.active { background: var(--fg); color: var(--bg); }
-.topnav-link.active svg { opacity: 1; }
-.topnav-caret { margin-inline: calc(-1 * var(--sp-1)); }
-.topnav-measure { visibility: hidden; }
-.top-brand { padding: 0 var(--sp-2) 0 0; margin: 0; font-size: var(--text-base); flex: 0 0 auto; max-width: 18rem; min-width: 0; white-space: nowrap; }
-.top-brand img { width: 26px; height: 26px; }
+
 /* Top-bar mode drops the side menu on wide screens; phones keep it as the drawer behind the Libraries tab. */
-@media (min-width: 901px) { .app.nav-top .sidebar { display: none; } }
+
 /* The search sits on the right, next to the account; the account is always
    at the far right edge, whatever is shown. */
-.app.nav-top .topbar .search { flex: 0 1 300px; min-width: 200px; max-width: 300px; }
-.topbar .profile-menu { margin-inline-start: auto; }
+
 /* Between tablet and laptop widths the links need the room: the search is a
    round button that opens across the bar while it is in use. */
 @media (min-width: 701px) and (max-width: 1180px) {
-  .app.nav-top .topbar .search { flex: none; width: 40px; min-width: 40px; }
-  .app.nav-top .topbar .search input { height: 40px; padding: 0 0 0 40px; cursor: pointer; background: var(--bg-3); }
-  .app.nav-top .topbar .search input::placeholder { color: transparent; }
-  .app.nav-top .topbar .search:focus-within { position: absolute; inset-inline: 16px 70px; width: auto; max-width: none; z-index: 3; } /* design-ok: the open search box stops short of the profile button, as it did with left and right */
-  .app.nav-top .topbar .search:focus-within input { padding-inline-end: 16px; cursor: text; box-shadow: var(--e-3); }
-  .app.nav-top .topbar .search:focus-within input::placeholder { color: var(--fg-3); }
+  
+  
+  
+   /* design-ok: the open search box stops short of the profile button, as it did with left and right */
+  
+  
 }
 
 /* ---------------------------------------------------------------- account menu */
@@ -47,49 +34,34 @@
 .avatar-btn .avatar-tile { width: 36px; height: 36px; font-size: var(--text-base); font-weight: 700; border-radius: 50%; transition: box-shadow var(--dur-2); }
 .avatar-btn:hover .avatar-tile, .avatar-btn[aria-expanded="true"] .avatar-tile { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--border-strong); }
 
-/* The version, where no side menu shows it. */
-.page-foot { display: none; margin-top: var(--section-gap); text-align: center; }
-.nav-top .page-foot { display: block; }
-@media (max-width: 900px) { .page-foot { display: block; } }
+/* The version, at the foot of every page. */
+.page-foot { margin-top: var(--section-gap); text-align: center; }
 
 /* ---------------------------------------------------------------- the rail */
-.nav-group { display: contents; }
-@media (min-width: 901px) {
-  .app.nav-rail .sidebar { display: flex; width: var(--rail); padding-inline: var(--sp-2); align-items: stretch; }
-  .nav-rail .nav-text, .nav-rail .nav-section, .nav-rail .sidebar-footer, .nav-rail .nav-empty { display: none; }
-  .nav-rail .sidebar .brand { justify-content: center; padding-inline: 0; }
-  .nav-rail .nav-link { justify-content: center; padding: 0; min-height: var(--sp-12); position: relative; }
-  .nav-rail .nav-link svg { width: var(--sp-6); height: var(--sp-6); }
-  .nav-rail .nav-link .upd-dot { position: absolute; top: var(--sp-2); inset-inline-end: var(--sp-3); margin: 0; }
-  .nav-rail .nav-group { display: grid; gap: inherit; margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--border); }
-}
-@media (min-width: 1000px) {
-  .app.nav-rail ~ .audio-bar { left: calc(50% + var(--rail) / 2); width: min(1320px, calc(100% - var(--rail) - 48px)); }
-}
 
 /* ---------------------------------------------------------------- phone: sections and the bar */
-.tabbar, .section-row, .section-row-brand, .top-back, .phone-brand { display: none; }
+.section-row { display: none; }
 @media (max-width: 700px) and (prefers-reduced-transparency: reduce) {
-  .app .topbar.under::before, .app:has(.hero, .detail-hero) .topbar.under::before { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } /* design-ok: this turns the blur off */
+   /* design-ok: this turns the blur off */
 }
 @media (max-width: 700px) {
   /* The bar is 52 high below a notch or status bar, when the page runs full screen. */
   :root { --safe-top: env(safe-area-inset-top, 0px); --topbar-h: calc(52px + var(--safe-top)); }
-  html:has(.tabbar) { --tabbar-space: calc(var(--tabbar-h) + var(--sp-4) + env(safe-area-inset-bottom)); }
-  .nav-dup { display: none !important; } /* what the bar at the bottom already offers */
-  .topbar { padding-block: calc(var(--sp-1) + var(--safe-top)) var(--sp-1); gap: var(--sp-2); }
+  
+   /* what the bar at the bottom already offers */
+  
   /* Sections take the top of the screen; search and the account are on the bar. */
-  .topnav, .topbar .menu-toggle, .topbar .search, .topbar .profile-menu, .topbar .spacer { display: none; }
+  
   .section-row { display: flex; flex: 1 1 0; min-width: 0; gap: var(--sp-5); margin-inline-start: calc(-1 * var(--gutter)); padding-inline: var(--gutter) var(--sp-5); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
   .section-row::-webkit-scrollbar { display: none; }
   .section-row a { flex: none; display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--fg-2); font-size: var(--text-base); font-weight: 700; white-space: nowrap; }
   .section-row a.active { color: var(--fg); box-shadow: inset 0 -2px var(--accent-text); }
-  .section-row-brand { display: flex; flex: 1; }
+  
   /* The server's name stays on a phone: its mark first (and its name when there is room), the sections after it. */
-  .phone-brand { display: inline-flex; flex: none; max-inline-size: min(56%, 13rem); overflow: hidden; margin: 0; } /* room for the whole default name beside its mark; no sidebar margin, so it sits in the middle of the bar */
-  .phone-brand .brand-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-md); }
-  .phone-brand .brand-name * { white-space: nowrap; }
-  @media (max-width: 359px) { .phone-brand .brand-name { display: none; } }
+   /* room for the whole default name beside its mark; no sidebar margin, so it sits in the middle of the bar */
+  
+  
+  
   .section-row { margin-inline-start: 0; padding-inline: var(--sp-4) var(--sp-5); scroll-snap-type: x proximity; scroll-padding-inline: var(--sp-4) var(--sp-5); }
   .section-row a { scroll-snap-align: start; }
   /* The row fades out at its end, before the activity button, so a name is never cut off by it. */
@@ -97,52 +69,42 @@
   /* With the bar at the bottom, its Menu already lists every section: the row beside the name had room for one
      and a half of them (#551), so the bar holds the name alone and the activity button at the far end. A layout
      with no bar at the bottom keeps the row: it is the menu there. */
-  .app:not(.no-tabbar) .topbar .section-row { display: none; }
-  .app:not(.no-tabbar) .topbar .phone-brand { max-inline-size: calc(100% - var(--control-h) - var(--sp-3)); margin-inline-end: auto; }
+  
+  
   /* Below a tab's first page: Back in the row's place, and the activity button at the far end. */
-  .top-back { position: relative; display: grid; place-items: center; flex: none; width: 40px; height: 40px; margin-inline-end: auto; padding: 0; border: 0; border-radius: 50%; background: rgb(var(--bg-rgb) / .7); color: var(--fg); transition: transform var(--dur-1); }
-  .top-back::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; } /* a 44 target around the 40 circle */
-  .top-back:active { transform: scale(.975); }
-  .topbar :is(.act-btn, .note-btn) { width: 40px; height: 40px; min-height: 40px; border-color: transparent; border-radius: 50%; background: rgb(var(--bg-rgb) / .7); }
+  
+   /* a 44 target around the 40 circle */
+  
+  
   /* The bar has no surface of its own over a picture or at the top of a page; once the page
      is scrolled under it, it gains the page's colour at 85% with a blur, and a hairline.
      Phones only, and only while scrolled under: it's 52 high, and a phone can afford it. */
-  .app .topbar, .app:has(.hero, .detail-hero) .topbar { background: transparent; }
+  
   /* Only a picture that opens the page runs up under the bar, by the bar's measured room (styles.css,
      --bar-space); a title or notice starts below it. On a phone in every browser: the bar has no surface here. */
-  .app:not(:has(.home.editing, .legal-ack-bar, .play-status)) :is(
-    .content > :first-child > :is(.hero, .detail-hero:not(.bare)):first-child,
-    .content > :first-child > .sr-only:first-child + :is(.hero, .detail-hero:not(.bare)),
-    .content > :first-child > .sr-only:first-child + * > .detail-hero:not(.bare):first-child) { margin-top: calc(-1 * (var(--page-top) + var(--bar-space))); }
-  .app:not(:has(.home.editing, .legal-ack-bar, .play-status)) .content > :first-child > .sr-only:first-child + :has(> .detail-hero:not(.bare):first-child) { padding-top: 0; } /* no band above a title's picture (styles.css) */
-  .app .topbar::before, .app:has(.hero, .detail-hero) .topbar::before { content: ''; position: absolute; inset: 0; z-index: -1; background: rgb(var(--bg-rgb) / .85); box-shadow: 0 1px 0 var(--border); opacity: 0; animation: none; transition: opacity var(--dur-2) var(--ease-standard); }
-  .app .topbar.under::before, .app:has(.hero, .detail-hero) .topbar.under::before { opacity: 1; -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4); } /* design-ok: phones only, a 52-high bar, and only once scrolled under */
-  .app .topbar::after { display: none; }
+  
+   /* no band above a title's picture (styles.css) */
+  
+   /* design-ok: phones only, a 52-high bar, and only once scrolled under */
+  
   /* Over a picture: a soft scrim of the page's colour behind the bar instead of a halo round the
      words, 80% at the top, 70% behind the middle of the names and gone 32 below the bar, so the
      names read even on a bright sky and stay sharp. It fades out as the surface above fades in. */
-  .app:has(.hero, .detail-hero) .topbar::after {
-    content: ''; display: block; position: absolute; left: 0; right: 0; top: 0; height: calc(100% + 32px); z-index: -1; pointer-events: none; animation: none; opacity: 1;
-    background: linear-gradient(rgb(var(--bg-rgb) / .8) 0, rgb(var(--bg-rgb) / .7) calc(var(--topbar-h) / 2), rgb(var(--bg-rgb) / 0) 100%); transition: opacity var(--dur-2) var(--ease-standard);
-  }
-  .app:has(.hero, .detail-hero) .topbar.under::after { opacity: 0; }
-  .app:has(.hero, .detail-hero) .topbar .section-row a { text-shadow: 0 1px 0 rgb(var(--bg-rgb) / .5); }
-  .app .topbar.under .section-row a { text-shadow: none; }
+  
+  
+  
+  
   /* Settings' own way back is the bar's. */
   .set-back { display: none !important; }
   /* The same row, from the music pages: the bar's own takes over here. */
   .app .mh-libs { display: none; }
-  .tabbar {
-    display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: fixed; left: 50%; bottom: calc(var(--sp-2) + env(safe-area-inset-bottom)); z-index: var(--z-tabbar);
-    width: min(calc(100vw - 2 * var(--gutter)), 26rem); height: var(--tabbar-h); padding: var(--sp-1); transform: translateX(-50%);
-    border-radius: var(--r-full); background: var(--bg-3); border: 1px solid var(--border-strong); box-shadow: var(--e-3);
-  }
-  .tabbar a, .tabbar button { position: relative; display: grid; place-items: center; min-width: 44px; border-radius: var(--r-full); color: var(--fg-2); background: none; border: 0; padding: 0; }
-  .tabbar a:active, .tabbar button:active { background: var(--hover); }
-  .tabbar svg { width: var(--sp-6); height: var(--sp-6); }
-  .tabbar a.active { background: var(--accent-soft); color: var(--accent-text); }
-  .tabbar .avatar-tile { width: var(--sp-8); height: var(--sp-8); font-size: var(--text-sm); font-weight: 700; border-radius: 50%; }
-  .tabbar .upd-dot { position: absolute; top: var(--sp-1); inset-inline-end: calc(50% - var(--sp-5)); margin: 0; }
+  
+  
+  
+  
+  
+  
+  
   .app .content { padding-bottom: calc(var(--sp-6) + var(--tabbar-space) + var(--dock-space)); }
   /* The mini player sits above the bar. */
   .player.mini { bottom: calc(var(--tabbar-space) + var(--sp-2)) !important; }
@@ -154,7 +116,7 @@
 /* A phone on its side is a phone too (wider than 700, under 500 tall): the app still draws its bars, so the website's step
    aside there as well, and the page keeps the same room at its foot for the app's floating bar (#765). */
 @media (max-width: 700px), (max-height: 500px) {
-  html[data-app="wittymediaclient"] .tabbar, html[data-app="wittymediaclient"] .app .topbar { display: none; }
+  
   html[data-app="wittymediaclient"] { --tabbar-space: calc(var(--tabbar-h) + var(--sp-4)); }
   html[data-app="wittymediaclient"] .app .content { padding-bottom: calc(var(--sp-6) + var(--tabbar-space) + var(--dock-space)); }
 }
@@ -170,7 +132,6 @@ html[data-app] { --overlay-foot: var(--tabbar-space); }
 }
 
 /* Comfortable touch targets on coarse pointers (the control sizes in styles.css follow too). */
-@media (pointer: coarse) { .nav-link, .topnav-link { min-height: 44px; } }
 
 /* Big screens (4K monitors, a TV used as a desktop): everything a quarter bigger. Not with CSS
    zoom, which in Firefox and Chrome also scales viewport units and fixed positions: 100dvh came out
@@ -350,24 +311,12 @@ html.tilt-on .card:not(.square) .poster.tilting { transition: transform 80ms lin
 /* A layout whose menu lies over the page (streaming): the bar is see-through at the top of every page
    and turns solid as the page scrolls, as it always has over a backdrop. It keeps its own room, so the
    page starts below it; a picture that opens the page still runs up under it (styles.css, --bar-space). */
-@supports (animation-timeline: scroll()) {
-  .app.nav-overlay .topbar { background: linear-gradient(rgb(var(--bg-rgb) / .9), rgb(var(--bg-rgb) / .8) 65%, rgb(var(--bg-rgb) / 0)); }
-  .app.nav-overlay .topbar::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--bg); opacity: 0; animation: bar-solid linear both; animation-timeline: scroll(root); animation-range: var(--sp-4) calc(var(--topbar-h) * 3); }
-  .app.nav-overlay:has(.legal-ack-bar) .topbar, .app.nav-overlay:has(.home.editing) .topbar { background: var(--bg); }
-}
+
 /* Top tabs on a phone too: the tabs along the top are the menu, with no bar at the bottom. */
-@media (max-width: 900px) { .app.no-tabbar .tabbar { display: none; } .app.no-tabbar .content { padding-bottom: var(--sp-6); } html:has(.app.no-tabbar) { --tabbar-space: 0px; } }
+
 /* With no bar at the bottom, the bar along the top keeps the search (a round button that opens
    across it while in use) and the profile, beside a row that holds every tab. */
-@media (max-width: 700px) {
-  .app.no-tabbar .topbar .search { display: flex; flex: none; width: 40px; min-width: 40px; }
-  .app.no-tabbar .topbar .search input { height: 40px; padding: 0 0 0 40px; cursor: pointer; background: var(--bg-3); }
-  .app.no-tabbar .topbar .search input::placeholder { color: transparent; }
-  .app.no-tabbar .topbar .search:focus-within { position: absolute; inset-inline: var(--sp-4); width: auto; z-index: 3; }
-  .app.no-tabbar .topbar .search:focus-within input { padding-inline-end: var(--sp-4); cursor: text; box-shadow: var(--e-3); }
-  .app.no-tabbar .topbar .search:focus-within input::placeholder { color: var(--fg-3); }
-  .app.no-tabbar .topbar .profile-menu { display: flex; margin-inline-start: 0; }
-}
+
 .pic-rail .s { width: 8%; }
 .pic-rail .t { display: none; }
 .pic-rail .c { left: 14%; top: 10%; bottom: 40%; }
@@ -380,9 +329,5 @@ html.tilt-on .card:not(.square) .poster.tilting { transition: transform 80ms lin
 
 /* Bars never sit under the menu or on each other: the music bar is centred in what the pinned rail and its drawer leave,
    and a film's corner player rises above the music bar when both are there. */
-@media (min-width: 1000px) {
-  .app.nav-rail:has(.sidebar.keep-open) ~ .audio-bar { left: calc(50% + var(--rail-open, 240px) / 2); width: min(1320px, calc(100% - var(--rail-open, 240px) - 48px)); }
-  .app.nav-rail:has(.rail-drawer) ~ .audio-bar { left: calc(50% + (var(--rail) + var(--rail-drawer, 360px)) / 2); width: min(1320px, calc(100% - var(--rail) - var(--rail-drawer, 360px) - 48px)); }
-  .app.nav-rail:has(.sidebar.keep-open):has(.rail-drawer) ~ .audio-bar { left: calc(50% + (var(--rail-open, 240px) + var(--rail-drawer, 360px)) / 2); width: min(1320px, calc(100% - var(--rail-open, 240px) - var(--rail-drawer, 360px) - 48px)); }
-}
+
 html:has(.audio-bar:not(.full)):has(.player.mini) { --dock-space: 132px; }

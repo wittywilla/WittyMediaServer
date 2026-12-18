@@ -16,8 +16,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
 
 use crate::lock::Guard;
 
@@ -168,8 +168,7 @@ pub struct Stop {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub by: String,
     /// When it was said.
-    #[serde(with = "time::serde::rfc3339")]
-    pub at: OffsetDateTime,
+    pub at: Timestamp,
     /// Only a guess, such as the tray app's pipe closing: anything more exact that follows replaces it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub weak: bool,
@@ -293,11 +292,9 @@ pub struct LastRun {
     /// The server's version.
     pub version: String,
     /// When it began.
-    #[serde(with = "time::serde::rfc3339")]
-    pub started: OffsetDateTime,
+    pub started: Timestamp,
     /// When it ended, or was last seen.
-    #[serde(with = "time::serde::rfc3339")]
-    pub ended: OffsetDateTime,
+    pub ended: Timestamp,
     /// It stopped by itself and said so.
     pub clean: bool,
     /// Why it stopped, when anything said.
@@ -316,15 +313,8 @@ pub struct LastRun {
 impl LastRun {
     /// The run in one line: `stopped 2026-12-16 14:33 UTC (tray-quit), ran 2h38m`.
     pub fn summary(&self) -> String {
-        let ran = format!(", ran {}", uptime(self.ended - self.started));
-        let when = format!(
-            "{:04}-{:02}-{:02} {:02}:{:02} UTC",
-            self.ended.year(),
-            u8::from(self.ended.month()),
-            self.ended.day(),
-            self.ended.hour(),
-            self.ended.minute()
-        );
+        let ran = format!(", ran {}", uptime(self.ended.duration_since(self.started)));
+        let when = self.ended.strftime("%Y-%m-%d %H:%M UTC").to_string();
         match (&self.stop, self.clean) {
             (Some(stop), true) => format!("stopped {when} ({}){ran}", stop.reason),
             (Some(stop), false) => format!("was stopping at {when} ({}) but didn't finish{ran}", stop.reason),
@@ -335,8 +325,8 @@ impl LastRun {
 }
 
 /// A duration as people say it: `2h38m`, `4d3h`, `12s`.
-pub fn uptime(d: time::Duration) -> String {
-    let secs = d.whole_seconds().max(0);
+pub fn uptime(d: SignedDuration) -> String {
+    let secs = d.as_secs().max(0);
     let (mins, hours, days) = (secs / 60, secs / 3600, secs / 86400);
     match secs {
         0..=59 => format!("{secs}s"),
@@ -351,8 +341,7 @@ pub fn uptime(d: time::Duration) -> String {
 struct Marker {
     pid: u32,
     version: String,
-    #[serde(with = "time::serde::rfc3339")]
-    started: OffsetDateTime,
+    started: Timestamp,
     #[serde(default)]
     started_by: Option<StartedBy>,
     #[serde(default)]
@@ -388,7 +377,7 @@ impl RunRecorder {
         let dir = guard.dir().join("run");
         std::fs::create_dir_all(&dir)?;
         let me = std::process::id();
-        let mut left: Vec<(Marker, OffsetDateTime)> = Vec::new();
+        let mut left: Vec<(Marker, Timestamp)> = Vec::new();
         for entry in std::fs::read_dir(&dir)?.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             if !(name.starts_with("run-") && name.ends_with(".json")) {
@@ -398,8 +387,12 @@ impl RunRecorder {
                 std::fs::read(entry.path()).ok().and_then(|b| serde_json::from_slice::<Marker>(&b).ok())
             {
                 // The marker was written last when the run was last seen.
-                let seen =
-                    entry.metadata().and_then(|m| m.modified()).map(OffsetDateTime::from).unwrap_or(marker.started);
+                let seen = entry
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| Timestamp::try_from(t).ok())
+                    .unwrap_or(marker.started);
                 left.push((marker, seen));
             }
             let _ = std::fs::remove_file(entry.path());
@@ -466,25 +459,13 @@ impl RunRecorder {
     /// Says why the server is about to stop. The first reason given is the one kept: whatever asked first is what started
     /// it. Returns false if a reason was already kept.
     pub fn note_stop(&self, reason: StopReason, detail: &str, by: &str) -> bool {
-        self.note(Stop {
-            reason,
-            detail: detail.to_owned(),
-            by: by.to_owned(),
-            at: OffsetDateTime::now_utc(),
-            weak: false,
-        })
+        self.note(Stop { reason, detail: detail.to_owned(), by: by.to_owned(), at: Timestamp::now(), weak: false })
     }
 
     /// For a reason that's only a guess, such as the tray app's pipe closing: anything more exact that follows replaces
     /// it.
     pub fn note_stop_if_nothing_else(&self, reason: StopReason, detail: &str) -> bool {
-        self.note(Stop {
-            reason,
-            detail: detail.to_owned(),
-            by: String::new(),
-            at: OffsetDateTime::now_utc(),
-            weak: true,
-        })
+        self.note(Stop { reason, detail: detail.to_owned(), by: String::new(), at: Timestamp::now(), weak: true })
     }
 
     fn note(&self, stop: Stop) -> bool {
@@ -521,7 +502,7 @@ impl RunRecorder {
             reason: StopReason::Fatal,
             detail: what.to_owned(),
             by: String::new(),
-            at: OffsetDateTime::now_utc(),
+            at: Timestamp::now(),
             weak: false,
         })
     }
@@ -534,7 +515,7 @@ impl RunRecorder {
             pid: state.data.pid,
             version: state.data.version.clone(),
             started: state.data.started,
-            ended: OffsetDateTime::now_utc(),
+            ended: Timestamp::now(),
             clean: true,
             stop: state.stop.clone(),
             started_by: state.data.started_by,
@@ -576,7 +557,7 @@ impl RunRecorder {
             return;
         };
         let ran =
-            self.state.lock().ok().map(|s| uptime(OffsetDateTime::now_utc() - s.data.started)).unwrap_or_default();
+            self.state.lock().ok().map(|s| uptime(Timestamp::now().duration_since(s.data.started))).unwrap_or_default();
         tracing::warn!(cat = "server", reason = %stop.reason, why = %stop.words(), uptime = %ran, detail = %stop.detail, by = %stop.by, "stopping");
     }
 
@@ -747,7 +728,7 @@ mod tests {
 
     #[test]
     fn uptime_words() {
-        let secs = time::Duration::seconds;
+        let secs = SignedDuration::from_secs;
         assert_eq!(uptime(secs(12)), "12s");
         assert_eq!(uptime(secs(300)), "5m");
         assert_eq!(uptime(secs(2 * 3600 + 38 * 60)), "2h38m");

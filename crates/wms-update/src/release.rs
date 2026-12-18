@@ -249,8 +249,8 @@ pub fn latest(
             published_ms: g
                 .published_at
                 .as_deref()
-                .and_then(|t| time::OffsetDateTime::parse(t, &time::format_description::well_known::Rfc3339).ok())
-                .map_or(0, |t| (t.unix_timestamp_nanos() / 1_000_000) as i64),
+                .and_then(|t| t.parse::<jiff::Timestamp>().ok())
+                .map_or(0, |t| t.as_millisecond()),
             prerelease: g.prerelease,
             ..Release::default()
         };

@@ -17,19 +17,23 @@ mod sessions;
 mod settings;
 mod setup;
 mod tasks;
+mod together;
 mod two_factor;
 
-use std::{sync::Arc, time::SystemTime};
+use std::{
+    sync::{Arc, atomic::AtomicBool},
+    time::SystemTime,
+};
 
 pub use accounts::{Account, COLOURS, Role, SHAPES};
-pub use events::{Change, Events};
+pub use events::{Change, Events, ServerWatch};
 pub use libraries::{Library, LibraryDraft, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
 pub use pairing::{Asking, Pairing};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
-pub use settings::{Settings, SettingsChange, SignInScreen};
+pub use settings::{RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate};
 pub use tasks::{Job, Progress, Task, TaskState, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use wms_db::Db;
@@ -129,21 +133,24 @@ struct Inner {
     tasks: tasks::Tasks,
     screen: screen_time::Tracker,
     setup_code: String,
-    server_id: String,
+    /// The server's one identity: its ID and its key, kept in the settings so that a backup carries them.
+    identity: wms_instance::identity::Identity,
+    /// Whether automatic update checks are on; kept by the settings.
+    update_check: AtomicBool,
 }
 
 impl Core {
     /// Starts the rules on an open database.
     pub async fn new(db: Db) -> Result<Core, Error> {
-        let fresh = token(16)?;
-        let server_id = db
+        let identity = db
             .write(move |tx| {
-                tx.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('server-id', ?1)", [fresh])?;
-                let id = tx.query_row("SELECT value FROM settings WHERE key = 'server-id'", [], |r| r.get(0))?;
+                let identity =
+                    wms_instance::identity::Identity::load(&Rows(tx)).map_err(|e| Error::Crypto(e.to_string()))?;
                 tasks::tidy(tx)?;
-                Ok::<String, Error>(id)
+                Ok::<_, Error>(identity)
             })
             .await?;
+        let update_check = db.read(settings::Settings::read).await?.update_check;
         Ok(Core {
             inner: Arc::new(Inner {
                 db,
@@ -154,14 +161,44 @@ impl Core {
                 tasks: tasks::Tasks::default(),
                 screen: screen_time::Tracker::default(),
                 setup_code: setup::code()?,
-                server_id,
+                identity,
+                update_check: AtomicBool::new(update_check),
             }),
         })
     }
 
-    /// Stays the same for as long as the server keeps its data.
+    /// Lets everyone try signing in again at once, after wrong passwords made them wait.
+    pub fn forget_guessing(&self) {
+        self.inner.guessing.clear();
+    }
+
+    /// Stays the same for as long as the server keeps its data: 32 hex characters.
     pub fn server_id(&self) -> &str {
-        &self.inner.server_id
+        self.inner.identity.id()
+    }
+
+    /// The short form of the server's key, `ABCD-EF01-2345`, which people compare by eye in the apps' server details.
+    pub fn fingerprint(&self) -> String {
+        self.inner.identity.fingerprint()
+    }
+}
+
+/// The settings rows the identity is kept in, read and written inside the transaction that starts the server.
+struct Rows<'a>(&'a rusqlite::Transaction<'a>);
+
+impl wms_instance::identity::Store for Rows<'_> {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0)).ok()
+    }
+
+    fn set(&self, key: &str, value: &str) -> std::io::Result<()> {
+        self.0
+            .execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2",
+                [key, value],
+            )
+            .map(drop)
+            .map_err(std::io::Error::other)
     }
 }
 
@@ -193,4 +230,29 @@ fn clean_name(name: &str, field: &str) -> Result<String, Error> {
         return Err(Error::invalid(field, "The name has a character in it that can't be seen."));
     }
     Ok(name.into())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// One identity, made the first time: its ID is 32 hex characters, its key's short form is `ABCD-EF01-2345`, and
+    /// both are the same on every start after, from the settings (so a backup carries them).
+    #[tokio::test]
+    async fn the_server_has_one_identity_kept_across_starts() {
+        let folder = tempfile::tempdir().unwrap();
+        let first = Core::new(Db::open(folder.path()).unwrap()).await.unwrap();
+        let id = first.server_id().to_owned();
+        assert!(id.len() == 32 && id.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()), "{id}");
+        let fingerprint = first.fingerprint();
+        let parts: Vec<&str> = fingerprint.split('-').collect();
+        assert!(
+            parts.len() == 3 && parts.iter().all(|p| p.len() == 4 && p.chars().all(|c| c.is_ascii_hexdigit())),
+            "{fingerprint}"
+        );
+        drop(first);
+        let again = Core::new(Db::open(folder.path()).unwrap()).await.unwrap();
+        assert_eq!((again.server_id(), again.fingerprint()), (id.as_str(), fingerprint));
+    }
 }

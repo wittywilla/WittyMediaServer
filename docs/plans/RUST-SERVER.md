@@ -31,64 +31,33 @@ The design of WittyMediaServer for 0.10.0-alpha: a new server in Rust that repla
 
 ---
 
-## Resume here (core session, 2026-12-17)
+## Resume here (core session, 2026-12-18)
 
-**In flight:** RS5a, the module host, is draft #1129 on branch `rs5a-modules` (worktree
-`/Volumes/WittyDev/Github/rust-rs5a`, pushed at a9836675, tests pass). It is pinned to WittyModule `sdk/witty-0.10` at
-cd83313, and waits on the SDK's size commit from branch `sdk/size`: jsonschema out of hosts, and only the tokio and
-axum features each crate uses. Then move the pin, measure against the 16 MB budget, and mark it ready.
+**In flight:**
+- **#1129 (RS5a, module host, `rs5a-modules`):** pinned at SDK 7a4ece4. It builds, clippy is clean and the tests pass. It
+  measures 15.88 MB on x86_64 musl without the web app, against 13.93 MB for the base, so it's over budget once the
+  web app is in. cargo bloat puts the cost in axum (+548 KiB) and std (+614 KiB), from the SDK's generated Host API
+  router compiling one axum handler per route. The SDK is making it dispatch through non-generic code
+  (`sdk/thin-router`). Pin that rev, together with 0f903c4's host-only routes, feature source and pictures; measure;
+  merge.
+- **#1166 (RS5, pages, `rs5-screens`, stacked on #1129; clone `/Volumes/WittyDev2/Github/core/rs5`):** the new
+  crate `wms-screens` renders the catalogue's pages and menu with witty-screens (no `scene` feature).
+  - renderScreen and renderMenu send an ETag and answer 304.
+  - runCommand checks that the session's last page offered the op (403 `not_offered`), then dispatches it in
+    wms-http `server_command`.
+  - Areas register `Source`, `Titles` and `Pages`. The library is building its sources; rust-system is building the
+    admin/ Pages and its sources.
 
-**Next three:**
-1. Merge #1129 once it fits; tell rust-discs that module routes are mounted, so they can test the disc player end to end.
-2. RS5b, the Host API for items through a `Viewer`, including `items.setPlayRoute` with the rules in the RS5 table.
-   It needs #1117 (library) merged, and the library to record which module identified each item.
-3. The limits dialog's missing parts (WEB-261: other kinds' ages, always and never titles, collections), the
-   activity log (RT4-147), a child asking for extra time (RT2-098), and `GET`/`PUT /me/limits` (SET-227).
-
-**Status (2026-12-18):** #1117 (library and playing core) is merged; core fixed its last Windows test failures, and
-the base got #1116's deny.toml change (23c484e4). #1126 (child shim in `main`) is merged too.
-#1129 (module host, 6a70f084) is pinned at SDK aaad5d9 (zip 9.9.0, no advisories) with lto "fat". Only the size
-budget fails: Linux musl 16.20 MB against 16 (it was 17.03 on thin), and the base now holds the library too. Don't
-raise the budget: the goal is back toward 12 MB. Find what makes the Linux musl build about 4 MB bigger than macOS.
-Ruled out (2026-12-18): the SDK's own crates (no Linux-only parts linked), aws-lc (not in the tree; wms-net will use
-ring), and any musl-only allocator (none). Not yet done: `cargo bloat --release --crates --target
-x86_64-unknown-linux-musl -p wms-server` in Linux CI or under WSL on windows-pc; this Mac has no musl target. Part of
-the gap is likely the comparison itself: the Mac figure is arm64 (denser code, compact unwind tables), while CI's is
-x86_64 ELF with full `.eh_frame` and a static libc. So compare section sizes (`size -A`) too. Then merge.
-The SDK head past aaad5d9 (998c9b5 on) needs Rust 1.96: move rust-toolchain.toml and CI to 1.96 when the pin moves on.
-
-**Also owed (SDK sdk/witty-0.10, from SDUI):** when RS5c and RS5f are built, support two SDK forms.
-- **Settings rows (2999231):** `colour` and `folder` rows, both validated by `check_setting`. Folder rows appear only on
-  admin pages and use the server's folder browser. `scope: "device"` settings are never stored by the server: refuse them
-  on write, and leave them out of reads.
-- **Whole-page module presets (7c16b38):** `kind: "page"` with `pageKinds`, served with the other module views.
-
-Move the SDK pin to a commit that has both.
-
-**Also owed, from the SDK (2026-12-18):**
-- **RS5e, transcode:** reset the audio encoder's clock at each playout entry, so an entry's audio starts with its
-  video (WittyTV #1102). Use `aresample=async=1:first_pts=0` per entry, or fresh priming. The SDK's transcode
-  description promises it, and only the server encodes, so test it on a two-entry playout. Also `PATCH
-  /v1/transcode/{session} {maxHeight?, maxKbps?}`: applied at a segment boundary, on one timeline. And drawn playout
-  slates.
-- **RS5b/RS5c:** `POST /v1/ratings/allowed` and `GET /v1/server`. Feature events are delivered as `<feature>.<type>`.
-  `x-witty-capability` may name alternatives with `|`.
-- **From sdk/recordings:** wakes, activities, folder space, append, and disc titles.
-
-**Open PRs into rust-server-0.10 (2026-12-17):**
-
-| PR | What | State |
-|---|---|---|
-| #1117 | Library and playing core (library session) | draft, conflicts with the base; #1126, the child_shim line, follows it |
-| #1129 | RS5a, the module host (core) | draft, waits on the SDK's size commit |
-| #1111, #1116, #1121, #1122, #1127 | Tray, instance, remote access, backup, updates (system session) | CI running; merge when green |
-| #1118 | Notifications (system) | fails cargo-deny on webpki-roots until it moves to `wms-net` |
-| #1128 | Logging, doctor, hardware (system) | one failure, CI running |
-| #1113 | Windows service mode | five failures; ask the system session |
-
-**Decided today:** the program size budget is 16 MB, with a table of what each area adds (Budgets), and one
-outgoing HTTPS client, `wms-net` (hyper and tokio-rustls, ring, the system's certificates and proxy, no HTTP/2).
-No `panic = "abort"`. Read Go code from `origin/alpha` (PARITY.md).
+**Next:**
+1. Uploads, after #1149 merges: make `rt::Upload` stream to a temp file with the action's own `maxMb` (an `upload`
+   action's `params.name` and `maxMb` are recorded per page, like commands); single use, owner-bound and
+   action-bound (409), gone after an hour.
+2. Commands for each area as their functions land (watchLater.*, watched.*, collection.*, meta.*, library.*,
+   sessions.endOthers, setup.skip, search.forgetRecent, history.clear), plus module ops through the SDK's
+   `uiCommand`.
+3. Once home has data: flip `__SERVER_SCREENS__`, delete the web's fallbacks, add `Change::SessionEnded` (which
+   calls `Screens::forget`), and do personal arrangements and the look choice.
+4. Release signing in Rust (scripts/sign) on the SDK's `sign_bytes`, switched together with `witty catalog sign`.
 
 ## In short
 
@@ -433,7 +402,7 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 
 | | Budget | Linux CI, 2026-12-15, RS1 |
 |---|---|---|
-| Program size | 16 MB (12 until 2026-12-17) | 9.4 MB |
+| Program size | 18 MB (16 until 2026-12-18, 12 until 2026-12-17) | 9.4 MB |
 | Start to first answer | 500 ms | 44 ms |
 | Memory, idle | 20 MB | 10.7 MB |
 | Processor, idle | 0.5% of one core | 0% |
@@ -447,7 +416,15 @@ The budgets count on Linux only. On macOS the same measurement gave anything fro
 
 These cover what RS0 and RS1 do. Each step that needs more has to raise a budget in the same pull request, where it can be seen.
 
-**The program size, raised to 16 MB on 2026-12-17.** At full parity, everything Go does is in one program, so the
+**The program size, raised to 18 MB on 2026-12-18.** Measured with the web app, every size cut in (opt-level "z",
+the thin client-API router, the pages' compressed catalogue, the library's own cuts), full parity lands near 17.5 MB:
+base 14.61, pages about +1.0, library about +2, remote access about +0.6. Pictures stay decoded in the server, not by
+a child FFmpeg per thumbnail. 18 MB is a ceiling, not a target: every pull request that grows the program says why.
+The binary is split into areas (`scripts/rust/areas.py`, run by CI's budgets job), each with its own ceiling, which
+add up to about 1.5 MB under the total (headers and tables are no area's): core 11.3, library 2.2, web 1.6,
+system 1.4, modules 1.0.
+
+**Earlier: raised to 16 MB on 2026-12-17.** At full parity, everything Go does is in one program, so the
 size grows with the areas. Memory and processor use matter more on a low-end computer than a few megabytes of disk,
 and those budgets are unchanged. Linux CI, rust-server-0.10 on 2026-12-17: 11.49 MB. Expected additions, measured on
 macOS, where the program is about a quarter smaller:
@@ -461,7 +438,10 @@ macOS, where the program is about a quarter smaller:
 | The module host (RS5) | to be measured after the SDK's size commit | its own JSON Schema subset in place of jsonschema, and only the tokio and axum features it uses |
 
 An area that adds more than its line says shows its numbers in its pull request. `panic = "abort"` is ruled out: a
-panic in one request must not stop the server.
+panic in one request must not stop the server. The Linux build stays position-independent (PIE): a static,
+non-PIE build is 0.43 MB smaller (12.92 MB against 13.35 MB for #1129 on 2026-12-18), but it would lose address
+randomisation for the main program, and the server can be reachable from the internet through remote access.
+HTTP/2 is left out: the server speaks plain HTTP on the home network, where browsers use only HTTP/1.1.
 
 ### Set now, checked as each part is built
 

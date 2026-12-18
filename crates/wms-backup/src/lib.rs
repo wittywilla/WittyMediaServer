@@ -30,6 +30,7 @@ pub mod commands;
 pub mod repair;
 pub mod reset;
 pub mod schedule;
+mod service;
 pub mod zipsafe;
 
 use std::{
@@ -52,6 +53,7 @@ pub use restore::{
     Request, RestoreResult, SafetyCopy, StageOptions, apply, ask_undo, cancel, clean_leftovers, interrupted, last,
     pending, safety_copies,
 };
+pub use service::{Busy, CreateRequest, Job, JobKind, Rules, Service, Slot, UPLOAD_PREFIX, Upload, UploadError, View};
 
 /// The layout of an archive. An archive with a higher one is refused.
 pub const FORMAT_VERSION: u32 = 1;

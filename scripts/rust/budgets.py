@@ -112,6 +112,7 @@ def main():
     binary = pathlib.Path(sys.argv[1]).resolve()
     connect = pathlib.Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
     budgets = json.loads(pathlib.Path(__file__).with_name("budgets.json").read_text())
+    budgets.pop("areas", None)  # areas.py measures those
     found = {"binaryMB": binary.stat().st_size / 1e6}
     if connect:
         found["connectBinaryMB"] = connect.stat().st_size / 1e6

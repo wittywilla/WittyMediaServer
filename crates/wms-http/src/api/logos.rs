@@ -145,9 +145,18 @@ impl LogosApi for App {
         Ok(LogoList { logos: found.into_iter().map(logo_of).collect() }.into())
     }
 
-    async fn get_logo_credits(&self, _: Caller) -> Outcome<LogoCredits> {
+    async fn get_logo_credits(&self, caller: Caller) -> Outcome<LogoCredits> {
         // Channels with a picture of their own are listed once the channel brands are ported, so there are none yet.
-        let logos = self.logos.credits().await.map_err(problem)?;
+        let mut logos = self.logos.credits().await.map_err(problem)?;
+        let viewer = caller.viewer()?;
+        if !viewer.limits.is_none() {
+            // An account with limits is credited the studios and networks of what it may see, not of everything here.
+            let seen = self.library.visible_brands(viewer).await.map_err(library_problem)?;
+            logos.retain(|g| {
+                !matches!(g.kind, logo::LogoKind::Studio | logo::LogoKind::Network)
+                    || seen.contains(&(g.kind.as_str().to_owned(), logo::brand_key(&g.name)))
+            });
+        }
         Ok(LogoCredits { logos: logos.into_iter().map(logo_of).collect(), channels: Vec::new() }.into())
     }
 

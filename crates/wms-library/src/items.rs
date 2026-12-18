@@ -365,7 +365,31 @@ pub(crate) fn get(c: &Connection, viewer: &Viewer, id: i64) -> Result<Item, Erro
     c.prepare_cached(&sql)?.query_row(params_from_iter(&args), item).optional()?.ok_or(Error::NotFound)
 }
 
+/// The studios and networks of the titles the viewer may see, as (kind, name).
+pub(crate) fn brands(c: &Connection, viewer: &Viewer) -> Result<Vec<(String, String)>, Error> {
+    let (limits_sql, args) = limits(viewer);
+    let seen = "i.missing = 0 AND i.hidden = 0";
+    let sql = format!(
+        "SELECT 'studio', s.value FROM {FROM}, json_each(i.studios) s WHERE {seen} AND ({limits_sql})
+         UNION
+         SELECT 'network', json_extract(i.extra, '$.network') FROM {FROM}
+           WHERE {seen} AND ({limits_sql}) AND json_extract(i.extra, '$.network') IS NOT NULL"
+    );
+    let both: Vec<Value> = args.iter().chain(args.iter()).cloned().collect();
+    let mut stmt = c.prepare(&sql)?;
+    let rows = stmt.query_map(params_from_iter(&both), |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 impl Library {
+    /// The studios and networks of what the viewer may see, as (kind, brand key): what a logo credit list is
+    /// narrowed to for an account with limits.
+    pub async fn visible_brands(&self, viewer: &Viewer) -> Result<std::collections::HashSet<(String, String)>, Error> {
+        let viewer = viewer.clone();
+        let found = self.db.read(move |c| brands(c, &viewer)).await?;
+        Ok(found.into_iter().map(|(kind, name)| (kind, wms_pictures::logos::brand_key(&name))).collect())
+    }
+
     /// A page of titles the viewer may see.
     pub async fn items(&self, viewer: &Viewer, query: Query) -> Result<Page, Error> {
         let viewer = viewer.clone();

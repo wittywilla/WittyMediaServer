@@ -408,3 +408,44 @@ async fn a_preview_is_fetched_by_the_server_and_made_again_from_its_pixels() {
     assert_eq!(server.bytes("GET", &preview("page.html"), token.expose()).await.0, 502);
     assert_eq!(server.bytes("GET", &preview("missing.png"), token.expose()).await.0, 502);
 }
+
+#[tokio::test]
+async fn credits_name_only_the_brands_a_limited_account_can_see() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let seeded = seed(&server).await;
+    // Lantern A (for everyone) has one studio and Lantern D (adults only) another. The network is on the show.
+    let (a, d, show) = (seeded.films[0], seeded.films[3], seeded.show);
+    server
+        .db
+        .write(move |tx| {
+            tx.execute("UPDATE items SET studios = '[\"Paper Lantern Pictures\"]' WHERE id = ?1", [a])?;
+            tx.execute("UPDATE items SET studios = '[\"Midnight Reel Studios\"]' WHERE id = ?1", [d])?;
+            tx.execute("UPDATE items SET extra = '{\"network\":\"Lantern Network\"}' WHERE id = ?1", [show])?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    let names = [
+        (LogoKind::Studio, "Paper Lantern Pictures"),
+        (LogoKind::Studio, "Midnight Reel Studios"),
+        (LogoKind::Network, "Lantern Network"),
+        (LogoKind::Network, "Elsewhere Network"),
+        (LogoKind::Platform, "Any Service"),
+    ];
+    for (kind, name) in names {
+        let logo = owner.lookup_logos(&lookup(&[(kind, name)])).await.unwrap().logos.remove(0);
+        owner.upload_logo(&logo.id, "image/png", png()).await.unwrap();
+    }
+    let named = |credits: &LogoCredits| {
+        let mut names: Vec<String> = credits.logos.iter().map(|l| l.name.clone()).collect();
+        names.sort();
+        names
+    };
+    assert_eq!(owner.get_logo_credits().await.unwrap().logos.len(), 5, "an account without limits is told everything");
+    let kid = child(&server, &owner).await;
+    assert_eq!(
+        named(&kid.get_logo_credits().await.unwrap()),
+        ["Any Service", "Lantern Network", "Paper Lantern Pictures"]
+    );
+}

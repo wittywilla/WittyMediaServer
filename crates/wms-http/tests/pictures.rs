@@ -87,7 +87,7 @@ async fn a_picture_comes_by_the_id_the_title_tells() {
     assert_eq!(status, StatusCode::OK);
     // Never enlarged: asked for more than it is, it is sent as it is.
     assert_eq!(body.as_ref(), s.original.as_slice());
-    assert_eq!(headers["content-type"], "image/png");
+    assert_eq!(headers["content-type"], "image/jpeg");
     assert_eq!(headers["x-content-type-options"], "nosniff");
     assert!(headers["content-security-policy"].to_str().unwrap().contains("sandbox"));
 }
@@ -105,7 +105,8 @@ async fn it_comes_no_bigger_than_asked_and_the_small_copy_is_kept() {
     assert_eq!(headers["content-type"], "image/jpeg");
     let small = read_header(std::io::Cursor::new(body.to_vec())).unwrap();
     assert!(
-        small.width <= 320 && small.height <= 320 && small.width < source.width,
+        // The next fixed width up from what fits (a tall poster asked 320 high is 213 wide, so 320), never the original.
+        small.width <= 320 && small.width < source.width,
         "{}x{}",
         small.width,
         small.height

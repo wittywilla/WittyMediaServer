@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# Installed modules. Two more routes aren't described here, as the generator reads only JSON bodies:
+# - POST /modules/install takes a signed package (.wmod) as the body, from an administrator, and answers with the
+#   Module it installed, turned off. 400 with the SDK's words when the package can't be installed.
+# - /modules/{moduleId}/{path} is the module's own route at /{path}, checked against its routes (x-witty-auth) and
+#   passed on, acting for the signed-in person. 404 WM5004 when the module isn't on.
+paths:
+  /modules:
+    get:
+      operationId: listModules
+      tags: [modules]
+      summary: Every installed module, with what it asks for and what was agreed to.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The modules.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModuleList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /modules/{moduleId}:
+    put:
+      operationId: setModule
+      tags: [modules]
+      summary: Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to.
+      x-witty-auth: admin
+      parameters:
+        - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ModuleChange' }
+      responses:
+        '200':
+          description: The module, as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Module' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    ModuleAsk:
+      type: object
+      required: [capability, why, optional]
+      properties:
+        capability: { type: string, description: 'Such as library.read.' }
+        why: { type: string, description: 'Why the module says it needs it.' }
+        optional: { type: boolean, description: 'Whether the module works without it.' }
+    ModuleState:
+      type: string
+      description: 'How the module''s main process is, while it''s on. stopped starts at the next call; waiting is after a crash, before it starts again; disabled crashed too often, and stays off until it is turned on again.'
+      enum: [stopped, starting, running, waiting, disabled]
+    Module:
+      type: object
+      required: [id, version, name, summary, enabled, asks, grants]
+      properties:
+        id: { type: string }
+        version: { type: string }
+        name: { type: string }
+        summary: { type: string }
+        enabled: { type: boolean }
+        asks: { type: array, items: { $ref: '#/components/schemas/ModuleAsk' } }
+        grants: { type: array, items: { type: string }, description: 'The capabilities agreed to.' }
+        state: { $ref: '#/components/schemas/ModuleState' }
+        why: { type: string, description: 'Why it is in that state, when that says more.' }
+    ModuleList:
+      type: object
+      required: [modules]
+      properties:
+        modules: { type: array, items: { $ref: '#/components/schemas/Module' } }
+    ModuleChange:
+      type: object
+      additionalProperties: false
+      required: [enabled, grants]
+      properties:
+        enabled: { type: boolean }
+        grants: { type: array, maxItems: 64, items: { type: string, maxLength: 64 } }

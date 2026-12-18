@@ -307,6 +307,8 @@ pub struct Scan {
     /// The pictures served, and the small copies and video stills made for them.
     pictures: Arc<PictureStore>,
     pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// Copies for keeping on devices.
+    offline: Arc<crate::offline::Offline>,
 }
 
 impl Scan {
@@ -321,6 +323,7 @@ impl Scan {
         base: Config,
     ) -> Scan {
         let ffmpeg = tools.as_ref().map(ffmpeg_of);
+        let offline = Arc::new(crate::offline::Offline::new(core.clone(), tools.clone(), metadata_dir.join("offline")));
         let images = ImageCache::new(metadata_dir.join("images"));
         // Two pictures are made at once at most: each holds a decoded picture, which is a lot on a small machine.
         let pictures = Arc::new(PictureStore::new(metadata_dir.join("cache"), images.clone(), 2));
@@ -347,7 +350,7 @@ impl Scan {
             ..ScanConfig::default()
         };
         let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
-        Scan { scanner, shared, pictures, check: Mutex::new(None) }
+        Scan { scanner, shared, pictures, check: Mutex::new(None), offline }
     }
 
     /// Says how to tell that people are being served; a scan waits a little while they are. The first answer stays.
@@ -384,6 +387,11 @@ impl Scan {
     /// The same, to take onto a blocking thread.
     pub(crate) fn pictures_handle(&self) -> Arc<PictureStore> {
         Arc::clone(&self.pictures)
+    }
+
+    /// What makes copies for devices.
+    pub(crate) fn offline(&self) -> Arc<crate::offline::Offline> {
+        Arc::clone(&self.offline)
     }
 
     /// Runs FFmpeg, when there is one here.

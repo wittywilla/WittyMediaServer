@@ -854,8 +854,8 @@ mod tests {
 
     #[test]
     fn the_kept_copy_wins_over_the_file() {
-        let file = br#"{"format":"wittyinfo","metadata":{"title":"From file"}}"#;
-        let kept = br#"{"format":"wittyinfo","metadata":{"title":"Kept"}}"#;
+        let file = br#"{"format":"wittyinfo","version":1,"metadata":{"title":"From file"}}"#;
+        let kept = br#"{"format":"wittyinfo","version":1,"metadata":{"title":"Kept"}}"#;
         let paths = vec![PathBuf::from("/m/a.wittyinfo"), PathBuf::from("/m/a.mkv.wittyinfo")];
         let look = |p: &Path| if p.ends_with("a.mkv.wittyinfo") { Found::File(parse(file)) } else { Found::Nothing };
         let l = load(&paths, look, None);

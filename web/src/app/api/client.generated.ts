@@ -1099,6 +1099,96 @@ export interface LogoDrawing {
   cut?: number
 }
 
+export interface ModuleAsk {
+  /** Such as library.read. */
+  capability: string
+  /** Why the module says it needs it. */
+  why: string
+  /** Whether the module works without it. */
+  optional: boolean
+}
+
+/** How the module's main process is, while it's on. stopped starts at the next call; waiting is after a crash, before it starts again; disabled crashed too often, and stays off until it is turned on again. */
+export type ModuleState = 'stopped' | 'starting' | 'running' | 'waiting' | 'disabled' | (string & {})
+
+export interface Module {
+  id: string
+  version: string
+  name: string
+  summary: string
+  enabled: boolean
+  asks: ModuleAsk[]
+  /** The capabilities agreed to. */
+  grants: string[]
+  state?: ModuleState
+  /** Why it is in that state, when that says more. */
+  why?: string
+}
+
+export interface ModuleList {
+  modules: Module[]
+}
+
+export interface ModuleChange {
+  enabled: boolean
+  grants: string[]
+}
+
+export interface OfflineSize {
+  /** original, or a step of the playback ladder, as playback names it. */
+  quality: string
+  /** What to show, such as 1080p. */
+  label: string
+  /** The size of the file, or an estimate until it is made. */
+  bytes: number
+  /** The most the copy uses a second. Not given for original. */
+  maxBitrateKbps?: number
+  ready: boolean
+}
+
+export interface OfflineSizes {
+  sizes: OfflineSize[]
+}
+
+export interface KeepOffline {
+  /** One of the qualities getOfflineSizes gave. */
+  quality: string
+}
+
+/** ready: the file can be fetched. making: it is being made now. queued: it waits for its turn. */
+export type OfflineState = 'ready' | 'making' | 'queued' | (string & {})
+
+export interface OfflineCopy {
+  state: OfflineState
+  /** How much is made, from 0 to 1, while making. */
+  progress?: number
+  /** Its place in the queue, 1 for next, while queued. */
+  position?: number
+  /** Where to fetch the file, in this API; answers Range requests. Given when ready. */
+  url?: string
+  /** The size of the file. Given when ready. */
+  bytes?: number
+  /** When the copy stops being valid unless renewed. Given when ready. */
+  licenceEndsAt?: string
+}
+
+export interface RenewOffline {
+  /** The ids of titles held offline. */
+  items: string[]
+}
+
+export interface OfflineRenewal {
+  itemId: string
+  /** The new end. Not given when revoked. */
+  licenceEndsAt?: string
+  /** True when the copy must be deleted from the device. */
+  revoked: boolean
+}
+
+export interface OfflineRenewals {
+  items: OfflineRenewal[]
+}
+
 export interface PlaybackRequest {
   device: PlaybackDevice
   /** Where to start. Left out, where this account got to. */
@@ -1319,8 +1409,8 @@ export interface ServerInfo {
   setupRequired: boolean
 }
 
-/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. */
-export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | (string & {})
+/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. offline is a copy for keeping on a device that became ready, with the title's id. */
+export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | 'offline' | (string & {})
 
 export interface ServerEvent {
   kind: EventKind
@@ -1380,6 +1470,8 @@ export interface Settings {
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo: boolean
   noPoster: NoPosterChoice
+  /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
+  offlineCacheGb: number
   /** Whether there is a TMDB key. The key itself is never shown. */
   tmdbKeySet: boolean
   /** Whether there is a TheTVDB key. The key itself is never shown. */
@@ -1411,6 +1503,8 @@ export interface SettingsChange {
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo?: boolean
   noPoster?: NoPosterChoice
+  /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
+  offlineCacheGb?: number
   /** A TMDB key, a short v3 key or a long v4 read token. Empty takes it away. */
   tmdbKey?: string
   /** A TheTVDB key. Empty takes it away. */
@@ -1641,6 +1735,23 @@ export const LIMITS = {
   LogoDrawing: {
     cut: { minimum: 0, maximum: 255 },
   },
+  ModuleChange: {
+    grants: { maxItems: 64 },
+  },
+  OfflineSize: {
+    bytes: { minimum: 0 },
+    maxBitrateKbps: { minimum: 0 },
+  },
+  KeepOffline: {
+    quality: { minLength: 1, maxLength: 40 },
+  },
+  OfflineCopy: {
+    position: { minimum: 1 },
+    bytes: { minimum: 0 },
+  },
+  RenewOffline: {
+    items: { maxItems: 500 },
+  },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
     maxBitrateKbps: { minimum: 64 },
@@ -1720,6 +1831,7 @@ export const LIMITS = {
   },
   Settings: {
     ratingCountry: { minLength: 2, maxLength: 2 },
+    offlineCacheGb: { minimum: 1, maximum: 100000 },
   },
   SettingsChange: {
     serverName: { minLength: 1, maxLength: 80 },
@@ -1727,6 +1839,7 @@ export const LIMITS = {
     nameSpans: { maxItems: 40 },
     parentsPin: { maxLength: 12 },
     ratingCountry: { minLength: 2, maxLength: 2 },
+    offlineCacheGb: { minimum: 1, maximum: 100000 },
     tmdbKey: { maxLength: 512 },
     tvdbKey: { maxLength: 512 },
     tvdbPin: { maxLength: 512 },
@@ -1990,8 +2103,10 @@ export interface ResetMenuPersonalQuery {
 
 /** What `getPicture` can be asked. */
 export interface GetPictureQuery {
-  width: number
-  height: number
+  /** The widest it may be, in real pixels. Clamped to 16..3840. */
+  w?: number
+  /** The tallest it may be, in real pixels. Clamped to 16..3840. */
+  h?: number
 }
 
 const search = (query: object | undefined): string => {
@@ -2363,6 +2478,31 @@ export const uploadOwnLogoVariant = (http: Http, logoId: string, variant: string
 /** Back to the drawn version. */
 export const removeOwnLogoVariant = (http: Http, logoId: string, variant: string, options?: Options): Promise<Logo> => http.json('DELETE', `/logos/${segment(logoId)}/own/${segment(variant)}`, undefined, options)
 
+/** Every installed module, with what it asks for and what was agreed to. */
+export const listModules = (http: Http, options?: Options): Promise<ModuleList> => http.json('GET', '/modules', undefined, options)
+
+/** Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to. */
+export const setModule = (http: Http, moduleId: string, body: ModuleChange, options?: Options): Promise<Module> => http.json('PUT', `/modules/${segment(moduleId)}`, body, options)
+
+/** The sizes a title can be kept offline in, and how big each would be. */
+export const getOfflineSizes = (http: Http, itemId: string, options?: Options): Promise<OfflineSizes> => http.json('GET', `/offline/items/${segment(itemId)}`, undefined, options)
+
+/** Ask for a copy to keep on the device, in one of the sizes. */
+export const keepOffline = (http: Http, itemId: string, body: KeepOffline, options?: Options): Promise<OfflineCopy> => http.json('POST', `/offline/items/${segment(itemId)}`, body, options)
+
+/**
+ * The file of a copy that is ready. Range requests are answered, so a download can carry on.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getOfflineFilePath = (itemId: string, quality: string): string => `/offline/items/${segment(itemId)}/copies/${segment(quality)}`
+
+/** The file of a copy that is ready. Range requests are answered, so a download can carry on. */
+export const getOfflineFile = (http: Http, itemId: string, quality: string, options?: Options): Promise<Response> => http.raw('GET', getOfflineFilePath(itemId, quality), undefined, options)
+
+/** Extend the licence of the copies a device holds. */
+export const renewOffline = (http: Http, body: RenewOffline, options?: Options): Promise<OfflineRenewals> => http.json('POST', '/offline/renew', body, options)
+
 /**
  * Say what this device can play, and get the best way to play the title on it.
  *
@@ -2463,10 +2603,10 @@ export const chooseLook = (http: Http, body: LookChoice, options?: Options): Pro
  *
  * This only makes the address, without the base, for the app to open with its own reader.
  */
-export const getPicturePath = (pictureId: string, query: GetPictureQuery): string => `/pictures/${segment(pictureId)}${search(query)}`
+export const getPicturePath = (pictureId: string, query?: GetPictureQuery): string => `/pictures/${segment(pictureId)}${search(query)}`
 
 /** A picture, no bigger than asked for. */
-export const getPicture = (http: Http, pictureId: string, query: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
+export const getPicture = (http: Http, pictureId: string, query?: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
 
 /**
  * Run a button's command from a page, and answer with what the app should do next.

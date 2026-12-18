@@ -8,6 +8,7 @@ mod events;
 mod folders;
 mod internet;
 mod network;
+mod offline;
 mod pages;
 mod scan;
 mod serve;
@@ -23,6 +24,7 @@ use axum::{
     extract::Request,
     middleware::{self, Next},
     response::{IntoResponse, Response},
+    routing,
 };
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts};
 use tower_http::compression::CompressionLayer;
@@ -54,6 +56,8 @@ pub struct App {
     setup_from_home: bool,
     /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
     scan: Arc<Scan>,
+    /// The installed modules, when they run.
+    modules: Option<wms_modules::Modules>,
 }
 
 /// What a handler is told about the caller.
@@ -69,6 +73,8 @@ pub struct Caller {
     last_event: Option<String>,
     /// The tags of the answer the caller already holds (`If-None-Match`).
     if_none_match: Option<String>,
+    /// The part of a file the caller asked for (`Range`).
+    range: Option<String>,
 }
 
 impl Caller {
@@ -99,6 +105,7 @@ impl App {
             network,
             setup_from_home: false,
             scan: Arc::new(scan),
+            modules: None,
         }
     }
 
@@ -121,6 +128,11 @@ impl App {
         App { logos, internet, ..self }
     }
 
+    /// Serves the installed modules: their routes, and installing and turning them on.
+    pub fn modules(self, modules: wms_modules::Modules) -> App {
+        App { modules: Some(modules), ..self }
+    }
+
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
     pub fn setup_from_home(self, on: bool) -> App {
         App { setup_from_home: on, ..self }
@@ -128,8 +140,13 @@ impl App {
 
     /// Everything the server answers.
     pub fn router(self) -> Router {
-        let api =
-            wms_api::router(self).fallback(async || Problem::not_found()).method_not_allowed_fallback(async || {
+        // Two routes the contract can't describe: a package as the body, and a module's own routes (api/client/modules.yaml).
+        let (install, route) = (self.clone(), self.clone());
+        let api = wms_api::router(self)
+            .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
+            .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
+            .fallback(async || Problem::not_found())
+            .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
         Router::new()
@@ -175,7 +192,8 @@ impl Host for App {
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
         let if_none_match = request.headers.get("if-none-match").and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event, if_none_match })
+        let range = request.headers.get("range").and_then(|v| v.to_str().ok()).map(str::to_owned);
+        Ok(Caller { viewer, origin, token, page, last_event, if_none_match, range })
     }
 }
 

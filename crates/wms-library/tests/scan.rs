@@ -1529,7 +1529,7 @@ async fn a_song_and_an_album_have_a_wittyaudio_beside_the_music_with_music_detai
 }
 
 /// A module that claims every `.bin` and says which files belong to it, by the names a sheet spells them.
-struct Claims;
+struct Claims(Mutex<Vec<ModuleFile>>);
 
 impl ScanModules for Claims {
     fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
@@ -1543,11 +1543,13 @@ impl ScanModules for Claims {
         done: bool,
     ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
         // Every file is offered as an item of its own (a module that says what it sees), and the .bin claims its sheet.
-        let items: Vec<ModuleItem> = if done {
-            Vec::new()
-        } else {
-            files
-                .iter()
+        let seen = {
+            let mut held = self.0.lock().unwrap();
+            held.extend(files);
+            if done { held.clone() } else { Vec::new() }
+        };
+        let items: Vec<ModuleItem> = {
+            seen.iter()
                 .map(|f| {
                     let name = f.path.file_name().unwrap().to_string_lossy().into_owned();
                     let members = if name == "Disc.bin" {
@@ -1572,17 +1574,16 @@ impl ScanModules for Claims {
                         kind: "disc".into(),
                         title: name,
                         files: vec![f.path.clone()],
+                        size: f.size,
+                        mtime: f.mtime,
+                        container: "ROM".into(),
                         members,
                         ..ModuleItem::default()
                     }
                 })
                 .collect()
         };
-        let held = items.clone();
-        Box::pin(async move {
-            let _ = held;
-            Ok(items)
-        })
+        Box::pin(async move { Ok(items) })
     }
 }
 
@@ -1597,7 +1598,7 @@ async fn a_claim_is_one_item_with_its_files_found_by_name_and_its_members_are_no
     }
     big(&games.join("sub/other.wav"), 10);
     let id = w.add(LibraryKind::Games, &[&games]).await;
-    let s = w.scanner(ScanConfig { modules: Some(Arc::new(Claims)), ..ScanConfig::default() });
+    let s = w.scanner(ScanConfig { modules: Some(Arc::new(Claims(Mutex::default()))), ..ScanConfig::default() });
     scan(&s, id, ScanMode::Changes).await;
 
     let items = w.rows("SELECT title FROM items WHERE missing = 0 ORDER BY title").await;

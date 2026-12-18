@@ -4161,6 +4161,242 @@
         }
       }
     },
+    "/modules": {
+      "get": {
+        "operationId": "listModules",
+        "tags": [
+          "modules"
+        ],
+        "summary": "Every installed module, with what it asks for and what was agreed to.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The modules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/modules/{moduleId}": {
+      "put": {
+        "operationId": "setModule",
+        "tags": [
+          "modules"
+        ],
+        "summary": "Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModuleChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The module, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Module"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/offline/items/{itemId}": {
+      "get": {
+        "operationId": "getOfflineSizes",
+        "tags": [
+          "offline"
+        ],
+        "summary": "The sizes a title can be kept offline in, and how big each would be.",
+        "description": "original is always offered and always ready: it is the file as it is. The others come from the same ladder playback uses. A size that has not been made yet has bytes estimated from its bitrate and the title's length, and ready false. 403 when the profile may not download (features.downloads), 404 for a title the profile may not see.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sizes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfflineSizes"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "keepOffline",
+        "tags": [
+          "offline"
+        ],
+        "summary": "Ask for a copy to keep on the device, in one of the sizes.",
+        "description": "Copies are made one at a time, in the order asked, and the server keeps what it made for a while so asking again is quick. Asking for a size that is ready answers at once. The licence on the copy lasts 30 days; renewOffline extends it. When a copy becomes ready the live event offline is sent, with the title's id.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 4096,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeepOffline"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Where the copy is.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfflineCopy"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/offline/items/{itemId}/copies/{quality}": {
+      "get": {
+        "operationId": "getOfflineFile",
+        "tags": [
+          "offline"
+        ],
+        "summary": "The file of a copy that is ready. Range requests are answered, so a download can carry on.",
+        "description": "This is the url keepOffline gives. 404 when the copy is not ready or was trimmed away, and 403 once the profile may no longer download it.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, or the part asked for (206) when the request has a Range.",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/offline/renew": {
+      "post": {
+        "operationId": "renewOffline",
+        "tags": [
+          "offline"
+        ],
+        "summary": "Extend the licence of the copies a device holds.",
+        "description": "Each item answers with its new end, or revoked true when the copy must be deleted: the profile may no longer download, the limits now hide the title, or the title is gone. A licence lasts 30 days from the renewal.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 65536,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewOffline"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One answer for each title asked, in the same order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfflineRenewals"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items/{itemId}/playback": {
       "post": {
         "operationId": "startPlayback",
@@ -4590,7 +4826,7 @@
           "screens"
         ],
         "summary": "A picture, no bigger than asked for.",
-        "description": "It keeps its shape and fits inside width and height, which are in real pixels. The server has a few fixed widths (160, 320, 480, 640, 1280, 1920 and 2560) and answers with the next one up from what fits, so it can keep what it made: a copy is a little bigger than asked, never wider than the picture itself, and a picture already that small is sent as it is. The id is a title's id and what the picture is for, as Item.pictures gives it. The answer keeps the picture's own kind (a smaller copy is JPEG; a drawing is cleaned and sent sandboxed), with an ETag and a day of private caching, so a changed picture is fetched again. 404 is a title the person may not see, or one with no such picture.",
+        "description": "It keeps its shape and fits inside w and h, which are in real pixels and clamped to 16 up to 3840. With only one of them the other follows the picture's shape. With neither, the picture comes at the size it is stored, but no wider than 3840. The server has a few fixed widths (160, 320, 480, 640, 1280, 1920 and 2560) and answers with the next one up from what fits, so it can keep what it made: a copy is a little bigger than asked, never wider than the picture itself, and a picture already that small is sent as it is. The id is a title's id and what the picture is for, as Item.pictures gives it. The answer keeps the picture's own kind (a smaller copy is JPEG; a drawing is cleaned and sent sandboxed), with an ETag and a day of private caching, so a changed picture is fetched again. 404 is a title the person may not see, or one with no such picture.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -4603,26 +4839,22 @@
             }
           },
           {
-            "name": "width",
+            "name": "w",
             "in": "query",
-            "required": true,
             "schema": {
               "type": "integer",
-              "format": "int32",
-              "minimum": 16,
-              "maximum": 3840
-            }
+              "format": "int32"
+            },
+            "description": "The widest it may be, in real pixels. Clamped to 16..3840."
           },
           {
-            "name": "height",
+            "name": "h",
             "in": "query",
-            "required": true,
             "schema": {
               "type": "integer",
-              "format": "int32",
-              "minimum": 16,
-              "maximum": 3840
-            }
+              "format": "int32"
+            },
+            "description": "The tallest it may be, in real pixels. Clamped to 16..3840."
           }
         ],
         "responses": {
@@ -8649,6 +8881,283 @@
           }
         }
       },
+      "ModuleAsk": {
+        "type": "object",
+        "required": [
+          "capability",
+          "why",
+          "optional"
+        ],
+        "properties": {
+          "capability": {
+            "type": "string",
+            "description": "Such as library.read."
+          },
+          "why": {
+            "type": "string",
+            "description": "Why the module says it needs it."
+          },
+          "optional": {
+            "type": "boolean",
+            "description": "Whether the module works without it."
+          }
+        }
+      },
+      "ModuleState": {
+        "type": "string",
+        "description": "How the module's main process is, while it's on. stopped starts at the next call; waiting is after a crash, before it starts again; disabled crashed too often, and stays off until it is turned on again.",
+        "enum": [
+          "stopped",
+          "starting",
+          "running",
+          "waiting",
+          "disabled"
+        ]
+      },
+      "Module": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "name",
+          "summary",
+          "enabled",
+          "asks",
+          "grants"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "asks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleAsk"
+            }
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The capabilities agreed to."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ModuleState"
+          },
+          "why": {
+            "type": "string",
+            "description": "Why it is in that state, when that says more."
+          }
+        }
+      },
+      "ModuleList": {
+        "type": "object",
+        "required": [
+          "modules"
+        ],
+        "properties": {
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Module"
+            }
+          }
+        }
+      },
+      "ModuleChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "grants"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "grants": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        }
+      },
+      "OfflineSize": {
+        "type": "object",
+        "required": [
+          "quality",
+          "label",
+          "bytes",
+          "ready"
+        ],
+        "properties": {
+          "quality": {
+            "type": "string",
+            "description": "original, or a step of the playback ladder, as playback names it."
+          },
+          "label": {
+            "type": "string",
+            "description": "What to show, such as 1080p."
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "The size of the file, or an estimate until it is made."
+          },
+          "maxBitrateKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "The most the copy uses a second. Not given for original."
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OfflineSizes": {
+        "type": "object",
+        "required": [
+          "sizes"
+        ],
+        "properties": {
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfflineSize"
+            }
+          }
+        }
+      },
+      "KeepOffline": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "quality"
+        ],
+        "properties": {
+          "quality": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "One of the qualities getOfflineSizes gave."
+          }
+        }
+      },
+      "OfflineState": {
+        "type": "string",
+        "description": "ready: the file can be fetched. making: it is being made now. queued: it waits for its turn.",
+        "enum": [
+          "ready",
+          "making",
+          "queued"
+        ]
+      },
+      "OfflineCopy": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/OfflineState"
+          },
+          "progress": {
+            "type": "number",
+            "description": "How much is made, from 0 to 1, while making."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "description": "Its place in the queue, 1 for next, while queued."
+          },
+          "url": {
+            "type": "string",
+            "description": "Where to fetch the file, in this API; answers Range requests. Given when ready."
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "The size of the file. Given when ready."
+          },
+          "licenceEndsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the copy stops being valid unless renewed. Given when ready."
+          }
+        }
+      },
+      "RenewOffline": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of titles held offline."
+          }
+        }
+      },
+      "OfflineRenewal": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "revoked"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "licenceEndsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The new end. Not given when revoked."
+          },
+          "revoked": {
+            "type": "boolean",
+            "description": "True when the copy must be deleted from the device."
+          }
+        }
+      },
+      "OfflineRenewals": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfflineRenewal"
+            }
+          }
+        }
+      },
       "PlaybackRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -9379,7 +9888,7 @@
       },
       "EventKind": {
         "type": "string",
-        "description": "resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays.",
+        "description": "resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. offline is a copy for keeping on a device that became ready, with the title's id.",
         "enum": [
           "resync",
           "me",
@@ -9388,7 +9897,8 @@
           "libraries",
           "tasks",
           "items",
-          "progress"
+          "progress",
+          "offline"
         ]
       },
       "ServerEvent": {
@@ -9513,6 +10023,7 @@
           "saveMetadata",
           "saveWittyinfo",
           "noPoster",
+          "offlineCacheGb",
           "tmdbKeySet",
           "tvdbKeySet",
           "tvdbPinSet",
@@ -9568,6 +10079,13 @@
           },
           "noPoster": {
             "$ref": "#/components/schemas/NoPosterChoice"
+          },
+          "offlineCacheGb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 100000,
+            "description": "The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set."
           },
           "tmdbKeySet": {
             "type": "boolean",
@@ -9650,6 +10168,13 @@
           },
           "noPoster": {
             "$ref": "#/components/schemas/NoPosterChoice"
+          },
+          "offlineCacheGb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 100000,
+            "description": "The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set."
           },
           "tmdbKey": {
             "type": "string",

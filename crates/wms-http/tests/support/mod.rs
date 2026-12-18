@@ -131,6 +131,7 @@ impl Server {
     ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
+        let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
         let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
@@ -152,7 +153,8 @@ impl Server {
             wms_http::Scan::build(core.clone(), library.clone(), &folder.path().join("metadata"), fetch, tools, base);
         let mut app =
             App::new(core.clone(), library.clone(), folder.path().join("logos"), "test".into(), network.clone(), scan)
-                .setup_from_home(setup_from_home);
+                .setup_from_home(setup_from_home)
+                .modules(modules);
         if let Some(answer) = fake {
             app = app.with_fake_internet(answer);
         }

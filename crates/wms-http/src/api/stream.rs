@@ -11,7 +11,7 @@ use super::{ranged, *};
 use crate::{App, Caller};
 
 /// What a sound file's name says it is, for a player that goes by the type.
-fn sound_type(path: &std::path::Path) -> &'static str {
+pub(super) fn sound_type(path: &std::path::Path) -> &'static str {
     let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
     match ext.as_deref() {
         Some("mp3" | "mp2") => "audio/mpeg",

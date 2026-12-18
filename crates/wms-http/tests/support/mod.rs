@@ -99,6 +99,16 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
+        Server::start_full(setup_from_home, None).await
+    }
+
+    /// A server that can convert video, or nothing where this machine has no FFmpeg.
+    pub async fn start_media() -> Option<Server> {
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+        Some(Server::start_full(false, Some(tools)).await)
+    }
+
+    async fn start_full(setup_from_home: bool, tools: Option<wms_media::Tools>) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let core = Core::new(db.clone()).await.unwrap();
@@ -106,9 +116,17 @@ impl Server {
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
-        let router = App::new(core.clone(), library, folder.path().join("logos"), "test".into(), network.clone())
-            .setup_from_home(setup_from_home)
-            .router();
+        let app = App::new(core.clone(), library, folder.path().join("logos"), "test".into(), network.clone())
+            .setup_from_home(setup_from_home);
+        let app = match tools {
+            Some(tools) => app.with_playback(wms_http::Playback {
+                tools,
+                transcode_dir: folder.path().join("transcode"),
+                max_transcodes: 2,
+            }),
+            None => app,
+        };
+        let router = app.router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
         Server { address, core, db, network, _folder: folder }
     }

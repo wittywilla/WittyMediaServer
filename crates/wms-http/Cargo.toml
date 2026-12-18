@@ -16,6 +16,7 @@ axum.workspace = true
 bytes.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
+getrandom.workspace = true
 http.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
@@ -31,9 +32,12 @@ witty-client-api.workspace = true
 wms-api.workspace = true
 wms-config.workspace = true
 wms-core.workspace = true
+wms-guard.workspace = true
 wms-library.workspace = true
+wms-media.workspace = true
 wms-metadata.workspace = true
 wms-pictures.workspace = true
+wms-play.workspace = true
 wms-web.workspace = true
 
 [dev-dependencies]

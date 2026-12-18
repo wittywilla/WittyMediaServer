@@ -8,6 +8,7 @@ mod events;
 mod internet;
 mod network;
 mod pages;
+mod play;
 mod serve;
 
 use std::{
@@ -30,6 +31,7 @@ use wms_core::{Core, Origin, Viewer};
 use wms_library::Library;
 
 pub use network::Network;
+pub use play::Playback;
 pub use serve::{MAX_CONNECTIONS, bind, serve};
 
 /// The server, as its handlers see it.
@@ -45,6 +47,10 @@ pub struct App {
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
+    /// What is playing.
+    playbacks: Arc<play::Playbacks>,
+    /// What converts video, when the server has FFmpeg.
+    engine: Option<Arc<play::Engine>>,
 }
 
 /// What a handler is told about the caller.
@@ -83,12 +89,17 @@ impl App {
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
     pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network) -> App {
         let logos = internet::logos(&library, logo_dir);
-        App { core, library, logos, instance, network, setup_from_home: false }
+        App { core, library, logos, instance, network, setup_from_home: false, playbacks: Arc::default(), engine: None }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
     pub fn setup_from_home(self, on: bool) -> App {
         App { setup_from_home: on, ..self }
+    }
+
+    /// Lets the server convert video. Without it, only what a device can play as it is can be played. Needs a runtime.
+    pub fn with_playback(self, playback: Playback) -> App {
+        App { engine: Some(Arc::new(play::Engine::start(playback))), ..self }
     }
 
     /// Everything the server answers.

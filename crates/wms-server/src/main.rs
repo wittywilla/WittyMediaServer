@@ -159,8 +159,24 @@ async fn start(config: Config, db: Db) -> Result<Ended, Error> {
         }
     };
     let counted = core.clone();
-    let app = App::new(core, library, config.metadata_dir.join("logos"), instance, network);
-    wms_http::serve(listener, app.setup_from_home(config.setup_from_home).router(), stop).await;
+    let app = App::new(core, library, config.metadata_dir.join("logos"), instance, network)
+        .setup_from_home(config.setup_from_home);
+    // Without FFmpeg, what a device can play as it is still plays; nothing is converted.
+    let mut find = wms_media::Locate::from_env();
+    find.ffmpeg = config.ffmpeg.clone().or(find.ffmpeg);
+    find.ffprobe = config.ffprobe.clone().or(find.ffprobe);
+    let app = match wms_media::Tools::locate(find).await {
+        Ok(tools) => app.with_playback(wms_http::Playback {
+            tools,
+            transcode_dir: config.transcode_dir.clone(),
+            max_transcodes: config.max_transcodes as usize,
+        }),
+        Err(error) => {
+            tracing::warn!(%error, "FFmpeg wasn't found, so video that a device can't play as it is can't be converted");
+            app
+        }
+    };
+    wms_http::serve(listener, app.router(), stop).await;
     jobs.abort();
     // Screen time held in memory is written down, so a restart doesn't give it back.
     counted.flush_screen_time().await;

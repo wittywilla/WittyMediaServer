@@ -279,7 +279,9 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_link_is_a_folder_only_when_it_leads_to_one_and_keeps_its_own_path() {
-        use std::os::unix::{ffi::OsStrExt, fs::symlink};
+        #[cfg(target_os = "linux")]
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::fs::symlink;
         let root = tempfile::tempdir().unwrap();
         let canonical = fs::canonicalize(root.path()).unwrap();
         fs::create_dir(canonical.join("real")).unwrap();
@@ -287,7 +289,8 @@ mod tests {
         symlink(canonical.join("real"), canonical.join("to-folder")).unwrap();
         symlink(canonical.join("file"), canonical.join("to-file")).unwrap();
         symlink(canonical.join("gone"), canonical.join("to-nothing")).unwrap();
-        // A name that isn't text is left out, not a failure.
+        // A name that isn't text is left out, not a failure. (macOS refuses to make one.)
+        #[cfg(target_os = "linux")]
         fs::write(canonical.join(std::ffi::OsStr::from_bytes(b"bad-\xff")), "x").unwrap();
         let listing = list(canonical.to_str().unwrap()).unwrap();
         let find = |name: &str| listing.entries.iter().find(|e| e.name == name).unwrap();

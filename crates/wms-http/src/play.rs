@@ -576,3 +576,28 @@ mod tests {
         assert_eq!(redact("/api/v2/playbacks/"), "/api/v2/playbacks/");
     }
 }
+
+/// What the owner decided about playing, which every plan is made with. Held while the server runs; a settings page
+/// changes it with [`crate::App::set_play_rules`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlayRules {
+    /// Whether a file may be sent as it is (the owner's Direct Play setting).
+    pub allow_direct: bool,
+    /// The server's streaming mode; a device's own choice wins, and robust applies only away from home.
+    pub stream_mode: Option<wms_play::plan::StreamMode>,
+    /// What a device may be sent at most. 0 is no limit.
+    pub limits: wms_play::plan::Limits,
+    /// What a viewer away from home may be sent at most.
+    pub remote_limits: wms_play::plan::Limits,
+}
+
+impl Default for PlayRules {
+    fn default() -> Self {
+        PlayRules {
+            allow_direct: true,
+            stream_mode: None,
+            limits: wms_play::plan::Limits::default(),
+            remote_limits: wms_play::plan::Limits::default(),
+        }
+    }
+}

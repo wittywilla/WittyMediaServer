@@ -878,6 +878,9 @@ impl App {
         let device: plan::PlaybackDevice = same(&body.device).ok_or_else(|| {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "The device can't be read").field("/device")
         })?;
+        // Whatever a client says is held to a sane range first (LIB2-013).
+        let device = device.cleaned();
+        let rules = self.play_rules();
         // Subtitle tracks: the file's own, then the files beside it.
         let embedded: Vec<&StreamInfo> = info.subtitles().collect();
         let sides = beside(self.library.side_files(viewer, item.id, "subtitle").await.map_err(library_problem)?);
@@ -912,6 +915,13 @@ impl App {
                 StreamingMode::Robust => Some(StreamMode::Robust),
                 _ => None,
             }),
+            choice: body.quality.as_deref().map(plan::Choice::parse).unwrap_or_default(),
+            limits: rules.limits,
+            remote_limits: rules.remote_limits,
+            allow_direct: rules.allow_direct,
+            server_stream_mode: rules.stream_mode,
+            flatten_3d: body.flatten3d.unwrap_or(false),
+            keep_styling: body.keep_styling.unwrap_or(false),
             ..PlanRequest::default()
         };
         let chosen = plan::plan(&info, &device, &request);

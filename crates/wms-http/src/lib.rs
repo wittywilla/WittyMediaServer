@@ -41,7 +41,7 @@ pub use host_media::{
 };
 pub use internet::Fake;
 pub use network::Network;
-pub use play::Playback;
+pub use play::{PlayRules, Playback};
 pub use scan::{Busy, Scan};
 pub use serve::{MAX_CONNECTIONS, bind, serve};
 
@@ -63,6 +63,7 @@ pub struct App {
     setup_from_home: bool,
     /// What is playing.
     playbacks: Arc<play::Playbacks>,
+    play_rules: Arc<std::sync::RwLock<play::PlayRules>>,
     /// What converts video, when the server has FFmpeg.
     engine: Arc<std::sync::OnceLock<Arc<play::Engine>>>,
     /// How routes of modules are read, for the streams that come from one.
@@ -122,6 +123,7 @@ impl App {
             setup_from_home: false,
             scan: Arc::new(scan),
             playbacks: Arc::default(),
+            play_rules: Arc::default(),
             engine: Arc::default(),
             module_reader: Arc::default(),
         }
@@ -162,6 +164,16 @@ impl App {
     /// server is answering. Needs a runtime.
     pub fn enable_playback(&self, playback: Playback) {
         let _ = self.engine.get_or_init(|| Arc::new(play::Engine::start(playback)));
+    }
+
+    /// What the owner allows when a plan is made: Direct Play, the streaming mode and the limits.
+    pub fn set_play_rules(&self, rules: PlayRules) {
+        *self.play_rules.write().unwrap_or_else(std::sync::PoisonError::into_inner) = rules;
+    }
+
+    /// What the owner allows now.
+    pub fn play_rules(&self) -> PlayRules {
+        *self.play_rules.read().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Lets playbacks go after `idle` without being asked for, instead of the default five minutes. For tests.

@@ -243,6 +243,9 @@ components:
         collection: { type: string, description: 'The collection being played through, so that what plays next is its next title.' }
         measuredKbps: { type: integer, format: int32, minimum: 0, description: What the connection carried in the app's own test. }
         streaming: { $ref: '#/components/schemas/StreamingMode' }
+        quality: { type: string, maxLength: 80, description: 'The viewer''s choice of size and rate: auto (or left out) goes by the saved default, original asks for no limits of the viewer''s own, and h720-b4000 means at most 720 lines and 4000 kbit/s. The limits the owner set still apply.' }
+        flatten3d: { type: boolean, description: Show one eye of a 3D picture, for a screen that is not 3D. }
+        keepStyling: { type: boolean, description: 'Keep styled subtitles as they are: drawn into the picture unless the device draws them styled.' }
     StreamingMode:
       type: string
       description: >-

@@ -1661,7 +1661,7 @@ async fn seed_collection(server: &Server, song: i64) -> (i64, i64, i64) {
     server
         .db
         .write(move |tx| {
-            let mut add = |title: &str| -> i64 {
+            let add = |title: &str| -> i64 {
                 tx.execute(
                     "INSERT INTO items (library_id, kind, key, title, sort_title, runtime_ms, added_at, updated_at)
                      VALUES (1, 'movie', ?1, ?1, lower(?1), 1000, 0, 0)",
@@ -1746,4 +1746,58 @@ async fn the_queue_comes_before_a_collection_and_names_its_entry() {
     assert_eq!(next["itemId"], second.to_string(), "the queue first, not {first}: {played}");
     assert_eq!(next["reason"], "queue");
     assert!(next["entryId"].is_string(), "{played}");
+}
+
+fn codes(played: &Value) -> Vec<String> {
+    played["reasons"].as_array().unwrap().iter().map(|r| r["code"].as_str().unwrap().to_owned()).collect()
+}
+
+#[tokio::test]
+async fn the_plan_follows_the_owners_rules_and_the_viewers_choice() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let ffmpeg = wms_media::Tools::locate(wms_media::Locate::from_env()).await.unwrap().ffmpeg;
+    let (song_file, film_file) = make_media(&ffmpeg, folder.path());
+    let srt = folder.path().join("test film.en.srt");
+    std::fs::write(&srt, "1\n00:00:00,500 --> 00:00:02,000\nA line\n").unwrap();
+    let (_, film, _) = seed_media(&server, &song_file, &film_file, &srt).await;
+    let device = web_device(&server, token).await;
+    let start = |body: Value| {
+        let (server, path) = (&server, format!("/api/v2/items/{film}/playback"));
+        async move { post(server, &path, token, &body).await }
+    };
+
+    // As it is, when nothing says otherwise.
+    let (status, played) = start(json!({ "device": device })).await;
+    assert_eq!((status.as_u16(), played["method"].as_str()), (201, Some("direct")), "{played}");
+
+    // The owner turned Direct Play off (LIB2-001, LIB2-002).
+    server.app.set_play_rules(wms_http::PlayRules { allow_direct: false, ..wms_http::PlayRules::default() });
+    let (_, played) = start(json!({ "device": device })).await;
+    assert_ne!(played["method"], "direct", "{played}");
+    assert!(codes(&played).contains(&"direct-play-off".to_owned()), "{played}");
+
+    // A limit of the server below the picture's height converts it (LIB2-001, LIB2-002, LIB2-026).
+    server.app.set_play_rules(wms_http::PlayRules {
+        limits: wms_play::plan::Limits { max_height: 48, max_kbps: 0 },
+        ..wms_http::PlayRules::default()
+    });
+    let (_, played) = start(json!({ "device": device })).await;
+    assert_eq!(played["method"], "transcode", "{played}");
+    assert!(codes(&played).contains(&"video-height".to_owned()), "{played}");
+    server.app.set_play_rules(wms_http::PlayRules::default());
+
+    // The viewer's own choice, written as the header was (LIB2-018, LIB2-022), and 3D shown flat.
+    let (_, played) = start(json!({ "device": device, "quality": "original" })).await;
+    assert_eq!(played["method"], "direct", "{played}");
+    let (status, played) = start(json!({ "device": device, "quality": "h144-b200", "flatten3d": true })).await;
+    assert_eq!(status, 201, "{played}");
+    // A device that says absurd things is held to a sane range (LIB2-013).
+    let mut wild = device.clone();
+    wild["video"][0]["modes"] = json!([{ "width": 99999, "height": 99999 }]);
+    let (status, played) = start(json!({ "device": wild })).await;
+    assert_eq!(status, 201, "{played}");
 }

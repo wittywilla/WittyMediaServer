@@ -10,14 +10,14 @@
       "id": "wittydvd",
       "repo": "wittywilla/WittyDVD",
       "branch": "rust-0.10",
-      "rev": "754c5a13c41763bb554b46da145a3c7383abece3",
+      "rev": "ba641604537a7abcd8826a3c3d233c84fab05ce7",
       "owner": "discs"
     },
     {
       "id": "wittybluray",
       "repo": "wittywilla/WittyBluray",
       "branch": "rust-0.10",
-      "rev": "f19f7af8eb00b22576716ecd13cfdab579a16bd4",
+      "rev": "ea727f669517bb07053d177430774cac5b0f3e01",
       "owner": "discs"
     },
     {
@@ -38,21 +38,21 @@
       "id": "wittytuner",
       "repo": "wittywilla/WittyTuner",
       "branch": "rust-0.10",
-      "rev": "0f48727eec0de819e4c0c19fdac0ae91be86c7b0",
+      "rev": "4bcf69e32f87e1335cc08734b01e142dcba90475",
       "owner": "small"
     },
     {
       "id": "wittycouch",
       "repo": "wittywilla/WittyCouch",
       "branch": "rust-0.10",
-      "rev": "84f80f2795a790255ea4aa5b60cfb0bf4c6b3248",
+      "rev": "7bd7786232b9e0dfc33ed15e9fa0bf540e1f71b9",
       "owner": "small"
     },
     {
       "id": "wittyrigs",
       "repo": "wittywilla/WittyRigs",
       "branch": "rust-0.10",
-      "rev": "1115ea84ce5fc7a2437ede85171a68fe63b57859",
+      "rev": "15b0740a721f49c161a680417c7d72b716eef01c",
       "owner": "small"
     },
     {
@@ -66,14 +66,14 @@
       "id": "wittystats",
       "repo": "wittywilla/WittyStats",
       "branch": "rust-0.10",
-      "rev": "ee1fc2f10feb35dc5bbdaf3638f69281f99cb3f0",
+      "rev": "b98663ff0dd25be4e234f9038d896f4e5fd8b1aa",
       "owner": "small"
     },
     {
       "id": "wittyvisualizer",
       "repo": "wittywilla/WittyVisualizer",
       "branch": "rust-0.10",
-      "rev": "4d570c46eba1fb33b68c626285a6d73fa0c0dad8",
+      "rev": "f5fd589e173192f387aed347715f78b0efa014a3",
       "owner": "small"
     },
     {

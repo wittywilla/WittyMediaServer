@@ -3,7 +3,7 @@
   "branches": [
     {
       "branch": "rust-library",
-      "rev": "461272be401486362538e6318dc09f5ecc4877b4",
+      "rev": "8554f392498f897f1d583601e8e76f84a8fb6def",
       "owner": "library",
       "gives": "scans as tasks, metadata, disc playing",
       "groups": [
@@ -13,7 +13,7 @@
     },
     {
       "branch": "lib/routes",
-      "rev": "a18a8bc29f060ed0c7622f6ecfc78bb89a2246b6",
+      "rev": "16fb9e3fb9091fd0b9b3cb4d064da6aa1b1330f7",
       "owner": "library",
       "gives": "item lists and pages",
       "groups": [
@@ -22,7 +22,7 @@
     },
     {
       "branch": "rs5a-modules",
-      "rev": "a13ebbbc70abd73b078a3d1b9f2f5b551365178d",
+      "rev": "7c582039c9fcaffaafbdd6b3810314372ca2cafc",
       "pr": 1129,
       "owner": "core",
       "gives": "the module host",

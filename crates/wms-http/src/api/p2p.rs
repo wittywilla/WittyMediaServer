@@ -319,9 +319,10 @@ impl P2pApi for App {
     async fn create_p2p_invite(&self, caller: Caller, body: P2pInviteRequest) -> Outcome<P2pInvite> {
         let service = self.service()?;
         let viewer = caller.viewer()?;
+        // Off is said before anyone is asked for a password.
+        service.require_running().map_err(failed)?;
         let target =
             self.pairing_target(&caller, body.user_id.as_deref(), body.password.as_ref(), body.two_factor_code).await?;
-        service.require_running().map_err(failed)?;
         service.pair_allowed(viewer.account.id).map_err(failed)?;
         let invite = service.make_invite(viewer.account.id, viewer.session, target.id).await.map_err(failed)?;
         let info = service.info().ok_or_else(|| failed(p2p::Error::Off))?;
@@ -336,9 +337,9 @@ impl P2pApi for App {
     async fn join_p2p(&self, caller: Caller, body: P2pJoinRequest) -> Outcome<P2pJoin> {
         let service = self.service()?;
         let viewer = caller.viewer()?;
+        service.can_take_codes().map_err(failed)?;
         let target =
             self.pairing_target(&caller, body.user_id.as_deref(), body.password.as_ref(), body.two_factor_code).await?;
-        service.can_take_codes().map_err(failed)?;
         service.pair_allowed(viewer.account.id).map_err(failed)?;
         let offer =
             service.offer_code(viewer.account.id, viewer.session, target.id, &body.code).await.map_err(failed)?;

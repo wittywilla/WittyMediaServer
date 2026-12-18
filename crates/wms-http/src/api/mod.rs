@@ -11,6 +11,7 @@ use wms_core as core;
 
 mod accounts;
 mod health;
+mod fs;
 mod items;
 mod libraries;
 mod logos;

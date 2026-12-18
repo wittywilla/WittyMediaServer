@@ -2083,6 +2083,124 @@ impl Validate for LibraryInput {
     }
 }
 
+/// `ListedService`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ListedService {
+    /// `key`
+    pub key: String,
+    /// `name`
+    pub name: String,
+    /// `titles`
+    pub titles: i64,
+}
+
+impl Validate for ListedService {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ListingStatus`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ListingStatus {
+    /// `enabled`
+    pub enabled: bool,
+    /// Two letters.
+    pub region: String,
+    /// The version of the statements the owner accepted, empty for none.
+    pub accepted: String,
+    /// `statements`
+    pub statements: Vec<String>,
+    /// `services`
+    pub services: Vec<ListedService>,
+    /// Whether the services are being asked now. For administrators.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checking: Option<bool>,
+}
+
+impl Validate for ListingStatus {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.services;
+        {
+            let at = &format!("{at}/services");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ListingChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ListingChoice {
+    /// `enabled`
+    pub enabled: bool,
+    /// `region`
+    pub region: String,
+    /// `accepted`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accepted: Option<Vec<String>>,
+}
+
+impl Validate for ListingChoice {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `NetworkFacts`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NetworkFacts {
+    /// `running`
+    pub running: bool,
+    /// `total`
+    pub total: i64,
+    /// `done`
+    pub done: i64,
+    /// `found`
+    pub found: i64,
+}
+
+impl Validate for NetworkFacts {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `IntroRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct IntroRequest {
+    /// Only this season.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i32>,
+}
+
+impl Validate for IntroRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.season {
+            check::range(i64::from(*v), Some(0), Some(10000), &format!("{at}/season"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `IntroStarted`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntroStarted {
+    /// `episodes`
+    pub episodes: i32,
+    /// `seasons`
+    pub seasons: i32,
+}
+
+impl Validate for IntroStarted {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ScanMode {
@@ -2372,6 +2490,160 @@ impl Validate for ScanStatus {
         let v = &self.problems;
         {
             let at = &format!("{at}/problems");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MatchRule`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatchRule {
+    /// `id`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<i64>,
+    /// `position`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<i32>,
+    /// Plain words with {title}, {year}, {edition}, {tmdb}, {imdb}, {tvdb}, {any}, and * for anything within a folder name.
+    pub pattern: String,
+    /// auto, none, tmdb, tvdb, tvmaze, wikidata or anilist.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lookup: Option<String>,
+    /// `tags`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tags: Option<Vec<String>>,
+    /// Empty, or the kind of bonus feature everything it fits is: trailer, featurette, behind-the-scenes, deleted-scene, interview, short or other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra: Option<String>,
+    /// `enabled`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+}
+
+impl Validate for MatchRule {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `MatchRules`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatchRules {
+    /// `rules`
+    pub rules: Vec<MatchRule>,
+}
+
+impl Validate for MatchRules {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.rules;
+        {
+            let at = &format!("{at}/rules");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MatchRulesInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatchRulesInput {
+    /// `library`
+    pub library: String,
+    /// `rules`
+    pub rules: Vec<MatchRule>,
+}
+
+impl Validate for MatchRulesInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.rules;
+        {
+            let at = &format!("{at}/rules");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MatchRuleResult`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatchRuleResult {
+    /// `matched`
+    pub matched: bool,
+    /// `rule`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<i64>,
+    /// `title`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// `year`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    /// `edition`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edition: Option<Vec<String>>,
+    /// `source`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// `id`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// `lookup`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lookup: Option<String>,
+    /// `tags`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tags: Option<Vec<String>>,
+    /// `extra`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra: Option<String>,
+}
+
+impl Validate for MatchRuleResult {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `MatchRuleTry`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatchRuleTry {
+    /// `file`
+    pub file: String,
+    /// `result`
+    pub result: MatchRuleResult,
+}
+
+impl Validate for MatchRuleTry {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.result;
+        v.validate(&format!("{at}/result"))?;
+
+        Ok(())
+    }
+}
+
+/// `MatchRulesTried`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatchRulesTried {
+    /// `matches`
+    pub matches: Vec<MatchRuleTry>,
+}
+
+impl Validate for MatchRulesTried {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.matches;
+        {
+            let at = &format!("{at}/matches");
             for (i, v) in v.iter().enumerate() {
                 v.validate(&format!("{at}/{i}"))?;
             }
@@ -5366,6 +5638,20 @@ pub struct StartHealthCheckQuery {
 }
 
 impl Validate for StartHealthCheckQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `getMatchRules` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetMatchRulesQuery {
+    /// `library`
+    pub library: String,
+}
+
+impl Validate for GetMatchRulesQuery {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }

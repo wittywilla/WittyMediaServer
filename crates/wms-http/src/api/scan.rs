@@ -228,3 +228,198 @@ impl App {
         })
     }
 }
+
+// --- what runs in the background: rules, listings, networks, listening ---------------------------------------------
+
+fn rule_in(r: api::MatchRule) -> wms_scan::names::MatchRule {
+    wms_scan::names::MatchRule {
+        id: r.id.unwrap_or(0),
+        position: r.position.unwrap_or(0),
+        pattern: r.pattern,
+        lookup: r.lookup.unwrap_or_default(),
+        tags: r.tags.unwrap_or_default(),
+        extra: r.extra.as_deref().and_then(wms_scan::names::ExtraType::parse),
+        enabled: r.enabled.unwrap_or(false),
+    }
+}
+
+fn rule_out(r: wms_scan::names::MatchRule) -> api::MatchRule {
+    api::MatchRule {
+        id: Some(r.id),
+        position: Some(r.position),
+        pattern: r.pattern,
+        lookup: Some(r.lookup),
+        tags: Some(r.tags),
+        extra: Some(r.extra.map_or_else(String::new, |e| e.as_str().to_owned())),
+        enabled: Some(r.enabled),
+    }
+}
+
+/// An extra the contract can't hold in a word that isn't one is refused where it is read, not dropped.
+fn checked_extras(rules: &[api::MatchRule]) -> Result<(), Problem> {
+    for r in rules {
+        if let Some(e) = r.extra.as_deref().filter(|e| !e.is_empty())
+            && wms_scan::names::ExtraType::parse(e).is_none()
+        {
+            return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                .detail(format!("unknown kind of bonus feature: {e}")));
+        }
+    }
+    Ok(())
+}
+
+fn tried(t: wms_scan::names::rules::RuleTry) -> api::MatchRuleTry {
+    let r = t.result;
+    api::MatchRuleTry {
+        file: t.file,
+        result: api::MatchRuleResult {
+            matched: r.matched,
+            rule: Some(r.rule),
+            title: r.title,
+            year: r.year,
+            edition: (!r.edition.is_empty()).then_some(r.edition),
+            source: r.id.as_ref().map(|i| i.source.clone()),
+            id: r.id.map(|i| i.id),
+            lookup: Some(r.lookup),
+            tags: (!r.tags.is_empty()).then_some(r.tags),
+            extra: r.extra.map(|e| e.as_str().to_owned()),
+        },
+    }
+}
+
+impl App {
+    pub(super) async fn match_rules_of(&self, library: &str) -> Result<api::MatchRules, Problem> {
+        let rules = self.library.match_rules(number(library)?).await.map_err(library_problem)?;
+        Ok(api::MatchRules { rules: rules.into_iter().map(rule_out).collect() })
+    }
+
+    pub(super) async fn save_match_rules(&self, body: api::MatchRulesInput) -> Result<api::MatchRules, Problem> {
+        checked_extras(&body.rules)?;
+        let rules = body.rules.into_iter().map(rule_in).collect();
+        let kept = self.library.set_match_rules(number(&body.library)?, rules).await.map_err(library_problem)?;
+        Ok(api::MatchRules { rules: kept.into_iter().map(rule_out).collect() })
+    }
+
+    pub(super) async fn try_rules(&self, body: api::MatchRulesInput) -> Result<api::MatchRulesTried, Problem> {
+        checked_extras(&body.rules)?;
+        let rules = body.rules.into_iter().map(rule_in).collect();
+        let matches = self.library.try_match_rules(number(&body.library)?, rules).await.map_err(library_problem)?;
+        Ok(api::MatchRulesTried { matches: matches.into_iter().map(tried).collect() })
+    }
+
+    pub(super) async fn listing_status(&self, admin: bool) -> Result<api::ListingStatus, Problem> {
+        let st = self.library.listing_settings().await.map_err(library_problem)?;
+        let services = self.library.listed_services(None).await.map_err(library_problem)?;
+        Ok(api::ListingStatus {
+            enabled: st.on,
+            region: st.region,
+            accepted: st.accepted,
+            statements: st.statements.into_iter().map(str::to_owned).collect(),
+            services: services
+                .into_iter()
+                .map(|s| api::ListedService { key: s.key, name: s.name, titles: s.titles })
+                .collect(),
+            checking: admin.then(|| self.scan.shared.work.listing.load(std::sync::atomic::Ordering::SeqCst)),
+        })
+    }
+
+    pub(super) async fn choose_listings(&self, body: api::ListingChoice) -> Result<api::ListingStatus, Problem> {
+        let sources = self.describing().await?;
+        let accepted = body.accepted.unwrap_or_default();
+        self.library.set_listings(body.enabled, &body.region, &accepted, &sources).await.map_err(library_problem)?;
+        self.listing_status(true).await
+    }
+
+    /// Asks the services again, a few hundred titles of each library at a time, in the background.
+    pub(super) async fn recheck_listings(&self) -> Result<api::ListingStatus, Problem> {
+        use std::sync::atomic::Ordering;
+        let st = self.library.listing_settings().await.map_err(library_problem)?;
+        if st.on && !self.scan.shared.work.listing.swap(true, Ordering::SeqCst) {
+            let sources = self.describing().await?;
+            let (library, core, scan) = (self.library.clone(), self.core.clone(), Arc::clone(&self.scan));
+            tokio::spawn(async move {
+                if let Ok(libraries) = core.libraries_for_server().await {
+                    for l in libraries {
+                        // Bounded: a library is asked about in rounds, and a round that asks nothing ends it.
+                        for _ in 0..50 {
+                            match library.check_listings(l.id, 200, &sources).await {
+                                Ok(0) | Err(_) => break,
+                                Ok(_) => {}
+                            }
+                        }
+                    }
+                }
+                scan.shared.work.listing.store(false, Ordering::SeqCst);
+            });
+        }
+        self.listing_status(true).await
+    }
+
+    pub(super) fn network_progress(&self) -> api::NetworkFacts {
+        let p = self.library.network_facts_progress();
+        let n = |v: u64| i64::try_from(v).unwrap_or(i64::MAX);
+        api::NetworkFacts { running: p.running, total: n(p.total), done: n(p.done), found: n(p.found) }
+    }
+
+    /// Fills in the network facts of shows scanned before channels existed, in the background, every library in turn.
+    pub(super) async fn fill_networks(&self) -> Result<api::NetworkFacts, Problem> {
+        if !self.library.network_facts_progress().running {
+            let sources = self.describing().await?;
+            let (library, core) = (self.library.clone(), self.core.clone());
+            tokio::spawn(async move {
+                if let Ok(libraries) = core.libraries_for_server().await {
+                    for l in libraries {
+                        if let Err(error) = library.fill_network_facts(l.id, &sources).await {
+                            tracing::warn!(library = l.id, %error, "network facts couldn't be filled in");
+                        }
+                    }
+                }
+            });
+        }
+        Ok(self.network_progress())
+    }
+
+    /// Listens to a show's episodes now (an administrator asked): one run at a time on the whole server.
+    pub(super) async fn listen_to_show(
+        &self,
+        show: &str,
+        body: api::IntroRequest,
+    ) -> Result<api::IntroStarted, Problem> {
+        use std::sync::atomic::Ordering;
+        let shared = &self.scan.shared;
+        let show = number(show)?;
+        let season = body.season.map(i64::from);
+        let (episodes, seasons) = self.library.listenable(show, season).await.map_err(library_problem)?;
+        if episodes == 0 {
+            return Err(library_problem(lib::Error::Conflict(
+                "There is nothing to compare: a season needs at least two episodes that are files in a library.".into(),
+            )));
+        }
+        let Some(tools) = shared.tools.as_ref() else {
+            return Err(Problem::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "unavailable",
+                "FFmpeg isn't available, and it is what listens to the episodes",
+            ));
+        };
+        let ffmpeg = tools.ffmpeg.clone();
+        if shared.work.listening.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            return Err(library_problem(lib::Error::Conflict(
+                "Intros are already being looked for. Wait for that to finish.".into(),
+            )));
+        }
+        let (shared, library) = (Arc::clone(&self.scan.shared), self.library.clone());
+        tokio::spawn(async move {
+            let run = shared.listening();
+            match library.find_intros(show, season, ffmpeg, &run, &|| {}).await {
+                Ok(heard) => tracing::info!(show, ?heard, "intros looked for"),
+                Err(error) => tracing::warn!(show, %error, "looking for intros failed"),
+            }
+            shared.work.listening.store(false, Ordering::SeqCst);
+        });
+        Ok(api::IntroStarted {
+            episodes: i32::try_from(episodes).unwrap_or(i32::MAX),
+            seasons: i32::try_from(seasons).unwrap_or(i32::MAX),
+        })
+    }
+}

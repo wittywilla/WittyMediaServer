@@ -301,3 +301,79 @@ async fn copies_of_a_film_are_told_under_the_main_one_and_leave_the_lists() {
     let one = HealthFix { ids: Some(vec![lantern]), ..fix(HealthFixAction::Versions) };
     assert_eq!(code(owner.fix_library_health(&one).await), "invalid");
 }
+
+fn rule(pattern: &str, tags: &[&str]) -> MatchRule {
+    MatchRule {
+        id: None,
+        position: None,
+        pattern: pattern.into(),
+        lookup: Some("none".into()),
+        tags: Some(tags.iter().map(|t| (*t).to_owned()).collect()),
+        extra: None,
+        enabled: Some(true),
+    }
+}
+
+#[tokio::test]
+async fn naming_rules_are_kept_checked_and_tried_on_the_files_of_a_library() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let kid = child(&server, &owner).await;
+    let ask = GetMatchRulesQuery { library: library.clone() };
+    assert!(owner.get_match_rules(&ask).await.unwrap().rules.is_empty());
+    assert_eq!(code(kid.get_match_rules(&ask).await), "forbidden");
+
+    // A rule that can't be read is refused, and nothing is kept.
+    let bad = MatchRulesInput { library: library.clone(), rules: vec![rule("{nonsense}", &[])] };
+    assert_eq!(code(owner.set_match_rules(&bad).await), "invalid");
+    assert!(owner.get_match_rules(&ask).await.unwrap().rules.is_empty());
+    let odd = MatchRule { extra: Some("blooper".into()), ..rule("{title}", &[]) };
+    assert_eq!(
+        code(owner.set_match_rules(&MatchRulesInput { library: library.clone(), rules: vec![odd] }).await),
+        "invalid"
+    );
+
+    // Tried before it is saved: it changes nothing, and says what it would read from each file.
+    let rules = vec![rule("{title} ({year})", &["classic", "classic"])];
+    let tried =
+        owner.try_match_rules(&MatchRulesInput { library: library.clone(), rules: rules.clone() }).await.unwrap();
+    assert_eq!(tried.matches.len(), 2);
+    assert!(tried.matches.iter().any(|m| m.file == "Kite Flyers (2014).mkv" && m.result.year == Some(2014)));
+    assert!(owner.get_match_rules(&ask).await.unwrap().rules.is_empty());
+
+    let kept = owner.set_match_rules(&MatchRulesInput { library: library.clone(), rules }).await.unwrap().rules;
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].tags, Some(vec!["classic".to_owned()]), "a tag once");
+    assert!(kept[0].id.is_some());
+    assert_eq!(owner.get_match_rules(&ask).await.unwrap().rules, kept);
+    assert_eq!(code(owner.get_match_rules(&GetMatchRulesQuery { library: "999".into() }).await), "not_found");
+}
+
+#[tokio::test]
+async fn listings_networks_and_listening_answer_as_the_old_server_did() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let kid = {
+        let folder = tempfile::tempdir().unwrap();
+        films(&server, &owner, &folder.path().join("films")).await;
+        child(&server, &owner).await
+    };
+    // Anyone may ask whether listings are on; only an administrator changes them.
+    let seen = kid.get_listings().await.unwrap();
+    assert!(!seen.enabled && !seen.statements.is_empty() && seen.checking.is_none());
+    assert_eq!(owner.get_listings().await.unwrap().checking, Some(false));
+    let choice = ListingChoice { enabled: true, region: "NL".into(), accepted: None };
+    assert_eq!(code(kid.set_listings(&choice).await), "forbidden");
+    assert_eq!(code(owner.set_listings(&choice).await), "invalid", "turning them on asks for the statements first");
+    assert_eq!(code(kid.refresh_listings().await), "forbidden");
+
+    let facts = owner.get_networks_refresh().await.unwrap();
+    assert!(!facts.running);
+    assert_eq!(code(kid.refresh_networks().await), "forbidden");
+
+    // Listening needs a show that is here.
+    assert_eq!(code(owner.detect_intros("999", &IntroRequest { season: None }).await), "not_found");
+    assert_eq!(code(kid.detect_intros("1", &IntroRequest { season: None }).await), "forbidden");
+}

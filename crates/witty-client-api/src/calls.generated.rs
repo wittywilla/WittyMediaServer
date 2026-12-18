@@ -236,6 +236,36 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["libraries", library_id])?, None::<&()>).await
     }
 
+    /// Whether streaming listings are on, for which region, and which services list titles here.
+    pub async fn get_listings(&self) -> Result<ListingStatus, Error> {
+        self.send(Method::GET, path(&["listings", "status"])?, None::<&()>).await
+    }
+
+    /// Turn streaming listings on or off, or change the region.
+    pub async fn set_listings(&self, body: &ListingChoice) -> Result<ListingStatus, Error> {
+        self.send(Method::PUT, path(&["listings", "settings"])?, Some(body)).await
+    }
+
+    /// Ask the services again which titles they list.
+    pub async fn refresh_listings(&self) -> Result<ListingStatus, Error> {
+        self.send(Method::POST, path(&["listings", "refresh"])?, None::<&()>).await
+    }
+
+    /// Fill in the network and air time of shows scanned before channels existed.
+    pub async fn refresh_networks(&self) -> Result<NetworkFacts, Error> {
+        self.send(Method::POST, path(&["channels", "networks", "refresh"])?, None::<&()>).await
+    }
+
+    /// How filling in the networks is going.
+    pub async fn get_networks_refresh(&self) -> Result<NetworkFacts, Error> {
+        self.send(Method::GET, path(&["channels", "networks", "refresh"])?, None::<&()>).await
+    }
+
+    /// Listen to the episodes of a show and keep the intros and credits they share.
+    pub async fn detect_intros(&self, show_id: &str, body: &IntroRequest) -> Result<IntroStarted, Error> {
+        self.send(Method::POST, path(&["shows", show_id, "detect-intros"])?, Some(body)).await
+    }
+
     /// Look for new, changed and missing files.
     pub async fn start_scan(&self, library_id: &str, body: &ScanRequest) -> Result<ScanStarted, Error> {
         self.send(Method::POST, path(&["libraries", library_id, "scan"])?, Some(body)).await
@@ -289,6 +319,21 @@ impl<T: Transport> Client<T> {
     /// Apply one fix to one problem.
     pub async fn fix_library_health(&self, body: &HealthFix) -> Result<(), Error> {
         self.send_empty(Method::POST, path(&["health", "library", "fix"])?, Some(body)).await
+    }
+
+    /// The naming rules of a library, in the order they run.
+    pub async fn get_match_rules(&self, query: &GetMatchRulesQuery) -> Result<MatchRules, Error> {
+        self.send(Method::GET, with_query(path(&["match", "rules"])?, query)?, None::<&()>).await
+    }
+
+    /// Replace the naming rules of a library.
+    pub async fn set_match_rules(&self, body: &MatchRulesInput) -> Result<MatchRules, Error> {
+        self.send(Method::PUT, path(&["match", "rules"])?, Some(body)).await
+    }
+
+    /// What some rules would do to the files of a library, changing nothing.
+    pub async fn try_match_rules(&self, body: &MatchRulesInput) -> Result<MatchRulesTried, Error> {
+        self.send(Method::POST, path(&["match", "rules", "try"])?, Some(body)).await
     }
 
     /// Whether logos are downloaded, from where, and how far the server has got.

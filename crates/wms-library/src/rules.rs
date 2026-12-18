@@ -7,8 +7,8 @@
 use std::path::{Path, PathBuf};
 
 use wms_db::rusqlite::{OptionalExtension, params};
-use wms_scan::names::rules::{RuleError, RuleSet, RuleTry, root_for};
 use wms_scan::names::MatchRule;
+use wms_scan::names::rules::{RuleError, RuleSet, RuleTry, root_for};
 
 use crate::{Error, Library};
 

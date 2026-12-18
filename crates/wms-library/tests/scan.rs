@@ -568,6 +568,85 @@ async fn one_library_is_scanned_at_a_time_and_the_next_waits_its_turn() {
     assert_eq!(w.rows("SELECT count(*) FROM items").await, vec![vec!["2"]]);
 }
 
+/// Made-up sound at the rate the listener uses: notes that change twice a second, or noise.
+fn tone(seed: u64, sec: f64, notes: bool) -> Vec<i16> {
+    let rate = 5512usize;
+    let mut state = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let mut freqs = [0.0f64; 4];
+    (0..(sec * rate as f64) as usize)
+        .map(|i| {
+            if notes && i % (rate / 2) == 0 {
+                for f in &mut freqs {
+                    *f = 300.0 * 2f64.powf(next() * 2.7);
+                }
+            }
+            let t = i as f64 / rate as f64;
+            let v = if notes {
+                freqs.iter().enumerate().map(|(k, f)| (2.0 * std::f64::consts::PI * f * t).sin() / (k + 1) as f64).sum()
+            } else {
+                (next() * 2.0 - 1.0) * 0.5
+            };
+            (v * 6000.0).clamp(-32768.0, 32767.0) as i16
+        })
+        .collect()
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn episodes_of_a_season_are_listened_to_and_what_they_share_is_kept_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let w = world().await;
+    let root = w.folder("shows");
+    let id = w.add(LibraryKind::Shows, &[&root]).await;
+    // A fake FFmpeg that "decodes" two episodes into sound made here: both open with the same theme.
+    let bin = w.folder("bin");
+    let bytes = |parts: Vec<Vec<i16>>| -> Vec<u8> { parts.into_iter().flatten().flat_map(i16::to_le_bytes).collect() };
+    let theme = tone(1, 30.0, true);
+    std::fs::write(bin.join("a.pcm"), bytes(vec![tone(10, 8.0, false), theme.clone(), tone(11, 20.0, false)])).unwrap();
+    std::fs::write(bin.join("b.pcm"), bytes(vec![tone(20, 14.0, false), theme, tone(21, 10.0, false)])).unwrap();
+    let script = bin.join("ffmpeg");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in\n*/a.mkv) cat {d}/a.pcm; exit 0;;\n*/b.mkv) cat {d}/b.pcm; exit 0;;\nesac; done\nexit 1\n",
+            d = bin.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let sql = format!(
+        "INSERT INTO items (id, library_id, parent_id, kind, key, title, sort_title, number, added_at, updated_at) VALUES
+           (100, {id}, NULL, 'show', 'show', 'A Show', 'a show', NULL, 1, 1),
+           (101, {id}, 100, 'season', 'season1', 'Season 1', 'season 1', 1, 1, 1),
+           (102, {id}, 101, 'episode', 'e1', 'One', 'one', 1, 1, 1),
+           (103, {id}, 101, 'episode', 'e2', 'Two', 'two', 2, 1, 1);
+         INSERT INTO media_files (item_id, part, path, size, modified) VALUES
+           (102, 0, '{r}/a.mkv', 1, 1), (103, 0, '{r}/b.mkv', 1, 1);",
+        r = root.display()
+    );
+    w.exec(sql).await;
+    let lib = w.library.clone();
+    assert_eq!(lib.shows_to_listen(id).await.unwrap(), vec![100]);
+    assert_eq!(lib.listenable(100, None).await.unwrap(), (2, 1));
+    let run =
+        wms_library::Listening { stop: Arc::new(std::sync::atomic::AtomicBool::new(false)), busy: Arc::new(|| false) };
+    let heard = lib.find_intros(100, None, script, &run, &|| {}).await.unwrap();
+    assert_eq!((heard.episodes, heard.intros), (2, 2));
+    let rows = w.rows("SELECT item_id, kind, source, start_ms / 1000 FROM markers ORDER BY item_id").await;
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert_eq!((rows[0][1].as_str(), rows[0][2].as_str()), ("intro", "detected"));
+    let (a, b): (i64, i64) = (rows[0][3].parse().unwrap(), rows[1][3].parse().unwrap());
+    assert!((a - 8).abs() <= 2 && (b - 14).abs() <= 2, "the theme starts at 8 s and 14 s: {rows:?}");
+    // Every episode counts as listened to, so a scan does not listen again.
+    assert!(lib.shows_to_listen(id).await.unwrap().is_empty());
+}
+
 struct Hangs;
 
 impl ScanModules for Hangs {

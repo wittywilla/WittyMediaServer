@@ -464,6 +464,47 @@ export interface LibraryInput {
   folders: string[]
 }
 
+export interface ListedService {
+  key: string
+  name: string
+  titles: number
+}
+
+export interface ListingStatus {
+  enabled: boolean
+  /** Two letters. */
+  region: string
+  /** The version of the statements the owner accepted, empty for none. */
+  accepted: string
+  statements: string[]
+  services: ListedService[]
+  /** Whether the services are being asked now. For administrators. */
+  checking?: boolean
+}
+
+export interface ListingChoice {
+  enabled: boolean
+  region: string
+  accepted?: string[]
+}
+
+export interface NetworkFacts {
+  running: boolean
+  total: number
+  done: number
+  found: number
+}
+
+export interface IntroRequest {
+  /** Only this season. */
+  season?: number
+}
+
+export interface IntroStarted {
+  episodes: number
+  seasons: number
+}
+
 /** How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again. */
 export type ScanMode = 'changes' | 'full' | (string & {})
 
@@ -512,6 +553,50 @@ export interface ScanStatus {
   problems: ScanProblem[]
   /** How the last scan went, in a sentence. */
   result?: string
+}
+
+export interface MatchRule {
+  id?: number
+  position?: number
+  /** Plain words with {title}, {year}, {edition}, {tmdb}, {imdb}, {tvdb}, {any}, and * for anything within a folder name. */
+  pattern: string
+  /** auto, none, tmdb, tvdb, tvmaze, wikidata or anilist. */
+  lookup?: string
+  tags?: string[]
+  /** Empty, or the kind of bonus feature everything it fits is: trailer, featurette, behind-the-scenes, deleted-scene, interview, short or other. */
+  extra?: string
+  enabled?: boolean
+}
+
+export interface MatchRules {
+  rules: MatchRule[]
+}
+
+export interface MatchRulesInput {
+  library: string
+  rules: MatchRule[]
+}
+
+export interface MatchRuleResult {
+  matched: boolean
+  rule?: number
+  title?: string
+  year?: number
+  edition?: string[]
+  source?: string
+  id?: string
+  lookup?: string
+  tags?: string[]
+  extra?: string
+}
+
+export interface MatchRuleTry {
+  file: string
+  result: MatchRuleResult
+}
+
+export interface MatchRulesTried {
+  matches: MatchRuleTry[]
 }
 
 export interface NfoChoice {
@@ -1218,6 +1303,9 @@ export const LIMITS = {
     name: { minLength: 1, maxLength: 100 },
     folders: { minItems: 1, maxItems: 100 },
   },
+  IntroRequest: {
+    season: { minimum: 0, maximum: 10000 },
+  },
   ScanProgress: {
     done: { minimum: 0 },
     total: { minimum: 0 },
@@ -1424,6 +1512,11 @@ export interface GetLibraryHealthQuery {
 export interface StartHealthCheckQuery {
   /** Only this library. */
   library?: string
+}
+
+/** What `getMatchRules` can be asked. */
+export interface GetMatchRulesQuery {
+  library: string
 }
 
 /** What `listLogos` can be asked. */
@@ -1639,6 +1732,24 @@ export const updateLibrary = (http: Http, libraryId: string, body: LibraryInput,
 /** Remove a library from the server. Its files stay where they are. */
 export const deleteLibrary = (http: Http, libraryId: string, options?: Options): Promise<void> => http.none('DELETE', `/libraries/${segment(libraryId)}`, undefined, options)
 
+/** Whether streaming listings are on, for which region, and which services list titles here. */
+export const getListings = (http: Http, options?: Options): Promise<ListingStatus> => http.json('GET', '/listings/status', undefined, options)
+
+/** Turn streaming listings on or off, or change the region. */
+export const setListings = (http: Http, body: ListingChoice, options?: Options): Promise<ListingStatus> => http.json('PUT', '/listings/settings', body, options)
+
+/** Ask the services again which titles they list. */
+export const refreshListings = (http: Http, options?: Options): Promise<ListingStatus> => http.json('POST', '/listings/refresh', undefined, options)
+
+/** Fill in the network and air time of shows scanned before channels existed. */
+export const refreshNetworks = (http: Http, options?: Options): Promise<NetworkFacts> => http.json('POST', '/channels/networks/refresh', undefined, options)
+
+/** How filling in the networks is going. */
+export const getNetworksRefresh = (http: Http, options?: Options): Promise<NetworkFacts> => http.json('GET', '/channels/networks/refresh', undefined, options)
+
+/** Listen to the episodes of a show and keep the intros and credits they share. */
+export const detectIntros = (http: Http, showId: string, body: IntroRequest, options?: Options): Promise<IntroStarted> => http.json('POST', `/shows/${segment(showId)}/detect-intros`, body, options)
+
 /** Look for new, changed and missing files. */
 export const startScan = (http: Http, libraryId: string, body: ScanRequest, options?: Options): Promise<ScanStarted> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, body, options)
 
@@ -1671,6 +1782,15 @@ export const stopHealthCheck = (http: Http, options?: Options): Promise<void> =>
 
 /** Apply one fix to one problem. */
 export const fixLibraryHealth = (http: Http, body: HealthFix, options?: Options): Promise<void> => http.none('POST', '/health/library/fix', body, options)
+
+/** The naming rules of a library, in the order they run. */
+export const getMatchRules = (http: Http, query: GetMatchRulesQuery, options?: Options): Promise<MatchRules> => http.json('GET', `/match/rules${search(query)}`, undefined, options)
+
+/** Replace the naming rules of a library. */
+export const setMatchRules = (http: Http, body: MatchRulesInput, options?: Options): Promise<MatchRules> => http.json('PUT', '/match/rules', body, options)
+
+/** What some rules would do to the files of a library, changing nothing. */
+export const tryMatchRules = (http: Http, body: MatchRulesInput, options?: Options): Promise<MatchRulesTried> => http.json('POST', '/match/rules/try', body, options)
 
 /** Whether logos are downloaded, from where, and how far the server has got. */
 export const getLogoService = (http: Http, options?: Options): Promise<LogoService> => http.json('GET', '/logos/status', undefined, options)

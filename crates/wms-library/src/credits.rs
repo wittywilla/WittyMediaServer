@@ -113,6 +113,25 @@ impl Library {
         Ok(heard)
     }
 
+    /// How many episodes and seasons a run for this show would listen to. `NotFound` when it is no show here.
+    pub async fn listenable(&self, show: i64, season: Option<i64>) -> Result<(usize, usize), Error> {
+        let known: bool = self
+            .db
+            .read(move |c| {
+                Ok::<_, Error>(c.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM items WHERE id = ?1 AND kind = 'show')",
+                    [show],
+                    |r| r.get(0),
+                )?)
+            })
+            .await?;
+        if !known {
+            return Err(Error::NotFound);
+        }
+        let seasons = self.episodes_by_season(show, season).await?;
+        Ok((seasons.values().map(Vec::len).sum(), seasons.len()))
+    }
+
     async fn episodes_by_season(&self, show: i64, season: Option<i64>) -> Result<BTreeMap<i64, Vec<Ep>>, Error> {
         self.db
             .read(move |c| {
@@ -126,7 +145,10 @@ impl Library {
                 )?;
                 let mut out: BTreeMap<i64, Vec<Ep>> = BTreeMap::new();
                 for row in q.query_map(params![show, season], |r| {
-                    Ok((r.get::<_, i64>(0)?, Ep { id: r.get(1)?, path: PathBuf::from(r.get::<_, String>(2)?), runtime_ms: r.get(3)? }))
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        Ep { id: r.get(1)?, path: PathBuf::from(r.get::<_, String>(2)?), runtime_ms: r.get(3)? },
+                    ))
                 })? {
                     let (number, ep) = row?;
                     out.entry(number).or_default().push(ep);

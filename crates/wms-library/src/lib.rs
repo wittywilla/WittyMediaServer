@@ -14,8 +14,8 @@ mod matching;
 mod modules;
 mod options;
 mod progress;
-mod scan;
 mod rules;
+mod scan;
 mod search;
 
 use std::time::SystemTime;
@@ -39,13 +39,13 @@ pub use matching::{
 pub use modules::ItemModules;
 pub use options::LibrarySwitches;
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
+pub use rules::TRY_FILES;
 pub use scan::{
     DiscKind, Ending, HealthGuard, ModuleFile, ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem,
     Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules,
     Scanner, Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection,
     rescan_due,
 };
-pub use rules::TRY_FILES;
 pub use search::fts_query;
 use wms_core::Core;
 use wms_db::Db;

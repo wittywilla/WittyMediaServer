@@ -5,6 +5,7 @@
 //! files that runs on its own.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use wms_core::Core;
@@ -15,20 +16,105 @@ use wms_pictures::ImageCache;
 
 use crate::internet::LogoService;
 
+/// What runs in the background after a scan, and what is being run now.
+#[derive(Default)]
+pub(crate) struct Work {
+    /// Libraries waiting to be listened to for credits.
+    credits: Mutex<Vec<i64>>,
+    /// Whether the credits search has a task.
+    credits_running: AtomicBool,
+    /// The one run of listening to episodes there can be.
+    pub(crate) listening: AtomicBool,
+    /// Whether the services are being asked which titles they list.
+    pub(crate) listing: AtomicBool,
+    /// The server is stopping.
+    pub(crate) stop: Arc<AtomicBool>,
+}
+
 /// What a scan's hooks and the routes both need.
-struct Shared {
+pub(crate) struct Shared {
     core: Core,
     library: Library,
     fetch: Arc<dyn Fetch>,
     images: ImageCache,
     base: Config,
     ffmpeg: Option<Ffmpeg>,
-    tools: Option<Tools>,
+    pub(crate) tools: Option<Tools>,
     /// The logo service, once the app has made it: a scan ending tells it to look for the logos it now knows names of.
     logos: OnceLock<Arc<LogoService>>,
+    /// Whether people are being served; set by the server once it knows (LIB-009).
+    busy: Arc<OnceLock<Busy>>,
+    /// What runs after a scan, one at a time.
+    pub(crate) work: Work,
 }
 
 impl Shared {
+    /// What a listening run is told: stop when the server does, and wait for people being served.
+    pub(crate) fn listening(&self) -> wms_library::Listening {
+        let asked = Arc::clone(&self.busy);
+        wms_library::Listening {
+            stop: Arc::clone(&self.work.stop),
+            busy: Arc::new(move || asked.get().is_some_and(|busy| busy())),
+        }
+    }
+
+    /// Takes the one turn of listening, waiting while another run has it. `false` when the server is stopping.
+    pub(crate) async fn take_listening(&self) -> bool {
+        loop {
+            if self.work.stop.load(Ordering::SeqCst) {
+                return false;
+            }
+            if self.work.listening.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                return true;
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+        }
+    }
+
+    /// Queues a scanned library's new episodes to be listened to, in the background, one show at a time, so that
+    /// "coming up next" can show over the end credits (LIB-123). Episodes whose credits a person or a file gave are
+    /// left alone, and every episode is listened to once.
+    pub(crate) fn find_credits_after_scan(self: &Arc<Self>, library: i64) {
+        let Some(tools) = &self.tools else { return };
+        let ffmpeg = tools.ffmpeg.clone();
+        if let Ok(mut queue) = self.work.credits.lock() {
+            if queue.contains(&library) {
+                return;
+            }
+            queue.push(library);
+        }
+        if self.work.credits_running.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let this = Arc::clone(self);
+        tokio::spawn(async move {
+            loop {
+                let next = this.work.credits.lock().ok().and_then(|mut q| (!q.is_empty()).then(|| q.remove(0)));
+                let Some(library) = next else { break };
+                if let Err(error) = this.listen_to(library, &ffmpeg).await {
+                    tracing::warn!(library, %error, "finding credits stopped");
+                    if let Ok(mut q) = this.work.credits.lock() {
+                        q.clear();
+                    }
+                }
+            }
+            this.work.credits_running.store(false, Ordering::SeqCst);
+        });
+    }
+
+    async fn listen_to(&self, library: i64, ffmpeg: &Path) -> Result<(), wms_library::Error> {
+        let run = self.listening();
+        for show in self.library.shows_to_listen(library).await? {
+            if !self.take_listening().await {
+                return Ok(());
+            }
+            let done = self.library.find_intros(show, None, ffmpeg.to_path_buf(), &run, &|| {}).await;
+            self.work.listening.store(false, Ordering::SeqCst);
+            done?;
+        }
+        Ok(())
+    }
+
     /// Describing's way to the outside, with the keys and switches as the settings have them now.
     async fn sources(&self) -> Result<Sources, wms_core::Error> {
         let settings = self.core.settings().await?;
@@ -79,6 +165,7 @@ impl ScanHooks for Describing {
     }
 
     async fn finished(&self, library: i64) {
+        self.0.find_credits_after_scan(library);
         if let Err(error) = self.0.library.fix_stale_art(library).await {
             tracing::warn!(library, %error, "stale pictures couldn't be put right");
         }
@@ -113,9 +200,7 @@ pub type Busy = Arc<dyn Fn() -> bool + Send + Sync>;
 pub struct Scan {
     /// Scans, one library at a time.
     pub scanner: Scanner,
-    shared: Arc<Shared>,
-    /// Whether people are being served; set by the server once it knows (LIB-009).
-    busy: Arc<OnceLock<Busy>>,
+    pub(crate) shared: Arc<Shared>,
     pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
@@ -131,6 +216,7 @@ impl Scan {
         base: Config,
     ) -> Scan {
         let ffmpeg = tools.as_ref().map(ffmpeg_of);
+        let busy: Arc<OnceLock<Busy>> = Arc::new(OnceLock::new());
         let shared = Arc::new(Shared {
             core,
             library: library.clone(),
@@ -140,8 +226,9 @@ impl Scan {
             ffmpeg,
             tools: tools.clone(),
             logos: OnceLock::new(),
+            busy: Arc::clone(&busy),
+            work: Work::default(),
         });
-        let busy: Arc<OnceLock<Busy>> = Arc::new(OnceLock::new());
         let asked = Arc::clone(&busy);
         let config = ScanConfig {
             tools,
@@ -149,12 +236,12 @@ impl Scan {
             ..ScanConfig::default()
         };
         let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
-        Scan { scanner, shared, busy, check: Mutex::new(None) }
+        Scan { scanner, shared, check: Mutex::new(None) }
     }
 
     /// Says how to tell that people are being served; a scan waits a little while they are. The first answer stays.
     pub fn give_busy(&self, busy: Busy) {
-        let _ = self.busy.set(busy);
+        let _ = self.shared.busy.set(busy);
     }
 
     /// What a server runs with: files read with the tools found on this machine, and the metadata services reached
@@ -196,6 +283,7 @@ impl Scan {
 
     /// The server is stopping: scans end so that they carry on at the next start.
     pub fn stopping(&self) {
+        self.shared.work.stop.store(true, Ordering::SeqCst);
         self.scanner.stopping();
     }
 }

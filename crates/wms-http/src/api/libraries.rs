@@ -63,6 +63,43 @@ impl LibrariesApi for App {
         Ok(self.scan_of(&caller, &library_id).await?.into())
     }
 
+    async fn get_match_rules(&self, _: Caller, query: GetMatchRulesQuery) -> Outcome<MatchRules> {
+        Ok(self.match_rules_of(&query.library).await?.into())
+    }
+
+    async fn set_match_rules(&self, _: Caller, body: MatchRulesInput) -> Outcome<MatchRules> {
+        Ok(self.save_match_rules(body).await?.into())
+    }
+
+    async fn try_match_rules(&self, _: Caller, body: MatchRulesInput) -> Outcome<MatchRulesTried> {
+        Ok(self.try_rules(body).await?.into())
+    }
+
+    async fn get_listings(&self, caller: Caller) -> Outcome<ListingStatus> {
+        let admin = caller.viewer()?.is_admin();
+        Ok(self.listing_status(admin).await?.into())
+    }
+
+    async fn set_listings(&self, _: Caller, body: ListingChoice) -> Outcome<ListingStatus> {
+        Ok(self.choose_listings(body).await?.into())
+    }
+
+    async fn refresh_listings(&self, _: Caller) -> Outcome<ListingStatus> {
+        Ok(self.recheck_listings().await?.into())
+    }
+
+    async fn refresh_networks(&self, _: Caller) -> Outcome<NetworkFacts> {
+        Ok(self.fill_networks().await?.into())
+    }
+
+    async fn get_networks_refresh(&self, _: Caller) -> Outcome<NetworkFacts> {
+        Ok(self.network_progress().into())
+    }
+
+    async fn detect_intros(&self, _: Caller, show_id: String, body: IntroRequest) -> Outcome<IntroStarted> {
+        Ok(self.listen_to_show(&show_id, body).await?.into())
+    }
+
     async fn set_library_nfo(&self, _: Caller, library_id: String, body: NfoChoice) -> Outcome<()> {
         self.choose_nfo(&library_id, body.r#use).await?;
         Ok(().into())

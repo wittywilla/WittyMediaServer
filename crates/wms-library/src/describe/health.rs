@@ -13,8 +13,7 @@ use wms_db::rusqlite::{Connection, params};
 use wms_media::MediaInfo;
 use wms_scan::names::LibraryKind;
 use wms_scan::sidecars::health::{
-    self, HealthInput, ItemIn, LibraryIn, Options, Report, ShowIn, SidecarCheck, SidecarItem, SidecarLimits,
-    UnmatchedIn,
+    self, HealthInput, ItemIn, LibraryIn, Options, Report, ShowIn, SidecarItem, SidecarLimits, UnmatchedIn,
 };
 use wms_scan::sidecars::json::SidecarJson;
 use wms_scan::sidecars::nfo::Nfo;

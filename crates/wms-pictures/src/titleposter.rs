@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 use crate::PictureError;
 
 /// The font the words are drawn in: Inter Bold, under the SIL Open Font License (`assets/Inter-OFL.txt`).
+/// Cut down to Latin, Greek and Cyrillic (the letters Go's own fonts had) to keep the program small: 131 KB, not 420.
 static FONT: &[u8] = include_bytes!("../assets/Inter-Bold.ttf");
 
 const W: u32 = 1000;

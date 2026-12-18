@@ -20,7 +20,6 @@ fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
 struct Seeded {
     films: Vec<i64>,
     show: i64,
-    episodes: Vec<i64>,
     adult: i64,
 }
 
@@ -43,11 +42,9 @@ async fn seed(server: &Server) -> Seeded {
             let adult = add("movie", "Reel X", 18, None, None);
             let show = add("show", "Paper Show", 0, None, None);
             let season = add("season", "Season 2", 0, Some(show), Some(2));
-            let episodes = vec![
-                add("episode", "Pilot", 0, Some(season), Some(1)),
-                add("episode", "Second", 0, Some(season), Some(2)),
-            ];
-            Ok::<_, wms_library::Error>(Seeded { films, show, episodes, adult })
+            add("episode", "Pilot", 0, Some(season), Some(1));
+            add("episode", "Second", 0, Some(season), Some(2));
+            Ok::<_, wms_library::Error>(Seeded { films, show, adult })
         })
         .await
         .unwrap()

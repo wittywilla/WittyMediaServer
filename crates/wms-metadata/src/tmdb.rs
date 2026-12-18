@@ -26,7 +26,8 @@ impl Sources {
     pub(crate) async fn tmdb_get(&self, path: &str, query: &[(&str, &str)]) -> Result<Value> {
         let key = self.cfg.tmdb().ok_or_else(|| Error::NotAvailable("TMDB".into()))?;
         let bearer = key.expose().starts_with("eyJ");
-        // Built in a block of its own: the serializer isn't `Sync`, and nothing that is held over an await may be.
+        // The serializer isn't Sync, so it is finished in its own block: held across an await, it would make every
+        // future above this one unable to move between threads.
         let query = {
             let mut q = url::form_urlencoded::Serializer::new(String::new());
             for (k, v) in query {

@@ -16,6 +16,7 @@ use wms_db::Db;
 use wms_library::{DescribeSettings, Library, Sources};
 use wms_library::{ForgetWhat, HealthQuery, StopFlag};
 use wms_metadata::config::{Config, Pacing, Secret};
+use wms_metadata::merge::EpisodeNumber;
 use wms_metadata::{FixtureFetch, Source};
 use wms_pictures::ImageCache;
 
@@ -365,4 +366,611 @@ async fn a_title_with_no_poster_gets_one_made_from_its_title() {
         .unwrap();
     assert!(loc.starts_with("cache:"));
     assert_eq!(w.library.make_posters(1, &s, None).await.unwrap().titles, 0);
+}
+
+/// A show with one season holding `episodes` (number, file name), in library 2.
+pub async fn add_show(w: &World, name: &str, episodes: &[(i64, &str)]) -> (i64, i64, Vec<i64>) {
+    let dir = w.media.join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    let folder = w.media.to_string_lossy().into_owned();
+    let (name, eps): (String, Vec<(i64, String)>) =
+        (name.into(), episodes.iter().map(|(n, f)| (*n, (*f).into())).collect());
+    let dirs = dir.to_string_lossy().into_owned();
+    for (_, f) in &eps {
+        std::fs::write(dir.join(f), b"x").unwrap();
+    }
+    w.db.write(move |tx| {
+        tx.execute("INSERT OR IGNORE INTO libraries (id, name, kind, created_at) VALUES (2, 'Shows', 'shows', 0)", [])?;
+        tx.execute("INSERT OR IGNORE INTO library_folders (library_id, position, path) VALUES (2, 0, ?1)", [folder])?;
+        tx.execute(
+            "INSERT INTO items (library_id, kind, key, title, sort_title, added_at, updated_at, describe)
+                 VALUES (2, 'show', ?1, ?2, lower(?2), 0, 0, 1)",
+            wms_db::rusqlite::params![dirs, name],
+        )?;
+        let show = tx.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, number, added_at, updated_at)
+                 VALUES (2, ?1, 'season', (SELECT key FROM items WHERE id = ?1) || char(10) || 'season:1', 'Season 1', 'season 1', 1, 0, 0)",
+            [show],
+        )?;
+        let season = tx.last_insert_rowid();
+        let mut ids = vec![];
+        for (n, f) in &eps {
+            let path = format!("{dirs}/{f}");
+            tx.execute(
+                "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, number, added_at, updated_at)
+                     VALUES (2, ?1, 'episode', ?2, ?3, lower(?3), ?4, 0, 0)",
+                wms_db::rusqlite::params![season, path, format!("Episode {n}"), n],
+            )?;
+            let id = tx.last_insert_rowid();
+            tx.execute(
+                "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 0, ?2, 1, 0)",
+                wms_db::rusqlite::params![id, path],
+            )?;
+            ids.push(id);
+        }
+        Ok::<_, wms_library::Error>((show, season, ids))
+    })
+    .await
+    .unwrap()
+}
+
+fn harbour_fetch() -> FixtureFetch {
+    let show = json!({"id": 21, "name": "Harbour Nights", "first_air_date": "2019-03-01", "status": "Returning Series",
+        "networks": [{"name": "Coast TV"}], "seasons": [{"season_number": 1}]});
+    FixtureFetch::new()
+        .json("/search/movie", json!({"results": []}))
+        .json("/search/tv", json!({"results": [{"id": 21, "name": "Harbour Nights", "first_air_date": "2019-03-01", "vote_average": 7.0}]}))
+        .json("/tv/21/season/1", json!({"episodes": [
+            {"id": 1, "episode_number": 1, "name": "Landfall", "air_date": "2019-03-01", "runtime": 44},
+            {"id": 2, "episode_number": 2, "name": "Low Tide", "air_date": "2019-03-08", "runtime": 44}]}))
+        .json("/tv/21", show)
+}
+
+async fn episode_numbers(w: &World, id: i64) -> (Option<i64>, Option<i64>) {
+    w.db.read(move |c| {
+        Ok::<_, wms_library::Error>(c.query_row(
+            "SELECT p.number, e.number FROM items e JOIN items p ON p.id = e.parent_id WHERE e.id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    })
+    .await
+    .unwrap()
+}
+
+// Go: TestRenumberedEpisodesStay
+#[tokio::test]
+async fn renumbered_episodes_stay() {
+    let w = world().await;
+    let (show, season, eps) = add_show(&w, "A Show", &[(1, "A Show - S01E01.mkv")]).await;
+    let (s, _) = sources(&w, FixtureFetch::new(), Config { tmdb_key: None, ..config() });
+    let ep = eps[0];
+    let n = w
+        .library
+        .remap_episodes(
+            show,
+            vec![EpisodeNumber { id: ep, season: Some(3), episode: Some(7), episode_end: None }],
+            None,
+            &s,
+        )
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    assert_eq!(episode_numbers(&w, ep).await, (Some(3), Some(7)));
+    // A rescan finds the file again and puts it back where its name says.
+    w.db.write(move |tx| {
+        Ok::<_, wms_library::Error>(
+            tx.execute("UPDATE items SET parent_id = ?2, number = 1 WHERE id = ?1", [ep, season])?,
+        )
+    })
+    .await
+    .unwrap();
+    let map = w.library.episode_map(show, &s).await.unwrap();
+    assert_eq!((map.rows[0].season, map.rows[0].episode, map.rows[0].locked), (Some(3), Some(7), true));
+    w.library.describe_items(2, &[ep], true, &s).await.unwrap();
+    assert_eq!(episode_numbers(&w, ep).await, (Some(3), Some(7)));
+    // Only this show's episodes can be renumbered.
+    let (other, _, _) = add_show(&w, "Another Show", &[(1, "x.mkv")]).await;
+    let bad = w
+        .library
+        .remap_episodes(other, vec![EpisodeNumber { id: ep, season: None, episode: None, episode_end: None }], None, &s)
+        .await;
+    assert!(bad.is_err());
+}
+
+#[tokio::test]
+async fn a_remapped_episode_is_filled_from_the_service() {
+    let w = world().await;
+    let (show, _, eps) = add_show(&w, "Harbour Nights", &[(1, "Harbour Nights - S01E05.mkv")]).await;
+    let (s, _) = sources(&w, harbour_fetch(), config());
+    w.library.match_apply(show, Source::TmdbTv, "21", None, None, &s).await.unwrap();
+    let map = w.library.episode_map(show, &s).await.unwrap();
+    assert_eq!(map.listed.len(), 2);
+    let n = w
+        .library
+        .remap_episodes(
+            show,
+            vec![EpisodeNumber { id: eps[0], season: Some(1), episode: Some(2), episode_end: None }],
+            None,
+            &s,
+        )
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    assert_eq!(fields(&w, eps[0]).await["title"], "Low Tide");
+    // The step can be undone.
+    w.library.match_undo(eps[0]).await.unwrap();
+    assert_eq!(episode_numbers(&w, eps[0]).await.1, Some(1));
+}
+
+#[tokio::test]
+async fn the_match_queue_filters_scores_and_suggests() {
+    use std::sync::atomic::AtomicBool;
+    let w = world().await;
+    let known = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let odd = add_film(&w, "Quite Another Thing (1987).mkv").await;
+    let chosen = add_film(&w, "Third One (2001).mkv").await;
+    let (s, _) = sources(&w, with_second(lantern_fetch()), config());
+    w.library.describe_items(1, &[known], false, &s).await.unwrap();
+    w.library.match_apply(chosen, Source::Tmdb, "12", None, None, &s).await.unwrap();
+
+    let q = |state: Option<&str>| wms_library::QueueQuery {
+        library: Some(1),
+        state: state.map(Into::into),
+        ..Default::default()
+    };
+    let all = w.library.match_queue(q(Some("all"))).await.unwrap();
+    assert_eq!(all.total, 3);
+    let by = |id: i64| all.rows.iter().find(|r| r.id == id).unwrap();
+    assert_eq!(by(chosen).state, "manual");
+    assert_eq!(by(chosen).confidence, 100);
+    assert!(by(known).confidence >= 85, "{:?}", by(known));
+    assert!(!by(known).reasons.is_empty());
+    assert_eq!(by(odd).confidence, 0);
+    assert_eq!(by(odd).state, "unmatched");
+    // The default list is what needs a look.
+    let look = w.library.match_queue(q(None)).await.unwrap();
+    assert!(look.rows.iter().all(|r| r.state == "unmatched" || r.state == "low"));
+    assert!(look.rows.iter().any(|r| r.id == odd));
+    assert!(look.rows.iter().all(|r| r.id != chosen));
+    assert_eq!(w.library.match_queue(q(Some("manual"))).await.unwrap().total, 1);
+    let paged = w
+        .library
+        .match_queue(wms_library::QueueQuery {
+            limit: Some(1),
+            offset: 1,
+            state: Some("all".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!((paged.rows.len(), paged.total), (1, 3));
+
+    // Background suggestions fill what needs a look and choose nothing.
+    let stop = AtomicBool::new(false);
+    let rep = w.library.suggest_matches(1, &s, &stop).await.unwrap();
+    assert!(rep.looked >= 1 && !rep.stopped);
+    assert!(!wms_library::suggest_status().running);
+    assert!(w.library.suggestion_count(1).await.unwrap() >= 1);
+    let after = w.library.match_queue(q(Some("all"))).await.unwrap();
+    assert!(after.rows.iter().all(|r| r.provider.is_some() == (r.id != odd)));
+    // A stopped run does nothing.
+    let rep = w.library.suggest_matches(1, &s, &AtomicBool::new(true)).await.unwrap();
+    assert!(rep.stopped);
+}
+
+fn files_under(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            files_under(&p, ext, out);
+        } else if p.extension().is_some_and(|x| x == ext) {
+            out.push(p);
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_edited_metadata_file_applies_and_undoes_by_batch() {
+    let w = world().await;
+    let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let (s, _) = sources(&w, lantern_fetch(), config());
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    let out = w.dir.path().join("metafolder");
+    std::fs::create_dir_all(&out).unwrap();
+    let stop = StopFlag::default();
+    w.library.metafolder_export(Some(1), &out, &stop).await.unwrap();
+    let mut found = vec![];
+    files_under(&out, "json", &mut found);
+    let file = found.iter().find(|p| std::fs::read_to_string(p).unwrap().contains("wittyMetadata")).unwrap().clone();
+    let mut doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(doc["tagline"], "Lit.");
+    doc["tagline"] = json!("Edited in bulk");
+    doc["genres"] = json!(["Drama", "Mystery"]);
+    std::fs::write(&file, serde_json::to_string_pretty(&doc).unwrap()).unwrap();
+    // A second export keeps the edit.
+    let again = w.library.metafolder_export(Some(1), &out, &stop).await.unwrap();
+    assert_eq!(again.kept, 1);
+    let p = w.library.metafolder_preview(&out).await.unwrap();
+    assert_eq!(p.total, 1);
+    assert!(p.changes[0].fields.iter().any(|f| f.field == "tagline" && f.new == "Edited in bulk"));
+    assert_eq!(fields(&w, id).await["tagline"], "Lit.", "preview writes nothing");
+    let a = w.library.metafolder_apply(&out, &s, None, &stop).await.unwrap();
+    assert_eq!((a.result.applied, a.result.skipped), (1, 0));
+    assert!(!a.batch.is_empty());
+    let f = fields(&w, id).await;
+    assert_eq!(f["tagline"], "Edited in bulk");
+    assert_eq!(f["genres"], "Drama|Mystery");
+    let page = w.library.match_page(id).await.unwrap();
+    assert!(page.fields.iter().any(|r| r.field == "tagline" && r.locked));
+    // Nothing left to apply.
+    assert!(w.library.metafolder_preview(&out).await.unwrap().changes.is_empty());
+    // One step takes it all back.
+    assert_eq!(w.library.metafolder_undo(&a.batch).await.unwrap(), 1);
+    assert_eq!(fields(&w, id).await["tagline"], "Lit.");
+    assert!(w.library.metafolder_undo(&a.batch).await.is_err());
+}
+
+#[tokio::test]
+async fn a_bad_metadata_file_is_listed_and_left_out() {
+    let w = world().await;
+    let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let (s, _) = sources(&w, lantern_fetch(), config());
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    let out = w.dir.path().join("metafolder");
+    std::fs::create_dir_all(&out).unwrap();
+    let stop = StopFlag::default();
+    w.library.metafolder_export(Some(1), &out, &stop).await.unwrap();
+    let mut found = vec![];
+    files_under(&out, "json", &mut found);
+    let file = found.iter().find(|p| std::fs::read_to_string(p).unwrap().contains("wittyMetadata")).unwrap().clone();
+    let mut doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    doc["year"] = json!("not a year");
+    std::fs::write(&file, doc.to_string()).unwrap();
+    let a = w.library.metafolder_apply(&out, &s, None, &stop).await.unwrap();
+    assert_eq!((a.result.applied, a.result.skipped), (0, 1));
+    assert!(!a.result.problems.is_empty());
+    assert!(a.batch.is_empty());
+}
+
+fn section<'a>(r: &'a wms_scan::sidecars::health::Report, id: &str) -> &'a wms_scan::sidecars::health::Section {
+    r.sections.iter().find(|s| s.id == id).unwrap_or_else(|| panic!("no section {id}"))
+}
+
+#[tokio::test]
+async fn health_lists_each_kind_of_problem_with_fixes() {
+    let w = world().await;
+    let a = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let b = add_film(&w, "Quite Another Thing (1987).mkv").await;
+    let gone = add_film(&w, "Vanished Reel (1999).mkv").await;
+    let dup = add_film(&w, "copies/The Paper Lantern (2011).mkv").await;
+    let (s, _) = sources(&w, lantern_fetch(), config());
+    w.library.describe_items(1, &[a, dup], false, &s).await.unwrap();
+    w.db.write(move |tx| {
+        tx.execute("UPDATE media_files SET missing = 1 WHERE item_id = ?1", [gone])?;
+        tx.execute("UPDATE items SET missing = 1 WHERE id = ?1", [gone])?;
+        Ok::<_, wms_library::Error>(())
+    })
+    .await
+    .unwrap();
+    let q = || HealthQuery { limit: 25, ..HealthQuery::default() };
+    let r = w.library.health(q()).await.unwrap();
+    let unmatched = section(&r, "unmatched");
+    assert!(unmatched.rows.iter().any(|x| x.id == b), "{unmatched:?}");
+    assert!(unmatched.rows.iter().all(|x| x.id != a));
+    assert!(unmatched.rows.iter().all(|x| !x.fixes.is_empty()));
+    let missing = section(&r, "missing");
+    assert_eq!(missing.count, 1);
+    assert_eq!(missing.rows[0].id, gone);
+    assert!(section(&r, "duplicates").count >= 1);
+    assert!(wms_library::problem_kinds().contains(&"names"));
+
+    // A row someone says is fine goes away, and comes back.
+    let key = unmatched.rows.iter().find(|x| x.id == b).unwrap().key.clone();
+    w.library.health_set_aside(&key, true).await.unwrap();
+    let r2 = w.library.health(q()).await.unwrap();
+    assert!(section(&r2, "unmatched").rows.iter().all(|x| x.id != b));
+    assert_eq!(r2.set_aside, 1);
+    w.library.health_set_aside(&key, false).await.unwrap();
+    assert_eq!(w.library.health(q()).await.unwrap().set_aside, 0);
+    // One section on its own.
+    let only = w.library.health(HealthQuery { only: Some("missing".into()), ..q() }).await.unwrap();
+    assert_eq!(only.sections.len(), 1);
+}
+
+#[tokio::test]
+async fn the_sidecar_check_finds_files_that_cant_be_used() {
+    let w = world().await;
+    let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    std::fs::write(w.media.join("The Paper Lantern (2011).nfo"), "<movie><title>Unclosed").unwrap();
+    let n = w.library.health_check_sidecars(Some(1), 100, std::time::Duration::from_secs(10)).await.unwrap();
+    assert_eq!(n, 1);
+    let r = w.library.health(HealthQuery { library: Some(1), limit: 25, ..HealthQuery::default() }).await.unwrap();
+    let nfo = section(&r, "nfo");
+    assert_eq!(nfo.count, 1, "{nfo:?}");
+    assert_eq!(nfo.rows[0].id, id);
+    assert!(nfo.checked.is_some());
+    std::fs::write(w.media.join("The Paper Lantern (2011).nfo"), "<movie><title>Fine</title></movie>").unwrap();
+    assert_eq!(w.library.health_check_sidecars(Some(1), 100, std::time::Duration::from_secs(10)).await.unwrap(), 0);
+}
+
+fn with_saving(mut s: Sources) -> Sources {
+    s.settings.save_metadata = true;
+    s
+}
+
+#[tokio::test]
+async fn nfo_and_artwork_are_saved_beside_the_media_and_read_back() {
+    let w = world().await;
+    let id = add_film(&w, "Lamp (2011)/Lamp (2011).mkv").await;
+    let dir = w.media.join("Lamp (2011)");
+    // Someone else's NFO is kept as a backup, and their picture is left alone.
+    std::fs::write(dir.join("Lamp (2011).nfo"), "<movie><title>Theirs</title></movie>").unwrap();
+    std::fs::write(dir.join("fanart.jpg"), png()).unwrap();
+    let before = std::fs::read(dir.join("fanart.jpg")).unwrap();
+    let (s, _) = sources(&w, lantern_fetch(), config());
+    let s = with_saving(s);
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    let rep = w.library.save_item_metadata(id, &s).await.unwrap();
+    assert!(rep.skipped.is_none(), "{rep:?}");
+    assert_eq!(rep.backed_up, 1);
+    assert!(dir.join("Lamp (2011).nfo.bak").exists());
+    assert!(dir.join("poster.jpg").exists());
+    assert_eq!(std::fs::read(dir.join("fanart.jpg")).unwrap(), before);
+    let xml = std::fs::read_to_string(dir.join("Lamp (2011).nfo")).unwrap();
+    assert!(xml.contains("<title>The Paper Lantern</title>") && xml.contains("A lamp."), "{xml}");
+    assert!(xml.contains("Ada Example"));
+    // A second server reads it back with no network.
+    let w2 = world().await;
+    let id2 = add_film(&w2, "Lamp (2011)/Lamp (2011).mkv").await;
+    std::fs::copy(dir.join("Lamp (2011).nfo"), w2.media.join("Lamp (2011)/Lamp (2011).nfo")).unwrap();
+    let (s2, f2) = sources(&w2, FixtureFetch::new(), Config { tmdb_key: None, ..config() });
+    w2.library.describe_items(1, &[id2], false, &s2).await.unwrap();
+    let f = fields(&w2, id2).await;
+    assert_eq!((f["title"].as_str(), f["overview"].as_str()), ("The Paper Lantern", "A lamp."));
+    assert!(f2.requests().is_empty());
+
+    // Forgetting files removes only what the server wrote.
+    let r = w.library.forget(Some(1), ForgetWhat { files: true, details: false }, &s).await.unwrap();
+    assert!(r.removed >= 2, "{r:?}");
+    assert!(!dir.join("poster.jpg").exists());
+    assert!(dir.join("fanart.jpg").exists(), "someone else's picture stays");
+    // Their own NFO comes back from the backup.
+    assert_eq!(r.restored, 1, "{r:?}");
+    assert_eq!(std::fs::read_to_string(dir.join("Lamp (2011).nfo")).unwrap(), "<movie><title>Theirs</title></movie>");
+}
+
+#[tokio::test]
+async fn saving_is_off_for_read_only_libraries_and_the_setting() {
+    let w = world().await;
+    let id = add_film(&w, "Lamp (2011)/Lamp (2011).mkv").await;
+    let (s, _) = sources(&w, lantern_fetch(), config());
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    assert!(w.library.save_item_metadata(id, &s).await.unwrap().skipped.is_some());
+    let s = with_saving(s);
+    w.db.write(|tx| {
+        Ok::<_, wms_library::Error>(
+            tx.execute("INSERT INTO library_options (library_id, options) VALUES (1, '{\"readOnly\": true}')", [])?,
+        )
+    })
+    .await
+    .unwrap();
+    assert!(w.library.save_item_metadata(id, &s).await.unwrap().skipped.is_some());
+    assert!(!w.media.join("Lamp (2011)/poster.jpg").exists());
+}
+
+#[tokio::test]
+async fn network_facts_are_filled_once_for_shows_without_them() {
+    let w = world().await;
+    let (show, _, _) = add_show(&w, "Harbour Nights", &[(1, "Harbour Nights - S01E01.mkv")]).await;
+    let maze = FixtureFetch::new()
+        .json(
+            "/search/shows",
+            json!([{"score": 1.0, "show": {"id": 5, "name": "Harbour Nights", "premiered": "2019-03-01"}}]),
+        )
+        .json(
+            "/shows/5",
+            json!({"id": 5, "name": "Harbour Nights", "premiered": "2019-03-01", "status": "Running",
+            "network": {"name": "Coast TV"}, "schedule": {"days": ["Friday"], "time": "20:00"}}),
+        );
+    let (s, f) = sources(&w, maze, Config { tvmaze_on: true, ..config() });
+    let (asked, found) = w.library.fill_network_facts(2, &s).await.unwrap();
+    assert_eq!((asked, found), (1, 1), "{:?}", f.requests().iter().map(|r| r.url.clone()).collect::<Vec<_>>());
+    assert_eq!(fields(&w, show).await["network"], "Coast TV");
+    assert!(!wms_library::network_facts_progress().running);
+    // Nothing is asked again.
+    assert_eq!(w.library.fill_network_facts(2, &s).await.unwrap(), (0, 0));
+}
+
+#[tokio::test]
+async fn listings_are_checked_kept_and_browsed_by_service() {
+    let w = world().await;
+    let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let providers = json!({"results": {"US": {"flatrate": [{"provider_id": 1, "provider_name": "Lantern Plus"}],
+        "rent": [{"provider_id": 2, "provider_name": "Rent Corner"}]}}});
+    let f = FixtureFetch::new()
+        .json("/movie/11/watch/providers", providers)
+        .json("/search/movie", lantern_search())
+        .json("/search/tv", json!({"results": []}))
+        .json("/movie/11", lantern());
+    let (s, f) = sources(&w, f, config());
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    // Off until accepted.
+    assert!(w.library.check_listings(1, 10, &s).await.is_err());
+    let all: Vec<String> = wms_metadata::listings::ACKNOWLEDGEMENTS.iter().map(|x| (*x).to_string()).collect();
+    w.library.set_listings(true, "US", &all, &s).await.unwrap();
+    assert_eq!(w.library.check_listings(1, 10, &s).await.unwrap(), 1);
+    let services = w.library.listed_services(Some(1)).await.unwrap();
+    assert_eq!(services.len(), 1, "only what is on a service counts");
+    assert_eq!((services[0].name.as_str(), services[0].titles), ("Lantern Plus", 1));
+    assert_eq!(w.library.titles_on_service(&services[0].key, None).await.unwrap(), vec![id]);
+    // Asked about once, not again until the answer is old.
+    assert_eq!(w.library.check_listings(1, 10, &s).await.unwrap(), 0);
+    assert_eq!(f.count("watch/providers"), 1);
+    // A new region forgets what was kept; turning them off keeps the switch off.
+    w.library.set_listings(true, "GB", &[], &s).await.unwrap();
+    assert!(w.library.listed_services(None).await.unwrap().is_empty());
+    assert!(!w.library.set_listings(false, "", &[], &s).await.unwrap().on);
+}
+
+#[tokio::test]
+async fn credits_are_backfilled_for_titles_matched_without_them() {
+    let w = world().await;
+    let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let (s, _) = sources(&w, lantern_fetch(), config());
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    let count = |w: &World| {
+        let db = w.db.clone();
+        async move {
+            db.read(move |c| {
+                Ok::<_, wms_library::Error>(c.query_row(
+                    "SELECT count(*) FROM credits WHERE item_id = ?1",
+                    [id],
+                    |r| r.get::<_, i64>(0),
+                )?)
+            })
+            .await
+            .unwrap()
+        }
+    };
+    assert_eq!(count(&w).await, 2);
+    w.db.write(move |tx| Ok::<_, wms_library::Error>(tx.execute("DELETE FROM credits WHERE item_id = ?1", [id])?))
+        .await
+        .unwrap();
+    assert_eq!(count(&w).await, 0);
+    let rep = w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    assert_eq!(count(&w).await, 2, "{rep:?}");
+}
+
+#[tokio::test]
+async fn a_free_commons_poster_is_fetched_and_credited() {
+    let w = world().await;
+    let id = add_film(&w, "Lantern (1920).mkv").await;
+    let film = json!({"entities": {"Q9": {"labels": {"en": {"value": "Lantern"}}, "descriptions": {"en": {"value": "1920 film"}},
+        "claims": {"P3383": [{"mainsnak": {"datavalue": {"value": "Lantern poster.jpg"}}}],
+                   "P577": [{"mainsnak": {"datavalue": {"value": {"time": "+1920-01-01T00:00:00Z"}}}}]}}}});
+    let info = json!({"query": {"pages": {"1": {"title": "File:Lantern poster.jpg", "imageinfo": [{
+        "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Lantern_poster.jpg/500px-Lantern_poster.jpg?x=1",
+        "descriptionurl": "https://commons.wikimedia.org/wiki/File:Lantern_poster.jpg",
+        "extmetadata": {"LicenseShortName": {"value": "CC0"}, "Artist": {"value": "Ada  Example"}}}]}}}});
+    let f = FixtureFetch::new()
+        .bytes("500px-Lantern_poster.jpg", png())
+        .json("wbsearchentities", json!({"search": [{"id": "Q9", "description": "1920 film"}]}))
+        .json("wbgetentities", film)
+        .json("commons", info);
+    let cfg = Config { tmdb_key: None, wikidata_on: true, ..config() };
+    let (s, _) = sources(&w, f, cfg);
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    let (poster, extra): (Option<String>, String) =
+        w.db.read(move |c| {
+            Ok::<_, wms_library::Error>((
+                c.query_row("SELECT location FROM item_pictures WHERE item_id = ?1 AND role = 'poster'", [id], |r| {
+                    r.get(0)
+                })
+                .ok(),
+                c.query_row("SELECT extra FROM items WHERE id = ?1", [id], |r| r.get(0))?,
+            ))
+        })
+        .await
+        .unwrap();
+    assert!(poster.is_some_and(|p| p.starts_with("cache:")), "{extra}");
+    assert!(extra.contains("Ada Example"), "{extra}");
+}
+
+/// A stand-in for FFmpeg that writes a picture where it was told.
+fn fake_ffmpeg() -> wms_library::Ffmpeg {
+    let bytes = png();
+    Arc::new(move |args: &[String]| {
+        let out = args.last().ok_or("no output")?;
+        std::fs::write(out, &bytes).map_err(|e| e.to_string())
+    })
+}
+
+#[tokio::test]
+async fn frames_make_posters_and_stills_are_kept() {
+    let w = world().await;
+    let id = add_film(&w, "Plain Film (2001).mkv").await;
+    let (s, _) = sources(&w, FixtureFetch::new(), config());
+    assert_eq!(s.settings.no_poster, wms_pictures::NoPoster::Frame);
+    // Without FFmpeg a frame can't be taken, and the title is left for next time.
+    assert_eq!(w.library.make_posters(1, &s, None).await.unwrap().left, 1);
+    let r = w.library.make_posters(1, &s, Some(fake_ffmpeg())).await.unwrap();
+    assert_eq!((r.frames, r.titles), (1, 0));
+    let loc: String =
+        w.db.read(move |c| {
+            Ok::<_, wms_library::Error>(c.query_row(
+                "SELECT location FROM item_pictures WHERE item_id = ?1 AND role = 'poster'",
+                [id],
+                |r| r.get(0),
+            )?)
+        })
+        .await
+        .unwrap();
+    assert!(loc.starts_with("cache:"));
+    assert!(s.images.path_of(loc.trim_start_matches("cache:")).unwrap().exists());
+    // The setting "nothing" leaves it.
+    let id2 = add_film(&w, "Second Plain (2002).mkv").await;
+    let mut s2 = s.clone();
+    s2.settings.no_poster = wms_pictures::NoPoster::None;
+    assert_eq!(w.library.make_posters(1, &s2, Some(fake_ffmpeg())).await.unwrap().left, 1);
+    let _ = id2;
+}
+
+#[tokio::test]
+async fn thumbnails_small_copies_and_trimming() {
+    let w = world().await;
+    let (s, _) = sources(&w, FixtureFetch::new(), config());
+    let cache = w.dir.path().join("cache");
+    let store = wms_library::PictureStore::new(&cache, s.images.clone(), 2);
+    // A big picture gets a small copy, made once and kept.
+    let big = image::RgbaImage::from_pixel(800, 1200, image::Rgba([10, 120, 200, 255]));
+    let mut buf = std::io::Cursor::new(Vec::new());
+    big.write_to(&mut buf, image::ImageFormat::Png).unwrap();
+    let stored = wms_pictures::store_fetched(&s.images, &buf.into_inner(), false).unwrap().reference;
+    match store.small(&stored, 400).unwrap() {
+        wms_pictures::SmallCopy::Made(p) => {
+            let (w1, _) = image::image_dimensions(&p).unwrap();
+            assert_eq!(w1, 320);
+            assert!(matches!(store.small(&stored, 400).unwrap(), wms_pictures::SmallCopy::Made(q) if q == p));
+        }
+        wms_pictures::SmallCopy::Original => panic!("a small copy was expected"),
+    }
+    // Wider than the picture: sent as it is.
+    assert!(matches!(store.small(&stored, 4000).unwrap(), wms_pictures::SmallCopy::Original));
+    // A video still is made once and kept.
+    let video = w.media.join("clip.mkv");
+    std::fs::write(&video, b"x").unwrap();
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let run: wms_library::Ffmpeg = {
+        let (inner, calls) = (fake_ffmpeg(), calls.clone());
+        Arc::new(move |a: &[String]| {
+            calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            inner(a)
+        })
+    };
+    let input = vec!["-i".to_string(), video.to_string_lossy().into_owned()];
+    let of = wms_library::StillOf {
+        input: &input,
+        path: &video.to_string_lossy(),
+        mtime: wms_library::mtime_secs(&video),
+        size: 1,
+        runtime_sec: 600.0,
+    };
+    let still = store.video_still(&of, 320, &run).unwrap();
+    assert!(still.exists());
+    let n = calls.load(std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(store.video_still(&of, 320, &run).unwrap(), still);
+    assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), n, "kept, not made again");
+    // Trimming removes what can be made again, never the artwork.
+    assert_eq!(store.trim().removed, 0);
+    let tiny = wms_library::PictureStore::new(&cache, s.images.clone(), 2).with_limits(wms_pictures::CacheLimits {
+        thumbs: 0,
+        stills: 0,
+        lists: 0,
+        small_copies: 0,
+    });
+    assert!(tiny.trim().removed >= 2);
+    assert!(!still.exists());
+    assert!(s.images.path_of(stored.trim_start_matches("cache:")).unwrap().exists());
 }

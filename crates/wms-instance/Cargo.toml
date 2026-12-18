@@ -1,0 +1,29 @@
+[package]
+name = "wms-instance"
+description = "One server per data folder: identity, lock, start and stop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+clap.workspace = true
+ed25519-dalek.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+time = { workspace = true, features = ["serde-well-known"] }
+tokio.workspace = true
+tracing.workspace = true
+wms-config.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

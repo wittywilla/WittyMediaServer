@@ -49,7 +49,7 @@ async fn finished(client: &Client<Wire>, library: &str) -> ScanStatus {
 }
 
 fn fix(action: HealthFixAction) -> HealthFix {
-    HealthFix { action, target: None, id: None, key: None }
+    HealthFix { action, target: None, id: None, ids: None, key: None }
 }
 
 async fn child(server: &Server, owner: &Client<Wire>) -> Client<Wire> {
@@ -245,4 +245,42 @@ async fn what_a_scan_finds_is_described_with_the_keys_from_the_settings() {
     // A key is taken away with an empty one.
     let none = SettingsChange { tmdb_key: Some("".into_secret()), ..Default::default() };
     assert!(!owner.change_settings(&none).await.unwrap().tmdb_key_set);
+}
+
+#[tokio::test]
+async fn copies_of_a_film_are_told_under_the_main_one_and_leave_the_lists() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    finished(&owner, &library).await;
+    let kid = child(&server, &owner).await;
+    let list = || ListItemsQuery { library: Some(library.clone()), ..Default::default() };
+    let both = owner.list_items(&list()).await.unwrap();
+    let id_of = |page: &ItemPage, name: &str| page.items.iter().find(|i| i.title == name).unwrap().id.clone();
+    let (lantern, kite) = (id_of(&both, "Paper Lantern"), id_of(&both, "Kite Flyers"));
+    // Only an administrator makes copies.
+    let input = VersionInput { main_id: lantern.clone(), label: Some("4K".into()) };
+    assert_eq!(code(kid.make_version(&kite, &input).await), "forbidden");
+    assert_eq!(code(owner.make_version(&kite, &VersionInput { main_id: kite.clone(), label: None }).await), "invalid");
+    owner.make_version(&kite, &input).await.unwrap();
+    let after = owner.list_items(&list()).await.unwrap();
+    assert_eq!((after.total, after.items.len()), (1, 1));
+    let main = owner.get_item(&lantern).await.unwrap();
+    let copies = main.versions.unwrap();
+    assert_eq!((copies.len(), copies[0].id.as_str(), copies[0].label.as_deref()), (1, kite.as_str(), Some("4K")));
+    assert!(main.version_of.is_none());
+    // The copy still opens by its own id, and says what it is a copy of.
+    let copy = owner.get_item(&kite).await.unwrap();
+    assert_eq!(copy.version_of.map(|v| v.id), Some(lantern.clone()));
+    assert!(copy.versions.is_none());
+    // Split, then make them copies again from the health page.
+    owner.split_version(&kite).await.unwrap();
+    assert_eq!(owner.list_items(&list()).await.unwrap().total, 2);
+    let copies = HealthFix { ids: Some(vec![lantern.clone(), kite.clone()]), ..fix(HealthFixAction::Versions) };
+    owner.fix_library_health(&copies).await.unwrap();
+    assert_eq!(owner.list_items(&list()).await.unwrap().total, 1);
+    let one = HealthFix { ids: Some(vec![lantern]), ..fix(HealthFixAction::Versions) };
+    assert_eq!(code(owner.fix_library_health(&one).await), "invalid");
 }

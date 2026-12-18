@@ -100,6 +100,12 @@ health, backup, connect, touch. Then RS5b–f below.
 - **Features:** `GET /api/v2/server` lists `features`, including those that enabled modules declare, written as
   `<module>.<feature>`. The web app asks only for WittyTV's `tv-sets`.
 
+**Module paths the SDK names (2026-12-18):** `GET /api/v2/extensions` and `POST /api/v2/extensions/run`
+`{module, id, item?, at?}` (RS5f); `GET /api/v2/features` (who provides and uses which feature); module images and
+files at `/api/v2/modules/{id}/files/{path}`. The server owns `files/` and `settings/` under a module, and the
+manifest schema refuses module routes there. Transcodes handed to modules use `/api/v2/playbacks/{session}/index.m3u8`,
+and stills `/api/v2/stills/{id}.jpg` (RS5e).
+
 **Ending a person's other sessions:** `DELETE /api/v2/sessions` (endOtherSessions), in the next core PR; it sends `Change::SessionEnded` for each.
 
 **Module setup steps (RS5c, with module settings):** `GET /api/v2/setup/module-steps` lists the enabled modules'

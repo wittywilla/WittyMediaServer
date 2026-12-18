@@ -289,7 +289,7 @@ components:
         mode: { $ref: '#/components/schemas/HttpsMode' }
         running: { type: boolean, description: The encrypted port is open. }
         port: { type: integer, format: int32 }
-        error: { type: string, description: What is wrong, when something is. }
+        error: { type: string, description: 'What is wrong, when something is.' }
         obtaining: { type: boolean, description: A certificate is being asked for now. }
         certificate: { $ref: '#/components/schemas/RemoteCertificate' }
     RemoteMapping:

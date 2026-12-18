@@ -160,7 +160,7 @@ components:
         id: { type: string }
         kind: { $ref: '#/components/schemas/NotificationKind' }
         title: { type: string, description: The headline. }
-        body: { type: string, description: More words, when there are any. }
+        body: { type: string, description: 'More words, when there are any.' }
         link: { type: string, description: 'A path in the app, such as /show/12.' }
         createdAt: { type: string, format: date-time }
         read: { type: boolean }
@@ -169,7 +169,7 @@ components:
       required: [notifications, unread, latest]
       properties:
         notifications: { type: array, items: { $ref: '#/components/schemas/Notification' } }
-        unread: { type: integer, format: int32, description: How many you haven't read, on every page. }
+        unread: { type: integer, format: int32, description: 'How many you haven''t read, on every page.' }
         latest: { type: string, description: 'The id of your newest notification, 0 when there are none.' }
     NotificationCount:
       type: object

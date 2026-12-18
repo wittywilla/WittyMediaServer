@@ -42,6 +42,10 @@ pub struct App {
     backup: Option<wms_backup::Service>,
     /// Logs, crash reports, system facts and statistics, once the server has started them.
     diag: Option<wms_diag::service::Diag>,
+    /// Notifications. Without it their operations answer 503.
+    notify: Option<wms_notify::Service>,
+    /// Remote access. Without it its operations answer 503.
+    remote: Option<wms_remote::service::Service>,
 }
 
 /// What a handler is told about the caller.
@@ -78,7 +82,28 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false, updater: None, backup: None, diag: None }
+        App {
+            core,
+            instance,
+            network,
+            setup_from_home: false,
+            updater: None,
+            backup: None,
+            diag: None,
+            notify: None,
+            remote: None,
+        }
+    }
+
+    /// Serves notifications from this service.
+    pub fn notify(self, service: wms_notify::Service) -> App {
+        App { notify: Some(service), ..self }
+    }
+
+    /// Serves remote access from this service. Its encrypted port, once the owner opens it, answers with this
+    /// server's routes.
+    pub fn remote(self, service: wms_remote::service::Service) -> App {
+        App { remote: Some(service), ..self }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
@@ -106,18 +131,23 @@ impl App {
     /// Everything the server answers.
     pub fn router(self) -> Router {
         let upload = self.clone();
+        let remote = self.remote.clone();
         let api = wms_api::router(self)
             .layer(middleware::from_fn_with_state(upload, api::backup::upload_before_router))
             .fallback(async || Problem::not_found())
             .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
-        Router::new().nest(BASE_PATH, api).fallback(pages::answer).layer(middleware::from_fn(every_answer)).layer(
+        let router = Router::new().nest(BASE_PATH, api).fallback(pages::answer).layer(middleware::from_fn(every_answer)).layer(
             CompressionLayer::new().compress_when(
                 tower_http::compression::DefaultPredicate::new()
                     .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip")),
             ),
-        )
+        );
+        if let Some(remote) = remote {
+            remote.set_handler(serve::https_handler(router.clone()));
+        }
+        router
     }
 }
 

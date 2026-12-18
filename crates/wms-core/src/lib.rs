@@ -166,6 +166,11 @@ impl Core {
         })
     }
 
+    /// Lets everyone try signing in again at once, after wrong passwords made them wait.
+    pub fn forget_guessing(&self) {
+        self.inner.guessing.clear();
+    }
+
     /// Stays the same for as long as the server keeps its data.
     pub fn server_id(&self) -> &str {
         &self.inner.server_id

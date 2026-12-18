@@ -182,7 +182,14 @@ mod tests {
     fn addresses_follow_where_the_server_listens() {
         let ips = [ip("127.0.0.1"), ip("192.168.1.20"), ip("10.0.0.4"), ip("203.0.113.5"), ip("fe80::1")];
         let all = home_urls(ip("0.0.0.0"), 9797, &ips, Some(ip("10.0.0.4")));
-        assert_eq!(all, (vec!["http://10.0.0.4:9797".into(), "http://192.168.1.20:9797".into()], "http://10.0.0.4:9797".into(), false));
+        assert_eq!(
+            all,
+            (
+                vec!["http://10.0.0.4:9797".into(), "http://192.168.1.20:9797".into()],
+                "http://10.0.0.4:9797".into(),
+                false
+            )
+        );
         let local = home_urls(ip("127.0.0.1"), 9797, &ips, None);
         assert_eq!((local.0.len(), local.1.as_str(), local.2), (0, "http://192.168.1.20:9797", true));
         let one = home_urls(ip("192.168.1.20"), 80, &ips, None);

@@ -41,6 +41,10 @@ impl Network {
         self.inner.restart.notified().await;
     }
 
+    pub(crate) fn address(&self) -> SocketAddr {
+        self.inner.address
+    }
+
     pub(crate) fn ask_restart(&self) {
         self.inner.restart.notify_one();
     }

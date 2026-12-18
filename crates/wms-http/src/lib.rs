@@ -39,6 +39,8 @@ pub struct App {
     updater: Option<wms_update::Updater>,
     /// Backups, when the server has them.
     backup: Option<wms_backup::Service>,
+    /// Logs, crash reports, system facts and statistics, once the server has started them.
+    diag: Option<wms_diag::service::Diag>,
 }
 
 /// What a handler is told about the caller.
@@ -56,6 +58,8 @@ pub struct Caller {
     setup_code: Option<String>,
     /// The byte range a download asked for.
     range: Option<String>,
+    /// What the program that asked calls itself.
+    agent: Option<String>,
 }
 
 impl Caller {
@@ -73,7 +77,7 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false, updater: None, backup: None }
+        App { core, instance, network, setup_from_home: false, updater: None, backup: None, diag: None }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
@@ -89,6 +93,12 @@ impl App {
     /// Gives the server its backups: the routes under `/backup` answer through this.
     pub fn backup(mut self, service: wms_backup::Service) -> App {
         self.backup = Some(service);
+        self
+    }
+
+    /// Answers for logs, crash reports, system facts and statistics.
+    pub fn diag(mut self, service: wms_diag::service::Diag) -> App {
+        self.diag = Some(service);
         self
     }
 
@@ -146,7 +156,8 @@ impl Host for App {
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let (setup_code, range) = (header("x-setup-code"), header("range"));
-        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range })
+        let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
+        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent })
     }
 }
 

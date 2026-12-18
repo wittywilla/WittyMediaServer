@@ -24,11 +24,11 @@ paths:
       summary: Start the queue over, from titles or from another sign-in's queue.
       description: >-
         A show, season, artist or album stands for what it holds, in order. Give items, or from, and not both. Every
-        change names the version it was made from in If-Match: an older one is refused with 412 and the queue as it is
+        change names the version it was made from in the version query (the contract can't carry an If-Match header): an older one is refused with 412 and the queue as it is
         now in current, and none is 428. More than 1000 entries is 413 queue_full.
       x-witty-auth: user
       parameters:
-        - { name: If-Match, in: header, schema: { type: integer, format: int64, minimum: 0 }, description: The version this is based on. }
+        - { name: version, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: The version this is based on. }
       requestBody:
         required: true
         content:
@@ -47,7 +47,7 @@ paths:
       summary: Shuffle or repeat. The shuffled order is kept by the server, so it stays the same on every device.
       x-witty-auth: user
       parameters:
-        - { name: If-Match, in: header, schema: { type: integer, format: int64, minimum: 0 }, description: The version this is based on. }
+        - { name: version, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: The version this is based on. }
       requestBody:
         required: true
         content:
@@ -80,7 +80,7 @@ paths:
       summary: Add titles to play next or at the end.
       x-witty-auth: user
       parameters:
-        - { name: If-Match, in: header, schema: { type: integer, format: int64, minimum: 0 }, description: The version this is based on. }
+        - { name: version, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: The version this is based on. }
       requestBody:
         required: true
         content:
@@ -101,7 +101,7 @@ paths:
       x-witty-auth: user
       parameters:
         - { name: entryId, in: path, required: true, schema: { type: string } }
-        - { name: If-Match, in: header, schema: { type: integer, format: int64, minimum: 0 }, description: The version this is based on. }
+        - { name: version, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: The version this is based on. }
       responses:
         '200':
           description: The queue.
@@ -117,7 +117,7 @@ paths:
       x-witty-auth: user
       parameters:
         - { name: entryId, in: path, required: true, schema: { type: string } }
-        - { name: If-Match, in: header, schema: { type: integer, format: int64, minimum: 0 }, description: The version this is based on. }
+        - { name: version, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: The version this is based on. }
       requestBody:
         required: true
         content:
@@ -137,7 +137,7 @@ paths:
       summary: Make an entry the one that is playing.
       x-witty-auth: user
       parameters:
-        - { name: If-Match, in: header, schema: { type: integer, format: int64, minimum: 0 }, description: The version this is based on. }
+        - { name: version, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: The version this is based on. }
       requestBody:
         required: true
         content:
@@ -158,11 +158,10 @@ paths:
       description: >-
         from is the entry that was playing. When it isn't the one playing now (another device moved first) nothing
         changes and the answer is the queue alone. Otherwise the answer is the queue and the playback for the new entry,
-        as startPlayback would answer it. At the end with repeat off there is no next: the queue comes back unchanged with ended true, and no playback. If-Match is
-        checked when it is given.
+        as startPlayback would answer it. At the end with repeat off there is no next: the queue comes back unchanged with ended true, and no playback. version is checked when it is given.
       x-witty-auth: user
       parameters:
-        - { name: If-Match, in: header, schema: { type: integer, format: int64, minimum: 0 }, description: The version this is based on. }
+        - { name: version, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: The version this is based on. }
       requestBody:
         required: true
         content:

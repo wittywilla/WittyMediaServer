@@ -415,6 +415,8 @@ impl Modules {
                 socket: socket::address(self.0.run.path(), &format!("{}-{name}", row.id)),
                 host: self.0.host.clone(),
                 always: p.run == "always",
+                // A process that runs only with an optional permission never starts while it isn't granted.
+                unless: Some(p.opt_in.clone()).filter(|w| !w.is_empty() && !row.grants.iter().any(|g| g == w)),
                 policy: Policy::of(p),
                 token: Arc::new(move || signer.mint(claims.clone(), token::PROCESS)),
                 log: Arc::new(move |line: String| tracing::info!(module, process, "{line}")),

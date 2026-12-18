@@ -50,6 +50,20 @@ def fetch(repo, rev, into):
     run(["git", "checkout", "-q", "FETCH_HEAD"], cwd=into)
 
 
+def prepare(folder, env, log):
+    """What a module makes before `witty pack` checks its files, as its own CI does: the web parts its
+    package.json builds (web/dist/...), and what its build scripts write (views, contracts)."""
+    package = folder / "package.json"
+    if package.exists() and json.loads(package.read_text()).get("scripts", {}).get("build"):
+        npm = shutil.which("npm")
+        if not npm:
+            raise RuntimeError("this module builds web parts with npm, and node isn't installed here")
+        run([npm, "ci", "--no-audit", "--no-fund"], cwd=folder, env=env, log=log)
+        run([npm, "run", "build"], cwd=folder, env=env, log=log)
+    if (folder / "Cargo.toml").exists():
+        run(["cargo", "check", "--locked", "--quiet"], cwd=folder, env=env, log=log)
+
+
 def witty_cli(pins, tools, given):
     if given:
         return pathlib.Path(given)
@@ -132,6 +146,7 @@ def main():
                     # Linux packages are static (musl), with the module's own toolchain.
                     import platform
                     run(["rustup", "target", "add", f"{platform.machine()}-unknown-linux-musl"], cwd=folder, log=log)
+                prepare(folder, env, log)
                 said = run([str(witty), "-C", str(folder), "--json", "pack", "--key", str(key)], env=env, log=log)
                 made = json.loads(said)["packages"]
                 assert len(made) == 1, f"expected one package, got {made}"

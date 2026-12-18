@@ -117,6 +117,9 @@ def main():
                 wanted.add(n)
                 todo += next(s for s in SCENARIOS if s.name == n).needs
 
+    if not pathlib.Path(a.server).is_file():
+        print(f"No server program at {a.server}", file=sys.stderr)
+        return 2
     server = Server(a.server, work / "server", ffmpeg, ffprobe)
     try:
         server.start()

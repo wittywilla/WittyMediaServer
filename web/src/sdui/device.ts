@@ -11,7 +11,7 @@ export type Device = { platform: string; formFactor: string; deviceClass?: strin
 
 // The app's own views a NativeView can ask for. A module's web views aren't asked for: the capability "moduleViews"
 // says an app hosts them, and this one doesn't yet, so it is never sent.
-export const VIEWS = ['guide', 'coverFlow']
+export const VIEWS = ['coverFlow']
 
 export function breakpoint(width: number): string {
   return width < 600 ? 'compact' : width < 840 ? 'medium' : width < 1200 ? 'expanded' : 'large'

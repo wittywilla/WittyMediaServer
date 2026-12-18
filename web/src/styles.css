@@ -6,7 +6,9 @@
    that only sets colours still gets every state right. */
 /* Inter 4.1 (SIL Open Font License, fonts/Inter-OFL.txt), served from here so every screen
    shows the same letters as the brand pictures (docs/BRAND.md) whatever fonts it has. */
-@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("/fonts/InterVariable.woff2") format("woff2"); }
+/* The one Inter every app measures and draws with (WittyModule crates/witty-screens-assets, copied by scripts/sdui-sdk.mjs):
+   its optical size is fixed, so letters are as wide in the browser as the frame measured them. */
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("/fonts/Inter.woff2") format("woff2"); }
 @font-face { font-family: "Inter"; font-style: italic; font-weight: 100 900; font-display: swap; src: url("/fonts/InterVariable-Italic.woff2") format("woff2"); }
 :root {
   /* ---- colour: set by themes (docs/THEMES.md) ---- */

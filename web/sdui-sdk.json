@@ -1,9 +1,11 @@
 {
   "repository": "wittywilla/WittyModule",
-  "branch": "sdk/sdui-0.10",
-  "commit": "13eb1fa52a554de2324b0c950119e56736cfd933",
+  "branch": "sdk/witty-0.10",
+  "commit": "8226c212a9b1799f4842f96081416c6f42c0b713",
   "types": "bindings/typescript/screens.ts",
   "cardStyles": "schemas/sdui/9/catalogue/cardStyles.json",
   "cases": "schemas/sdui/9/cases",
-  "icons": "schemas/sdui/9/catalogue/icons.json"
+  "icons": "schemas/sdui/9/catalogue/icons.json",
+  "font": "crates/witty-screens-assets/fonts/Inter.woff2",
+  "fontLicence": "crates/witty-screens-assets/fonts/OFL.txt"
 }

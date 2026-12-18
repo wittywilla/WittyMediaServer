@@ -433,3 +433,5 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 .frame-failed p { margin: 0; display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
 .frame-failed ul { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); list-style: none; margin: var(--sp-2) 0 0; padding: 0; }
 .frame-failed a { color: var(--accent); }
+/* Reduced motion: nothing in the frame moves (Frame lays it out with window.reduceMotion too). */
+@media (prefers-reduced-motion: reduce) { .sdui-frame *, .player.mini.in-frame { transition: none !important; animation: none !important; } }

@@ -26,7 +26,7 @@ export function hrefFor(a: Action | null | undefined): string | undefined {
 }
 
 // What the frame shows now (FrameState): the app keeps it, and Frame.pick changes it.
-export type FrameState = { current: string; route: string; open: boolean; drawer: number | null; more: boolean; group: string; clock: string; scrolled: boolean }
+export type FrameState = { current: string; route: string; open: boolean; drawer: number | null; more: boolean; group: string; clock: string; scrolled: boolean; corner: { label: string; to: string } | null; dock: number }
 
 // The address changed: its entry becomes the current one, and More or a group opened by hand closes.
 export function followAddress(s: FrameState, menu: Menu | null, pathname: string, search: string): FrameState {

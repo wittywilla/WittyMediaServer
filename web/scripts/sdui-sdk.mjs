@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // The web app's copies of what WittyModule generates for SDUI: the TypeScript types (src/sdui/screens.ts) and the
-// table of card styles (src/sdui/cardStyles.ts), and the icons' shapes (src/sdui/iconPaths.ts). Nobody edits the copies. web/sdui-sdk.json says which commit they
+// table of card styles (src/sdui/cardStyles.ts), the icons' shapes (src/sdui/iconPaths.ts), and the one Inter every app
+// measures and draws with (public/fonts/Inter.woff2, with its licence). Nobody edits the copies. web/sdui-sdk.json says which commit they
 // are from, and the golden cases (test-screens.mjs) are read from the same commit.
 //
 //   node scripts/sdui-sdk.mjs --check            fails when a copy isn't what that commit has
@@ -20,9 +21,18 @@ export const pin = JSON.parse(readFileSync(pinFile, 'utf8'))
 export const typesFile = join(web, 'src/sdui/screens.ts')
 export const stylesFile = join(web, 'src/sdui/cardStyles.ts')
 export const iconsFile = join(web, 'src/sdui/iconPaths.ts')
+// The font, byte for byte, with its licence: the frame measures text with the same letters the Rust apps draw.
+export const fontFiles = [[pin.font, join(web, 'public/fonts/Inter.woff2')], [pin.fontLicence, join(web, 'public/fonts/Inter-OFL.txt')]]
 
 const local = process.env.WITTY_MODULE || ''
 const git = (...args) => execFileSync('git', ['-C', local, ...args], { encoding: 'utf8', maxBuffer: 64 << 20 })
+
+async function bytes(commit, path) {
+  if (local) return execFileSync('git', ['-C', local, 'show', `${commit}:${path}`], { maxBuffer: 64 << 20 })
+  const r = await fetch(`https://raw.githubusercontent.com/${pin.repository}/${commit}/${path}`)
+  if (!r.ok) throw new Error(`${pin.repository} ${path} at ${commit}: ${r.status}`)
+  return Buffer.from(await r.arrayBuffer())
+}
 
 async function read(commit, path) {
   if (local) return git('show', `${commit}:${path}`)
@@ -90,6 +100,11 @@ export async function wrong(commit = pin.commit) {
   if (readFileSync(typesFile, 'utf8') !== await typesOf(commit)) out.push(`src/sdui/screens.ts isn't ${pin.types} at ${commit.slice(0, 9)}`)
   if (readFileSync(stylesFile, 'utf8') !== await stylesOf(commit)) out.push(`src/sdui/cardStyles.ts isn't ${pin.cardStyles} at ${commit.slice(0, 9)}`)
   if (readFileSync(iconsFile, 'utf8') !== await iconsOf(commit)) out.push(`src/sdui/iconPaths.ts isn't ${pin.icons} at ${commit.slice(0, 9)}`)
+  for (const [from, to] of fontFiles) {
+    let have = null
+    try { have = readFileSync(to) } catch { /* missing */ }
+    if (!have || !have.equals(await bytes(commit, from))) out.push(`${to.slice(web.length + 1)} isn't ${from} at ${commit.slice(0, 9)}`)
+  }
   return out
 }
 
@@ -99,15 +114,16 @@ async function main(args) {
     writeFileSync(typesFile, await typesOf(commit))
     writeFileSync(stylesFile, await stylesOf(commit))
     writeFileSync(iconsFile, await iconsOf(commit))
+    for (const [from, to] of fontFiles) writeFileSync(to, await bytes(commit, from))
     writeFileSync(pinFile, JSON.stringify({ ...pin, commit }, null, 2) + '\n')
-    console.log(`SDUI types and card styles copied from ${pin.repository} ${commit.slice(0, 9)}`)
+    console.log(`SDUI types, card styles, icons and Inter copied from ${pin.repository} ${commit.slice(0, 9)}`)
     return 0
   }
   if (!args.includes('--check')) { console.error('usage: node scripts/sdui-sdk.mjs --check [--latest] | --update'); return 2 }
   const bad = await wrong()
   if (args.includes('--latest')) { const now = head(); if (now !== pin.commit) bad.push(...(await wrong(now)).map((x) => `${x}, the latest on ${pin.branch}`)) }
   if (bad.length) { console.error(`${bad.join('\n')}\nRun: node scripts/sdui-sdk.mjs --update`); return 1 }
-  console.log(`SDUI types and card styles are ${pin.repository}'s at ${pin.commit.slice(0, 9)}`)
+  console.log(`SDUI types, card styles, icons and Inter are ${pin.repository}'s at ${pin.commit.slice(0, 9)}`)
   return 0
 }
 

@@ -31,6 +31,7 @@ import { setCommandSpecs } from '../../src/sdui/routes'
 import { readPage } from './read'
 import FrameView from '../../src/sdui/frame/FrameView'
 import { hrefFor } from '../../src/sdui/frame/act'
+import { currentPlace, setCorner } from '../../src/sdui/frame/corner'
 import type { Scene } from '../../src/sdui/frame/scene'
 import { readFrame } from './frame'
 import { lettersReady, measure } from '../../src/sdui/frame/inputs'
@@ -143,4 +144,19 @@ async function sduiAppFrame(menu: Menu) {
   return { frame, afterMore: after.entries?.filter((e) => e.group === 'nav.more').map((e) => e.label), picks }
 }
 
-Object.assign(window, { sduiCase, sduiFrame, sduiAppFrame })
+// The corner (sdui/frame/corner.ts): a view says it plays there; the frame places it, offers Expand and Close, and
+// Close stops it. For --probe checks.
+async function sduiCorner(menu: Menu) {
+  let stopped = 0
+  setCorner({ label: 'Live TV', to: '/tv/watch/7', stop: () => { stopped++; setCorner(null) } })
+  const shown = await sduiAppFrame(menu)
+  for (let i = 0; i < 40 && !currentPlace(); i++) await new Promise((r) => setTimeout(r, 50))
+  const place = currentPlace()
+  const stops = Array.from(document.querySelectorAll<HTMLElement>('.sdui-frame-stop')).filter((e) => /corner/i.test(e.dataset.frameNode || ''))
+  const names = stops.map((e) => e.dataset.frameNode + ':' + e.tagName.toLowerCase() + ':' + (e.getAttribute('aria-label') || ''))
+  stops.find((e) => e.dataset.framePart === 'cornerClose')?.click()
+  await new Promise((r) => setTimeout(r, 100))
+  return { place, names, stopped, after: currentPlace(), picks: shown.picks }
+}
+
+Object.assign(window, { sduiCase, sduiFrame, sduiAppFrame, sduiCorner })

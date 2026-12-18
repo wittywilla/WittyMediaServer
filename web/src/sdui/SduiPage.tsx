@@ -30,7 +30,7 @@ import { OnAComputer, OnAComputerDialog } from '../tvmode/OnAComputer'
 import type { Action, Document, Node } from './screens'
 import { useDevice } from './useSdui'
 import { ask } from '../ui/Overlay'
-import { setPageDocument, setPageRegions } from './regions'
+import { setPageDock, setPageDocument, setPageRegions } from './regions'
 import { date, t, tn, tx, bidi } from '../i18n'
 import { setWords } from './words'
 import './sdui.css'
@@ -147,6 +147,14 @@ export function PageView({ doc, device, handlers, width, children }: { doc: Docu
 
   // The shell's optional regions (status bar, system dock) show what this page gives them, while it shows.
   useEffect(() => { if (inert) return; setPageDocument(doc); return () => setPageDocument(undefined) }, [doc, inert])
+  // The dock's height as drawn, for the frame (FrameState.dock): its corner view stands above it.
+  useEffect(() => {
+    const dock = inert ? null : box.current?.querySelector<HTMLElement>('.sdui-dock')
+    if (!dock) return
+    const seen = new ResizeObserver(() => setPageDock(dock.getBoundingClientRect().height))
+    seen.observe(dock)
+    return () => { seen.disconnect(); setPageDock(0) }
+  }, [doc, inert])
   useEffect(() => { if (inert) return; setPageRegions(doc.regions && { statusBar: doc.regions.statusBar?.map((s) => (s.text ? { ...s, text: tx(s.text) } : s)), systemDock: doc.regions.systemDock?.map((d) => ({ ...d, label: tx(d.label) })) }); return () => setPageRegions(undefined) }, [doc.regions, inert])
 
   // The arrows of a remote, a game pad or the keyboard follow the page's order.
@@ -174,7 +182,7 @@ export function PageView({ doc, device, handlers, width, children }: { doc: Docu
   // grid is labelled Collections for screen readers but draws no heading, which left the page with no title at all.
   // A native view that draws its own head: the TV guide, or one whose page says so (ownHeading).
   // Others (WittyInk's bookshelf starts with its tabs) are under the page's title, as any other row is (#874).
-  const drawsOwnHead = (n: typeof first) => n?.type === 'NativeView' && (n.node.props?.view === 'guide' || n.node.props?.ownHeading === true)
+  const drawsOwnHead = (n: typeof first) => n?.type === 'NativeView' && (n.node.props?.ownHeading === true)
   const sameWords = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
   const inSettings = useInSettings()
   const ownHeading = !first || homeWithPicture || first.type === 'Hero' || first.type === 'DetailHeader' || drawsOwnHead(first) || (first.type === 'Text' && first.node.props?.role === 'pageTitle')

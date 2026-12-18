@@ -45,15 +45,15 @@ axum features each crate uses. Then move the pin, measure against the 16 MB budg
 3. The limits dialog's missing parts (WEB-261: other kinds' ages, always and never titles, collections), the
    activity log (RT4-147), a child asking for extra time (RT2-098), and `GET`/`PUT /me/limits` (SET-227).
 
-**Status (2026-12-17, evening):** #1129 (01533a11, SDK a514288) is blocked on two things.
-1. **The SDK's zip 4.6.1:** six RustSec advisories, and witty-hostkit opens module packages with it. The SDK session is
-   asked to move to a fixed zip (9.x); then move the pin.
-2. **Size:** the Linux musl release measured 17.03 MB against a budget of 16 (macOS: 12.91 MB thin, 12.15 fat).
-   01533a11 switches to lto "fat"; read its Linux number. If it is still over, find what makes Linux about 4 MB bigger
-   than macOS (asked of the SDK session), rather than raising the budget. The goal is back toward 12 MB.
-01533a11 also carries #1116's deny.toml change (ISC, Unlicense, RUSTSEC-2026-0620).
-#1117 (head fb3f0518) is approved with both must-fixes; merge it when green. Then retarget #1126 to rust-server-0.10
-and merge it. Sockets' server side goes into RS5d and RS5f (WittyModule `docs/reference/host-api.md`, `errors.md`).
+**Status (2026-12-18):** #1117 (library and playing core) is merged; core fixed its last Windows test failures, and
+the base got #1116's deny.toml change (23c484e4). #1126 (child shim in `main`) is retargeted and brought up to date;
+merge it when green.
+#1129 (module host, 6a70f084) is pinned at SDK aaad5d9 (zip 9.9.0, no advisories) with lto "fat". Only the size
+budget fails: Linux musl 16.20 MB against 16 (it was 17.03 on thin), and the base now holds the library too. Don't
+raise the budget: the goal is back toward 12 MB. Find what makes the Linux musl build about 4 MB bigger than macOS.
+The SDK rules out its own crates (no Linux-only parts that the server links), so look at musl's libc and allocator,
+and at `cargo bloat --target x86_64-unknown-linux-musl` against the darwin build. Then merge.
+The SDK head past aaad5d9 (998c9b5 on) needs Rust 1.96: move rust-toolchain.toml and CI to 1.96 when the pin moves on.
 
 **Also owed (SDK sdk/witty-0.10, from SDUI):** when RS5c and RS5f are built, support two SDK forms.
 - **Settings rows (2999231):** `colour` and `folder` rows, both validated by `check_setting`. Folder rows appear only on

@@ -147,7 +147,9 @@ async fn log_files_are_downloaded_by_name_only() {
         assert_eq!(status, StatusCode::OK);
         assert!(headers["content-disposition"].to_str().unwrap().contains(&file.name));
     }
-    assert_eq!(server.raw("GET", "/api/v2/logs/files/missing.log", Some(&a), None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(server.raw("GET", "/api/v2/logs/files/missing.log", Some(&a), None).await.0, StatusCode::BAD_REQUEST);
+    let old = "/api/v2/logs/files/server-2000-01-01.log";
+    assert_eq!(server.raw("GET", old, Some(&a), None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(server.raw("GET", "/api/v2/logs/files/..%2Fsecret", Some(&a), None).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(server.raw("GET", "/api/v2/logs/files/missing.log", Some(&b), None).await.0, StatusCode::FORBIDDEN);
 }

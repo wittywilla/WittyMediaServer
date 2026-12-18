@@ -1,0 +1,378 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /remote:
+    get:
+      operationId: getRemote
+      tags: [remote]
+      summary: The remote access settings (the way in from away from home) and how they stand.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The settings and the status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteView' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: changeRemote
+      tags: [remote]
+      summary: >-
+        Change the remote access settings that are given, all or none of them, and leave the others. What can't be
+        started right away (a certificate that doesn't fit its key, a port that's taken) is saved all the same, and the
+        answer's error says what to change.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RemoteChange' }
+      responses:
+        '200':
+          description: The settings and the status, as they are now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteView' }
+        default: { $ref: '#/components/responses/Problem' }
+  /remote/status:
+    get:
+      operationId: getRemoteStatus
+      tags: [remote]
+      summary: >-
+        How remote access stands, in the words every app and the tray use. For anyone signed in, and for programs on the
+        server's own computer, which need no account. 401 for anyone else.
+      x-witty-auth: public
+      responses:
+        '200':
+          description: The standing and the address from outside.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+  /remote/check:
+    post:
+      operationId: checkRemote
+      tags: [remote]
+      summary: >-
+        Run the checklist from inside the house: the outside address, the domain name, the HTTPS port, and whether the
+        address answers. Without an outside address it stops at the first step.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The steps.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteCheck' }
+        default: { $ref: '#/components/responses/Problem' }
+  /remote/router:
+    post:
+      operationId: lookForRouter
+      tags: [remote]
+      summary: Look for a router that can forward the port by itself. Takes up to 10 seconds, changes nothing on the router, and the finding is kept for the status.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: What the router said.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteRouter' }
+        default: { $ref: '#/components/responses/Problem' }
+  /remote/certificate:
+    post:
+      operationId: obtainCertificate
+      tags: [remote]
+      summary: Ask Let's Encrypt for the HTTPS certificate now. It goes on in the background, and the status follows it. 400 unless HTTPS is running with Let's Encrypt.
+      x-witty-auth: admin
+      responses:
+        '202':
+          description: Asked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteView' }
+        default: { $ref: '#/components/responses/Problem' }
+  /remote/lockouts:
+    delete:
+      operationId: clearRemoteLockouts
+      tags: [remote]
+      summary: Let everyone try signing in again, after wrong passwords made them wait.
+      x-witty-auth: admin
+      responses:
+        '204': { description: Cleared. }
+        default: { $ref: '#/components/responses/Problem' }
+  /remote/plain-sessions:
+    delete:
+      operationId: endPlainSessions
+      tags: [remote]
+      summary: Sign out every device whose sign-in crossed the internet without encryption.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: Ended.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteEnded' }
+        default: { $ref: '#/components/responses/Problem' }
+  /remote/test:
+    post:
+      operationId: startRemoteTest
+      tags: [remote]
+      summary: >-
+        Start an outside test: a one-time address that something outside the house has to visit, such as a phone on
+        mobile data. It lasts 15 minutes. 400 unless the address is one of the status's addresses.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RemoteTestStart' }
+      responses:
+        '201':
+          description: The test, with the address to visit.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteTest' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    RemoteMethod:
+      type: string
+      description: 'How the way in is made: tailscale or netbird (a VPN), router (a forwarded port), proxy (a reverse proxy), vps (a rented server in front). Empty means none is chosen.'
+      enum: ['', tailscale, netbird, router, proxy, vps]
+    HttpsMode:
+      type: string
+      description: 'off: no encrypted port. acme: a certificate from Let''s Encrypt. cert: the certificate and key files you give.'
+      enum: [off, acme, cert]
+    RemoteSettings:
+      type: object
+      required:
+        - enabled
+        - method
+        - publicUrl
+        - trustedProxies
+        - homeNets
+        - awayNets
+        - maxHeight
+        - maxBitrate
+        - httpsMode
+        - httpsPort
+        - domain
+        - email
+        - acceptTerms
+        - certFile
+        - keyFile
+        - portMapping
+        - externalPort
+        - allowPlainAway
+      properties:
+        enabled: { type: boolean, description: Devices away from home may connect. }
+        method: { $ref: '#/components/schemas/RemoteMethod' }
+        publicUrl: { type: string, description: 'The address people use from away, https only, such as https://media.example.com.' }
+        trustedProxies: { type: string, description: 'Reverse proxies whose forwarded addresses are believed: addresses or networks, separated by commas.' }
+        homeNets: { type: string, description: 'Extra networks that count as home, separated by commas.' }
+        awayNets: { type: string, description: 'Networks that count as away even when they look like home, separated by commas.' }
+        maxHeight: { type: integer, format: int32, description: 'The tallest picture sent to devices away from home: 360, 480, 720, 1080, 1440 or 2160. 0 is no limit.' }
+        maxBitrate: { type: string, description: 'The most sent to devices away from home, such as 4M. Empty is no limit.' }
+        httpsMode: { $ref: '#/components/schemas/HttpsMode' }
+        httpsPort: { type: integer, format: int32, description: 'The port of the encrypted listener.' }
+        domain: { type: string, description: 'The domain a Let''s Encrypt certificate is for.' }
+        email: { type: string, description: 'Where Let''s Encrypt writes about the certificate. Optional.' }
+        acceptTerms: { type: boolean, description: 'Whether Let''s Encrypt''s subscriber agreement is accepted.' }
+        certFile: { type: string, description: The full path of your own certificate. }
+        keyFile: { type: string, description: The full path of its key. }
+        portMapping: { type: boolean, description: Ask the home router to forward the encrypted port. }
+        externalPort: { type: integer, format: int32, description: 'The port people use from outside.' }
+        allowPlainAway: { type: boolean, description: 'Let the internet in without encryption. Anyone on the way can read passwords and what is watched.' }
+    RemoteChange:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean }
+        method: { $ref: '#/components/schemas/RemoteMethod' }
+        publicUrl: { type: string, maxLength: 300 }
+        trustedProxies: { type: string, maxLength: 2000 }
+        homeNets: { type: string, maxLength: 2000 }
+        awayNets: { type: string, maxLength: 2000 }
+        maxHeight: { type: integer, format: int32, minimum: 0, maximum: 2160 }
+        maxBitrate: { type: string, maxLength: 20 }
+        httpsMode: { $ref: '#/components/schemas/HttpsMode' }
+        httpsPort: { type: integer, format: int32, minimum: 0, maximum: 65535, description: 0 is the usual 9443. }
+        domain: { type: string, maxLength: 253 }
+        email: { type: string, maxLength: 254 }
+        acceptTerms: { type: boolean }
+        certFile: { type: string, maxLength: 1000 }
+        keyFile: { type: string, maxLength: 1000 }
+        portMapping: { type: boolean }
+        externalPort: { type: integer, format: int32, minimum: 0, maximum: 65535, description: 0 is the usual 443. }
+        allowPlainAway:
+          type: boolean
+          description: >-
+            Turning this on takes acceptPlainAway, and a session confirmed with the password a little while ago
+            (confirmMe). Turning it off signs out the sessions made without encryption.
+        acceptPlainAway: { type: boolean, description: 'You accept what an unencrypted way in risks. Needed to turn allowPlainAway on.' }
+    StandingLevel:
+      type: string
+      description: good is working as chosen, waiting is asked for and not working yet, fault is something broken.
+      enum: [good, waiting, fault]
+    RemoteStanding:
+      type: object
+      required: [level, subject, summary, home, away, checked]
+      properties:
+        level: { $ref: '#/components/schemas/StandingLevel' }
+        subject: { type: string, description: 'What it is about, with the short answer.' }
+        summary: { type: string, description: 'The whole answer, in a sentence or two.' }
+        home: { type: string, description: Devices at home. }
+        away: { type: string, description: Devices away from home. }
+        checked: { type: string, description: How that is known. }
+        warning: { type: string, description: 'Stays while the internet is let in unencrypted.' }
+    RemoteStatus:
+      type: object
+      required: [standing, publicUrl]
+      properties:
+        standing: { $ref: '#/components/schemas/RemoteStanding' }
+        publicUrl: { type: string, description: 'Empty until there is one.' }
+    RemoteRouteKind:
+      type: string
+      enum: [home, vpn, https, plain, proxy]
+    RouteState:
+      type: string
+      description: ok has been seen working or proven, waiting is set up and not seen yet, problem has a detail that says what is wrong.
+      enum: [ok, waiting, problem]
+    RemoteRoute:
+      type: object
+      required: [kind, label, state, urls]
+      properties:
+        kind: { $ref: '#/components/schemas/RemoteRouteKind' }
+        label: { type: string }
+        state: { $ref: '#/components/schemas/RouteState' }
+        urls: { type: array, items: { type: string } }
+        detail: { type: string }
+    NoticeLevel:
+      type: string
+      enum: [warn, info]
+    RemoteNotice:
+      type: object
+      required: [level, text]
+      properties:
+        level: { $ref: '#/components/schemas/NoticeLevel' }
+        text: { type: string }
+        link: { type: string, description: 'A path in the app.' }
+    ClientPlace:
+      type: string
+      description: 'Where a request came from: machine is the server''s own computer, home the home network, vpn a VPN, internet anywhere else.'
+      enum: [machine, home, vpn, internet]
+    RemoteYou:
+      type: object
+      required: [place, via, ip]
+      properties:
+        place: { $ref: '#/components/schemas/ClientPlace' }
+        via: { type: string, description: 'http or https.' }
+        ip: { type: string }
+    RemoteVpn:
+      type: object
+      required: [kind, ip]
+      properties:
+        kind: { type: string, description: 'Tailscale, NetBird or VPN.' }
+        ip: { type: string }
+    RemoteCertificate:
+      type: object
+      required: [names, issuer, expiresAt, daysLeft, selfSigned]
+      properties:
+        names: { type: array, items: { type: string } }
+        issuer: { type: string }
+        expiresAt: { type: string, format: date-time }
+        daysLeft: { type: integer, format: int64, description: Whole days left. Negative once it has ended. }
+        selfSigned: { type: boolean }
+    RemoteHttps:
+      type: object
+      required: [mode, running, port, obtaining]
+      properties:
+        mode: { $ref: '#/components/schemas/HttpsMode' }
+        running: { type: boolean, description: The encrypted port is open. }
+        port: { type: integer, format: int32 }
+        error: { type: string, description: What is wrong, when something is. }
+        obtaining: { type: boolean, description: A certificate is being asked for now. }
+        certificate: { $ref: '#/components/schemas/RemoteCertificate' }
+    RemoteMapping:
+      type: object
+      required: [on, shared, working]
+      properties:
+        on: { type: boolean, description: The router is being asked to forward the port. }
+        protocol: { type: string }
+        externalIp: { type: string }
+        shared: { type: boolean, description: 'The router''s outside address is shared with others, so nothing from the internet can reach it.' }
+        working: { type: boolean, description: Every port is forwarded and the outside address is a public one. }
+        error: { type: string }
+    RemoteRouter:
+      type: object
+      required: [found, shared, checkedAt]
+      properties:
+        found: { type: boolean, description: A router answered. }
+        protocol: { type: string }
+        externalIp: { type: string }
+        shared: { type: boolean }
+        error: { type: string }
+        checkedAt: { type: string, format: date-time }
+    RemoteHit:
+      type: object
+      required: [at, place, via, ip, proof]
+      properties:
+        at: { type: string, format: date-time }
+        place: { $ref: '#/components/schemas/ClientPlace' }
+        via: { type: string }
+        ip: { type: string }
+        proof: { type: boolean, description: 'It really came from outside the house.' }
+    RemoteTest:
+      type: object
+      required: [url, expiresAt]
+      properties:
+        url: { type: string, description: The address to visit from outside. }
+        expiresAt: { type: string, format: date-time }
+        hit: { $ref: '#/components/schemas/RemoteHit' }
+    RemoteTestStart:
+      type: object
+      additionalProperties: false
+      required: [address]
+      properties:
+        address: { type: string, maxLength: 300, description: 'One of the status''s addresses.' }
+    RemoteView:
+      type: object
+      required: [settings, forced, standing, publicUrl, routes, notices, you, vpns, https, mapping, addresses, homePort, plainSessions]
+      properties:
+        settings: { $ref: '#/components/schemas/RemoteSettings' }
+        forced: { type: boolean, description: 'A flag, a variable or the config file turns remote access on, and outranks the settings.' }
+        standing: { $ref: '#/components/schemas/RemoteStanding' }
+        publicUrl: { type: string, description: 'Where the server is reached from outside, as far as known.' }
+        routes: { type: array, items: { $ref: '#/components/schemas/RemoteRoute' } }
+        notices: { type: array, items: { $ref: '#/components/schemas/RemoteNotice' } }
+        you: { $ref: '#/components/schemas/RemoteYou' }
+        vpns: { type: array, items: { $ref: '#/components/schemas/RemoteVpn' }, description: The VPNs found on this computer. }
+        https: { $ref: '#/components/schemas/RemoteHttps' }
+        mapping: { $ref: '#/components/schemas/RemoteMapping' }
+        router: { $ref: '#/components/schemas/RemoteRouter' }
+        test: { $ref: '#/components/schemas/RemoteTest' }
+        lastProof: { $ref: '#/components/schemas/RemoteHit' }
+        addresses: { type: array, items: { type: string }, description: What an outside test can try. }
+        homePort: { type: string }
+        error: { type: string, description: 'Why the saved settings could not be put to use, when they could not.' }
+        plainSessions: { type: integer, format: int32, description: 'How many sessions were made without encryption from away.' }
+        ended: { type: integer, format: int32, description: 'After a change: how many sessions it signed out.' }
+    RemoteStepState:
+      type: string
+      enum: [ok, warn, fail]
+    RemoteStep:
+      type: object
+      required: [name, state, detail]
+      properties:
+        name: { type: string }
+        state: { $ref: '#/components/schemas/RemoteStepState' }
+        detail: { type: string }
+    RemoteCheck:
+      type: object
+      required: [steps]
+      properties:
+        steps: { type: array, items: { $ref: '#/components/schemas/RemoteStep' } }
+    RemoteEnded:
+      type: object
+      required: [ended]
+      properties:
+        ended: { type: integer, format: int32 }

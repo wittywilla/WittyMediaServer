@@ -226,13 +226,16 @@ fn unerase<T: 'static, E: From<Error> + 'static>(done: Erased) -> Result<T, E> {
     }
 }
 
-#[inline(never)]
-async fn blocking(work: impl FnOnce() -> Result<Erased, Error> + Send + 'static) -> Result<Erased, Error> {
+async fn blocking<T, E>(work: impl FnOnce() -> Result<T, E> + Send + 'static) -> Result<T, E>
+where
+    T: Send + 'static,
+    E: From<Error> + Send + 'static,
+{
     match tokio::task::spawn_blocking(work).await {
         Ok(result) => result,
         Err(error) => {
             tracing::error!(%error, "work on the database was cut off");
-            Err(Error::Stopped)
+            Err(Error::Stopped.into())
         }
     }
 }

@@ -5235,6 +5235,10 @@ pub struct NextUp {
     /// How many seconds to count down first.
     #[serde(rename = "countdownSec")]
     pub countdown_sec: i32,
+    /// When to offer it: the start of the credits, when the title has them. Left out, near the end.
+    #[serde(rename = "showAtMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_at_ms: Option<i64>,
 }
 
 impl Validate for NextUp {
@@ -5248,6 +5252,9 @@ impl Validate for NextUp {
         let v = &self.countdown_sec;
         check::range(i64::from(*v), Some(0), None, &format!("{at}/countdownSec"))?;
 
+        if let Some(v) = &self.show_at_ms {
+            check::range(*v, Some(0), None, &format!("{at}/showAtMs"))?;
+        }
         Ok(())
     }
 }
@@ -5267,6 +5274,11 @@ pub struct Playback {
     /// `next`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<NextUp>,
+    /// Intro, recap, credits and preview, from the title's stored markers. Empty when there are none.
+    pub segments: Vec<PlaybackSegment>,
+    /// `stereo3d`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stereo3d: Option<Stereo3d>,
     /// Set when a module plays this title (a disc, with its menus): the route of that module, relative to the server's address. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<String>,
@@ -5312,6 +5324,17 @@ impl Validate for Playback {
 
         if let Some(v) = &self.next {
             v.validate(&format!("{at}/next"))?;
+        }
+        let v = &self.segments;
+        {
+            let at = &format!("{at}/segments");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.stereo3d {
+            v.validate(&format!("{at}/stereo3d"))?;
         }
         let v = &self.reasons;
         {
@@ -5415,11 +5438,116 @@ pub struct PlaybackChapter {
     /// `title`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// The picture id of a still of the chapter, when there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
 }
 
 impl Validate for PlaybackChapter {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
+    }
+}
+
+/// `SegmentKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SegmentKind {
+    /// `intro`
+    #[serde(rename = "intro")]
+    Intro,
+    /// `recap`
+    #[serde(rename = "recap")]
+    Recap,
+    /// `credits`
+    #[serde(rename = "credits")]
+    Credits,
+    /// `preview`
+    #[serde(rename = "preview")]
+    Preview,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SegmentKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Intro => "intro",
+            Self::Recap => "recap",
+            Self::Credits => "credits",
+            Self::Preview => "preview",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SegmentKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of intro, recap, credits, preview")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `PlaybackSegment`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaybackSegment {
+    /// `kind`
+    pub kind: SegmentKind,
+    /// `startMs`
+    #[serde(rename = "startMs")]
+    pub start_ms: i64,
+    /// `endMs`
+    #[serde(rename = "endMs")]
+    pub end_ms: i64,
+}
+
+impl Validate for PlaybackSegment {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// How a 3D picture is packed. sbs is side by side, tab is top and bottom, and mvc is multi-view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Stereo3d {
+    /// `sbs`
+    #[serde(rename = "sbs")]
+    Sbs,
+    /// `tab`
+    #[serde(rename = "tab")]
+    Tab,
+    /// `mvc`
+    #[serde(rename = "mvc")]
+    Mvc,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl Stereo3d {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Sbs => "sbs",
+            Self::Tab => "tab",
+            Self::Mvc => "mvc",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for Stereo3d {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of sbs, tab, mvc")),
+            _ => Ok(()),
+        }
     }
 }
 

@@ -9329,6 +9329,12 @@
             "format": "int32",
             "minimum": 0,
             "description": "How many seconds to count down first."
+          },
+          "showAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "When to offer it: the start of the credits, when the title has them. Left out, near the end."
           }
         }
       },
@@ -9345,7 +9351,8 @@
           "positionMs",
           "audioTracks",
           "subtitleTracks",
-          "chapters"
+          "chapters",
+          "segments"
         ],
         "properties": {
           "id": {
@@ -9363,6 +9370,16 @@
           },
           "next": {
             "$ref": "#/components/schemas/NextUp"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackSegment"
+            },
+            "description": "Intro, recap, credits and preview, from the title's stored markers. Empty when there are none."
+          },
+          "stereo3d": {
+            "$ref": "#/components/schemas/Stereo3d"
           },
           "route": {
             "type": "string",
@@ -9453,8 +9470,51 @@
           },
           "title": {
             "type": "string"
+          },
+          "picture": {
+            "type": "string",
+            "description": "The picture id of a still of the chapter, when there is one."
           }
         }
+      },
+      "SegmentKind": {
+        "type": "string",
+        "enum": [
+          "intro",
+          "recap",
+          "credits",
+          "preview"
+        ]
+      },
+      "PlaybackSegment": {
+        "type": "object",
+        "required": [
+          "kind",
+          "startMs",
+          "endMs"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SegmentKind"
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "endMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Stereo3d": {
+        "type": "string",
+        "description": "How a 3D picture is packed. sbs is side by side, tab is top and bottom, and mvc is multi-view.",
+        "enum": [
+          "sbs",
+          "tab",
+          "mvc"
+        ]
       },
       "PlaybackRate": {
         "type": "object",

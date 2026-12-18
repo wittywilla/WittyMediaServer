@@ -1175,6 +1175,8 @@ export interface NextUp {
   autoplay: boolean
   /** How many seconds to count down first. */
   countdownSec: number
+  /** When to offer it: the start of the credits, when the title has them. Left out, near the end. */
+  showAtMs?: number
 }
 
 export interface Playback {
@@ -1184,6 +1186,9 @@ export interface Playback {
   hasVideo: boolean
   method: PlaybackMethod
   next?: NextUp
+  /** Intro, recap, credits and preview, from the title's stored markers. Empty when there are none. */
+  segments: PlaybackSegment[]
+  stereo3d?: Stereo3d
   /** Set when a module plays this title (a disc, with its menus): the route of that module, relative to the server's address. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used. */
   route?: string
   /** Why it isn't direct. Empty when it is. */
@@ -1211,7 +1216,20 @@ export interface PlaybackChapter {
   startMs: number
   endMs: number
   title?: string
+  /** The picture id of a still of the chapter, when there is one. */
+  picture?: string
 }
+
+export type SegmentKind = 'intro' | 'recap' | 'credits' | 'preview' | (string & {})
+
+export interface PlaybackSegment {
+  kind: SegmentKind
+  startMs: number
+  endMs: number
+}
+
+/** How a 3D picture is packed. sbs is side by side, tab is top and bottom, and mvc is multi-view. */
+export type Stereo3d = 'sbs' | 'tab' | 'mvc' | (string & {})
 
 export interface PlaybackRate {
   /** How fast it plays, 100 being normal speed. */
@@ -1856,6 +1874,7 @@ export const LIMITS = {
   },
   NextUp: {
     countdownSec: { minimum: 0 },
+    showAtMs: { minimum: 0 },
   },
   PlaybackRate: {
     ratePercent: { minimum: 1, maximum: 10000 },

@@ -89,7 +89,7 @@ async fn entries_summary_and_bundle_are_for_admins() {
     owner.get_log_summary().await.unwrap();
     assert_eq!(code(bea.get_log_summary().await), "forbidden");
     let preview = owner.preview_log_bundle(&PreviewLogBundleQuery::default()).await.unwrap();
-    assert!(!preview.files.is_empty() || preview.total_bytes >= 0);
+    assert!(preview.total >= 0);
     assert_eq!(code(bea.preview_log_bundle(&PreviewLogBundleQuery::default()).await), "forbidden");
     let (status, headers, _) = server.raw("GET", "/api/v2/logs/bundle", Some(&a), None).await;
     assert_eq!(status, StatusCode::OK);
@@ -167,7 +167,18 @@ async fn devices_report_their_errors_within_limits() {
         app: Some("web".into()),
         version: Some("1".into()),
         device: Some("test".into()),
-        events: vec![ClientEvent { message: "it broke".into(), ..Default::default() }],
+        events: vec![ClientEvent {
+            level: None,
+            kind: None,
+            message: "it broke".into(),
+            stack: None,
+            page: None,
+            session: None,
+            request: None,
+            module: None,
+            count: None,
+            time: None,
+        }],
     };
     bea.report_client_errors(&report).await.unwrap();
     owner.report_client_errors(&report).await.unwrap();

@@ -235,7 +235,7 @@ impl Service {
     /// started: [`Service::resume`] does that, when the owner has it on.
     pub async fn start(db: Db, helper: Arc<dyn Helper>) -> Result<Service, Error> {
         db.steps("p2p", STEPS).await?;
-        let listed = db.read(|c| store::devices(c)).await?;
+        let listed = db.read(store::devices).await?;
         let minute = Duration::from_secs(60);
         let inner = Inner {
             db,
@@ -726,7 +726,7 @@ impl Service {
 
     /// The owner's choices.
     pub async fn settings(&self) -> Result<Settings, Error> {
-        self.inner.db.read(|c| Settings::read(c)).await
+        self.inner.db.read(Settings::read).await
     }
 
     /// The port in use: the one the machine sets, or the one chosen.
@@ -799,7 +799,7 @@ impl Service {
     // ---------------------------------------------------------------- the key
 
     async fn seed(&self) -> Result<Seed, Error> {
-        let kept = self.inner.db.read(|c| store::seed(c)).await?;
+        let kept = self.inner.db.read(store::seed).await?;
         if let Some(seed) = kept.and_then(|text| Seed::parse(&text).ok()) {
             return Ok(seed);
         }
@@ -816,13 +816,13 @@ impl Service {
                 Ok::<_, Error>(())
             })
             .await?;
-        let kept = self.inner.db.read(|c| store::seed(c)).await?;
+        let kept = self.inner.db.read(store::seed).await?;
         kept.and_then(|text| Seed::parse(&text).ok()).ok_or_else(|| Error::Kept("the connection key".into()))
     }
 
     /// The server's connection ID, once it has a key (the first time peer to peer starts).
     pub async fn server_id(&self) -> Result<Option<String>, Error> {
-        let kept = self.inner.db.read(|c| store::seed(c)).await?;
+        let kept = self.inner.db.read(store::seed).await?;
         Ok(kept.and_then(|text| Seed::parse(&text).ok()).map(|s| s.id()))
     }
 
@@ -1007,12 +1007,13 @@ impl Service {
 
     /// Accounts were deleted, and their devices went with them: reads the list again.
     pub async fn accounts_changed(&self) {
-        let Ok(listed) = self.inner.db.read(|c| store::devices(c)).await else { return };
-        let before = self.inner.devices.read().unwrap_or_else(PoisonError::into_inner).len();
-        let mut devices = self.inner.devices.write().unwrap_or_else(PoisonError::into_inner);
-        devices.retain(|id, _| listed.iter().any(|d| d.id == *id));
-        let gone = before != devices.len();
-        drop(devices);
+        let Ok(listed) = self.inner.db.read(store::devices).await else { return };
+        let gone = {
+            let mut devices = self.inner.devices.write().unwrap_or_else(PoisonError::into_inner);
+            let before = devices.len();
+            devices.retain(|id, _| listed.iter().any(|d| d.id == *id));
+            before != devices.len()
+        };
         // Their invites and codes went too.
         if gone || self.running() {
             self.refresh().await;

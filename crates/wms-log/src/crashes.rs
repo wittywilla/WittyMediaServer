@@ -133,7 +133,7 @@ pub fn part_path(dir: &Path, id: &str, part: &str) -> Option<PathBuf> {
 /// Writes a report of what is happening now, with the flight recorder's last minutes and the execution trace beside
 /// it, because something just went wrong. The report is marked seen: the one who asked has seen it.
 pub fn save_evidence(dir: &Path, logger: &Logger, summary: &str) -> std::io::Result<Crash> {
-    let now = time::OffsetDateTime::now_utc().unix_timestamp_nanos();
+    let now = jiff::Timestamp::now().as_nanosecond();
     let body = format!("Message: {summary}\n\n{}", crate::calls::in_flight());
     // Each save is its own report, however alike two are.
     let path = crash::write_report(dir, "saved", &now.to_string(), &body)?

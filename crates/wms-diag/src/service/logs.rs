@@ -11,7 +11,6 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use wms_log::{
     Level, ModuleLog, Record, Settings, bundle, crashes, level, query,
     sanitize::Known,
@@ -548,7 +547,12 @@ impl Diag {
                 writer::is_log_file(&name).then(|| FileInfo {
                     name,
                     size: meta.len(),
-                    modified: meta.modified().map(|t| rfc3339(t.into())).unwrap_or_default(),
+                    modified: meta
+                        .modified()
+                        .ok()
+                        .and_then(|t| jiff::Timestamp::try_from(t).ok())
+                        .map(rfc3339)
+                        .unwrap_or_default(),
                 })
             })
             .collect()
@@ -683,9 +687,7 @@ impl Diag {
             None => None,
         };
         let before = match &a.before {
-            Some(t) => {
-                Some(OffsetDateTime::parse(t, &Rfc3339).map_err(|_| Error::invalid("/before", "That isn't a time."))?)
-            }
+            Some(t) => Some(t.parse::<jiff::Timestamp>().map_err(|_| Error::invalid("/before", "That isn't a time."))?),
             None => None,
         };
         let session = a.session.as_deref().map(|s| plain("/session", s)).transpose()?;
@@ -821,9 +823,7 @@ impl Diag {
         .await
         .map_err(|e| Error::System(e.to_string()))?
         .map_err(|e| Error::System(format!("The bundle couldn't be made: {e}")))?;
-        let stamp = OffsetDateTime::now_utc()
-            .format(time::macros::format_description!("[year][month][day]-[hour][minute][second]"))
-            .unwrap_or_default();
+        let stamp = jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S").to_string();
         let name = format!("wittymediaserver-logs-{}{stamp}.zip", if sanitized { "sanitized-" } else { "" });
         tracing::info!(target: "server", days, sanitized, "support bundle made");
         Ok((name, zip))
@@ -881,7 +881,7 @@ impl Diag {
         .await
         .unwrap_or_default();
         Summary {
-            time: rfc3339(OffsetDateTime::now_utc()),
+            time: rfc3339(jiff::Timestamp::now()),
             version: env!("CARGO_PKG_VERSION").into(),
             uptime_sec,
             system: made.0,

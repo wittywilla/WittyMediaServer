@@ -154,6 +154,6 @@ impl Diag {
 }
 
 /// Seconds since 1970 as RFC 3339, in UTC.
-pub(crate) fn rfc3339(t: time::OffsetDateTime) -> String {
-    t.format(&time::format_description::well_known::Rfc3339).unwrap_or_default()
+pub(crate) fn rfc3339(t: jiff::Timestamp) -> String {
+    t.to_string()
 }

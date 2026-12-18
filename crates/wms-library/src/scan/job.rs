@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc};
-use wms_core::{Change, Core, Viewer};
+use wms_core::{Change, Core};
 use wms_media::Budget;
 use wms_scan::names::LibraryKind as Kind;
 use wms_scan::names::{RuleSet, ScanProfile};
@@ -149,7 +149,6 @@ pub(crate) struct Handle {
 
 pub(crate) struct Inner {
     pub(crate) library: Library,
-    pub(crate) viewer: Viewer,
     hooks: Arc<dyn DynHooks>,
     pub(crate) cfg: ScanConfig,
     slot: Arc<Semaphore>,
@@ -179,13 +178,11 @@ fn core_error(e: wms_core::Error) -> Error {
 }
 
 impl Scanner {
-    /// A scan job over the library. `viewer` is an administrator, whose view of the libraries and their folders the
-    /// scan uses.
-    pub fn new(library: Library, viewer: Viewer, hooks: impl ScanHooks, cfg: ScanConfig) -> Scanner {
+    /// A scan job over the library. It reads the libraries and their folders as the server's own work.
+    pub fn new(library: Library, hooks: impl ScanHooks, cfg: ScanConfig) -> Scanner {
         Scanner {
             inner: Arc::new(Inner {
                 library,
-                viewer,
                 hooks: Arc::new(Adapter(Arc::new(hooks))),
                 cfg,
                 slot: Arc::new(Semaphore::new(1)),
@@ -201,7 +198,7 @@ impl Scanner {
     /// a restart cut short carries on instead of starting over, unless a full rescan is asked for over a changes one.
     pub async fn start(&self, library: i64, mode: ScanMode) -> Result<Started, Error> {
         let inner = &self.inner;
-        let lib = inner.library.core.library(&inner.viewer, library).await.map_err(core_error)?;
+        let lib = inner.library.core.library_for_server(library).await.map_err(core_error)?;
         let word = lib.kind.word();
         let kind = Kind::parse(word).unwrap_or(Kind::Videos);
         let module = inner.cfg.modules.as_ref().and_then(|m| m.scan_module(word));

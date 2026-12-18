@@ -5,7 +5,7 @@ use std::path::Path;
 
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::{Core, Error, Viewer, clean_name, events::Change, now};
+use crate::{Core, Error, Limits, Viewer, clean_name, events::Change, now};
 
 /// What a library holds. The words are 0.9's. What each kind scans is the library's own (wms-scan); a kind that a
 /// module looks after still needs its word, so the module's library can be made.
@@ -173,11 +173,26 @@ fn for_viewer(c: &Connection, mut library: Library, admin: bool) -> Result<Libra
 impl Core {
     /// The libraries this person may open, by name.
     pub async fn libraries(&self, viewer: &Viewer) -> Result<Vec<Library>, Error> {
-        let (admin, limits) = (viewer.is_admin(), viewer.limits.clone());
+        self.list_libraries(viewer.is_admin(), Some(viewer.limits.clone())).await
+    }
+
+    /// Every library, with its folders, for the server's own work (scans, watching folders), which no person asks
+    /// for. Never answer a person with it: what a person asks goes through [`Core::libraries`] and their limits.
+    pub async fn libraries_for_server(&self) -> Result<Vec<Library>, Error> {
+        self.list_libraries(true, None).await
+    }
+
+    /// One library, with its folders, for the server's own work. See [`Core::libraries_for_server`].
+    pub async fn library_for_server(&self, id: i64) -> Result<Library, Error> {
+        let all = self.libraries_for_server().await?;
+        all.into_iter().find(|l| l.id == id).ok_or(Error::NotFound)
+    }
+
+    async fn list_libraries(&self, admin: bool, limits: Option<Limits>) -> Result<Vec<Library>, Error> {
         let read = self.inner.db.read(move |c| {
             let sql = "SELECT id, name, kind, created_at FROM libraries ORDER BY name COLLATE NOCASE, id";
             let libraries: Vec<Library> = c.prepare_cached(sql)?.query_map([], read)?.collect::<Result<_, _>>()?;
-            let libraries = libraries.into_iter().filter(|l| limits.allows_library(l.id));
+            let libraries = libraries.into_iter().filter(|l| limits.as_ref().is_none_or(|m| m.allows_library(l.id)));
             libraries.map(|l| for_viewer(c, l, admin)).collect()
         });
         read.await

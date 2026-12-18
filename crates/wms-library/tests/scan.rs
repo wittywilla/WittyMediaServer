@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use wms_core::{Core, LibraryDraft, LibraryKind, Viewer};
+use wms_core::{Core, LibraryDraft, LibraryKind};
 use wms_db::Db;
 use wms_library::{
     Library, ModuleFile, ModuleInfo, ModuleItem, ScanConfig, ScanHooks, ScanMode, ScanModules, Scanner, Started, State,
@@ -41,7 +41,6 @@ struct World {
     db: Db,
     core: Core,
     library: Library,
-    admin: Viewer,
     rec: Arc<Rec>,
 }
 
@@ -51,14 +50,14 @@ async fn world() -> World {
     let core = Core::new(db.clone()).await.unwrap();
     let signed =
         core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
-    let admin = core.viewer(&signed.token).await.unwrap().unwrap();
+    drop(signed);
     let library = Library::start(db.clone(), core.clone()).await.unwrap();
-    World { dir, db, core, library, admin, rec: Arc::new(Rec::default()) }
+    World { dir, db, core, library, rec: Arc::new(Rec::default()) }
 }
 
 impl World {
     fn scanner(&self, cfg: ScanConfig) -> Scanner {
-        Scanner::new(self.library.clone(), self.admin.clone(), Hook(Arc::clone(&self.rec)), cfg)
+        Scanner::new(self.library.clone(), Hook(Arc::clone(&self.rec)), cfg)
     }
 
     fn folder(&self, name: &str) -> PathBuf {

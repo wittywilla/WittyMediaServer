@@ -4,6 +4,35 @@ Part of [the Rust server](RUST-SERVER.md). The rows are in [parity/system.md](pa
 [parity/settings.md](parity/settings.md) and the system routes in `parity/routes-*.md`. This page says how they are
 split, where the code goes, and every decision taken on the way, with its reason.
 
+## Resume here (2026-12-17)
+
+**Open PRs into rust-server-0.10.** All are pushed, have the newest base, and their tests pass on Windows 11. #1109 (config) is merged.
+
+| PR | Area | Notes |
+|---|---|---|
+| #1116 | instance | The bottom of the stack; fits the budget. Holds the `deny.toml` change (ISC, Unlicense, RUSTSEC-2026-0620), which the core approved |
+| #1122 | backup | Stacked on #1116 |
+| #1127 | update and `wms-net` | Stacked on #1116. `wms-net` is the program's one outgoing HTTPS client (decision 7) |
+| #1128 | diag | Stacked on #1116 |
+| #1111 | tray | |
+| #1118 | notify | Not wired in. On `wms-net`, with no bundled certificate list |
+| #1119 | together | Not wired in |
+| #1121 | remote | Not wired in |
+
+**In flight:** nothing. Update, notify and remote's ACME all use `wms-net`, the program's one HTTPS client. No bundled certificate list and no second HTTP stack remain. ACME is on in every build.
+
+**Next three:**
+1. The HTTP wave: `system`, `backup`, `remote`, `update` and `logs` yaml in the contract, and handlers in `wms-http/src/api/<area>.rs`. Wire notify, together and remote into the server. Wire the settings store for `updateCheck`, the log settings and the backup schedule.
+2. Peer to peer on iroh (SYS-142..156; only the trait exists).
+3. Windows checks of `wms-net`: system certificates, and CONNECT through a proxy (net.md, Windows handoff).
+
+**Size budget:** binaryMB is 16 (core, b6236cd5), with a line per area in RUST-SERVER.md (Budgets). The Linux base is about 11.5 MB. macOS deltas over the base: instance +0.27, backup +1.09, diag +0.72, update with `wms-net` +1.74 (its line is about 1.5; the numbers are in #1127).
+
+**Small items:**
+- `commands::Prepared::_log` now holds diag's `Kept`; rename it.
+- `crates/wms-diag/data/libraries.json` needs a committed generator, because its test fails whenever Cargo.lock changes.
+- Drop the RUSTSEC-2026-0620 ignore once a patched curve25519-dalek 4.x or ed25519-dalek 3 exists.
+
 ## Who does what
 
 The rust-server session owns the architecture, PARITY.md, and the RS2 work (setup, sign-in, settings pages, the

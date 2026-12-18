@@ -10,6 +10,7 @@ mod items;
 mod logos;
 mod matching;
 mod modules;
+mod options;
 mod progress;
 mod scan;
 mod search;
@@ -31,6 +32,7 @@ pub use matching::{
     RefreshReport, SuggestReport, SuggestStatus, UndoneStep, suggest_status,
 };
 pub use modules::ItemModules;
+pub use options::LibrarySwitches;
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use scan::{
     DiscKind, Ending, HealthGuard, ModuleFile, ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem,

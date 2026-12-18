@@ -133,7 +133,7 @@ async fn start(
     let mut signals = wms_instance::signals::StopSignals::new(false)?;
     let core = Core::new(db.clone()).await?;
     let library = wms_library::Library::start(db, core.clone()).await?;
-   let listen = |source| Error::Listen { address: config.listen, source };
+    let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
     let address = listener.local_addr()?;
     tracing::info!(%address, data = %config.data_dir.display(), version = env!("CARGO_PKG_VERSION"), "the server is up");

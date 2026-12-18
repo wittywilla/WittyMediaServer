@@ -49,6 +49,31 @@ pub struct App {
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
+    /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
+    scan: Option<Arc<Scan>>,
+}
+
+/// What looks after the libraries' files: the scan job, the way describing asks of the outside, and the check of
+/// sidecar files that runs on its own.
+pub struct Scan {
+    /// Scans, one library at a time.
+    pub scanner: wms_library::Scanner,
+    /// What describing and forgetting ask of the outside.
+    pub describe: wms_library::Sources,
+    check: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
+}
+
+impl Scan {
+    /// A scan job and a describing setup, to be given to [`App::with_scan`].
+    pub fn new(scanner: wms_library::Scanner, describe: wms_library::Sources) -> Scan {
+        Scan { scanner, describe, check: std::sync::Mutex::new(None) }
+    }
+}
+
+impl std::fmt::Debug for Scan {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Scan")
+    }
 }
 
 /// What a handler is told about the caller.
@@ -81,7 +106,12 @@ impl App {
     pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network) -> App {
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
-        App { core, library, logos, internet, logo_dir, instance, network, setup_from_home: false }
+        App { core, library, logos, internet, logo_dir, instance, network, setup_from_home: false, scan: None }
+    }
+
+    /// With the scan job and describing, so the routes that need them work.
+    pub fn with_scan(self, scan: Scan) -> App {
+        App { scan: Some(Arc::new(scan)), ..self }
     }
 
     /// Answers every ask of the internet for logos with `answer`, so tests never use the network.

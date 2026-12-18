@@ -815,8 +815,6 @@ impl App {
                 next: None,
                 segments: Vec::new(),
                 stereo3d: None,
-                segments: Vec::new(),
-                stereo3d: None,
                 reasons: Vec::new(),
                 url: witty_client_api::Secret::new(String::new()),
                 mime_type: String::new(),
@@ -854,8 +852,6 @@ impl App {
                 method: PlaybackMethod::Direct,
                 route: None,
                 next: None,
-                segments: Vec::new(),
-                stereo3d: None,
                 segments: Vec::new(),
                 stereo3d: None,
                 reasons: Vec::new(),
@@ -1148,9 +1144,7 @@ impl App {
                 route: None,
                 next: None,
                 segments: Vec::new(),
-                stereo3d: None,
-                segments: Vec::new(),
-                stereo3d: None,
+                stereo3d: stereo(Some(&info)),
                 reasons,
                 url: witty_client_api::Secret::new(address(&id, "master.m3u8")),
                 mime_type: HLS_TYPE.to_owned(),
@@ -1161,8 +1155,6 @@ impl App {
                 audio_tracks,
                 subtitle_tracks,
                 chapters: chapters(Some(&info)),
-                stereo3d: stereo(Some(&info)),
-                stereo3d: stereo(Some(&info)),
             }
             .into());
         };
@@ -1177,7 +1169,7 @@ impl App {
             route: None,
             next: None,
             segments: Vec::new(),
-            stereo3d: None,
+            stereo3d: stereo(Some(&info)),
             reasons,
             url: witty_client_api::Secret::new(url),
             mime_type: mime.to_owned(),
@@ -1188,7 +1180,6 @@ impl App {
             audio_tracks,
             subtitle_tracks,
             chapters: chapters(Some(&info)),
-            stereo3d: stereo(Some(&info)),
         }
         .into())
     }

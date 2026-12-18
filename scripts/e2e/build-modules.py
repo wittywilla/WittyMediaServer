@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+"""Builds the modules the end-to-end run installs, from the commits scripts/e2e/modules.json pins, and signs each
+package with a key made for this run only. (The server installs a package signed by any key; only a store's key is
+ever trusted for updates, and this key is thrown away with the run.)
+
+  python3 scripts/e2e/build-modules.py --out ../e2e-packages [--only wittydvd] [--local wittytv=../WittyTV]
+  python3 scripts/e2e/build-modules.py --bump          # move every pin to its branch's head, and write them down
+
+Writes <out>/<id>.wmod, the disc maker, and <out>/packages.json: what was built, what failed to build (with the end
+of its log) and what is pending. A module that doesn't build doesn't stop the others: the run reports it.
+"""
+import argparse
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+EXE = ".exe" if os.name == "nt" else ""
+
+
+def run(cmd, cwd=None, env=None, log=None):
+    r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True)
+    if log is not None:
+        log.write(f"$ {' '.join(map(str, cmd))}\n{r.stdout}\n{r.stderr}\n")
+        log.flush()
+    if r.returncode != 0:
+        raise RuntimeError(f"{' '.join(map(str, cmd[:4]))} … failed:\n{(r.stdout + r.stderr)[-3000:]}")
+    return r.stdout
+
+
+def fetch(repo, rev, into):
+    """Exactly one commit of a repository, without its history."""
+    if (into / ".git").exists():
+        try:
+            if run(["git", "-C", str(into), "rev-parse", "HEAD"]).strip() == rev:
+                return
+        except RuntimeError:
+            pass
+    shutil.rmtree(into, ignore_errors=True)
+    into.mkdir(parents=True)
+    run(["git", "init", "-q"], cwd=into)
+    run(["git", "remote", "add", "origin", f"https://github.com/{repo}"], cwd=into)
+    run(["git", "fetch", "-q", "--depth", "1", "origin", rev], cwd=into)
+    run(["git", "checkout", "-q", "FETCH_HEAD"], cwd=into)
+
+
+def witty_cli(pins, tools, given):
+    if given:
+        return pathlib.Path(given)
+    root = tools / f"witty-{pins['sdk']['rev'][:9]}"
+    exe = root / "bin" / f"witty{EXE}"
+    if not exe.exists():
+        print(f"Building the witty CLI at {pins['sdk']['rev'][:9]}…", flush=True)
+        run(["cargo", "install", "--quiet", "--locked", "--git", f"https://github.com/{pins['sdk']['repo']}",
+             "--rev", pins["sdk"]["rev"], "witty-cli", "--root", str(root)])
+    return exe
+
+
+def bump(pins):
+    """Every pin to its branch's head. The disc maker follows WittyDVD."""
+    for m in pins["modules"]:
+        if not m.get("branch"):
+            continue
+        line = run(["git", "ls-remote", f"https://github.com/{m['repo']}", f"refs/heads/{m['branch']}"]).split()
+        if line and line[0] != m["rev"]:
+            print(f"{m['id']}: {m['rev'][:9]} -> {line[0][:9]}")
+            m["rev"] = line[0]
+    text = json.dumps(pins, indent=2)
+    (HERE / "modules.json").write_text(text + "\n")
+    dvd = next(m for m in pins["modules"] if m["id"] == "wittydvd")
+    cargo = HERE / "disc-maker" / "Cargo.toml"
+    cargo.write_text(re.sub(r'(WittyDVD", rev = ")[0-9a-f]+', rf"\g<1>{dvd['rev']}", cargo.read_text()))
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--out")
+    p.add_argument("--src", help="where module sources are fetched (default <out>/src)")
+    p.add_argument("--witty", help="a witty CLI to use instead of building one")
+    p.add_argument("--only", action="append", help="build only these module ids")
+    p.add_argument("--local", action="append", default=[], help="id=folder: build a module from a local checkout")
+    p.add_argument("--no-disc-maker", action="store_true")
+    p.add_argument("--bump", action="store_true", help="move every pin to its branch's head")
+    a = p.parse_args()
+
+    pins = json.loads((HERE / "modules.json").read_text())
+    if a.bump:
+        bump(pins)
+        return 0
+    if not a.out:
+        p.error("--out is needed")
+    out = pathlib.Path(a.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    src = pathlib.Path(a.src).resolve() if a.src else out / "src"
+    local = dict(x.split("=", 1) for x in a.local)
+    witty = witty_cli(pins, out / ".tools", a.witty)
+    key = out / "e2e-key.pem"
+    if not key.exists():
+        run([str(witty), "keygen", str(key)])
+
+    result = {"built": [], "failed": [], "pending": [], "witty": pins["sdk"]["rev"]}
+    logs = out / "logs"
+    logs.mkdir(exist_ok=True)
+    for m in pins["modules"]:
+        if a.only and m["id"] not in a.only:
+            continue
+        if m.get("pending") and m["id"] not in local:
+            result["pending"].append({"id": m["id"], "owner": m["owner"], "why": m["pending"], "rows": m.get("rows")})
+            print(f"{m['id']}: pending ({m['pending']})", flush=True)
+            continue
+        print(f"{m['id']}: building…", flush=True)
+        with open(logs / f"{m['id']}.log", "w") as log:
+            try:
+                if m["id"] in local:
+                    root = pathlib.Path(local[m["id"]]).resolve()
+                    rev = "local-" + run(["git", "-C", str(root), "rev-parse", "--short=9", "HEAD"]).strip()
+                else:
+                    root, rev = src / m["id"], m["rev"]
+                    fetch(m["repo"], rev, root)
+                folder = root / m.get("dir", ".")
+                env = dict(os.environ)
+                env.setdefault("CARGO_TARGET_DIR", str(out / ".target" / m["id"]))
+                for old in (folder / "dist").glob("*.wmod"):
+                    old.unlink()
+                if sys.platform.startswith("linux") and shutil.which("rustup"):
+                    # Linux packages are static (musl), with the module's own toolchain.
+                    import platform
+                    run(["rustup", "target", "add", f"{platform.machine()}-unknown-linux-musl"], cwd=folder, log=log)
+                said = run([str(witty), "-C", str(folder), "--json", "pack", "--key", str(key)], env=env, log=log)
+                made = json.loads(said)["packages"]
+                assert len(made) == 1, f"expected one package, got {made}"
+                file = f"{m['id']}.wmod"
+                shutil.copy(folder / made[0] if not os.path.isabs(made[0]) else made[0], out / file)
+                version = json.loads((folder / "witty.json").read_text())["version"]
+                result["built"].append({"id": m["id"], "repo": m["repo"], "rev": rev, "file": file,
+                                        "version": version, "owner": m["owner"]})
+                print(f"{m['id']}: {version} packed", flush=True)
+            except Exception as e:  # noqa: BLE001 - one module failing doesn't stop the others
+                result["failed"].append({"id": m["id"], "repo": m["repo"], "rev": m.get("rev"), "owner": m["owner"],
+                                         "why": str(e)[-3000:]})
+                print(f"{m['id']}: FAILED to build (logs/{m['id']}.log)", flush=True)
+
+    if not a.no_disc_maker:
+        try:
+            env = dict(os.environ)
+            env.setdefault("CARGO_TARGET_DIR", str(out / ".target" / "disc-maker"))
+            run(["cargo", "build", "--release", "--quiet"], cwd=HERE / "disc-maker", env=env)
+            shutil.copy(pathlib.Path(env["CARGO_TARGET_DIR"]) / "release" / f"e2e-disc-maker{EXE}",
+                        out / f"e2e-disc-maker{EXE}")
+            result["discMaker"] = f"e2e-disc-maker{EXE}"
+        except Exception as e:  # noqa: BLE001
+            print(f"disc maker: FAILED ({e})", flush=True)
+
+    (out / "packages.json").write_text(json.dumps(result, indent=2))
+    print(f"{len(result['built'])} built, {len(result['failed'])} failed, {len(result['pending'])} pending")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

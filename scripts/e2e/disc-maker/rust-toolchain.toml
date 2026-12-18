@@ -1,0 +1,3 @@
+# WittyDVD at the pinned commit needs Rust 1.96.
+[toolchain]
+channel = "1.96.0"

@@ -23,7 +23,6 @@ use wms_scan::sidecars::nfo::Nfo;
 use crate::matching::QueueQuery;
 use crate::{Error, Library, now};
 
-pub use wms_scan::sidecars::health::{Fix, Member, Report as HealthReport, Row as HealthRow, SECTIONS, Section};
 
 /// What to look at.
 #[derive(Debug, Clone, Default)]

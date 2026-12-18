@@ -15,6 +15,12 @@ mod search;
 
 use std::time::SystemTime;
 
+pub use describe::facts::network_facts_progress;
+pub use describe::forget::ForgetWhat;
+pub use describe::health::{HealthQuery, problem_kinds};
+pub use describe::listings::{ListedService, ListingSettings};
+pub use describe::metafolder::{Applied, StopFlag};
+pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
 pub use items::{Item, ItemKind, Page, Query, Sort};

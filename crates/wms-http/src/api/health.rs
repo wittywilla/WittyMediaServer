@@ -90,16 +90,18 @@ impl HealthApi for App {
 
     async fn start_health_check(&self, _: Caller, query: StartHealthCheckQuery) -> Outcome<HealthCheckState> {
         let library = query.library.as_deref().map(number).transpose()?;
-        if self.checking()? {
+        let scan = self.scan()?;
+        // Asking and starting are one step under the lock, so two askers at once don't start two checks.
+        let mut held = scan.check.lock().map_err(|_| Problem::internal(&"the check's lock is broken"))?;
+        if held.as_ref().is_some_and(|h| !h.is_finished()) {
             return Ok(HealthCheckState { running: true, started: Some(false) }.into());
         }
-        let scan = self.scan()?;
         let library_rows = self.library.clone();
         let task = tokio::spawn(async move {
             // Whatever it finds is kept for the page; a check that fails has nothing to keep.
             let _ = library_rows.health_check_sidecars(library, CHECK_FILES, CHECK_TIME).await;
         });
-        *scan.check.lock().map_err(|_| Problem::internal(&"the check's lock is broken"))? = Some(task);
+        *held = Some(task);
         Ok(HealthCheckState { running: true, started: Some(true) }.into())
     }
 

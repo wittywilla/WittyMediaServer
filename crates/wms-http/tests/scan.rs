@@ -304,6 +304,33 @@ async fn copies_of_a_film_are_told_under_the_main_one_and_leave_the_lists() {
     assert_eq!(code(owner.fix_library_health(&one).await), "invalid");
 }
 
+/// What the films of a scan got for a poster, with the "noPoster" setting at this.
+async fn posters_after_a_scan(choice: NoPosterChoice) -> Vec<bool> {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let set = SettingsChange { no_poster: Some(choice), ..Default::default() };
+    assert_eq!(owner.change_settings(&set).await.unwrap().no_poster, choice);
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    finished(&owner, &library).await;
+    let list = ListItemsQuery { library: Some(library.clone()), ..Default::default() };
+    let page = owner.list_items(&list).await.unwrap();
+    assert_eq!(page.items.len(), 2);
+    page.items.iter().map(|i| i.pictures.as_ref().is_some_and(|p| p.poster.is_some())).collect()
+}
+
+#[tokio::test]
+async fn a_title_with_no_poster_gets_what_the_setting_says() {
+    // Its name made into a poster; or nothing, so apps draw their own. A frame needs FFmpeg, which isn't here.
+    assert_eq!(posters_after_a_scan(NoPosterChoice::Title).await, [true, true]);
+    assert_eq!(posters_after_a_scan(NoPosterChoice::None).await, [false, false]);
+    assert_eq!(posters_after_a_scan(NoPosterChoice::Frame).await, [false, false]);
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    assert_eq!(owner.get_settings().await.unwrap().no_poster, NoPosterChoice::Frame);
+}
+
 fn rule(pattern: &str, tags: &[&str]) -> MatchRule {
     MatchRule {
         id: None,

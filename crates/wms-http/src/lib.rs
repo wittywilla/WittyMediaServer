@@ -67,6 +67,8 @@ pub struct Caller {
     page: Option<String>,
     /// The last live event the device saw.
     last_event: Option<String>,
+    /// The tags of the answer the caller already holds (`If-None-Match`).
+    if_none_match: Option<String>,
 }
 
 impl Caller {
@@ -172,7 +174,8 @@ impl Host for App {
             return Err(Problem::forbidden());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event })
+        let if_none_match = request.headers.get("if-none-match").and_then(|v| v.to_str().ok()).map(str::to_owned);
+        Ok(Caller { viewer, origin, token, page, last_event, if_none_match })
     }
 }
 

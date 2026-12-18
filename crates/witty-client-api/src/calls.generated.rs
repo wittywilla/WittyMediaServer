@@ -715,8 +715,6 @@ impl<T: Transport> Client<T> {
 
     /// A picture, no bigger than asked for.
     ///
-    /// Planned: the server answers 501 for now.
-    ///
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_picture_path(&self, picture_id: &str, query: &GetPictureQuery) -> Result<String, Error> {
         with_query(path(&["pictures", picture_id])?, query)

@@ -1023,7 +1023,8 @@ async fn thumbnails_small_copies_and_trimming() {
     match store.small(&stored, 400).unwrap() {
         wms_pictures::SmallCopy::Made(p) => {
             let (w1, _) = image::image_dimensions(&p).unwrap();
-            assert_eq!(w1, 320);
+            // Asked for 400: the next width up the list.
+            assert_eq!(w1, 480);
             assert!(matches!(store.small(&stored, 400).unwrap(), wms_pictures::SmallCopy::Made(q) if q == p));
         }
         wms_pictures::SmallCopy::Original => panic!("a small copy was expected"),

@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use wms_core::Core;
-use wms_library::{DescribeSettings, Ffmpeg, Library, ScanConfig, ScanHooks, Scanner, Sources};
+use wms_library::{DescribeSettings, Ffmpeg, Library, PictureStore, ScanConfig, ScanHooks, Scanner, Sources};
 use wms_media::{Locate, Tools};
 use wms_metadata::{Config, Fetch, HttpFetch, Secret};
 use wms_pictures::ImageCache;
@@ -46,6 +46,8 @@ pub(crate) struct Shared {
     pub(crate) tools: Option<Tools>,
     /// The logo service, once the app has made it: a scan ending tells it to look for the logos it now knows names of.
     logos: OnceLock<Arc<LogoService>>,
+    /// The pictures served; a scan ending trims what they made to its limits.
+    pictures: Arc<PictureStore>,
     /// Whether people are being served; set by the server once it knows (LIB-009).
     busy: Arc<OnceLock<Busy>>,
     /// What runs after a scan, one at a time.
@@ -156,7 +158,7 @@ impl Shared {
         let switches = DescribeSettings {
             save_metadata: settings.save_metadata,
             save_wittyinfo: settings.save_wittyinfo,
-            ..DescribeSettings::default()
+            no_poster: wms_pictures::NoPoster::parse(settings.no_poster),
         };
         Ok(Sources::new(meta, Arc::clone(&self.fetch), self.images.clone()).with_settings(switches))
     }
@@ -203,6 +205,11 @@ impl ScanHooks for Describing {
         if let Err(error) = self.0.library.fix_stale_art(library).await {
             tracing::warn!(library, %error, "stale pictures couldn't be put right");
         }
+        // What can be made again (small copies, stills, lists) is kept to its limits; artwork never is.
+        let pictures = Arc::clone(&self.0.pictures);
+        if let Ok(report) = tokio::task::spawn_blocking(move || pictures.trim()).await {
+            tracing::debug!(library, ?report, "the picture caches were trimmed");
+        }
         if let Some(logos) = self.0.logos.get() {
             logos.after_scan();
         }
@@ -235,6 +242,8 @@ pub struct Scan {
     /// Scans, one library at a time.
     pub scanner: Scanner,
     pub(crate) shared: Arc<Shared>,
+    /// The pictures served, and the small copies and video stills made for them.
+    pictures: Arc<PictureStore>,
     pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
@@ -250,16 +259,20 @@ impl Scan {
         base: Config,
     ) -> Scan {
         let ffmpeg = tools.as_ref().map(ffmpeg_of);
+        let images = ImageCache::new(metadata_dir.join("images"));
+        // Two pictures are made at once at most: each holds a decoded picture, which is a lot on a small machine.
+        let pictures = Arc::new(PictureStore::new(metadata_dir.join("cache"), images.clone(), 2));
         let busy: Arc<OnceLock<Busy>> = Arc::new(OnceLock::new());
         let shared = Arc::new(Shared {
             core,
             library: library.clone(),
             fetch,
-            images: ImageCache::new(metadata_dir.join("images")),
+            images,
             base,
             ffmpeg,
             tools: tools.clone(),
             logos: OnceLock::new(),
+            pictures: Arc::clone(&pictures),
             busy: Arc::clone(&busy),
             work: Work::default(),
             meta: crate::api::Meta::default(),
@@ -272,7 +285,7 @@ impl Scan {
             ..ScanConfig::default()
         };
         let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
-        Scan { scanner, shared, check: Mutex::new(None) }
+        Scan { scanner, shared, pictures, check: Mutex::new(None) }
     }
 
     /// Says how to tell that people are being served; a scan waits a little while they are. The first answer stays.
@@ -299,6 +312,21 @@ impl Scan {
     pub(crate) async fn probe(&self, path: &Path) -> Option<Result<wms_media::MediaInfo, String>> {
         let tools = self.shared.tools.as_ref()?;
         Some(tools.probe(path).await.map_err(|e| e.to_string()))
+    }
+
+    /// The pictures served: the image cache, small copies and video stills.
+    pub(crate) fn pictures(&self) -> &PictureStore {
+        &self.pictures
+    }
+
+    /// The same, to take onto a blocking thread.
+    pub(crate) fn pictures_handle(&self) -> Arc<PictureStore> {
+        Arc::clone(&self.pictures)
+    }
+
+    /// Runs FFmpeg, when there is one here.
+    pub(crate) fn ffmpeg(&self) -> Option<Ffmpeg> {
+        self.shared.ffmpeg.clone()
     }
 
     pub(crate) fn give_logos(&self, logos: Arc<LogoService>) {

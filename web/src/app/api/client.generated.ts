@@ -1271,6 +1271,9 @@ export interface PortChange {
   port: number
 }
 
+/** What a title with no poster gets: a frame of its video, its name made into a poster, or nothing (apps draw their own). */
+export type NoPosterChoice = 'frame' | 'title' | 'none' | (string & {})
+
 export interface Settings {
   /** The name everyone sees. */
   serverName: string
@@ -1292,6 +1295,7 @@ export interface Settings {
   saveMetadata: boolean
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo: boolean
+  noPoster: NoPosterChoice
   /** Whether there is a TMDB key. The key itself is never shown. */
   tmdbKeySet: boolean
   /** Whether there is a TheTVDB key. The key itself is never shown. */
@@ -1322,6 +1326,7 @@ export interface SettingsChange {
   saveMetadata?: boolean
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo?: boolean
+  noPoster?: NoPosterChoice
   /** A TMDB key, a short v3 key or a long v4 read token. Empty takes it away. */
   tmdbKey?: string
   /** A TheTVDB key. Empty takes it away. */
@@ -2325,16 +2330,10 @@ export const chooseLook = (http: Http, body: LookChoice, options?: Options): Pro
  * A picture, no bigger than asked for.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
- *
- * Not built yet.
  */
 export const getPicturePath = (pictureId: string, query: GetPictureQuery): string => `/pictures/${segment(pictureId)}${search(query)}`
 
-/**
- * A picture, no bigger than asked for.
- *
- * Not built yet.
- */
+/** A picture, no bigger than asked for. */
 export const getPicture = (http: Http, pictureId: string, query: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
 
 /**

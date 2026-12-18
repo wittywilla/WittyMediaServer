@@ -734,7 +734,7 @@ async fn a_film_in_two_files_plays_as_one_stream() {
     let list = playlist_when(&server, &format!("{base}playlist.m3u8"), |t| t.contains("#EXT-X-ENDLIST")).await;
     let seconds = listed(&list);
     assert!((seconds - 4.0).abs() < 0.8, "both parts are in it: {seconds} s\n{list}");
-    let last = list.lines().filter(|l| l.starts_with("segments/") && l.contains(".m4s")).last().unwrap();
+    let last = list.lines().filter(|l| l.starts_with("segments/") && l.contains(".m4s")).next_back().unwrap();
     let (status, ..) = server.raw("GET", &format!("{base}{last}"), None, None).await;
     assert_eq!(status, 200, "the end of the second part");
 }

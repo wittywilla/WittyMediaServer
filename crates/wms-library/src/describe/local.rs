@@ -46,6 +46,8 @@ pub(crate) struct Where {
     pub name_year: Option<i32>,
     /// The media is a disc folder.
     pub disc: bool,
+    /// The `.wittyinfo` the server keeps for the title, when it does.
+    pub stored_info: Option<Vec<u8>>,
 }
 
 /// Reads what is beside a title. `read_nfo` is false for a title whose NFO the library doesn't read.
@@ -131,7 +133,7 @@ pub(crate) fn read(kind: TitleKind, lib: &LibCtx, at: &Where) -> Local {
             }
             Err(_) => wittyinfo::Found::Nothing,
         },
-        None,
+        at.stored_info.as_deref(),
     );
     if let Some(e) = &loaded.file_error {
         let name = loaded.path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();

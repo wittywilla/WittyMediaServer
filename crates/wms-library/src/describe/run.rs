@@ -170,6 +170,13 @@ pub(crate) fn read_inputs(c: &Connection, id: i64) -> Result<Inputs, Error> {
             }
         }
     }
+    at.stored_info = c
+        .query_row(
+            "SELECT body FROM wittyinfo WHERE target = ?1 AND target_id = ?2 AND season = -1 AND length(body) > 0",
+            (if title.state.kind == TitleKind::Show { "show" } else { "item" }, id),
+            |r| r.get::<_, Vec<u8>>(0),
+        )
+        .optional()?;
     let has_credits = c.query_row(
         "SELECT EXISTS (SELECT 1 FROM credits WHERE item_id = ?1 AND source IN ('tmdb', 'tvdb', 'tvmaze'))",
         [id],

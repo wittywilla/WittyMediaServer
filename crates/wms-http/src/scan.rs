@@ -5,6 +5,7 @@
 //! files that runs on its own.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use wms_core::Core;
@@ -15,22 +16,134 @@ use wms_pictures::ImageCache;
 
 use crate::internet::LogoService;
 
+/// What runs in the background after a scan, and what is being run now.
+#[derive(Default)]
+pub(crate) struct Work {
+    /// Libraries waiting to be listened to for credits.
+    credits: Mutex<Vec<i64>>,
+    /// Whether the credits search has a task.
+    credits_running: AtomicBool,
+    /// The one run of listening to episodes there can be.
+    pub(crate) listening: AtomicBool,
+    /// Whether the services are being asked which titles they list.
+    pub(crate) listing: AtomicBool,
+    /// A round of matching songs with music videos is waiting its turn: one waiting round sees every scan.
+    music_queued: AtomicBool,
+    /// One round of matching at a time.
+    music_round: tokio::sync::Mutex<()>,
+    /// The server is stopping.
+    pub(crate) stop: Arc<AtomicBool>,
+}
+
 /// What a scan's hooks and the routes both need.
-struct Shared {
+pub(crate) struct Shared {
     core: Core,
     library: Library,
     fetch: Arc<dyn Fetch>,
     images: ImageCache,
     base: Config,
     ffmpeg: Option<Ffmpeg>,
-    tools: Option<Tools>,
+    pub(crate) tools: Option<Tools>,
     /// The logo service, once the app has made it: a scan ending tells it to look for the logos it now knows names of.
     logos: OnceLock<Arc<LogoService>>,
     /// The pictures served; a scan ending trims what they made to its limits.
     pictures: Arc<PictureStore>,
+    /// Whether people are being served; set by the server once it knows (LIB-009).
+    busy: Arc<OnceLock<Busy>>,
+    /// What runs after a scan, one at a time.
+    pub(crate) work: Work,
+    /// The metadata folder, and what is running in it.
+    pub(crate) meta: crate::api::Meta,
+    pub(crate) meta_dir: std::path::PathBuf,
 }
 
 impl Shared {
+    /// What a listening run is told: stop when the server does, and wait for people being served.
+    pub(crate) fn listening(&self) -> wms_library::Listening {
+        let asked = Arc::clone(&self.busy);
+        wms_library::Listening {
+            stop: Arc::clone(&self.work.stop),
+            busy: Arc::new(move || asked.get().is_some_and(|busy| busy())),
+        }
+    }
+
+    /// Takes the one turn of listening, waiting while another run has it. `false` when the server is stopping.
+    pub(crate) async fn take_listening(&self) -> bool {
+        loop {
+            if self.work.stop.load(Ordering::SeqCst) {
+                return false;
+            }
+            if self.work.listening.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                return true;
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+        }
+    }
+
+    /// Ties songs to their music videos in the background after a scan of music or music videos (LIB-099).
+    pub(crate) fn match_music_after_scan(self: &Arc<Self>, library: i64) {
+        if self.work.music_queued.swap(true, Ordering::SeqCst) {
+            return; // the round already waiting will see this scan too
+        }
+        let this = Arc::clone(self);
+        tokio::spawn(async move {
+            let _turn = this.work.music_round.lock().await;
+            this.work.music_queued.store(false, Ordering::SeqCst);
+            match this.library.is_music_library(library).await {
+                Ok(true) => match this.library.rematch_music().await {
+                    Ok(m) => tracing::info!(tied = m.tied, suggested = m.suggested, "songs and music videos matched"),
+                    Err(error) => tracing::warn!(%error, "couldn't match songs with music videos"),
+                },
+                Ok(false) => {}
+                Err(error) => tracing::warn!(library, %error, "couldn't tell whether to match music"),
+            }
+        });
+    }
+
+    /// Queues a scanned library's new episodes to be listened to, in the background, one show at a time, so that
+    /// "coming up next" can show over the end credits (LIB-123). Episodes whose credits a person or a file gave are
+    /// left alone, and every episode is listened to once.
+    pub(crate) fn find_credits_after_scan(self: &Arc<Self>, library: i64) {
+        let Some(tools) = &self.tools else { return };
+        let ffmpeg = tools.ffmpeg.clone();
+        if let Ok(mut queue) = self.work.credits.lock() {
+            if queue.contains(&library) {
+                return;
+            }
+            queue.push(library);
+        }
+        if self.work.credits_running.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let this = Arc::clone(self);
+        tokio::spawn(async move {
+            loop {
+                let next = this.work.credits.lock().ok().and_then(|mut q| (!q.is_empty()).then(|| q.remove(0)));
+                let Some(library) = next else { break };
+                if let Err(error) = this.listen_to(library, &ffmpeg).await {
+                    tracing::warn!(library, %error, "finding credits stopped");
+                    if let Ok(mut q) = this.work.credits.lock() {
+                        q.clear();
+                    }
+                }
+            }
+            this.work.credits_running.store(false, Ordering::SeqCst);
+        });
+    }
+
+    async fn listen_to(&self, library: i64, ffmpeg: &Path) -> Result<(), wms_library::Error> {
+        let run = self.listening();
+        for show in self.library.shows_to_listen(library).await? {
+            if !self.take_listening().await {
+                return Ok(());
+            }
+            let done = self.library.find_intros(show, None, ffmpeg.to_path_buf(), &run, &|| {}).await;
+            self.work.listening.store(false, Ordering::SeqCst);
+            done?;
+        }
+        Ok(())
+    }
+
     /// Describing's way to the outside, with the keys and switches as the settings have them now.
     async fn sources(&self) -> Result<Sources, wms_core::Error> {
         let settings = self.core.settings().await?;
@@ -81,6 +194,14 @@ impl ScanHooks for Describing {
     }
 
     async fn finished(&self, library: i64) {
+        self.0.find_credits_after_scan(library);
+        self.0.match_music_after_scan(library);
+        if let Ok(sources) = self.0.sources().await {
+            // Titles matched before credits were kept: a bounded batch each scan.
+            if let Err(error) = self.0.library.backfill_credits(library, &sources).await {
+                tracing::warn!(library, %error, "credits couldn't be filled in");
+            }
+        }
         if let Err(error) = self.0.library.fix_stale_art(library).await {
             tracing::warn!(library, %error, "stale pictures couldn't be put right");
         }
@@ -120,13 +241,11 @@ pub type Busy = Arc<dyn Fn() -> bool + Send + Sync>;
 pub struct Scan {
     /// Scans, one library at a time.
     pub scanner: Scanner,
-    shared: Arc<Shared>,
+    pub(crate) shared: Arc<Shared>,
     /// What the lyrics service answered, kept here and never shared.
     lyrics_dir: PathBuf,
     /// The pictures served, and the small copies and video stills made for them.
     pictures: Arc<PictureStore>,
-    /// Whether people are being served; set by the server once it knows (LIB-009).
-    busy: Arc<OnceLock<Busy>>,
     pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Ends the search for suggestions that is running, if one is.
     pub(crate) suggesting: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
@@ -147,6 +266,7 @@ impl Scan {
         let images = ImageCache::new(metadata_dir.join("images"));
         // Two pictures are made at once at most: each holds a decoded picture, which is a lot on a small machine.
         let pictures = Arc::new(PictureStore::new(metadata_dir.join("cache"), images.clone(), 2));
+        let busy: Arc<OnceLock<Busy>> = Arc::new(OnceLock::new());
         let shared = Arc::new(Shared {
             core,
             library: library.clone(),
@@ -157,8 +277,11 @@ impl Scan {
             tools: tools.clone(),
             logos: OnceLock::new(),
             pictures: Arc::clone(&pictures),
+            busy: Arc::clone(&busy),
+            work: Work::default(),
+            meta: crate::api::Meta::default(),
+            meta_dir: metadata_dir.join(wms_scan::metafolder::folder::DIR_NAME),
         });
-        let busy: Arc<OnceLock<Busy>> = Arc::new(OnceLock::new());
         let asked = Arc::clone(&busy);
         let config = ScanConfig {
             tools,
@@ -179,7 +302,7 @@ impl Scan {
 
     /// Says how to tell that people are being served; a scan waits a little while they are. The first answer stays.
     pub fn give_busy(&self, busy: Busy) {
-        let _ = self.busy.set(busy);
+        let _ = self.shared.busy.set(busy);
     }
 
     /// What a server runs with: files read with the tools found on this machine, and the metadata services reached
@@ -270,6 +393,7 @@ impl Scan {
 
     /// The server is stopping: scans end so that they carry on at the next start.
     pub fn stopping(&self) {
+        self.shared.work.stop.store(true, Ordering::SeqCst);
         self.scanner.stopping();
     }
 }

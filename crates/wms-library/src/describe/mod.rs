@@ -20,6 +20,7 @@ use wms_scan::names::LibraryKind;
 use crate::Error;
 
 pub(crate) mod art;
+pub mod backfill;
 pub(crate) mod credits;
 pub mod editor;
 pub mod facts;

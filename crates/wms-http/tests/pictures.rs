@@ -194,9 +194,9 @@ async fn what_is_missing_is_not_found() {
     }
     let gone = format!("{}-poster", s.open);
     assert_eq!(server.bytes("GET", &asked(&gone, 320, 320), token.expose()).await.0, StatusCode::NOT_FOUND);
-    // The size is checked: too small is refused.
+    // A size outside the range is clamped, not refused: what is not there is still not found.
     let (status, ..) = server.bytes("GET", &asked(&gone, 8, 8), token.expose()).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 // ---------------------------------------------------------------- pictures beside the media

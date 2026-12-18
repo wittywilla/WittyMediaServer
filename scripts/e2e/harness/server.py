@@ -89,6 +89,16 @@ class Server:
             time.sleep(0.2)
         raise RuntimeError("the server never answered /health")
 
+    def restart(self, clients=()):
+        """The same server on the same data, started again: what it keeps only in memory, such as the count of
+        wrong sign-in tries from this address, starts afresh. Clients given follow it to its new port."""
+        self.stop()
+        self.port, self.lines = None, queue.Queue()
+        self.start()
+        for c in clients:
+            c.port = self.port
+        return self
+
     def client(self, token=None):
         return Client(self.port, token)
 

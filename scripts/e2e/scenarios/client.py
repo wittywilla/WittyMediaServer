@@ -51,6 +51,11 @@ def client(t):
             raise Pending("no WittyMediaClient checkout was given (--client)")
         cargo = shutil.which("cargo")
         t.need(cargo, "cargo isn't installed")
+        # The scenarios before this one made wrong sign-in tries on purpose, and the server slows an address down
+        # after a few. The journeys make their own, so they start on a fresh count: the server is started again on
+        # the same data (sessions and accounts are kept).
+        from harness.api import Client
+        t.server.restart(clients(t.shared, Client))
         data = pathlib.Path(tempfile.mkdtemp(prefix="client-data-", dir=t.ctx.work))
         env = environment(t, data)
         (t.ctx.work / "client.env").write_text("".join(f"export {k}={shlex.quote(v)}\n" for k, v in env.items()))
@@ -96,3 +101,20 @@ def failed_journeys(text):
 
 def waits_on_screens(body):
     return ("501" in body and "/screens" in body) or "This server can't do that yet." in body
+
+
+def clients(value, kind, seen=None):
+    """Every client held in the scenarios' shared values, however deep, so all follow the server to its new port."""
+    seen = set() if seen is None else seen
+    if id(value) in seen:
+        return []
+    seen.add(id(value))
+    if isinstance(value, kind):
+        return [value]
+    if isinstance(value, dict):
+        value = list(value.values())
+    elif hasattr(value, "__dict__") and not isinstance(value, type):
+        value = list(vars(value).values())
+    if isinstance(value, (list, tuple, set)):
+        return [c for v in value for c in clients(v, kind, seen)]
+    return []

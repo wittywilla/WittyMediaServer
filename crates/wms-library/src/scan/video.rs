@@ -15,7 +15,7 @@ use wms_scan::names::{ParseOptions, Parsed, disc_folder_name, parse_path_with};
 use wms_scan::sidecars::pictures::{FolderPictures, Role};
 use wms_scan::walk::WalkItem;
 
-use super::disc::{DiscKind, disc_source_of, image_kind};
+use super::disc::{DiscKind, disc_root_of, disc_source_of, image_kind};
 use super::index::{Attach, Cand, Job, apply_probe, subtitle_rows};
 use super::job::{R, Runner};
 use super::store::{Draft, Pic};
@@ -172,6 +172,13 @@ impl Runner {
             && let Some(src) = disc_source_of(&first.path, "", 0)
         {
             d.extra.insert("discSource".into(), json!(src));
+        }
+        if first.folder.is_none()
+            && let Some((kind, root)) = disc_root_of(&first.path)
+        {
+            // A file loose in a disc's folder plays with that disc's remote: the folder's kind wins over the guess.
+            d.extra.insert("discSource".into(), json!(kind));
+            d.extra.insert("discRoot".into(), json!(root.to_string_lossy()));
         }
         if u.cands.len() > 1 {
             d.extra.insert("parts".into(), json!(u.cands.len()));

@@ -413,6 +413,23 @@ async fn disc_folders_are_one_disc_and_not_disc_images_are_refused() {
 }
 
 #[tokio::test]
+async fn a_read_only_library_is_scanned_and_nothing_is_written_beside_its_media() {
+    // LIB-001: read-only does not skip the scan (only a rig, which is the WittyRigs module's, is skipped): what the
+    // scan finds is kept, and no file is written into the library's folders.
+    let w = world().await;
+    let root = w.folder("locked");
+    big(&root.join("Film (1999).mkv"), MB6);
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    w.library.set_switch(id, "readOnly", true).await.unwrap();
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT title FROM items WHERE kind = 'movie'").await, vec![vec!["Film"]]);
+    let files: Vec<String> =
+        std::fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(files, vec!["Film (1999).mkv"], "nothing was written beside the media");
+}
+
+#[tokio::test]
 async fn a_disc_in_a_shows_library_is_one_disc_with_its_menus_and_no_episodes() {
     // LIB-100: a series on DVD is a disc, not episodes.
     let w = world().await;

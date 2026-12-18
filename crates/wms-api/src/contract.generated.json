@@ -2093,6 +2093,810 @@
         }
       }
     },
+    "/wittyinfo/{target}/{id}": {
+      "get": {
+        "operationId": "getWittyinfo",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "What a title's .wittyinfo says, as used and as kept.",
+        "description": "The details a person added by hand to a film, an episode, a show or a season: skip times, scenes, pictures, subtitles and what replaces the title's own details.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item (a film or an episode) or show."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 9999
+            },
+            "description": "With a show: this season of it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WittyInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putWittyinfo",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Save edited details.",
+        "description": "Written beside the media when saveMetadata and saveWittyinfo are on and the library is not read-only; otherwise kept by the server, ready to export.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 1114112,
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item (a film or an episode) or show."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 9999
+            },
+            "description": "With a show: this season of it."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WittyInfoEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The file now in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WittyInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteWittyinfo",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Forget the server's copy.",
+        "description": "With file, also move the file beside the media out of the way (to .wittyinfo.bak), when writing there is allowed.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item (a film or an episode) or show."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 9999
+            },
+            "description": "With a show: this season of it."
+          },
+          {
+            "name": "file",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What is left.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WittyInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/wittyinfo/{target}/{id}/export": {
+      "get": {
+        "operationId": "exportWittyinfo",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "The file in use, to save.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item (a film or an episode) or show."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 9999
+            },
+            "description": "With a show: this season of it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The .wittyinfo.",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/wittyinfo/{target}/{id}/import": {
+      "post": {
+        "operationId": "importWittyinfo",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest).",
+        "description": "One made for another cut is kept, and the answer says so.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 67108864,
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item (a film or an episode) or show."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 9999
+            },
+            "description": "With a show: this season of it."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The file now in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WittyInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/wittyinfo/{target}/{id}/use-anyway": {
+      "post": {
+        "operationId": "useWittyinfoAnyway",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Use a .wittyinfo made for another cut.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item (a film or an episode) or show."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 9999
+            },
+            "description": "With a show: this season of it."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WittyInfoForce"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The file in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WittyInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/wittyinfo/{target}/{id}/images/{role}": {
+      "put": {
+        "operationId": "putWittyinfoImage",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Set a picture for a role (JPEG, PNG or WebP as the body).",
+        "description": "It replaces the picture shown for the role; with add it goes after the others.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 16777216,
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item (a film or an episode) or show."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 9999
+            },
+            "description": "With a show: this season of it."
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "add",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {},
+            "image/jpeg": {},
+            "image/webp": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The file now in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WittyInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteWittyinfoImage",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Remove one picture of a role, or every one.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item (a film or an episode) or show."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 9999
+            },
+            "description": "With a show: this season of it."
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file now in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WittyInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/wittyinfo/{target}/{id}/images/{role}/first": {
+      "post": {
+        "operationId": "showWittyinfoImageFirst",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Show one of a role's pictures first.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item (a film or an episode) or show."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 9999
+            },
+            "description": "With a show: this season of it."
+          },
+          {
+            "name": "role",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file now in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WittyInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/wittyinfo/{target}/{id}/subtitles/{name}": {
+      "put": {
+        "operationId": "putWittyinfoSubtitle",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Add or replace a subtitle file kept in a .wittyinfo.",
+        "description": "An SRT, WebVTT, ASS or SSA file, UTF-8, at most 2 MB. The same name replaces it.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 2097152,
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item (a film or an episode) or show."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 9999
+            },
+            "description": "With a show: this season of it."
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "forced",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "sdh",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The file now in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WittyInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteWittyinfoSubtitle",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Remove a subtitle file kept in a .wittyinfo.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item (a film or an episode) or show."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 9999
+            },
+            "description": "With a show: this season of it."
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file now in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WittyInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/wittyinfo/{target}/{id}/file": {
+      "get": {
+        "operationId": "getWittyinfoFile",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "A picture from a title's .wittyinfo, to show.",
+        "description": "Only pictures under images/ are served.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item (a film or an episode) or show."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "season",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 9999
+            },
+            "description": "With a show: this season of it."
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {},
+              "image/jpeg": {},
+              "image/webp": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/libraries/{libraryId}/scan": {
       "post": {
         "operationId": "startScan",
@@ -6020,6 +6824,122 @@
           "suggested": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "WittyInfoFile": {
+        "type": "object",
+        "required": [
+          "name",
+          "size"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "url": {
+            "type": "string",
+            "description": "Where a picture is shown from."
+          }
+        }
+      },
+      "WittyInfo": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "origin",
+          "fileFound",
+          "force",
+          "files",
+          "version",
+          "newer",
+          "canWrite"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "item or show."
+          },
+          "id": {
+            "type": "string"
+          },
+          "season": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "info": {
+            "type": "object",
+            "description": "The manifest in use; left out when there is none."
+          },
+          "origin": {
+            "type": "string",
+            "description": "stored (kept by the server), file (beside the media) or empty."
+          },
+          "path": {
+            "type": "string"
+          },
+          "fileFound": {
+            "type": "boolean"
+          },
+          "fileError": {
+            "type": "string"
+          },
+          "force": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WittyInfoFile"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The newest version of the format this server writes."
+          },
+          "newer": {
+            "type": "boolean",
+            "description": "The file in use follows a later version; what this server does not know of it is kept."
+          },
+          "canWrite": {
+            "type": "boolean",
+            "description": "An edit is written beside the media; otherwise the server keeps it."
+          },
+          "identity": {
+            "type": "object",
+            "description": "Which video a new file is for (items only)."
+          },
+          "durationSec": {
+            "type": "number"
+          }
+        }
+      },
+      "WittyInfoEdit": {
+        "type": "object",
+        "required": [
+          "info"
+        ],
+        "properties": {
+          "info": {
+            "type": "object",
+            "description": "The manifest. The pictures and other members already in the file are kept; they change through the images routes."
+          }
+        }
+      },
+      "WittyInfoForce": {
+        "type": "object",
+        "required": [
+          "use"
+        ],
+        "properties": {
+          "use": {
+            "type": "boolean"
           }
         }
       },

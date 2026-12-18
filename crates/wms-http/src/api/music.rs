@@ -163,6 +163,41 @@ impl App {
         Ok(out)
     }
 
+    pub(super) async fn music_videos_for(
+        &self,
+        caller: &Caller,
+        query: api::ListMusicVideosQuery,
+    ) -> Result<api::MusicVideoList, Problem> {
+        let viewer = caller.viewer()?;
+        let count = |n: Option<i32>| n.and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
+        let (ids, more) = self
+            .library
+            .music_videos(
+                viewer,
+                query.search.as_deref().unwrap_or(""),
+                query.sort.as_deref() == Some("latest"),
+                count(query.limit),
+                count(query.offset),
+            )
+            .await
+            .map_err(library_problem)?;
+        let mut videos = Vec::with_capacity(ids.len());
+        for id in ids {
+            let Some(video) = self.library.music_side(viewer, id).await.map_err(library_problem)? else { continue };
+            // The song it is tied to, when this person may see that song.
+            let mut song = None;
+            let mut sync_ms = None;
+            if let Some(link) = self.library.music_links_of(id, true).await.map_err(library_problem)?.into_iter().next()
+                && let Some(s) = self.library.music_side(viewer, link.song_id).await.map_err(library_problem)?
+            {
+                song = Some(side_out(s));
+                sync_ms = link.sync_ms;
+            }
+            videos.push(api::MusicVideoCard { video: side_out(video), song, sync_ms });
+        }
+        Ok(api::MusicVideoList { videos, more })
+    }
+
     pub(super) async fn match_music_now(&self) -> Result<api::MusicMatched, Problem> {
         self.library.rematch_music().await.map(matched_out).map_err(library_problem)
     }

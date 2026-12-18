@@ -2522,6 +2522,109 @@ impl Validate for MusicMatched {
     }
 }
 
+/// `WittyInfoFile`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WittyInfoFile {
+    /// `name`
+    pub name: String,
+    /// `size`
+    pub size: i64,
+    /// Where a picture is shown from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+impl Validate for WittyInfoFile {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `WittyInfo`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WittyInfo {
+    /// item or show.
+    pub kind: String,
+    /// `id`
+    pub id: String,
+    /// `season`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i32>,
+    /// The manifest in use; left out when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub info: Option<serde_json::Map<String, serde_json::Value>>,
+    /// stored (kept by the server), file (beside the media) or empty.
+    pub origin: String,
+    /// `path`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// `fileFound`
+    #[serde(rename = "fileFound")]
+    pub file_found: bool,
+    /// `fileError`
+    #[serde(rename = "fileError")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_error: Option<String>,
+    /// `force`
+    pub force: bool,
+    /// `files`
+    pub files: Vec<WittyInfoFile>,
+    /// The newest version of the format this server writes.
+    pub version: i32,
+    /// The file in use follows a later version; what this server does not know of it is kept.
+    pub newer: bool,
+    /// An edit is written beside the media; otherwise the server keeps it.
+    #[serde(rename = "canWrite")]
+    pub can_write: bool,
+    /// Which video a new file is for (items only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<serde_json::Map<String, serde_json::Value>>,
+    /// `durationSec`
+    #[serde(rename = "durationSec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_sec: Option<f64>,
+}
+
+impl Validate for WittyInfo {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.files;
+        {
+            let at = &format!("{at}/files");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `WittyInfoEdit`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WittyInfoEdit {
+    /// The manifest. The pictures and other members already in the file are kept; they change through the images routes.
+    pub info: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Validate for WittyInfoEdit {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `WittyInfoForce`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WittyInfoForce {
+    /// `use`
+    pub r#use: bool,
+}
+
+impl Validate for WittyInfoForce {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `ListedService`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ListedService {
@@ -6093,6 +6196,247 @@ impl Validate for GetMusicCandidatesQuery {
         }
         if let Some(v) = &self.limit {
             check::range(i64::from(*v), Some(1), Some(50), &format!("{at}/limit"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getWittyinfo` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetWittyinfoQuery {
+    /// With a show: this season of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i32>,
+}
+
+impl Validate for GetWittyinfoQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.season {
+            check::range(i64::from(*v), Some(0), Some(9999), &format!("{at}/season"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `putWittyinfo` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PutWittyinfoQuery {
+    /// With a show: this season of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i32>,
+}
+
+impl Validate for PutWittyinfoQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.season {
+            check::range(i64::from(*v), Some(0), Some(9999), &format!("{at}/season"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `deleteWittyinfo` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteWittyinfoQuery {
+    /// With a show: this season of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i32>,
+    /// `file`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<bool>,
+}
+
+impl Validate for DeleteWittyinfoQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.season {
+            check::range(i64::from(*v), Some(0), Some(9999), &format!("{at}/season"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `exportWittyinfo` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ExportWittyinfoQuery {
+    /// With a show: this season of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i32>,
+}
+
+impl Validate for ExportWittyinfoQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.season {
+            check::range(i64::from(*v), Some(0), Some(9999), &format!("{at}/season"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `importWittyinfo` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ImportWittyinfoQuery {
+    /// With a show: this season of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i32>,
+}
+
+impl Validate for ImportWittyinfoQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.season {
+            check::range(i64::from(*v), Some(0), Some(9999), &format!("{at}/season"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `useWittyinfoAnyway` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct UseWittyinfoAnywayQuery {
+    /// With a show: this season of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i32>,
+}
+
+impl Validate for UseWittyinfoAnywayQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.season {
+            check::range(i64::from(*v), Some(0), Some(9999), &format!("{at}/season"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `putWittyinfoImage` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PutWittyinfoImageQuery {
+    /// With a show: this season of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i32>,
+    /// `add`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub add: Option<bool>,
+}
+
+impl Validate for PutWittyinfoImageQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.season {
+            check::range(i64::from(*v), Some(0), Some(9999), &format!("{at}/season"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `deleteWittyinfoImage` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteWittyinfoImageQuery {
+    /// With a show: this season of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i32>,
+    /// `name`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+impl Validate for DeleteWittyinfoImageQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.season {
+            check::range(i64::from(*v), Some(0), Some(9999), &format!("{at}/season"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `showWittyinfoImageFirst` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShowWittyinfoImageFirstQuery {
+    /// With a show: this season of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i32>,
+    /// `name`
+    pub name: String,
+}
+
+impl Validate for ShowWittyinfoImageFirstQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.season {
+            check::range(i64::from(*v), Some(0), Some(9999), &format!("{at}/season"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `putWittyinfoSubtitle` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PutWittyinfoSubtitleQuery {
+    /// With a show: this season of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i32>,
+    /// `language`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// `forced`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forced: Option<bool>,
+    /// `sdh`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sdh: Option<bool>,
+    /// `title`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
+impl Validate for PutWittyinfoSubtitleQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.season {
+            check::range(i64::from(*v), Some(0), Some(9999), &format!("{at}/season"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `deleteWittyinfoSubtitle` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteWittyinfoSubtitleQuery {
+    /// With a show: this season of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i32>,
+}
+
+impl Validate for DeleteWittyinfoSubtitleQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.season {
+            check::range(i64::from(*v), Some(0), Some(9999), &format!("{at}/season"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getWittyinfoFile` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetWittyinfoFileQuery {
+    /// With a show: this season of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<i32>,
+    /// `name`
+    pub name: String,
+}
+
+impl Validate for GetWittyinfoFileQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.season {
+            check::range(i64::from(*v), Some(0), Some(9999), &format!("{at}/season"))?;
         }
         Ok(())
     }

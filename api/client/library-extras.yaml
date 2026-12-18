@@ -155,6 +155,24 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MetaApplied' }
         default: { $ref: '#/components/responses/Problem' }
+  /music/videos:
+    get:
+      operationId: listMusicVideos
+      tags: [libraries]
+      summary: 'The music videos of every music video library a person can see, with the song each is tied to.'
+      x-witty-auth: user
+      parameters:
+        - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: sort, in: query, schema: { type: string }, description: 'artist (the default) or latest.' }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 100 }, description: '60 when left out.' }
+        - { name: offset, in: query, schema: { type: integer, format: int32, minimum: 0 } }
+      responses:
+        '200':
+          description: A page of videos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicVideoList' }
+        default: { $ref: '#/components/responses/Problem' }
   /music/links:
     get:
       operationId: getMusicSuggestions
@@ -604,6 +622,19 @@ components:
         by: { type: string, description: 'Who tied it, when someone did.' }
         song: { $ref: '#/components/schemas/MusicLinkSide' }
         video: { $ref: '#/components/schemas/MusicLinkSide' }
+    MusicVideoCard:
+      type: object
+      required: [video]
+      properties:
+        video: { $ref: '#/components/schemas/MusicLinkSide' }
+        song: { $ref: '#/components/schemas/MusicLinkSide' }
+        syncMs: { type: integer, format: int64 }
+    MusicVideoList:
+      type: object
+      required: [videos, more]
+      properties:
+        videos: { type: array, items: { $ref: '#/components/schemas/MusicVideoCard' } }
+        more: { type: boolean }
     MusicLinkList:
       type: object
       required: [links]

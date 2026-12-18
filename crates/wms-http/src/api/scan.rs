@@ -411,14 +411,44 @@ impl App {
             )));
         }
         let (shared, library) = (Arc::clone(&self.scan.shared), self.library.clone());
-        tokio::spawn(async move {
-            let run = shared.listening();
-            match library.find_intros(show, season, ffmpeg, &run, &|| {}).await {
-                Ok(heard) => tracing::info!(show, ?heard, "intros looked for"),
-                Err(error) => tracing::warn!(show, %error, "looking for intros failed"),
-            }
+        let total = episodes;
+        let started = self
+            .core
+            .start_task("intros", "Finding intros and credits", move |progress| async move {
+                let run = shared.listening();
+                let stop = Arc::clone(&run.stop);
+                let done = std::sync::atomic::AtomicUsize::new(0);
+                let told = progress.clone();
+                let heard_one = move || {
+                    let n = done.fetch_add(1, Ordering::SeqCst) + 1;
+                    let percent = u8::try_from((n * 100 / total.max(1)).min(100)).ok();
+                    told.report(percent, format!("{n} of {total} episodes"));
+                    if told.check().is_err() {
+                        stop.store(true, Ordering::SeqCst);
+                    }
+                };
+                let result = library.find_intros(show, season, ffmpeg, &run, &heard_one).await;
+                shared.work.listening.store(false, Ordering::SeqCst);
+                match result {
+                    Ok(_) if progress.check().is_err() => Err(wms_core::Unfinished::Cancelled),
+                    Ok(heard) => {
+                        tracing::info!(show, ?heard, "intros looked for");
+                        Ok(format!(
+                            "{} episodes heard, {} intros and {} credits found",
+                            heard.episodes, heard.intros, heard.credits
+                        ))
+                    }
+                    Err(error) => {
+                        tracing::warn!(show, %error, "looking for intros failed");
+                        Err(wms_core::Unfinished::Failed(error.to_string()))
+                    }
+                }
+            })
+            .await;
+        if let Err(error) = started {
             shared.work.listening.store(false, Ordering::SeqCst);
-        });
+            return Err(problem(error));
+        }
         Ok(api::IntroStarted {
             episodes: i32::try_from(episodes).unwrap_or(i32::MAX),
             seasons: i32::try_from(seasons).unwrap_or(i32::MAX),

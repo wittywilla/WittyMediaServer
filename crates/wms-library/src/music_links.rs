@@ -256,6 +256,55 @@ impl Library {
             .await
     }
 
+    /// The music videos the viewer may see, by artist or newest first, a page at a time, and whether there are more.
+    pub async fn music_videos(
+        &self,
+        viewer: &Viewer,
+        search: &str,
+        latest: bool,
+        limit: usize,
+        offset: usize,
+    ) -> Result<(Vec<i64>, bool), Error> {
+        let limit = if limit == 0 || limit > 100 { 60 } else { limit };
+        let search = search.trim().to_owned();
+        let like = format!("%{}%", search.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                use wms_db::rusqlite::types::Value;
+                let (limits_sql, mut args) = crate::items::limits(&viewer);
+                let mut filters = format!(
+                    "i.kind = 'video' AND i.missing = 0 AND i.hidden = 0 AND ({limits_sql})
+                     AND i.library_id IN (SELECT id FROM libraries WHERE kind = 'musicvideos')"
+                );
+                if !search.is_empty() {
+                    filters.push_str(&format!(
+                        " AND (i.title LIKE ? ESCAPE '\\' OR {ARTIST_OF_VIDEO} LIKE ? ESCAPE '\\')"
+                    ));
+                    args.push(Value::Text(like.clone()));
+                    args.push(Value::Text(like));
+                }
+                let order = if latest {
+                    "i.added_at DESC, i.id DESC".to_owned()
+                } else {
+                    format!("lower({ARTIST_OF_VIDEO}), i.sort_title, i.id")
+                };
+                args.push(Value::Integer((limit + 1) as i64));
+                args.push(Value::Integer(offset as i64));
+                let sql = format!(
+                    "SELECT i.id FROM {} WHERE {filters} ORDER BY {order} LIMIT ? OFFSET ?",
+                    crate::items::FROM
+                );
+                let mut st = c.prepare(&sql)?;
+                let rows = st.query_map(wms_db::rusqlite::params_from_iter(&args), |r| r.get::<_, i64>(0))?;
+                let mut ids = rows.collect::<Result<Vec<i64>, _>>()?;
+                let more = ids.len() > limit;
+                ids.truncate(limit);
+                Ok::<_, Error>((ids, more))
+            })
+            .await
+    }
+
     /// Whether a library holds songs or music videos.
     pub async fn is_music_library(&self, library: i64) -> Result<bool, Error> {
         self.db

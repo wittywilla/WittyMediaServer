@@ -338,6 +338,19 @@ impl Library {
             .await
     }
 
+    /// The library an item is in.
+    pub async fn library_of(&self, item: i64) -> Result<i64, Error> {
+        self.db
+            .read(move |c| {
+                Ok::<_, Error>(
+                    c.query_row("SELECT library_id FROM items WHERE id = ?1", [item], |r| r.get(0))
+                        .optional()?
+                        .ok_or(Error::NotFound)?,
+                )
+            })
+            .await
+    }
+
     /// Says whether a target's file is used on a cut it wasn't made for.
     pub async fn set_info_force(&self, t: InfoTarget, force: bool) -> Result<(), Error> {
         let (target, id, season) = t.key();

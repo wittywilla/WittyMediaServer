@@ -10,6 +10,8 @@ mod support;
 
 use std::time::Duration;
 
+use bytes::Bytes;
+
 use support::{IntoSecret, PASSWORD, Server, Wire};
 use witty_client_api::{Client, Error, types::*};
 
@@ -436,4 +438,114 @@ async fn music_links_answer_for_any_title_and_only_the_owner_edits_them() {
     assert_eq!(code(owner.tie_music(&tie).await), "invalid");
     assert_eq!(code(kid.tie_music(&tie).await), "forbidden");
     assert_eq!(code(owner.get_music_candidates(&film, &GetMusicCandidatesQuery::default()).await), "invalid");
+}
+
+#[tokio::test]
+async fn a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let kid = child(&server, &owner).await;
+    let folder = tempfile::tempdir().unwrap();
+    let films_dir = folder.path().join("films");
+    let library = films(&server, &owner, &films_dir).await;
+    let query = ListItemsQuery { library: Some(library.clone()), ..Default::default() };
+    let film =
+        owner.list_items(&query).await.unwrap().items.iter().find(|i| i.title == "Paper Lantern").unwrap().id.clone();
+    let beside = films_dir.join("Paper Lantern (2011).wittyinfo");
+    let none = GetWittyinfoQuery::default();
+
+    // Nothing yet: where it would go, and that an edit is written there.
+    let empty = owner.get_wittyinfo("item", &film, &none).await.unwrap();
+    assert!(empty.info.is_none() && empty.origin.is_empty() && empty.can_write && !empty.file_found);
+    assert!(empty.path.as_deref().is_some_and(|p| p.ends_with("Paper Lantern (2011).wittyinfo")));
+    assert_eq!(code(kid.get_wittyinfo("item", &film, &none).await), "forbidden");
+    assert_eq!(code(owner.get_wittyinfo("album", &film, &none).await), "not_found");
+
+    // An edit is written beside the media, checked, with an id on each time and who saved it.
+    let manifest = serde_json::json!({
+        "format": "wittyinfo", "version": 1, "scope": "item",
+        "segments": [{"type": "credits", "start": "1:10:00"}, {"type": "intro", "start": 10, "end": "1:30"}],
+        "metadata": {"title": "The Paper Lantern"}
+    });
+    let edit = WittyInfoEdit { info: manifest.as_object().unwrap().clone() };
+    let saved = owner.put_wittyinfo("item", &film, &PutWittyinfoQuery::default(), &edit).await.unwrap();
+    assert_eq!(saved.origin, "file");
+    assert!(beside.is_file(), "written beside the media");
+    let info = saved.info.unwrap();
+    assert_eq!(info["segments"][0]["type"], "intro", "in order");
+    assert!(info["segments"][1]["id"].as_str().unwrap().starts_with("seg-"));
+    assert_eq!(info["authorship"]["tool"]["name"], "WittyMediaServer");
+    let bad = serde_json::json!({"format": "wittyinfo", "segments": [{"type": "intro", "start": 50, "end": 5}]});
+    let bad = WittyInfoEdit { info: bad.as_object().unwrap().clone() };
+    assert_eq!(code(owner.put_wittyinfo("item", &film, &PutWittyinfoQuery::default(), &bad).await), "invalid");
+
+    // Pictures and subtitles ride along in the file.
+    let with_poster = owner
+        .put_wittyinfo_image(
+            "item",
+            &film,
+            "poster",
+            &PutWittyinfoImageQuery::default(),
+            "image/png",
+            Bytes::from_static(b"\x89PNG\r\n"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(with_poster.info.unwrap()["artwork"]["poster"], "images/poster.png");
+    assert!(with_poster.files.iter().any(|f| f.name == "images/poster.png" && f.url.is_some()));
+    assert_eq!(
+        code(
+            owner
+                .put_wittyinfo_image(
+                    "item",
+                    &film,
+                    "wallpaper",
+                    &PutWittyinfoImageQuery::default(),
+                    "image/png",
+                    Bytes::from_static(b"x")
+                )
+                .await
+        ),
+        "invalid"
+    );
+    let with_sub = owner
+        .put_wittyinfo_subtitle(
+            "item",
+            &film,
+            "de.srt",
+            &PutWittyinfoSubtitleQuery { language: Some("de".into()), ..Default::default() },
+            "application/octet-stream",
+            Bytes::from_static(b"1\n"),
+        )
+        .await
+        .unwrap();
+    assert!(with_sub.files.iter().any(|f| f.name == "subtitles/de.srt"));
+    let gone =
+        owner.delete_wittyinfo_image("item", &film, "poster", &DeleteWittyinfoImageQuery::default()).await.unwrap();
+    assert!(!gone.files.iter().any(|f| f.name.starts_with("images/")));
+
+    // A library nothing may be written into keeps the edit with the server, and leaves the file as it was.
+    let before = std::fs::read(&beside).unwrap();
+    owner.set_library_read_only(&library, &ReadOnlyChoice { read_only: true }).await.unwrap();
+    let kept = owner.put_wittyinfo("item", &film, &PutWittyinfoQuery::default(), &edit).await.unwrap();
+    assert_eq!((kept.origin.as_str(), kept.can_write), ("stored", false));
+    assert_eq!(std::fs::read(&beside).unwrap(), before);
+    assert_eq!(
+        code(
+            owner
+                .delete_wittyinfo("item", &film, &DeleteWittyinfoQuery { file: Some(true), ..Default::default() })
+                .await
+        ),
+        "conflict"
+    );
+    let back = owner.delete_wittyinfo("item", &film, &DeleteWittyinfoQuery::default()).await.unwrap();
+    assert_eq!(back.origin, "file", "the server's copy forgotten, the file beside the media is in use again");
+    owner.set_library_read_only(&library, &ReadOnlyChoice { read_only: false }).await.unwrap();
+
+    // Forgetting with the file moves it out of the way.
+    owner
+        .delete_wittyinfo("item", &film, &DeleteWittyinfoQuery { file: Some(true), ..Default::default() })
+        .await
+        .unwrap();
+    assert!(!beside.exists() && films_dir.join("Paper Lantern (2011).wittyinfo.bak").is_file());
 }

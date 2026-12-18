@@ -596,6 +596,47 @@ export interface MusicMatched {
   suggested: number
 }
 
+export interface WittyInfoFile {
+  name: string
+  size: number
+  /** Where a picture is shown from. */
+  url?: string
+}
+
+export interface WittyInfo {
+  /** item or show. */
+  kind: string
+  id: string
+  season?: number
+  /** The manifest in use; left out when there is none. */
+  info?: Record<string, unknown>
+  /** stored (kept by the server), file (beside the media) or empty. */
+  origin: string
+  path?: string
+  fileFound: boolean
+  fileError?: string
+  force: boolean
+  files: WittyInfoFile[]
+  /** The newest version of the format this server writes. */
+  version: number
+  /** The file in use follows a later version; what this server does not know of it is kept. */
+  newer: boolean
+  /** An edit is written beside the media; otherwise the server keeps it. */
+  canWrite: boolean
+  /** Which video a new file is for (items only). */
+  identity?: Record<string, unknown>
+  durationSec?: number
+}
+
+export interface WittyInfoEdit {
+  /** The manifest. The pictures and other members already in the file are kept; they change through the images routes. */
+  info: Record<string, unknown>
+}
+
+export interface WittyInfoForce {
+  use: boolean
+}
+
 export interface ListedService {
   key: string
   name: string
@@ -1650,6 +1691,87 @@ export interface GetMusicCandidatesQuery {
   limit?: number
 }
 
+/** What `getWittyinfo` can be asked. */
+export interface GetWittyinfoQuery {
+  /** With a show: this season of it. */
+  season?: number
+}
+
+/** What `putWittyinfo` can be asked. */
+export interface PutWittyinfoQuery {
+  /** With a show: this season of it. */
+  season?: number
+}
+
+/** What `deleteWittyinfo` can be asked. */
+export interface DeleteWittyinfoQuery {
+  /** With a show: this season of it. */
+  season?: number
+  file?: boolean
+}
+
+/** What `exportWittyinfo` can be asked. */
+export interface ExportWittyinfoQuery {
+  /** With a show: this season of it. */
+  season?: number
+}
+
+/** What `importWittyinfo` can be asked. */
+export interface ImportWittyinfoQuery {
+  /** With a show: this season of it. */
+  season?: number
+}
+
+/** What `useWittyinfoAnyway` can be asked. */
+export interface UseWittyinfoAnywayQuery {
+  /** With a show: this season of it. */
+  season?: number
+}
+
+/** What `putWittyinfoImage` can be asked. */
+export interface PutWittyinfoImageQuery {
+  /** With a show: this season of it. */
+  season?: number
+  add?: boolean
+}
+
+/** What `deleteWittyinfoImage` can be asked. */
+export interface DeleteWittyinfoImageQuery {
+  /** With a show: this season of it. */
+  season?: number
+  name?: string
+}
+
+/** What `showWittyinfoImageFirst` can be asked. */
+export interface ShowWittyinfoImageFirstQuery {
+  /** With a show: this season of it. */
+  season?: number
+  name: string
+}
+
+/** What `putWittyinfoSubtitle` can be asked. */
+export interface PutWittyinfoSubtitleQuery {
+  /** With a show: this season of it. */
+  season?: number
+  language?: string
+  forced?: boolean
+  sdh?: boolean
+  title?: string
+}
+
+/** What `deleteWittyinfoSubtitle` can be asked. */
+export interface DeleteWittyinfoSubtitleQuery {
+  /** With a show: this season of it. */
+  season?: number
+}
+
+/** What `getWittyinfoFile` can be asked. */
+export interface GetWittyinfoFileQuery {
+  /** With a show: this season of it. */
+  season?: number
+  name: string
+}
+
 /** What `getLibraryHealth` can be asked. */
 export interface GetLibraryHealthQuery {
   /** Only this library. */
@@ -1931,6 +2053,56 @@ export const getMusicLinks = (http: Http, itemId: string, options?: Options): Pr
 
 /** The other side to choose from by hand. */
 export const getMusicCandidates = (http: Http, itemId: string, query?: GetMusicCandidatesQuery, options?: Options): Promise<MusicSideList> => http.json('GET', `/music/links/${segment(itemId)}/candidates${search(query)}`, undefined, options)
+
+/** What a title's .wittyinfo says, as used and as kept. */
+export const getWittyinfo = (http: Http, target: string, id: string, query?: GetWittyinfoQuery, options?: Options): Promise<WittyInfo> => http.json('GET', `/wittyinfo/${segment(target)}/${segment(id)}${search(query)}`, undefined, options)
+
+/** Save edited details. */
+export const putWittyinfo = (http: Http, target: string, id: string, body: WittyInfoEdit, query?: PutWittyinfoQuery, options?: Options): Promise<WittyInfo> => http.json('PUT', `/wittyinfo/${segment(target)}/${segment(id)}${search(query)}`, body, options)
+
+/** Forget the server's copy. */
+export const deleteWittyinfo = (http: Http, target: string, id: string, query?: DeleteWittyinfoQuery, options?: Options): Promise<WittyInfo> => http.json('DELETE', `/wittyinfo/${segment(target)}/${segment(id)}${search(query)}`, undefined, options)
+
+/**
+ * The file in use, to save.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const exportWittyinfoPath = (target: string, id: string, query?: ExportWittyinfoQuery): string => `/wittyinfo/${segment(target)}/${segment(id)}/export${search(query)}`
+
+/** The file in use, to save. */
+export const exportWittyinfo = (http: Http, target: string, id: string, query?: ExportWittyinfoQuery, options?: Options): Promise<Response> => http.raw('GET', exportWittyinfoPath(target, id, query), undefined, options)
+
+/** Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest). */
+export const importWittyinfo = (http: Http, target: string, id: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', query?: ImportWittyinfoQuery, options?: Options): Promise<WittyInfo> => http.upload('POST', `/wittyinfo/${segment(target)}/${segment(id)}/import${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as WittyInfo)
+
+/** Use a .wittyinfo made for another cut. */
+export const useWittyinfoAnyway = (http: Http, target: string, id: string, body: WittyInfoForce, query?: UseWittyinfoAnywayQuery, options?: Options): Promise<WittyInfo> => http.json('POST', `/wittyinfo/${segment(target)}/${segment(id)}/use-anyway${search(query)}`, body, options)
+
+/** Set a picture for a role (JPEG, PNG or WebP as the body). */
+export const putWittyinfoImage = (http: Http, target: string, id: string, role: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/webp', query?: PutWittyinfoImageQuery, options?: Options): Promise<WittyInfo> => http.upload('PUT', `/wittyinfo/${segment(target)}/${segment(id)}/images/${segment(role)}${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as WittyInfo)
+
+/** Remove one picture of a role, or every one. */
+export const deleteWittyinfoImage = (http: Http, target: string, id: string, role: string, query?: DeleteWittyinfoImageQuery, options?: Options): Promise<WittyInfo> => http.json('DELETE', `/wittyinfo/${segment(target)}/${segment(id)}/images/${segment(role)}${search(query)}`, undefined, options)
+
+/** Show one of a role's pictures first. */
+export const showWittyinfoImageFirst = (http: Http, target: string, id: string, role: string, query: ShowWittyinfoImageFirstQuery, options?: Options): Promise<WittyInfo> => http.json('POST', `/wittyinfo/${segment(target)}/${segment(id)}/images/${segment(role)}/first${search(query)}`, undefined, options)
+
+/** Add or replace a subtitle file kept in a .wittyinfo. */
+export const putWittyinfoSubtitle = (http: Http, target: string, id: string, name: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', query?: PutWittyinfoSubtitleQuery, options?: Options): Promise<WittyInfo> => http.upload('PUT', `/wittyinfo/${segment(target)}/${segment(id)}/subtitles/${segment(name)}${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as WittyInfo)
+
+/** Remove a subtitle file kept in a .wittyinfo. */
+export const deleteWittyinfoSubtitle = (http: Http, target: string, id: string, name: string, query?: DeleteWittyinfoSubtitleQuery, options?: Options): Promise<WittyInfo> => http.json('DELETE', `/wittyinfo/${segment(target)}/${segment(id)}/subtitles/${segment(name)}${search(query)}`, undefined, options)
+
+/**
+ * A picture from a title's .wittyinfo, to show.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getWittyinfoFilePath = (target: string, id: string, query: GetWittyinfoFileQuery): string => `/wittyinfo/${segment(target)}/${segment(id)}/file${search(query)}`
+
+/** A picture from a title's .wittyinfo, to show. */
+export const getWittyinfoFile = (http: Http, target: string, id: string, query: GetWittyinfoFileQuery, options?: Options): Promise<Response> => http.raw('GET', getWittyinfoFilePath(target, id, query), undefined, options)
 
 /** Look for new, changed and missing files. */
 export const startScan = (http: Http, libraryId: string, body: ScanRequest, options?: Options): Promise<ScanStarted> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, body, options)

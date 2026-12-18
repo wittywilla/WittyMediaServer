@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use http::StatusCode;
 use witty_client_api::types as api;
 use wms_api::Problem;
+use wms_core::Unfinished;
 use wms_library as lib;
 use wms_scan::metafolder::{export::ExportResult, folder, plan};
 use wms_scan::sidecars::{Problem as FileProblem, Severity};
@@ -137,35 +138,64 @@ impl App {
         })
     }
 
-    pub(super) fn meta_export(&self, body: api::MetaExportRequest) -> Result<api::MetaJob, Problem> {
+    pub(super) async fn meta_export(&self, body: api::MetaExportRequest) -> Result<api::MetaJob, Problem> {
         let library = body.library.as_deref().map(number).transpose()?;
         let shared = Arc::clone(&self.scan.shared);
         begin(&shared.meta, "export")?;
         let me = self.library.clone();
-        tokio::spawn(async move {
-            let res = me.metafolder_export(library, &shared.meta_dir, &shared.meta.stop).await;
-            if let Ok(mut job) = shared.meta.job.lock() {
-                match res {
+        let (finish, stop) = (Arc::clone(&shared), shared.meta.stop.clone());
+        let started = self
+            .core
+            .start_task("metadata", "Writing metadata files", move |progress| async move {
+                let export = me.metafolder_export(library, &shared.meta_dir, &stop);
+                tokio::pin!(export);
+                // Asked to stop from the task list: the export stops between files.
+                let res = loop {
+                    tokio::select! {
+                        r = &mut export => break r,
+                        () = tokio::time::sleep(std::time::Duration::from_secs(1)) => {
+                            if progress.check().is_err() {
+                                stop.stop();
+                            }
+                        }
+                    }
+                };
+                let cancelled = progress.check().is_err();
+                let outcome = match res {
                     Ok(r) => {
-                        job.done = int(r.total);
-                        job.total = int(r.total);
+                        let said = format!("{} written, {} unchanged, {} kept", r.written, r.unchanged, r.kept);
                         tracing::info!(
                             written = r.written,
                             unchanged = r.unchanged,
                             kept = r.kept,
                             "metadata folder exported"
                         );
-                        job.result = Some(r);
+                        if let Ok(mut job) = finish.meta.job.lock() {
+                            job.done = int(r.total);
+                            job.total = int(r.total);
+                            job.result = Some(r);
+                        }
+                        if cancelled { Err(Unfinished::Cancelled) } else { Ok(said) }
                     }
                     Err(e) => {
                         tracing::warn!(error = %e, "the metadata folder couldn't be exported");
-                        job.error = Some(e.to_string());
+                        if let Ok(mut job) = finish.meta.job.lock() {
+                            job.error = Some(e.to_string());
+                        }
+                        Err(Unfinished::Failed(e.to_string()))
                     }
+                };
+                if let Ok(mut job) = finish.meta.job.lock() {
+                    job.running = false;
+                    job.what.clear();
                 }
-                job.running = false;
-                job.what.clear();
-            }
-        });
+                outcome
+            })
+            .await;
+        if let Err(e) = started {
+            end(&self.scan.shared.meta);
+            return Err(problem(e));
+        }
         let job = self.scan.shared.meta.job.lock().map_err(|_| busy())?.clone();
         Ok(job_out(&job))
     }

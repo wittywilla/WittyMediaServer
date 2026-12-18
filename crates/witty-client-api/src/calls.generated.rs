@@ -320,6 +320,153 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["music", "links", item_id, "candidates"])?, query)?, None::<&()>).await
     }
 
+    /// What a title's .wittyinfo says, as used and as kept.
+    pub async fn get_wittyinfo(&self, target: &str, id: &str, query: &GetWittyinfoQuery) -> Result<WittyInfo, Error> {
+        self.send(Method::GET, with_query(path(&["wittyinfo", target, id])?, query)?, None::<&()>).await
+    }
+
+    /// Save edited details.
+    pub async fn put_wittyinfo(
+        &self,
+        target: &str,
+        id: &str,
+        query: &PutWittyinfoQuery,
+        body: &WittyInfoEdit,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::PUT, with_query(path(&["wittyinfo", target, id])?, query)?, Some(body)).await
+    }
+
+    /// Forget the server's copy.
+    pub async fn delete_wittyinfo(
+        &self,
+        target: &str,
+        id: &str,
+        query: &DeleteWittyinfoQuery,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::DELETE, with_query(path(&["wittyinfo", target, id])?, query)?, None::<&()>).await
+    }
+
+    /// The file in use, to save.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn export_wittyinfo_path(&self, target: &str, id: &str, query: &ExportWittyinfoQuery) -> Result<String, Error> {
+        with_query(path(&["wittyinfo", target, id, "export"])?, query)
+    }
+
+    /// Replace the file in use with an uploaded .wittyinfo (an archive or a bare manifest).
+    pub async fn import_wittyinfo(
+        &self,
+        target: &str,
+        id: &str,
+        query: &ImportWittyinfoQuery,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<WittyInfo, Error> {
+        self.upload(Method::POST, with_query(path(&["wittyinfo", target, id, "import"])?, query)?, content_type, body)
+            .await
+    }
+
+    /// Use a .wittyinfo made for another cut.
+    pub async fn use_wittyinfo_anyway(
+        &self,
+        target: &str,
+        id: &str,
+        query: &UseWittyinfoAnywayQuery,
+        body: &WittyInfoForce,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::POST, with_query(path(&["wittyinfo", target, id, "use-anyway"])?, query)?, Some(body)).await
+    }
+
+    /// Set a picture for a role (JPEG, PNG or WebP as the body).
+    pub async fn put_wittyinfo_image(
+        &self,
+        target: &str,
+        id: &str,
+        role: &str,
+        query: &PutWittyinfoImageQuery,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<WittyInfo, Error> {
+        self.upload(
+            Method::PUT,
+            with_query(path(&["wittyinfo", target, id, "images", role])?, query)?,
+            content_type,
+            body,
+        )
+        .await
+    }
+
+    /// Remove one picture of a role, or every one.
+    pub async fn delete_wittyinfo_image(
+        &self,
+        target: &str,
+        id: &str,
+        role: &str,
+        query: &DeleteWittyinfoImageQuery,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::DELETE, with_query(path(&["wittyinfo", target, id, "images", role])?, query)?, None::<&()>)
+            .await
+    }
+
+    /// Show one of a role's pictures first.
+    pub async fn show_wittyinfo_image_first(
+        &self,
+        target: &str,
+        id: &str,
+        role: &str,
+        query: &ShowWittyinfoImageFirstQuery,
+    ) -> Result<WittyInfo, Error> {
+        self.send(
+            Method::POST,
+            with_query(path(&["wittyinfo", target, id, "images", role, "first"])?, query)?,
+            None::<&()>,
+        )
+        .await
+    }
+
+    /// Add or replace a subtitle file kept in a .wittyinfo.
+    pub async fn put_wittyinfo_subtitle(
+        &self,
+        target: &str,
+        id: &str,
+        name: &str,
+        query: &PutWittyinfoSubtitleQuery,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<WittyInfo, Error> {
+        self.upload(
+            Method::PUT,
+            with_query(path(&["wittyinfo", target, id, "subtitles", name])?, query)?,
+            content_type,
+            body,
+        )
+        .await
+    }
+
+    /// Remove a subtitle file kept in a .wittyinfo.
+    pub async fn delete_wittyinfo_subtitle(
+        &self,
+        target: &str,
+        id: &str,
+        name: &str,
+        query: &DeleteWittyinfoSubtitleQuery,
+    ) -> Result<WittyInfo, Error> {
+        self.send(Method::DELETE, with_query(path(&["wittyinfo", target, id, "subtitles", name])?, query)?, None::<&()>)
+            .await
+    }
+
+    /// A picture from a title's .wittyinfo, to show.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_wittyinfo_file_path(
+        &self,
+        target: &str,
+        id: &str,
+        query: &GetWittyinfoFileQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["wittyinfo", target, id, "file"])?, query)
+    }
+
     /// Look for new, changed and missing files.
     pub async fn start_scan(&self, library_id: &str, body: &ScanRequest) -> Result<ScanStarted, Error> {
         self.send(Method::POST, path(&["libraries", library_id, "scan"])?, Some(body)).await

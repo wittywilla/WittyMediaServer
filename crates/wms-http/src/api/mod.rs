@@ -26,6 +26,7 @@ mod screens;
 mod server;
 mod settings;
 mod tasks;
+mod wittyinfo;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {

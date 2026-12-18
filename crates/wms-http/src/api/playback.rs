@@ -365,7 +365,7 @@ impl App {
             kind,
             has_video: true,
             method: PlaybackMethod::Transcode,
-            module_route: None,
+            route: None,
             reasons: vec![PlaybackReason {
                 code: "disc".to_owned(),
                 detail: "A disc is converted as it plays.".to_owned(),
@@ -481,19 +481,14 @@ impl PlaybackApi for App {
         // A title a module plays, such as a disc with its menus, is not played by the server: the app is sent to the module.
         if let Some(route) = self.library.item_modules(item.id).await.map_err(library_problem)?.play_route {
             let saved = self.library.progress(viewer, item.id).await.map_err(library_problem)?;
-            // Counted, and refused when the account's time is up, as for anything else played.
-            let _playing = self.core.start_playing(viewer).await.map_err(problem)?;
             return Ok(Playback {
                 id: new_id()?,
                 kind,
                 has_video: !audio_only,
-                method: PlaybackMethod::Module,
-                module_route: Some(route.clone()),
-                reasons: vec![PlaybackReason {
-                    code: "module".to_owned(),
-                    detail: "A module plays this title.".to_owned(),
-                }],
-                url: witty_client_api::Secret::new(route),
+                method: PlaybackMethod::Direct,
+                route: Some(route),
+                reasons: Vec::new(),
+                url: witty_client_api::Secret::new(String::new()),
                 mime_type: String::new(),
                 position_ms: body.position_ms.unwrap_or_else(|| lib::resume_at(saved, item.runtime_ms)),
                 runtime_ms: item.runtime_ms,
@@ -527,7 +522,7 @@ impl PlaybackApi for App {
                 kind,
                 has_video: false,
                 method: PlaybackMethod::Direct,
-                module_route: None,
+                route: None,
                 reasons: Vec::new(),
                 url: witty_client_api::Secret::new(address(&id, "file")),
                 mime_type: mime.to_owned(),
@@ -807,7 +802,7 @@ impl PlaybackApi for App {
                 kind,
                 has_video,
                 method,
-                module_route: None,
+                route: None,
                 reasons,
                 url: witty_client_api::Secret::new(address(&id, "master.m3u8")),
                 mime_type: HLS_TYPE.to_owned(),
@@ -829,7 +824,7 @@ impl PlaybackApi for App {
             kind,
             has_video,
             method,
-            module_route: None,
+            route: None,
             reasons,
             url: witty_client_api::Secret::new(url),
             mime_type: mime.to_owned(),

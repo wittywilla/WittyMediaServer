@@ -8,7 +8,8 @@ import { cancelTask, listTasks, startTask, type Task, type TaskState } from '../
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useSession } from '../session'
-import { Bar, EmptyState, LoadFailed, PageHead, Row, Section, Spinner } from '../ui/parts'
+import { Bar, LoadFailed, PageHead, Row, Section, Spinner } from '../ui/parts'
+import { EmptyState } from '../../ui/EmptyState'
 import { why } from '../words'
 
 const stateName = (state: TaskState): string => {

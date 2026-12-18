@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { memo, useSyncExternalStore, type CSSProperties } from 'react'
+import { memo, useSyncExternalStore } from 'react'
 import { brandMark, servedBrandParts, subscribeMark } from '../theme'
 import { markStyle, type StyledPart } from '../brandStyle.ts'
 import { BrandText } from './BrandText'
-import { avatarColor } from '../ui/avatarColor'
+import { artHue, Placeholder } from '../ui/Placeholder'
 import { Link } from 'react-router-dom'
 import { PosterCard } from '../ui/Surface'
 import { brandParts, DEFAULT_NAME } from '../brandName'
@@ -15,7 +15,10 @@ import { ScanControl, type ScanMode, type ScanProgress } from './ScanControl'
 import { t, tn, bidi } from '../i18n'
 
 // The shared parts, under the names pages import them by.
-export { CardRow, EmptyState, LoadError, PageSkeleton, SkeletonGrid, Spinner } from '../ui/Surface'
+export { CardRow, LoadError, PageSkeleton, SkeletonGrid, Spinner } from '../ui/Surface'
+export { EmptyState } from '../ui/EmptyState'
+// Module bundles import this from here (moduleApp.ts, WittyModule kit/web/app-exports.json).
+export { artHue, Placeholder } from '../ui/Placeholder'
 
 // The way back up: the library (or show) a page belongs to.
 export function BackLink({ to, label }: { to: string; label: string }) {
@@ -24,28 +27,6 @@ export function BackLink({ to, label }: { to: string; label: string }) {
 
 // A frame from the video as a poster, the scan's or one chosen in the artwork picker: shown whole.
 export const isGeneratedArt = (it: Item) => it.poster.startsWith('cache:thumb-') || it.poster.startsWith('cache:frame-')
-
-// A colour of its own for something without a real poster: worked out from its
-// title, so it never changes.
-export const artHue = (title: string) => {
-  let h = 0
-  for (const c of title) h = (h * 31 + c.charCodeAt(0)) % 360
-  return h
-}
-
-// Artwork for something without a picture: a colour of its own, worked out from the
-// title, so it never changes, with the title on it (or label, a short word for the art alone,
-// such as a console's name), so a cover without a picture still says what it is. The colour
-// is dark enough for white words. On a phone it's the title's avatar colour (the same in
-// every app), as a poster would have (styles.css).
-export function Placeholder({ title, label }: { title: string; label?: string }) {
-  const h = artHue(title)
-  return (
-    <div className={'ph art-ph' + (label ? ' labelled' : '')} style={{ '--ph-art': `linear-gradient(155deg, hsl(${h} 32% 28%), hsl(${(h + 40) % 360} 38% 15%))`, '--ph': avatarColor(title) } as CSSProperties} aria-hidden="true">
-      <b>{label || title}</b>
-    </div>
-  )
-}
 
 // ScanButton: Scan for changes and Full rescan (ScanControl), for administrators.
 export function ScanButton({ lib, progress, onStarted }: { lib: { id: number; name: string }; progress?: ScanProgress | null; onStarted?: (mode: ScanMode) => void }) {

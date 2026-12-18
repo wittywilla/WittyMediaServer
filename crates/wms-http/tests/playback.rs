@@ -1244,11 +1244,13 @@ impl wms_http::ModuleReader for FakeModules {
         Box<dyn std::future::Future<Output = Result<wms_http::ModuleBody, wms_http::ReadError>> + Send + 'a>,
     > {
         self.seen.lock().unwrap().push((feature.into(), route.into(), for_person.map(|v| v.account.id)));
-        let found = feature == "tv.tuner";
-        let held =
-            Held { data: std::io::Cursor::new(self.bytes.to_vec()), hold: self.hold, released: self.released.clone() };
+        let found = (feature == "tv.tuner").then(|| Held {
+            data: std::io::Cursor::new(self.bytes.to_vec()),
+            hold: self.hold,
+            released: self.released.clone(),
+        });
         Box::pin(async move {
-            if found { Ok(Box::new(held) as wms_http::ModuleBody) } else { Err(wms_http::ReadError::NotFound) }
+            found.map(|held| Box::new(held) as wms_http::ModuleBody).ok_or(wms_http::ReadError::NotFound)
         })
     }
 }

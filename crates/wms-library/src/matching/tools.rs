@@ -120,10 +120,11 @@ impl Library {
                     })
                     .collect();
                 let (confidence, reasons) = super::queue::confidence_of(&inp);
-                let can_undo = c
-                    .query_row("SELECT EXISTS (SELECT 1 FROM item_history WHERE item_id = ?1 AND undone = 0)", [item], |r| {
-                        r.get::<_, bool>(0)
-                    })?;
+                let can_undo = c.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM item_history WHERE item_id = ?1 AND undone = 0)",
+                    [item],
+                    |r| r.get::<_, bool>(0),
+                )?;
                 Ok(MatchPage {
                     id: item,
                     fields,
@@ -168,13 +169,7 @@ impl Library {
 
     /// Says what choosing a result would change, and changes nothing (LIB-045). For a show it also says how many of
     /// its episodes the service knows.
-    pub async fn match_preview(
-        &self,
-        item: i64,
-        source: Source,
-        id: &str,
-        s: &Sources,
-    ) -> Result<MatchPreview, Error> {
+    pub async fn match_preview(&self, item: i64, source: Source, id: &str, s: &Sources) -> Result<MatchPreview, Error> {
         let inp = self.db.read(move |c| read_inputs(c, item)).await?;
         let d = s.meta.details(&source, id).await.map_err(|e| Error::invalid("match", e.to_string()))?;
         let mut episodes = None;
@@ -221,7 +216,8 @@ impl Library {
                 let mut t = store::load(tx, item)?;
                 let batch = history::new_batch();
                 history::remember(tx, &t, &batch, "match", account)?;
-                let rep = merge::apply_match(&mut t.state, &d, Some(&take)).map_err(|e| Error::invalid("match", e.0))?;
+                let rep =
+                    merge::apply_match(&mut t.state, &d, Some(&take)).map_err(|e| Error::invalid("match", e.0))?;
                 art::set_art_credits(&mut t.extra, &rep.applied, &art_credits);
                 if t.runtime_ms.is_none()
                     && let Some(m) = rep.runtime_min
@@ -291,7 +287,8 @@ impl Library {
         let lib: i64 = self
             .db
             .read(move |c| {
-                c.query_row("SELECT library_id FROM items WHERE id = ?1", [item], |r| r.get(0)).map_err(|_| Error::NotFound)
+                c.query_row("SELECT library_id FROM items WHERE id = ?1", [item], |r| r.get(0))
+                    .map_err(|_| Error::NotFound)
             })
             .await?;
         let out = self
@@ -334,15 +331,17 @@ impl Library {
         lock: bool,
         account: Option<i64>,
     ) -> Result<(), Error> {
-        let lib = self.db.write(move |tx| {
-            let mut t = store::load(tx, item)?;
-            history::remember(tx, &t, &history::new_batch(), "edit", account)?;
-            t.state.edit_fields(&changes, lock).map_err(|e| Error::invalid("fields", e.0))?;
-            let country = store::default_country(tx);
-            store::save(tx, &mut t, &country)?;
-            Ok::<_, Error>(t.library_id)
-        })
-        .await?;
+        let lib = self
+            .db
+            .write(move |tx| {
+                let mut t = store::load(tx, item)?;
+                history::remember(tx, &t, &history::new_batch(), "edit", account)?;
+                t.state.edit_fields(&changes, lock).map_err(|e| Error::invalid("fields", e.0))?;
+                let country = store::default_country(tx);
+                store::save(tx, &mut t, &country)?;
+                Ok::<_, Error>(t.library_id)
+            })
+            .await?;
         self.core.tell(Change::Items { library: lib });
         Ok(())
     }
@@ -350,15 +349,17 @@ impl Library {
     /// Goes back to what the source said for a field, and unlocks it.
     pub async fn revert_field(&self, item: i64, field: &str, account: Option<i64>) -> Result<(), Error> {
         let field = field.to_string();
-        let lib = self.db.write(move |tx| {
-            let mut t = store::load(tx, item)?;
-            history::remember(tx, &t, &history::new_batch(), "revert", account)?;
-            t.state.revert_field(&field).map_err(|e| Error::invalid("field", e.0))?;
-            let country = store::default_country(tx);
-            store::save(tx, &mut t, &country)?;
-            Ok::<_, Error>(t.library_id)
-        })
-        .await?;
+        let lib = self
+            .db
+            .write(move |tx| {
+                let mut t = store::load(tx, item)?;
+                history::remember(tx, &t, &history::new_batch(), "revert", account)?;
+                t.state.revert_field(&field).map_err(|e| Error::invalid("field", e.0))?;
+                let country = store::default_country(tx);
+                store::save(tx, &mut t, &country)?;
+                Ok::<_, Error>(t.library_id)
+            })
+            .await?;
         self.core.tell(Change::Items { library: lib });
         Ok(())
     }
@@ -388,21 +389,13 @@ impl Library {
     /// Fetches a title's details again from its match, or from the best result when the file name makes that nearly
     /// certain (LIB-036). A title with no match and no sure result says so; a title the owner said has no match is
     /// left alone.
-    pub async fn refresh_item(
-        &self,
-        item: i64,
-        account: Option<i64>,
-        s: &Sources,
-    ) -> Result<RefreshReport, Error> {
+    pub async fn refresh_item(&self, item: i64, account: Option<i64>, s: &Sources) -> Result<RefreshReport, Error> {
         let inp = self.db.read(move |c| read_inputs(c, item)).await?;
         let q = crate::describe::run::query_for(&inp);
-        let (source, id) = s
-            .meta
-            .refresh_target(&inp.title.state, &q)
-            .await
-            .map_err(|m| Error::invalid("match", m))?;
+        let (source, id) = s.meta.refresh_target(&inp.title.state, &q).await.map_err(|m| Error::invalid("match", m))?;
         let mut d = s.meta.details(&source, &id).await.map_err(|e| Error::invalid("match", e.to_string()))?;
-        let wanted: BTreeSet<String> = ART_FIELDS.iter().filter(|f| inp.title.state.has_field(f)).map(|f| (*f).to_string()).collect();
+        let wanted: BTreeSet<String> =
+            ART_FIELDS.iter().filter(|f| inp.title.state.has_field(f)).map(|f| (*f).to_string()).collect();
         let art_credits = art::localize(s, &mut d, &inp.title.state, &wanted).await;
         let eps = if inp.title.state.kind == TitleKind::Show && !inp.episodes.is_empty() {
             s.meta.series_episodes(inp.lib.lib, Some(&source), &id).await.ok()
@@ -487,7 +480,10 @@ pub(crate) fn fill_episodes(
             }
         }
         // Nothing changed: no step to undo.
-        tx.execute("DELETE FROM item_history WHERE id = (SELECT max(id) FROM item_history WHERE item_id = ?1 AND batch = ?2)", wms_db::rusqlite::params![eid, batch])?;
+        tx.execute(
+            "DELETE FROM item_history WHERE id = (SELECT max(id) FROM item_history WHERE item_id = ?1 AND batch = ?2)",
+            wms_db::rusqlite::params![eid, batch],
+        )?;
     }
     Ok(n)
 }

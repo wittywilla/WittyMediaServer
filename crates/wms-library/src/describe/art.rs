@@ -27,7 +27,10 @@ pub(crate) async fn fetch_ref(s: &Sources, url: &str) -> Option<String> {
     let cache = s.images.clone();
     let body = res.body;
     // Decoding and writing is work for a thread that may block.
-    tokio::task::spawn_blocking(move || store_fetched(&cache, &body, true).ok().map(|p| p.reference)).await.ok().flatten()
+    tokio::task::spawn_blocking(move || store_fetched(&cache, &body, true).ok().map(|p| p.reference))
+        .await
+        .ok()
+        .flatten()
 }
 
 fn art_mut<'a>(d: &'a mut Details, f: &str) -> Option<&'a mut String> {

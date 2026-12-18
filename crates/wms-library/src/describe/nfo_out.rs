@@ -19,7 +19,7 @@ use wms_scan::sidecars::people::{CreditIn, PersonIds, Role};
 
 use super::credits::{self, StoredCredit};
 use super::run::read_inputs;
-use super::store::{Title, ART_FIELDS};
+use super::store::{ART_FIELDS, Title};
 use super::{LibCtx, Sources};
 use crate::{Error, Library, now};
 
@@ -130,7 +130,11 @@ fn write_title(c: &Connection, s: &Sources, lib: &LibCtx, t: &Title, at: Place<'
     let mut rep = SaveReport::default();
     let settings = SaveSettings { save_metadata: s.settings.save_metadata, read_only: lib.read_only };
     if !settings.may_write() {
-        rep.skipped = Some(if lib.read_only { "This library is read-only.".into() } else { "Saving beside the media is off.".into() });
+        rep.skipped = Some(if lib.read_only {
+            "This library is read-only.".into()
+        } else {
+            "Saving beside the media is off.".into()
+        });
         return Ok(rep);
     }
     let f = |n: &str| t.state.field(n).to_string();
@@ -271,7 +275,12 @@ impl Library {
                     &s,
                     &inp.lib,
                     &inp.title,
-                    Place { media: inp.at.media.as_deref(), show_dir: inp.at.show_dir.as_deref(), show_title: &show_title, list: &list },
+                    Place {
+                        media: inp.at.media.as_deref(),
+                        show_dir: inp.at.show_dir.as_deref(),
+                        show_title: &show_title,
+                        list: &list,
+                    },
                 )
             })
             .await

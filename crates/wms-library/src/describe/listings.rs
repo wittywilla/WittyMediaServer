@@ -10,8 +10,8 @@ use wms_db::rusqlite::{OptionalExtension, params};
 use wms_metadata::listings::{ACKNOWLEDGEMENTS, LISTING_MAX_AGE, LISTINGS_VERSION, ListingsError, validate_request};
 use wms_metadata::merge::TitleKind;
 
-use super::run::read_inputs;
 use super::Sources;
+use super::run::read_inputs;
 use crate::{Error, Library, now};
 
 /// The listings switch.
@@ -80,8 +80,14 @@ impl Library {
             .write(move |tx| {
                 let now_on = read_settings(tx);
                 let already = now_on.accepted == LISTINGS_VERSION;
-                let region = validate_request(on, if region.is_empty() { &now_on.region } else { &region }, &accepted, already, has_key)
-                    .map_err(|e: ListingsError| Error::invalid("listings", e.to_string()))?;
+                let region = validate_request(
+                    on,
+                    if region.is_empty() { &now_on.region } else { &region },
+                    &accepted,
+                    already,
+                    has_key,
+                )
+                .map_err(|e: ListingsError| Error::invalid("listings", e.to_string()))?;
                 if on && !already {
                     set_kv(tx, "listingsAccepted", LISTINGS_VERSION)?;
                 }
@@ -117,7 +123,8 @@ impl Library {
                        AND (k.item_id IS NULL OR k.region != ?2 OR k.checked_at < ?3) ORDER BY i.id LIMIT ?4",
                 )?;
                 Ok::<_, Error>(
-                    stmt.query_map(params![library, reg2, t0 - age, limit as i64], |r| r.get(0))?.collect::<Result<_, _>>()?,
+                    stmt.query_map(params![library, reg2, t0 - age, limit as i64], |r| r.get(0))?
+                        .collect::<Result<_, _>>()?,
                 )
             })
             .await?;
@@ -170,8 +177,10 @@ impl Library {
                      WHERE i.missing = 0 AND (?1 IS NULL OR i.library_id = ?1) GROUP BY l.service ORDER BY 3 DESC, 2",
                 )?;
                 Ok::<_, Error>(
-                    stmt.query_map([library], |r| Ok(ListedService { key: r.get(0)?, name: r.get(1)?, titles: r.get(2)? }))?
-                        .collect::<Result<_, _>>()?,
+                    stmt.query_map([library], |r| {
+                        Ok(ListedService { key: r.get(0)?, name: r.get(1)?, titles: r.get(2)? })
+                    })?
+                    .collect::<Result<_, _>>()?,
                 )
             })
             .await

@@ -209,12 +209,7 @@ impl Library {
     /// Gives titles with no poster the one the "noPoster" setting says (LIB-108): a frame from the video, the title
     /// as a poster, or nothing. A person's choice, a service's picture and one beside the media are never replaced.
     /// `ffmpeg` runs FFmpeg for frames; without it a frame can't be taken and the title is left for the next time.
-    pub async fn make_posters(
-        &self,
-        library: i64,
-        s: &Sources,
-        ffmpeg: Option<Ffmpeg>,
-    ) -> Result<PosterReport, Error> {
+    pub async fn make_posters(&self, library: i64, s: &Sources, ffmpeg: Option<Ffmpeg>) -> Result<PosterReport, Error> {
         type Row = (i64, String, Option<i64>, Option<i64>, String);
         let rows: Vec<Row> = self
             .db

@@ -23,7 +23,6 @@ use wms_scan::sidecars::nfo::Nfo;
 use crate::matching::QueueQuery;
 use crate::{Error, Library, now};
 
-
 /// What to look at.
 #[derive(Debug, Clone, Default)]
 pub struct HealthQuery {
@@ -93,7 +92,11 @@ fn read_input(c: &Connection, q: &HealthQuery) -> Result<HealthInput, Error> {
             title: r.get(3)?,
             year: r.get::<_, Option<i64>>(4)?.map(|y| y as i32),
             show_id: if episode { r.get(7)? } else { None },
-            season: if episode && parent_kind.as_deref() == Some("season") { season_no.map(|n| n as i32) } else { None },
+            season: if episode && parent_kind.as_deref() == Some("season") {
+                season_no.map(|n| n as i32)
+            } else {
+                None
+            },
             episode: if episode { r.get::<_, Option<i64>>(8)?.map(|n| n as i32) } else { None },
             has_aired: r.get::<_, Option<String>>(9)?.is_some(),
             missing: r.get::<_, i64>(10)? != 0 || file_missing,
@@ -182,7 +185,8 @@ impl Library {
                     .prepare("SELECT key FROM health_aside")?
                     .query_map([], |r| r.get(0))?
                     .collect::<Result<_, _>>()?;
-                let o = Options { library: q.library, limit: q.limit, only: q.only.clone(), set_aside: aside, sidecars };
+                let o =
+                    Options { library: q.library, limit: q.limit, only: q.only.clone(), set_aside: aside, sidecars };
                 health::health(&input, &o).map_err(|e| Error::invalid("library", e.to_string()))
             })
             .await

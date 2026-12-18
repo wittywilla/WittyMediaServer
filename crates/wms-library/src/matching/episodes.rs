@@ -73,7 +73,9 @@ impl Library {
         match &provider {
             Some((src, id)) if !id.is_empty() => match s.meta.series_episodes(inp.lib.lib, Some(src), id).await {
                 Ok(l) => listed_eps = l,
-                Err(_) => note = Some(format!("{} couldn't answer just now, so its episode names aren't shown.", src.label())),
+                Err(_) => {
+                    note = Some(format!("{} couldn't answer just now, so its episode names aren't shown.", src.label()))
+                }
             },
             _ => note = Some("This show has no match, so there are no episode names to compare with.".into()),
         }
@@ -100,7 +102,8 @@ impl Library {
         let rows = rows
             .into_iter()
             .map(|(id, path, title, season, ep, end, locks)| {
-                let locked = serde_json::from_str::<Vec<String>>(&locks).unwrap_or_default().iter().any(|f| f == "episode");
+                let locked =
+                    serde_json::from_str::<Vec<String>>(&locks).unwrap_or_default().iter().any(|f| f == "episode");
                 let known = season
                     .zip(ep)
                     .and_then(|(sn, e)| listed_eps.get(&(sn as i32, e as i32)))

@@ -48,8 +48,10 @@ fn scan_state(t: &Title, path: &str) -> TitleState {
         Some((s, id)) => (store::id_key(s), id.clone()),
         None => (String::new(), String::new()),
     };
-    let fields: BTreeMap<String, String> =
-        wms_metadata::merge::field_names(t.state.kind).iter().map(|f| ((*f).to_string(), t.state.field(f).to_string())).collect();
+    let fields: BTreeMap<String, String> = wms_metadata::merge::field_names(t.state.kind)
+        .iter()
+        .map(|f| ((*f).to_string(), t.state.field(f).to_string()))
+        .collect();
     TitleState {
         target: Some(target_of(t.state.kind)),
         id: t.id,
@@ -113,7 +115,12 @@ pub type ApplyResultView = ApplyResult;
 impl Library {
     /// Writes one file per title into `dir`, only those that changed since the last export, and never over a file
     /// someone has edited and not applied (LIB-120).
-    pub async fn metafolder_export(&self, library: Option<i64>, dir: &Path, stop: &StopFlag) -> Result<ExportResult, Error> {
+    pub async fn metafolder_export(
+        &self,
+        library: Option<i64>,
+        dir: &Path,
+        stop: &StopFlag,
+    ) -> Result<ExportResult, Error> {
         let list = self.db.read(move |c| rows(c, library)).await?;
         let titles: Vec<ExportTitle> = list
             .iter()

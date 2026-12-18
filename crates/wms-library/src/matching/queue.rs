@@ -13,9 +13,9 @@ use wms_metadata::merge::{MatchState, TitleKind};
 use wms_metadata::sources::pick_suggestions;
 use wms_metadata::{Candidate, lookups};
 
+use crate::describe::Sources;
 use crate::describe::run::{Inputs, read_inputs};
 use crate::describe::store;
-use crate::describe::Sources;
 use crate::{Error, Library, now};
 
 /// How sure the stored match of a title is, 0 to 100, and why (LIB-049): 100 for a chosen match or a "no match"
@@ -107,7 +107,8 @@ pub struct SuggestReport {
     pub stopped: bool,
 }
 
-static STATUS: Mutex<SuggestStatus> = Mutex::new(SuggestStatus { running: false, library: 0, total: 0, done: 0, found: 0 });
+static STATUS: Mutex<SuggestStatus> =
+    Mutex::new(SuggestStatus { running: false, library: 0, total: 0, done: 0, found: 0 });
 
 /// How the background search is doing.
 pub fn suggest_status() -> SuggestStatus {
@@ -197,7 +198,10 @@ impl Library {
         {
             let mut st = STATUS.lock().map_err(|_| Error::invalid("library", "A search is already running."))?;
             if st.running {
-                return Err(Error::invalid("library", "A search for matches is already running. Wait for it to finish."));
+                return Err(Error::invalid(
+                    "library",
+                    "A search for matches is already running. Wait for it to finish.",
+                ));
             }
             *st = SuggestStatus { running: true, library, total: 0, done: 0, found: 0 };
         }

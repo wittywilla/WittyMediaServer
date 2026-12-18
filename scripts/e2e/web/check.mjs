@@ -14,7 +14,7 @@ import { join } from 'node:path'
 
 const args = JSON.parse(process.argv[2])
 mkdirSync(args.out, { recursive: true })
-const seen = { loaded: false, signedIn: false, screens: [], menu: [], titles: [], consoleErrors: [], failed: [], steps: [] }
+const seen = { loaded: false, signedIn: false, screens: [], menu: [], titles: [], consoleErrors: [], failed: [], missing: [], steps: [] }
 
 const browser = await chromium.launch({ args: ['--mute-audio', '--autoplay-policy=user-gesture-required'] })
 try {
@@ -29,13 +29,20 @@ try {
     }).observe(document, { childList: true, subtree: true })
   })
   const page = await context.newPage()
-  page.on('console', (m) => { if (m.type() === 'error') seen.consoleErrors.push(m.text().slice(0, 300)) })
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return
+    // A failed load names no address in its text: the location does.
+    const where = m.location() && m.location().url ? ` (${m.location().url})` : ''
+    seen.consoleErrors.push((m.text() + where).slice(0, 400))
+  })
   page.on('pageerror', (e) => seen.consoleErrors.push(String(e).slice(0, 300)))
   page.on('response', (r) => {
     const u = new URL(r.url())
     if (u.pathname.startsWith('/api/v2/screens/')) seen.screens.push({ path: u.pathname, status: r.status() })
     if (u.pathname === '/api/v2/menu') seen.menu.push({ status: r.status() })
     if (u.pathname.startsWith('/api/') && r.status() >= 500) seen.failed.push({ path: u.pathname, status: r.status() })
+    // Anything the page asked for that isn't there: a missing file or route the app expects.
+    if (r.status() === 404) seen.missing.push(u.pathname)
   })
 
   const first = await page.goto(args.url, { waitUntil: 'networkidle', timeout: 60000 })

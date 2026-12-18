@@ -92,7 +92,8 @@ fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> {
         FormFactor::Phone => "phone",
         FormFactor::Tablet => "tablet",
         FormFactor::Desktop => "desktop",
-        FormFactor::Web => "web",
+        // A device the contract doesn't know yet gets the web's pages.
+        FormFactor::Web | FormFactor::Unknown => "web",
         FormFactor::Headset => "headset",
     };
     Ok(Ask {

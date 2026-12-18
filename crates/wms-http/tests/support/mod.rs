@@ -181,6 +181,15 @@ impl Server {
         (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
     }
 
+    /// One request with these headers and a JSON body.
+    pub async fn json(&self, path: &str, headers: &[(&str, &str)], body: &str) -> (StatusCode, http::HeaderMap, String) {
+        let request = Request::builder().method("POST").uri(path).header(header::CONTENT_TYPE, "application/json");
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
+        let (parts, body) = self.wire().open(request.body(Bytes::from(body.to_owned())).unwrap()).await.unwrap().into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
+        (parts.status, parts.headers, String::from_utf8(body.to_vec()).unwrap())
+    }
+
     /// One request with these headers and no body, as a browser might send it.
     pub async fn send(
         &self,

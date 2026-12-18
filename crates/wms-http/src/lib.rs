@@ -32,6 +32,7 @@ use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 use wms_library::Library;
 
+pub use api::StartedDisc;
 pub use internet::Fake;
 pub use network::Network;
 pub use play::Playback;

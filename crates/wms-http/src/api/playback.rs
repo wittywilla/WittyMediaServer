@@ -330,18 +330,7 @@ impl App {
         let listed: Vec<wms_play::disc::ListedFile> =
             files.iter().map(|f| wms_play::disc::ListedFile { name: f.1.clone(), path: f.2.clone() }).collect();
         let from_seg = (start_ms.max(0) as f64 / 1000.0 / DISC_SEGMENT_SEC).floor() as u32;
-        let work = engine.dir.join(format!("dvd-{}", id.trim_start_matches("v-")));
-        let running = engine.disc.start(&media, &listed, &work, from_seg).await.map_err(disc_problem)?;
-        let run = Arc::new(DiscRun::new(work, running));
-        let stopper: Stopper = {
-            let run = run.clone();
-            Arc::new(move || {
-                let run = run.clone();
-                Box::pin(async move { run.stop().await })
-            })
-        };
-        let entry = Entry::new(account, login, How::Disc(run), path.to_path_buf(), playing).stopping(stopper);
-        self.playbacks.insert(id.clone(), entry);
+        self.launch_disc(account, login, playing, &media, &listed, from_seg, path, &id).await?;
         Ok(Playback {
             id: id.clone(),
             kind,
@@ -363,6 +352,36 @@ impl App {
             chapters: Vec::new(),
         }
         .into())
+    }
+
+    /// Runs a disc title (what the module's plan names, as byte ranges of the item's files) as a playback of this server:
+    /// the ranges are read through the guard's reader and FFmpeg is fed through its input pipe.
+    #[allow(clippy::too_many_arguments)]
+    async fn launch_disc(
+        &self,
+        account: i64,
+        login: i64,
+        playing: wms_core::Playing,
+        media: &wms_play::disc::Media,
+        listed: &[wms_play::disc::ListedFile],
+        from_seg: u32,
+        shown: &Path,
+        id: &str,
+    ) -> Result<(), Problem> {
+        let engine = self.engine()?;
+        let work = engine.dir.join(format!("dvd-{}", id.trim_start_matches("v-")));
+        let running = engine.disc.start(media, listed, &work, from_seg).await.map_err(disc_problem)?;
+        let run = Arc::new(DiscRun::new(work, running));
+        let stopper: Stopper = {
+            let run = run.clone();
+            Arc::new(move || {
+                let run = run.clone();
+                Box::pin(async move { run.stop().await })
+            })
+        };
+        let entry = Entry::new(account, login, How::Disc(run), shown.to_path_buf(), playing).stopping(stopper);
+        self.playbacks.insert(id.to_owned(), entry);
+        Ok(())
     }
 
     /// A subtitle track as WebVTT.
@@ -1013,4 +1032,39 @@ fn chapters(info: Option<&MediaInfo>) -> Vec<PlaybackChapter> {
             .collect()
     })
     .unwrap_or_default()
+}
+
+/// A disc title that is playing: where to fetch it, like any other playback.
+#[derive(Debug, Clone)]
+pub struct StartedDisc {
+    /// The playback's id, which stops it (`DELETE /playbacks/{id}`) for whoever started it.
+    pub id: String,
+    /// The master playlist's address, relative to the server's own.
+    pub url: String,
+}
+
+impl App {
+    /// Starts the title a disc module's plan names. This is the host's side of a module's `transcode` call: `media` is the
+    /// plan, `listed` the item's files as the host lists them, and `start_sec` where to begin. It runs as a playback of
+    /// the sign-in (`viewer`) that asked, with every rule of the others: an address nobody can guess, ended with the
+    /// sign-in, the playback and the account's screen time, and counted as playing.
+    ///
+    /// # Errors
+    /// A [`Problem`] when the plan is not valid or its title is encrypted, when the account's time is up, or when this
+    /// server can't convert video.
+    pub async fn start_disc_plan(
+        &self,
+        viewer: &wms_core::Viewer,
+        media: &wms_play::disc::Media,
+        listed: &[wms_play::disc::ListedFile],
+        start_sec: f64,
+    ) -> Result<StartedDisc, Problem> {
+        let playing = self.core.start_playing(viewer).await.map_err(problem)?;
+        let id = new_id()?;
+        let from_seg = (start_sec.max(0.0) / DISC_SEGMENT_SEC).floor() as u32;
+        let shown = listed.first().map(|f| f.path.clone()).unwrap_or_default();
+        self.launch_disc(viewer.account.id, viewer.session, playing, media, listed, from_seg, &shown, &id).await?;
+        let url = address(&id, "master.m3u8");
+        Ok(StartedDisc { id, url })
+    }
 }

@@ -17,6 +17,7 @@ mod libraries;
 mod logos;
 mod name;
 mod playback;
+pub use playback::StartedDisc;
 mod ranged;
 mod scan;
 mod screens;

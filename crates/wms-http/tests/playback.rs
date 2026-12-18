@@ -1120,3 +1120,76 @@ async fn a_title_a_module_plays_is_not_played_here() {
         server.send("GET", &format!("/api/v2/playbacks/{}/master.m3u8", played["id"].as_str().unwrap()), &[]).await;
     assert_eq!(status, 404);
 }
+
+/// A disc module's plan for a Blu-ray title, run by the host: the extents are 192-byte source packets of one file.
+#[tokio::test]
+async fn a_module_plan_runs_as_a_playback_of_the_sign_in() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let ff = ffmpeg_path().await;
+    let ts = folder.path().join("plain.ts");
+    ffmpeg(
+        &ff,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=duration=5:size=320x180:rate=25",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=48000:cl=stereo",
+            "-t",
+            "5",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "ac3",
+            "-f",
+            "mpegts",
+            ts.to_str().unwrap(),
+        ],
+    );
+    // A Blu-ray's source packets: four bytes of time stamp before each 188-byte packet.
+    let plain = std::fs::read(&ts).unwrap();
+    let mut clip = Vec::with_capacity(plain.len() / 188 * 192);
+    for (n, packet) in plain.chunks_exact(188).enumerate() {
+        clip.extend_from_slice(&((n as u32) * 100).to_be_bytes());
+        clip.extend_from_slice(packet);
+    }
+    let path = folder.path().join("00001.m2ts");
+    std::fs::write(&path, &clip).unwrap();
+    let media = wms_play::disc::Media {
+        kind: "clip".into(),
+        token: "made".into(),
+        container: "mpegts".into(),
+        files: vec!["00001.m2ts".into()],
+        extents: vec![[0, 0, clip.len() as i64]],
+        audio_first: true,
+        duration_sec: 5.0,
+        ..wms_play::disc::Media::default()
+    };
+    let listed = [wms_play::disc::ListedFile { name: "00001.m2ts".into(), path }];
+    let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    let started = server.app.start_disc_plan(&viewer, &media, &listed, 0.0).await.unwrap();
+    assert!(started.url.starts_with("/api/v2/playbacks/v-") && started.url.ends_with("/master.m3u8"), "{started:?}");
+    let base = started.url.strip_suffix("master.m3u8").unwrap().to_owned();
+    let list = playlist_when(&server, &format!("{base}playlist.m3u8"), |t| t.contains("#EXT-X-ENDLIST")).await;
+    assert!((listed_secs(&list) - 5.0).abs() < 1.0, "{list}");
+    let (status, ..) = server.raw("GET", &format!("{base}segments/0.m4s"), None, None).await;
+    assert_eq!(status, 200);
+    // It is the sign-in's: another account can't stop it, and it ends with the sign-in.
+    let (status, ..) =
+        server.raw("DELETE", &format!("/api/v2/playbacks/{}", started.id), Some(token.expose()), None).await;
+    assert_eq!(status, 204);
+    let (status, ..) = server.raw("GET", &format!("{base}segments/0.m4s"), None, None).await;
+    assert_eq!(status, 404);
+}
+
+fn listed_secs(text: &str) -> f64 {
+    listed(text)
+}

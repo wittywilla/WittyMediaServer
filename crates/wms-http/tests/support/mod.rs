@@ -26,6 +26,8 @@ pub const PASSWORD: &str = "correct-horse-battery";
 
 pub struct Server {
     pub address: SocketAddr,
+    /// The app itself, for what only code in the server calls.
+    pub app: App,
     pub core: Core,
     pub db: Db,
     pub network: wms_http::Network,
@@ -181,9 +183,9 @@ impl Server {
         if let Some(idle) = idle {
             app = app.playback_idle(idle);
         }
-        let router = app.router();
+        let router = app.clone().router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, db, network, _folder: folder }
+        Server { address, app, core, db, network, _folder: folder }
     }
 
     pub fn wire(&self) -> Wire {

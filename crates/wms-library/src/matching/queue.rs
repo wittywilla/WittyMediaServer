@@ -311,6 +311,7 @@ impl Library {
             }
             self.set_suggest(|st| st.done += 1);
         }
+        rep.stopped |= stop.load(Ordering::Relaxed);
         for library in touched {
             self.core.tell(Change::Items { library });
         }

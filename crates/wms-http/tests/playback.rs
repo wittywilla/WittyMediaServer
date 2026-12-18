@@ -1256,7 +1256,7 @@ async fn transport_stream(folder: &std::path::Path, secs: u32) -> Vec<u8> {
             "-f",
             "lavfi",
             "-i",
-            &format!("testsrc=duration={secs}:size=320x180:rate=25"),
+            &format!("testsrc=duration={secs}:size=320x180:rate=25,noise=alls=60:allf=t"),
             "-f",
             "lavfi",
             "-i",

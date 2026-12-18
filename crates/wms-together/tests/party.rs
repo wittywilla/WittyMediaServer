@@ -738,6 +738,9 @@ fn room_logs_carry_the_session_and_never_codes_or_member_ids() {
         .with_max_level(tracing::Level::DEBUG)
         .finish();
     tracing::subscriber::with_default(subscriber, || {
+        // Tests in this file run side by side, most with no subscriber. One of them can reach a log line first and
+        // leave it marked "nobody listens" in tracing's shared cache, which would hide it here: ask again now.
+        tracing::callsite::rebuild_interest_cache();
         let mut w = world(|_| {});
         let host = w.create(&person(1), &[10]);
         let a = w.join(&person(2), &host.code);

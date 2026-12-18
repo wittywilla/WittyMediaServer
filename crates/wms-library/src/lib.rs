@@ -6,6 +6,7 @@
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
 mod convert;
+mod convert_store;
 mod credits;
 mod describe;
 mod items;
@@ -25,6 +26,7 @@ mod wittyinfo_play;
 use std::time::SystemTime;
 
 pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
+pub use convert_store::SavedReport;
 pub use credits::{Heard, Listening};
 pub use describe::backfill::BACKFILL_TITLES;
 pub use describe::forget::ForgetWhat;
@@ -126,6 +128,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0007_links.sql"),
     include_str!("../migrations/0011_music_links.sql"),
     include_str!("../migrations/0012_wittyinfo.sql"),
+    include_str!("../migrations/0013_convert_runs.sql"),
 ];
 
 /// Seconds since 1970.

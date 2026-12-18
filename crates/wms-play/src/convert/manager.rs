@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Handing files to Tdarr and watching what it does (LIB2-120 to LIB2-123). The connection is a small client over a
+//! Handing files to the transcode manager and watching what it does (LIB2-120 to LIB2-123). The connection is a small client over a
 //! transport trait, so everything here is tested against fixtures and no network is used. The real transport belongs to the
 //! server; it must follow no redirects (they would carry the API key elsewhere) and must refuse addresses [`dialable`]
 //! says no to when it connects.
@@ -22,12 +22,12 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 /// The most of an answer that is read.
 pub const MAX_ANSWER: usize = 16 << 20;
-/// Failed polls in a row after which what Tdarr was doing is declared unknown.
+/// Failed polls in a row after which what the transcode manager was doing is declared unknown.
 pub const MISSES_BEFORE_GIVING_UP: u32 = 3;
 
-/// Why talking to Tdarr failed, in a sentence for a person.
+/// Why talking to the transcode manager failed, in a sentence for a person.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum TdarrError {
+pub enum ManagerError {
     /// Not an address this can use.
     #[error(
         "that isn't an address this can use: it needs to start with http:// or https://, with no user name or password in it"
@@ -35,24 +35,24 @@ pub enum TdarrError {
     BadAddress,
     /// Nothing answered.
     #[error(
-        "nothing answered at that address. Check that Tdarr is running, and that the address and its server port (8266 by default) are right"
+        "nothing answered at that address. Check that the transcode manager is running, and that the address and its server port (8266 by default) are right"
     )]
     Unreachable,
     /// Something else answered.
-    #[error("something answered at that address, but it doesn't look like a Tdarr server")]
-    NotTdarr,
+    #[error("something answered at that address, but it doesn't look like a transcode manager server")]
+    NotManager,
     /// The key was refused.
-    #[error("Tdarr refused the API key. Make one in Tdarr under Tools, API Keys")]
+    #[error("The transcode manager refused the API key. Make one in the transcode manager under Tools, API Keys")]
     Key,
     /// A request was turned down.
-    #[error("Tdarr said no to that request ({0})")]
+    #[error("The transcode manager said no to that request ({0})")]
     Refused(u16),
     /// A setting isn't allowed.
     #[error("{0}")]
     Invalid(&'static str),
 }
 
-/// An HTTP method Tdarr's API needs.
+/// An HTTP method the transcode manager's API needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Method {
     /// Read.
@@ -89,7 +89,7 @@ pub trait Transport: Send + Sync {
     fn send(&self, req: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, ()>>;
 }
 
-/// Whether the transport may connect to this address (LIB2-123): private networks are fine, since Tdarr usually runs on
+/// Whether the transport may connect to this address (LIB2-123): private networks are fine, since the transcode manager usually runs on
 /// one; link-local addresses (where cloud metadata lives), multicast and unspecified ones are not, nor an IPv6 address
 /// that wraps a link-local IPv4 one (NAT64 and 6to4).
 pub fn dialable(ip: IpAddr) -> bool {
@@ -128,16 +128,16 @@ pub fn wraps_link_local(v6: Ipv6Addr) -> bool {
 /// `host:8266` gets `http://`.
 ///
 /// # Errors
-/// [`TdarrError::BadAddress`].
-pub fn clean_address(address: &str) -> Result<String, TdarrError> {
+/// [`ManagerError::BadAddress`].
+pub fn clean_address(address: &str) -> Result<String, ManagerError> {
     let a = address.trim();
     if a.is_empty() || a.len() > 512 {
-        return Err(TdarrError::BadAddress);
+        return Err(ManagerError::BadAddress);
     }
     let a = if a.contains("://") { a.to_string() } else { format!("http://{a}") };
-    let (scheme, rest) = a.split_once("://").ok_or(TdarrError::BadAddress)?;
+    let (scheme, rest) = a.split_once("://").ok_or(ManagerError::BadAddress)?;
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
-        return Err(TdarrError::BadAddress);
+        return Err(ManagerError::BadAddress);
     }
     let (host, path) = match rest.find('/') {
         Some(i) => (&rest[..i], &rest[i..]),
@@ -149,13 +149,13 @@ pub fn clean_address(address: &str) -> Result<String, TdarrError> {
         || rest.contains('?')
         || rest.contains('#')
     {
-        return Err(TdarrError::BadAddress);
+        return Err(ManagerError::BadAddress);
     }
     if let Some((_, port)) = host.rsplit_once(':')
         && !host.ends_with(']')
         && (port.is_empty() || !port.chars().all(|c| c.is_ascii_digit()))
     {
-        return Err(TdarrError::BadAddress);
+        return Err(ManagerError::BadAddress);
     }
     Ok(format!("{}://{}{}", scheme.to_ascii_lowercase(), host.to_ascii_lowercase(), path)
         .trim_end_matches('/')
@@ -173,7 +173,7 @@ fn literal_ip(base: &str) -> Option<IpAddr> {
     host.parse().ok()
 }
 
-/// A Tdarr server and how to ask it.
+/// A transcode manager server and how to ask it.
 pub struct Client {
     base: String,
     key: String,
@@ -184,14 +184,14 @@ impl Client {
     /// A client for an address, with an API key (empty for none).
     ///
     /// # Errors
-    /// [`TdarrError::BadAddress`].
-    pub fn new(address: &str, key: &str, transport: Arc<dyn Transport>) -> Result<Client, TdarrError> {
+    /// [`ManagerError::BadAddress`].
+    pub fn new(address: &str, key: &str, transport: Arc<dyn Transport>) -> Result<Client, ManagerError> {
         Ok(Client { base: clean_address(address)?, key: key.to_string(), transport })
     }
 
-    async fn call(&self, method: Method, path: &str, body: Option<Value>) -> Result<Value, TdarrError> {
+    async fn call(&self, method: Method, path: &str, body: Option<Value>) -> Result<Value, ManagerError> {
         if literal_ip(&self.base).is_some_and(|ip| !dialable(ip)) {
-            return Err(TdarrError::Unreachable);
+            return Err(ManagerError::Unreachable);
         }
         let mut headers = vec![("Accept".to_string(), "application/json".to_string())];
         if body.is_some() {
@@ -208,32 +208,32 @@ impl Client {
         };
         let resp = tokio::time::timeout(REQUEST_TIMEOUT, self.transport.send(req))
             .await
-            .map_err(|_| TdarrError::Unreachable)?
-            .map_err(|()| TdarrError::Unreachable)?;
+            .map_err(|_| ManagerError::Unreachable)?
+            .map_err(|()| ManagerError::Unreachable)?;
         match resp.status {
-            401 | 403 => return Err(TdarrError::Key),
-            404 => return Err(TdarrError::NotTdarr),
-            s if s >= 300 => return Err(TdarrError::Refused(s)),
+            401 | 403 => return Err(ManagerError::Key),
+            404 => return Err(ManagerError::NotManager),
+            s if s >= 300 => return Err(ManagerError::Refused(s)),
             _ => {}
         }
         if resp.body.is_empty() {
             return Ok(Value::Null);
         }
         if resp.body.len() > MAX_ANSWER {
-            return Err(TdarrError::NotTdarr);
+            return Err(ManagerError::NotManager);
         }
-        serde_json::from_slice(&resp.body).map_err(|_| TdarrError::NotTdarr)
+        serde_json::from_slice(&resp.body).map_err(|_| ManagerError::NotManager)
     }
 
     /// Asks how the server is.
     ///
     /// # Errors
-    /// See [`TdarrError`].
-    pub async fn status(&self) -> Result<Status, TdarrError> {
+    /// See [`ManagerError`].
+    pub async fn status(&self) -> Result<Status, ManagerError> {
         let v = self.call(Method::Get, "/api/v2/status", None).await?;
-        let o = v.as_object().ok_or(TdarrError::NotTdarr)?;
+        let o = v.as_object().ok_or(ManagerError::NotManager)?;
         if !o.contains_key("status") && !o.contains_key("version") {
-            return Err(TdarrError::NotTdarr);
+            return Err(ManagerError::NotManager);
         }
         Ok(Status {
             status: text(o.get("status")),
@@ -246,10 +246,10 @@ impl Client {
     /// Lists its nodes and what their workers are doing.
     ///
     /// # Errors
-    /// See [`TdarrError`].
-    pub async fn nodes(&self) -> Result<Vec<Node>, TdarrError> {
+    /// See [`ManagerError`].
+    pub async fn nodes(&self) -> Result<Vec<Node>, ManagerError> {
         let v = self.call(Method::Get, "/api/v2/get-nodes", None).await?;
-        let o = v.as_object().ok_or(TdarrError::NotTdarr)?;
+        let o = v.as_object().ok_or(ManagerError::NotManager)?;
         let mut out = Vec::new();
         for (id, n) in o {
             let Some(m) = n.as_object() else { continue };
@@ -282,11 +282,11 @@ impl Client {
     /// Lists its libraries.
     ///
     /// # Errors
-    /// See [`TdarrError`].
-    pub async fn libraries(&self) -> Result<Vec<Library>, TdarrError> {
+    /// See [`ManagerError`].
+    pub async fn libraries(&self) -> Result<Vec<Library>, ManagerError> {
         let body = json!({"data": {"collection": "LibrarySettingsJSONDB", "mode": "getAll"}});
         let v = self.call(Method::Post, "/api/v2/cruddb", Some(body)).await?;
-        let list = v.as_array().ok_or(TdarrError::NotTdarr)?;
+        let list = v.as_array().ok_or(ManagerError::NotManager)?;
         let mut out: Vec<Library> = list
             .iter()
             .filter_map(Value::as_object)
@@ -303,8 +303,8 @@ impl Client {
     /// Asks it to look through a library's folder for files it hasn't seen.
     ///
     /// # Errors
-    /// See [`TdarrError`].
-    pub async fn scan_library(&self, id: &str, folder: &str) -> Result<(), TdarrError> {
+    /// See [`ManagerError`].
+    pub async fn scan_library(&self, id: &str, folder: &str) -> Result<(), ManagerError> {
         let body = json!({"data": {"scanConfig": {"dbID": id, "arrayOrPath": folder, "mode": "scanFindNew"}}});
         self.call(Method::Post, "/api/v2/scan-files", Some(body)).await.map(|_| ())
     }
@@ -312,8 +312,8 @@ impl Client {
     /// Hands it these files.
     ///
     /// # Errors
-    /// See [`TdarrError`].
-    pub async fn send_files(&self, id: &str, paths: &[String]) -> Result<(), TdarrError> {
+    /// See [`ManagerError`].
+    pub async fn send_files(&self, id: &str, paths: &[String]) -> Result<(), ManagerError> {
         let body = json!({"data": {"scanConfig": {"dbID": id, "arrayOrPath": paths, "mode": "scanFolderWatcher"}}});
         self.call(Method::Post, "/api/v2/scan-files", Some(body)).await.map(|_| ())
     }
@@ -352,7 +352,7 @@ pub struct Status {
     pub uptime: i64,
 }
 
-/// A machine that does Tdarr's work.
+/// A machine that does the transcode manager's work.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Node {
     /// Its id.
@@ -370,7 +370,7 @@ pub struct Node {
 pub struct Worker {
     /// Its id.
     pub id: String,
-    /// The file, in Tdarr's terms.
+    /// The file, in the transcode manager's terms.
     pub file: String,
     /// 0 to 100.
     pub percent: f64,
@@ -378,22 +378,22 @@ pub struct Worker {
     pub mode: String,
     /// Frames a second.
     pub fps: f64,
-    /// Time left, as Tdarr says it.
+    /// Time left, as the transcode manager says it.
     pub eta: String,
 }
 
-/// One of Tdarr's libraries.
+/// One of the transcode manager's libraries.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Library {
     /// Its id.
     pub id: String,
     /// Its name.
     pub name: String,
-    /// Its folder, in Tdarr's terms.
+    /// Its folder, in the transcode manager's terms.
     pub folder: String,
 }
 
-/// Names a path the way Tdarr sees it (LIB2-122): `from` is replaced by `to`, whole folders only, either slash. With
+/// Names a path the way the transcode manager sees it (LIB2-122): `from` is replaced by `to`, whole folders only, either slash. With
 /// neither set the path stays. None when the path isn't under `from`.
 pub fn translate(path: &str, from: &str, to: &str) -> Option<String> {
     if from.is_empty() && to.is_empty() {
@@ -410,17 +410,17 @@ pub fn translate(path: &str, from: &str, to: &str) -> Option<String> {
 
 // ------------------------------------------------------------------ the link
 
-/// Which of a library's folders is which of Tdarr's.
+/// Which of a library's folders is which of the transcode manager's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Mapping {
     /// The library.
     pub library_id: i64,
-    /// Tdarr's library; empty for none yet.
-    pub tdarr_id: String,
+    /// The transcode manager's library; empty for none yet.
+    pub manager_id: String,
     /// The folder here.
     pub from: String,
-    /// What Tdarr calls it.
+    /// What the transcode manager calls it.
     pub to: String,
 }
 
@@ -430,7 +430,7 @@ pub struct Mapping {
 pub struct Link {
     /// Following and sending is on.
     pub enabled: bool,
-    /// Tdarr's address.
+    /// The transcode manager's address.
     pub url: String,
     /// A key is stored (set by whoever loads the settings; not stored with them).
     #[serde(default)]
@@ -455,22 +455,27 @@ pub enum KeyChange {
 /// new one comes with it, so a key is never sent to somewhere it wasn't given for.
 ///
 /// # Errors
-/// [`TdarrError`] with the reason.
-pub fn validate_link(mut s: Link, key: &str, clear: bool, current_url: &str) -> Result<(Link, KeyChange), TdarrError> {
+/// [`ManagerError`] with the reason.
+pub fn validate_link(
+    mut s: Link,
+    key: &str,
+    clear: bool,
+    current_url: &str,
+) -> Result<(Link, KeyChange), ManagerError> {
     if !s.url.is_empty() {
         s.url = clean_address(&s.url)?;
     }
     if s.enabled && s.url.is_empty() {
-        return Err(TdarrError::Invalid("enter Tdarr's address first"));
+        return Err(ManagerError::Invalid("enter the transcode manager's address first"));
     }
     if s.mappings.len() > 256 {
-        return Err(TdarrError::Invalid("too many libraries"));
+        return Err(ManagerError::Invalid("too many libraries"));
     }
-    if s.mappings.iter().any(|m| m.tdarr_id.len() > 256 || m.from.len() > 2048 || m.to.len() > 2048) {
-        return Err(TdarrError::Invalid("that library setting is too long"));
+    if s.mappings.iter().any(|m| m.manager_id.len() > 256 || m.from.len() > 2048 || m.to.len() > 2048) {
+        return Err(ManagerError::Invalid("that library setting is too long"));
     }
     if key.len() > 512 {
-        return Err(TdarrError::Invalid("that API key is too long"));
+        return Err(ManagerError::Invalid("that API key is too long"));
     }
     let clear = clear || (key.is_empty() && s.url != current_url);
     s.key_set = false;
@@ -496,7 +501,7 @@ pub fn credentials(saved: &Link, saved_key: &str, address: &str, key: &str) -> (
     (addr, key)
 }
 
-/// What a look at Tdarr found, for the settings page.
+/// What a look at the transcode manager found, for the settings page.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Report {
     /// It answered.
@@ -516,8 +521,8 @@ pub struct Report {
     pub libraries: Vec<Library>,
 }
 
-/// Looks at Tdarr: status, nodes and libraries. A failure of the last two leaves the first in place with the error.
-pub async fn look(client: Result<Client, TdarrError>) -> Report {
+/// Looks at the transcode manager: status, nodes and libraries. A failure of the last two leaves the first in place with the error.
+pub async fn look(client: Result<Client, ManagerError>) -> Report {
     let mut r = Report::default();
     let c = match client {
         Ok(c) => c,
@@ -556,32 +561,32 @@ pub struct SendItem {
     pub video: bool,
 }
 
-/// Sends files, or asks for a scan (LIB2-121). With no `items` Tdarr is asked to look through the library's first folder;
-/// else the chosen files, named in Tdarr's terms.
+/// Sends files, or asks for a scan (LIB2-121). With no `items` the transcode manager is asked to look through the library's first folder;
+/// else the chosen files, named in the transcode manager's terms.
 ///
 /// # Errors
 /// A sentence for a person.
-pub async fn send_to_tdarr(
+pub async fn send_to_manager(
     link: &Link,
     client: &Client,
     library_id: i64,
     first_folder: &str,
     all: &[SendItem],
     items: &[i64],
-) -> Result<String, TdarrError> {
+) -> Result<String, ManagerError> {
     if !link.enabled {
-        return Err(TdarrError::Invalid("connect Tdarr first"));
+        return Err(ManagerError::Invalid("connect the transcode manager first"));
     }
     let m = link
         .mappings
         .iter()
         .rev()
-        .find(|m| m.library_id == library_id && !m.tdarr_id.is_empty())
-        .ok_or(TdarrError::Invalid("choose which of Tdarr's libraries this one goes to first"))?;
+        .find(|m| m.library_id == library_id && !m.manager_id.is_empty())
+        .ok_or(ManagerError::Invalid("choose which of the transcode manager's libraries this one goes to first"))?;
     if items.is_empty() {
         let folder = translate(first_folder, &m.from, &m.to).unwrap_or_default();
-        client.scan_library(&m.tdarr_id, &folder).await?;
-        return Ok("Tdarr has been asked to look through this library for files it hasn't seen.".into());
+        client.scan_library(&m.manager_id, &folder).await?;
+        return Ok("The transcode manager has been asked to look through this library for files it hasn't seen.".into());
     }
     let (mut paths, mut skipped) = (Vec::new(), 0);
     for it in all.iter().filter(|it| items.contains(&it.id)) {
@@ -591,19 +596,22 @@ pub async fn send_to_tdarr(
         }
     }
     if paths.is_empty() {
-        return Err(TdarrError::Invalid(
-            "none of those files could be named in Tdarr's terms. Check the folder names for this library",
+        return Err(ManagerError::Invalid(
+            "none of those files could be named in the transcode manager's terms. Check the folder names for this library",
         ));
     }
-    client.send_files(&m.tdarr_id, &paths).await?;
+    client.send_files(&m.manager_id, &paths).await?;
     Ok(if skipped > 0 {
-        format!("Sent {} files to Tdarr. {skipped} couldn't be named in Tdarr's terms and were left out.", paths.len())
+        format!(
+            "Sent {} files to the transcode manager. {skipped} couldn't be named in the transcode manager's terms and were left out.",
+            paths.len()
+        )
     } else {
-        format!("Sent {} files to Tdarr.", paths.len())
+        format!("Sent {} files to the transcode manager.", paths.len())
     })
 }
 
-/// What Tdarr's workers are doing: how many have a file, the average progress, and the first file's name and path.
+/// What the transcode manager's workers are doing: how many have a file, the average progress, and the first file's name and path.
 pub fn activity(nodes: &[Node]) -> (usize, f64, String, String) {
     let (mut active, mut sum, mut item, mut path) = (0usize, 0.0, String::new(), String::new());
     for w in nodes.iter().flat_map(|n| &n.workers).filter(|w| !w.file.is_empty()) {
@@ -646,7 +654,7 @@ pub enum Event {
     Finished(&'static str),
 }
 
-/// Following what Tdarr is doing (LIB2-122). Each poll's answer goes into [`Follower::step`]; how long to wait before the
+/// Following what the transcode manager is doing (LIB2-122). Each poll's answer goes into [`Follower::step`]; how long to wait before the
 /// next is [`Follower::wait`].
 #[derive(Debug, Default)]
 pub struct Follower {
@@ -667,7 +675,9 @@ impl Follower {
                 self.misses += 1;
                 if self.misses == MISSES_BEFORE_GIVING_UP && self.shown {
                     self.shown = false;
-                    return Event::Finished("Tdarr stopped answering, so there's no telling what it's doing now.");
+                    return Event::Finished(
+                        "The transcode manager stopped answering, so there's no telling what it's doing now.",
+                    );
                 }
                 Event::None
             }
@@ -677,7 +687,7 @@ impl Follower {
                 if active == 0 {
                     if self.shown {
                         self.shown = false;
-                        return Event::Finished("Tdarr finished what it was doing.");
+                        return Event::Finished("The transcode manager finished what it was doing.");
                     }
                     return Event::None;
                 }
@@ -687,7 +697,7 @@ impl Follower {
         }
     }
 
-    /// How long to wait before the next poll: two minutes, or twenty seconds while someone watches or Tdarr is working.
+    /// How long to wait before the next poll: two minutes, or twenty seconds while someone watches or the transcode manager is working.
     pub fn wait(&self, watchers: bool, over: Option<Duration>) -> Duration {
         over.unwrap_or(if watchers || self.shown { Duration::from_secs(20) } else { Duration::from_secs(120) })
     }
@@ -699,7 +709,7 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    /// A Tdarr that answers from fixtures and remembers what it was asked.
+    /// A transcode manager that answers from fixtures and remembers what it was asked.
     struct Fake {
         seen: Mutex<Vec<HttpRequest>>,
         answers: Mutex<Vec<(String, Result<HttpResponse, ()>)>>,
@@ -750,9 +760,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_client_reads_tdarrs_answers() {
+    async fn the_client_reads_the_managers_answers() {
         let f = fixtures();
-        let c = Client::new("tdarr.lan:8266/", "secret", f.clone()).unwrap();
+        let c = Client::new("manager.lan:8266/", "secret", f.clone()).unwrap();
         let st = c.status().await.unwrap();
         assert_eq!((st.status.as_str(), st.version.as_str(), st.uptime), ("good", "2.30", 99));
         let nodes = c.nodes().await.unwrap();
@@ -770,7 +780,7 @@ mod tests {
         );
         // The key travels in the header, and the address was cleaned.
         let seen = f.seen.lock().unwrap();
-        assert!(seen.iter().all(|r| r.url.starts_with("http://tdarr.lan:8266/api/v2/")));
+        assert!(seen.iter().all(|r| r.url.starts_with("http://manager.lan:8266/api/v2/")));
         assert!(seen.iter().all(|r| r.headers.contains(&("x-api-key".into(), "secret".into()))));
         let q = seen.iter().find(|r| r.url.ends_with("cruddb")).unwrap();
         assert_eq!(q.method, Method::Post);
@@ -783,7 +793,7 @@ mod tests {
     #[tokio::test]
     async fn scans_and_sends_use_the_right_modes() {
         let f = fixtures();
-        let c = Client::new("http://tdarr:8266", "", f.clone()).unwrap();
+        let c = Client::new("http://manager:8266", "", f.clone()).unwrap();
         c.scan_library("L1", "/media/films").await.unwrap();
         c.send_files("L1", &["/media/a.mkv".into()]).await.unwrap();
         let seen = f.seen.lock().unwrap();
@@ -805,13 +815,13 @@ mod tests {
     #[tokio::test]
     async fn problems_are_named() {
         for (status, body, want) in [
-            (401, "", TdarrError::Key),
-            (403, "", TdarrError::Key),
-            (404, "", TdarrError::NotTdarr),
-            (500, "", TdarrError::Refused(500)),
-            (302, "", TdarrError::Refused(302)),
-            (200, "<html>", TdarrError::NotTdarr),
-            (200, "{\"hello\":1}", TdarrError::NotTdarr),
+            (401, "", ManagerError::Key),
+            (403, "", ManagerError::Key),
+            (404, "", ManagerError::NotManager),
+            (500, "", ManagerError::Refused(500)),
+            (302, "", ManagerError::Refused(302)),
+            (200, "<html>", ManagerError::NotManager),
+            (200, "{\"hello\":1}", ManagerError::NotManager),
         ] {
             let f = Fake::new(vec![("/api/v2/status", status, body)]);
             let c = Client::new("http://t:8266", "k", f).unwrap();
@@ -820,9 +830,9 @@ mod tests {
         let nothing = Fake::new(vec![]);
         assert_eq!(
             Client::new("http://t:8266", "k", nothing).unwrap().status().await.unwrap_err(),
-            TdarrError::Unreachable
+            ManagerError::Unreachable
         );
-        assert!(TdarrError::Unreachable.to_string().contains("8266"));
+        assert!(ManagerError::Unreachable.to_string().contains("8266"));
         // A 3xx is never followed: the client only ever makes the one request.
         let f = Fake::new(vec![("/api/v2/status", 307, "")]);
         let c = Client::new("http://t:8266", "k", f.clone()).unwrap();
@@ -834,9 +844,9 @@ mod tests {
     #[test]
     fn addresses() {
         for (i, w) in [
-            ("tdarr:8266", "http://tdarr:8266"),
+            ("manager:8266", "http://manager:8266"),
             (" HTTPS://T.lan/ ", "https://t.lan"),
-            ("http://10.0.0.5:8265/tdarr/", "http://10.0.0.5:8265/tdarr"),
+            ("http://10.0.0.5:8265/manager/", "http://10.0.0.5:8265/manager"),
             ("http://[fd00::5]:8266", "http://[fd00::5]:8266"),
         ] {
             assert_eq!(clean_address(i).unwrap(), w, "{i}");
@@ -852,7 +862,7 @@ mod tests {
             "file:///etc/passwd",
             &"a".repeat(600),
         ] {
-            assert_eq!(clean_address(bad), Err(TdarrError::BadAddress), "{bad}");
+            assert_eq!(clean_address(bad), Err(ManagerError::BadAddress), "{bad}");
         }
     }
 
@@ -879,7 +889,7 @@ mod tests {
         let f = fixtures();
         for addr in ["http://169.254.169.254", "http://[fe80::1]:8266", "http://[64:ff9b::a9fe:a9fe]"] {
             let c = Client::new(addr, "k", f.clone()).unwrap();
-            assert_eq!(c.status().await.unwrap_err(), TdarrError::Unreachable, "{addr}");
+            assert_eq!(c.status().await.unwrap_err(), ManagerError::Unreachable, "{addr}");
         }
         assert!(f.seen.lock().unwrap().is_empty(), "nothing was sent to them");
         assert!(Client::new("http://192.168.1.5:8266", "", f).is_ok());
@@ -904,29 +914,29 @@ mod tests {
     #[test]
     fn saving_settings() {
         let s = |url: &str, enabled| Link { enabled, url: url.into(), key_set: true, mappings: vec![] };
-        let (got, key) = validate_link(s("tdarr:8266", true), "", false, "http://tdarr:8266").unwrap();
-        assert_eq!((got.url.as_str(), got.key_set, key), ("http://tdarr:8266", false, KeyChange::Keep));
-        let (_, key) = validate_link(s("other:8266", true), "", false, "http://tdarr:8266").unwrap();
+        let (got, key) = validate_link(s("manager:8266", true), "", false, "http://manager:8266").unwrap();
+        assert_eq!((got.url.as_str(), got.key_set, key), ("http://manager:8266", false, KeyChange::Keep));
+        let (_, key) = validate_link(s("other:8266", true), "", false, "http://manager:8266").unwrap();
         assert_eq!(key, KeyChange::Clear, "a new address forgets the old key");
-        let (_, key) = validate_link(s("other:8266", true), "new", false, "http://tdarr:8266").unwrap();
+        let (_, key) = validate_link(s("other:8266", true), "new", false, "http://manager:8266").unwrap();
         assert_eq!(key, KeyChange::Set("new".into()));
-        assert_eq!(validate_link(s("tdarr", false), "", true, "http://tdarr").unwrap().1, KeyChange::Clear);
+        assert_eq!(validate_link(s("manager", false), "", true, "http://manager").unwrap().1, KeyChange::Clear);
         assert!(validate_link(s("", true), "", false, "").is_err());
         assert!(validate_link(s("ftp://x", false), "", false, "").is_err());
-        assert!(validate_link(s("tdarr", true), &"k".repeat(513), false, "").is_err());
-        let mut many = s("tdarr", true);
+        assert!(validate_link(s("manager", true), &"k".repeat(513), false, "").is_err());
+        let mut many = s("manager", true);
         many.mappings = (0..257)
-            .map(|i| Mapping { library_id: i, tdarr_id: "x".into(), from: String::new(), to: String::new() })
+            .map(|i| Mapping { library_id: i, manager_id: "x".into(), from: String::new(), to: String::new() })
             .collect();
         assert!(validate_link(many, "", false, "").is_err());
-        let mut long = s("tdarr", true);
+        let mut long = s("manager", true);
         long.mappings =
-            vec![Mapping { library_id: 1, tdarr_id: "x".repeat(257), from: String::new(), to: String::new() }];
+            vec![Mapping { library_id: 1, manager_id: "x".repeat(257), from: String::new(), to: String::new() }];
         assert!(validate_link(long, "", false, "").is_err());
         // The saved key goes only to the saved address.
-        let saved = Link { url: "http://tdarr:8266".into(), ..Link::default() };
-        assert_eq!(credentials(&saved, "secret", "", ""), ("http://tdarr:8266".into(), "secret".into()));
-        assert_eq!(credentials(&saved, "secret", "tdarr:8266", "").1, "secret");
+        let saved = Link { url: "http://manager:8266".into(), ..Link::default() };
+        assert_eq!(credentials(&saved, "secret", "", ""), ("http://manager:8266".into(), "secret".into()));
+        assert_eq!(credentials(&saved, "secret", "manager:8266", "").1, "secret");
         assert_eq!(credentials(&saved, "secret", "evil:80", "").1, "");
         assert_eq!(credentials(&saved, "secret", "evil:80", "typed").1, "typed");
         assert!(!serde_json::to_string(&saved).unwrap().contains("secret"));
@@ -935,21 +945,21 @@ mod tests {
     #[tokio::test]
     async fn looking_and_sending() {
         let f = fixtures();
-        let r = look(Client::new("tdarr:8266", "k", f.clone())).await;
+        let r = look(Client::new("manager:8266", "k", f.clone())).await;
         assert!(r.ok && r.version == "2.30" && r.nodes.len() == 2 && r.libraries.len() == 2 && r.error.is_empty());
         let r = look(Client::new("ftp://x", "", f.clone())).await;
         assert!(!r.ok && !r.error.is_empty() && r.nodes.is_empty());
-        let down = look(Client::new("tdarr:8266", "", Fake::new(vec![]))).await;
+        let down = look(Client::new("manager:8266", "", Fake::new(vec![]))).await;
         assert!(!down.ok && down.error.contains("nothing answered"));
         // Sending.
-        let c = Client::new("tdarr:8266", "k", f.clone()).unwrap();
+        let c = Client::new("manager:8266", "k", f.clone()).unwrap();
         let link = Link {
             enabled: true,
-            url: "http://tdarr:8266".into(),
+            url: "http://manager:8266".into(),
             key_set: true,
             mappings: vec![Mapping {
                 library_id: 7,
-                tdarr_id: "L1".into(),
+                manager_id: "L1".into(),
                 from: "/srv/films".into(),
                 to: "/media".into(),
             }],
@@ -959,33 +969,40 @@ mod tests {
             SendItem { id: 2, path: "/elsewhere/b.mkv".into(), video: true },
             SendItem { id: 3, path: "/srv/films/disc".into(), video: false },
         ];
-        assert_eq!(send_to_tdarr(&link, &c, 7, "/srv/films", &all, &[1]).await.unwrap(), "Sent 1 files to Tdarr.");
-        assert!(
-            send_to_tdarr(&link, &c, 7, "/srv/films", &all, &[1, 2, 3])
-                .await
-                .unwrap()
-                .ends_with("2 couldn't be named in Tdarr's terms and were left out.")
+        assert_eq!(
+            send_to_manager(&link, &c, 7, "/srv/films", &all, &[1]).await.unwrap(),
+            "Sent 1 files to the transcode manager."
         );
         assert!(
-            send_to_tdarr(&link, &c, 7, "/srv/films", &all, &[2])
+            send_to_manager(&link, &c, 7, "/srv/films", &all, &[1, 2, 3])
+                .await
+                .unwrap()
+                .ends_with("2 couldn't be named in the transcode manager's terms and were left out.")
+        );
+        assert!(
+            send_to_manager(&link, &c, 7, "/srv/films", &all, &[2])
                 .await
                 .unwrap_err()
                 .to_string()
                 .contains("none of those files")
         );
         assert!(
-            send_to_tdarr(&link, &c, 7, "/srv/films", &all, &[]).await.unwrap().contains("look through this library")
+            send_to_manager(&link, &c, 7, "/srv/films", &all, &[]).await.unwrap().contains("look through this library")
         );
         assert!(
-            send_to_tdarr(&link, &c, 8, "/x", &all, &[1])
+            send_to_manager(&link, &c, 8, "/x", &all, &[1])
                 .await
                 .unwrap_err()
                 .to_string()
-                .contains("choose which of Tdarr's libraries")
+                .contains("choose which of the transcode manager's libraries")
         );
         let off = Link { enabled: false, ..link };
         assert!(
-            send_to_tdarr(&off, &c, 7, "/x", &all, &[1]).await.unwrap_err().to_string().contains("connect Tdarr first")
+            send_to_manager(&off, &c, 7, "/x", &all, &[1])
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("connect the transcode manager first")
         );
         let seen = f.seen.lock().unwrap();
         let scan = seen
@@ -1018,9 +1035,9 @@ mod tests {
         }
     }
 
-    /// LIB2-122: following Tdarr: activity, polling rhythm, and giving up after three failed polls.
+    /// LIB2-122: following the transcode manager: activity, polling rhythm, and giving up after three failed polls.
     #[test]
-    fn following_tdarr() {
+    fn following_manager() {
         let busy = [node(&[(r"D:\films\a.mkv", 20.0), ("", 0.0), ("/m/b.mkv", 60.0)])];
         assert_eq!(activity(&busy), (2, 40.0, "a.mkv".into(), r"D:\films\a.mkv".into()));
         assert_eq!(phase_words(1, 1), "1 file on 1 node");
@@ -1032,13 +1049,13 @@ mod tests {
         assert_eq!(f.step(Ok(&[node(&[("", 0.0)])])), Event::None);
         let Event::Working { phase, percent, item, .. } = f.step(Ok(&busy)) else { panic!("should be working") };
         assert_eq!((phase.as_str(), percent, item.as_str()), ("2 files on 1 node", 40.0, "a.mkv"));
-        assert_eq!(f.wait(false, None), Duration::from_secs(20), "20 seconds while Tdarr is working");
+        assert_eq!(f.wait(false, None), Duration::from_secs(20), "20 seconds while the transcode manager is working");
         // Two missed polls say nothing; a third says it stopped answering.
         assert_eq!(f.step(Err(())), Event::None);
         assert_eq!(f.step(Err(())), Event::None);
         assert_eq!(
             f.step(Err(())),
-            Event::Finished("Tdarr stopped answering, so there's no telling what it's doing now.")
+            Event::Finished("The transcode manager stopped answering, so there's no telling what it's doing now.")
         );
         assert_eq!(f.step(Err(())), Event::None);
         // A good poll resets the count; when the work ends it says so.
@@ -1047,7 +1064,10 @@ mod tests {
         f.step(Ok(&busy));
         f.step(Err(()));
         assert_eq!(f.step(Err(())), Event::None, "the count started over");
-        assert_eq!(f.step(Ok(&[node(&[("", 0.0)])])), Event::Finished("Tdarr finished what it was doing."));
+        assert_eq!(
+            f.step(Ok(&[node(&[("", 0.0)])])),
+            Event::Finished("The transcode manager finished what it was doing.")
+        );
         assert_eq!(f.step(Ok(&[])), Event::None);
     }
 }

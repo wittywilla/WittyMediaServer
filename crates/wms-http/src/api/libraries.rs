@@ -116,6 +116,37 @@ impl LibrariesApi for App {
         Ok(self.meta_apply(&caller).await?.into())
     }
 
+    async fn get_music_links(&self, caller: Caller, item_id: String) -> Outcome<MusicLinks> {
+        Ok(self.music_links_for(&caller, &item_id).await?.into())
+    }
+
+    async fn get_music_suggestions(&self, caller: Caller, query: GetMusicSuggestionsQuery) -> Outcome<MusicLinkList> {
+        Ok(MusicLinkList { links: self.music_suggestions_for(&caller, query.limit).await? }.into())
+    }
+
+    async fn tie_music(&self, caller: Caller, body: MusicTie) -> Outcome<MusicLinkView> {
+        Ok(self.tie_music_pair(&caller, body).await?.into())
+    }
+
+    async fn untie_music(&self, caller: Caller, query: UntieMusicQuery) -> Outcome<()> {
+        self.untie_music_pair(&caller, &query.song, &query.video).await?;
+        Ok(().into())
+    }
+
+    async fn match_music(&self, _: Caller) -> Outcome<MusicMatched> {
+        Ok(self.match_music_now().await?.into())
+    }
+
+    async fn get_music_candidates(
+        &self,
+        caller: Caller,
+        item_id: String,
+        query: GetMusicCandidatesQuery,
+    ) -> Outcome<MusicSideList> {
+        Ok(MusicSideList { candidates: self.music_candidates_for(&caller, &item_id, query.q, query.limit).await? }
+            .into())
+    }
+
     async fn set_library_nfo(&self, _: Caller, library_id: String, body: NfoChoice) -> Outcome<()> {
         self.choose_nfo(&library_id, body.r#use).await?;
         Ok(().into())

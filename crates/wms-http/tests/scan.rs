@@ -411,3 +411,29 @@ async fn the_metadata_folder_is_written_in_the_background_and_read_back_as_no_ch
     assert_eq!((applied.applied, applied.batch.as_str()), (0, ""));
     assert_eq!(code(kid.preview_metadata_folder().await), "forbidden");
 }
+
+#[tokio::test]
+async fn music_links_answer_for_any_title_and_only_the_owner_edits_them() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let kid = child(&server, &owner).await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let query = ListItemsQuery { library: Some(library), ..Default::default() };
+    let film = owner.list_items(&query).await.unwrap().items[0].id.clone();
+
+    // A film is neither a song nor a video of a music library: it has no links, and nobody is told otherwise.
+    let links = owner.get_music_links(&film).await.unwrap();
+    assert_eq!((links.role.as_str(), links.can_edit, links.tied.len(), links.suggested.len()), ("", true, 0, 0));
+    assert!(!kid.get_music_links(&film).await.unwrap().can_edit);
+    assert_eq!(code(kid.get_music_suggestions(&GetMusicSuggestionsQuery::default()).await), "forbidden");
+    assert!(owner.get_music_suggestions(&GetMusicSuggestionsQuery::default()).await.unwrap().links.is_empty());
+    let round = owner.match_music().await.unwrap();
+    assert_eq!((round.tied, round.suggested), (0, 0));
+
+    // Nothing but a song and a music video can be tied.
+    let tie = MusicTie { song_id: film.clone(), video_id: film.clone(), sync_ms: None, no_sync: None };
+    assert_eq!(code(owner.tie_music(&tie).await), "invalid");
+    assert_eq!(code(kid.tie_music(&tie).await), "forbidden");
+    assert_eq!(code(owner.get_music_candidates(&film, &GetMusicCandidatesQuery::default()).await), "invalid");
+}

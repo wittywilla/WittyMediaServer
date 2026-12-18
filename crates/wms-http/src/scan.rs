@@ -27,6 +27,10 @@ pub(crate) struct Work {
     pub(crate) listening: AtomicBool,
     /// Whether the services are being asked which titles they list.
     pub(crate) listing: AtomicBool,
+    /// A round of matching songs with music videos is waiting its turn: one waiting round sees every scan.
+    music_queued: AtomicBool,
+    /// One round of matching at a time.
+    music_round: tokio::sync::Mutex<()>,
     /// The server is stopping.
     pub(crate) stop: Arc<AtomicBool>,
 }
@@ -72,6 +76,26 @@ impl Shared {
             }
             tokio::time::sleep(std::time::Duration::from_secs(15)).await;
         }
+    }
+
+    /// Ties songs to their music videos in the background after a scan of music or music videos (LIB-099).
+    pub(crate) fn match_music_after_scan(self: &Arc<Self>, library: i64) {
+        if self.work.music_queued.swap(true, Ordering::SeqCst) {
+            return; // the round already waiting will see this scan too
+        }
+        let this = Arc::clone(self);
+        tokio::spawn(async move {
+            let _turn = this.work.music_round.lock().await;
+            this.work.music_queued.store(false, Ordering::SeqCst);
+            match this.library.is_music_library(library).await {
+                Ok(true) => match this.library.rematch_music().await {
+                    Ok(m) => tracing::info!(tied = m.tied, suggested = m.suggested, "songs and music videos matched"),
+                    Err(error) => tracing::warn!(%error, "couldn't match songs with music videos"),
+                },
+                Ok(false) => {}
+                Err(error) => tracing::warn!(library, %error, "couldn't tell whether to match music"),
+            }
+        });
     }
 
     /// Queues a scanned library's new episodes to be listened to, in the background, one show at a time, so that
@@ -169,6 +193,7 @@ impl ScanHooks for Describing {
 
     async fn finished(&self, library: i64) {
         self.0.find_credits_after_scan(library);
+        self.0.match_music_after_scan(library);
         if let Ok(sources) = self.0.sources().await {
             // Titles matched before credits were kept: a bounded batch each scan.
             if let Err(error) = self.0.library.backfill_credits(library, &sources).await {

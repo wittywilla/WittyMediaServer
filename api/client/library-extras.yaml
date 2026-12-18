@@ -155,6 +155,99 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MetaApplied' }
         default: { $ref: '#/components/responses/Problem' }
+  /music/links:
+    get:
+      operationId: getMusicSuggestions
+      tags: [libraries]
+      summary: 'Songs and music videos that might belong together, waiting for someone to look.'
+      description: 'Newest first.'
+      x-witty-auth: admin
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 500 }, description: 'At most this many. 100 when left out.' }
+      responses:
+        '200':
+          description: The suggestions.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicLinkList' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: tieMusic
+      tags: [libraries]
+      summary: 'Tie a song to a music video for good.'
+      description: 'A match never changes it. A video has one song, so what it was tied to before is untied, and stays so. syncMs says where the song starts in the video (within ten minutes either way); noSync says they do not line up; with neither, what was there stays.'
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MusicTie' }
+      responses:
+        '200':
+          description: The link.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicLinkView' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: untieMusic
+      tags: [libraries]
+      summary: 'Part a song and a music video; no match ties them again.'
+      x-witty-auth: admin
+      parameters:
+        - { name: song, in: query, required: true, schema: { type: string } }
+        - { name: video, in: query, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Parted. }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/links/match:
+    post:
+      operationId: matchMusic
+      tags: [libraries]
+      summary: 'Match every song with every music video again now.'
+      description: 'What someone tied or parted by hand stays as it is.'
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: What the round came to.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicMatched' }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/links/{itemId}:
+    get:
+      operationId: getMusicLinks
+      tags: [libraries]
+      summary: 'What a song or a music video is tied to.'
+      description: 'Administrators also see what it might be tied to.'
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The links.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicLinks' }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/links/{itemId}/candidates:
+    get:
+      operationId: getMusicCandidates
+      tags: [libraries]
+      summary: 'The other side to choose from by hand.'
+      description: 'Videos for a song, songs for a video, whose title or artist has the text in it.'
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: 'What to look for. The item''s own title when left out.' }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 50 }, description: 'At most this many. 30 when left out.' }
+      responses:
+        '200':
+          description: The candidates.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MusicSideList' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
     MetaProblem:
@@ -237,6 +330,62 @@ components:
         changes: { type: array, items: { $ref: '#/components/schemas/MetaFileChange' } }
         problems: { type: array, items: { $ref: '#/components/schemas/MetaProblem' } }
         batch: { type: string, description: 'Undo the whole apply with this; empty when nothing was saved.' }
+    MusicLinkSide:
+      type: object
+      required: [id, libraryId, title, artist, runtimeSec, updatedAt]
+      properties:
+        id: { type: string }
+        libraryId: { type: string }
+        title: { type: string }
+        artist: { type: string }
+        album: { type: string }
+        runtimeSec: { type: number }
+        updatedAt: { type: integer, format: int64 }
+    MusicLinkView:
+      type: object
+      required: [songId, videoId, state, how, song, video]
+      properties:
+        songId: { type: string }
+        videoId: { type: string }
+        state: { type: string, description: 'tied or suggested.' }
+        how: { type: string, description: 'isrc, recording, name, close or hand.' }
+        syncMs: { type: integer, format: int64, description: 'Where the song starts in the video; left out when they do not line up.' }
+        by: { type: string, description: 'Who tied it, when someone did.' }
+        song: { $ref: '#/components/schemas/MusicLinkSide' }
+        video: { $ref: '#/components/schemas/MusicLinkSide' }
+    MusicLinkList:
+      type: object
+      required: [links]
+      properties:
+        links: { type: array, items: { $ref: '#/components/schemas/MusicLinkView' } }
+    MusicSideList:
+      type: object
+      required: [candidates]
+      properties:
+        candidates: { type: array, items: { $ref: '#/components/schemas/MusicLinkSide' } }
+    MusicLinks:
+      type: object
+      required: [itemId, role, tied, suggested, canEdit]
+      properties:
+        itemId: { type: string }
+        role: { type: string, description: 'song or video; empty when the item can be neither.' }
+        tied: { type: array, items: { $ref: '#/components/schemas/MusicLinkView' } }
+        suggested: { type: array, items: { $ref: '#/components/schemas/MusicLinkView' } }
+        canEdit: { type: boolean }
+    MusicTie:
+      type: object
+      required: [songId, videoId]
+      properties:
+        songId: { type: string }
+        videoId: { type: string }
+        syncMs: { type: integer, format: int64 }
+        noSync: { type: boolean }
+    MusicMatched:
+      type: object
+      required: [tied, suggested]
+      properties:
+        tied: { type: integer, format: int32 }
+        suggested: { type: integer, format: int32 }
     ListedService:
       type: object
       required: [key, name, titles]

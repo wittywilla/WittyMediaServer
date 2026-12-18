@@ -12,6 +12,7 @@ mod links;
 mod logos;
 mod matching;
 mod modules;
+mod music_links;
 mod options;
 mod progress;
 mod rules;
@@ -38,6 +39,7 @@ pub use matching::{
     RefreshReport, SuggestReport, SuggestStatus, UndoneStep,
 };
 pub use modules::ItemModules;
+pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
 pub use options::LibrarySwitches;
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use rules::TRY_FILES;
@@ -116,6 +118,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0005_describe.sql"),
     include_str!("../migrations/0006_watch.sql"),
     include_str!("../migrations/0007_links.sql"),
+    include_str!("../migrations/0011_music_links.sql"),
 ];
 
 /// Seconds since 1970.

@@ -18,6 +18,7 @@ mod items;
 mod libraries;
 mod logos;
 mod metafolder;
+mod music;
 mod name;
 mod playback;
 mod scan;

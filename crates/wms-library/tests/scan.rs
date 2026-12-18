@@ -670,6 +670,60 @@ async fn a_rule_makes_a_bonus_feature_only_where_the_film_is_alone_in_its_folder
     assert_eq!(films, vec![vec!["4"]], "beside two films it stays a film of its own");
 }
 
+#[tokio::test]
+async fn songs_are_tied_to_their_music_videos_and_what_a_person_decides_stays() {
+    let w = world().await;
+    let (songs, videos) = (w.folder("songs"), w.folder("videos"));
+    let (m, v) = (w.add(LibraryKind::Music, &[&songs]).await, w.add(LibraryKind::MusicVideos, &[&videos]).await);
+    let item = |library: i64, id: i64, kind: &str, title: &str, artist: &str, extra: &str| {
+        format!(
+            "INSERT INTO items (id, library_id, kind, key, title, sort_title, artist, studios, extra, runtime_ms, added_at, updated_at)
+             VALUES ({id}, {library}, '{kind}', 'k{id}', '{title}', '{title}', '{artist}', '[\"{artist}\"]', '{extra}', 200000, 1, 1);"
+        )
+    };
+    w.exec(
+        [
+            item(m, 1, "track", "Harbour Lights", "The Foxes", r#"{"isrc":"GBAAA2412345"}"#),
+            item(m, 2, "track", "Quiet Rooms", "The Foxes", "{}"),
+            item(v, 3, "video", "Harbour Lights (Official Video)", "The Foxes", r#"{"isrc":"GBAAA2412345"}"#),
+            item(v, 4, "video", "Quiet Rooms", "The Foxes", "{}"),
+        ]
+        .join("\n"),
+    )
+    .await;
+
+    // The same ISRC is sure; the same artist and title, with one song that fits, is sure too.
+    let first = w.library.rematch_music().await.unwrap();
+    assert_eq!((first.tied, first.suggested), (2, 0));
+    let link = w.library.music_link(1, 3).await.unwrap().unwrap();
+    assert_eq!((link.state.as_str(), link.how.as_str(), link.by.as_str()), ("tied", "isrc", ""));
+    assert_eq!(w.library.music_link(2, 4).await.unwrap().unwrap().how, "name");
+    assert_eq!(w.library.music_links_of(3, true).await.unwrap().len(), 1);
+
+    // A person parts a pair: no round ties it again, and nothing else of theirs is touched.
+    w.library.untie_music(1, 3, "owner").await.unwrap();
+    let again = w.library.rematch_music().await.unwrap();
+    assert_eq!((again.tied, again.suggested), (1, 0));
+    assert_eq!(w.rows("SELECT state FROM music_links WHERE song_id = 1 AND video_id = 3").await, vec![vec!["untied"]]);
+    assert!(w.library.music_links_of(3, true).await.unwrap().is_empty());
+
+    // Tying by hand keeps the offset, within ten minutes either way, and a video has one song.
+    w.library.tie_music(1, 3, Some(4_500), false, "owner").await.unwrap();
+    let hand = w.library.music_link(1, 3).await.unwrap().unwrap();
+    assert_eq!((hand.state.as_str(), hand.sync_ms, hand.by.as_str()), ("tied", Some(4_500), "owner"));
+    assert!(w.library.tie_music(1, 3, Some(11 * 60 * 1000), false, "owner").await.is_err());
+    w.library.tie_music(2, 3, None, true, "owner").await.unwrap();
+    assert_eq!(w.rows("SELECT state FROM music_links WHERE song_id = 1 AND video_id = 3").await, vec![vec!["untied"]]);
+    w.library.rematch_music().await.unwrap();
+    assert_eq!(w.library.music_link(2, 3).await.unwrap().unwrap().state, "tied", "a round leaves a hand-made tie");
+
+    // Only a song and a video can be tied, and what to choose from is the other side.
+    assert!(w.library.tie_music(1, 2, None, true, "owner").await.is_err());
+    assert_eq!(w.library.music_candidates(1, "harbour", 10).await.unwrap(), vec![3]);
+    assert_eq!(w.library.music_candidates(4, "quiet", 10).await.unwrap(), vec![2]);
+    assert!(w.library.is_music_library(m).await.unwrap());
+}
+
 struct Hangs;
 
 impl ScanModules for Hangs {

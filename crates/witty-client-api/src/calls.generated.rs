@@ -161,6 +161,126 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::POST, path(&["pairings", pairing_id, "answer"])?, Some(body)).await
     }
 
+    /// The log settings, files and crash reports, and what is being recorded.
+    pub async fn get_log_settings(&self) -> Result<LogSettings, Error> {
+        self.send(Method::GET, path(&["logs"])?, None::<&()>).await
+    }
+
+    /// Change the log settings. They take effect at once, and are kept for the next start.
+    pub async fn change_log_settings(&self, body: &LogSettingsChange) -> Result<LogSettings, Error> {
+        self.send(Method::PUT, path(&["logs"])?, Some(body)).await
+    }
+
+    /// Download a support bundle, a ZIP of recent logs and crash reports, made now.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn download_log_bundle_path(&self, query: &DownloadLogBundleQuery) -> Result<String, Error> {
+        with_query(path(&["logs", "bundle"])?, query)
+    }
+
+    /// What the support bundle would hold, and how much sanitizing changes.
+    pub async fn preview_log_bundle(&self, query: &PreviewLogBundleQuery) -> Result<BundlePreview, Error> {
+        self.send(Method::GET, with_query(path(&["logs", "bundle", "preview"])?, query)?, None::<&()>).await
+    }
+
+    /// Errors from the web app or an app, to go in the log.
+    pub async fn report_client_errors(&self, body: &ClientReport) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["logs", "client"])?, Some(body)).await
+    }
+
+    /// The crash reports, newest first.
+    pub async fn list_crashes(&self) -> Result<CrashList, Error> {
+        self.send(Method::GET, path(&["logs", "crashes"])?, None::<&()>).await
+    }
+
+    /// One crash report as text, with secrets taken out.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_crash_path(&self, crash_id: &str, query: &GetCrashQuery) -> Result<String, Error> {
+        with_query(path(&["logs", "crashes", crash_id])?, query)
+    }
+
+    /// Delete one crash report, and what was kept beside it.
+    pub async fn delete_crash(&self, crash_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["logs", "crashes", crash_id])?, None::<&()>).await
+    }
+
+    /// Mark a crash report as seen, so the banner stops pointing at it.
+    pub async fn mark_crash_seen(&self, crash_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["logs", "crashes", crash_id, "seen"])?, None::<&()>).await
+    }
+
+    /// Download what was kept beside a crash report: flight (the last minutes of the log) or trace (what the server was doing).
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn download_crash_part_path(&self, crash_id: &str, part: &str) -> Result<String, Error> {
+        path(&["logs", "crashes", crash_id, part])
+    }
+
+    /// Search and follow the log.
+    pub async fn search_log_entries(&self, query: &SearchLogEntriesQuery) -> Result<LogPage, Error> {
+        self.send(Method::GET, with_query(path(&["logs", "entries"])?, query)?, None::<&()>).await
+    }
+
+    /// Download one log file, with secrets taken out.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn download_log_file_path(&self, name: &str) -> Result<String, Error> {
+        path(&["logs", "files", name])
+    }
+
+    /// Show the log folder on the server's own screen.
+    pub async fn open_log_folder(&self) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["logs", "open"])?, None::<&()>).await
+    }
+
+    /// Something just went wrong: save the last minutes as a crash report.
+    pub async fn save_log_evidence(&self, body: &SaveRequest) -> Result<Crash, Error> {
+        self.send(Method::POST, path(&["logs", "save"])?, Some(body)).await
+    }
+
+    /// What a support report starts with: the version, system, disk space and settings that matter, without secrets.
+    pub async fn get_log_summary(&self) -> Result<LogSummary, Error> {
+        self.send(Method::GET, path(&["logs", "summary"])?, None::<&()>).await
+    }
+
+    /// The machine and the server, for the system screen.
+    pub async fn get_system(&self) -> Result<SystemFacts, Error> {
+        self.send(Method::GET, path(&["system"])?, None::<&()>).await
+    }
+
+    /// Which statistics this account may see, and the ranges and series there are.
+    pub async fn get_metrics_catalog(&self) -> Result<MetricsCatalog, Error> {
+        self.send(Method::GET, path(&["system", "metrics"])?, None::<&()>).await
+    }
+
+    /// What each disk says about its own health.
+    pub async fn get_metrics_drives(&self) -> Result<DriveList, Error> {
+        self.send(Method::GET, path(&["system", "metrics", "drives"])?, None::<&()>).await
+    }
+
+    /// Charts' worth of past readings.
+    pub async fn get_metrics_history(&self, query: &GetMetricsHistoryQuery) -> Result<MetricsHistory, Error> {
+        self.send(Method::GET, with_query(path(&["system", "metrics", "history"])?, query)?, None::<&()>).await
+    }
+
+    /// One reading of how things are.
+    pub async fn get_metrics_now(&self, query: &GetMetricsNowQuery) -> Result<MetricsNow, Error> {
+        self.send(Method::GET, with_query(path(&["system", "metrics", "now"])?, query)?, None::<&()>).await
+    }
+
+    /// The libraries and the server's upkeep, in one report.
+    pub async fn get_metrics_report(&self, query: &GetMetricsReportQuery) -> Result<MetricsReport, Error> {
+        self.send(Method::GET, with_query(path(&["system", "metrics", "report"])?, query)?, None::<&()>).await
+    }
+
+    /// A reading every two seconds for as long as the connection stays open, as server-sent events.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn stream_metrics_path(&self, query: &StreamMetricsQuery) -> Result<String, Error> {
+        with_query(path(&["system", "metrics", "stream"])?, query)
+    }
+
     /// Titles, filtered and sorted by the server.
     ///
     /// Planned: the server answers 501 for now.

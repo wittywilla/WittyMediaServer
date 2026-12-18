@@ -980,6 +980,818 @@
         }
       }
     },
+    "/logs": {
+      "get": {
+        "operationId": "getLogSettings",
+        "tags": [
+          "logs"
+        ],
+        "summary": "The log settings, files and crash reports, and what is being recorded.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "changeLogSettings",
+        "tags": [
+          "logs"
+        ],
+        "summary": "Change the log settings. They take effect at once, and are kept for the next start.",
+        "description": "Each field is optional. A level the server was started with (--log) stays as it is until the next start; fixed lists those areas. All of the change is made or none of it.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogSettingsChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logs/bundle": {
+      "get": {
+        "operationId": "downloadLogBundle",
+        "tags": [
+          "logs"
+        ],
+        "summary": "Download a support bundle, a ZIP of recent logs and crash reports, made now.",
+        "description": "Sanitized unless asked otherwise: paths, addresses and known names are replaced. Nothing is sent anywhere but to whoever asked.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 14
+            },
+            "description": "How many days back. 3 when left out."
+          },
+          {
+            "name": "sanitize",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Hide paths, addresses and known names. On when left out; only false turns it off."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The ZIP.",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logs/bundle/preview": {
+      "get": {
+        "operationId": "previewLogBundle",
+        "tags": [
+          "logs"
+        ],
+        "summary": "What the support bundle would hold, and how much sanitizing changes.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 14
+            },
+            "description": "How many days back. 3 when left out."
+          },
+          {
+            "name": "sanitize",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Hide paths, addresses and known names. On when left out; only false turns it off."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BundlePreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logs/client": {
+      "post": {
+        "operationId": "reportClientErrors",
+        "tags": [
+          "logs"
+        ],
+        "summary": "Errors from the web app or an app, to go in the log.",
+        "description": "At most 25 events. Each account may send 60 a minute, and everyone together 600 (429, with Retry-After). Nothing is kept when logging of app errors is off at warn level. Long messages and stacks are cut.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": 65536,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientReport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logs/crashes": {
+      "get": {
+        "operationId": "listCrashes",
+        "tags": [
+          "logs"
+        ],
+        "summary": "The crash reports, newest first.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logs/crashes/{crashId}": {
+      "get": {
+        "operationId": "getCrash",
+        "tags": [
+          "logs"
+        ],
+        "summary": "One crash report as text, with secrets taken out.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "crashId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Send it as a file to save."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteCrash",
+        "tags": [
+          "logs"
+        ],
+        "summary": "Delete one crash report, and what was kept beside it.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "crashId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logs/crashes/{crashId}/seen": {
+      "post": {
+        "operationId": "markCrashSeen",
+        "tags": [
+          "logs"
+        ],
+        "summary": "Mark a crash report as seen, so the banner stops pointing at it.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "crashId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logs/crashes/{crashId}/{part}": {
+      "get": {
+        "operationId": "downloadCrashPart",
+        "tags": [
+          "logs"
+        ],
+        "summary": "Download what was kept beside a crash report: flight (the last minutes of the log) or trace (what the server was doing).",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "crashId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "part",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The part, as text.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logs/entries": {
+      "get": {
+        "operationId": "searchLogEntries",
+        "tags": [
+          "logs"
+        ],
+        "summary": "Search and follow the log.",
+        "description": "Busy searches of the files answer 429.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "level",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The least serious level: debug, info, warn or error."
+          },
+          {
+            "name": "cat",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Areas, separated by commas."
+          },
+          {
+            "name": "session",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this session. Looks in the files too."
+          },
+          {
+            "name": "module",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "A kind of work from LogSettings.kinds, or audit."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Text to look for."
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "Only what came after this number: to follow the log."
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Only what is older than this."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 5000
+            },
+            "description": "How many, the newest. 200 when left out."
+          },
+          {
+            "name": "history",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Look in the log files too."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logs/files/{name}": {
+      "get": {
+        "operationId": "downloadLogFile",
+        "tags": [
+          "logs"
+        ],
+        "summary": "Download one log file, with secrets taken out.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logs/open": {
+      "post": {
+        "operationId": "openLogFolder",
+        "tags": [
+          "logs"
+        ],
+        "summary": "Show the log folder on the server's own screen.",
+        "description": "Only from the server's own computer. 501 otherwise.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logs/save": {
+      "post": {
+        "operationId": "saveLogEvidence",
+        "tags": [
+          "logs"
+        ],
+        "summary": "Something just went wrong: save the last minutes as a crash report.",
+        "description": "Keeps the flight recorder and the execution trace beside the report. Once in ten seconds (429).",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Crash"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/logs/summary": {
+      "get": {
+        "operationId": "getLogSummary",
+        "tags": [
+          "logs"
+        ],
+        "summary": "What a support report starts with: the version, system, disk space and settings that matter, without secrets.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogSummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/system": {
+      "get": {
+        "operationId": "getSystem",
+        "tags": [
+          "system"
+        ],
+        "summary": "The machine and the server, for the system screen.",
+        "description": "The first ask starts testing the hardware encoders in the background; hwTested says when that is done.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemFacts"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/system/metrics": {
+      "get": {
+        "operationId": "getMetricsCatalog",
+        "tags": [
+          "system"
+        ],
+        "summary": "Which statistics this account may see, and the ranges and series there are.",
+        "description": "Who may see them is the owner's statsViewers setting: administrators, adults or everyone. Administrators always have the whole machine.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsCatalog"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/system/metrics/drives": {
+      "get": {
+        "operationId": "getMetricsDrives",
+        "tags": [
+          "system"
+        ],
+        "summary": "What each disk says about its own health.",
+        "description": "Kept for ten minutes, since asking can start a program and wake a disk.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/system/metrics/history": {
+      "get": {
+        "operationId": "getMetricsHistory",
+        "tags": [
+          "system"
+        ],
+        "summary": "Charts' worth of past readings.",
+        "description": "Readings are kept only while somebody asks for them, and for ten minutes after.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "range",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "15m, 1h, 6h, 24h, 7d, 30d or 90d."
+          },
+          {
+            "name": "series",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Series, separated by commas. All when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsHistory"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/system/metrics/now": {
+      "get": {
+        "operationId": "getMetricsNow",
+        "tags": [
+          "system"
+        ],
+        "summary": "One reading of how things are.",
+        "description": "403 when this account may not see statistics. Without the whole machine only the server section is given.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "sections",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Sections to include, separated by commas."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsNow"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/system/metrics/report": {
+      "get": {
+        "operationId": "getMetricsReport",
+        "tags": [
+          "system"
+        ],
+        "summary": "The libraries and the server's upkeep, in one report.",
+        "description": "Kept for a minute for each account. Without the whole machine only the libraries this account may open are given.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "fresh",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Skip the short cache."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/system/metrics/stream": {
+      "get": {
+        "operationId": "streamMetrics",
+        "tags": [
+          "system"
+        ],
+        "summary": "A reading every two seconds for as long as the connection stays open, as server-sent events.",
+        "description": "Each event's data is a MetricsNow in JSON. Samples are taken only while a stream is open. An account may have a few open (429 when too many).",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "sections",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Sections to include, separated by commas."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stream.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items": {
       "get": {
         "operationId": "listItems",
@@ -3184,6 +3996,1595 @@
           "unrated": {
             "type": "boolean",
             "description": "Whether titles with no rating are allowed."
+          }
+        }
+      },
+      "LogCategory": {
+        "type": "object",
+        "description": "An area of the log with a level of its own.",
+        "required": [
+          "id",
+          "label",
+          "description",
+          "default"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "default": {
+            "type": "string",
+            "description": "The level it starts at."
+          }
+        }
+      },
+      "LogLevel": {
+        "type": "object",
+        "description": "One area and its level.",
+        "required": [
+          "area",
+          "level"
+        ],
+        "properties": {
+          "area": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string",
+            "description": "debug, info, warn, error or off."
+          }
+        }
+      },
+      "LogHealth": {
+        "type": "object",
+        "description": "Whether the log folder works.",
+        "required": [
+          "dir",
+          "dropped",
+          "waiting"
+        ],
+        "properties": {
+          "dir": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string",
+            "description": "Why the folder can't be used, when it can't."
+          },
+          "dropped": {
+            "type": "integer",
+            "description": "Lines lost because the queue was full.",
+            "format": "int64"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "LogFile": {
+        "type": "object",
+        "description": "One log file.",
+        "required": [
+          "name",
+          "size",
+          "modified"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "modified": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LogModule": {
+        "type": "object",
+        "description": "How one module is logged, and what it wrote lately.",
+        "required": [
+          "id",
+          "topics",
+          "lines",
+          "warnings",
+          "errors"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string",
+            "description": "Its own level, when it has one."
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "warnings": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "errors": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SessionKind": {
+        "type": "object",
+        "description": "A kind of work whose lines can be followed from start to end.",
+        "required": [
+          "id",
+          "label",
+          "prefix",
+          "cats"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "cats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Crash": {
+        "type": "object",
+        "description": "One crash report.",
+        "required": [
+          "id",
+          "kind",
+          "time",
+          "summary",
+          "version",
+          "size",
+          "seen",
+          "parts"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "panic, unclean stop or saved."
+          },
+          "time": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "seen": {
+            "type": "boolean"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "flight or trace, when kept."
+          }
+        }
+      },
+      "CrashList": {
+        "type": "object",
+        "description": "The crash reports.",
+        "required": [
+          "crashes"
+        ],
+        "properties": {
+          "crashes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Crash"
+            }
+          }
+        }
+      },
+      "LogSettings": {
+        "type": "object",
+        "description": "The log settings and what the log holds.",
+        "required": [
+          "dir",
+          "level",
+          "categories",
+          "levels",
+          true,
+          "fixed",
+          "files",
+          "canOpen",
+          "health",
+          "crashes",
+          "modules",
+          "flight",
+          "trace",
+          "kinds"
+        ],
+        "properties": {
+          "dir": {
+            "type": "string",
+            "description": "The folder log files go in."
+          },
+          "level": {
+            "type": "string",
+            "description": "The general level."
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogCategory"
+            }
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogLevel"
+            }
+          },
+          "on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The areas at the most detailed level."
+          },
+          "fixed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Areas the --log flag fixed: they keep their level until the next start."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogFile"
+            }
+          },
+          "canOpen": {
+            "type": "boolean",
+            "description": "Whether this request came from the server's own computer, where the folder can be opened."
+          },
+          "health": {
+            "$ref": "#/components/schemas/LogHealth"
+          },
+          "crashes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Crash"
+            }
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogModule"
+            }
+          },
+          "recordingUntil": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When recording everything ends, if it is on."
+          },
+          "flight": {
+            "type": "boolean",
+            "description": "Whether the last minutes are kept in memory for when something goes wrong."
+          },
+          "trace": {
+            "type": "boolean",
+            "description": "Whether the execution trace of the last seconds is kept."
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionKind"
+            }
+          }
+        }
+      },
+      "ModuleLogChange": {
+        "type": "object",
+        "description": "How to log one module. Both left out takes its own settings away.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string",
+            "description": "debug, info, warn, error or off; empty follows the area."
+          },
+          "topics": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "The advanced options to turn on."
+          }
+        }
+      },
+      "LogSettingsChange": {
+        "type": "object",
+        "description": "Changes to the log settings. What is left out stays.",
+        "properties": {
+          "on": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string"
+            },
+            "description": "The areas to record in full detail; the rest go back to their starting level."
+          },
+          "level": {
+            "type": "string",
+            "description": "The general level: debug, info, warn or error."
+          },
+          "dir": {
+            "type": "string",
+            "description": "The folder for log files, as a full path. Empty goes back to the default."
+          },
+          "levels": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/LogLevel"
+            }
+          },
+          "modules": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "$ref": "#/components/schemas/ModuleLogChange"
+            }
+          },
+          "modulesSeen": {
+            "type": "boolean",
+            "description": "An administrator has seen the modules there are."
+          },
+          "recordMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 240,
+            "description": "Record everything for this long. 0 stops."
+          },
+          "flight": {
+            "type": "boolean"
+          },
+          "trace": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LogAttr": {
+        "type": "object",
+        "description": "One detail of a log entry.",
+        "required": [
+          "key",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "LogEntry": {
+        "type": "object",
+        "description": "One line of the log.",
+        "required": [
+          "seq",
+          "time",
+          "level",
+          "cat",
+          "msg",
+          "attrs",
+          "audit"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "level": {
+            "type": "string"
+          },
+          "cat": {
+            "type": "string"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "attrs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogAttr"
+            }
+          },
+          "session": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string"
+          },
+          "audit": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LogPage": {
+        "type": "object",
+        "description": "What a search of the log found.",
+        "required": [
+          "entries",
+          "health",
+          "newest"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            }
+          },
+          "health": {
+            "$ref": "#/components/schemas/LogHealth"
+          },
+          "newest": {
+            "type": "integer",
+            "description": "The newest number in memory, to ask after with next time.",
+            "format": "int64"
+          }
+        }
+      },
+      "BundlePart": {
+        "type": "object",
+        "description": "One file in a support bundle.",
+        "required": [
+          "name",
+          "description",
+          "size"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BundleReplaced": {
+        "type": "object",
+        "description": "What sanitizing changed, by kind.",
+        "required": [
+          "kind",
+          "count"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BundlePreview": {
+        "type": "object",
+        "description": "What a support bundle would hold.",
+        "required": [
+          "parts",
+          "total",
+          "sanitized",
+          "replaced",
+          "leftOut"
+        ],
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BundlePart"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sanitized": {
+            "type": "boolean"
+          },
+          "replaced": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BundleReplaced"
+            }
+          },
+          "leftOut": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ClientEvent": {
+        "type": "object",
+        "description": "One thing that went wrong in an app.",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "level": {
+            "type": "string",
+            "description": "error, warn or info. error when left out."
+          },
+          "kind": {
+            "type": "string",
+            "description": "js, request, player, game, crash..."
+          },
+          "message": {
+            "type": "string",
+            "description": "What went wrong. Cut at 1000 characters."
+          },
+          "stack": {
+            "type": "string",
+            "description": "Cut at 4000 characters."
+          },
+          "page": {
+            "type": "string"
+          },
+          "session": {
+            "type": "string"
+          },
+          "request": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "time": {
+            "type": "string",
+            "description": "When, by the app's clock."
+          }
+        }
+      },
+      "ClientReport": {
+        "type": "object",
+        "description": "Errors from an app.",
+        "required": [
+          "events"
+        ],
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 25,
+            "items": {
+              "$ref": "#/components/schemas/ClientEvent"
+            }
+          }
+        }
+      },
+      "SaveRequest": {
+        "type": "object",
+        "description": "What to say about why it was saved.",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Put with the report."
+          }
+        }
+      },
+      "SystemInfo": {
+        "type": "object",
+        "description": "What a support report knows about the machine.",
+        "required": [
+          "os",
+          "arch",
+          "release",
+          "cores"
+        ],
+        "properties": {
+          "os": {
+            "type": "string"
+          },
+          "arch": {
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          },
+          "cpu": {
+            "type": "string"
+          },
+          "cores": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memoryMB": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "freeMemoryMB": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "gpus": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "container": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FolderSpace": {
+        "type": "object",
+        "description": "One folder the server uses, and its space.",
+        "required": [
+          "role",
+          "path"
+        ],
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "free": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "KindCount": {
+        "type": "object",
+        "description": "How many libraries of one kind.",
+        "required": [
+          "kind",
+          "count"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "LogSummary": {
+        "type": "object",
+        "description": "What a support report starts with.",
+        "required": [
+          "time",
+          "version",
+          "uptimeSec",
+          "system",
+          "folders",
+          "libraries",
+          "log",
+          "logLevels"
+        ],
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string"
+          },
+          "uptimeSec": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "system": {
+            "$ref": "#/components/schemas/SystemInfo"
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderSpace"
+            }
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KindCount"
+            }
+          },
+          "log": {
+            "$ref": "#/components/schemas/LogHealth"
+          },
+          "logLevels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogLevel"
+            }
+          }
+        }
+      },
+      "HardwareEncoder": {
+        "type": "object",
+        "description": "A hardware video encoder and whether it works.",
+        "required": [
+          "name",
+          "label",
+          "vendor",
+          "compiled",
+          "tested",
+          "working"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "compiled": {
+            "type": "boolean"
+          },
+          "tested": {
+            "type": "boolean"
+          },
+          "working": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "noCap": {
+            "type": "boolean"
+          },
+          "capReason": {
+            "type": "string"
+          }
+        }
+      },
+      "GraphicsDevice": {
+        "type": "object",
+        "description": "A graphics device the server could use.",
+        "required": [
+          "path",
+          "group",
+          "usable"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "driver": {
+            "type": "string"
+          },
+          "group": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "usable": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "string"
+          }
+        }
+      },
+      "SystemFacts": {
+        "type": "object",
+        "description": "The machine and the server.",
+        "required": [
+          "lanUrls",
+          "lanGuess",
+          "localOnly",
+          "version",
+          "os",
+          "arch",
+          "hostname",
+          "dataDir",
+          "ffmpeg",
+          "encoders",
+          "hardware",
+          "hwTested",
+          "gpus",
+          "graphics",
+          "container"
+        ],
+        "properties": {
+          "lanUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses other devices on the home network can open."
+          },
+          "lanGuess": {
+            "type": "string",
+            "description": "The address this computer has on the home network, even while the server listens on this computer only."
+          },
+          "localOnly": {
+            "type": "boolean",
+            "description": "Whether the server listens on this computer only."
+          },
+          "version": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "arch": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "dataDir": {
+            "type": "string"
+          },
+          "ffmpeg": {
+            "type": "string"
+          },
+          "encoders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The hardware encoders this FFmpeg has."
+          },
+          "hardware": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HardwareEncoder"
+            }
+          },
+          "hwTested": {
+            "type": "boolean"
+          },
+          "hwProblem": {
+            "type": "string"
+          },
+          "gpus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GraphicsDevice"
+            }
+          },
+          "graphics": {
+            "type": "string"
+          },
+          "container": {
+            "type": "boolean"
+          },
+          "smartAppControl": {
+            "type": "string"
+          }
+        }
+      },
+      "MetricsSection": {
+        "type": "object",
+        "description": "A part of the statistics screen.",
+        "required": [
+          "id",
+          "title",
+          "available",
+          "full"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "why": {
+            "type": "string"
+          },
+          "full": {
+            "type": "boolean",
+            "description": "Whether only the whole machine's view has it."
+          }
+        }
+      },
+      "MetricsAccess": {
+        "type": "object",
+        "description": "What this account gets.",
+        "required": [
+          "visible",
+          "full"
+        ],
+        "properties": {
+          "visible": {
+            "type": "boolean"
+          },
+          "full": {
+            "type": "boolean",
+            "description": "The whole machine, not only the server's own."
+          }
+        }
+      },
+      "MetricsCatalog": {
+        "type": "object",
+        "description": "What can be shown here.",
+        "required": [
+          "access",
+          "sections",
+          "series",
+          "ranges",
+          "everySec"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/MetricsAccess"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetricsSection"
+            }
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ranges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "everySec": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DriveHealth": {
+        "type": "object",
+        "description": "What one disk says about itself.",
+        "required": [
+          "mount",
+          "checked",
+          "lines"
+        ],
+        "properties": {
+          "mount": {
+            "type": "string"
+          },
+          "checked": {
+            "type": "boolean"
+          },
+          "bad": {
+            "type": "boolean"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "DriveList": {
+        "type": "object",
+        "description": "The disks.",
+        "required": [
+          "drives"
+        ],
+        "properties": {
+          "drives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriveHealth"
+            }
+          }
+        }
+      },
+      "MetricsSeries": {
+        "type": "object",
+        "description": "One series of a chart.",
+        "required": [
+          "name",
+          "values"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "peak": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "The highest within each point."
+          }
+        }
+      },
+      "MetricsHistory": {
+        "type": "object",
+        "description": "A chart's worth of past readings.",
+        "required": [
+          "from",
+          "to",
+          "stepSec",
+          "times",
+          "series"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "to": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stepSec": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "times": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetricsSeries"
+            }
+          }
+        }
+      },
+      "Temperature": {
+        "type": "object",
+        "description": "One temperature reading.",
+        "required": [
+          "name",
+          "celsius"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "celsius": {
+            "type": "number"
+          }
+        }
+      },
+      "CpuNow": {
+        "type": "object",
+        "description": "The processor.",
+        "required": [
+          "percent",
+          "cores"
+        ],
+        "properties": {
+          "percent": {
+            "type": "number"
+          },
+          "cores": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "temps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Temperature"
+            }
+          }
+        }
+      },
+      "MemoryNow": {
+        "type": "object",
+        "description": "Memory and swap, in bytes.",
+        "required": [
+          "total",
+          "used",
+          "available",
+          "swapTotal",
+          "swapUsed"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "available": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "swapTotal": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "swapUsed": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "NetworkNow": {
+        "type": "object",
+        "description": "One network interface.",
+        "required": [
+          "name",
+          "up",
+          "rxRate",
+          "txRate",
+          "rxBytes",
+          "txBytes",
+          "rxErrs",
+          "txErrs"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "up": {
+            "type": "boolean"
+          },
+          "speedMbps": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rxRate": {
+            "type": "number"
+          },
+          "txRate": {
+            "type": "number"
+          },
+          "rxBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "txBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rxErrs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "txErrs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DiskNow": {
+        "type": "object",
+        "description": "One disk's speed.",
+        "required": [
+          "name",
+          "readRate",
+          "writeRate",
+          "busyPercent"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "readRate": {
+            "type": "number"
+          },
+          "writeRate": {
+            "type": "number"
+          },
+          "busyPercent": {
+            "type": "number"
+          }
+        }
+      },
+      "VolumeNow": {
+        "type": "object",
+        "description": "One mounted volume.",
+        "required": [
+          "mount",
+          "kind",
+          "total",
+          "free"
+        ],
+        "properties": {
+          "mount": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "free": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProcessNow": {
+        "type": "object",
+        "description": "This server.",
+        "required": [
+          "cpuPercent",
+          "rss",
+          "uptimeSec"
+        ],
+        "properties": {
+          "cpuPercent": {
+            "type": "number"
+          },
+          "rss": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "threads": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "handles": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "uptimeSec": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "GpuNow": {
+        "type": "object",
+        "description": "One graphics card.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "number"
+          },
+          "encoderPercent": {
+            "type": "number"
+          },
+          "decoderPercent": {
+            "type": "number"
+          },
+          "memoryUsed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "memoryTotal": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "celsius": {
+            "type": "number"
+          },
+          "encoderSessions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "encoderFps": {
+            "type": "number"
+          }
+        }
+      },
+      "ServerNow": {
+        "type": "object",
+        "description": "The server itself.",
+        "required": [
+          "version",
+          "os",
+          "arch",
+          "uptimeSec"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "arch": {
+            "type": "string"
+          },
+          "uptimeSec": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MetricsNow": {
+        "type": "object",
+        "description": "The state of things at one moment. A part that was not asked for, or that this account or system does not have, is left out.",
+        "required": [
+          "time"
+        ],
+        "properties": {
+          "time": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "server": {
+            "$ref": "#/components/schemas/ServerNow"
+          },
+          "cpu": {
+            "$ref": "#/components/schemas/CpuNow"
+          },
+          "memory": {
+            "$ref": "#/components/schemas/MemoryNow"
+          },
+          "gpu": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GpuNow"
+            }
+          },
+          "disks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiskNow"
+            }
+          },
+          "volumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VolumeNow"
+            }
+          },
+          "net": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NetworkNow"
+            }
+          },
+          "process": {
+            "$ref": "#/components/schemas/ProcessNow"
+          }
+        }
+      },
+      "ReportLibrary": {
+        "type": "object",
+        "description": "A library this account may open.",
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportDatabase": {
+        "type": "object",
+        "description": "The size of the server's database.",
+        "required": [
+          "bytes",
+          "walBytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "walBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReportCache": {
+        "type": "object",
+        "description": "One folder of things the server can make again.",
+        "required": [
+          "name",
+          "bytes",
+          "files"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "Too many to finish counting."
+          }
+        }
+      },
+      "ReportLogHour": {
+        "type": "object",
+        "description": "How much went wrong in one hour.",
+        "required": [
+          "hour",
+          "warnings",
+          "errors"
+        ],
+        "properties": {
+          "hour": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "warnings": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "errors": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MetricsReport": {
+        "type": "object",
+        "description": "The libraries and the server's upkeep.",
+        "required": [
+          "generatedAt",
+          "libraries"
+        ],
+        "properties": {
+          "generatedAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportLibrary"
+            }
+          },
+          "database": {
+            "$ref": "#/components/schemas/ReportDatabase"
+          },
+          "caches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportCache"
+            }
+          },
+          "logs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportLogHour"
+            }
           }
         }
       },

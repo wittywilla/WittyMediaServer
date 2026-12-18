@@ -7,5 +7,12 @@
   "listeningCpuPercent": 0.5,
   "busyMB": 40,
   "signInFloodMB": 80,
-  "requestP95Ms": 25
+  "requestP95Ms": 25,
+  "areas": {
+    "library": 2.5,
+    "system": 99,
+    "modules": 99,
+    "web": 99,
+    "core": 99
+  }
 }

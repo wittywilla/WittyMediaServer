@@ -474,13 +474,11 @@ impl App {
             }
             "admin.p2p.check" => {
                 let r = self.check_p2p(c).await?.into_value();
-                let words = serde_json::to_value(&r.verdict)
-                    .ok()
-                    .and_then(|v| v.get("title").and_then(Value::as_str).map(str::to_owned))
-                    .unwrap_or_else(|| "The check is done.".into());
-                Ok(
-                    json!({"refresh": true, "message": words, "tone": if r.failed == 0 { "success" } else { "warning" }}),
-                )
+                let (words, good) = match &r.verdict {
+                    Some(v) => (format!("{} {}", v.title, v.detail), word(&v.state) == "ok"),
+                    None => ("The check is done.".to_owned(), true),
+                };
+                Ok(json!({"refresh": true, "message": words, "tone": if good { "success" } else { "warning" }}))
             }
             "admin.p2p.rotate" => {
                 // The key is only made new after the password is typed again.

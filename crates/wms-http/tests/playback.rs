@@ -274,6 +274,7 @@ async fn songs_and_films_say_how_they_play() {
 #[tokio::test]
 async fn a_converted_film_plays_in_pieces_and_stops() {
     let Some(server) = Server::start_media().await else { return };
+    logged();
     let _owner = server.owner().await;
     let token = server.token("owner").await;
     let token = token.expose();
@@ -307,7 +308,7 @@ async fn a_converted_film_plays_in_pieces_and_stops() {
     assert_eq!(status, 200, "{list}");
     assert!(list.contains("segments/0.m4s") && list.contains("segments/init.mp4"), "{list}");
     let (status, headers, _) = server.raw("GET", &format!("{base}segments/init.mp4"), None, None).await;
-    assert_eq!(status, 200);
+    assert_eq!(status, 200, "{}", logged());
     assert_eq!(headers["content-type"], "video/mp4");
     let (status, headers, _) = server.raw("GET", &format!("{base}segments/0.m4s"), None, None).await;
     assert_eq!(status, 200);
@@ -644,7 +645,7 @@ async fn playlist_when(server: &Server, url: &str, ready: impl Fn(&str) -> bool)
         if status == 200 && ready(&text) {
             return text;
         }
-        assert!(status == 200 || status == 503, "{url}: {status} {text}");
+        assert!(status == 200 || status == 503, "{url}: {status} {text} {}", logged());
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     panic!("{url} never got there");
@@ -715,6 +716,7 @@ async fn a_robust_stream_offers_a_ladder_of_steps() {
 #[tokio::test]
 async fn a_film_in_two_files_plays_as_one_stream() {
     let Some(server) = Server::start_media().await else { return };
+    logged();
     let _owner = server.owner().await;
     let token = server.token("owner").await;
     let token = token.expose();

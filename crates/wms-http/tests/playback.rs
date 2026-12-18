@@ -1922,7 +1922,7 @@ async fn what_the_titles_wittyinfo_says_is_in_the_playback() {
             "PUT",
             &format!("/api/v2/items/{film}/progress"),
             Some(token),
-            Some(("application/json", &json!({ "positionMs": 2200, "runtimeMs": 3000 }).to_string())),
+            Some(("application/json", &json!({ "positionMs": 2200 }).to_string())),
         )
         .await;
     assert!(status.is_success(), "{status} {text}");

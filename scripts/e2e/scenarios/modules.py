@@ -49,10 +49,12 @@ def modules(t):
         t.need(a.status not in (404, 405, 501),
                f"the module host isn't in this build (GET /modules answers {a.status}; RS5a, #1129)")
         assert a.status == 200 and isinstance(a.json.get("modules"), list), a
+        t.provides("moduleHost", True)
 
     @t.step(["RT2-175", "SDK-003", "SDK-006", "SDK-020", "SDK-021"],
             "every built package installs, turned off, with what it asks for")
     def _():
+        t.wants("moduleHost", "the module host isn't in this build")
         p = packages(t)
         t.need(p["built"], "no module package was built")
         problems = []

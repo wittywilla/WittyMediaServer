@@ -14,6 +14,7 @@ of its log) and what is pending. A module that doesn't build doesn't stop the ot
 import argparse
 import json
 import os
+import platform
 import pathlib
 import re
 import shutil
@@ -48,6 +49,22 @@ def fetch(repo, rev, into):
     run(["git", "remote", "add", "origin", f"https://github.com/{repo}"], cwd=into)
     run(["git", "fetch", "-q", "--depth", "1", "origin", rev], cwd=into)
     run(["git", "checkout", "-q", "FETCH_HEAD"], cwd=into)
+
+
+def toolchain(folder, env, log):
+    """The compiler the module asks for: its rust-toolchain file, else the rust-version its Cargo.toml declares
+    (never whatever happens to be the default here). Linux packages are static (musl): that target too."""
+    if not shutil.which("rustup"):
+        return
+    pinned = any((folder / f).exists() for f in ("rust-toolchain.toml", "rust-toolchain"))
+    if not pinned and (folder / "Cargo.toml").exists():
+        found = re.search(r'^rust-version\s*=\s*"([0-9.]+)"', (folder / "Cargo.toml").read_text(), re.M)
+        if found:
+            env["RUSTUP_TOOLCHAIN"] = found.group(1)
+            run(["rustup", "toolchain", "install", "--profile", "minimal", found.group(1)], cwd=folder, env=env,
+                log=log)
+    if sys.platform.startswith("linux"):
+        run(["rustup", "target", "add", f"{platform.machine()}-unknown-linux-musl"], cwd=folder, env=env, log=log)
 
 
 def prepare(folder, env, log):
@@ -142,10 +159,7 @@ def main():
                 env.setdefault("CARGO_TARGET_DIR", str(out / ".target" / m["id"]))
                 for old in (folder / "dist").glob("*.wmod"):
                     old.unlink()
-                if sys.platform.startswith("linux") and shutil.which("rustup"):
-                    # Linux packages are static (musl), with the module's own toolchain.
-                    import platform
-                    run(["rustup", "target", "add", f"{platform.machine()}-unknown-linux-musl"], cwd=folder, log=log)
+                toolchain(folder, env, log)
                 prepare(folder, env, log)
                 said = run([str(witty), "-C", str(folder), "--json", "pack", "--key", str(key)], env=env, log=log)
                 made = json.loads(said)["packages"]
@@ -159,7 +173,7 @@ def main():
             except Exception as e:  # noqa: BLE001 - one module failing doesn't stop the others
                 result["failed"].append({"id": m["id"], "repo": m["repo"], "rev": m.get("rev"), "owner": m["owner"],
                                          "why": str(e)[-3000:]})
-                print(f"{m['id']}: FAILED to build (logs/{m['id']}.log)", flush=True)
+                print(f"{m['id']}: FAILED to build (logs/{m['id']}.log)\n{str(e)[-2000:]}", flush=True)
 
     if not a.no_disc_maker:
         try:

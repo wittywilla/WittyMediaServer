@@ -16,6 +16,7 @@ import { why } from '../words'
 import { thisDevice } from './device'
 import { clock, isHls, progressOf, SAVE_EVERY_MS, soundOnly, trackName } from './media'
 import type { PlayerView } from './PlayerHost'
+import { isBackKey } from '../../ui/spatial'
 import './player.css'
 
 type Hls = { loadSource: (url: string) => void; attachMedia: (m: HTMLMediaElement) => void; destroy: () => void }
@@ -141,14 +142,20 @@ export default function MediaPlayer({ http, itemId, resume, view }: { http: Http
   useEffect(() => () => { if (hide.current) clearTimeout(hide.current) }, [])
   useEffect(() => { if (time.paused) setShown(true) }, [time.paused])
 
+  // Keys, as on a remote: on the picture, OK shows the controls and the arrows seek; on the controls, the arrows move
+  // between them (tv.ts); Back or Escape goes back to the page with it playing in the corner.
+  const root = useRef<HTMLDivElement | null>(null)
+  useEffect(() => { if (!view.docked) root.current?.focus({ preventScroll: true }) }, [view.docked])
   const keys = (e: KeyboardEvent) => {
-    if (view.docked || sheet) return
+    if (view.docked || sheet || e.defaultPrevented) return
     wake()
-    if ((e.target as HTMLElement).closest('button, input') && (e.key === ' ' || e.key === 'Enter')) return
+    const onPicture = e.target === root.current
+    if (isBackKey(e) || e.key === 'Escape') { e.preventDefault(); view.dock(); return }
+    if (onPicture && e.key === 'Enter') { e.preventDefault(); requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.ap-play')?.focus({ preventScroll: true })); return }
+    if (!onPicture && (e.key === ' ' || e.key === 'Enter')) return
     if (e.key === ' ' || e.key === 'k') { e.preventDefault(); toggle() }
-    else if (e.key === 'ArrowLeft' && !(e.target as HTMLElement).closest('input')) { e.preventDefault(); seekBy(-BACK_S) }
-    else if (e.key === 'ArrowRight' && !(e.target as HTMLElement).closest('input')) { e.preventDefault(); seekBy(FORWARD_S) }
-    else if (e.key === 'Escape') { e.preventDefault(); view.dock() }
+    else if (onPicture && e.key === 'ArrowLeft') { e.preventDefault(); seekBy(-BACK_S) }
+    else if (onPicture && e.key === 'ArrowRight') { e.preventDefault(); seekBy(FORWARD_S) }
   }
 
   const title = item?.title || t('Playing')
@@ -160,7 +167,7 @@ export default function MediaPlayer({ http, itemId, resume, view }: { http: Http
     ...playback.subtitleTracks.map((s, n) => ({ id: s.index, label: trackName(s, n, words), on: s.index === (shownSub ?? playback.subtitleTrack) }))] : []
   const speeds = SPEEDS.map((x) => ({ id: x, label: x === 1 ? t('Normal') : `${x}×`, on: x === speed }))
   return (
-    <div className={'ap' + (view.docked ? ' ap-docked' : ' ap-full') + (sound ? ' ap-sound' : '') + (shown || view.docked ? ' ap-shown' : '')}
+    <div ref={root} tabIndex={view.docked ? undefined : -1} className={'ap' + (view.docked ? ' ap-docked' : ' ap-full') + (sound ? ' ap-sound' : '') + (shown || view.docked ? ' ap-shown' : '')}
       role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : title}
       onKeyDown={keys} onPointerMove={view.docked ? undefined : wake}>
       <video ref={video} className="ap-video" playsInline preload="auto" aria-hidden={sound || undefined} crossOrigin="use-credentials"
@@ -221,7 +228,7 @@ function Sheet({ tab, onTab, onClose, lists }: { tab: Tab; onTab: (t: Tab) => vo
   useEffect(() => { box.current?.querySelector<HTMLElement>('[aria-checked="true"], [role="menuitemradio"]')?.focus({ preventScroll: true }) }, [tab])
   const [list, pick] = lists[tab]
   const keys = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); return }
+    if (e.key === 'Escape' || isBackKey(e)) { e.preventDefault(); e.stopPropagation(); onClose(); return }
     const all = [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
     const i = all.indexOf(document.activeElement as HTMLElement)
     const to = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : -2

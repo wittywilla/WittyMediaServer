@@ -76,3 +76,4 @@
 
 @media (prefers-reduced-motion: no-preference) { .ap-pill, .ap-choice, .ap-tab { transition: background var(--dur-3, 150ms) var(--ease-standard, ease); } }
 @media (forced-colors: active) { .ap-pill, .ap-tab.on { border: 1px solid ButtonText; } .ap-seek::-webkit-slider-runnable-track { background: CanvasText; } }
+.ap-full:focus { outline: none; } /* the picture: the controls show where focus is */

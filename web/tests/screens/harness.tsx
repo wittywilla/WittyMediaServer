@@ -379,7 +379,11 @@ async function sduiPlay() {
   document.querySelector<HTMLElement>('.ap-sheet')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   await until('Escape did not put the panel away', () => !document.querySelector('.ap-sheet'))
   // Back to the page: the same player, as the bar in the corner.
-  press('.ap-top .ap-pill', 'Back')
+  // A remote's Back on the picture, as tv.ts leaves it to the player.
+  const picture = document.querySelector<HTMLElement>('.ap-full')
+  if (picture && document.activeElement !== picture && !picture.contains(document.activeElement)) wrong.push('the player did not take the focus, so a remote has nothing to press')
+  picture?.focus()
+  picture?.dispatchEvent(new KeyboardEvent('keydown', { key: 'GoBack', bubbles: true, cancelable: true }))
   await until('Back did not keep it playing in the corner', () => !!document.querySelector('#home') && !!document.querySelector('.ap-docked .ap-bar'))
   if (posts().length !== 2) wrong.push('going back asked to play again: the player was drawn anew')
   press('.ap-bar .ap-pill', 'Stop')

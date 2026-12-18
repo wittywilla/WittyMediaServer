@@ -101,7 +101,7 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_all(setup_from_home, None, false, None).await
+        Server::start_all(setup_from_home, None, false, None, None).await
     }
 
     /// A server that can convert video, or nothing where this machine has no FFmpeg.
@@ -118,17 +118,22 @@ impl Server {
 
     /// With the internet answered by `answer`, so nothing leaves the test.
     pub async fn start_fake(answer: wms_http::Fake) -> Server {
-        Server::start_all(false, Some(answer), false, None).await
+        Server::start_all(false, Some(answer), false, None, None).await
     }
 
     /// With the first account made already, named `owner`, so a test signs in with `sign_in`.
     pub async fn start_scanning() -> Server {
-        Server::start_all(false, None, true, None).await
+        Server::start_all(false, None, true, None, None).await
     }
 
     /// The same, with the metadata services answering from these fixtures.
     pub async fn start_describing(fetch: wms_metadata::FixtureFetch) -> Server {
-        Server::start_all(false, None, true, Some(fetch)).await
+        Server::start_all(false, None, true, Some(fetch), None).await
+    }
+
+    /// The same, with the programs that read and make pictures from video.
+    pub async fn start_describing_with(fetch: wms_metadata::FixtureFetch, tools: Option<wms_media::Tools>) -> Server {
+        Server::start_all(false, None, true, Some(fetch), tools).await
     }
 
     async fn start_all(
@@ -136,6 +141,7 @@ impl Server {
         fake: Option<wms_http::Fake>,
         scanning: bool,
         fetch: Option<wms_metadata::FixtureFetch>,
+        tools: Option<wms_media::Tools>,
     ) -> Server {
         Server::start_everything(setup_from_home, fake, scanning, fetch, None, None).await
     }
@@ -168,7 +174,7 @@ impl Server {
             ..Default::default()
         };
         let scan =
-            wms_http::Scan::build(core.clone(), library.clone(), &folder.path().join("metadata"), fetch, None, base);
+            wms_http::Scan::build(core.clone(), library.clone(), &folder.path().join("metadata"), fetch, tools, base);
         let mut app =
             App::new(core.clone(), library.clone(), folder.path().join("logos"), "test".into(), network.clone(), scan)
                 .setup_from_home(setup_from_home);

@@ -270,8 +270,8 @@ impl Runner {
                     // A file that moved is the same title: it keeps its item and what is known of it.
                     if let Some(f) = job.draft.files.first()
                         && job.draft.key == f.path
-                        && let Some(id) = &f.file_id
-                        && let Some((item, old)) = store::moved_from(tx, library, id, f.size as u64)?
+                        && let Some((item, old)) =
+                            store::moved_from(tx, library, f.file_id.as_deref(), f.size as u64, f.modified)?
                     {
                         store::rebase(tx, item, &old, &f.path)?;
                     }

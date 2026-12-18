@@ -2998,6 +2998,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "image",
  "jsonschema",
  "serde",
  "serde_json",
@@ -3151,6 +3152,7 @@ dependencies = [
  "wms-core",
  "wms-db",
  "wms-http",
+ "wms-library",
  "wms-log",
  "wms-media",
 ]

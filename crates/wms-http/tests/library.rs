@@ -31,7 +31,7 @@ async fn seed(server: &Server) -> Seeded {
         .db
         .write(|tx| {
             tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
-            let mut add = |kind: &str, title: &str, age: i64, parent: Option<i64>, n: i64| -> i64 {
+            let add = |kind: &str, title: &str, age: i64, parent: Option<i64>, n: i64| -> i64 {
                 tx.execute(
                     "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, min_age, runtime_ms,
                        added_at, updated_at) VALUES (1, ?1, ?2, ?3, ?4, lower(?4), ?5, 3600000, ?6, 0)",
@@ -71,6 +71,11 @@ async fn child(server: &Server, owner: &Client<Wire>) -> Client<Wire> {
     let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: false }), ..Limits::default() };
     owner.set_limits(&made.id, &limits).await.unwrap();
     server.sign_in("Little").await
+}
+
+/// A search for these words.
+fn words(q: &str) -> SearchItemsQuery {
+    SearchItemsQuery { q: q.into(), library: None, kind: None, limit: None, cursor: None }
 }
 
 fn titles(page: &ItemPage) -> Vec<&str> {
@@ -140,9 +145,9 @@ async fn a_child_sees_only_what_their_limits_allow() {
     assert_eq!(code(kid.save_progress(&hidden, &input).await), "not_found");
     assert_eq!(kid.get_item(&seeded.films[0].to_string()).await.unwrap().title, "Lantern A");
     // Nor in search.
-    let found = kid.search_items(&SearchItemsQuery { q: "lantern".into(), ..Default::default() }).await.unwrap();
+    let found = kid.search_items(&words("lantern")).await.unwrap();
     assert_eq!(found.total, 3);
-    let found = owner.search_items(&SearchItemsQuery { q: "lantern".into(), ..Default::default() }).await.unwrap();
+    let found = owner.search_items(&words("lantern")).await.unwrap();
     assert_eq!(found.total, 5);
 }
 
@@ -151,15 +156,15 @@ async fn search_finds_words_and_the_start_of_the_last_one() {
     let server = Server::start().await;
     let owner = server.owner().await;
     seed(&server).await;
-    let search = |q: &str| SearchItemsQuery { q: q.into(), ..Default::default() };
+    let search = words;
     assert_eq!(titles(&owner.search_items(&search("kit")).await.unwrap()), ["Kite F", "Kite G"]);
     assert_eq!(titles(&owner.search_items(&search("paper sho")).await.unwrap()), ["Paper Show"]);
     assert_eq!(owner.search_items(&search("nothing here")).await.unwrap().total, 0);
     assert_eq!(owner.search_items(&search("--")).await.unwrap().total, 0, "no words, no titles");
-    let few = SearchItemsQuery { q: "lantern".into(), limit: Some(2), ..Default::default() };
+    let few = SearchItemsQuery { limit: Some(2), ..words("lantern") };
     let page = owner.search_items(&few).await.unwrap();
     assert_eq!((page.items.len(), page.total, page.next_cursor.is_some()), (2, 5, true));
-    let films = SearchItemsQuery { q: "pilot".into(), kind: Some(ItemKind::Show), ..Default::default() };
+    let films = SearchItemsQuery { kind: Some(ItemKind::Show), ..words("pilot") };
     assert_eq!(owner.search_items(&films).await.unwrap().total, 0);
 }
 

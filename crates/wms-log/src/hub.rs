@@ -15,7 +15,7 @@ use std::{
     time::Duration,
 };
 
-use time::OffsetDateTime;
+use jiff::Timestamp;
 use tracing::{
     Event, Metadata, Subscriber,
     field::{Field, Visit},
@@ -26,7 +26,7 @@ use crate::{
     level::{DEFAULT_CATEGORY, Level, default_levels, is_category},
     record::Record,
     redact::{HIDDEN, redact, secret_key},
-    writer::{Health, Writer},
+    writer::{Health, Writer, day_of},
 };
 
 /// How many entries the viewer's memory holds.
@@ -59,7 +59,7 @@ impl Ring {
 
     pub(crate) fn push(&mut self, r: Record) {
         let size = r.size();
-        let cutoff = self.max_age.map(|a| r.time - a);
+        let cutoff = self.max_age.and_then(|a| r.time.checked_sub(a).ok());
         while let Some(front) = self.items.front() {
             let old = cutoff.is_some_and(|c| front.time < c);
             if old || self.items.len() >= self.max_entries || self.bytes + size > self.max_bytes {
@@ -79,7 +79,7 @@ impl Ring {
     }
 
     pub(crate) fn snapshot(&self) -> Vec<Record> {
-        let cutoff = self.max_age.map(|a| OffsetDateTime::now_utc() - a);
+        let cutoff = self.max_age.and_then(|a| Timestamp::now().checked_sub(a).ok());
         self.items.iter().filter(|r| cutoff.is_none_or(|c| r.time >= c)).cloned().collect()
     }
 
@@ -138,14 +138,14 @@ pub(crate) struct Shared {
     base_floor: AtomicU8,
     record_gen: AtomicU64,
     seq: AtomicU64,
-    record_until: Mutex<Option<OffsetDateTime>>,
+    record_until: Mutex<Option<Timestamp>>,
     pub(crate) ring: Mutex<Ring>,
     flight_on: AtomicBool,
     flight: Mutex<Ring>,
     flight_sec: AtomicI64,
     flight_count: AtomicI64,
     flight_skipped: AtomicU64,
-    activity: Mutex<BTreeMap<String, (OffsetDateTime, ModuleActivity)>>,
+    activity: Mutex<BTreeMap<String, (Timestamp, ModuleActivity)>>,
     pub(crate) trace: crate::trace::Trace,
     writer: Option<Writer>,
     console: AtomicBool,
@@ -216,14 +216,14 @@ impl Shared {
             let _ = writeln!(std::io::stderr().lock(), "{}", rec.to_console());
         }
         if let Some(w) = &self.writer {
-            w.send(rec.time.date(), line);
+            w.send(day_of(rec.time), line);
         }
         rec.seq = self.seq.fetch_add(1, Ordering::Relaxed) + 1;
         self.ring.lock().unwrap_or_else(PoisonError::into_inner).push(rec);
     }
 
     fn flight_room(&self) -> bool {
-        let now = OffsetDateTime::now_utc().unix_timestamp();
+        let now = Timestamp::now().as_second();
         if self.flight_sec.swap(now, Ordering::Relaxed) != now {
             self.flight_count.store(0, Ordering::Relaxed);
         }
@@ -234,7 +234,7 @@ impl Shared {
         true
     }
 
-    fn count_module(&self, module: &str, level: Level, at: OffsetDateTime) {
+    fn count_module(&self, module: &str, level: Level, at: Timestamp) {
         let mut a = self.activity.lock().unwrap_or_else(PoisonError::into_inner);
         let e = a.entry(module.to_ascii_lowercase()).or_insert_with(|| (at, ModuleActivity::default()));
         e.0 = at;
@@ -304,7 +304,7 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for HubLayer {
         let module = take("module");
         let topic = c.attrs.iter().any(|(k, _)| k == "topic");
         let rec = Record {
-            time: OffsetDateTime::now_utc(),
+            time: Timestamp::now(),
             level,
             cat: cat.filter(|c| is_category(c)).unwrap_or_else(|| DEFAULT_CATEGORY.into()),
             msg: c.msg,
@@ -432,7 +432,7 @@ impl Logger {
     /// Makes every area and module as detailed as it goes for a while (up to 240 minutes), to catch a problem as it
     /// happens. It ends by itself and changes none of the owner's settings. A duration of zero stops it. Returns when
     /// it will end.
-    pub fn record_everything(&self, d: Duration) -> Option<OffsetDateTime> {
+    pub fn record_everything(&self, d: Duration) -> Option<Timestamp> {
         let s = &self.shared;
         let generation = s.record_gen.fetch_add(1, Ordering::SeqCst) + 1;
         if d.is_zero() {
@@ -441,7 +441,7 @@ impl Logger {
             return None;
         }
         let d = d.min(Duration::from_secs(240 * 60));
-        let until = OffsetDateTime::now_utc() + d;
+        let until = Timestamp::now().checked_add(d).ok()?;
         *s.record_until.lock().unwrap_or_else(PoisonError::into_inner) = Some(until);
         s.floor.store(idx(Level::Debug), Ordering::Relaxed);
         let me = self.clone();
@@ -463,7 +463,7 @@ impl Logger {
     }
 
     /// When recording everything will end, if it is on.
-    pub fn recording_until(&self) -> Option<OffsetDateTime> {
+    pub fn recording_until(&self) -> Option<Timestamp> {
         *self.shared.record_until.lock().unwrap_or_else(PoisonError::into_inner)
     }
 

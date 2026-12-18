@@ -16,8 +16,10 @@ fn found(kind: LibraryKind, root: &Path) -> Vec<String> {
         .collect_all()
         .into_iter()
         .map(|i| match i {
-            WalkItem::File(f) => format!("file {}", f.path.strip_prefix(root).unwrap().display()),
-            WalkItem::Disc(d) => format!("{} {}", d.folder.as_str(), d.path.strip_prefix(root).unwrap().display()),
+            WalkItem::File(f) => format!("file {}", f.path.strip_prefix(root).unwrap().display()).replace('\\', "/"),
+            WalkItem::Disc(d) => {
+                format!("{} {}", d.folder.as_str(), d.path.strip_prefix(root).unwrap().display()).replace('\\', "/")
+            }
             other => format!("{other:?}"),
         })
         .collect();

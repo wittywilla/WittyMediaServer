@@ -543,7 +543,7 @@ mod tests {
     #[test]
     fn canvas_places() {
         let c = canvas_candidates(Path::new("/a/Song.flac"), false, Some(Path::new("/show")));
-        let names: Vec<String> = c.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        let names: Vec<String> = c.iter().map(|p| p.to_string_lossy().replace('\\', "/")).collect();
         assert_eq!(names[0], "/a/Song.canvas.mp4");
         assert_eq!(names[2], "/a/.canvas/Song.mp4");
         assert!(names.contains(&"/a/canvas.webm".to_owned()) && names.contains(&"/show/.canvas/canvas.mp4".to_owned()));

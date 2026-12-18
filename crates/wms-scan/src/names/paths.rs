@@ -102,10 +102,12 @@ mod tests {
 
     #[test]
     fn only_inside_a_library_or_the_servers_folders() {
-        let libs = [PathBuf::from("/media/films"), PathBuf::from("/media/shows")];
-        let own = [PathBuf::from("/var/wms/cache")];
-        assert!(path_allowed(Path::new("/media/films/a/poster.jpg"), &libs, &own));
-        assert!(path_allowed(Path::new("/var/wms/cache/x.png"), &libs, &own));
+        // An absolute path needs a drive on Windows.
+        let abs = |p: &str| PathBuf::from(if cfg!(windows) { format!("C:{p}") } else { p.to_owned() });
+        let libs = [abs("/media/films"), abs("/media/shows")];
+        let own = [abs("/var/wms/cache")];
+        assert!(path_allowed(&abs("/media/films/a/poster.jpg"), &libs, &own));
+        assert!(path_allowed(&abs("/var/wms/cache/x.png"), &libs, &own));
         for bad in [
             "/etc/passwd",
             "relative.jpg",
@@ -115,10 +117,10 @@ mod tests {
             "cache:../../wms.db",
             "/var/wms/cache/../wms.db",
         ] {
-            assert!(!path_allowed(Path::new(bad), &libs, &own), "{bad}");
+            assert!(!path_allowed(&abs(bad), &libs, &own), "{bad}");
         }
-        assert!(path_allowed(Path::new("/media/films/./a/../b.jpg"), &libs, &own));
-        assert!(!in_roots::<PathBuf>(Path::new("/media/films/a.jpg"), &[]));
+        assert!(path_allowed(&abs("/media/films/./a/../b.jpg"), &libs, &own));
+        assert!(!in_roots::<PathBuf>(&abs("/media/films/a.jpg"), &[]));
     }
 
     #[test]

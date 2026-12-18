@@ -67,7 +67,7 @@ fn package(dir: &Path) -> std::path::PathBuf {
     }
     z.finish().unwrap();
     let (private, _) = witty_engine::pack::keygen();
-    let key = dir.join("key.pem");
+    let key = dir.join("key");
     std::fs::write(&key, private).unwrap();
     witty_engine::pack::sign(&file, &key).unwrap();
     file

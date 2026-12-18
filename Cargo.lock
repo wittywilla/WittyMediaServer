@@ -969,7 +969,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e7c1832837b905bbfb5101e07cc24c8deddf52f93225eee6ead5f4d63d53ddcb"
 dependencies = [
  "const-oid 0.9.6",
- "pem-rfc7468",
  "zeroize",
 ]
 
@@ -2903,15 +2902,6 @@ checksum = "2562f7914a879222f3cd7641f89ed8f7f0d9784cd17252fb6ca092e7eab03560"
 dependencies = [
  "base64 0.23.1",
  "serde_core",
-]
-
-[[package]]
-name = "pem-rfc7468"
-version = "0.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88b39c9bfcfc231068454382784bb460aae594343fb030d46e9f50a645418412"
-dependencies = [
- "base64ct",
 ]
 
 [[package]]
@@ -5117,7 +5107,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "witty"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f#fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -5125,6 +5115,7 @@ dependencies = [
  "jiff",
  "serde",
  "serde_json",
+ "serde_urlencoded",
  "subtle",
  "tokio",
  "tokio-tungstenite",
@@ -5135,7 +5126,7 @@ dependencies = [
 [[package]]
 name = "witty-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f#fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -5165,7 +5156,7 @@ dependencies = [
 [[package]]
 name = "witty-diag"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f#fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
 dependencies = [
  "serde",
  "serde_json",
@@ -5174,7 +5165,7 @@ dependencies = [
 [[package]]
 name = "witty-doc"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f#fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
 dependencies = [
  "serde_json",
 ]
@@ -5182,11 +5173,12 @@ dependencies = [
 [[package]]
 name = "witty-engine"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f#fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
 dependencies = [
  "axum",
  "base64 0.22.1",
  "ed25519-dalek",
+ "flate2",
  "getrandom 0.3.4",
  "jiff",
  "semver",
@@ -5210,7 +5202,7 @@ dependencies = [
 [[package]]
 name = "witty-gen"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f#fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
 dependencies = [
  "serde_json",
  "witty-doc",
@@ -5220,7 +5212,7 @@ dependencies = [
 [[package]]
 name = "witty-host"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f#fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
 dependencies = [
  "axum",
  "jiff",
@@ -5241,11 +5233,12 @@ dependencies = [
 [[package]]
 name = "witty-hostkit"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f#fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
 dependencies = [
  "axum",
  "base64 0.22.1",
  "ed25519-dalek",
+ "flate2",
  "futures-util",
  "getrandom 0.3.4",
  "hmac 0.12.1",
@@ -5274,7 +5267,7 @@ dependencies = [
 [[package]]
 name = "witty-manifest"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f#fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
 dependencies = [
  "regex-lite",
  "semver",
@@ -5288,7 +5281,7 @@ dependencies = [
 [[package]]
 name = "witty-schemas"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f#fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
 dependencies = [
  "regex-lite",
  "serde_json",
@@ -5297,7 +5290,7 @@ dependencies = [
 [[package]]
 name = "witty-screens"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f#fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
 dependencies = [
  "jiff",
  "regex-lite",
@@ -5311,7 +5304,7 @@ dependencies = [
 [[package]]
 name = "witty-screens-kit"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f#fc2a9ceb6de65bd3c7619c14ced2d86c51fa717f"
+source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
 dependencies = [
  "axum",
  "clap",

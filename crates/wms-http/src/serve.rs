@@ -94,8 +94,7 @@ pub async fn serve(listener: TcpListener, router: Router, stop: impl Future<Outp
             request.extensions_mut().insert(Peer(peer));
             request.map(Body::new)
         });
-        let connection =
-            http.serve_connection(TokioIo::new(stream), TowerToHyperService::new(router)).with_upgrades();
+        let connection = http.serve_connection(TokioIo::new(stream), TowerToHyperService::new(router)).with_upgrades();
         let mut told = closing.subscribe();
         tokio::spawn(async move {
             let _place = place;

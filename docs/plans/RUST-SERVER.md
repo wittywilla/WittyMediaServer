@@ -65,6 +65,35 @@ The SDK head past aaad5d9 (998c9b5 on) needs Rust 1.96: move rust-toolchain.toml
 
 Move the SDK pin to a commit that has both.
 
+**Order after #1129 (2026-12-18, the coordinator):** the web app becomes one app (web/src/app with the SDUI 9
+renderer); the Go shell (web/dist, /api/v1/sdui) is deleted. So RS5 starts with `POST /api/v2/screens/{id}`
+(renderScreen) and `POST /api/v2/menu` (renderMenu), both stubs today, which draw module screens and menus through
+the host. Then the pages the web session's smoke steps need, in the order it sends: film, music, live TV, games,
+health, backup, connect, touch. Then RS5b–f below.
+- **renderScreen and renderMenu details (agreed with the web session):** the whole screen is sent with an ETag;
+  If-None-Match gets 304, and events say when to refetch (no diff route). `POST /screens/{id}/sections/{s}/items?cursor=`
+  pages a section. `GET /looks` lists the looks for the picker. ScreenRequest gains `size` (compact, medium,
+  expanded or large, which the client works out from its window) and, for admins, `preview` (a draft's token, for
+  the layout editor). The device's chosen layout comes from the session's device, not the request.
+- **Features:** `GET /api/v2/server` lists `features`, including those that enabled modules declare, written as
+  `<module>.<feature>`. The web app asks only for WittyTV's `tv-sets`.
+
+**Owed to the client (2026-12-18, the coordinator's decisions):**
+- **Folder browser:** `GET /api/v2/fs?path=`, admin only. Places with no path; canonical paths, folders first, names
+  only. Being built on `core/fs-browser`.
+- **Module settings pages (RS5c):** `GET /api/v2/modules/{module}/settings/{page}` returns `{page, values}`, with
+  server-scope values plus the caller's profile-scope ones, and never secrets (reported only as set or unset) or
+  device-scope values. `PUT` takes `{scope: server|profile, values}`: every value passes `check_setting`; 422 names a
+  bad or unknown key or scope "device"; 403 for scope "server" from a non-admin; all or nothing; 204.
+- **Module page presets (RS5f):** a module's `kind: "page"` presets, with their pageKinds, are listed beside the stock
+  ones.
+- **Module files (RS5f):** `GET /api/v2/modules/{module}/files/{path}` serves only what witty.json declares
+  (`extends.*` files and declared asset folders), with relative paths only (no `..`, nothing absolute, no symlinks
+  out). Content type by extension (.wgsl and .glsl text/plain). ETag = module version + file hash; immutable
+  caching with `?v=<version>`. Signed-in people only, enabled modules only.
+- **Playback response:** gains `kind` (music, film, episode, clip, recording, live or other, from the item's type)
+  and `hasVideo` (from the probed streams). The client shows the visualizer when there's no video.
+
 **Also owed, from the SDK (2026-12-18):**
 - **RS5e, transcode:** reset the audio encoder's clock at each playout entry, so an entry's audio starts with its
   video (WittyTV #1102). Use `aresample=async=1:first_pts=0` per entry, or fresh priming. The SDK's transcode
@@ -461,7 +490,10 @@ macOS, where the program is about a quarter smaller:
 | The module host (RS5) | to be measured after the SDK's size commit | its own JSON Schema subset in place of jsonschema, and only the tokio and axum features it uses |
 
 An area that adds more than its line says shows its numbers in its pull request. `panic = "abort"` is ruled out: a
-panic in one request must not stop the server.
+panic in one request must not stop the server. The Linux build stays position-independent (PIE): a static,
+non-PIE build is 0.43 MB smaller (12.92 MB against 13.35 MB for #1129 on 2026-12-18), but it would lose address
+randomisation for the main program, and the server can be reachable from the internet through remote access.
+HTTP/2 is left out: the server speaks plain HTTP on the home network, where browsers use only HTTP/1.1.
 
 ### Set now, checked as each part is built
 

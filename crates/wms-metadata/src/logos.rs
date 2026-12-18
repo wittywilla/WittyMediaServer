@@ -390,19 +390,23 @@ impl Sources {
 
     async fn logo_file_info(&self, titles: &[String]) -> Result<BTreeMap<String, LogoCandidate>> {
         let joined = titles.join("|");
-        let mut ser = url::form_urlencoded::Serializer::new(String::new());
-        for (k, v) in [
-            ("action", "query"),
-            ("titles", joined.as_str()),
-            ("prop", "imageinfo"),
-            ("iiprop", "url|mime|extmetadata"),
-            ("iiurlwidth", "640"),
-            ("iiextmetadatafilter", "LicenseShortName|LicenseUrl|Artist|NonFree|Copyrighted"),
-            ("format", "json"),
-        ] {
-            ser.append_pair(k, v);
-        }
-        let res = self.wiki_get(format!("{}?{}", self.cfg.urls.commons, ser.finish())).await?;
+        // Finished before any await: the serializer isn't Sync.
+        let query = {
+            let mut ser = url::form_urlencoded::Serializer::new(String::new());
+            for (k, v) in [
+                ("action", "query"),
+                ("titles", joined.as_str()),
+                ("prop", "imageinfo"),
+                ("iiprop", "url|mime|extmetadata"),
+                ("iiurlwidth", "640"),
+                ("iiextmetadatafilter", "LicenseShortName|LicenseUrl|Artist|NonFree|Copyrighted"),
+                ("format", "json"),
+            ] {
+                ser.append_pair(k, v);
+            }
+            ser.finish()
+        };
+        let res = self.wiki_get(format!("{}?{query}", self.cfg.urls.commons)).await?;
         let mut out = BTreeMap::new();
         if let Some(pages) = at(at(&res, "query"), "pages").as_object() {
             for p in pages.values() {

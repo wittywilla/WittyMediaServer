@@ -71,9 +71,6 @@ pub enum Error {
         /// What's wrong, in plain words.
         message: String,
     },
-    /// What was asked can't be done now: a limit is reached.
-    #[error("{0}")]
-    Conflict(String),
     /// The database failed.
     #[error(transparent)]
     Database(#[from] wms_db::rusqlite::Error),

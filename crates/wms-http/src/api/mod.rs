@@ -89,9 +89,6 @@ pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
                 .detail(message)
                 .field(format!("/{field}"))
         }
-        wms_library::Error::Conflict(message) => {
-            Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(message)
-        }
         e @ (wms_library::Error::Database(_) | wms_library::Error::Db(_)) => Problem::internal(&e),
     }
 }

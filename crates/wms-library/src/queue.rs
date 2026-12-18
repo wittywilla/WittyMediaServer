@@ -306,7 +306,11 @@ impl State {
             Place::Next => self.current.and_then(|c| self.index_of(c)).map_or(self.entries.len(), |n| n + 1),
         };
         // In a shuffled queue, what was before is the base order: new ones go in it after what they follow.
-        let base_from = if at == 0 { f64::NEG_INFINITY } else { self.entries[at - 1].base };
+        let base_from = match place {
+            Place::End => self.entries.iter().map(|e| e.base).fold(f64::NEG_INFINITY, f64::max),
+            Place::Next if at == 0 => f64::NEG_INFINITY,
+            Place::Next => self.entries[at - 1].base,
+        };
         let base_to = self.entries.iter().map(|e| e.base).filter(|b| *b > base_from).fold(f64::INFINITY, f64::min);
         let mut ids = Vec::with_capacity(items.len());
         for (n, item) in items.iter().enumerate() {
@@ -928,6 +932,7 @@ impl Library {
                 }
                 if target != from || state.repeat != Repeat::One {
                     if direction == Direction::Next
+                        && !wrapped
                         && let Some(old) = state.index_of(from)
                     {
                         state.entries[old].played = true;

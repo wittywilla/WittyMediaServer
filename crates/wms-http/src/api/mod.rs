@@ -78,6 +78,9 @@ pub(crate) fn problem(error: core::Error) -> Problem {
 pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
     match error {
         wms_library::Error::NotFound => Problem::not_found(),
+        wms_library::Error::Conflict(words) => {
+            Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words)
+        }
         wms_library::Error::Invalid { field, message } => {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
                 .detail(message)

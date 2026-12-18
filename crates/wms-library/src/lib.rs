@@ -56,6 +56,9 @@ pub enum Error {
     /// There's no such thing, or the viewer may not see it.
     #[error("there's nothing there")]
     NotFound,
+    /// What was asked can't be done to how things are now.
+    #[error("{0}")]
+    Conflict(String),
     /// What was asked isn't right.
     #[error("{message}")]
     Invalid {

@@ -471,7 +471,14 @@ async fn a_childs_limits_hide_what_they_may_not_see() {
         .await
         .unwrap();
     owner
-        .set_limits(&made.id, &Limits { ages: Some(AgeLimit { age: 7, unrated: false }), ..Limits::default() })
+        .set_limits(
+            &made.id,
+            &Limits {
+                ages: Some(AgeLimit { age: 7, unrated: false }),
+                libraries: Some([1, 2, 3, 4].into_iter().collect()),
+                ..Limits::default()
+            },
+        )
         .await
         .unwrap();
     let kid_viewer = viewer_of(&w.server, "Little").await;

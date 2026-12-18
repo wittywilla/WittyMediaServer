@@ -199,7 +199,7 @@ impl Args {
 }
 
 /// The department words a crew filter takes, and the departments each holds.
-const DEPARTMENTS: [(&str, &[&str]); 9] = [
+pub(crate) const DEPARTMENTS: [(&str, &[&str]); 9] = [
     ("directing", &["directing"]),
     ("writing", &["writing"]),
     ("production", &["production"]),
@@ -978,6 +978,21 @@ impl Library {
                 Ok(order.into_iter().filter(|p| parts.contains(p)).map(str::to_owned).collect())
             })
             .await
+    }
+
+    /// The group of credits a credit is in, by the words a page lists them under.
+    pub fn credit_group(credit: &Credit) -> &'static str {
+        match credit.role.as_str() {
+            "cast" => "cast",
+            "guest" => "guests",
+            _ => {
+                let department = credit.department.to_lowercase();
+                DEPARTMENTS
+                    .iter()
+                    .find(|(_, held)| held.contains(&department.as_str()))
+                    .map_or("crew", |(word, _)| *word)
+            }
+        }
     }
 
     /// The series, or the authors, of the books and comics in a library the viewer may see, by name.

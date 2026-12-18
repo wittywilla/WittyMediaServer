@@ -608,12 +608,7 @@ impl LibrarySources {
             if !seen.insert((c.person, c.role.clone(), c.job.clone())) {
                 continue;
             }
-            let group = match c.role.as_str() {
-                "cast" => "Cast".to_owned(),
-                "guest" => "Guests".to_owned(),
-                _ if !c.department.is_empty() => c.department.clone(),
-                _ => "Crew".to_owned(),
-            };
+            let group = wms_library::credit_group(&c).to_owned();
             all.push(ws::Item {
                 id: format!("{}-{}-{}", c.person, c.role, all.len()),
                 kind: "person".into(),

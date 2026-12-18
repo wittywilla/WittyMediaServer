@@ -95,5 +95,10 @@
       ],
       "pending": "WittyTV has no GitHub repository yet, so CI can't fetch it. Locally: build-modules.py --local wittytv=<checkout>."
     }
-  ]
+  ],
+  "client": {
+    "repo": "wittywilla/WittyMediaClient",
+    "branch": "rust-rebuild",
+    "rev": "5181d0d5a28b01707da2ec5f779cae266f158b5e"
+  }
 }

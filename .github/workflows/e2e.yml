@@ -38,6 +38,7 @@ jobs:
     outputs:
       modules: ${{ steps.plan.outputs.modules }}
       sdk: ${{ steps.plan.outputs.sdk }}
+      client: ${{ steps.plan.outputs.client }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -52,6 +53,7 @@ jobs:
           ids = [m["id"] for m in pins["modules"] if not m.get("pending")]
           print("modules=" + json.dumps(ids))
           print("sdk=" + pins["sdk"]["rev"])
+          print("client=" + pins["client"]["rev"])
           EOF
 
   # The SDK's witty CLI, once, at the commit the server's module host is built against.
@@ -173,7 +175,7 @@ jobs:
         variant: [base, preview-library, preview-modules]
     continue-on-error: ${{ matrix.variant != 'base' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -206,6 +208,17 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: scripts/e2e/web/package-lock.json
+      # The Rust client's journey tests, run against this server (scenario client), at its pinned commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: wittywilla/WittyMediaClient
+          ref: ${{ needs.plan.outputs.client }}
+          path: client
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: client -> target
+          key: client
       - name: Headless Chromium for the web check
         run: cd scripts/e2e/web && npm ci --no-audit --no-fund && npx playwright install --with-deps chromium
       - name: The scenarios
@@ -215,7 +228,7 @@ jobs:
         run: |
           preview=()
           if [ "$VARIANT" != base ]; then preview=(--preview bin/preview.json); fi
-          python3 scripts/e2e/e2e.py --server bin/wittymediaserver --packages pkg --report e2e-report "${preview[@]}"
+          python3 scripts/e2e/e2e.py --server bin/wittymediaserver --packages pkg --report e2e-report --client client "${preview[@]}"
       - name: The report
         if: always()
         run: test -f e2e-report/e2e-report.md && cat e2e-report/e2e-report.md >> "$GITHUB_STEP_SUMMARY" || true

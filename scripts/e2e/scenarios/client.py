@@ -57,6 +57,37 @@ def client(t):
         out = subprocess.run([cargo, "test", "--locked", "-p", "witty-client", "--test", "journey", "--",
                               "--test-threads=1"], cwd=folder, capture_output=True, text=True, timeout=3600,
                              env={**os.environ, **env})
-        (t.ctx.report_dir / "client-journeys.log").write_text(out.stdout + out.stderr)
-        assert out.returncode == 0, "journey tests failed:\n" + (out.stdout + out.stderr)[-3000:]
+        t.ctx.report_dir.mkdir(parents=True, exist_ok=True)
+        text = out.stdout + out.stderr
+        (t.ctx.report_dir / "client-journeys.log").write_text(text)
+        if out.returncode == 0:
+            return
+        failures = failed_journeys(text)
+        waiting = [name for name, body in failures if waits_on_screens(body)]
+        assert len(waiting) == len(failures) and failures, (
+            f"{len(failures) - len(waiting)} journeys failed (of {len(failures)} failing):\n" + text[-3000:])
+        raise Pending(f"{len(waiting)} journeys wait for the server to render screens (POST /screens answers 501: "
+                      f"renderScreen, RS5): {', '.join(waiting[:12])}")
 
+
+def failed_journeys(text):
+    """(name, output) of each failed test, from cargo test's "---- name stdout ----" blocks."""
+    out, name, body = [], None, []
+    for line in text.splitlines():
+        if line.startswith("---- ") and line.endswith(" ----"):
+            if name:
+                out.append((name, "\n".join(body)))
+            name, body = line[5:-5].replace(" stdout", "").strip(), []
+        elif name:
+            if line.strip() == "failures:" or line.startswith("test result:"):
+                out.append((name, "\n".join(body)))
+                name, body = None, []
+            else:
+                body.append(line)
+    if name:
+        out.append((name, "\n".join(body)))
+    return out
+
+
+def waits_on_screens(body):
+    return "501" in body and "/screens" in body

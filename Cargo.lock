@@ -5430,6 +5430,7 @@ dependencies = [
  "ed25519-dalek",
  "flate2",
  "futures-util",
+ "getrandom 0.4.4",
  "http",
  "http-body-util",
  "hyper",
@@ -5453,6 +5454,7 @@ dependencies = [
  "wms-core",
  "wms-db",
  "wms-diag",
+ "wms-guard",
  "wms-library",
  "wms-log",
  "wms-media",
@@ -5489,6 +5491,7 @@ name = "wms-library"
 version = "0.10.0-alpha"
 dependencies = [
  "image",
+ "jiff",
  "regex-lite",
  "rusqlite",
  "serde",

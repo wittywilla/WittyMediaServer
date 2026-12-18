@@ -126,6 +126,7 @@ impl Problem {
             detail: None,
             fix: None,
             field: None,
+            current: None,
             errors: None,
         };
         Problem { body: Box::new(body), headers: HeaderMap::new() }

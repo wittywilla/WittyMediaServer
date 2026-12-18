@@ -13,11 +13,11 @@ pub(crate) use metafolder::Meta;
 
 mod accounts;
 mod activity;
+pub(crate) mod backup;
 mod collections;
 mod comments;
-mod creators;
-pub(crate) mod backup;
 mod convert;
+mod creators;
 mod diag;
 pub(crate) use convert::Converts;
 mod fs;

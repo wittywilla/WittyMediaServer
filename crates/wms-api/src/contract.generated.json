@@ -981,6 +981,482 @@
         }
       }
     },
+    "/me/history": {
+      "delete": {
+        "operationId": "clearWatchHistory",
+        "tags": [
+          "activity"
+        ],
+        "summary": "Forget what this account watched and listened to. Its places, likes and lists stay.",
+        "x-witty-auth": "user",
+        "responses": {
+          "204": {
+            "description": "Forgotten."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/review": {
+      "get": {
+        "operationId": "getYearInReview",
+        "tags": [
+          "activity"
+        ],
+        "summary": "What this account watched in a year, added up from its own record.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 2000,
+              "maximum": 3000
+            },
+            "description": "This year when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YearReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/recommended": {
+      "get": {
+        "operationId": "listRecommended",
+        "tags": [
+          "activity"
+        ],
+        "summary": "Films, videos and shows to start, picked from what this account watches. Nothing leaves the server.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "description": "20 when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The titles, and the genres that say why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recommended"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/continue-watching": {
+      "get": {
+        "operationId": "listContinueWatching",
+        "tags": [
+          "activity"
+        ],
+        "summary": "Titles this account started and didn't finish, the latest first.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "description": "20 when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The titles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/next-up": {
+      "get": {
+        "operationId": "listNextUp",
+        "tags": [
+          "activity"
+        ],
+        "summary": "The next episode of each show this account is part way through.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "description": "20 when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The episodes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/stats": {
+      "get": {
+        "operationId": "getWatchStats",
+        "tags": [
+          "activity"
+        ],
+        "summary": "The most watched titles, shows or libraries, with the time spent on each.",
+        "description": "Only titles this account may see count. An administrator may ask for everyone's time.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "by",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "title (the default), show or library."
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 3660
+            },
+            "description": "Only the last this many days. All time when left out."
+          },
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this library."
+          },
+          {
+            "name": "everyone",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Everyone's time, not just this account's. Administrators only."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "description": "20 when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The totals, the most first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchStats"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libraries/{libraryId}/for-you": {
+      "get": {
+        "operationId": "listForYou",
+        "tags": [
+          "activity"
+        ],
+        "summary": "A page of a library's For You feed, ordered from this account's own likes, comments, full watches and skips.",
+        "description": "The same seed gives the same order, so pages follow on from each other. Without one the order changes each day.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vertical",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Only upright (true) or only wide (false) videos."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "description": "12 when left out."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForYouPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/reaction": {
+      "put": {
+        "operationId": "setReaction",
+        "tags": [
+          "activity"
+        ],
+        "summary": "Like or dislike a title, or clear it. Guests can't.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reaction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reaction"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/view": {
+      "post": {
+        "operationId": "recordView",
+        "tags": [
+          "activity"
+        ],
+        "summary": "Count one play of a title, for statistics and the For You feed.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViewEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Counted."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/search/recent": {
+      "get": {
+        "operationId": "listRecentSearches",
+        "tags": [
+          "activity"
+        ],
+        "summary": "What this account searched for lately, the newest first.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The searches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecentSearches"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "rememberSearch",
+        "tags": [
+          "activity"
+        ],
+        "summary": "Keep a search among the recent ones. A search that carries on from the newest one takes its place.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RememberedSearch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Kept."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "forgetRecentSearches",
+        "tags": [
+          "activity"
+        ],
+        "summary": "Forget all recent searches, or with q just that one.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Forgotten."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/backup": {
       "get": {
         "operationId": "getBackup",
@@ -1446,6 +1922,842 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Restarting"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/collections": {
+      "get": {
+        "operationId": "listCollections",
+        "tags": [
+          "collections"
+        ],
+        "summary": "The collections this account can see, its own and the shared ones, Watch later first.",
+        "description": "How many titles each holds is counted for this account, so a child sees only what its limits allow.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The collections.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Make a collection, or a smart playlist that fills itself from a rule.",
+        "description": "An account may have 200. Over that it's a conflict.",
+        "x-witty-auth": "adult",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/collections/holding": {
+      "get": {
+        "operationId": "listCollectionsHolding",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Which of this account's own collections already hold a title.",
+        "description": "Say item, show or both (a show is a title too); a collection that holds either is named.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "show",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The collections' ids.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionIds"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/collections/preview": {
+      "post": {
+        "operationId": "previewCollectionRule",
+        "tags": [
+          "collections"
+        ],
+        "summary": "What a smart playlist's rule would find, before it is saved.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionPreviewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The first titles and how many in all, as this account sees them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionPreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/collections/watch-later/items": {
+      "post": {
+        "operationId": "addToWatchLater",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Put titles on this account's Watch later list. Only titles it may see are added. Guests can't.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionTitles"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionAdded"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeFromWatchLater",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Take titles off Watch later. Titles that weren't on it are no error. Guests can't.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionTitles"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Taken off."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/collections/{collectionId}": {
+      "get": {
+        "operationId": "getCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Open a collection, with a page of its titles. A smart playlist is worked out now.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "collectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "description": "100 when left out."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The collection and a page of what it holds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionContents"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Change a collection. What is left out stays. Watch later is never shared.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "collectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collection"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Delete a collection. What it held stays. Watch later can't be deleted.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "collectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/collections/{collectionId}/next": {
+      "get": {
+        "operationId": "getNextInCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "The title that follows another when a collection is played through.",
+        "description": "Taken in the collection's own order, as this account sees it. Nothing follows the last one, or a title the collection doesn't hold.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "collectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The title that was just played."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What plays next.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextInCollection"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/collections/{collectionId}/items": {
+      "post": {
+        "operationId": "addToCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Put titles in one of your own collections. A smart playlist fills itself, so it refuses.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "collectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionTitles"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionAdded"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeFromCollection",
+        "tags": [
+          "collections"
+        ],
+        "summary": "Take titles out of one of your own collections.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "collectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionTitles"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Taken out."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/comments": {
+      "get": {
+        "operationId": "listComments",
+        "tags": [
+          "comments"
+        ],
+        "summary": "Comments on a title. Refused for a profile whose parents turned comments off.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 200
+            },
+            "description": "50 when left out or 0."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addComment",
+        "tags": [
+          "comments"
+        ],
+        "summary": "Write a comment. Adults only, and not where comments are turned off. An account may write 5000.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/comments/{commentId}": {
+      "put": {
+        "operationId": "editComment",
+        "tags": [
+          "comments"
+        ],
+        "summary": "Change a comment. Only its writer (or an administrator) may.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "commentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentText"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteComment",
+        "tags": [
+          "comments"
+        ],
+        "summary": "Delete a comment and the replies to it. Only its writer (or an administrator) may.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "commentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/creators": {
+      "get": {
+        "operationId": "listCreators",
+        "tags": [
+          "creators"
+        ],
+        "summary": "The creators of short videos, channel videos and music videos with something this account may see.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this library. It must hold creators' videos."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Words in the name."
+          },
+          {
+            "name": "subscribed",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Only those this account follows."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The creators.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatorList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/creators/{creatorId}": {
+      "get": {
+        "operationId": "getCreator",
+        "tags": [
+          "creators"
+        ],
+        "summary": "One creator and its playlists.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "creatorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The creator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatorPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateCreator",
+        "tags": [
+          "creators"
+        ],
+        "summary": "Change what a creator's page says. What is left out stays.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "creatorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatorChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creator"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/creators/{creatorId}/art/{kind}": {
+      "get": {
+        "operationId": "getCreatorArt",
+        "tags": [
+          "creators"
+        ],
+        "summary": "A creator's picture, or 404 when it has none.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "creatorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "avatar or banner."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {},
+              "image/jpeg": {},
+              "image/webp": {},
+              "image/gif": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/creators/{creatorId}/subscribe": {
+      "put": {
+        "operationId": "subscribeToCreator",
+        "tags": [
+          "creators"
+        ],
+        "summary": "Follow a creator, or stop following. Guests can't.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "creatorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscribeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
                 }
               }
             }
@@ -2498,6 +3810,45 @@
         "responses": {
           "204": {
             "description": "Kept."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/stream": {
+      "get": {
+        "operationId": "streamItemAudio",
+        "tags": [
+          "items"
+        ],
+        "summary": "The sound of a song, as the file holds it, for a player that asks for pieces.",
+        "description": "For audio titles only; a video is played through startPlayback. Answers a Range request with the piece asked for (206), so a player can seek and a download can go on. It counts as playing for the account's screen time, and ends when that time is up. A browser sends its sign-in cookie, so an audio element needs no headers.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, or with a Range header the piece asked for (206), or 416 with Content-Range saying how long it is.",
+            "content": {
+              "audio/mpeg": {},
+              "audio/flac": {},
+              "audio/mp4": {},
+              "audio/aac": {},
+              "audio/ogg": {},
+              "audio/wav": {},
+              "application/octet-stream": {}
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -5690,7 +7041,6 @@
         "summary": "Say what this device can play, and get the best way to play the title on it.",
         "description": "To change quality, sound or burned-in subtitles, start another playback at the current position, then stop the old one.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "x-witty-max-body": 65536,
         "parameters": [
           {
@@ -5736,8 +7086,45 @@
           "playback"
         ],
         "summary": "Stop. Its addresses end at once, and so does any transcoding.",
+        "description": "Whoever started it, or an administrator, may stop it. With gone, the page that played it is going away and another may be about to open the same title: it ends soon rather than now, unless nothing asks for it again.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gone",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Stopped."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/file": {
+      "get": {
+        "operationId": "getPlaybackFile",
+        "tags": [
+          "playback"
+        ],
+        "summary": "The file of a direct playback, in pieces when a Range header asks for them.",
+        "description": "The playback's own address stands for the sign-in, so a system player needs no headers. It counts as playing for the account's screen time and ends when that time is up. The playback's own address is the only credential here, so a system player needs no headers. It is 128 random bits from the operating system, looked up whole (never by a part of it), and only fetches this playback's file, playlists, pieces and subtitles: it can't start, change or stop anything. It stops working when the playback is stopped, after five minutes in which nothing asked for it, and when the sign-in that started it is signed out or switched to another profile. The server's logs leave it out.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
         "parameters": [
           {
             "name": "playbackId",
@@ -5749,8 +7136,720 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Stopped."
+          "200": {
+            "description": "The file, or with a Range header the piece asked for (206), or 416 with Content-Range saying how long it is.",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/master.m3u8": {
+      "get": {
+        "operationId": "getPlaybackMaster",
+        "tags": [
+          "playback"
+        ],
+        "summary": "The master playlist of an HLS playback, with its subtitles listed.",
+        "description": "The playback's own address is the only credential here, so a system player needs no headers. It is 128 random bits from the operating system, looked up whole (never by a part of it), and only fetches this playback's file, playlists, pieces and subtitles: it can't start, change or stop anything. It stops working when the playback is stopped, after five minutes in which nothing asked for it, and when the sign-in that started it is signed out or switched to another profile. The server's logs leave it out.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The playlist. Every address in it is relative to it.",
+            "content": {
+              "application/vnd.apple.mpegurl": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/playlist.m3u8": {
+      "get": {
+        "operationId": "getPlaybackPlaylist",
+        "tags": [
+          "playback"
+        ],
+        "summary": "The media playlist of an HLS playback.",
+        "description": "The playback's own address is the only credential here, so a system player needs no headers. It is 128 random bits from the operating system, looked up whole (never by a part of it), and only fetches this playback's file, playlists, pieces and subtitles: it can't start, change or stop anything. It stops working when the playback is stopped, after five minutes in which nothing asked for it, and when the sign-in that started it is signed out or switched to another profile. The server's logs leave it out.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rung",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 20
+            },
+            "description": "Which step of a ladder, as the master playlist names it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The playlist. Every address in it is relative to it.",
+            "content": {
+              "application/vnd.apple.mpegurl": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/segments/{segment}": {
+      "get": {
+        "operationId": "getPlaybackSegment",
+        "tags": [
+          "playback"
+        ],
+        "summary": "One piece of an HLS playback, made when it is asked for.",
+        "description": "The segment is a number with .m4s or .ts after it, or init.mp4 for the initialisation segment. A piece that is still being made is answered 503 with Retry-After: ask again, nothing has failed. The playback's own address is the only credential here, so a system player needs no headers. It is 128 random bits from the operating system, looked up whole (never by a part of it), and only fetches this playback's file, playlists, pieces and subtitles: it can't start, change or stop anything. It stops working when the playback is stopped, after five minutes in which nothing asked for it, and when the sign-in that started it is signed out or switched to another profile. The server's logs leave it out.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "segment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rung",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 20
+            },
+            "description": "Which step of a ladder, as its playlist names it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The piece.",
+            "content": {
+              "video/mp4": {},
+              "video/mp2t": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/subtitles/{file}": {
+      "get": {
+        "operationId": "getPlaybackSubtitles",
+        "tags": [
+          "playback"
+        ],
+        "summary": "The subtitles of a playback, as WebVTT (N.vtt) or as an HLS playlist of that file (N.m3u8).",
+        "description": "N is the index of the subtitle track, as in the playback's subtitleTracks. The playback's own address is the only credential here, so a system player needs no headers. It is 128 random bits from the operating system, looked up whole (never by a part of it), and only fetches this playback's file, playlists, pieces and subtitles: it can't start, change or stop anything. It stops working when the playback is stopped, after five minutes in which nothing asked for it, and when the sign-in that started it is signed out or switched to another profile. The server's logs leave it out.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "shiftMs",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 86400000
+            },
+            "description": "Moves every cue this much earlier, for a player whose clock starts that far into the film. WebVTT only."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The subtitles.",
+            "content": {
+              "text/vtt": {},
+              "application/vnd.apple.mpegurl": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/rate": {
+      "put": {
+        "operationId": "setPlaybackRate",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Tell the server how fast the player is playing, so the conversion keeps ahead of it.",
+        "description": "Needs the sign-in of whoever started the playback (or an administrator): the playback's address alone only fetches.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackRate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "How the conversion is keeping up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackPace"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playbacks/{playbackId}/work": {
+      "get": {
+        "operationId": "getPlaybackWork",
+        "tags": [
+          "playback"
+        ],
+        "summary": "What a playback's conversion is using, and how it is keeping up.",
+        "description": "Needs the sign-in of whoever started the playback (or an administrator): the playback's address alone only fetches.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "playbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The work and the pace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackWork"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playback/profiles": {
+      "get": {
+        "operationId": "listPlaybackProfiles",
+        "tags": [
+          "playback"
+        ],
+        "summary": "The devices this server knows how to play for, to start from when an app says nothing more about itself.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The profiles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackProfiles"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playback/speedtest": {
+      "get": {
+        "operationId": "getSpeedTest",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Bytes to download, to measure what the connection carries. Send what was measured as measuredKbps.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "kb",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 64,
+              "maximum": 4096
+            },
+            "description": "How many kilobytes. 512 when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Nothing but zeros.",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/queue": {
+      "get": {
+        "operationId": "getQueue",
+        "tags": [
+          "queue"
+        ],
+        "summary": "The play queue of this sign-in.",
+        "description": "What is playing and what comes next, kept by the server. A sign-in that has none yet starts as a copy of the queue the profile changed last. Empty is an empty list, never not found. Titles outside this account's limits aren't in it.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "startQueue",
+        "tags": [
+          "queue"
+        ],
+        "summary": "Start the queue over, from titles or from another sign-in's queue.",
+        "description": "A show, season, artist or album stands for what it holds, in order. Give items, or from, and not both. Every change names the version it was made from in the version query (the contract can't carry an If-Match header): an older one is refused with 412 and the queue as it is now in current, and none is 428. More than 1000 entries is 413 queue_full.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "The version this is based on."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "changeQueue",
+        "tags": [
+          "queue"
+        ],
+        "summary": "Shuffle or repeat. The shuffled order is kept by the server, so it stays the same on every device.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "The version this is based on."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/queues": {
+      "get": {
+        "operationId": "listQueues",
+        "tags": [
+          "queue"
+        ],
+        "summary": "What this profile's other sign-ins are playing.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The queues, the one changed last first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/queue/items": {
+      "post": {
+        "operationId": "addToQueue",
+        "tags": [
+          "queue"
+        ],
+        "summary": "Add titles to play next or at the end.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "The version this is based on."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueAdd"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/queue/items/{entryId}": {
+      "delete": {
+        "operationId": "removeFromQueue",
+        "tags": [
+          "queue"
+        ],
+        "summary": "Take an entry out. When it is the one playing, the one after it is.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "The version this is based on."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/queue/items/{entryId}/position": {
+      "put": {
+        "operationId": "moveInQueue",
+        "tags": [
+          "queue"
+        ],
+        "summary": "Move an entry to a place in the order.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "The version this is based on."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueuePosition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/queue/current": {
+      "put": {
+        "operationId": "setQueueCurrent",
+        "tags": [
+          "queue"
+        ],
+        "summary": "Make an entry the one that is playing.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "The version this is based on."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueCurrentInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/queue/advance": {
+      "post": {
+        "operationId": "advanceQueue",
+        "tags": [
+          "queue"
+        ],
+        "summary": "Go to the next or the previous entry, and start playing it.",
+        "description": "from is the entry that was playing. When it isn't the one playing now (another device moved first) nothing changes and the answer is the queue alone. Otherwise the answer is the queue and the playback for the new entry, as startPlayback would answer it. At the end with repeat off there is no next: the queue comes back unchanged with ended true, and no playback. version is checked when it is given.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "The version this is based on."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueAdvanceInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The queue, and the playback unless nothing moved or it was the end.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueAdvance"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -7724,6 +9823,300 @@
           }
         }
       },
+      "ItemList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          }
+        }
+      },
+      "Recommended": {
+        "type": "object",
+        "required": [
+          "items",
+          "because"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "because": {
+            "type": "string",
+            "description": "The genres they were picked for, such as \"Comedy and Drama\". Empty when nothing was."
+          }
+        }
+      },
+      "ReviewEntry": {
+        "type": "object",
+        "required": [
+          "name",
+          "seconds"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The title or show, when the line is one."
+          },
+          "name": {
+            "type": "string"
+          },
+          "sub": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        }
+      },
+      "YearReview": {
+        "type": "object",
+        "required": [
+          "year",
+          "seconds",
+          "items",
+          "days",
+          "longestRun",
+          "byType",
+          "byMonth",
+          "topTitles",
+          "topShows",
+          "topArtists",
+          "topCreators",
+          "topGenres",
+          "years"
+        ],
+        "properties": {
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seconds": {
+            "type": "number"
+          },
+          "items": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many titles."
+          },
+          "days": {
+            "type": "integer",
+            "format": "int64",
+            "description": "On how many days."
+          },
+          "longestRun": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The most days in a row."
+          },
+          "busiestDay": {
+            "type": "integer",
+            "format": "int32",
+            "description": "YYYYMMDD."
+          },
+          "busiestSeconds": {
+            "type": "number"
+          },
+          "byType": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewEntry"
+            },
+            "description": "Time by kind of library."
+          },
+          "byMonth": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Twelve numbers, January first."
+          },
+          "topTitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewEntry"
+            }
+          },
+          "topShows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewEntry"
+            }
+          },
+          "topArtists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewEntry"
+            }
+          },
+          "topCreators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewEntry"
+            }
+          },
+          "topGenres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewEntry"
+            }
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The years with something watched, newest first."
+          }
+        }
+      },
+      "WatchTotal": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "seconds",
+          "people",
+          "titles"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          },
+          "people": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many accounts watched it."
+          },
+          "titles": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many titles of it were watched."
+          }
+        }
+      },
+      "WatchStats": {
+        "type": "object",
+        "required": [
+          "totals"
+        ],
+        "properties": {
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WatchTotal"
+            }
+          }
+        }
+      },
+      "ForYouCard": {
+        "type": "object",
+        "required": [
+          "item"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/Item"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it is there, such as \"More from a creator\". Left out when there is nothing to say."
+          }
+        }
+      },
+      "ForYouPage": {
+        "type": "object",
+        "required": [
+          "cards",
+          "more"
+        ],
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForYouCard"
+            }
+          },
+          "more": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Reaction": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": -1,
+            "maximum": 1,
+            "description": "1 likes, -1 dislikes, 0 clears."
+          }
+        }
+      },
+      "ViewEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "seconds": {
+            "type": "number"
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "skipped": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RecentSearches": {
+        "type": "object",
+        "required": [
+          "recent"
+        ],
+        "properties": {
+          "recent": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RememberedSearch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "q"
+        ],
+        "properties": {
+          "q": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
       "BackupJobKind": {
         "type": "string",
         "enum": [
@@ -8510,6 +10903,632 @@
         ],
         "properties": {
           "cancelled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CollectionKind": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "smart"
+        ]
+      },
+      "CollectionRule": {
+        "type": "object",
+        "description": "What a smart playlist asks for. Everything is optional and all of it must hold.",
+        "additionalProperties": false,
+        "properties": {
+          "libraries": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Only these libraries."
+          },
+          "libraryTypes": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "Only libraries of these kinds, such as movies or music."
+          },
+          "genres": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Any of these genres."
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Any of these tags."
+          },
+          "search": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Words in the title, the original title or the overview."
+          },
+          "artist": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "An artist, album artist or studio."
+          },
+          "yearFrom": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "yearTo": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ratingMin": {
+            "type": "number"
+          },
+          "runtimeMinSec": {
+            "type": "number"
+          },
+          "runtimeMaxSec": {
+            "type": "number"
+          },
+          "watched": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "yes, no or started: what this account has watched. Left out is either."
+          },
+          "liked": {
+            "type": "boolean",
+            "description": "Only what this account liked."
+          },
+          "addedWithinDays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "sort": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "added (the default), title, year, rating, runtime, random or played."
+          },
+          "desc": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 500,
+            "description": "At most this many titles. 500 when left out."
+          },
+          "episodes": {
+            "type": "boolean",
+            "description": "Episodes too."
+          }
+        }
+      },
+      "Collection": {
+        "type": "object",
+        "required": [
+          "id",
+          "ownerId",
+          "owner",
+          "name",
+          "description",
+          "kind",
+          "shared",
+          "mine",
+          "count",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string",
+            "description": "Who made it."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Whether it's this account's own. Only its owner (or an administrator) changes it."
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CollectionKind"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/CollectionRule"
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Whether everyone can see it."
+          },
+          "system": {
+            "type": "string",
+            "description": "watchlater for an account's Watch later list; left out for the rest."
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many titles it holds that this account may see."
+          },
+          "coverId": {
+            "type": "string",
+            "description": "A title to take its picture from."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CollectionList": {
+        "type": "object",
+        "required": [
+          "collections"
+        ],
+        "properties": {
+          "collections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Collection"
+            }
+          }
+        }
+      },
+      "CollectionInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CollectionKind"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/CollectionRule"
+          }
+        }
+      },
+      "CollectionChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/CollectionRule"
+          }
+        }
+      },
+      "NextInCollection": {
+        "type": "object",
+        "properties": {
+          "nextId": {
+            "type": "string",
+            "description": "Left out when nothing follows."
+          }
+        }
+      },
+      "CollectionIds": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CollectionPreviewInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rule"
+        ],
+        "properties": {
+          "rule": {
+            "$ref": "#/components/schemas/CollectionRule"
+          }
+        }
+      },
+      "CollectionPreview": {
+        "type": "object",
+        "required": [
+          "items",
+          "count"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CollectionTitles": {
+        "type": "object",
+        "description": "Titles by id. A show is a title too; \"show-5\" is accepted for 5. At most 2000 in all, and at least one.",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          "shows": {
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            }
+          }
+        }
+      },
+      "CollectionAdded": {
+        "type": "object",
+        "required": [
+          "added",
+          "collectionId"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many were new."
+          },
+          "collectionId": {
+            "type": "string"
+          }
+        }
+      },
+      "CollectionContents": {
+        "type": "object",
+        "required": [
+          "collection",
+          "items",
+          "more"
+        ],
+        "properties": {
+          "collection": {
+            "$ref": "#/components/schemas/Collection"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "more": {
+            "type": "boolean",
+            "description": "True when a full page came back, so there may be more."
+          }
+        }
+      },
+      "Comment": {
+        "type": "object",
+        "required": [
+          "id",
+          "itemId",
+          "author",
+          "body",
+          "imported",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "string",
+            "description": "The comment this answers."
+          },
+          "accountId": {
+            "type": "string",
+            "description": "Who wrote it, while their account is there."
+          },
+          "author": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "imported": {
+            "type": "boolean",
+            "description": "Came with an archive; it can't be changed."
+          },
+          "likes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Whether this account wrote it."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "editedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CommentPage": {
+        "type": "object",
+        "required": [
+          "comments",
+          "total"
+        ],
+        "properties": {
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comment"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CommentInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "parentId": {
+            "type": "string",
+            "description": "A comment on this title that this answers."
+          }
+        }
+      },
+      "CommentText": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "Creator": {
+        "type": "object",
+        "required": [
+          "id",
+          "libraryId",
+          "name",
+          "hasAvatar",
+          "hasBanner",
+          "videos",
+          "subscribed",
+          "subscribers",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "hasAvatar": {
+            "type": "boolean"
+          },
+          "hasBanner": {
+            "type": "boolean"
+          },
+          "videos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many this account may see."
+          },
+          "subscribed": {
+            "type": "boolean"
+          },
+          "subscribers": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "latest": {
+            "type": "string",
+            "description": "The newest upload date, as the source wrote it."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CreatorList": {
+        "type": "object",
+        "required": [
+          "creators"
+        ],
+        "properties": {
+          "creators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Creator"
+            }
+          }
+        }
+      },
+      "CreatorPlaylist": {
+        "type": "object",
+        "required": [
+          "name",
+          "count",
+          "coverId"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "coverId": {
+            "type": "string"
+          }
+        }
+      },
+      "CreatorPage": {
+        "type": "object",
+        "required": [
+          "creator",
+          "playlists"
+        ],
+        "properties": {
+          "creator": {
+            "$ref": "#/components/schemas/Creator"
+          },
+          "playlists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreatorPlaylist"
+            }
+          }
+        }
+      },
+      "CreatorChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "handle": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 8000
+          },
+          "platform": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "A web address starting with http:// or https://, or empty."
+          }
+        }
+      },
+      "SubscribeInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "True follows, false stops following."
+          }
+        }
+      },
+      "Subscription": {
+        "type": "object",
+        "required": [
+          "subscribed"
+        ],
+        "properties": {
+          "subscribed": {
             "type": "boolean"
           }
         }
@@ -13002,10 +16021,68 @@
           "subtitleTrack": {
             "type": "integer",
             "format": "int32",
+            "minimum": -1,
+            "description": "The index of the subtitles wanted. -1 means none. Left out, the language preferences decide."
+          },
+          "audioLanguage": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "The sound language to prefer when no track is named, such as en."
+          },
+          "subtitleLanguage": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "The subtitle language to prefer when no track is named."
+          },
+          "forceTranscode": {
+            "type": "boolean",
+            "description": "Convert even where the file could be sent as it is."
+          },
+          "burnSubtitles": {
+            "type": "boolean",
+            "description": "Draw the subtitles into the picture."
+          },
+          "videoTrack": {
+            "type": "integer",
+            "format": "int32",
             "minimum": 0,
-            "description": "The index of the subtitles wanted."
+            "description": "Which picture of a file that has several."
+          },
+          "collection": {
+            "type": "string",
+            "description": "The collection being played through, so that what plays next is its next title."
+          },
+          "measuredKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "What the connection carried in the app's own test."
+          },
+          "streaming": {
+            "$ref": "#/components/schemas/StreamingMode"
+          },
+          "quality": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "The viewer's choice of size and rate: auto (or left out) goes by the saved default, original asks for no limits of the viewer's own, and h720-b4000 means at most 720 lines and 4000 kbit/s. The limits the owner set still apply."
+          },
+          "flatten3d": {
+            "type": "boolean",
+            "description": "Show one eye of a 3D picture, for a screen that is not 3D."
+          },
+          "keepStyling": {
+            "type": "boolean",
+            "description": "Keep styled subtitles as they are: drawn into the picture unless the device draws them styled."
           }
         }
+      },
+      "StreamingMode": {
+        "type": "string",
+        "description": "standard is one stream, made as good as the settings allow. robust offers a ladder of steady rates chosen from measuredKbps, in short pieces, for a poor connection. Left out, the server's setting decides for viewers away from home.",
+        "enum": [
+          "standard",
+          "robust"
+        ]
       },
       "PlaybackDevice": {
         "type": "object",
@@ -13052,6 +16129,14 @@
           "hls": {
             "type": "boolean",
             "description": "Whether it plays HLS with fragmented MP4."
+          },
+          "surround": {
+            "type": "boolean",
+            "description": "Whether converted sound stays 5.1 instead of becoming stereo. Left out means no."
+          },
+          "switchAudio": {
+            "type": "boolean",
+            "description": "Whether the player can pick another sound track inside a file, so choosing one needs no new playback."
           },
           "display": {
             "$ref": "#/components/schemas/DisplaySupport"
@@ -13143,6 +16228,15 @@
               "$ref": "#/components/schemas/HdrFormat"
             },
             "description": "What it decodes and tone maps itself. Left out means SDR only."
+          },
+          "codecTags": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "description": "Tags it needs, such as hvc1 for HEVC. Left out means any."
           },
           "dolbyVisionProfiles": {
             "type": "array",
@@ -13262,6 +16356,18 @@
           "styled": {
             "type": "boolean",
             "description": "For ass: whether it keeps the styling. Left out means no, so styled subtitles are burned in when someone asks for them as they are."
+          },
+          "embedded": {
+            "type": "boolean",
+            "description": "Whether it draws this format from inside a file played as it is. Left out means yes."
+          },
+          "sidecar": {
+            "type": "boolean",
+            "description": "Whether it draws a separate file of this format. Left out means yes."
+          },
+          "hls": {
+            "type": "boolean",
+            "description": "Whether it draws this format as a subtitle track of an HLS playlist. Left out means no."
           }
         }
       },
@@ -13304,24 +16410,125 @@
           "transcode"
         ]
       },
+      "NextReason": {
+        "type": "string",
+        "description": "queue is the next in the play queue, episode the next episode, album the next song of the album, and collection the next of the collection being played through.",
+        "enum": [
+          "queue",
+          "episode",
+          "album",
+          "collection"
+        ]
+      },
+      "NextUp": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "title",
+          "kind",
+          "reason",
+          "autoplay",
+          "countdownSec"
+        ],
+        "properties": {
+          "entryId": {
+            "type": "string",
+            "description": "The queue entry, when it comes from the queue."
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string",
+            "description": "The artist, or the show and number."
+          },
+          "picture": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/NextReason"
+          },
+          "autoplay": {
+            "type": "boolean",
+            "description": "Whether to go on to it without being asked."
+          },
+          "countdownSec": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "How many seconds to count down first."
+          },
+          "showAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "When to offer it: the start of the credits, when the title has them. Left out, near the end."
+          }
+        }
+      },
       "Playback": {
         "type": "object",
         "required": [
           "id",
+          "kind",
+          "hasVideo",
           "method",
           "reasons",
           "url",
           "mimeType",
           "positionMs",
           "audioTracks",
-          "subtitleTracks"
+          "subtitleTracks",
+          "chapters",
+          "segments"
         ],
         "properties": {
           "id": {
             "type": "string"
           },
+          "kind": {
+            "$ref": "#/components/schemas/PlaybackKind"
+          },
+          "hasVideo": {
+            "type": "boolean",
+            "description": "False for sound alone, such as a song: show a visualiser, or the cover."
+          },
           "method": {
             "$ref": "#/components/schemas/PlaybackMethod"
+          },
+          "next": {
+            "$ref": "#/components/schemas/NextUp"
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackFilter"
+            },
+            "description": "Content filters from the title's .wittyinfo. Empty when there are none."
+          },
+          "aspectRatio": {
+            "type": "string",
+            "description": "The picture's shape, for a file that says it wrong, from its .wittyinfo."
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackSegment"
+            },
+            "description": "Intro, recap, credits and preview, from the title's stored markers. Empty when there are none."
+          },
+          "stereo3d": {
+            "$ref": "#/components/schemas/Stereo3d"
+          },
+          "route": {
+            "type": "string",
+            "description": "Set when a module plays this title (a disc, with its menus): the route of that module, relative to the server's address. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used."
           },
           "reasons": {
             "type": "array",
@@ -13368,6 +16575,279 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Track"
+            }
+          },
+          "chapters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackChapter"
+            }
+          }
+        }
+      },
+      "PlaybackKind": {
+        "type": "string",
+        "description": "What is playing, so a player knows how to show it.",
+        "enum": [
+          "music",
+          "film",
+          "episode",
+          "clip",
+          "recording",
+          "live",
+          "other"
+        ]
+      },
+      "PlaybackChapter": {
+        "type": "object",
+        "required": [
+          "startMs",
+          "endMs"
+        ],
+        "properties": {
+          "startMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "endMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "picture": {
+            "type": "string",
+            "description": "The picture id of a still of the chapter, when there is one."
+          }
+        }
+      },
+      "SegmentKind": {
+        "type": "string",
+        "description": "commercial is an advert left in a recording, preview is a look at the next episode, postcredits a scene after the credits, and custom is anything else that was marked.",
+        "enum": [
+          "intro",
+          "recap",
+          "credits",
+          "preview",
+          "commercial",
+          "postcredits",
+          "custom"
+        ]
+      },
+      "SegmentAction": {
+        "type": "string",
+        "description": "button shows a skip button while it plays, auto skips it by itself when the viewer allows that, and mark only shows where it is.",
+        "enum": [
+          "button",
+          "auto",
+          "mark"
+        ]
+      },
+      "PlaybackSegment": {
+        "type": "object",
+        "required": [
+          "kind",
+          "startMs",
+          "endMs"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SegmentKind"
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "endMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "action": {
+            "$ref": "#/components/schemas/SegmentAction"
+          },
+          "source": {
+            "type": "string",
+            "description": "Where it came from: wittyinfo, manual, skip.json, edl, wittyinfo-season, wittyinfo-show, chapters, detected or show."
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "PlaybackFilter": {
+        "type": "object",
+        "description": "Content a viewer may not want, from the title's .wittyinfo. Their own settings decide what is done.",
+        "required": [
+          "category",
+          "severity",
+          "startMs",
+          "endMs",
+          "action"
+        ],
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 mild, 2 moderate, 3 strong, 0 not said."
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "endMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "action": {
+            "type": "string",
+            "description": "skip, mute or warn."
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "Stereo3d": {
+        "type": "string",
+        "description": "How a 3D picture is packed. sbs is side by side, tab is top and bottom, and mvc is multi-view.",
+        "enum": [
+          "sbs",
+          "tab",
+          "mvc"
+        ]
+      },
+      "PlaybackRate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ratePercent"
+        ],
+        "properties": {
+          "ratePercent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 10000,
+            "description": "How fast it plays, 100 being normal speed."
+          }
+        }
+      },
+      "PlaybackPace": {
+        "type": "object",
+        "required": [
+          "speedPercent",
+          "ratePercent",
+          "leadSeconds",
+          "keepingUp",
+          "fastest"
+        ],
+        "properties": {
+          "speedPercent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How much of the title is made for each second that passes, 100 being as fast as it plays. 0 means not measured yet."
+          },
+          "ratePercent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How fast the player plays, 100 being normal speed."
+          },
+          "leadSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many seconds ahead of the player the conversion is."
+          },
+          "keepingUp": {
+            "type": "boolean"
+          },
+          "fastest": {
+            "type": "boolean",
+            "description": "The fastest setting is already in use, so only a lower quality would help."
+          }
+        }
+      },
+      "PlaybackEncoder": {
+        "type": "object",
+        "required": [
+          "encoder",
+          "gpuEncode",
+          "gpuDecode",
+          "gpuToneMap",
+          "hdrLeft",
+          "running"
+        ],
+        "properties": {
+          "encoder": {
+            "type": "string",
+            "description": "FFmpeg's encoder, or copy when the picture isn't converted."
+          },
+          "gpuEncode": {
+            "type": "boolean"
+          },
+          "gpuDecode": {
+            "type": "boolean"
+          },
+          "gpuToneMap": {
+            "type": "boolean"
+          },
+          "hdrLeft": {
+            "type": "boolean"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Converting now. Otherwise this is what the next conversion would use."
+          }
+        }
+      },
+      "PlaybackWork": {
+        "type": "object",
+        "required": [
+          "work",
+          "pace"
+        ],
+        "properties": {
+          "work": {
+            "$ref": "#/components/schemas/PlaybackEncoder"
+          },
+          "pace": {
+            "$ref": "#/components/schemas/PlaybackPace"
+          }
+        }
+      },
+      "PlaybackProfile": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "device"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Such as web, appletv, appletv-hd or androidtv."
+          },
+          "name": {
+            "type": "string"
+          },
+          "device": {
+            "$ref": "#/components/schemas/PlaybackDevice"
+          }
+        }
+      },
+      "PlaybackProfiles": {
+        "type": "object",
+        "required": [
+          "profiles"
+        ],
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackProfile"
             }
           }
         }
@@ -13426,6 +16906,297 @@
             "type": "string",
             "format": "password",
             "description": "For subtitles the device draws itself when they aren't inside the stream. The same rules as the playback's url."
+          }
+        }
+      },
+      "RepeatMode": {
+        "type": "string",
+        "description": "off stops at the end. one plays the same entry again. all starts over.",
+        "enum": [
+          "off",
+          "one",
+          "all"
+        ]
+      },
+      "QueueEntry": {
+        "type": "object",
+        "required": [
+          "entryId",
+          "itemId",
+          "title",
+          "kind",
+          "hasVideo",
+          "runtimeMs",
+          "played"
+        ],
+        "properties": {
+          "entryId": {
+            "type": "string",
+            "description": "This place in the queue. The same title can be in it twice."
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string",
+            "description": "The artist of a song, or the show and number of an episode."
+          },
+          "picture": {
+            "type": "string",
+            "description": "An id for getPicture, as in an item's pictures."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "hasVideo": {
+            "type": "boolean",
+            "description": "Whether it has a picture to play and not sound alone."
+          },
+          "runtimeMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "0 when it isn't known."
+          },
+          "played": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Queue": {
+        "type": "object",
+        "required": [
+          "version",
+          "items",
+          "shuffle",
+          "repeat"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Goes up by one with every change. 0 for a queue never used."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueEntry"
+            },
+            "description": "In the order they play."
+          },
+          "current": {
+            "type": "string",
+            "description": "The entryId that is playing."
+          },
+          "shuffle": {
+            "type": "boolean"
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/RepeatMode"
+          }
+        }
+      },
+      "QueueStart": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "string"
+            },
+            "description": "The titles."
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Which of items plays first. Left out, the first."
+          },
+          "shuffle": {
+            "type": "boolean",
+            "description": "Play in a shuffled order."
+          },
+          "from": {
+            "type": "string",
+            "description": "The sessionId of another sign-in of this profile whose queue to take."
+          }
+        }
+      },
+      "QueueAdd": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "at"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "items": {
+              "type": "string"
+            }
+          },
+          "at": {
+            "$ref": "#/components/schemas/QueuePlace"
+          }
+        }
+      },
+      "QueuePlace": {
+        "type": "string",
+        "description": "next is right after the one playing. end is last.",
+        "enum": [
+          "next",
+          "end"
+        ]
+      },
+      "QueuePosition": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "index"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Its place in the order, from 0."
+          }
+        }
+      },
+      "QueueCurrentInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "entryId"
+        ],
+        "properties": {
+          "entryId": {
+            "type": "string"
+          }
+        }
+      },
+      "QueueSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "shuffle": {
+            "type": "boolean"
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/RepeatMode"
+          }
+        }
+      },
+      "QueueDirection": {
+        "type": "string",
+        "enum": [
+          "next",
+          "previous"
+        ]
+      },
+      "QueueAdvanceInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "direction",
+          "from",
+          "device"
+        ],
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/QueueDirection"
+          },
+          "from": {
+            "type": "string",
+            "description": "The entryId that was playing."
+          },
+          "device": {
+            "$ref": "#/components/schemas/PlaybackDevice"
+          },
+          "maxBitrateKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 64,
+            "description": "The most the connection can carry. Left out means no limit."
+          }
+        }
+      },
+      "QueueAdvance": {
+        "type": "object",
+        "required": [
+          "queue"
+        ],
+        "properties": {
+          "queue": {
+            "$ref": "#/components/schemas/Queue"
+          },
+          "playback": {
+            "$ref": "#/components/schemas/Playback"
+          },
+          "ended": {
+            "type": "boolean",
+            "description": "True at the end of the queue with repeat off."
+          }
+        }
+      },
+      "QueueCurrent": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "picture": {
+            "type": "string"
+          }
+        }
+      },
+      "QueueSummary": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "deviceName",
+          "changedAt"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "deviceName": {
+            "type": "string"
+          },
+          "current": {
+            "$ref": "#/components/schemas/QueueCurrent"
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "QueueList": {
+        "type": "object",
+        "required": [
+          "queues"
+        ],
+        "properties": {
+          "queues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueSummary"
+            }
           }
         }
       },
@@ -13701,7 +17472,7 @@
       },
       "EventKind": {
         "type": "string",
-        "description": "resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. offline is a copy for keeping on a device that became ready, with the title's id.",
+        "description": "resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. queue is one of this account's play queues changing, with its new version as the id; ask for it again when that is newer than yours. offline is a copy for keeping on a device that became ready, with the title's id.",
         "enum": [
           "resync",
           "me",
@@ -13711,6 +17482,7 @@
           "tasks",
           "items",
           "progress",
+          "queue",
           "offline"
         ]
       },

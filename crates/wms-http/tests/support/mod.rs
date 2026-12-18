@@ -208,8 +208,14 @@ impl Server {
             pacing: wms_metadata::config::Pacing::off(),
             ..Default::default()
         };
-        let scan =
-            wms_http::Scan::build(core.clone(), library.clone(), &folder.path().join("metadata"), fetch, tools.clone(), base);
+        let scan = wms_http::Scan::build(
+            core.clone(),
+            library.clone(),
+            &folder.path().join("metadata"),
+            fetch,
+            tools.clone(),
+            base,
+        );
         // Uploads leave a megabyte free, so that a test drive is never "full".
         let rules = wms_backup::Rules { protect: Vec::new(), free_floor: 1 << 20 };
         let folders = wms_backup::Folders::new(folder.path());

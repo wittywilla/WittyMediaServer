@@ -446,7 +446,7 @@ impl Sources {
         let req = Request::get(c.image_url.clone())
             .header("User-Agent", "WittyMediaServer/0.10 (https://github.com/wittywilla/WittyMediaServer)")
             .timeout(Duration::from_secs(20))
-            .max_bytes(MAX_LOGO_BYTES);
+            .limits(crate::limits::PICTURE);
         let res = self.send("Wikimedia", req).await?;
         if res.body.len() > MAX_LOGO_BYTES {
             return Err(Error::Refused("that picture is too big".into()));

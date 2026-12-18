@@ -20,7 +20,7 @@ use axum::{
     routing,
 };
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts};
-use tower_http::compression::CompressionLayer;
+use tower_http::compression::{CompressionLayer, Predicate};
 use witty_client_api::{BASE_PATH, Secret};
 use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
@@ -37,6 +37,12 @@ pub struct App {
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
+    /// Looks for and installs new releases. Without it, the update operations answer 503.
+    updater: Option<wms_update::Updater>,
+    /// Backups, when the server has them.
+    backup: Option<wms_backup::Service>,
+    /// Logs, crash reports, system facts and statistics, once the server has started them.
+    diag: Option<wms_diag::service::Diag>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
     /// The pages and the menu.
@@ -56,6 +62,12 @@ pub struct Caller {
     last_event: Option<String>,
     /// The entity tags the device already has, for a 304.
     if_none_match: Option<String>,
+    /// The setup code a request carried in `X-Setup-Code`, for the few things allowed before there is an account.
+    setup_code: Option<String>,
+    /// The byte range a download asked for.
+    range: Option<String>,
+    /// What the program that asked calls itself.
+    agent: Option<String>,
 }
 
 impl Caller {
@@ -74,7 +86,7 @@ impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
         let screens = wms_screens::Screens::builder(core.clone()).build();
-        App { core, instance, network, setup_from_home: false, modules: None, screens }
+        App { core, instance, network, setup_from_home: false, modules: None, updater: None, backup: None, diag: None, screens }
     }
 
     /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
@@ -92,22 +104,41 @@ impl App {
         App { setup_from_home: on, ..self }
     }
 
+    /// Lets the update operations reach the server's updater. Cloning an updater shares it.
+    pub fn updater(self, updater: wms_update::Updater) -> App {
+        App { updater: Some(updater), ..self }
+    }
+
+    /// Gives the server its backups: the routes under `/backup` answer through this.
+    pub fn backup(mut self, service: wms_backup::Service) -> App {
+        self.backup = Some(service);
+        self
+    }
+
+    /// Answers for logs, crash reports, system facts and statistics.
+    pub fn diag(mut self, service: wms_diag::service::Diag) -> App {
+        self.diag = Some(service);
+        self
+    }
+
     /// Everything the server answers.
     pub fn router(self) -> Router {
         // Two routes the contract can't describe: a package as the body, and a module's own routes (api/client/modules.yaml).
-        let (install, route) = (self.clone(), self.clone());
+        let (install, route, upload) = (self.clone(), self.clone(), self.clone());
         let api = wms_api::router(self)
             .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
             .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
+            .layer(middleware::from_fn_with_state(upload, api::backup::upload_before_router))
             .fallback(async || Problem::not_found())
             .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
-        Router::new()
-            .nest(BASE_PATH, api)
-            .fallback(pages::answer)
-            .layer(middleware::from_fn(every_answer))
-            .layer(CompressionLayer::new())
+        Router::new().nest(BASE_PATH, api).fallback(pages::answer).layer(middleware::from_fn(every_answer)).layer(
+            CompressionLayer::new().compress_when(
+                tower_http::compression::DefaultPredicate::new()
+                    .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip")),
+            ),
+        )
     }
 }
 
@@ -145,8 +176,11 @@ impl Host for App {
             return Err(Problem::forbidden());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
-        let if_none_match = request.headers.get(http::header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event, if_none_match })
+        let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let (setup_code, range) = (header("x-setup-code"), header("range"));
+        let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let if_none_match = header("if-none-match");
+        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, if_none_match })
     }
 }
 

@@ -1471,3 +1471,58 @@ async fn a_wittyinfo_is_used_on_the_cut_it_was_made_for_and_its_show_and_season_
         vec!["segments[0].end", "playback.volumeDb"]
     );
 }
+
+#[tokio::test]
+async fn a_song_and_an_album_have_a_wittyaudio_beside_the_music_with_music_details_checked() {
+    // LIB-057: the same container for music: Song.wittyaudio beside the file, album.wittyaudio in its folder.
+    use wms_library::InfoTarget;
+    use wms_scan::sidecars::wittyinfo_edit::Archive;
+    let w = world().await;
+    let root = w.folder("music");
+    let album_dir = root.join("The Foxes/Harbour Lights");
+    std::fs::create_dir_all(&album_dir).unwrap();
+    let song = album_dir.join("01 Harbour Lights.flac");
+    std::fs::write(&song, b"fLaC").unwrap();
+    let lib = w.add(LibraryKind::Music, &[&root]).await;
+    w.exec(format!(
+        "INSERT INTO items (id, library_id, kind, key, title, sort_title, added_at, updated_at) VALUES (10, {lib}, 'album', 'a', 'Harbour Lights', 'Harbour Lights', 1, 1);
+         INSERT INTO items (id, library_id, parent_id, kind, key, number, title, sort_title, runtime_ms, added_at, updated_at) VALUES (11, {lib}, 10, 'track', 't', 1, 'Harbour Lights', 'Harbour Lights', 200000, 1, 1);
+         INSERT INTO media_files (item_id, part, path, size, modified) VALUES (11, 0, '{}', 4, 1);",
+        song.to_string_lossy().replace('\'', "''")
+    ))
+    .await;
+    let at = "2026-12-18T10:00:00Z";
+
+    let mut file = w.library.info_blank(InfoTarget::Item(11)).await.unwrap();
+    assert!(file.is_audio() && file.scope() == "song");
+    file.manifest.insert(
+        "audio".into(),
+        serde_json::json!({"artists": ["The Foxes"], "isrc": "GB-AAA-24-12345", "key": "F#m", "bpm": 120,
+        "lyrics": {"lines": [{"start": 1, "text": "Lights on the water"}, {"start": 5, "text": "Home"}]}}),
+    );
+    let saved = w.library.info_save(InfoTarget::Item(11), file, "Someone", "1", at, true).await.unwrap();
+    assert!(saved.beside);
+    let beside = album_dir.join("01 Harbour Lights.wittyaudio");
+    let read = Archive::read(&std::fs::read(&beside).unwrap()).unwrap();
+    assert!(read.is_audio() && read.manifest["audio"]["bpm"] == 120);
+
+    // Music details are checked; a .wittyinfo holds none.
+    let mut bad = w.library.info_blank(InfoTarget::Item(11)).await.unwrap();
+    bad.manifest.insert("audio".into(), serde_json::json!({"isrc": "nope", "trimStart": 9, "trimEnd": 3}));
+    let error = w.library.info_save(InfoTarget::Item(11), bad, "Someone", "1", at, true).await.unwrap_err().to_string();
+    assert!(error.contains("audio.isrc") && error.contains("audio.trimEnd"), "{error}");
+    let mut film = Archive::new("item");
+    film.manifest.insert("audio".into(), serde_json::json!({"album": "x"}));
+    assert!(film.problems().iter().any(|p| p.at == "audio"));
+
+    // The album's file is in its folder, and a song names it too.
+    assert_eq!(w.library.album_of(11).await.unwrap(), 10);
+    assert_eq!(w.library.album_of(10).await.unwrap(), 10);
+    let mut album = w.library.info_blank(InfoTarget::Album(10)).await.unwrap();
+    assert_eq!(album.scope(), "album");
+    album.manifest.insert("audio".into(), serde_json::json!({"album": "Harbour Lights", "albumArtist": "The Foxes"}));
+    w.library.info_save(InfoTarget::Album(10), album, "Someone", "1", at, true).await.unwrap();
+    assert!(album_dir.join("album.wittyaudio").is_file());
+    let loaded = w.library.info_load(InfoTarget::Album(10)).await.unwrap();
+    assert!(loaded.audio && loaded.archive.is_some_and(|a| a.manifest["audio"]["albumArtist"] == "The Foxes"));
+}

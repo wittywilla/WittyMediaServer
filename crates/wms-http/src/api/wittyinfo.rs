@@ -37,7 +37,7 @@ fn subtitle_name_ok(name: &str) -> bool {
 }
 
 impl App {
-    fn info_target(&self, target: &str, id: &str, season: Option<i32>) -> Result<lib::InfoTarget, Problem> {
+    async fn info_target(&self, target: &str, id: &str, season: Option<i32>) -> Result<lib::InfoTarget, Problem> {
         let id = number(id)?;
         match target {
             "item" => Ok(lib::InfoTarget::Item(id)),
@@ -47,6 +47,8 @@ impl App {
                 }
                 None => lib::InfoTarget::Show(id),
             }),
+            // A song's album, by the album's id or one of its songs'.
+            "album" => Ok(lib::InfoTarget::Album(self.library.album_of(id).await.map_err(library_problem)?)),
             _ => Err(Problem::not_found()),
         }
     }
@@ -151,7 +153,12 @@ impl App {
             problems,
             defaults,
             chapters,
-            kind: if matches!(t, lib::InfoTarget::Item(_)) { "item".into() } else { "show".into() },
+            kind: match t {
+                lib::InfoTarget::Item(_) => "item",
+                lib::InfoTarget::Album(_) => "album",
+                _ => "show",
+            }
+            .into(),
             id,
             season,
             info,
@@ -214,7 +221,7 @@ impl App {
         if let Some(a) = loaded.archive {
             return Ok(a);
         }
-        let mut a = Archive::new(t.scope());
+        let mut a = self.library.info_blank(t).await.map_err(library_problem)?;
         if let lib::InfoTarget::Item(id) = t
             && let Some(Value::Object(identity)) = self.library.info_identity(id).await.map_err(library_problem)?
         {
@@ -229,7 +236,7 @@ impl App {
         id: &str,
         season: Option<i32>,
     ) -> Result<api::WittyInfo, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         self.info_answer(target, t).await
     }
 
@@ -239,7 +246,7 @@ impl App {
         (target, id, season): (&str, &str, Option<i32>),
         info: Map<String, Value>,
     ) -> Result<api::WittyInfo, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         let current = self.info_current(t).await?;
         let mut next = Archive { manifest: info, files: current.files.clone() };
         // A file says which cut it was made for: one made here without saying is for this one.
@@ -257,7 +264,7 @@ impl App {
         (target, id, season): (&str, &str, Option<i32>),
         file: bool,
     ) -> Result<api::WittyInfo, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         let allowed = self.info_may_write().await?;
         self.library.info_forget(t, file, allowed).await.map_err(library_problem)?;
         self.info_answer(target, t).await
@@ -269,7 +276,7 @@ impl App {
         id: &str,
         season: Option<i32>,
     ) -> Result<Response, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         let loaded = self.library.info_load(t).await.map_err(library_problem)?;
         let Some(mut a) = loaded.archive else {
             return Err(Problem::new(StatusCode::NOT_FOUND, "not_found", "There is no .wittyinfo for this yet"));
@@ -298,10 +305,11 @@ impl App {
         (target, id, season): (&str, &str, Option<i32>),
         body: &[u8],
     ) -> Result<api::WittyInfo, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         let a = Archive::read(body).map_err(|e| invalid(e.0))?;
-        if a.scope() != t.scope() {
-            return Err(invalid(format!("This file is for a {}, not a {}.", a.scope(), t.scope())));
+        let wanted = self.library.info_blank(t).await.map_err(library_problem)?;
+        if a.scope() != wanted.scope() {
+            return Err(invalid(format!("This file is for a {}, not a {}.", a.scope(), wanted.scope())));
         }
         self.info_keep(caller, t, a).await?;
         self.info_answer(target, t).await
@@ -312,7 +320,7 @@ impl App {
         (target, id, season): (&str, &str, Option<i32>),
         on: bool,
     ) -> Result<api::WittyInfo, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         self.library.set_info_force(t, on).await.map_err(library_problem)?;
         if let lib::InfoTarget::Item(id) = t {
             self.info_take(id).await;
@@ -327,7 +335,7 @@ impl App {
         role: &str,
         change: Result<ImageChange, Problem>,
     ) -> Result<api::WittyInfo, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         let change = change?;
         let mut a = self.info_current(t).await?;
         a.change_images(role, change).map_err(invalid)?;
@@ -342,7 +350,7 @@ impl App {
         name: &str,
         put: Option<(Vec<u8>, Map<String, Value>)>,
     ) -> Result<api::WittyInfo, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         if !matches!(t, lib::InfoTarget::Item(_)) {
             return Err(invalid("Subtitles belong to one video."));
         }
@@ -376,7 +384,7 @@ impl App {
         (target, id, season): (&str, &str, Option<i32>),
         name: &str,
     ) -> Result<Response, Problem> {
-        let t = self.info_target(target, id, season)?;
+        let t = self.info_target(target, id, season).await?;
         let viewer = caller.viewer()?;
         self.library.item(viewer, t.id()).await.map_err(library_problem)?;
         let low = name.to_ascii_lowercase();

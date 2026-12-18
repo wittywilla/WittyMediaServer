@@ -223,7 +223,8 @@ impl Archive {
     /// A new file of a scope: item, season or show.
     pub fn new(scope: &str) -> Archive {
         let mut manifest = Map::new();
-        manifest.insert("format".into(), json!("wittyinfo"));
+        let audio = matches!(scope, "song" | "album" | "artist");
+        manifest.insert("format".into(), json!(if audio { "wittyaudio" } else { "wittyinfo" }));
         manifest.insert("version".into(), json!(VERSION));
         manifest.insert("scope".into(), json!(scope));
         Archive { manifest, files: BTreeMap::new() }
@@ -259,6 +260,11 @@ impl Archive {
         let names: Vec<String> = self.files.keys().cloned().collect();
         let body = serde_json::to_vec(&Value::Object(self.manifest.clone())).map_err(|e| bad(e.to_string()))?;
         parse_manifest(&body, &names)
+    }
+
+    /// Makes the file a `.wittyaudio` (music) or a `.wittyinfo`.
+    pub fn set_audio(&mut self, audio: bool) {
+        self.manifest.insert("format".into(), json!(if audio { "wittyaudio" } else { "wittyinfo" }));
     }
 
     /// Whether this is a `.wittyaudio`.

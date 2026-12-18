@@ -24,6 +24,8 @@ pub enum InfoTarget {
     Show(i64),
     /// One season of a show.
     Season(i64, u32),
+    /// An album, by its item: its `album.wittyaudio`.
+    Album(i64),
 }
 
 impl InfoTarget {
@@ -32,6 +34,7 @@ impl InfoTarget {
             InfoTarget::Item(id) => ("item", id, -1),
             InfoTarget::Show(id) => ("show", id, -1),
             InfoTarget::Season(id, n) => ("show", id, i64::from(n)),
+            InfoTarget::Album(id) => ("item", id, -1),
         }
     }
 
@@ -41,6 +44,7 @@ impl InfoTarget {
             InfoTarget::Item(_) => "item",
             InfoTarget::Show(_) => "show",
             InfoTarget::Season(..) => "season",
+            InfoTarget::Album(_) => "album",
         }
     }
 
@@ -55,7 +59,7 @@ impl InfoTarget {
     /// The item the target is, or is part of.
     pub fn id(self) -> i64 {
         match self {
-            InfoTarget::Item(id) | InfoTarget::Show(id) | InfoTarget::Season(id, _) => id,
+            InfoTarget::Item(id) | InfoTarget::Show(id) | InfoTarget::Season(id, _) | InfoTarget::Album(id) => id,
         }
     }
 }
@@ -90,8 +94,12 @@ pub struct LoadedInfo {
     pub read_only: bool,
     /// How long the video is, when known.
     pub runtime_ms: Option<i64>,
-    /// The media file, for a film or an episode.
+    /// The media file, for a film or an episode (a song for an album).
     pub media: Option<PathBuf>,
+    /// It is a `.wittyaudio`: a song's or an album's.
+    pub audio: bool,
+    /// The scope a file for it has: item, season, show, song or album.
+    pub scope: &'static str,
 }
 
 /// What saving did.
@@ -108,9 +116,64 @@ struct Place {
     paths: Vec<PathBuf>,
     runtime_ms: Option<i64>,
     media: Option<PathBuf>,
+    audio: bool,
+    scope: &'static str,
+}
+
+/// A song's or an album's place: the file beside the song, or `album.wittyaudio` in the song's folder.
+fn place_audio(c: &rusqlite::Connection, t: InfoTarget, kind: &str, library: i64) -> Result<Place, Error> {
+    let song = match (t, kind) {
+        (InfoTarget::Item(id), "track") => id,
+        (InfoTarget::Album(id), "album") => c
+            .query_row(
+                "SELECT i.id FROM items i JOIN media_files m ON m.item_id = i.id AND m.missing = 0
+                 WHERE i.parent_id = ?1 AND i.kind = 'track' ORDER BY i.number, i.id LIMIT 1",
+                [id],
+                |r| r.get::<_, i64>(0),
+            )
+            .optional()?
+            .unwrap_or(-1),
+        _ => return Err(Error::invalid("target", "A .wittyaudio is for songs and albums.")),
+    };
+    let media: Option<PathBuf> = c
+        .query_row(
+            "SELECT path FROM media_files WHERE item_id = ?1 AND missing = 0 ORDER BY part LIMIT 1",
+            [song],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?
+        .map(PathBuf::from);
+    let paths = match (t, &media) {
+        (InfoTarget::Album(_), Some(m)) => vec![wittyinfo::album_path(m)],
+        (_, Some(m)) => wittyinfo::item_paths(&m.to_string_lossy(), true, false),
+        _ => Vec::new(),
+    };
+    let lib = crate::describe::lib_ctx(c, library, "")?;
+    let runtime_ms: Option<i64> =
+        c.query_row("SELECT runtime_ms FROM items WHERE id = ?1", [song], |r| r.get(0)).optional()?.flatten();
+    Ok(Place {
+        library,
+        read_only: lib.read_only,
+        roots: lib.roots,
+        paths,
+        runtime_ms,
+        media,
+        audio: true,
+        scope: if matches!(t, InfoTarget::Album(_)) { "album" } else { "song" },
+    })
 }
 
 fn place(c: &rusqlite::Connection, t: InfoTarget) -> Result<Place, Error> {
+    let row: Option<(String, i64)> = c
+        .query_row("SELECT kind, library_id FROM items WHERE id = ?1", [t.id()], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?;
+    let (kind, library) = row.ok_or(Error::NotFound)?;
+    if kind == "track" || kind == "album" {
+        return place_audio(c, t, &kind, library);
+    }
+    if matches!(t, InfoTarget::Album(_)) {
+        return Err(Error::invalid("target", "A .wittyaudio is for songs and albums."));
+    }
     let inp = read_inputs(c, t.id()).map_err(|e| match e {
         Error::NotFound => Error::NotFound,
         _ => Error::invalid("target", "A .wittyinfo is for films, episodes, shows and seasons."),
@@ -135,6 +198,7 @@ fn place(c: &rusqlite::Connection, t: InfoTarget) -> Result<Place, Error> {
         InfoTarget::Season(_, n) => {
             inp.at.show_dir.as_deref().map(|d| wittyinfo::show_paths(d, Some(n), None)).unwrap_or_default()
         }
+        InfoTarget::Album(_) => Vec::new(),
     };
     // A show's or a season's file holds times for every episode, so the longest of them is its length.
     let runtime_ms: Option<i64> = match t {
@@ -150,6 +214,7 @@ fn place(c: &rusqlite::Connection, t: InfoTarget) -> Result<Place, Error> {
             )
             .optional()?
             .flatten(),
+        InfoTarget::Album(_) => None,
         InfoTarget::Season(id, n) => c
             .query_row(
                 "SELECT MAX(e.runtime_ms) FROM items e JOIN items s ON s.id = e.parent_id
@@ -167,6 +232,8 @@ fn place(c: &rusqlite::Connection, t: InfoTarget) -> Result<Place, Error> {
         paths,
         runtime_ms,
         media: inp.at.media.clone(),
+        audio: false,
+        scope: t.scope(),
     })
 }
 
@@ -227,6 +294,8 @@ impl Library {
                 read_only: pl.read_only,
                 runtime_ms: pl.runtime_ms,
                 media: pl.media,
+                audio: pl.audio,
+                scope: pl.scope,
             };
             let stored = (!body.is_empty()).then_some(body.as_slice());
             let loaded = wittyinfo::load(&pl.paths, read_file, stored);
@@ -271,10 +340,11 @@ impl Library {
         at: &str,
         allowed: bool,
     ) -> Result<InfoSaved, Error> {
-        archive.set_scope(t.scope(), t.season());
+        let pl = self.db.read(move |c| place(c, t)).await?;
+        archive.set_audio(pl.audio);
+        archive.set_scope(pl.scope, t.season());
         archive.stamp(author, "WittyMediaServer", tool_version, at);
         let body = archive.encode().map_err(|e| Error::invalid("info", e.0))?;
-        let pl = self.db.read(move |c| place(c, t)).await?;
         let beside = wittyinfo::may_write(allowed, pl.read_only);
         let target_path = pl.paths.first().cloned();
         let mut wrote = false;
@@ -356,6 +426,32 @@ impl Library {
                 let mut st = c.prepare("SELECT path FROM library_folders WHERE library_id = ?1 ORDER BY position")?;
                 let rows = st.query_map([library], |r| r.get::<_, String>(0))?;
                 Ok::<_, Error>(rows.collect::<Result<Vec<_>, _>>()?.into_iter().map(PathBuf::from).collect())
+            })
+            .await
+    }
+
+    /// A new, empty file for a target: a `.wittyinfo`, or a `.wittyaudio` for a song or an album.
+    pub async fn info_blank(&self, t: InfoTarget) -> Result<Archive, Error> {
+        let pl = self.db.read(move |c| place(c, t)).await?;
+        let mut a = Archive::new(pl.scope);
+        a.set_audio(pl.audio);
+        Ok(a)
+    }
+
+    /// The album a song is on, or the album itself, as the target of its `album.wittyaudio`.
+    pub async fn album_of(&self, item: i64) -> Result<i64, Error> {
+        self.db
+            .read(move |c| {
+                let row: Option<(String, Option<i64>)> = c
+                    .query_row("SELECT kind, parent_id FROM items WHERE id = ?1", [item], |r| {
+                        Ok((r.get(0)?, r.get(1)?))
+                    })
+                    .optional()?;
+                match row {
+                    Some((kind, _)) if kind == "album" => Ok(item),
+                    Some((kind, Some(parent))) if kind == "track" => Ok(parent),
+                    _ => Err(Error::NotFound),
+                }
             })
             .await
     }

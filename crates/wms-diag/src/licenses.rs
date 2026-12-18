@@ -138,8 +138,8 @@ mod tests {
         assert!(all().iter().enumerate().all(|(i, c)| c.id == i));
     }
 
-    /// Every package in Cargo.lock that isn't one of ours is on the list (regenerate `data/libraries.json` with
-    /// `cargo metadata` when this fails after a dependency changes).
+    /// Every package in Cargo.lock that isn't one of ours is on the list (run `scripts/rust/libraries.py` when this
+    /// fails after a dependency changes).
     #[test]
     fn every_rust_library_is_listed() {
         let lock =

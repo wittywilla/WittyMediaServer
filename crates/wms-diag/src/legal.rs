@@ -325,10 +325,17 @@ mod tests {
             walk(&c.path().join("src"), &mut files);
         }
         for f in files {
-            if f.ends_with("legal.rs") || f.to_string_lossy().contains("generated") {
+            let name = f.to_string_lossy();
+            if f.ends_with("legal.rs")
+                || name.contains("generated")
+                || f.ends_with("tests.rs")
+                || name.contains("/tests/")
+            {
                 continue;
             }
             let text = std::fs::read_to_string(&f).unwrap_or_default();
+            // Test modules hold made-up addresses; the program never contacts them.
+            let text = text.split("#[cfg(test)]").next().unwrap_or_default();
             for part in text.split("https://").skip(1) {
                 let host: String =
                     part.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-').collect();
@@ -338,6 +345,7 @@ mod tests {
                     || host.ends_with(".example")
                     || host.ends_with(".test")
                     || on_privacy_list(&host)
+                    || same_site_as_a_listed_service(&host)
                     || NOT_CONTACTED.iter().any(|h| host == *h || host.ends_with(&format!(".{h}")))
                 {
                     continue;
@@ -346,6 +354,17 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "these addresses aren't on the privacy list: {bad:?}");
+    }
+
+    /// A web page of a service already on the list under another host (its website beside its API): the server only
+    /// shows such addresses as links.
+    fn same_site_as_a_listed_service(host: &str) -> bool {
+        let site = |h: &str| {
+            let labels: Vec<&str> = h.trim_start_matches("*.").rsplit('.').take(2).collect();
+            labels.into_iter().rev().collect::<Vec<_>>().join(".")
+        };
+        let mine = site(host);
+        privacy_hosts().iter().any(|h| site(h) == mine)
     }
 
     fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {

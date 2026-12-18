@@ -228,6 +228,9 @@ pub fn fs_info_from_table(table: &str, path: &str) -> Result<FsInfo, FsError> {
         if dev.starts_with("sr") {
             f.kind = FsKind::Optical;
         }
+    } else if m.source.starts_with("/dev/") {
+        // A device the block list doesn't name, such as `/dev/root` on many virtual machines: the machine's own disk.
+        f.kind = FsKind::Fixed;
     }
     Ok(f)
 }

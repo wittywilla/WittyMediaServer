@@ -534,10 +534,10 @@ async fn sound_formats_are_filled_for_old_titles_two_hundred_to_a_scan() {
     w.exec(format!("UPDATE media_files SET probe = '{probe}'")).await;
     w.exec("UPDATE items SET extra = json_set(extra, '$.container', 'matroska')".into()).await;
     scan(&s, id, ScanMode::Changes).await;
-    let filled = w.rows("SELECT count(*) FROM items WHERE json_extract(extra, '$.audioFormat') = 'AC3 5.1'").await;
+    let filled = w.rows("SELECT count(*) FROM items WHERE json_extract(extra, '$.audioFormat') = 'AC-3 5.1'").await;
     assert_eq!(filled, vec![vec!["200"]], "no more than two hundred in one scan");
     scan(&s, id, ScanMode::Changes).await;
-    let filled = w.rows("SELECT count(*) FROM items WHERE json_extract(extra, '$.audioFormat') = 'AC3 5.1'").await;
+    let filled = w.rows("SELECT count(*) FROM items WHERE json_extract(extra, '$.audioFormat') = 'AC-3 5.1'").await;
     assert_eq!(filled, vec![vec!["205"]], "the rest wait for the next scan");
 }
 

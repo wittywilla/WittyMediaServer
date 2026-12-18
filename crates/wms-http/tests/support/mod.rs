@@ -26,6 +26,8 @@ pub const PASSWORD: &str = "correct-horse-battery";
 
 pub struct Server {
     pub address: SocketAddr,
+    /// The app itself, for what only code in the server calls.
+    pub app: App,
     pub core: Core,
     pub db: Db,
     pub network: wms_http::Network,
@@ -102,6 +104,18 @@ impl Server {
         Server::start_all(setup_from_home, None, false, None).await
     }
 
+    /// A server that can convert video, or nothing where this machine has no FFmpeg.
+    pub async fn start_media() -> Option<Server> {
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+        Some(Server::start_everything(false, None, false, None, Some(tools), None).await)
+    }
+
+    /// As `start_media`, with playbacks that go after `idle` without being asked for.
+    pub async fn start_media_idle(idle: std::time::Duration) -> Option<Server> {
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+        Some(Server::start_everything(false, None, false, None, Some(tools), Some(idle)).await)
+    }
+
     /// With the internet answered by `answer`, so nothing leaves the test.
     pub async fn start_fake(answer: wms_http::Fake) -> Server {
         Server::start_all(false, Some(answer), false, None).await
@@ -122,6 +136,17 @@ impl Server {
         fake: Option<wms_http::Fake>,
         scanning: bool,
         fetch: Option<wms_metadata::FixtureFetch>,
+    ) -> Server {
+        Server::start_everything(setup_from_home, fake, scanning, fetch, None, None).await
+    }
+
+    async fn start_everything(
+        setup_from_home: bool,
+        fake: Option<wms_http::Fake>,
+        scanning: bool,
+        fetch: Option<wms_metadata::FixtureFetch>,
+        tools: Option<wms_media::Tools>,
+        idle: Option<std::time::Duration>,
     ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
@@ -150,9 +175,17 @@ impl Server {
         if let Some(answer) = fake {
             app = app.with_fake_internet(answer);
         }
-        let router = app.router();
+        let mut app = app;
+        app = match tools {
+            Some(tools) => app.with_playback(wms_http::Playback::new(tools, folder.path().join("transcode"), 2)),
+            None => app,
+        };
+        if let Some(idle) = idle {
+            app = app.playback_idle(idle);
+        }
+        let router = app.clone().router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, db, network, _folder: folder }
+        Server { address, app, core, db, network, _folder: folder }
     }
 
     pub fn wire(&self) -> Wire {

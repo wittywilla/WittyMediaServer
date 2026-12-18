@@ -193,6 +193,8 @@ pub(crate) struct Entry {
     /// The list that joins the parts of a film, removed with the playback.
     list: Option<PathBuf>,
     stopper: Option<Stopper>,
+    /// Closed with the playback, which ends the answers still being sent.
+    pub cut: tokio::sync::watch::Sender<bool>,
     watch: Option<tokio::task::JoinHandle<()>>,
     used: Mutex<Instant>,
 }
@@ -217,6 +219,7 @@ impl Entry {
             playing,
             list: None,
             stopper: None,
+            cut: tokio::sync::watch::channel(false).0,
             watch: None,
             used: Mutex::new(Instant::now()),
         }

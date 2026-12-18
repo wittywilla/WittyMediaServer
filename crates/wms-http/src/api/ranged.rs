@@ -4,7 +4,11 @@
 //! A file as an answer, in pieces when the player asks for them. Nothing is read whole: a piece goes out in chunks as the
 //! connection takes them, so a stream holds one chunk of memory however big the file is.
 
-use std::{io::SeekFrom, path::Path};
+use std::{
+    io::SeekFrom,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use axum::{
     body::Body,
@@ -55,13 +59,36 @@ pub(crate) fn wanted(range: Option<&str>, length: u64) -> Wanted {
 /// How much goes out at a time.
 const CHUNK: usize = 64 * 1024;
 
+/// How long the sign-in behind an answer is trusted between looks at it.
+const LOOK_EVERY: Duration = Duration::from_secs(2);
+
+/// What keeps an answer going: the sign-in that asked for it, and the playback it is part of. When either is gone the
+/// answer ends where it is, instead of going on to the end of the file.
+pub(crate) struct Hold {
+    pub core: wms_core::Core,
+    pub login: i64,
+    /// Closed when the playback ends.
+    pub cut: Option<tokio::sync::watch::Receiver<bool>>,
+}
+
+impl Hold {
+    fn cut(&self) -> bool {
+        self.cut.as_ref().is_some_and(|c| c.has_changed().is_err() || *c.borrow())
+    }
+
+    async fn signed_in(&self) -> bool {
+        self.core.session_alive(self.login).await.unwrap_or(true)
+    }
+}
+
 /// A file, or the piece of it asked for, as an answer. `playing` counts the sending against the account's screen time,
-/// and ends the answer when that time is up.
+/// and ends the answer when that time is up. `hold` ends it when the sign-in or the playback ends.
 pub(crate) async fn serve(
     path: &Path,
     mime: &'static str,
     range: Option<&str>,
     playing: Option<Playing>,
+    hold: Option<Hold>,
 ) -> Result<Response, Problem> {
     let gone = || Problem::not_found();
     let mut file = tokio::fs::File::open(path).await.map_err(|_| gone())?;
@@ -82,11 +109,22 @@ pub(crate) async fn serve(
     if start > 0 {
         file.seek(SeekFrom::Start(start)).await.map_err(|_| gone())?;
     }
-    let state = Sending { file, left: count, playing };
+    let state = Sending { file, left: count, playing, hold, looked: Instant::now() };
     let body = futures_util::stream::unfold(Some(state), |state| async move {
         let mut s = state?;
         if s.left == 0 {
             return None;
+        }
+        if let Some(hold) = &s.hold {
+            if hold.cut() {
+                return None;
+            }
+            if s.looked.elapsed() >= LOOK_EVERY {
+                s.looked = Instant::now();
+                if !hold.signed_in().await {
+                    return None;
+                }
+            }
         }
         let mut chunk = vec![0u8; CHUNK.min(usize::try_from(s.left).unwrap_or(CHUNK))];
         // A pause in the reading is where time runs out: the answer ends there.
@@ -133,6 +171,8 @@ struct Sending {
     file: tokio::fs::File,
     left: u64,
     playing: Option<Playing>,
+    hold: Option<Hold>,
+    looked: Instant,
 }
 
 #[cfg(test)]

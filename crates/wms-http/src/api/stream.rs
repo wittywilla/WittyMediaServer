@@ -38,6 +38,13 @@ impl App {
         let file = files.first().ok_or_else(Problem::not_found)?;
         // Counted, and refused when the account's time is up.
         let playing = self.core.start_playing(viewer).await.map_err(problem)?;
-        ranged::serve(&file.path, sound_type(&file.path), caller.range(), Some(playing)).await
+        ranged::serve(
+            &file.path,
+            sound_type(&file.path),
+            caller.range(),
+            Some(playing),
+            Some(ranged::Hold { core: self.core.clone(), login: viewer.session, cut: None }),
+        )
+        .await
     }
 }

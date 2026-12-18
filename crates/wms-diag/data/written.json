@@ -15,24 +15,10 @@
  },
  {
   "group": "programs",
-  "name": "Tdarr",
-  "license": "Proprietary (Tdarr's own EULA)",
-  "url": "https://github.com/HaveAGitGat/Tdarr/blob/master/LICENSE.md",
-  "note": "Not bundled, downloaded or run. Library transcoding can connect to a copy someone installs themselves, over its HTTP API, if they turn that on. Whoever installs it agrees to its terms. No Tdarr code or plugin is included."
- },
- {
-  "group": "programs",
   "name": "Moonlight",
   "license": "GPL-3.0",
   "url": "https://github.com/moonlight-stream",
   "note": "WittyCouch Host, a separate program, is built on its code; its source is offered beside each release. Moonlight's own apps aren't bundled, and are only linked."
- },
- {
-  "group": "programs",
-  "name": "Sunshine",
-  "license": "GPL-3.0",
-  "url": "https://github.com/LizardByte/Sunshine",
-  "note": "Not bundled. WittyRigs uses a copy that someone installs themselves, and WittyCouch connects to it on a PC."
  },
  {
   "group": "data",

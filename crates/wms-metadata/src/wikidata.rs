@@ -259,7 +259,10 @@ fn wd_url(base: &str, q: &[(&str, &str)]) -> String {
 impl Sources {
     pub(crate) async fn wiki_get(&self, url: String) -> Result<Value> {
         self.gates.wikimedia.pass(self.cfg.pacing.wikimedia).await;
-        let req = Request::get(url).header("User-Agent", WIKI_UA).timeout(Duration::from_secs(15));
+        let req = Request::get(url)
+            .header("User-Agent", WIKI_UA)
+            .limits(crate::limits::WIKIDATA)
+            .timeout(Duration::from_secs(15));
         let res = self.http.fetch(req).await?;
         match res.status {
             200 => serde_json::from_slice(&res.body).map_err(|_| Error::Parse { source_name: "Wikidata" }),

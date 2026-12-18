@@ -118,6 +118,25 @@ pub fn is_sheet(name: &str) -> bool {
     [".cue", ".ccd", ".toc"].iter().any(|e| l.ends_with(e))
 }
 
+/// The disc a loose video was copied with: when its folder is, or sits inside, a disc's VIDEO_TS, BDMV or BDAV
+/// folder, the folder holding that one is the disc's root (LIB-023). The name is matched without regard to case.
+pub fn disc_root_of(path: &Path) -> Option<(&'static str, std::path::PathBuf)> {
+    let mut dir = path.parent();
+    while let Some(d) = dir {
+        let name = d.file_name()?.to_string_lossy().to_ascii_uppercase();
+        let kind = match name.as_str() {
+            "VIDEO_TS" => Some("dvd"),
+            "BDMV" | "BDAV" => Some("bluray"),
+            _ => None,
+        };
+        if let Some(kind) = kind {
+            return Some((kind, d.parent()?.to_path_buf()));
+        }
+        dir = d.parent();
+    }
+    None
+}
+
 /// Whether a loose video came off a disc, and which: from its extension, then its name and its folder's, then the
 /// shape MakeMKV gives its files (LIB-023).
 pub fn disc_source_of(path: &Path, video_codec: &str, height: u32) -> Option<&'static str> {
@@ -174,6 +193,11 @@ mod tests {
     #[test]
     fn videos_copied_from_a_disc() {
         let p = Path::new;
+        assert_eq!(disc_root_of(p("/m/Film/VIDEO_TS/VTS_01_1.VOB")), Some(("dvd", "/m/Film".into())));
+        assert_eq!(disc_root_of(p("/m/Film/video_ts/VTS_01_1.vob")), Some(("dvd", "/m/Film".into())));
+        assert_eq!(disc_root_of(p("/m/Film/BDMV/STREAM/00001.m2ts")), Some(("bluray", "/m/Film".into())));
+        assert_eq!(disc_root_of(p("/m/Show/Disc 1/BDAV/STREAM/00001.m2ts")), Some(("bluray", "/m/Show/Disc 1".into())));
+        assert_eq!(disc_root_of(p("/m/Film/00001.m2ts")), None);
         assert_eq!(disc_source_of(p("/m/Film/VTS_01_1.VOB"), "", 0), Some("dvd"));
         assert_eq!(disc_source_of(p("/m/Film/00001.m2ts"), "", 0), Some("bluray"));
         assert_eq!(disc_source_of(p("/m/Film (2004) BluRay.mkv"), "", 0), Some("bluray"));

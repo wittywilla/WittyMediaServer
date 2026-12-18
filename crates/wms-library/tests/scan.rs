@@ -253,7 +253,7 @@ async fn music_albums_artists_and_playlists() {
     ] {
         big(&root.join(f), 4096);
     }
-    std::fs::write(root.join("Mix.m3u"), "Ada Lowe/First Light/02 Noon.mp3\nhttp://example.test/x.mp3\n../outside.mp3\nAda Lowe/Second/01 Dusk.mp3\n").unwrap();
+    std::fs::write(root.join("Mix.m3u"), "Ada Lowe/First Light/02 Noon.mp3\nhttp://example.test/x.mp3\n../outside.mp3\nada lowe/Second/01 Dusk.mp3\n").unwrap();
     let id = w.add(LibraryKind::Music, &[&root]).await;
     let s = w.scanner(ScanConfig::default());
     scan(&s, id, ScanMode::Changes).await;
@@ -530,7 +530,7 @@ async fn a_locked_book_gives_way_to_a_format_that_opens() {
     let s = w.scanner(ScanConfig::default());
     scan(&s, id, ScanMode::Changes).await;
     let rows = w.rows("SELECT title, json_extract(extra, '$.format'), json_extract(extra, '$.protected') FROM items ORDER BY title").await;
-    assert_eq!(rows, vec![vec!["Other", "pdf", "1"], vec!["A Tale", "pdf", "-"]]);
+    assert_eq!(rows, vec![vec!["A Tale", "pdf", "-"], vec!["Other", "pdf", "1"]]);
 }
 
 #[cfg(unix)]

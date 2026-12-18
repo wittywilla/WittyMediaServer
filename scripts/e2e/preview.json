@@ -22,7 +22,7 @@
     },
     {
       "branch": "lib/playroutes",
-      "rev": "e38679dc645ffb1d87e7eb8e6c7f9af42e9614d1",
+      "rev": "7a7c0288cff21e4e57dcb5eb88eade4421ebe403",
       "pr": 1156,
       "owner": "library",
       "gives": "playing: direct, HLS, sound alone",

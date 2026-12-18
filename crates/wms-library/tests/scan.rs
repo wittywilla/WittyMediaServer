@@ -42,6 +42,7 @@ struct World {
     core: Core,
     library: Library,
     rec: Arc<Rec>,
+    admin: wms_core::Viewer,
 }
 
 async fn world() -> World {
@@ -50,9 +51,9 @@ async fn world() -> World {
     let core = Core::new(db.clone()).await.unwrap();
     let signed =
         core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
-    drop(signed);
+    let admin = core.viewer(&signed.token).await.unwrap().unwrap();
     let library = Library::start(db.clone(), core.clone()).await.unwrap();
-    World { dir, db, core, library, rec: Arc::new(Rec::default()) }
+    World { dir, db, core, library, rec: Arc::new(Rec::default()), admin }
 }
 
 impl World {
@@ -1525,4 +1526,110 @@ async fn a_song_and_an_album_have_a_wittyaudio_beside_the_music_with_music_detai
     assert!(album_dir.join("album.wittyaudio").is_file());
     let loaded = w.library.info_load(InfoTarget::Album(10)).await.unwrap();
     assert!(loaded.audio && loaded.archive.is_some_and(|a| a.manifest["audio"]["albumArtist"] == "The Foxes"));
+}
+
+/// A module that claims every `.bin` and says which files belong to it, by the names a sheet spells them.
+struct Claims;
+
+impl ScanModules for Claims {
+    fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
+        (kind == "games").then(|| ModuleInfo { id: "play".into(), name: "The play module".into(), on: true })
+    }
+    fn identify<'a>(
+        &'a self,
+        _module: &'a str,
+        _library: i64,
+        files: Vec<ModuleFile>,
+        done: bool,
+    ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        // Every file is offered as an item of its own (a module that says what it sees), and the .bin claims its sheet.
+        let items: Vec<ModuleItem> = if done {
+            Vec::new()
+        } else {
+            files
+                .iter()
+                .map(|f| {
+                    let name = f.path.file_name().unwrap().to_string_lossy().into_owned();
+                    let members = if name == "Disc.bin" {
+                        [
+                            "disc.CUE",
+                            "Disc.bin",
+                            "track02.wav",
+                            "TRACK3.WAV",
+                            "Same.wav",
+                            "gone.wav",
+                            "sub/other.wav",
+                            "../out.wav",
+                            "",
+                            "..",
+                        ]
+                        .map(String::from)
+                        .to_vec()
+                    } else {
+                        Vec::new()
+                    };
+                    ModuleItem {
+                        kind: "disc".into(),
+                        title: name,
+                        files: vec![f.path.clone()],
+                        members,
+                        ..ModuleItem::default()
+                    }
+                })
+                .collect()
+        };
+        let held = items.clone();
+        Box::pin(async move {
+            let _ = held;
+            Ok(items)
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_claim_is_one_item_with_its_files_found_by_name_and_its_members_are_not_items_of_their_own() {
+    // The rules of a module's claim: the claimed file first and then the named ones in order, in one folder; names
+    // match exactly, else the one case-insensitive match, none or two leaves the file out; members are no items.
+    let w = world().await;
+    let games = w.folder("games");
+    for name in ["Disc.bin", "DISC.cue", "track02.wav", "Track3.wav", "Alone.bin"] {
+        big(&games.join(name), 10);
+    }
+    big(&games.join("sub/other.wav"), 10);
+    let id = w.add(LibraryKind::Games, &[&games]).await;
+    let s = w.scanner(ScanConfig { modules: Some(Arc::new(Claims)), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+
+    let items = w.rows("SELECT title FROM items WHERE missing = 0 ORDER BY title").await;
+    let titles: Vec<&str> = items.iter().map(|r| r[0].as_str()).collect();
+    assert!(titles.contains(&"Disc.bin") && titles.contains(&"Alone.bin"), "{titles:?}");
+    for member in ["DISC.cue", "track02.wav", "Track3.wav"] {
+        assert!(!titles.contains(&member), "{member} is part of the claim, not an item: {titles:?}");
+    }
+    // The ones the claim left out are still items of their own.
+    assert!(titles.contains(&"sub/other.wav") || titles.contains(&"other.wav"), "{titles:?}");
+
+    // The claimed file first, then the named ones in order, with the names the files really have; two that differ
+    // only in case, one that isn't there, another folder and the claimed file itself are left out.
+    let files = w.rows("SELECT part, path FROM media_files WHERE item_id = (SELECT id FROM items WHERE title = 'Disc.bin') ORDER BY part").await;
+    let names: Vec<String> =
+        files.iter().map(|r| std::path::Path::new(&r[1]).file_name().unwrap().to_string_lossy().into_owned()).collect();
+    assert_eq!(names, vec!["Disc.bin", "DISC.cue", "track02.wav", "Track3.wav"], "{files:?}");
+
+    // The files are served by index, the claimed file at 0.
+    let item = w.rows("SELECT id FROM items WHERE title = 'Disc.bin'").await[0][0].parse::<i64>().unwrap();
+    let at = |n: u32| {
+        let w = &w;
+        async move {
+            w.library
+                .item_file_at(&w.admin, item, n)
+                .await
+                .unwrap()
+                .map(|f| f.path.rsplit('/').next().unwrap().to_owned())
+        }
+    };
+    assert_eq!(at(0).await.as_deref(), Some("Disc.bin"));
+    assert_eq!(at(1).await.as_deref(), Some("DISC.cue"));
+    assert_eq!(at(3).await.as_deref(), Some("Track3.wav"));
+    assert_eq!(at(4).await, None);
 }

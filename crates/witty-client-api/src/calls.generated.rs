@@ -791,7 +791,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
     }
 
-    /// The work the server is doing and has done lately, the newest first.
+    /// The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else.
     pub async fn list_tasks(&self) -> Result<TaskList, Error> {
         self.send(Method::GET, path(&["tasks"])?, None::<&()>).await
     }
@@ -801,7 +801,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["tasks"])?, Some(body)).await
     }
 
-    /// One task.
+    /// One task. 404 for a task for administrators only, to anyone else.
     pub async fn get_task(&self, task_id: &str) -> Result<Task, Error> {
         self.send(Method::GET, path(&["tasks", task_id])?, None::<&()>).await
     }

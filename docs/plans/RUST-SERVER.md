@@ -45,6 +45,15 @@ axum features each crate uses. Then move the pin, measure against the 16 MB budg
 3. The limits dialog's missing parts (WEB-261: other kinds' ages, always and never titles, collections), the
    activity log (RT4-147), a child asking for extra time (RT2-098), and `GET`/`PUT /me/limits` (SET-227).
 
+**Status (2026-12-18):** #1117 (library and playing core) is merged; core fixed its last Windows test failures, and
+the base got #1116's deny.toml change (23c484e4). #1126 (child shim in `main`) is merged too.
+#1129 (module host, 6a70f084) is pinned at SDK aaad5d9 (zip 9.9.0, no advisories) with lto "fat". Only the size
+budget fails: Linux musl 16.20 MB against 16 (it was 17.03 on thin), and the base now holds the library too. Don't
+raise the budget: the goal is back toward 12 MB. Find what makes the Linux musl build about 4 MB bigger than macOS.
+The SDK rules out its own crates (no Linux-only parts that the server links), so look at musl's libc and allocator,
+and at `cargo bloat --target x86_64-unknown-linux-musl` against the darwin build. Then merge.
+The SDK head past aaad5d9 (998c9b5 on) needs Rust 1.96: move rust-toolchain.toml and CI to 1.96 when the pin moves on.
+
 **Also owed (SDK sdk/witty-0.10, from SDUI):** when RS5c and RS5f are built, support two SDK forms.
 - **Settings rows (2999231):** `colour` and `folder` rows, both validated by `check_setting`. Folder rows appear only on
   admin pages and use the server's folder browser. `scope: "device"` settings are never stored by the server: refuse them
@@ -289,7 +298,7 @@ The trait's methods have default answers, so each slice fills in more of it.
 | Slice | What | Who waits on it |
 |---|---|---|
 | RS5a | Installed modules in `<data>/modules/<id>/<version>` and the `modules` table (version, on, grants). `GET /modules`, `POST /modules` (a package, by an administrator; installed off), `PUT /modules/{id}` (on or off, with the capabilities agreed to). Processes started for modules that are on. `/api/v2/modules/{id}/…` checked by `Routes::allow` and passed on with `routes::forward`, acting for the signed-in person. Host API: `hello`, `renewToken`, `grants` | The disc player (`play/disc/:module/:item`), every module's own pages |
-| RS5b | Host API for libraries and items, every call through a `Viewer`: `listLibraries`, `listItems` (with `ids`), `getItem`, `updateItem`, files and images, tickets. `items.setPlayRoute(item, route)`: kept with the item, only for items in a library the calling module holds or that its scan hook identified (the library keeps which module identified each item), and only a route of its own (`/play/<kind>/<its id>/…`, at most 512 characters, no scheme or host, no `..` or `#`); `""` clears it. The SDK's witty-host enforces the same rules. The item mapper puts it in `witty_screens::Item.play_route` on every row, card and page, adding `t=` from the person's resume point | Every module that reads the library; disc items opening the disc player (DSC-026) |
+| RS5b | Host API for libraries and items, every call through a `Viewer`: `listLibraries`, `listItems` (with `ids`), `getItem`, `updateItem`, files and images, tickets. `items.setPlayRoute(item, route)`: kept with the item, only for items in a library the calling module holds, that its scan hook identified, or that its `scanDescribe` answered for (the library keeps which module identified each item and which modules described it). The library also keeps which module set the route: the identifying module, or the holding one, may always replace it; a describing module may set a route only when none is set or it set the one there, so describers can't overwrite each other, and only a route of its own (`/play/<kind>/<its id>/…`, at most 512 characters, no scheme or host, no `..` or `#`); `""` clears it. The SDK's witty-host enforces the same rules. The item mapper puts it in `witty_screens::Item.play_route` on every row, card and page, adding `t=` from the person's resume point | Every module that reads the library; disc items opening the disc player (DSC-026) |
 | RS5c | Events from the core to subscribers through the outbox, jobs and checks, settings for the server and per person | WittyTV, WittyStats, WittyPhotos |
 | RS5d | Tickets for `ticket` routes, the WebSocket proxy, `native.run` with `POST /v1/native/verify`, `network.ports`, the egress proxy inside the sandbox | WittyTV, the disc modules, WittyPlay |
 | RS5e | Transcode sessions, held libraries, play sessions under screen time and limits, audit rows | The disc modules, WittyTV, WittyPlay |

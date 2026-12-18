@@ -50,7 +50,9 @@ fn mode_word(mode: HttpsMode) -> Result<&'static str, Problem> {
         HttpsMode::Acme => Ok("acme"),
         HttpsMode::Cert => Ok("cert"),
         // The contract's checks have refused it already.
-        HttpsMode::Unknown => Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "Unknown HTTPS mode").field("/httpsMode")),
+        HttpsMode::Unknown => {
+            Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "Unknown HTTPS mode").field("/httpsMode"))
+        }
     }
 }
 

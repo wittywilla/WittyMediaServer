@@ -26,8 +26,7 @@ fn fail(error: notify::Error) -> Problem {
         }
         notify::Error::TooMany => Problem::new(StatusCode::BAD_REQUEST, "too_many", "Too many at once").detail(words),
         notify::Error::Delivery(_) => {
-            Problem::new(StatusCode::BAD_GATEWAY, "delivery_failed", "The notification couldn't be sent")
-                .detail(words)
+            Problem::new(StatusCode::BAD_GATEWAY, "delivery_failed", "The notification couldn't be sent").detail(words)
         }
         notify::Error::Db(_) | notify::Error::Sqlite(_) => Problem::internal(&words),
     }
@@ -137,11 +136,7 @@ impl NotificationsApi for App {
             None | Some("") => 0,
             Some(text) => id_of(text, "/before")?,
         };
-        let notes = service(self)?
-            .notes()
-            .list(uid, before, query.limit.map_or(0, i64::from))
-            .await
-            .map_err(fail)?;
+        let notes = service(self)?.notes().list(uid, before, query.limit.map_or(0, i64::from)).await.map_err(fail)?;
         let counted = self.counted(uid).await?;
         Ok(NotificationList {
             notifications: notes.into_iter().map(note).collect(),
@@ -163,12 +158,8 @@ impl NotificationsApi for App {
 
     async fn read_notifications(&self, ctx: Caller, body: NotificationsRead) -> Outcome<NotificationCount> {
         let uid = ctx.viewer()?.account.id;
-        let ids = body
-            .ids
-            .unwrap_or_default()
-            .iter()
-            .map(|id| id_of(id, "/ids"))
-            .collect::<Result<Vec<i64>, Problem>>()?;
+        let ids =
+            body.ids.unwrap_or_default().iter().map(|id| id_of(id, "/ids")).collect::<Result<Vec<i64>, Problem>>()?;
         service(self)?.notes().mark_read(uid, &ids).await.map_err(fail)?;
         Ok(self.counted(uid).await?.into())
     }

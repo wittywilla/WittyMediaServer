@@ -26,7 +26,10 @@ fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
 
 async fn add_adult(owner: &Client<Wire>) {
     let password = Some(PASSWORD.into_secret());
-    owner.create_account(&NewAccount { name: "adult".into(), password, role: Role::Adult, picture: None }).await.unwrap();
+    owner
+        .create_account(&NewAccount { name: "adult".into(), password, role: Role::Adult, picture: None })
+        .await
+        .unwrap();
 }
 
 /// Turns remote access on with an address from outside.
@@ -130,10 +133,23 @@ async fn settings_that_cannot_be_used_are_refused_and_not_kept() {
         RemoteChange { https_port: Some(i32::from(server.address.port())), ..Default::default() },
         RemoteChange { email: Some("nobody".into()), ..Default::default() },
         RemoteChange { https_mode: Some(HttpsMode::Acme), ..Default::default() },
-        RemoteChange { https_mode: Some(HttpsMode::Acme), domain: Some("media.example.com".into()), ..Default::default() },
-        RemoteChange { https_mode: Some(HttpsMode::Cert), cert_file: Some("relative.pem".into()), ..Default::default() },
+        RemoteChange {
+            https_mode: Some(HttpsMode::Acme),
+            domain: Some("media.example.com".into()),
+            ..Default::default()
+        },
+        RemoteChange {
+            https_mode: Some(HttpsMode::Cert),
+            cert_file: Some("relative.pem".into()),
+            ..Default::default()
+        },
         RemoteChange { port_mapping: Some(true), ..Default::default() },
-        RemoteChange { cert_file: Some(temp.join("a.pem").display().to_string()), https_mode: Some(HttpsMode::Cert), key_file: Some("key.pem".into()), ..Default::default() },
+        RemoteChange {
+            cert_file: Some(temp.join("a.pem").display().to_string()),
+            https_mode: Some(HttpsMode::Cert),
+            key_file: Some("key.pem".into()),
+            ..Default::default()
+        },
     ];
     for change in wrong {
         let refused = problem(owner.change_remote(&change).await);
@@ -228,7 +244,8 @@ async fn the_checklist_stops_without_an_address_and_goes_on_with_one() {
     assert_eq!(steps.len(), 1);
     assert_eq!((steps[0].name.as_str(), steps[0].state), ("Outside address", RemoteStepState::Fail));
     // An address in the house, that nothing answers at.
-    let here = RemoteChange { enabled: Some(true), public_url: Some("https://127.0.0.1:1".into()), ..Default::default() };
+    let here =
+        RemoteChange { enabled: Some(true), public_url: Some("https://127.0.0.1:1".into()), ..Default::default() };
     owner.change_remote(&here).await.unwrap();
     let steps = owner.check_remote().await.unwrap().steps;
     let names: Vec<_> = steps.iter().map(|s| s.name.as_str()).collect();
@@ -254,7 +271,12 @@ async fn lockouts_after_wrong_passwords_can_be_cleared() {
     let server = Server::start().await;
     let owner = server.owner().await;
     add_adult(&owner).await;
-    let wrong = Credentials { name: "adult".into(), password: Some("not-it-at-all".into_secret()), code: None, device: "test".into() };
+    let wrong = Credentials {
+        name: "adult".into(),
+        password: Some("not-it-at-all".into_secret()),
+        code: None,
+        device: "test".into(),
+    };
     let mut last = String::new();
     for _ in 0..8 {
         last = code(server.client().create_session(&wrong).await);
@@ -332,7 +354,8 @@ async fn the_encrypted_port_opens_serves_and_closes() {
     assert!(view.notices.iter().any(|n| n.text.contains("self-signed")));
 
     // The same answers come over the encrypted port, and the outside test knows it came that way.
-    let started = owner.start_remote_test(&RemoteTestStart { address: format!("https://127.0.0.1:{port}") }).await.unwrap();
+    let started =
+        owner.start_remote_test(&RemoteTestStart { address: format!("https://127.0.0.1:{port}") }).await.unwrap();
     let mut options = wms_net::Options::new("remote-test");
     options.extra_roots = vec![made.cert.der().to_vec()];
     let client = wms_net::Client::new(options).unwrap();
@@ -340,7 +363,10 @@ async fn the_encrypted_port_opens_serves_and_closes() {
     assert_eq!(answer.status().as_u16(), 200);
     let hit = owner.get_remote().await.unwrap().test.unwrap().hit.unwrap();
     assert_eq!(hit.via, "https");
-    let missing = client.send(wms_net::Request::get(format!("https://127.0.0.1:{port}/api/v2/reach/nope").parse().unwrap())).await.unwrap();
+    let missing = client
+        .send(wms_net::Request::get(format!("https://127.0.0.1:{port}/api/v2/reach/nope").parse().unwrap()))
+        .await
+        .unwrap();
     assert_eq!(missing.status().as_u16(), 404);
 
     let off = RemoteChange { https_mode: Some(HttpsMode::Off), ..Default::default() };

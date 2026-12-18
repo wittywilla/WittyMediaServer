@@ -276,7 +276,8 @@ async fn channels_are_checked_and_secrets_never_come_back() {
     assert!(kept.channel.secret_set && !kept.channel.webhook_on, "an empty secret keeps the one there");
     let clear = MailServerSave { clear_password: Some(true), ..mail_server(port, None) };
     let channel = NotificationChannelSave { clear_secret: Some(true), ..email_to_me() };
-    let cleared = owner.save_notification_channels(&NotificationChannelsSave { smtp: Some(clear), channel }).await.unwrap();
+    let cleared =
+        owner.save_notification_channels(&NotificationChannelsSave { smtp: Some(clear), channel }).await.unwrap();
     assert!(!cleared.smtp.password_set && !cleared.channel.secret_set);
 
     // An empty host says there is no mail server.
@@ -310,7 +311,11 @@ async fn a_test_goes_through_the_saved_channels() {
     assert!(message.contains("A test from") && message.contains("Notifications reach you here."), "{message}");
 
     // A webhook that can't be reached fails the test by name, without its address.
-    let hook = NotificationChannelSave { webhook_on: Some(true), webhook_url: Some("http://127.0.0.1:1/token-in-path".into()), ..email_to_me() };
+    let hook = NotificationChannelSave {
+        webhook_on: Some(true),
+        webhook_url: Some("http://127.0.0.1:1/token-in-path".into()),
+        ..email_to_me()
+    };
     owner.save_notification_channels(&NotificationChannelsSave { smtp: None, channel: hook }).await.unwrap();
     let failed = problem(owner.test_notification_channels().await);
     let words = failed.detail.unwrap();

@@ -170,10 +170,8 @@ impl Server {
         let rules = wms_backup::Rules { protect: Vec::new(), free_floor: 1 << 20 };
         let folders = wms_backup::Folders::new(folder.path());
         let backups = wms_backup::Service::open(db.clone(), folders, "test", rules).await.unwrap();
-        let mut app = App::new(core.clone(), "test".into(), network.clone())
-            .setup_from_home(setup_from_home)
-            .backup(backups)
-            .fingerprint("ABCD-EF01-2345".into());
+        let mut app =
+            App::new(core.clone(), "test".into(), network.clone()).setup_from_home(setup_from_home).backup(backups);
         if let Some(updater) = updater {
             app = app.updater(updater);
         }

@@ -27,7 +27,7 @@ impl ServerApi for App {
             },
             name: settings.server_name,
             id: self.core.server_id().into(),
-            fingerprint: self.fingerprint.clone(),
+            fingerprint: Some(self.core.fingerprint()),
             api: CONTRACT_VERSION.into(),
             version: caller.viewer.map(|_| env!("CARGO_PKG_VERSION").into()),
             setup_required: self.core.setup_required().await.map_err(problem)?,

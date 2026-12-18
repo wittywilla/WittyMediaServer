@@ -57,8 +57,6 @@ pub struct App {
     together: Option<wms_together::Service>,
     /// Private connections away from home. Without it their operations answer 503.
     p2p: Option<wms_p2p::Service>,
-    /// The short form of the server's key, for people to compare by eye. `None` until the server has a key.
-    fingerprint: Option<String>,
 }
 
 /// What a handler is told about the caller.
@@ -113,13 +111,7 @@ impl App {
             remote: None,
             together: None,
             p2p: None,
-            fingerprint: None,
         }
-    }
-
-    /// Gives out the short form of the server's key, which "Server details" in the apps shows.
-    pub fn fingerprint(self, fingerprint: String) -> App {
-        App { fingerprint: Some(fingerprint), ..self }
     }
 
     /// Serves notifications from this service.

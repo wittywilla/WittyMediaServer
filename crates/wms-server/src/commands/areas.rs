@@ -57,61 +57,6 @@ impl wms_together::Switches for CoreSwitches {
     }
 }
 
-/// Where the server's key is kept: two rows of the settings, so that a backup carries them.
-const IDENTITY_KEYS: [&str; 2] = ["serverId", "serverKey"];
-
-/// What [`wms_instance::identity::Identity::load`] reads and writes, held in memory while it runs. It asks
-/// synchronously, and the database answers asynchronously, so the rows are read first and written after.
-#[derive(Default)]
-struct HeldRows(std::sync::Mutex<std::collections::BTreeMap<String, String>>);
-
-impl wms_instance::identity::Store for HeldRows {
-    fn get(&self, key: &str) -> Option<String> {
-        self.0.lock().ok()?.get(key).cloned()
-    }
-
-    fn set(&self, key: &str, value: &str) -> std::io::Result<()> {
-        let mut rows = self.0.lock().map_err(|_| std::io::Error::other("the identity is in use"))?;
-        rows.insert(key.to_owned(), value.to_owned());
-        Ok(())
-    }
-}
-
-/// The short form of the server's key, `ABCD-EF01-2345`, which people compare by eye in the apps' server details.
-/// The key is made the first time and kept in the settings from then on.
-pub async fn fingerprint(db: &Db) -> Result<String, Error> {
-    let held = HeldRows::default();
-    let rows: Vec<(String, String)> = db
-        .read(|c| -> Result<_, wms_db::Error> {
-            let mut query = c.prepare_cached("SELECT key, value FROM settings WHERE key IN (?1, ?2)")?;
-            let rows = query
-                .query_map(IDENTITY_KEYS, |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(rows)
-        })
-        .await?;
-    let before = rows.len();
-    if let Ok(mut map) = held.0.lock() {
-        map.extend(rows);
-    }
-    let identity =
-        wms_instance::identity::Identity::load(&held).map_err(|e| Error::System(std::io::Error::other(e)))?;
-    let made: Vec<(String, String)> = held.0.lock().map(|m| m.clone().into_iter().collect()).unwrap_or_default();
-    if before < IDENTITY_KEYS.len() {
-        db.write(move |tx| -> Result<(), wms_db::Error> {
-            for (key, value) in made {
-                tx.execute(
-                    "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2",
-                    [key, value],
-                )?;
-            }
-            Ok(())
-        })
-        .await?;
-    }
-    Ok(identity.fingerprint())
-}
-
 /// What discovery announces and whether it does, kept where its synchronous questions can read it.
 #[derive(Debug)]
 struct Announced {
@@ -215,18 +160,5 @@ mod tests {
             let started = Discovery::start(&core, &db, listen.parse().unwrap(), 8123, core.server_id()).await;
             assert!(started.is_none(), "{listen}");
         }
-    }
-
-    /// The fingerprint is `ABCD-EF01-2345`, made once and the same on every start after.
-    #[tokio::test]
-    async fn the_fingerprint_is_made_once_and_kept() {
-        let (_folder, db, _core) = rig().await;
-        let first = fingerprint(&db).await.unwrap();
-        let parts: Vec<&str> = first.split('-').collect();
-        assert_eq!(parts.len(), 3, "{first}");
-        assert!(
-            parts.iter().all(|p| p.len() == 4 && p.chars().all(|c| c.is_ascii_digit() || ('A'..='F').contains(&c)))
-        );
-        assert_eq!(fingerprint(&db).await.unwrap(), first);
     }
 }

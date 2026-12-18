@@ -270,10 +270,6 @@ async fn start(
     let counted = core.clone();
     let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
     // Only the short form of the key is shown; without a key the server still serves.
-    match commands::areas::fingerprint(&db).await {
-        Ok(fingerprint) => app = app.fingerprint(fingerprint),
-        Err(error) => tracing::warn!(%error, "the server's key couldn't be read, so its fingerprint isn't shown"),
-    }
     let app = match updater {
         Some(updater) => app.updater(updater),
         None => app,

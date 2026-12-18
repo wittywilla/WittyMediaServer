@@ -349,7 +349,7 @@ async fn an_address_the_filter_refuses_is_never_connected_to() {
     let client = Client::new(options).expect("client");
     for host in ["127.0.0.1", "localhost"] {
         let uri: Uri = format!("http://{host}:{port}/").parse().expect("uri");
-        let refused = client.send(Request::get(uri)).await;
-        assert!(matches!(refused, Err(Error::AddressRefused)), "{host}: {refused:?}");
+        let refused = client.send(Request::get(uri)).await.err();
+        assert!(matches!(refused, Some(Error::AddressRefused)), "{host}: {refused:?}");
     }
 }

@@ -1569,7 +1569,7 @@ async fn a_title_says_its_intro_and_credits_and_offers_the_next_at_the_credits()
     let _owner = server.owner().await;
     let token = server.token("owner").await;
     let folder = tempfile::tempdir().unwrap();
-    let (song, film) = seed(&server, folder.path(), 4000).await;
+    let (song, _) = seed(&server, folder.path(), 4000).await;
     let second = server
         .db
         .write(move |tx| {
@@ -1605,7 +1605,8 @@ async fn a_title_says_its_intro_and_credits_and_offers_the_next_at_the_credits()
     assert_eq!(played["next"]["itemId"], second.to_string(), "{played}");
     assert_eq!(played["next"]["showAtMs"], 700);
     // One with no markers has none to show.
-    let again = start_with(&server, token.expose(), film, &device).await;
+    server.db.write(|tx| tx.execute("DELETE FROM markers", []).map(|_| ())).await.unwrap();
+    let again = start_with(&server, token.expose(), song, &device).await;
     assert_eq!(again["segments"], json!([]));
     assert!(again.get("stereo3d").is_none_or(Value::is_null));
 }

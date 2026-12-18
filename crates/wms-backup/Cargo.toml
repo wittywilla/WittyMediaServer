@@ -24,7 +24,6 @@ serde_json.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
-jiff.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util"] }
 rustix = { workspace = true, features = ["fs"] }
 tracing.workspace = true

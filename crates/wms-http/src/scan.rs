@@ -117,17 +117,45 @@ impl Shared {
         }
         let this = Arc::clone(self);
         tokio::spawn(async move {
-            loop {
-                let next = this.work.credits.lock().ok().and_then(|mut q| (!q.is_empty()).then(|| q.remove(0)));
-                let Some(library) = next else { break };
-                if let Err(error) = this.listen_to(library, &ffmpeg).await {
-                    tracing::warn!(library, %error, "finding credits stopped");
-                    if let Ok(mut q) = this.work.credits.lock() {
-                        q.clear();
+            let runner = Arc::clone(&this);
+            let started = this
+                .core
+                .start_task("credits", "Finding credits after a scan", move |progress| async move {
+                    let mut heard = 0usize;
+                    loop {
+                        let next =
+                            runner.work.credits.lock().ok().and_then(|mut q| (!q.is_empty()).then(|| q.remove(0)));
+                        let Some(library) = next else { break };
+                        if progress.check().is_err() {
+                            if let Ok(mut q) = runner.work.credits.lock() {
+                                q.clear();
+                            }
+                            runner.work.credits_running.store(false, Ordering::SeqCst);
+                            return Err(wms_core::Unfinished::Cancelled);
+                        }
+                        progress.report(None, format!("library {library}"));
+                        if let Err(error) = runner.listen_to(library, &ffmpeg).await {
+                            tracing::warn!(library, %error, "finding credits stopped");
+                            if let Ok(mut q) = runner.work.credits.lock() {
+                                q.clear();
+                            }
+                            runner.work.credits_running.store(false, Ordering::SeqCst);
+                            return Err(wms_core::Unfinished::Failed(error.to_string()));
+                        }
+                        heard += 1;
                     }
+                    runner.work.credits_running.store(false, Ordering::SeqCst);
+                    Ok(format!("{heard} libraries listened to"))
+                })
+                .await;
+            if let Err(error) = started {
+                // Another task of this kind is running, or the task couldn't be kept: nothing is waiting on this one.
+                tracing::debug!(%error, "credits aren't being looked for as a task");
+                if let Ok(mut q) = this.work.credits.lock() {
+                    q.clear();
                 }
+                this.work.credits_running.store(false, Ordering::SeqCst);
             }
-            this.work.credits_running.store(false, Ordering::SeqCst);
         });
     }
 
@@ -198,8 +226,23 @@ impl ScanHooks for Describing {
         self.0.match_music_after_scan(library);
         if let Ok(sources) = self.0.sources().await {
             // Titles matched before credits were kept: a bounded batch each scan.
-            if let Err(error) = self.0.library.backfill_credits(library, &sources).await {
-                tracing::warn!(library, %error, "credits couldn't be filled in");
+            let (shared, library_id) = (Arc::clone(&self.0), library);
+            let started = self
+                .0
+                .core
+                .start_task("credits-fill", "Filling in credits", move |progress| async move {
+                    progress.report(None, "in a bounded batch".to_owned());
+                    match shared.library.backfill_credits(library_id, &sources).await {
+                        Ok(n) => Ok(format!("{n} titles had their credits filled in")),
+                        Err(error) => {
+                            tracing::warn!(library = library_id, %error, "credits couldn't be filled in");
+                            Err(wms_core::Unfinished::Failed(error.to_string()))
+                        }
+                    }
+                })
+                .await;
+            if let Err(error) = started {
+                tracing::debug!(library, %error, "credits aren't being filled in as a task");
             }
         }
         if let Err(error) = self.0.library.fix_stale_art(library).await {

@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What a `.wittyinfo` says to the player and to the editor (LIB-057): whether a file fits the cut it is used on, the
+//! season's and the show's files an episode falls back on, the video's own chapters, and everything playing takes from
+//! the files: skip ranges, scenes in place of chapters, content filters and where to start.
+
+use wms_db::rusqlite::{self, OptionalExtension};
+use wms_scan::markers::{self, Layer, Source};
+use wms_scan::sidecars::wittyinfo::{self, Fit, Info, Match};
+
+use crate::wittyinfo::{InfoOrigin, InfoTarget, LoadedInfo};
+use crate::{Error, Library};
+
+/// What a season's or a show's file holds, briefly.
+#[derive(Debug, Clone)]
+pub struct InfoSummary {
+    /// Where it came from.
+    pub origin: Option<InfoOrigin>,
+    /// How many skip ranges it has.
+    pub segments: usize,
+    /// Why a file there can't be used.
+    pub error: Option<String>,
+}
+
+/// An item's own file, and the season's and the show's it falls back on.
+#[derive(Debug, Clone)]
+pub struct ItemInfos {
+    /// The item's own.
+    pub item: LoadedInfo,
+    /// How the item's own fits this cut; none when there is no file.
+    pub fit: Option<Match>,
+    /// The season's, for an episode.
+    pub season: Option<LoadedInfo>,
+    /// The show's, for an episode.
+    pub show: Option<LoadedInfo>,
+}
+
+impl ItemInfos {
+    /// The item's file when it is usable on this cut.
+    pub fn usable(&self) -> Option<Info> {
+        let usable = self.fit.as_ref().is_some_and(|m| m.usable);
+        usable.then(|| self.item.archive.as_ref().and_then(|a| a.info().ok())).flatten()
+    }
+}
+
+/// The video's own chapter.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileChapter {
+    /// Where it starts.
+    pub start_sec: f64,
+    /// Its title.
+    pub title: String,
+}
+
+/// A scene a file names, in place of the video's chapters.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InfoScene {
+    /// Where it starts.
+    pub start_ms: i64,
+    /// Its title.
+    pub title: String,
+    /// The moment to show as its picture.
+    pub thumbnail_ms: Option<i64>,
+}
+
+/// Content a viewer may not want; their own settings decide what is done.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InfoFilter {
+    /// What kind.
+    pub category: String,
+    /// 1 mild, 2 moderate, 3 strong; 0 not said.
+    pub severity: i64,
+    /// Start.
+    pub start_ms: i64,
+    /// End.
+    pub end_ms: i64,
+    /// skip, mute or warn.
+    pub action: String,
+    /// A label.
+    pub label: String,
+}
+
+/// What playing takes from an item's `.wittyinfo` files.
+#[derive(Debug, Clone, Default)]
+pub struct InfoPlayback {
+    /// Where the item's own file came from; none when it has none.
+    pub origin: Option<InfoOrigin>,
+    /// How the item's file fits this cut.
+    pub fit: Option<Match>,
+    /// A season's or a show's file adds times.
+    pub defaults: bool,
+    /// The skip ranges of each file, most trusted first, ready to merge with what else is known of the video.
+    pub segments: Vec<Layer>,
+    /// Scenes, to be shown in place of the video's chapters when there are any.
+    pub scenes: Vec<InfoScene>,
+    /// Content filters.
+    pub filters: Vec<InfoFilter>,
+    /// Where playing starts the first time.
+    pub start_at_ms: Option<i64>,
+    /// Louder or quieter by this much.
+    pub volume_db: Option<f64>,
+    /// The picture's shape, for a file that says it wrong.
+    pub aspect_ratio: String,
+    /// The language the labels and scene titles are in.
+    pub language: String,
+    /// off, forced or always.
+    pub subtitle_mode: String,
+    /// The subtitle language to prefer.
+    pub subtitle_language: String,
+    /// The audio language to prefer.
+    pub audio_language: String,
+}
+
+fn ms(sec: f64) -> i64 {
+    (sec * 1000.0).round() as i64
+}
+
+fn summary_of(l: &LoadedInfo) -> InfoSummary {
+    InfoSummary {
+        origin: l.origin,
+        segments: l
+            .archive
+            .as_ref()
+            .and_then(|a| a.manifest.get("segments"))
+            .and_then(|v| v.as_array())
+            .map_or(0, Vec::len),
+        error: l.file_error.clone(),
+    }
+}
+
+impl Library {
+    /// An item's `.wittyinfo` and how it fits the cut, with the season's and the show's it falls back on.
+    pub async fn item_infos(&self, item: i64) -> Result<ItemInfos, Error> {
+        let own = self.info_load(InfoTarget::Item(item)).await?;
+        let fit = self.info_fit(&own).await;
+        let parents = self
+            .db
+            .read(move |c| {
+                // An episode sits in a season, a season in a show.
+                let row = |id: i64| -> rusqlite::Result<Option<(Option<i64>, String, Option<i64>)>> {
+                    c.query_row("SELECT parent_id, kind, number FROM items WHERE id = ?1", [id], |r| {
+                        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                    })
+                    .optional()
+                };
+                let mut out = None;
+                if let Some((Some(season_id), kind, _)) = row(item)?
+                    && kind == "episode"
+                    && let Some((Some(show), skind, number)) = row(season_id)?
+                    && skind == "season"
+                {
+                    out = Some((show, u32::try_from(number.unwrap_or(0).max(0)).unwrap_or(0)));
+                }
+                Ok::<_, Error>(out)
+            })
+            .await?;
+        let (mut season, mut show) = (None, None);
+        if let Some((show_id, number)) = parents {
+            season = Some(self.info_load(InfoTarget::Season(show_id, number)).await?);
+            show = Some(self.info_load(InfoTarget::Show(show_id)).await?);
+        }
+        Ok(ItemInfos { item: own, fit, season, show })
+    }
+
+    /// How a loaded file fits the cut it is used on: by its fingerprint when it has one, else by the video's length.
+    /// A file someone said to use anyway is used.
+    pub async fn info_fit(&self, loaded: &LoadedInfo) -> Option<Match> {
+        let archive = loaded.archive.as_ref()?;
+        let Ok(info) = archive.info() else { return None };
+        let duration = loaded.runtime_ms.map_or(0.0, |m| m as f64 / 1000.0);
+        let media = loaded.media.clone().filter(|_| info.identity.as_ref().is_some_and(|i| i.fingerprint.is_some()));
+        let fingerprint = match media {
+            Some(path) => {
+                tokio::task::spawn_blocking(move || wittyinfo::fingerprint_file(&path).ok()).await.ok().flatten()
+            }
+            None => None,
+        };
+        let mut m = info.match_video(duration, fingerprint.as_ref());
+        if !m.usable && loaded.force {
+            m.result = Fit::Forced;
+            m.usable = true;
+        }
+        Some(m)
+    }
+
+    /// What a season's and a show's file hold, for an episode's editor.
+    pub fn info_summaries(infos: &ItemInfos) -> (Option<InfoSummary>, Option<InfoSummary>) {
+        (infos.season.as_ref().map(summary_of), infos.show.as_ref().map(summary_of))
+    }
+
+    /// The chapters in the video file itself, from what the probe found.
+    pub async fn info_chapters(&self, item: i64) -> Result<Vec<FileChapter>, Error> {
+        let probe: Option<String> = self
+            .db
+            .read(move |c| {
+                Ok::<_, Error>(
+                    c.query_row(
+                        "SELECT probe FROM media_files WHERE item_id = ?1 AND missing = 0 ORDER BY part LIMIT 1",
+                        [item],
+                        |r| r.get::<_, Option<String>>(0),
+                    )
+                    .optional()?
+                    .flatten(),
+                )
+            })
+            .await?;
+        let Some(info) = probe.and_then(|p| serde_json::from_str::<wms_media::MediaInfo>(&p).ok()) else {
+            return Ok(Vec::new());
+        };
+        Ok(info
+            .chapters
+            .iter()
+            .map(|c| FileChapter { start_sec: c.start_ms as f64 / 1000.0, title: c.title.clone().unwrap_or_default() })
+            .collect())
+    }
+
+    /// What playing takes from an item's `.wittyinfo` files: skip ranges (which the caller merges with the other
+    /// sources of markers), scenes, content filters, where to start, and the file's playback preferences. A file made
+    /// for another cut gives nothing unless someone said to use it anyway; a season's or a show's file gives times.
+    pub async fn wittyinfo_playback(&self, item: i64) -> Result<InfoPlayback, Error> {
+        let infos = self.item_infos(item).await?;
+        let mut out = InfoPlayback { origin: infos.item.origin, fit: infos.fit.clone(), ..InfoPlayback::default() };
+        let layer = |info: &Info, source| {
+            let (markers, absent) = markers::from_wittyinfo(info, source);
+            Layer { source, markers, absent }
+        };
+        let usable = infos.usable();
+        if let Some(info) = &usable {
+            out.segments.push(layer(info, Source::Wittyinfo));
+            out.scenes = info
+                .scenes
+                .iter()
+                .map(|s| InfoScene {
+                    start_ms: ms(s.start.0),
+                    title: s.title.clone(),
+                    thumbnail_ms: s.thumbnail_at.map(|t| ms(t.0)),
+                })
+                .collect();
+            out.filters = info
+                .filters
+                .iter()
+                .map(|f| InfoFilter {
+                    category: f.category.clone(),
+                    severity: f.severity,
+                    start_ms: ms(f.start.0),
+                    end_ms: ms(f.end.0),
+                    action: f.action.clone(),
+                    label: f.label.clone(),
+                })
+                .collect();
+            out.language = info.language.clone();
+            if let Some(p) = &info.playback {
+                out.start_at_ms = p.start_at.map(|s| ms(s.0));
+                out.volume_db = p.volume_db;
+                out.aspect_ratio = p.aspect_ratio.clone();
+                out.subtitle_mode = p.subtitle_mode.clone();
+                out.subtitle_language = p.subtitle_language.clone();
+                out.audio_language = p.audio_language.clone();
+            }
+        }
+        for (loaded, source) in [(&infos.season, Source::SeasonInfo), (&infos.show, Source::ShowInfo)] {
+            if let Some(info) = loaded.as_ref().and_then(|l| l.archive.as_ref()).and_then(|a| a.info().ok()) {
+                out.defaults = true;
+                out.segments.push(layer(&info, source));
+            }
+        }
+        Ok(out)
+    }
+}

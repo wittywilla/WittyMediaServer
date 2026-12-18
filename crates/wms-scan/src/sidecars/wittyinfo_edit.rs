@@ -14,7 +14,10 @@ use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
 use serde_json::{Map, Value, json};
 
-use super::wittyinfo::{InfoError, MAX_FILE, MAX_MANIFEST, MAX_MEMBERS, MAX_RATIO, VERSION, parse, parse_clock};
+use super::wittyinfo::{
+    InfoError, MAX_FILE, MAX_MANIFEST, MAX_MEMBERS, MAX_RATIO, VERSION, parse, parse_clock, parse_manifest,
+};
+use super::wittyinfo_check::{Problem, check};
 
 /// One picture, unpacked.
 pub const MAX_IMAGE: usize = 16 << 20;
@@ -31,6 +34,19 @@ pub const SUBTITLE_EXTS: [&str; 4] = [".srt", ".vtt", ".ass", ".ssa"];
 
 fn bad(s: impl Into<String>) -> InfoError {
     InfoError(s.into())
+}
+
+/// Every problem, in one error: the first few, then how many more.
+pub fn problems_error(problems: &[Problem]) -> InfoError {
+    let shown: Vec<String> = problems.iter().take(5).map(Problem::to_string).collect();
+    let more = problems.len().saturating_sub(5);
+    let tail = if more > 0 { format!("; and {more} more") } else { String::new() };
+    InfoError(format!(
+        "{} problem{}: {}{tail}",
+        problems.len(),
+        if problems.len() == 1 { "" } else { "s" },
+        shown.join("; ")
+    ))
 }
 
 /// Whether a name is a safe archive member name: letters, digits, dot, dash, underscore and space, in at most three
@@ -228,15 +244,37 @@ impl Archive {
         };
         let m = manifest.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(&manifest);
         match serde_json::from_slice::<Value>(m) {
-            Ok(Value::Object(manifest)) => Ok(Archive { manifest, files }),
+            Ok(Value::Object(manifest)) => {
+                let a = Archive { manifest, files };
+                let problems = a.problems();
+                if problems.is_empty() { Ok(a) } else { Err(problems_error(&problems)) }
+            }
             Ok(_) => Err(bad("the manifest is not an object")),
             Err(e) => Err(bad(format!("line {}: {e}", e.line()))),
         }
     }
 
+    /// What the manifest says, read as the library reads a file.
+    pub fn info(&self) -> Result<super::wittyinfo::Info, InfoError> {
+        let names: Vec<String> = self.files.keys().cloned().collect();
+        let body = serde_json::to_vec(&Value::Object(self.manifest.clone())).map_err(|e| bad(e.to_string()))?;
+        parse_manifest(&body, &names)
+    }
+
+    /// Whether this is a `.wittyaudio`.
+    pub fn is_audio(&self) -> bool {
+        self.manifest.get("format").and_then(Value::as_str) == Some("wittyaudio")
+    }
+
+    /// Everything wrong with the file: its manifest, and the names it gives.
+    pub fn problems(&self) -> Vec<Problem> {
+        check(&self.manifest, &self.files)
+    }
+
     /// What the file is for: item, season or show.
     pub fn scope(&self) -> String {
-        self.manifest.get("scope").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or("item").to_owned()
+        let default = if self.is_audio() { "song" } else { "item" };
+        self.manifest.get("scope").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or(default).to_owned()
     }
 
     /// Says what the file is for, and which season when it is for one.
@@ -394,7 +432,9 @@ impl Archive {
     /// and pictures and subtitles nothing names any more dropped.
     pub fn tidy(&mut self) {
         let m = &mut self.manifest;
-        m.insert("format".into(), json!("wittyinfo"));
+        if m.get("format").and_then(Value::as_str) != Some("wittyaudio") {
+            m.insert("format".into(), json!("wittyinfo"));
+        }
         let version = m.get("version").and_then(Value::as_u64).unwrap_or(0).max(u64::from(VERSION));
         m.insert("version".into(), json!(version));
         let scope = self.scope();
@@ -431,7 +471,8 @@ impl Archive {
         if manifest.len() as u64 > MAX_MANIFEST {
             return Err(bad(format!("the manifest is larger than {} KB", MAX_MANIFEST >> 10)));
         }
-        parse(&manifest)?;
+        let names: Vec<String> = self.files.keys().cloned().collect();
+        parse_manifest(&manifest, &names)?;
         let used: BTreeSet<String> = self.artwork().into_values().flatten().chain(self.subtitle_files()).collect();
         for name in used {
             if !self.files.contains_key(&name) {

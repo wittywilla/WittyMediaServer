@@ -19,6 +19,7 @@ mod rules;
 mod scan;
 mod search;
 mod wittyinfo;
+mod wittyinfo_play;
 
 use std::time::SystemTime;
 
@@ -52,6 +53,7 @@ pub use scan::{
 };
 pub use search::fts_query;
 pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
+pub use wittyinfo_play::{FileChapter, InfoFilter, InfoPlayback, InfoScene, InfoSummary, ItemInfos};
 use wms_core::Core;
 use wms_db::Db;
 

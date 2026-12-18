@@ -89,18 +89,13 @@ def modules(t):
                 problems.append(f"{mid} didn't turn on: {a!r}")
         assert not problems, "\n".join(problems)
 
-    @t.step(["SDK-032", "SDK-057"], "each module's own GET routes answer through the server, for whoever may call them",
-            owner="sdk")
+    @t.step(["SDK-057"], "the server lets only the right people call each module's routes", owner="core")
     def _():
         t.need(installed, "no module installed")
         problems, called = [], 0
         for mid, (m, man, routes) in installed.items():
             for path, op, auth in simple_gets(routes):
-                who = t.admin if auth == "admin" else t.wants("adult")
-                a = who.raw("GET", f"/modules/{mid}{path}")
                 called += 1
-                if a.status >= 500 or a.code == "WM5004" or (a.status == 404 and a.code is None):
-                    problems.append(f"{mid} {op} GET {path}: {a!r}")
                 if auth == "admin":
                     b = t.wants("adult").raw("GET", f"/modules/{mid}{path}")
                     if b.status != 403:
@@ -108,22 +103,38 @@ def modules(t):
                 if auth != "public" and t.server.client().raw("GET", f"/modules/{mid}{path}").status != 401:
                     problems.append(f"{mid} {op} answered someone signed out")
         assert called, "no module has a GET route without parameters"
-        # A module that calls back into the host for something the host doesn't answer yet (WM3001) fails its own
-        # route through no fault of the route: those are pending on the host piece, with core's reasons.
-        import re
-        gaps = host_gaps(t)
-        real, waiting = [], []
-        for line in problems:
-            mid = line.split(" ", 1)[0]
-            said = re.search(r"nothing answers (\w+)", line)
-            if said:
-                gaps.setdefault(mid, set()).add(said.group(1))
-            (waiting if (said or mid in gaps) and "HTTP 50" in line else real).append(line)
-        assert not real, f"{len(real)} of {called} calls went wrong:\n" + "\n".join(real[:40])
-        if waiting:
-            why = sorted({f"{op} ({HOST_OPS.get(op, 'not in the module host yet')})" for m in gaps for op in gaps[m]})
-            raise Pending(f"{len(waiting)} of {called} calls wait for host callbacks the module host doesn't answer yet: "
-                          + "; ".join(why))
+        assert not problems, f"{len(problems)} of {called} routes let the wrong person in:\n" + "\n".join(problems[:40])
+
+    # Each module's own answers are that module's: a route it declares and doesn't answer yet is reported to its
+    # owner, and doesn't fail the server's run. A route that fails only because the module host doesn't answer a
+    # callback yet (WM3001) is pending on that host piece.
+    owners = {b["id"]: b.get("owner", "sdk") for b in (t.ctx.packages or {}).get("built", [])}
+    for mid in sorted(installed):
+        @t.step(["SDK-032"], f"{mid}'s own GET routes answer through the server", owner=owners.get(mid, "sdk"),
+                gating=False)
+        def _(mid=mid):
+            import re
+            m, man, routes = installed[mid]
+            problems, called = [], 0
+            for path, op, auth in simple_gets(routes):
+                who = t.admin if auth == "admin" else t.wants("adult")
+                a = who.raw("GET", f"/modules/{mid}{path}")
+                called += 1
+                if a.status >= 500 or a.code == "WM5004" or (a.status == 404 and a.code is None):
+                    problems.append(f"{op} GET {path}: {a!r}")
+            t.need(called, f"{mid} has no GET route without parameters")
+            gaps = set(host_gaps(t).get(mid, set()))
+            real, waiting = [], []
+            for line in problems:
+                said = re.search(r"nothing answers (\w+)", line)
+                if said:
+                    gaps.add(said.group(1))
+                (waiting if (said or gaps) and "HTTP 50" in line else real).append(line)
+            assert not real, f"{len(real)} of {called} routes went wrong:\n" + "\n".join(real[:40])
+            if waiting:
+                why = sorted(f"{op} ({HOST_OPS.get(op, 'not in the module host yet')})" for op in gaps)
+                raise Pending(f"{len(waiting)} of {called} routes wait for host callbacks the module host doesn't "
+                              "answer yet: " + "; ".join(why))
 
     @t.step(["SDK-034"], "each module's views are served to the apps")
     def _():
@@ -197,7 +208,11 @@ def host_gaps(t):
     except (OSError, AttributeError):
         return gaps
     for line in text.splitlines():
-        m = re.search(r"nothing answers (\w+).*?module=\"?([\w-]+)", line)
-        if m:
-            gaps.setdefault(m.group(2), set()).add(m.group(1))
+        m = re.search(r"nothing answers (\w+)", line)
+        if not m:
+            continue
+        # The module is named as module="id" or, in newer logs, by its crate: "target":"wittyphotos::model".
+        who = re.search(r'module=\"?([\w-]+)', line) or re.search(r'"target":"([a-z0-9_]+)::', line)
+        if who:
+            gaps.setdefault(who.group(1).replace("_", ""), set()).add(m.group(1))
     return gaps

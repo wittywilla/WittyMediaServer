@@ -3,7 +3,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { IconMore, IconSortDown, IconSortUp } from '../icons'
 import { IconButton, RowSheet, Rows } from '../ui'
-import { useMedia } from '../shell/useNav'
+import { useMedia } from '../ui/useMedia'
 import { useSubBar } from '../shell/useSubBar'
 import './libraryheader.css'
 import { t, tx } from '../i18n'

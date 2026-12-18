@@ -8,7 +8,7 @@ import {
   Button, Card, Chip, Chips, DataTable, Dialog, EmptyState, Field, IconButton, Input, LinkButton, LoadError, Menu, Notice, PosterCard, Progress, ProgressRing, Segmented, Select, Sheet, Shelf,
   Skeleton, SkeletonGrid, Spinner, Switch, Tabs, Textarea, Tooltip, ask, toast, type Column,
 } from '../ui'
-import { Placeholder } from '../components/common'
+import { Placeholder } from '../ui/Placeholder'
 import { t, tk, tx } from '../i18n'
 
 // Every shared part in one place, in whatever theme is in use, for administrators

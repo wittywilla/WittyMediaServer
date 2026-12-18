@@ -17,10 +17,11 @@ const WatchParty = lazy(() => import('../remote/WatchParty'))
 const WhereToWatch = lazy(() => import('../components/WhereToWatch'))
 const TitleCanvas = lazy(() => import('../canvas/CanvasVideo').then((m) => ({ default: m.TitleCanvas })))
 const CanvasManager = lazy(() => import('../canvas/CanvasManager'))
-import { BackLink, EmptyState, LoadError, PageSkeleton, artHue, isGeneratedArt } from '../components/common'
+import { BackLink, EmptyState, LoadError, PageSkeleton, isGeneratedArt } from '../components/common'
+import { artHue } from '../ui/Placeholder'
 import { IconDevices, IconDisc, IconEdit, IconFilm, IconImage, IconInfo, IconMenu, IconMore, IconNext, IconPlay, IconRefresh, IconRight, IconSettings, IconStar, IconUsers } from '../icons'
 import { IconButton, RowSheet, Rows, SheetRow } from '../ui'
-import { useMedia } from '../shell/useNav'
+import { useMedia } from '../ui/useMedia'
 import { useApp } from '../state'
 import { fileSizeText } from '../sizeText'
 import LegalNote from '../components/LegalNote'

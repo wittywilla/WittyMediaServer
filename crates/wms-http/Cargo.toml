@@ -59,5 +59,4 @@ ed25519-dalek.workspace = true
 wms-update = { workspace = true, features = ["dev-feed"] }
 wms-diag.workspace = true
 wms-log.workspace = true
-tracing-subscriber.workspace = true
 wms-modules.workspace = true

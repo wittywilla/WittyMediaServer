@@ -582,7 +582,7 @@ pub static OPERATIONS: &[Operation] = &[
         id: "setPlaybackRate",
         method: "PUT",
         path: "/playbacks/{playbackId}/rate",
-        auth: Auth::Public,
+        auth: Auth::User,
         planned: false,
         max_body: None,
     },
@@ -590,7 +590,7 @@ pub static OPERATIONS: &[Operation] = &[
         id: "getPlaybackWork",
         method: "GET",
         path: "/playbacks/{playbackId}/work",
-        auth: Auth::Public,
+        auth: Auth::User,
         planned: false,
         max_body: None,
     },
@@ -1056,6 +1056,7 @@ pub trait PlaybackApi: Host {
         &self,
         ctx: Self::Ctx,
         playback_id: String,
+        query: GetPlaybackPlaylistQuery,
     ) -> impl Future<Output = Outcome<Response>> + Send;
     /// One piece of an HLS playback, made when it is asked for.
     fn get_playback_segment(
@@ -1063,6 +1064,7 @@ pub trait PlaybackApi: Host {
         ctx: Self::Ctx,
         playback_id: String,
         segment: String,
+        query: GetPlaybackSegmentQuery,
     ) -> impl Future<Output = Outcome<Response>> + Send;
     /// The subtitles of a playback, as WebVTT (N.vtt) or as an HLS playlist of that file (N.m3u8).
     fn get_playback_subtitles(
@@ -2007,7 +2009,8 @@ pub fn router<
             routing::get(|State(host): State<S>, params: RawPathParams, request: Request| async move {
                 rt::run(host, &OPERATIONS[71], params, request, |host, ctx, call| async move {
                     let playback_id = call.path("playbackId")?;
-                    let reply = host.get_playback_playlist(ctx, playback_id).await?;
+                    let query = call.query()?;
+                    let reply = host.get_playback_playlist(ctx, playback_id, query).await?;
                     Ok(rt::raw(reply))
                 })
                 .await
@@ -2019,7 +2022,8 @@ pub fn router<
                 rt::run(host, &OPERATIONS[72], params, request, |host, ctx, call| async move {
                     let playback_id = call.path("playbackId")?;
                     let segment = call.path("segment")?;
-                    let reply = host.get_playback_segment(ctx, playback_id, segment).await?;
+                    let query = call.query()?;
+                    let reply = host.get_playback_segment(ctx, playback_id, segment, query).await?;
                     Ok(rt::raw(reply))
                 })
                 .await

@@ -3216,6 +3216,9 @@ pub struct PlaybackRequest {
     #[serde(rename = "measuredKbps")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub measured_kbps: Option<i32>,
+    /// `streaming`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streaming: Option<StreamingMode>,
 }
 
 impl Validate for PlaybackRequest {
@@ -3247,7 +3250,44 @@ impl Validate for PlaybackRequest {
         if let Some(v) = &self.measured_kbps {
             check::range(i64::from(*v), Some(0), None, &format!("{at}/measuredKbps"))?;
         }
+        if let Some(v) = &self.streaming {
+            v.validate(&format!("{at}/streaming"))?;
+        }
         Ok(())
+    }
+}
+
+/// standard is one stream, made as good as the settings allow. robust offers a ladder of steady rates chosen from measuredKbps, in short pieces, for a poor connection. Left out, the server's setting decides for viewers away from home.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum StreamingMode {
+    /// `standard`
+    #[serde(rename = "standard")]
+    Standard,
+    /// `robust`
+    #[serde(rename = "robust")]
+    Robust,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl StreamingMode {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::Robust => "robust",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for StreamingMode {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of standard, robust")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -5386,6 +5426,42 @@ pub struct StopPlaybackQuery {
 
 impl Validate for StopPlaybackQuery {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `getPlaybackPlaylist` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetPlaybackPlaylistQuery {
+    /// Which step of a ladder, as the master playlist names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rung: Option<i32>,
+}
+
+impl Validate for GetPlaybackPlaylistQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.rung {
+            check::range(i64::from(*v), Some(0), Some(20), &format!("{at}/rung"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getPlaybackSegment` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetPlaybackSegmentQuery {
+    /// Which step of a ladder, as its playlist names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rung: Option<i32>,
+}
+
+impl Validate for GetPlaybackSegmentQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.rung {
+            check::range(i64::from(*v), Some(0), Some(20), &format!("{at}/rung"))?;
+        }
         Ok(())
     }
 }

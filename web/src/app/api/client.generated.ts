@@ -690,7 +690,11 @@ export interface PlaybackRequest {
   videoTrack?: number
   /** What the connection carried in the app's own test. */
   measuredKbps?: number
+  streaming?: StreamingMode
 }
+
+/** standard is one stream, made as good as the settings allow. robust offers a ladder of steady rates chosen from measuredKbps, in short pieces, for a poor connection. Left out, the server's setting decides for viewers away from home. */
+export type StreamingMode = 'standard' | 'robust' | (string & {})
 
 /** What the device can play. Only what is listed here is ever sent to it. Names are FFmpeg's, in lower case. What a decoder can do and what the screen can show are said apart: a stream is fitted to both. */
 export interface PlaybackDevice {
@@ -1442,6 +1446,18 @@ export interface StopPlaybackQuery {
   gone?: boolean
 }
 
+/** What `getPlaybackPlaylist` can be asked. */
+export interface GetPlaybackPlaylistQuery {
+  /** Which step of a ladder, as the master playlist names it. */
+  rung?: number
+}
+
+/** What `getPlaybackSegment` can be asked. */
+export interface GetPlaybackSegmentQuery {
+  /** Which step of a ladder, as its playlist names it. */
+  rung?: number
+}
+
 /** What `getSpeedTest` can be asked. */
 export interface GetSpeedTestQuery {
   /** How many kilobytes. 512 when left out. */
@@ -1751,20 +1767,20 @@ export const getPlaybackMaster = (http: Http, playbackId: string, options?: Opti
  *
  * This only makes the address, without the base, for the app to open with its own reader.
  */
-export const getPlaybackPlaylistPath = (playbackId: string): string => `/playbacks/${segment(playbackId)}/playlist.m3u8`
+export const getPlaybackPlaylistPath = (playbackId: string, query?: GetPlaybackPlaylistQuery): string => `/playbacks/${segment(playbackId)}/playlist.m3u8${search(query)}`
 
 /** The media playlist of an HLS playback. */
-export const getPlaybackPlaylist = (http: Http, playbackId: string, options?: Options): Promise<Response> => http.raw('GET', getPlaybackPlaylistPath(playbackId), undefined, options)
+export const getPlaybackPlaylist = (http: Http, playbackId: string, query?: GetPlaybackPlaylistQuery, options?: Options): Promise<Response> => http.raw('GET', getPlaybackPlaylistPath(playbackId, query), undefined, options)
 
 /**
  * One piece of an HLS playback, made when it is asked for.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
  */
-export const getPlaybackSegmentPath = (playbackId: string, segment_: string): string => `/playbacks/${segment(playbackId)}/segments/${segment(segment_)}`
+export const getPlaybackSegmentPath = (playbackId: string, segment_: string, query?: GetPlaybackSegmentQuery): string => `/playbacks/${segment(playbackId)}/segments/${segment(segment_)}${search(query)}`
 
 /** One piece of an HLS playback, made when it is asked for. */
-export const getPlaybackSegment = (http: Http, playbackId: string, segment_: string, options?: Options): Promise<Response> => http.raw('GET', getPlaybackSegmentPath(playbackId, segment_), undefined, options)
+export const getPlaybackSegment = (http: Http, playbackId: string, segment_: string, query?: GetPlaybackSegmentQuery, options?: Options): Promise<Response> => http.raw('GET', getPlaybackSegmentPath(playbackId, segment_, query), undefined, options)
 
 /**
  * The subtitles of a playback, as WebVTT (N.vtt) or as an HLS playlist of that file (N.m3u8).

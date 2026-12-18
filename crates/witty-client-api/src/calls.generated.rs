@@ -389,15 +389,24 @@ impl<T: Transport> Client<T> {
     /// The media playlist of an HLS playback.
     ///
     /// This only makes the address, for the app to open with its own reader.
-    pub fn get_playback_playlist_path(&self, playback_id: &str) -> Result<String, Error> {
-        path(&["playbacks", playback_id, "playlist.m3u8"])
+    pub fn get_playback_playlist_path(
+        &self,
+        playback_id: &str,
+        query: &GetPlaybackPlaylistQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["playbacks", playback_id, "playlist.m3u8"])?, query)
     }
 
     /// One piece of an HLS playback, made when it is asked for.
     ///
     /// This only makes the address, for the app to open with its own reader.
-    pub fn get_playback_segment_path(&self, playback_id: &str, segment: &str) -> Result<String, Error> {
-        path(&["playbacks", playback_id, "segments", segment])
+    pub fn get_playback_segment_path(
+        &self,
+        playback_id: &str,
+        segment: &str,
+        query: &GetPlaybackSegmentQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["playbacks", playback_id, "segments", segment])?, query)
     }
 
     /// The subtitles of a playback, as WebVTT (N.vtt) or as an HLS playlist of that file (N.m3u8).

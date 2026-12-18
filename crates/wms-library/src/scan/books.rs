@@ -257,7 +257,7 @@ pub fn epub_protection(path: &Path) -> Option<Protection> {
         zip.by_name(chapter).ok()?.take(4096).read_to_end(&mut head).ok()?;
         (!reads_as_text(&head)).then_some(Protection::Copy)
     };
-    let Some(enc) = find("META-INF/encryption.xml") else { return None };
+    let enc = find("META-INF/encryption.xml")?;
     let mut raw = Vec::new();
     let read = zip.by_name(&enc).ok().map(|e| e.take(8 << 20).read_to_end(&mut raw));
     if !matches!(read, Some(Ok(_))) {

@@ -510,3 +510,55 @@ async fn probing_gives_length_chapters_and_markers() {
     assert_eq!(m, vec![vec!["intro", "chapters", "0", "1000"]]);
     assert_eq!(w.rows("SELECT count(*) FROM media_files WHERE probe IS NOT NULL").await, vec![vec!["1"]]);
 }
+
+#[tokio::test]
+async fn a_locked_book_gives_way_to_a_format_that_opens() {
+    use std::io::Write;
+    let w = world().await;
+    let root = w.folder("books");
+    let locked = root.join("Tale.epub");
+    let mut z = zip::ZipWriter::new(std::fs::File::create(&locked).unwrap());
+    z.start_file("META-INF/encryption.xml", zip::write::SimpleFileOptions::default()).unwrap();
+    z.write_all(
+        b"<encryption><EncryptedData><EncryptionMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#aes128-cbc\"/><CipherData><CipherReference URI=\"OEBPS/ch1.xhtml\"/></CipherData></EncryptedData></encryption>",
+    )
+    .unwrap();
+    z.finish().unwrap();
+    std::fs::write(root.join("Tale.pdf"), b"%PDF-1.4\n<< /Title (A Tale) >>\n%%EOF").unwrap();
+    std::fs::write(root.join("Other.pdf"), b"%PDF-1.4\n<< /Encrypt 1 0 R >>\n%%EOF").unwrap();
+    let id = w.add(LibraryKind::Books, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w.rows("SELECT title, json_extract(extra, '$.format'), json_extract(extra, '$.protected') FROM items ORDER BY title").await;
+    assert_eq!(rows, vec![vec!["Other", "pdf", "1"], vec!["A Tale", "pdf", "-"]]);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_that_leaves_the_library_is_not_followed() {
+    let w = world().await;
+    let root = w.folder("films");
+    let outside = w.folder("elsewhere");
+    big(&outside.join("Secret (2001).mkv"), MB6);
+    big(&root.join("Inside (2002).mkv"), MB6);
+    std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+    let id = w.add(LibraryKind::Movies, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT title FROM items").await, vec![vec!["Inside"]]);
+}
+
+#[tokio::test]
+async fn a_cd_image_with_a_track_sheet_is_one_disc() {
+    let w = world().await;
+    let root = w.folder("music");
+    std::fs::write(root.join("Album One.cue"), "FILE \"Album One.bin\" BINARY\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n").unwrap();
+    big(&root.join("Album One.bin"), 2352 * 100);
+    std::fs::write(root.join("Not A Disc.cue"), "hello").unwrap();
+    let id = w.add(LibraryKind::Music, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let rows = w.rows("SELECT count(*) FROM items WHERE kind = 'track'").await;
+    assert_eq!(rows, vec![vec!["1"]], "the sheet is the disc, the raw file beside it is not another");
+    assert!(s.status(id).problems.iter().any(|p| p.path.ends_with("Not A Disc.cue")));
+}

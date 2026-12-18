@@ -314,6 +314,286 @@ export interface AgeLimit {
   unrated: boolean
 }
 
+export interface ItemList {
+  items: Item[]
+}
+
+export interface Recommended {
+  items: Item[]
+  /** The genres they were picked for, such as "Comedy and Drama". Empty when nothing was. */
+  because: string
+}
+
+export interface ReviewEntry {
+  /** The title or show, when the line is one. */
+  id?: string
+  name: string
+  sub?: string
+  seconds: number
+}
+
+export interface YearReview {
+  year: number
+  seconds: number
+  /** How many titles. */
+  items: number
+  /** On how many days. */
+  days: number
+  /** The most days in a row. */
+  longestRun: number
+  /** YYYYMMDD. */
+  busiestDay?: number
+  busiestSeconds?: number
+  /** Time by kind of library. */
+  byType: ReviewEntry[]
+  /** Twelve numbers, January first. */
+  byMonth: number[]
+  topTitles: ReviewEntry[]
+  topShows: ReviewEntry[]
+  topArtists: ReviewEntry[]
+  topCreators: ReviewEntry[]
+  topGenres: ReviewEntry[]
+  /** The years with something watched, newest first. */
+  years: number[]
+}
+
+export interface WatchTotal {
+  id: string
+  name: string
+  seconds: number
+  /** How many accounts watched it. */
+  people: number
+  /** How many titles of it were watched. */
+  titles: number
+}
+
+export interface WatchStats {
+  totals: WatchTotal[]
+}
+
+export interface ForYouCard {
+  item: Item
+  /** Why it is there, such as "More from a creator". Left out when there is nothing to say. */
+  reason?: string
+}
+
+export interface ForYouPage {
+  cards: ForYouCard[]
+  more: boolean
+}
+
+export interface Reaction {
+  /** 1 likes, -1 dislikes, 0 clears. */
+  value: number
+}
+
+export interface ViewEvent {
+  seconds?: number
+  completed?: boolean
+  skipped?: boolean
+}
+
+export interface RecentSearches {
+  recent: string[]
+}
+
+export interface RememberedSearch {
+  q: string
+}
+
+export type CollectionKind = 'manual' | 'smart' | (string & {})
+
+/** What a smart playlist asks for. Everything is optional and all of it must hold. */
+export interface CollectionRule {
+  /** Only these libraries. */
+  libraries?: number[]
+  /** Only libraries of these kinds, such as movies or music. */
+  libraryTypes?: string[]
+  /** Any of these genres. */
+  genres?: string[]
+  /** Any of these tags. */
+  tags?: string[]
+  /** Words in the title, the original title or the overview. */
+  search?: string
+  /** An artist, album artist or studio. */
+  artist?: string
+  yearFrom?: number
+  yearTo?: number
+  ratingMin?: number
+  runtimeMinSec?: number
+  runtimeMaxSec?: number
+  /** yes, no or started: what this account has watched. Left out is either. */
+  watched?: string
+  /** Only what this account liked. */
+  liked?: boolean
+  addedWithinDays?: number
+  /** added (the default), title, year, rating, runtime, random or played. */
+  sort?: string
+  desc?: boolean
+  /** At most this many titles. 500 when left out. */
+  limit?: number
+  /** Episodes too. */
+  episodes?: boolean
+}
+
+export interface Collection {
+  id: string
+  ownerId: string
+  /** Who made it. */
+  owner: string
+  /** Whether it's this account's own. Only its owner (or an administrator) changes it. */
+  mine: boolean
+  name: string
+  description: string
+  kind: CollectionKind
+  rule?: CollectionRule
+  /** Whether everyone can see it. */
+  shared: boolean
+  /** watchlater for an account's Watch later list; left out for the rest. */
+  system?: string
+  /** How many titles it holds that this account may see. */
+  count: number
+  /** A title to take its picture from. */
+  coverId?: string
+  updatedAt: string
+}
+
+export interface CollectionList {
+  collections: Collection[]
+}
+
+export interface CollectionInput {
+  name: string
+  description?: string
+  kind?: CollectionKind
+  shared?: boolean
+  rule?: CollectionRule
+}
+
+export interface CollectionChange {
+  name?: string
+  description?: string
+  shared?: boolean
+  rule?: CollectionRule
+}
+
+export interface CollectionIds {
+  ids: string[]
+}
+
+export interface CollectionPreviewInput {
+  rule: CollectionRule
+}
+
+export interface CollectionPreview {
+  items: Item[]
+  count: number
+}
+
+/** Titles by id. A show is a title too; "show-5" is accepted for 5. At most 2000 in all, and at least one. */
+export interface CollectionTitles {
+  items?: string[]
+  shows?: string[]
+}
+
+export interface CollectionAdded {
+  /** How many were new. */
+  added: number
+  collectionId: string
+}
+
+export interface CollectionContents {
+  collection: Collection
+  items: Item[]
+  /** True when a full page came back, so there may be more. */
+  more: boolean
+}
+
+export interface Comment {
+  id: string
+  itemId: string
+  /** The comment this answers. */
+  parentId?: string
+  /** Who wrote it, while their account is there. */
+  accountId?: string
+  author: string
+  body: string
+  /** Came with an archive; it can't be changed. */
+  imported: boolean
+  likes?: number
+  /** Whether this account wrote it. */
+  mine?: boolean
+  createdAt: string
+  editedAt?: string
+}
+
+export interface CommentPage {
+  comments: Comment[]
+  total: number
+}
+
+export interface CommentInput {
+  body: string
+  /** A comment on this title that this answers. */
+  parentId?: string
+}
+
+export interface CommentText {
+  body: string
+}
+
+export interface Creator {
+  id: string
+  libraryId: string
+  name: string
+  handle?: string
+  description?: string
+  platform?: string
+  url?: string
+  hasAvatar: boolean
+  hasBanner: boolean
+  /** How many this account may see. */
+  videos: number
+  subscribed: boolean
+  subscribers: number
+  /** The newest upload date, as the source wrote it. */
+  latest?: string
+  updatedAt: string
+}
+
+export interface CreatorList {
+  creators: Creator[]
+}
+
+export interface CreatorPlaylist {
+  name: string
+  count: number
+  coverId: string
+}
+
+export interface CreatorPage {
+  creator: Creator
+  playlists: CreatorPlaylist[]
+}
+
+export interface CreatorChange {
+  name?: string
+  handle?: string
+  description?: string
+  platform?: string
+  /** A web address starting with http:// or https://, or empty. */
+  url?: string
+}
+
+export interface SubscribeInput {
+  /** True follows, false stops following. */
+  on?: boolean
+}
+
+export interface Subscription {
+  subscribed: boolean
+}
+
 export interface FolderListing {
   /** The folder, as the server's computer spells it. Empty when no path was asked for. */
   path: string
@@ -1194,6 +1474,51 @@ export const LIMITS = {
   AgeLimit: {
     age: { minimum: 0, maximum: 21 },
   },
+  Reaction: {
+    value: { minimum: -1, maximum: 1 },
+  },
+  RememberedSearch: {
+    q: { minLength: 1, maxLength: 200 },
+  },
+  CollectionRule: {
+    libraries: { maxItems: 100 },
+    libraryTypes: { maxItems: 30 },
+    genres: { maxItems: 50 },
+    tags: { maxItems: 50 },
+    search: { maxLength: 200 },
+    artist: { maxLength: 200 },
+    yearFrom: { minimum: 0 },
+    yearTo: { minimum: 0 },
+    watched: { maxLength: 20 },
+    addedWithinDays: { minimum: 0 },
+    sort: { maxLength: 20 },
+    limit: { minimum: 0, maximum: 500 },
+  },
+  CollectionInput: {
+    name: { minLength: 1, maxLength: 200 },
+    description: { maxLength: 4000 },
+  },
+  CollectionChange: {
+    name: { minLength: 1, maxLength: 200 },
+    description: { maxLength: 4000 },
+  },
+  CollectionTitles: {
+    items: { maxItems: 2000 },
+    shows: { maxItems: 2000 },
+  },
+  CommentInput: {
+    body: { minLength: 1, maxLength: 2000 },
+  },
+  CommentText: {
+    body: { minLength: 1, maxLength: 2000 },
+  },
+  CreatorChange: {
+    name: { minLength: 1, maxLength: 200 },
+    handle: { maxLength: 200 },
+    description: { maxLength: 8000 },
+    platform: { maxLength: 80 },
+    url: { maxLength: 2000 },
+  },
   Progress: {
     positionMs: { minimum: 0 },
   },
@@ -1356,6 +1681,89 @@ export const LIMITS = {
     percent: { minimum: 0, maximum: 100 },
   },
 } as const
+
+/** What `getYearInReview` can be asked. */
+export interface GetYearInReviewQuery {
+  /** This year when left out. */
+  year?: number
+}
+
+/** What `listRecommended` can be asked. */
+export interface ListRecommendedQuery {
+  /** 20 when left out. */
+  limit?: number
+}
+
+/** What `listContinueWatching` can be asked. */
+export interface ListContinueWatchingQuery {
+  /** 20 when left out. */
+  limit?: number
+}
+
+/** What `listNextUp` can be asked. */
+export interface ListNextUpQuery {
+  /** 20 when left out. */
+  limit?: number
+}
+
+/** What `getWatchStats` can be asked. */
+export interface GetWatchStatsQuery {
+  /** title (the default), show or library. */
+  by?: string
+  /** Only the last this many days. All time when left out. */
+  days?: number
+  /** Only this library. */
+  library?: string
+  /** Everyone's time, not just this account's. Administrators only. */
+  everyone?: boolean
+  /** 20 when left out. */
+  limit?: number
+}
+
+/** What `listForYou` can be asked. */
+export interface ListForYouQuery {
+  /** Only upright (true) or only wide (false) videos. */
+  vertical?: boolean
+  /** 12 when left out. */
+  limit?: number
+  offset?: number
+  seed?: number
+}
+
+/** What `forgetRecentSearches` can be asked. */
+export interface ForgetRecentSearchesQuery {
+  q?: string
+}
+
+/** What `listCollectionsHolding` can be asked. */
+export interface ListCollectionsHoldingQuery {
+  item?: string
+  show?: string
+}
+
+/** What `getCollection` can be asked. */
+export interface GetCollectionQuery {
+  /** 100 when left out. */
+  limit?: number
+  offset?: number
+}
+
+/** What `listComments` can be asked. */
+export interface ListCommentsQuery {
+  /** 50 when left out or 0. */
+  limit?: number
+  offset?: number
+}
+
+/** What `listCreators` can be asked. */
+export interface ListCreatorsQuery {
+  /** Only this library. It must hold creators' videos. */
+  library?: string
+  /** Words in the name. */
+  search?: string
+  /** Only those this account follows. */
+  subscribed?: boolean
+}
 
 /** What `listFolder` can be asked. */
 export interface ListFolderQuery {
@@ -1577,6 +1985,109 @@ export const findPairing = (http: Http, body: PairingCode, options?: Options): P
 
 /** Approve the device, which signs it in, or refuse it. */
 export const answerPairing = (http: Http, pairingId: string, body: PairingAnswer, options?: Options): Promise<void> => http.none('POST', `/pairings/${segment(pairingId)}/answer`, body, options)
+
+/** Forget what this account watched and listened to. Its places, likes and lists stay. */
+export const clearWatchHistory = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/me/history', undefined, options)
+
+/** What this account watched in a year, added up from its own record. */
+export const getYearInReview = (http: Http, query?: GetYearInReviewQuery, options?: Options): Promise<YearReview> => http.json('GET', `/me/review${search(query)}`, undefined, options)
+
+/** Films, videos and shows to start, picked from what this account watches. Nothing leaves the server. */
+export const listRecommended = (http: Http, query?: ListRecommendedQuery, options?: Options): Promise<Recommended> => http.json('GET', `/me/recommended${search(query)}`, undefined, options)
+
+/** Titles this account started and didn't finish, the latest first. */
+export const listContinueWatching = (http: Http, query?: ListContinueWatchingQuery, options?: Options): Promise<ItemList> => http.json('GET', `/me/continue-watching${search(query)}`, undefined, options)
+
+/** The next episode of each show this account is part way through. */
+export const listNextUp = (http: Http, query?: ListNextUpQuery, options?: Options): Promise<ItemList> => http.json('GET', `/me/next-up${search(query)}`, undefined, options)
+
+/** The most watched titles, shows or libraries, with the time spent on each. */
+export const getWatchStats = (http: Http, query?: GetWatchStatsQuery, options?: Options): Promise<WatchStats> => http.json('GET', `/me/stats${search(query)}`, undefined, options)
+
+/** A page of a library's For You feed, ordered from this account's own likes, comments, full watches and skips. */
+export const listForYou = (http: Http, libraryId: string, query?: ListForYouQuery, options?: Options): Promise<ForYouPage> => http.json('GET', `/libraries/${segment(libraryId)}/for-you${search(query)}`, undefined, options)
+
+/** Like or dislike a title, or clear it. Guests can't. */
+export const setReaction = (http: Http, itemId: string, body: Reaction, options?: Options): Promise<Reaction> => http.json('PUT', `/items/${segment(itemId)}/reaction`, body, options)
+
+/** Count one play of a title, for statistics and the For You feed. */
+export const recordView = (http: Http, itemId: string, body: ViewEvent, options?: Options): Promise<void> => http.none('POST', `/items/${segment(itemId)}/view`, body, options)
+
+/** What this account searched for lately, the newest first. */
+export const listRecentSearches = (http: Http, options?: Options): Promise<RecentSearches> => http.json('GET', '/search/recent', undefined, options)
+
+/** Keep a search among the recent ones. A search that carries on from the newest one takes its place. */
+export const rememberSearch = (http: Http, body: RememberedSearch, options?: Options): Promise<void> => http.none('POST', '/search/recent', body, options)
+
+/** Forget all recent searches, or with q just that one. */
+export const forgetRecentSearches = (http: Http, query?: ForgetRecentSearchesQuery, options?: Options): Promise<void> => http.none('DELETE', `/search/recent${search(query)}`, undefined, options)
+
+/** The collections this account can see, its own and the shared ones, Watch later first. */
+export const listCollections = (http: Http, options?: Options): Promise<CollectionList> => http.json('GET', '/collections', undefined, options)
+
+/** Make a collection, or a smart playlist that fills itself from a rule. */
+export const createCollection = (http: Http, body: CollectionInput, options?: Options): Promise<Collection> => http.json('POST', '/collections', body, options)
+
+/** Which of this account's own collections already hold a title. */
+export const listCollectionsHolding = (http: Http, query?: ListCollectionsHoldingQuery, options?: Options): Promise<CollectionIds> => http.json('GET', `/collections/holding${search(query)}`, undefined, options)
+
+/** What a smart playlist's rule would find, before it is saved. */
+export const previewCollectionRule = (http: Http, body: CollectionPreviewInput, options?: Options): Promise<CollectionPreview> => http.json('POST', '/collections/preview', body, options)
+
+/** Put titles on this account's Watch later list. Only titles it may see are added. Guests can't. */
+export const addToWatchLater = (http: Http, body: CollectionTitles, options?: Options): Promise<CollectionAdded> => http.json('POST', '/collections/watch-later/items', body, options)
+
+/** Take titles off Watch later. Titles that weren't on it are no error. Guests can't. */
+export const removeFromWatchLater = (http: Http, body: CollectionTitles, options?: Options): Promise<void> => http.none('DELETE', '/collections/watch-later/items', body, options)
+
+/** Open a collection, with a page of its titles. A smart playlist is worked out now. */
+export const getCollection = (http: Http, collectionId: string, query?: GetCollectionQuery, options?: Options): Promise<CollectionContents> => http.json('GET', `/collections/${segment(collectionId)}${search(query)}`, undefined, options)
+
+/** Change a collection. What is left out stays. Watch later is never shared. */
+export const updateCollection = (http: Http, collectionId: string, body: CollectionChange, options?: Options): Promise<Collection> => http.json('PUT', `/collections/${segment(collectionId)}`, body, options)
+
+/** Delete a collection. What it held stays. Watch later can't be deleted. */
+export const deleteCollection = (http: Http, collectionId: string, options?: Options): Promise<void> => http.none('DELETE', `/collections/${segment(collectionId)}`, undefined, options)
+
+/** Put titles in one of your own collections. A smart playlist fills itself, so it refuses. */
+export const addToCollection = (http: Http, collectionId: string, body: CollectionTitles, options?: Options): Promise<CollectionAdded> => http.json('POST', `/collections/${segment(collectionId)}/items`, body, options)
+
+/** Take titles out of one of your own collections. */
+export const removeFromCollection = (http: Http, collectionId: string, body: CollectionTitles, options?: Options): Promise<void> => http.none('DELETE', `/collections/${segment(collectionId)}/items`, body, options)
+
+/** Comments on a title. Refused for a profile whose parents turned comments off. */
+export const listComments = (http: Http, itemId: string, query?: ListCommentsQuery, options?: Options): Promise<CommentPage> => http.json('GET', `/items/${segment(itemId)}/comments${search(query)}`, undefined, options)
+
+/** Write a comment. Adults only, and not where comments are turned off. An account may write 5000. */
+export const addComment = (http: Http, itemId: string, body: CommentInput, options?: Options): Promise<Comment> => http.json('POST', `/items/${segment(itemId)}/comments`, body, options)
+
+/** Change a comment. Only its writer (or an administrator) may. */
+export const editComment = (http: Http, commentId: string, body: CommentText, options?: Options): Promise<Comment> => http.json('PUT', `/comments/${segment(commentId)}`, body, options)
+
+/** Delete a comment and the replies to it. Only its writer (or an administrator) may. */
+export const deleteComment = (http: Http, commentId: string, options?: Options): Promise<void> => http.none('DELETE', `/comments/${segment(commentId)}`, undefined, options)
+
+/** The creators of short videos, channel videos and music videos with something this account may see. */
+export const listCreators = (http: Http, query?: ListCreatorsQuery, options?: Options): Promise<CreatorList> => http.json('GET', `/creators${search(query)}`, undefined, options)
+
+/** One creator and its playlists. */
+export const getCreator = (http: Http, creatorId: string, options?: Options): Promise<CreatorPage> => http.json('GET', `/creators/${segment(creatorId)}`, undefined, options)
+
+/** Change what a creator's page says. What is left out stays. */
+export const updateCreator = (http: Http, creatorId: string, body: CreatorChange, options?: Options): Promise<Creator> => http.json('PUT', `/creators/${segment(creatorId)}`, body, options)
+
+/**
+ * A creator's picture, or 404 when it has none.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getCreatorArtPath = (creatorId: string, kind: string): string => `/creators/${segment(creatorId)}/art/${segment(kind)}`
+
+/** A creator's picture, or 404 when it has none. */
+export const getCreatorArt = (http: Http, creatorId: string, kind: string, options?: Options): Promise<Response> => http.raw('GET', getCreatorArtPath(creatorId, kind), undefined, options)
+
+/** Follow a creator, or stop following. Guests can't. */
+export const subscribeToCreator = (http: Http, creatorId: string, body: SubscribeInput, options?: Options): Promise<Subscription> => http.json('PUT', `/creators/${segment(creatorId)}/subscribe`, body, options)
 
 /** The folders and files in a folder of the server's computer, to pick a library's folders from. */
 export const listFolder = (http: Http, query?: ListFolderQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/fs${search(query)}`, undefined, options)

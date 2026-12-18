@@ -60,7 +60,7 @@ impl App {
     pub(super) async fn music_links_for(&self, caller: &Caller, item: &str) -> Result<api::MusicLinks, Problem> {
         let viewer = caller.viewer()?;
         let id = number(item)?;
-        self.library.item(&viewer, id).await.map_err(library_problem)?;
+        self.library.item(viewer, id).await.map_err(library_problem)?;
         let role = self.library.music_role(id).await.map_err(library_problem)?;
         let admin = viewer.is_admin();
         let mut out = api::MusicLinks {
@@ -78,7 +78,7 @@ impl App {
             return Ok(out);
         }
         let links = self.library.music_links_of(id, !admin).await.map_err(library_problem)?;
-        for v in self.music_views(&viewer, links).await? {
+        for v in self.music_views(viewer, links).await? {
             if v.state == "tied" {
                 out.tied.push(v);
             } else {
@@ -99,7 +99,7 @@ impl App {
             .music_suggestions(limit.and_then(|n| usize::try_from(n).ok()).unwrap_or(0))
             .await
             .map_err(library_problem)?;
-        self.music_views(&viewer, links).await
+        self.music_views(viewer, links).await
     }
 
     /// Both ends must be ones this person may see, or it is "not found".
@@ -120,18 +120,18 @@ impl App {
     ) -> Result<api::MusicLinkView, Problem> {
         let viewer = caller.viewer()?;
         let (song, video) = (number(&body.song_id)?, number(&body.video_id)?);
-        self.both_visible(&viewer, song, video).await?;
+        self.both_visible(viewer, song, video).await?;
         let keep = body.sync_ms.is_none() && body.no_sync != Some(true);
         self.library.tie_music(song, video, body.sync_ms, keep, &viewer.account.name).await.map_err(library_problem)?;
         let link =
             self.library.music_link(song, video).await.map_err(library_problem)?.ok_or_else(Problem::not_found)?;
-        self.music_views(&viewer, vec![link]).await?.pop().ok_or_else(Problem::not_found)
+        self.music_views(viewer, vec![link]).await?.pop().ok_or_else(Problem::not_found)
     }
 
     pub(super) async fn untie_music_pair(&self, caller: &Caller, song: &str, video: &str) -> Result<(), Problem> {
         let viewer = caller.viewer()?;
         let (song, video) = (number(song)?, number(video)?);
-        self.both_visible(&viewer, song, video).await?;
+        self.both_visible(viewer, song, video).await?;
         self.library.untie_music(song, video, &viewer.account.name).await.map_err(library_problem)
     }
 
@@ -144,7 +144,7 @@ impl App {
     ) -> Result<Vec<api::MusicLinkSide>, Problem> {
         let viewer = caller.viewer()?;
         let id = number(item)?;
-        let me = self.library.item(&viewer, id).await.map_err(library_problem)?;
+        let me = self.library.item(viewer, id).await.map_err(library_problem)?;
         let q = q.map(|q| q.trim().to_owned()).filter(|q| !q.is_empty()).unwrap_or(me.title);
         if q.chars().count() > 200 {
             return Err(Problem::new(http::StatusCode::BAD_REQUEST, "invalid", "That search is too long"));
@@ -156,7 +156,7 @@ impl App {
             .map_err(library_problem)?;
         let mut out = Vec::with_capacity(ids.len());
         for id in ids {
-            if let Some(side) = self.library.music_side(&viewer, id).await.map_err(library_problem)? {
+            if let Some(side) = self.library.music_side(viewer, id).await.map_err(library_problem)? {
                 out.push(side_out(side));
             }
         }

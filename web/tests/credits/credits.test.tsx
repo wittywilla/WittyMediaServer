@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The Credits section (cast and crew), drawn by React from the server's conformance fixtures as the
+// The Credits section (cast and crew), drawn by React from the SDK's golden cases as the
 // app draws it. A show's page drew its crew as a scrollable list of names while the cast was cards;
 // every part, on a film's page and a show's alike, is now a heading and one row of the same person
 // cards, each a link to that person's page.
@@ -14,7 +14,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { buildPage, type View } from '../../src/sdui/model'
 import { Draw } from '../../src/sdui/render/components'
 import { Ctx, type PageCtx } from '../../src/sdui/render/context'
-import type { Document } from '../../src/sdui/types'
+import type { Document } from '../../src/sdui/screens'
 import { AppContext } from '../../src/state'
 
 // Built into a folder of its own, so it is told where the fixtures are.
@@ -25,7 +25,7 @@ Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
 })
 
-const fixtures = process.env.WMS_FIXTURES || join(dirname(fileURLToPath(import.meta.url)), '../../../pkg/sdui/conformance/fixtures')
+const fixtures = process.env.WMS_FIXTURES || join(dirname(fileURLToPath(import.meta.url)), '../../src/sdui/fixtures')
 const docOf = (name: string): Document => JSON.parse(readFileSync(join(fixtures, name + '.json'), 'utf8')).expected.document
 
 function find(v: View, type: string): View | undefined {
@@ -87,7 +87,7 @@ for (const name of ['detail-film-credits', 'detail-show']) {
 
 test("a film's and a show's cast and crew are drawn with the same markup", () => {
   // The markup without its words, addresses and pictures (one person has a photo, another only initials).
-  const shape = (html: string) => html.replace(/<img [^>]*\/>/g, '').replace(/>[^<]*</g, '><').replace(/ (?:href|aria-label|aria-labelledby|id|src|style|data-card-id|data-sdui-focus|data-credits-part|data-sdui-section|title)="[^"]*"/g, '')
+  const shape = (html: string) => html.replace(/<img [^>]*\/>/g, '').replace(/>[^<]*</g, '><').replace(/ (?:href|aria-label|aria-labelledby|id|src|style|data-node|data-card-id|data-sdui-focus|data-credits-part|data-sdui-section|title)="[^"]*"/g, '')
   const film = parts(draw('detail-film-credits').html)
   const show = parts(draw('detail-show').html)
   const cardOf = (name: string, id: string) => {

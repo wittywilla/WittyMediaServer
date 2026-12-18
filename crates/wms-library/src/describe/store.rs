@@ -312,12 +312,14 @@ fn season_of(c: &Connection, show: i64, library: i64, number: i64) -> Result<i64
     {
         return Ok(id);
     }
+    // A season's key is its show's, then its number: keys are unique in a library.
+    let show_key: String = c.query_row("SELECT key FROM items WHERE id = ?1", [show], |r| r.get(0))?;
     let name = if number == 0 { "Specials".to_string() } else { format!("Season {number}") };
     let t = now();
     c.execute(
         "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, number, added_at, updated_at)
          VALUES (?1, ?2, 'season', ?3, ?4, ?5, ?6, ?7, ?7)",
-        params![library, show, format!("season:{number}"), name, name.to_lowercase(), number, t],
+        params![library, show, format!("{show_key}\nseason:{number}"), name, name.to_lowercase(), number, t],
     )?;
     Ok(c.last_insert_rowid())
 }

@@ -7,7 +7,7 @@ const tk = <S extends string>(english: S): S => english // marks text translated
 
 // icon, placement and screen come with a server's menu (GET /sdui/navigation): the icon's name, where the entry
 // sits (primary, more, end) and, for one of the app's own screens, which.
-export type NavItem = { id: string; label: string; to: string; kind?: string; end?: boolean; icon?: string; placement?: string; screen?: string; drawer?: import('../sdui/types').NavDrawer }
+export type NavItem = { id: string; label: string; to: string; kind?: string; end?: boolean; icon?: string; placement?: string; screen?: string; drawer?: import('../sdui/answers').MenuDrawer }
 
 // A library's entry: "lib:3" as the web app named it, "lib-3" in a server's menu.
 export const isLibrary = (id: string) => id.startsWith('lib:') || id.startsWith('lib-')

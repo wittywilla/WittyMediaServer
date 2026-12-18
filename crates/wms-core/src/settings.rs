@@ -20,9 +20,17 @@ const PROFILES_AWAY: &str = "profiles-away";
 /// The parents' PIN, hashed as a password is.
 pub(crate) const PARENTS_PIN: &str = "parents-pin";
 /// Whether NFO files and pictures are written beside the media.
-const SAVE_METADATA: &str = "saveMetadata";
+const SAVE_METADATA: &str = "save-metadata";
 /// Whether a `.wittyinfo` file is written beside the media.
-const SAVE_WITTYINFO: &str = "saveWittyinfo";
+const SAVE_WITTYINFO: &str = "save-wittyinfo";
+/// The keys of the services titles are looked up at, and of the programme guide. Kept as they were typed: the server
+/// has to send them. They are never shown again, only whether there is one.
+const TMDB_KEY: &str = "tmdb-key";
+const TVDB_KEY: &str = "tvdb-key";
+const TVDB_PIN: &str = "tvdb-pin";
+const GUIDE_KEY: &str = "guide-key";
+/// The most characters a key may have.
+const MAX_KEY: usize = 512;
 
 /// What the sign-in screen shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +67,39 @@ pub struct Settings {
     pub save_metadata: bool,
     /// Whether a `.wittyinfo` file is written beside the media. Only counts when [`Settings::save_metadata`] is on.
     pub save_wittyinfo: bool,
+    /// Whether there's a TMDB key. The key itself is never shown.
+    pub tmdb_key_set: bool,
+    /// Whether there's a TheTVDB key.
+    pub tvdb_key_set: bool,
+    /// Whether there's a TheTVDB PIN.
+    pub tvdb_pin_set: bool,
+    /// Whether there's a key for the programme guide.
+    pub guide_key_set: bool,
+}
+
+/// The keys of the services the server asks, as the person typed them.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct MetadataKeys {
+    /// TMDB: a short v3 key or a long v4 read token.
+    pub tmdb: Option<String>,
+    /// TheTVDB's key.
+    pub tvdb: Option<String>,
+    /// TheTVDB's PIN, for a key a person was given.
+    pub tvdb_pin: Option<String>,
+    /// The programme guide's key.
+    pub guide: Option<String>,
+}
+
+impl std::fmt::Debug for MetadataKeys {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let set = |k: &Option<String>| if k.is_some() { "set" } else { "none" };
+        f.debug_struct("MetadataKeys")
+            .field("tmdb", &set(&self.tmdb))
+            .field("tvdb", &set(&self.tvdb))
+            .field("tvdb_pin", &set(&self.tvdb_pin))
+            .field("guide", &set(&self.guide))
+            .finish()
+    }
 }
 
 /// Settings to change. What's `None` stays.
@@ -86,6 +127,23 @@ pub struct SettingsChange {
     pub save_metadata: Option<bool>,
     /// See [`Settings::save_wittyinfo`].
     pub save_wittyinfo: Option<bool>,
+    /// A TMDB key, or empty to take it away.
+    pub tmdb_key: Option<String>,
+    /// A TheTVDB key, or empty to take it away.
+    pub tvdb_key: Option<String>,
+    /// A TheTVDB PIN, or empty to take it away.
+    pub tvdb_pin: Option<String>,
+    /// A programme guide key, or empty to take it away.
+    pub guide_key: Option<String>,
+}
+
+/// A key as it is kept: trimmed, and no longer than a key is.
+fn clean_key(key: String, field: &str) -> Result<String, Error> {
+    let key = key.trim().to_owned();
+    if key.chars().count() > MAX_KEY || key.chars().any(char::is_control) {
+        return Err(Error::invalid(field, "That isn't a key: it has to be one line of letters and digits."));
+    }
+    Ok(key)
 }
 
 fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
@@ -117,6 +175,10 @@ impl Settings {
             rating_country: crate::ratings::rating_country(get(c, RATING_COUNTRY)?.as_deref()),
             save_metadata: get(c, SAVE_METADATA)?.is_none_or(|v| v == "true"),
             save_wittyinfo: get(c, SAVE_WITTYINFO)?.is_none_or(|v| v == "true"),
+            tmdb_key_set: has(c, TMDB_KEY)?,
+            tvdb_key_set: has(c, TVDB_KEY)?,
+            tvdb_pin_set: has(c, TVDB_PIN)?,
+            guide_key_set: has(c, GUIDE_KEY)?,
         })
     }
 
@@ -141,6 +203,10 @@ pub(crate) fn parents_pin(c: &Connection) -> Result<Option<String>, Error> {
     Ok(get(c, PARENTS_PIN)?.filter(|v| !v.is_empty()))
 }
 
+fn has(c: &Connection, key: &str) -> Result<bool, Error> {
+    Ok(get(c, key)?.is_some_and(|v| !v.is_empty()))
+}
+
 fn yes(on: bool) -> &'static str {
     if on { "true" } else { "false" }
 }
@@ -151,8 +217,30 @@ impl Core {
         self.inner.db.read(Settings::read).await
     }
 
+    /// The keys of the services the server asks. For the server's own work; never answer a person with them.
+    pub async fn metadata_keys(&self) -> Result<MetadataKeys, Error> {
+        self.inner
+            .db
+            .read(|c| {
+                let key = |k: &str| get(c, k).map(|v| v.filter(|v| !v.is_empty()));
+                Ok(MetadataKeys {
+                    tmdb: key(TMDB_KEY)?,
+                    tvdb: key(TVDB_KEY)?,
+                    tvdb_pin: key(TVDB_PIN)?,
+                    guide: key(GUIDE_KEY)?,
+                })
+            })
+            .await
+    }
+
     /// Changes all of these settings, or none when one can't be used.
     pub async fn change_settings(&self, change: SettingsChange) -> Result<Settings, Error> {
+        let keys = [
+            (TMDB_KEY, change.tmdb_key.map(|k| clean_key(k, "/tmdbKey")).transpose()?),
+            (TVDB_KEY, change.tvdb_key.map(|k| clean_key(k, "/tvdbKey")).transpose()?),
+            (TVDB_PIN, change.tvdb_pin.map(|k| clean_key(k, "/tvdbPin")).transpose()?),
+            (GUIDE_KEY, change.guide_key.map(|k| clean_key(k, "/guideKey")).transpose()?),
+        ];
         let pin = match change.parents_pin {
             Some(pin) if pin.is_empty() => Some(String::new()),
             Some(pin) if (4..=12).contains(&pin.len()) && pin.bytes().all(|b| b.is_ascii_digit()) => {
@@ -220,6 +308,11 @@ impl Core {
             }
             if let Some(on) = change.profiles_away {
                 set(tx, PROFILES_AWAY, yes(on))?;
+            }
+            for (name, key) in &keys {
+                if let Some(key) = key {
+                    set(tx, name, key)?;
+                }
             }
             if let Some(pin) = pin {
                 set(tx, PARENTS_PIN, &pin)?;

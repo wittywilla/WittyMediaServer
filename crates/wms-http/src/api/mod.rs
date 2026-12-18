@@ -4,18 +4,20 @@
 //! The handlers: the contract's words on one side, the rules on the other. Nothing is decided here.
 
 use http::StatusCode;
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use jiff::Timestamp;
 use witty_client_api::{Invalid, Secret, types::*};
 use wms_api::Problem;
 use wms_core as core;
 
 mod accounts;
+mod health;
 mod items;
 mod libraries;
 mod logos;
 mod name;
 mod playback;
 mod ranged;
+mod scan;
 mod screens;
 mod server;
 mod settings;
@@ -96,8 +98,7 @@ fn number(id: &str) -> Result<i64, Problem> {
 }
 
 fn when(seconds: i64) -> String {
-    let time = OffsetDateTime::from_unix_timestamp(seconds).unwrap_or(OffsetDateTime::UNIX_EPOCH);
-    time.format(&Rfc3339).unwrap_or_default()
+    Timestamp::from_second(seconds).unwrap_or(Timestamp::UNIX_EPOCH).to_string()
 }
 
 fn role(r: core::Role) -> Role {

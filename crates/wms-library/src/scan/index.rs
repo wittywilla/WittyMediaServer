@@ -250,7 +250,9 @@ impl Runner {
     }
 
     /// Saves a folder's work in one transaction: the items, what holds them, and the files seen unchanged.
-    pub(crate) async fn commit(&mut self, jobs: Vec<Job>, unchanged: Vec<String>) -> R<Vec<Saved>> {
+    pub(crate) async fn commit(&mut self, mut jobs: Vec<Job>, unchanged: Vec<String>) -> R<Vec<Saved>> {
+        // An extra goes with a film that is saved in the same go, so the films are saved first.
+        jobs.sort_by_key(|j| j.attach.is_some());
         if jobs.is_empty() && unchanged.is_empty() {
             return Ok(Vec::new());
         }

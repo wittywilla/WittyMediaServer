@@ -48,9 +48,9 @@ export function Select({ className, inputSize, options, children, ...rest }: Sel
   )
 }
 
-export function Switch({ checked, onChange, label, disabled, labelledBy }: { checked: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean; labelledBy?: string }) {
+export function Switch({ checked, onChange, label, disabled, labelledBy, ...rest }: { checked: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean; labelledBy?: string } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onChange'> & Record<`data-${string}`, string | undefined>) {
   return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={labelledBy ? undefined : label} aria-labelledby={labelledBy} disabled={disabled}
+    <button {...rest} type="button" role="switch" aria-checked={checked} aria-label={labelledBy ? undefined : label} aria-labelledby={labelledBy} disabled={disabled}
       className={'set-switch' + (checked ? ' on' : '')} onClick={() => onChange(!checked)}><i /></button>
   )
 }

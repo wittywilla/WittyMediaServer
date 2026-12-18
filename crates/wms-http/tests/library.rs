@@ -346,8 +346,10 @@ async fn an_uploaded_logo_is_kept_drawn_and_served() {
         .raw("GET", &format!("/api/v2/logos/{id}/image"), Some(server.token("Little").await.expose()), None)
         .await;
     assert_eq!(status, 200);
-    let credits = kid.get_logo_credits().await.unwrap();
+    // No title this child may see has that studio, so only the owner is credited it.
+    let credits = owner.get_logo_credits().await.unwrap();
     assert_eq!((credits.logos.len(), credits.channels.len()), (1, 0));
+    assert!(kid.get_logo_credits().await.unwrap().logos.is_empty());
     // How it is drawn, and a version of the administrator's own.
     let drawn = owner.set_logo_drawing(&id, &LogoDrawing { draw: LogoDraw::Shape, cut: Some(10) }).await.unwrap();
     assert_eq!((drawn.draw, drawn.cut), (Some(LogoDraw::Shape), Some(10)));
@@ -369,4 +371,83 @@ async fn an_uploaded_logo_is_kept_drawn_and_served() {
     assert_eq!(status, 404, "a logo with no picture has no image");
     let too_big = Bytes::from(vec![0u8; (8 << 20) + 1]);
     assert_eq!(code(owner.upload_logo(&id, "image/png", too_big).await), "too_large");
+}
+
+#[tokio::test]
+async fn a_preview_is_fetched_by_the_server_and_made_again_from_its_pixels() {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let log = seen.clone();
+    let answer: wms_http::Fake = std::sync::Arc::new(move |asked| {
+        log.lock().unwrap().push(asked.url.clone());
+        let body = if asked.url.ends_with("/page.html") {
+            b"<html>not a picture</html>".to_vec()
+        } else if asked.url.ends_with("/missing.png") {
+            return Ok(wms_pictures::logos::HttpReply { status: 404, body: Vec::new() });
+        } else {
+            // A picture with something hidden after it.
+            let mut bytes = png().to_vec();
+            bytes.extend_from_slice(b"HIDDEN-TRAILER");
+            bytes
+        };
+        Ok(wms_pictures::logos::HttpReply { status: 200, body })
+    });
+    let server = Server::start_fake(answer).await;
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let preview = |name: &str| format!("/api/v2/logos/preview?src=https%3A%2F%2Fupload.wikimedia.org%2Fx%2F{name}");
+    // Nothing is asked of the internet before the owner agrees.
+    assert_eq!(server.bytes("GET", &preview("a.png"), token.expose()).await.0, 409);
+    assert!(seen.lock().unwrap().is_empty());
+    owner.set_logo_consent(&LogoConsentInput { accepted: true, remove_downloaded: None }).await.unwrap();
+    let (status, headers, body) = server.bytes("GET", &preview("a.png"), token.expose()).await;
+    assert_eq!(status, 200);
+    assert_eq!(headers["content-type"], "image/png");
+    assert!(!body.windows(14).any(|w| w == b"HIDDEN-TRAILER"), "made again from its pixels");
+    let made = image::load_from_memory(&body).unwrap();
+    assert_eq!((made.width(), made.height()), (64, 32));
+    assert!(seen.lock().unwrap().iter().any(|u| u.ends_with("/x/a.png")), "the server asked, not the browser");
+    // What isn't a picture, and what the source hasn't got, is a bad answer from the source.
+    assert_eq!(server.bytes("GET", &preview("page.html"), token.expose()).await.0, 502);
+    assert_eq!(server.bytes("GET", &preview("missing.png"), token.expose()).await.0, 502);
+}
+
+#[tokio::test]
+async fn credits_name_only_the_brands_a_limited_account_can_see() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let seeded = seed(&server).await;
+    // Lantern A (for everyone) has one studio and Lantern D (adults only) another. The network is on the show.
+    let (a, d, show) = (seeded.films[0], seeded.films[3], seeded.show);
+    server
+        .db
+        .write(move |tx| {
+            tx.execute("UPDATE items SET studios = '[\"Paper Lantern Pictures\"]' WHERE id = ?1", [a])?;
+            tx.execute("UPDATE items SET studios = '[\"Midnight Reel Studios\"]' WHERE id = ?1", [d])?;
+            tx.execute("UPDATE items SET extra = '{\"network\":\"Lantern Network\"}' WHERE id = ?1", [show])?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    let names = [
+        (LogoKind::Studio, "Paper Lantern Pictures"),
+        (LogoKind::Studio, "Midnight Reel Studios"),
+        (LogoKind::Network, "Lantern Network"),
+        (LogoKind::Network, "Elsewhere Network"),
+        (LogoKind::Platform, "Any Service"),
+    ];
+    for (kind, name) in names {
+        let logo = owner.lookup_logos(&lookup(&[(kind, name)])).await.unwrap().logos.remove(0);
+        owner.upload_logo(&logo.id, "image/png", png()).await.unwrap();
+    }
+    let named = |credits: &LogoCredits| {
+        let mut names: Vec<String> = credits.logos.iter().map(|l| l.name.clone()).collect();
+        names.sort();
+        names
+    };
+    assert_eq!(owner.get_logo_credits().await.unwrap().logos.len(), 5, "an account without limits is told everything");
+    let kid = child(&server, &owner).await;
+    assert_eq!(
+        named(&kid.get_logo_credits().await.unwrap()),
+        ["Any Service", "Lantern Network", "Paper Lantern Pictures"]
+    );
 }

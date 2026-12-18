@@ -259,7 +259,7 @@ impl Library {
                     let name = format!("thumb-{}.jpg", &key[..20]);
                     let Ok(path) = s.images.path_of(&name) else { continue };
                     let at = poster_frame_time(runtime.unwrap_or(0) as f64 / 1000.0);
-                    let input = vec![media.clone()];
+                    let input = vec!["-i".to_string(), media.clone()];
                     let ok = tokio::task::spawn_blocking(move || grab_frame(&*run, &input, at, 600, &path).is_ok())
                         .await
                         .unwrap_or(false);

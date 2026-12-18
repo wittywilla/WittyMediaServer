@@ -8,7 +8,8 @@
 // Only the catch-all built-in pages give way: a page an administrator wrote for such a
 // library or title is drawn as written.
 
-import type { Document, Node } from './types.ts'
+import { firstOf } from './model.ts'
+import type { Document } from './screens.ts'
 
 // Libraries that are an experience of the app's own from top to bottom.
 export const NATIVE_LIBRARY_KINDS = ['radio', 'shorts', 'channels', 'musicvideos']
@@ -16,12 +17,6 @@ export const NATIVE_LIBRARY_KINDS = ['radio', 'shorts', 'channels', 'musicvideos
 export const SDUI_DETAIL_KINDS = ['movie', 'show', 'episode', 'video', 'disc', 'album', 'collection', 'audiobook', 'podcast', 'recording']
 
 export type LibraryFacts = { id: number; type: string; console?: string }
-
-function header(root: Node): Node | null {
-  if (root.type === 'DetailHeader') return root
-  for (const c of root.children || []) { const hit = header(c); if (hit) return hit }
-  return null
-}
 
 // The tabs of the hand-built music page that the page model has no section for: Songs,
 // Playlists, Music videos. An address asking for one opens that page on it.
@@ -38,8 +33,8 @@ export function nativeInstead(doc: Document, libraries: LibraryFacts[]): boolean
     return !!lib && (NATIVE_LIBRARY_KINDS.includes(lib.type) || (lib.type === 'games' && lib.console === 'rig'))
   }
   if (doc.page.kind === 'detail' && doc.page.id === 'detail') {
-    const kind = header(doc.root)?.props?.kind
-    return typeof kind === 'string' && kind !== '' && !SDUI_DETAIL_KINDS.includes(kind)
+    const kind = firstOf(doc.root, 'DetailHeader')?.props?.kind
+    return !!kind && !SDUI_DETAIL_KINDS.includes(kind)
   }
   return false
 }
@@ -56,7 +51,7 @@ export function toolsFor(doc: Document, libraries: LibraryFacts[]): 'video' | 'a
     return null
   }
   if (doc.page.kind === 'collections') return 'collections'
-  if (doc.page.kind === 'detail' && header(doc.root)?.props?.kind === 'collection') return 'collection'
+  if (doc.page.kind === 'detail' && firstOf(doc.root, 'DetailHeader')?.props?.kind === 'collection') return 'collection'
   return null
 }
 export const hasTools = (doc: Document, libraries: LibraryFacts[]) => toolsFor(doc, libraries) !== null

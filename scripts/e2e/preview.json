@@ -3,7 +3,7 @@
   "branches": [
     {
       "branch": "rust-library",
-      "rev": "67cb9a5859553aca2ad5a3d608173f79892bdf2e",
+      "rev": "461272be401486362538e6318dc09f5ecc4877b4",
       "owner": "library",
       "gives": "scans as tasks, metadata, disc playing",
       "groups": [

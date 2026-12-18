@@ -107,7 +107,7 @@ components:
   schemas:
     ItemKind:
       type: string
-      enum: [movie, show, season, episode, artist, album, track, video, extra]
+      enum: [movie, show, season, episode, artist, album, track, video, extra, photo, book, comic]
     WatchedInput:
       type: object
       additionalProperties: false

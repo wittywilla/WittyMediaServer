@@ -3,13 +3,14 @@
 // The old shell's side of the renderer (sdui/host.tsx, sdui/client.ts' Wire): the Go server's /api/v1/sdui, the
 // shell's state and audio player. It goes with the old shell when web/src/app replaces it.
 
-import { useMemo, type ReactNode } from 'react'
-import { ApiError, getToken, mediaUrl, profileName, serverBase } from '../api'
+import { lazy, useMemo, type ReactNode } from 'react'
+import { api, ApiError, getToken, mediaUrl, profileName, serverBase } from '../api'
 import { useAudio } from '../audio/player'
 import { useApp } from '../state'
 import { setWire, type Answer, type AskOptions, type Wire } from '../sdui/client'
 import { query } from '../sdui/device'
-import { setAddresses, SduiHostProvider, type SduiHost } from '../sdui/host'
+import { setAddresses, setSlots, SduiHostProvider, type SduiHost } from '../sdui/host'
+import { setPrefStore, type UI } from '../ui/userPrefs'
 
 async function askV1<T>(method: string, path: string, opts: AskOptions = {}): Promise<Answer<T>> {
   const headers: Record<string, string> = { ...(opts.headers || {}) }
@@ -48,6 +49,17 @@ setAddresses({
   media: mediaUrl,
   poster: (itemId, width) => mediaUrl(`/api/items/${encodeURIComponent(itemId)}/poster?w=${width}`),
   origin: () => serverBase() || window.location.origin,
+})
+
+// A profile's own choices, kept with it on the Go server.
+setPrefStore({ load: () => api.get<UI>('/me/ui'), save: (ui) => api.put('/me/ui', ui).then(() => {}) })
+
+// The shell's own parts of pages: its detail tools and rows, native views and title videos.
+setSlots({
+  detailExtras: lazy(() => import('../sdui/extras/DetailExtras')),
+  nativeView: lazy(() => import('../sdui/render/NativeViewHost')),
+  titleCanvas: lazy(() => import('../canvas/CanvasVideo').then((m) => ({ default: m.TitleCanvas }))),
+  albumCanvas: lazy(() => import('../canvas/CanvasVideo').then((m) => ({ default: m.AlbumCanvas }))),
 })
 
 // SduiHostFromShell: what the renderer needs, from the shell's own state.

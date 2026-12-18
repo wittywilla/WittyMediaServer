@@ -5,7 +5,8 @@
 // from its state and /api/v1 (shell/sduiHost.tsx), the app from its session and /api/v2 (app/screens). So nothing
 // under sdui/ reaches either app's API.
 
-import { createContext, useContext } from 'react'
+import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
+import type { Document, NodeOf } from './screens'
 
 export type HostUser = { id: string; name: string; admin: boolean }
 export type HostLibrary = { id: string; name: string; type: string; console?: string }
@@ -33,6 +34,21 @@ export function setAddresses(a: Addresses) { addresses = a }
 export const media = (path: string) => addresses.media(path)
 export const poster = (itemId: string, width: number) => addresses.poster(itemId, width)
 export const origin = () => addresses.origin()
+
+// What an app may draw in places of a page that the renderer leaves to it (setSlots). An app without one draws nothing
+// there; a native view without one draws what the server sent inside it. Each is loaded only when a page needs it.
+export type Slots = {
+  /** Beside and below a detail page's header: the old shell's tools and extra rows. */
+  detailExtras?: ComponentType<{ place: 'tools' | 'below'; header: NodeOf<'DetailHeader'>; doc: Document }>
+  /** A view the app draws itself (NativeView's `view`), around what the server sent for it. */
+  nativeView?: ComponentType<{ view: string; library: string; inert: boolean; children: ReactNode }>
+  /** A short looping video behind a title's or an album's header. */
+  titleCanvas?: ComponentType<{ itemId: number | undefined }>
+  albumCanvas?: ComponentType<{ trackIds: number[] }>
+}
+let slots: Slots = {}
+export function setSlots(s: Slots) { slots = s }
+export const slot = <K extends keyof Slots>(k: K): Slots[K] => slots[k]
 
 const Host = createContext<SduiHost | null>(null)
 export const SduiHostProvider = Host.Provider

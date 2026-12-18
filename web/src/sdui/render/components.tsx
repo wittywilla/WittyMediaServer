@@ -6,9 +6,9 @@
 // parts, their line limits, the picture, the role and label. Nothing here works out what
 // to show.
 
-import { Fragment, lazy, memo, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, memo, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { media, origin, poster, useHost } from '../host'
+import { media, origin, poster, slot, useHost } from '../host'
 import { Placeholder } from '../../ui/Placeholder'
 import { QrCode } from '../../components/QrCode'
 import { countWords } from '../../libraryNouns'
@@ -49,8 +49,6 @@ setWords(t, tn, tx, bidi)
 // With every card drawn the browser counts them itself.
 const placeIn = (i: number, drawn: number, total?: number) => (total && total > drawn ? { 'aria-posinset': i + 1, 'aria-setsize': total } : {})
 
-const NativeViewHost = lazy(() => import('./NativeViewHost'))
-const DetailExtras = lazy(() => import('../extras/DetailExtras'))
 
 type CardDrawn = ViewOf<'Card'>
 type CollectionView = ViewOf<'Shelf' | 'Carousel' | 'Grid'>
@@ -626,8 +624,6 @@ function HeroView({ view }: { view: ViewOf<'Hero'> }) {
 
 // The looping video behind a title (canvas/): a film's or an episode's own, the one of
 // what a show plays next, or an album's from its songs. Drawn only where one exists.
-const TitleCanvas = lazy(() => import('../../canvas/CanvasVideo').then((m) => ({ default: m.TitleCanvas })))
-const AlbumCanvas = lazy(() => import('../../canvas/CanvasVideo').then((m) => ({ default: m.AlbumCanvas })))
 export function trackIdsOf(root: Node): number[] {
   const out: number[] = []
   const walk = (n: Node) => {
@@ -637,16 +633,26 @@ export function trackIdsOf(root: Node): number[] {
   walk(root)
   return out
 }
+// The app's own parts of a page (host.tsx, Slots), where it has them.
+function Extras(p: { place: 'tools' | 'below'; header: ViewOf<'DetailHeader'>['node']; doc: Document }) {
+  const C = slot('detailExtras')
+  return C ? <Suspense fallback={null}><C {...p} /></Suspense> : null
+}
+function Native({ children, ...p }: { view: string; library: string; inert: boolean; children: ReactNode }) {
+  const C = slot('nativeView')
+  return C ? <C {...p}>{children}</C> : <>{children}</>
+}
 function HeaderCanvas({ header, doc }: { header: ViewOf<'DetailHeader'>['node']; doc: Document }) {
   const p = header.props || {}
+  const AlbumCanvas = slot('albumCanvas'), TitleCanvas = slot('titleCanvas')
   if (p.kind === 'album') {
     const ids = trackIdsOf(doc.root)
-    return ids.length ? <Suspense fallback={null}><AlbumCanvas trackIds={ids} /></Suspense> : null
+    return ids.length && AlbumCanvas ? <Suspense fallback={null}><AlbumCanvas trackIds={ids} /></Suspense> : null
   }
   const own = p.itemId || ''
   const plays = p.actions?.find((b) => b.action.type === 'play')?.action.item || ''
   const id = /^\d+$/.test(own) ? Number(own) : /^\d+$/.test(plays) ? Number(plays) : 0
-  return id ? <Suspense fallback={null}><TitleCanvas itemId={id} /></Suspense> : null
+  return id && TitleCanvas ? <Suspense fallback={null}><TitleCanvas itemId={id} /></Suspense> : null
 }
 
 // Titles whose cover is square: what stands in for a missing one is square too.
@@ -719,7 +725,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
                 )}
               </div>
             )}
-            {!page.inert && <Suspense fallback={null}><DetailExtras place="tools" header={view.node} doc={page.doc} /></Suspense>}
+            {!page.inert && <Extras place="tools" header={view.node} doc={page.doc} />}
           </div>
           {overview && (
             <div className="sdui-overview">
@@ -727,7 +733,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
               {overview.length > 280 && <button type="button" className="btn sm ghost" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? t('Less') : t('More')}</button>}
             </div>
           )}
-          {!page.inert && <Suspense fallback={null}><DetailExtras place="below" header={view.node} doc={page.doc} /></Suspense>}
+          {!page.inert && <Extras place="below" header={view.node} doc={page.doc} />}
         </div>
       </div>
     </div>
@@ -1420,7 +1426,7 @@ export function Draw({ view, depth }: { view: View; depth: number }): ReactNode 
     case 'NativeView': return (
       <section {...drawn(view)} className="sdui-stack" role="group" aria-label={view.label} data-sdui-section={depth === 1 ? view.id : undefined} style={scopeStyle(view.node)}>
         <Suspense fallback={<div className="loading-box" role="status" aria-label={t('Loading')}><div className="spinner" /></div>}>
-          <NativeViewHost view={view.node.props?.view || ''} library={String(view.node.props?.library ?? '')} inert={!!page.inert}><Inside view={view} depth={depth} /></NativeViewHost>
+          <Native view={view.node.props?.view || ''} library={String(view.node.props?.library ?? '')} inert={!!page.inert}><Inside view={view} depth={depth} /></Native>
         </Suspense>
       </section>
     )

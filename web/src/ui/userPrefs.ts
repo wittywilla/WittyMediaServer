@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useCallback, useSyncExternalStore } from 'react'
-import { api } from '../api'
 
 // What a person has chosen for themselves. It's kept on the server in /me/ui, so
 // it follows them from device to device, with a copy on this device so the first
 // paint is already right. Other parts of the app write to /me/ui as well, so a
 // write always merges into what's there now instead of replacing it.
 
-type UI = Record<string, unknown>
+export type UI = Record<string, unknown>
+
+// Where the choices are kept on the server: each app sets its own (setPrefStore), the old shell over /api/v1/me/ui.
+// Without one, they are kept on this device only.
+export type PrefStore = { load: () => Promise<UI>; save: (ui: UI) => Promise<void> }
+let store: PrefStore | null = null
+export function setPrefStore(s: PrefStore) { store = s }
 
 let ui: UI = {}
 let owner = 0
@@ -22,7 +27,7 @@ export function loadUserPrefs(userId: number) {
   owner = userId
   try { ui = JSON.parse(localStorage.getItem('wms.ui.' + owner) || '{}') as UI } catch { ui = {} }
   tell()
-  api.get<UI>('/me/ui').then((fresh) => { if (owner === userId) { ui = fresh || {}; keep(); tell() } }).catch(() => { /* this device's copy will do */ })
+  store?.load().then((fresh) => { if (owner === userId) { ui = fresh || {}; keep(); tell() } }).catch(() => { /* this device's copy will do */ })
 }
 
 let writes: Promise<unknown> = Promise.resolve()
@@ -34,10 +39,10 @@ export function setUserPref(key: string, value: unknown): Promise<void> {
   keep()
   tell()
   const done = writes.then(async () => {
-    const now = await api.get<UI>('/me/ui')
-    const next = { ...now }
+    if (!store) return
+    const next = { ...await store.load() }
     if (value === null) delete next[key]; else next[key] = value
-    await api.put('/me/ui', next)
+    await store.save(next)
   })
   writes = done.catch(() => { /* the next write starts clean */ })
   return done

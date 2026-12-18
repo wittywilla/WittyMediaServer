@@ -593,7 +593,7 @@ async fn a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not
             "item",
             &film,
             "poster",
-            &ShowWittyinfoImageFirstQuery { name: "images/poster-2.png".into(), ..Default::default() },
+            &ShowWittyinfoImageFirstQuery { season: None, name: "images/poster-2.png".into() },
         )
         .await
         .unwrap();

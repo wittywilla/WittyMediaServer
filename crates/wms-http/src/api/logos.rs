@@ -246,7 +246,7 @@ impl LogosApi for App {
 
     async fn upload_logo(&self, _: Caller, logo_id: String, body: Upload) -> Outcome<Logo> {
         let g = self.logo(&logo_id).await?;
-        Ok(logo_of(self.logos.upload(&g, body.bytes.to_vec()).await.map_err(problem)?).into())
+        Ok(logo_of(self.logos.upload(&g, body.all().await?.to_vec()).await.map_err(problem)?).into())
     }
 
     async fn set_logo_drawing(&self, _: Caller, logo_id: String, body: LogoDrawing) -> Outcome<Logo> {
@@ -264,7 +264,7 @@ impl LogosApi for App {
         body: Upload,
     ) -> Outcome<Logo> {
         let g = self.logo(&logo_id).await?;
-        Ok(logo_of(self.logos.set_own_variant(&g, &variant, body.bytes.to_vec()).await.map_err(problem)?).into())
+        Ok(logo_of(self.logos.set_own_variant(&g, &variant, body.all().await?.to_vec()).await.map_err(problem)?).into())
     }
 
     async fn remove_own_logo_variant(&self, _: Caller, logo_id: String, variant: String) -> Outcome<Logo> {

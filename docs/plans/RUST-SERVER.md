@@ -402,7 +402,7 @@ CI holds the server to its share with a Linux control group. It can't imitate a 
 
 | | Budget | Linux CI, 2026-12-15, RS1 |
 |---|---|---|
-| Program size | 16 MB (12 until 2026-12-17) | 9.4 MB |
+| Program size | 18 MB (16 until 2026-12-18, 12 until 2026-12-17) | 9.4 MB |
 | Start to first answer | 500 ms | 44 ms |
 | Memory, idle | 20 MB | 10.7 MB |
 | Processor, idle | 0.5% of one core | 0% |
@@ -416,7 +416,15 @@ The budgets count on Linux only. On macOS the same measurement gave anything fro
 
 These cover what RS0 and RS1 do. Each step that needs more has to raise a budget in the same pull request, where it can be seen.
 
-**The program size, raised to 16 MB on 2026-12-17.** At full parity, everything Go does is in one program, so the
+**The program size, raised to 18 MB on 2026-12-18.** Measured with the web app, every size cut in (opt-level "z",
+the thin client-API router, the pages' compressed catalogue, the library's own cuts), full parity lands near 17.5 MB:
+base 14.61, pages about +1.0, library about +2, remote access about +0.6. Pictures stay decoded in the server, not by
+a child FFmpeg per thumbnail. 18 MB is a ceiling, not a target: every pull request that grows the program says why.
+The binary is split into areas (`scripts/rust/areas.py`, run by CI's budgets job), each with its own ceiling, which
+add up to about 1.5 MB under the total (headers and tables are no area's): core 11.3, library 2.2, web 1.6,
+system 1.4, modules 1.0.
+
+**Earlier: raised to 16 MB on 2026-12-17.** At full parity, everything Go does is in one program, so the
 size grows with the areas. Memory and processor use matter more on a low-end computer than a few megabytes of disk,
 and those budgets are unchanged. Linux CI, rust-server-0.10 on 2026-12-17: 11.49 MB. Expected additions, measured on
 macOS, where the program is about a quarter smaller:

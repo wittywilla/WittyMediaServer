@@ -6743,7 +6743,32 @@
           },
           "field": {
             "type": "string",
-            "description": "The field of the request that is wrong, as a JSON Pointer."
+            "description": "The first field of the request that is wrong, as a JSON Pointer. errors lists them all."
+          },
+          "errors": {
+            "type": "array",
+            "description": "Every field of the request that is wrong, in the order they come, so a form can mark them all at once. Always there when field is.",
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            }
+          }
+        }
+      },
+      "FieldError": {
+        "type": "object",
+        "description": "One wrong field of a request.",
+        "required": [
+          "field",
+          "detail"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "The field, as a JSON Pointer."
+          },
+          "detail": {
+            "type": "string",
+            "description": "What is wrong with it, in plain words that can be shown as they are."
           }
         }
       },

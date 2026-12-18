@@ -216,7 +216,7 @@ impl LibrariesApi for App {
         query: ImportWittyinfoQuery,
         body: Upload,
     ) -> Outcome<WittyInfo> {
-        Ok(self.wittyinfo_import(&caller, (&target, &id, query.season), &body.bytes).await?.into())
+        Ok(self.wittyinfo_import(&caller, (&target, &id, query.season), &body.all().await?).await?.into())
     }
 
     async fn use_wittyinfo_anyway(
@@ -239,7 +239,9 @@ impl LibrariesApi for App {
         query: PutWittyinfoImageQuery,
         body: Upload,
     ) -> Outcome<WittyInfo> {
-        let change = wittyinfo::picture_change(&body.content_type, &body.bytes, query.add.unwrap_or(false));
+        let kind = body.kind.clone();
+        let bytes = body.all().await?;
+        let change = wittyinfo::picture_change(&kind, &bytes, query.add.unwrap_or(false));
         Ok(self.wittyinfo_image(&caller, (&target, &id, query.season), &role, change).await?.into())
     }
 
@@ -289,7 +291,7 @@ impl LibrariesApi for App {
         if query.sdh == Some(true) {
             entry.insert("sdh".into(), true.into());
         }
-        let put = Some((body.bytes.to_vec(), entry));
+        let put = Some((body.all().await?.to_vec(), entry));
         Ok(self.wittyinfo_subtitle(&caller, (&target, &id, query.season), &name, put).await?.into())
     }
 

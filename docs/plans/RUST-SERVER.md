@@ -46,8 +46,7 @@ axum features each crate uses. Then move the pin, measure against the 16 MB budg
    activity log (RT4-147), a child asking for extra time (RT2-098), and `GET`/`PUT /me/limits` (SET-227).
 
 **Status (2026-12-18):** #1117 (library and playing core) is merged; core fixed its last Windows test failures, and
-the base got #1116's deny.toml change (23c484e4). #1126 (child shim in `main`) is retargeted and brought up to date;
-merge it when green.
+the base got #1116's deny.toml change (23c484e4). #1126 (child shim in `main`) is merged too.
 #1129 (module host, 6a70f084) is pinned at SDK aaad5d9 (zip 9.9.0, no advisories) with lto "fat". Only the size
 budget fails: Linux musl 16.20 MB against 16 (it was 17.03 on thin), and the base now holds the library too. Don't
 raise the budget: the goal is back toward 12 MB. Find what makes the Linux musl build about 4 MB bigger than macOS.

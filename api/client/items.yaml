@@ -7,11 +7,11 @@ paths:
       tags: [items]
       summary: Titles, filtered and sorted by the server.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: library, in: query, schema: { type: string }, description: Only this library. }
+        - { name: kind, in: query, schema: { $ref: '#/components/schemas/ItemKind' }, description: Only this kind. }
         - { name: parent, in: query, schema: { type: string }, description: 'What is inside this item, such as a season''s episodes.' }
-        - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: search, in: query, schema: { type: string, maxLength: 200 }, description: Words from the title, the original title or the people in it. }
         - { name: sort, in: query, schema: { $ref: '#/components/schemas/ItemSort' } }
         - { name: descending, in: query, schema: { type: boolean } }
         - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 200 }, description: 50 when left out. }
@@ -29,7 +29,6 @@ paths:
       tags: [items]
       summary: One title.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
       responses:
@@ -40,12 +39,25 @@ paths:
               schema: { $ref: '#/components/schemas/Item' }
         default: { $ref: '#/components/responses/Problem' }
   /items/{itemId}/progress:
+    get:
+      operationId: getProgress
+      tags: [items]
+      summary: Where this account got to in a title. Nothing kept yet reads as the start.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Where it is.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Progress' }
+        default: { $ref: '#/components/responses/Problem' }
     put:
       operationId: saveProgress
       tags: [items]
       summary: Keep where this account got to. Send it every 10 seconds and when stopping.
       x-witty-auth: user
-      x-witty-status: planned
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -56,11 +68,52 @@ paths:
       responses:
         '204': { description: Kept. }
         default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/watched:
+    put:
+      operationId: markWatched
+      tags: [items]
+      summary: Mark a title watched or not watched by hand. For a show, a season, an artist or an album, every title in it.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WatchedInput' }
+      responses:
+        '204': { description: Marked. }
+        default: { $ref: '#/components/responses/Problem' }
+  /search:
+    get:
+      operationId: searchItems
+      tags: [items]
+      summary: Find titles by words from their name or their people, while typing. The last word may be a start.
+      x-witty-auth: user
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+        - { name: library, in: query, schema: { type: string }, description: Only this library. }
+        - { name: kind, in: query, schema: { $ref: '#/components/schemas/ItemKind' }, description: Only this kind. }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 200 }, description: 50 when left out. }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 500 }, description: The last page's nextCursor. }
+      responses:
+        '200':
+          description: One page, best match order isn't promised; they come by title.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemPage' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
     ItemKind:
       type: string
-      enum: [movie, show, season, episode, artist, album, track, video]
+      enum: [movie, show, season, episode, artist, album, track, video, extra]
+    WatchedInput:
+      type: object
+      additionalProperties: false
+      required: [watched]
+      properties:
+        watched: { type: boolean }
     ItemSort:
       type: string
       enum: [title, added, released, rating, runtime]

@@ -237,17 +237,11 @@ fn write_title(c: &Connection, s: &Sources, lib: &LibCtx, t: &Title, at: Place<'
         if !ART_FIELDS.contains(&field) {
             continue;
         }
-        let Some(bytes) = picture_bytes(s, t, field) else {
-            eprintln!("DBG nobytes {field} {:?}", t.state.field(field));
-            continue;
-        };
+        let Some(bytes) = picture_bytes(s, t, field) else { continue };
         if !ours_or_free(c, &dest) {
-            eprintln!("DBG notours {dest:?}");
             continue; // someone else's picture
         }
-        let r = write_beside(&dest, &bytes, &roots);
-        eprintln!("DBG write {dest:?} {r:?} roots {roots:?}");
-        if r.is_ok() {
+        if write_beside(&dest, &bytes, &roots).is_ok() {
             record(c, lib.id, &dest)?;
             rep.written.push(dest);
         }

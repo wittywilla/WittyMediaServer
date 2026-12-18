@@ -35,6 +35,8 @@ wms-api.workspace = true
 wms-backup.workspace = true
 wms-config.workspace = true
 wms-core.workspace = true
+wms-update.workspace = true
+wms-diag.workspace = true
 wms-modules.workspace = true
 wms-screens.workspace = true
 witty-screens.workspace = true
@@ -54,6 +56,8 @@ rcgen.workspace = true
 wms-db.workspace = true
 ed25519-dalek.workspace = true
 wms-update = { workspace = true, features = ["dev-feed"] }
+wms-diag.workspace = true
 wms-log.workspace = true
 tracing-subscriber.workspace = true
 wms-net.workspace = true
+wms-modules.workspace = true

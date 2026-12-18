@@ -16,7 +16,11 @@ import '../components/standalone.css'
 import '../pages/settings/parental.css'
 import './app.css'
 import { setLanguage, startingLanguage, useLanguage } from '../i18n'
+import { installTVInput } from '../tv'
 import App from './App'
+
+// A TV remote, a game controller and the arrow keys move the focus, and Back goes back, as in every Witty app.
+installTVInput()
 
 // After the server is updated, a page that was open asks for parts that are gone. Load the new app instead, once: a second
 // failure within a minute is a real fault, and the page says so.

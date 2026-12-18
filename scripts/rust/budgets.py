@@ -76,6 +76,7 @@ def call(connection, method, path, body=None, token=None):
 def main():
     binary = pathlib.Path(sys.argv[1]).resolve()
     budgets = json.loads(pathlib.Path(__file__).with_name("budgets.json").read_text())
+    budgets.pop("areas", None)  # areas.py measures those
     found = {"binaryMB": binary.stat().st_size / 1e6}
     with tempfile.TemporaryDirectory() as folder:
         begin = time.perf_counter()
@@ -121,9 +122,13 @@ def main():
 
             def browse(_):
                 connection, times = connect(), []
-                for path in ["/me", "/libraries", "/server", "/sessions"] * 50:
+                # What a device does while someone browses: reads, and the pages and the menu.
+                screen = {"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100, "locale": "en-GB"}
+                asks = [("GET", p, None) for p in ["/me", "/libraries", "/server", "/sessions"]]
+                asks += [("POST", "/screens/home", screen), ("POST", "/menu", screen)]
+                for method, path, ask in asks * 34:
                     start = time.perf_counter()
-                    status, body = call(connection, "GET", path, token=token)
+                    status, body = call(connection, method, path, ask, token=token)
                     times.append((time.perf_counter() - start) * 1000)
                     assert status == 200, body
                 return times

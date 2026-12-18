@@ -5059,7 +5059,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "witty"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
+source = "git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3#ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -5078,7 +5078,7 @@ dependencies = [
 [[package]]
 name = "witty-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
+source = "git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3#ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -5108,7 +5108,7 @@ dependencies = [
 [[package]]
 name = "witty-diag"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
+source = "git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3#ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3"
 dependencies = [
  "serde",
  "serde_json",
@@ -5117,7 +5117,7 @@ dependencies = [
 [[package]]
 name = "witty-doc"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
+source = "git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3#ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3"
 dependencies = [
  "serde_json",
 ]
@@ -5125,7 +5125,7 @@ dependencies = [
 [[package]]
 name = "witty-engine"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
+source = "git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3#ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -5154,7 +5154,7 @@ dependencies = [
 [[package]]
 name = "witty-gen"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
+source = "git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3#ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3"
 dependencies = [
  "serde_json",
  "witty-doc",
@@ -5164,7 +5164,7 @@ dependencies = [
 [[package]]
 name = "witty-host"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
+source = "git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3#ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3"
 dependencies = [
  "axum",
  "jiff",
@@ -5185,7 +5185,7 @@ dependencies = [
 [[package]]
 name = "witty-hostkit"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
+source = "git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3#ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -5219,7 +5219,7 @@ dependencies = [
 [[package]]
 name = "witty-manifest"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
+source = "git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3#ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3"
 dependencies = [
  "regex-lite",
  "semver",
@@ -5233,7 +5233,7 @@ dependencies = [
 [[package]]
 name = "witty-schemas"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
+source = "git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3#ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3"
 dependencies = [
  "regex-lite",
  "serde_json",
@@ -5242,7 +5242,7 @@ dependencies = [
 [[package]]
 name = "witty-screens"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
+source = "git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3#ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3"
 dependencies = [
  "jiff",
  "regex-lite",
@@ -5256,7 +5256,7 @@ dependencies = [
 [[package]]
 name = "witty-screens-kit"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=7a4ece4e88170a54986239fc459823efb0bf4e6a#7a4ece4e88170a54986239fc459823efb0bf4e6a"
+source = "git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3#ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3"
 dependencies = [
  "axum",
  "clap",
@@ -5290,20 +5290,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "wms-admin-screens"
-version = "0.10.0-alpha"
-dependencies = [
- "jiff",
- "serde",
- "serde_json",
- "tokio",
- "witty-client-api",
- "witty-screens",
- "wms-core",
- "wms-screens",
-]
-
-[[package]]
 name = "wms-api"
 version = "0.10.0-alpha"
 dependencies = [
@@ -5315,6 +5301,7 @@ dependencies = [
  "serde_urlencoded",
  "thiserror 2.0.21",
  "tokio",
+ "tower",
  "tracing",
  "witty-client-api",
 ]
@@ -5335,6 +5322,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "sysinfo",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -5447,7 +5435,6 @@ dependencies = [
  "hyper-util",
  "jiff",
  "jsonschema",
- "rcgen",
  "serde",
  "serde_json",
  "socket2",
@@ -5459,7 +5446,6 @@ dependencies = [
  "tracing-subscriber",
  "witty-client-api",
  "witty-screens",
- "wms-admin-screens",
  "wms-api",
  "wms-backup",
  "wms-config",
@@ -5468,12 +5454,7 @@ dependencies = [
  "wms-diag",
  "wms-log",
  "wms-modules",
- "wms-net",
- "wms-notify",
- "wms-p2p",
- "wms-remote",
  "wms-screens",
- "wms-together",
  "wms-update",
  "wms-web",
 ]
@@ -5632,27 +5613,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "wms-p2p"
-version = "0.10.0-alpha"
-dependencies = [
- "argon2",
- "base64 0.22.1",
- "ed25519-dalek",
- "getrandom 0.4.4",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "subtle",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "wms-core",
- "wms-db",
- "zeroize",
-]
-
-[[package]]
 name = "wms-pictures"
 version = "0.10.0-alpha"
 dependencies = [
@@ -5715,7 +5675,6 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tracing",
- "wms-db",
  "wms-net",
 ]
 
@@ -5773,10 +5732,6 @@ dependencies = [
  "wms-log",
  "wms-media",
  "wms-modules",
- "wms-notify",
- "wms-p2p",
- "wms-remote",
- "wms-together",
  "wms-update",
 ]
 

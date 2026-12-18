@@ -32,3 +32,6 @@ zeroize.workspace = true
 # The deflate code the HTTP layer already uses, so the program carries one.
 flate2.workspace = true
 zip.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+sysinfo = { workspace = true }

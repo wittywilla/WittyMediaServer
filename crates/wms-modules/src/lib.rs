@@ -459,6 +459,8 @@ impl Modules {
             person: person.clone(),
             deadline: Some(Timestamp::now() + ROUTE_TIME),
             locale: Some("en".into()),
+            // The app's device comes with the app session's client info (RS5b).
+            device: None,
         };
         let token = person.map(|p| {
             let mut capabilities = granted(&m.manifest, process, &m.grants);

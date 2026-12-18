@@ -163,6 +163,20 @@ async fn start(
 ) -> Result<Ended, Error> {
     // Registered first, so that a stop asked for while the server starts isn't lost.
     let mut signals = wms_instance::signals::StopSignals::new(config.started.windows_service)?;
+    // Backups: the schedule sleeps until a backup is due, and does nothing at all when there is none.
+    let backups = wms_backup::Service::open(
+        db.clone(),
+        commands::backup_folders(&config),
+        env!("CARGO_PKG_VERSION"),
+        wms_backup::Rules::new(commands::backup_protected(&config)),
+    )
+    .await
+    .map_err(|e| std::io::Error::other(e.to_string()))?;
+    let schedule = tokio::spawn({
+        let backups = backups.clone();
+        async move { backups.serve().await }
+    });
+    let diag = commands::diag::start(&config, &db, kept).await;
     // Without them the server still runs: Settings says why modules aren't.
     let modules = match wms_modules::Modules::open(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION")).await {
         Ok(m) => Some(m),

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // A server-driven page in the app: asked for with renderScreen (wire.ts), drawn by the renderer (sdui/PageView.tsx).
-// Going somewhere, back, a link and a section's further items are the app's to do here. Commands and playing wait for
-// the server's routes and the app's players; until then they say so instead of doing nothing.
+// Going somewhere, back, a link, playing and a section's further items are the app's to do here. Commands wait for the
+// server's route; until then they say so instead of doing nothing.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -19,6 +19,7 @@ import type { Action, Document } from '../../sdui/screens'
 import { useDevice } from '../../sdui/useDevice'
 import { useHost } from '../../sdui/host'
 import { VersionError, type Older } from '../../sdui/version'
+import { playPath } from '../player/media'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 
@@ -77,6 +78,7 @@ export default function ScreenPage({ page, params }: { page: string; params: Rec
       return
     }
     if (step.do === 'refresh') { setN((x) => x + 1); return }
+    if (step.do === 'play') { nav(playPath(step.item, step.resume)); return }
     if (step.do === 'nothing') return
     toast(t('This needs a newer server.'), { tone: 'warn' })
   }, [nav])

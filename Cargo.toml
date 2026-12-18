@@ -23,16 +23,16 @@ unwrap_used = "warn"
 
 [workspace.dependencies]
 # The module system, from WittyModule's SDK, all from the same commit as witty-gen below.
-witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "7a4ece4e88170a54986239fc459823efb0bf4e6a" }
-witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "7a4ece4e88170a54986239fc459823efb0bf4e6a" }
-witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "7a4ece4e88170a54986239fc459823efb0bf4e6a" }
-witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "7a4ece4e88170a54986239fc459823efb0bf4e6a" }
-witty-doc = { git = "https://github.com/wittywilla/WittyModule", rev = "7a4ece4e88170a54986239fc459823efb0bf4e6a" }
-witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "7a4ece4e88170a54986239fc459823efb0bf4e6a" }
-witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "7a4ece4e88170a54986239fc459823efb0bf4e6a" }
+witty-api = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-hostkit = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-schemas = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-doc = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-diag = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-engine = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
 # Pages and the menu: the renderer only. Its "scene" feature lays pages out, which only apps need.
-witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "7a4ece4e88170a54986239fc459823efb0bf4e6a", default-features = false }
-witty = { git = "https://github.com/wittywilla/WittyModule", rev = "7a4ece4e88170a54986239fc459823efb0bf4e6a" }
+witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3", default-features = false }
+witty = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
 witty-client-api = { path = "crates/witty-client-api" }
 wms-admin-screens = { path = "crates/wms-admin-screens" }
 wms-screens = { path = "crates/wms-screens" }
@@ -63,7 +63,7 @@ wms-p2p = { path = "crates/wms-p2p" }
 wms-web = { path = "crates/wms-web" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
-witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "7a4ece4e88170a54986239fc459823efb0bf4e6a" }
+witty-gen = { version = "0.10.0-alpha", git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
 
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] } # draws the words of a made title poster
 argon2 = "0.6"
@@ -132,12 +132,28 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 
 [profile.release]
+# Optimised for size: it has to fit a small PC (scripts/rust/budgets.json). Measured on the library's build, "z" is
+# about 30% smaller than 3 and uses less memory, with requests still well within the p95 budget. The crates where speed
+# shows are optimised for speed below, each kept only while the budgets job shows it pays.
+opt-level = "z"
 # Whole-program optimisation across every crate: a smaller and no slower program, for a longer release build.
 lto = "fat"
 codegen-units = 1
 # Without the symbol table: over a megabyte, and a panic still says its file and line. Keeps the binary in its budget
 # (scripts/rust/budgets.json).
 strip = "symbols"
+
+# Signing in hashes passwords on purpose slowly; sessions and backups hash and encrypt; SQLite runs every query.
+[profile.release.package.argon2]
+opt-level = 3
+[profile.release.package.blake2]
+opt-level = 3
+[profile.release.package.chacha20poly1305]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.libsqlite3-sys]
+opt-level = 3
 
 [profile.dev]
 debug = "line-tables-only"

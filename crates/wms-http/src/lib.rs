@@ -39,6 +39,12 @@ pub struct App {
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
+    /// Looks for and installs new releases. Without it, the update operations answer 503.
+    updater: Option<wms_update::Updater>,
+    /// Backups, when the server has them.
+    backup: Option<wms_backup::Service>,
+    /// Logs, crash reports, system facts and statistics, once the server has started them.
+    diag: Option<wms_diag::service::Diag>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
     /// The pages and the menu.

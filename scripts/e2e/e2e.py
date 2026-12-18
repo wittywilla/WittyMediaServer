@@ -131,15 +131,16 @@ def main():
     if not a.quiet:
         print(f"Server on 127.0.0.1:{server.port}, data in {server.data}", flush=True)
 
-    shared, steps, outcomes = {}, [], {}
+    shared, steps, outcomes, down = {}, [], {}, None
     try:
         for sc in SCENARIOS:
             if wanted is not None and sc.name not in wanted:
                 continue
             if not a.quiet:
                 print(f"{sc.name}: {sc.summary}", flush=True)
-            blocked = next((f"needs the {n} scenario, which didn't pass" for n in sc.needs
-                            if n == "accounts" and outcomes.get(n) is False and "admin" not in shared), None)
+            # After the server stops, every later step is still listed, blocked, so its rows show in the report.
+            blocked = down or next((f"needs the {n} scenario, which didn't pass" for n in sc.needs
+                                    if n == "accounts" and outcomes.get(n) is False and "admin" not in shared), None)
             run = Run(sc, ctx, shared, known, blocked_by=blocked)
             try:
                 sc.fn(run)
@@ -151,12 +152,12 @@ def main():
                 run.steps.append(s)
             steps += run.steps
             outcomes[sc.name] = all(s.outcome == "passed" for s in run.steps)
-            if not server.alive():
+            if not down and not server.alive():
                 s = Step(sc.name, [], "the server stays up", "core")
                 s.outcome, s.detail = "failed", f"exit {server.process.returncode}; see server.log"
                 steps.append(s)
+                down = f"the server stopped during the {sc.name} scenario"
                 print("The server stopped during the run", file=sys.stderr)
-                break
     finally:
         server.stop()
 

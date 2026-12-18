@@ -1,0 +1,443 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What the server does for modules that have media of their own: a disc module's plan, a live channel, a file being
+//! recorded. Each runs as a playback of the sign-in that asked, with the playback rules of everything else: an address
+//! nobody can guess, ended with the sign-in, counted as screen time when it is watched, and stopped on request.
+
+use std::{
+    future::Future,
+    io,
+    path::{Path, PathBuf},
+    pin::Pin,
+    process::Stdio,
+    sync::Arc,
+    time::{Duration, SystemTime},
+};
+
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
+use wms_api::Problem;
+use wms_core::Viewer;
+use wms_media::proc::Child;
+use wms_play::hls::Input;
+
+use crate::{
+    App,
+    api::{address, problem, protected},
+    play::{Entry, How, LiveRun, Stopper, new_id},
+};
+
+/// What a module's route answers, read as a stream.
+pub type ModuleBody = Box<dyn AsyncRead + Send + Unpin>;
+
+/// Reads a route of the module that provides a feature, in this process and as the server. The server uses it for what
+/// a module holds back from addresses, such as a tuner's stream: dropping what it returns ends the read, which is how
+/// a module learns that it may release what it held.
+pub trait ModuleReader: Send + Sync + std::fmt::Debug {
+    /// Opens `route` (relative to the routes of the module that provides `name`) for reading, with the one-use `ticket`
+    /// the module gave, if it gave one.
+    fn open<'a>(
+        &'a self,
+        name: &'a str,
+        route: &'a str,
+        ticket: Option<&'a str>,
+    ) -> Pin<Box<dyn Future<Output = io::Result<ModuleBody>> + Send + 'a>>;
+}
+
+/// One title of a playout, and where in it to begin.
+#[derive(Debug, Clone)]
+pub struct PlayoutItem {
+    /// The library file.
+    pub path: PathBuf,
+    /// Where in it the schedule has reached, seconds.
+    pub start_sec: f64,
+}
+
+/// What a live stream is made from.
+#[derive(Clone)]
+pub enum LiveSource {
+    /// Library titles that follow each other, as a channel's schedule has them.
+    Playout {
+        /// In order, the first one from its `start_sec`.
+        items: Vec<PlayoutItem>,
+    },
+    /// A stream a module provides (an MPEG transport stream, live, not seekable).
+    Feature {
+        /// The feature, such as `tv.tuner`.
+        name: String,
+        /// The route, relative to the providing module's routes, such as `/stream/slot1`.
+        route: String,
+        /// The one-use ticket that goes with it, for as long as modules have no routes only the server may read. Never
+        /// logged.
+        ticket: Option<String>,
+    },
+}
+
+impl std::fmt::Debug for LiveSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LiveSource::Playout { items } => f.debug_struct("Playout").field("items", &items.len()).finish(),
+            LiveSource::Feature { name, route, .. } => {
+                f.debug_struct("Feature").field("name", name).field("route", route).finish_non_exhaustive()
+            }
+        }
+    }
+}
+
+/// How a live stream is made.
+#[derive(Debug, Clone)]
+pub struct LiveOptions {
+    /// Whether it has a picture; false for radio.
+    pub has_video: bool,
+    /// The length of each piece, seconds.
+    pub segment_sec: u32,
+    /// How many pieces the playlist holds: how far back a player can go.
+    pub window: u32,
+}
+
+impl Default for LiveOptions {
+    fn default() -> Self {
+        LiveOptions { has_video: true, segment_sec: 4, window: 6 }
+    }
+}
+
+/// What is written to a file.
+#[derive(Clone)]
+pub enum FileSource {
+    /// A file of the server.
+    Path(PathBuf),
+    /// A stream a module provides, as for [`LiveSource::Feature`].
+    Feature {
+        /// The feature.
+        name: String,
+        /// The route.
+        route: String,
+        /// The one-use ticket, if any. Never logged.
+        ticket: Option<String>,
+    },
+}
+
+impl std::fmt::Debug for FileSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FileSource::Path(p) => f.debug_tuple("Path").field(p).finish(),
+            FileSource::Feature { name, route, .. } => {
+                f.debug_struct("Feature").field("name", name).field("route", route).finish_non_exhaustive()
+            }
+        }
+    }
+}
+
+/// How a file is written.
+#[derive(Debug, Clone)]
+pub struct FileOptions {
+    /// The file to write (a transport stream). Its folder is made when it isn't there.
+    pub output: PathBuf,
+    /// Add to the file when it is there, as a new session after a drop does; otherwise it starts over.
+    pub append: bool,
+    /// When to stop on its own.
+    pub until: Option<SystemTime>,
+}
+
+/// A started stream.
+#[derive(Debug, Clone)]
+pub struct StartedStream {
+    /// The playback's id, which `stop` takes.
+    pub id: String,
+    /// Where to read it, when it has an address (a live stream); a file being written has none.
+    pub url: Option<String>,
+    /// Whether it has a picture.
+    pub has_video: bool,
+}
+
+const HEAD: usize = 188 * 64;
+
+/// Tells that a folder has a new file in it.
+// TODO: send `Change::Written { path }` here when core adds it.
+fn written(_path: &Path) {}
+
+/// Calls [`written`] however the writing ends.
+struct Announce(PathBuf);
+
+impl Drop for Announce {
+    fn drop(&mut self) {
+        written(&self.0);
+    }
+}
+
+impl App {
+    /// Lets the server read routes of modules, for the sources that name a feature.
+    pub fn with_module_reader(&self, reader: Arc<dyn ModuleReader>) {
+        let _ = self.module_reader.set(reader);
+    }
+
+    fn reader(&self) -> Result<&Arc<dyn ModuleReader>, Problem> {
+        self.module_reader.get().ok_or_else(|| Problem::internal(&"no module reads are set up"))
+    }
+
+    /// Whether a running session is writing this file.
+    #[must_use]
+    pub fn writing(&self, path: &Path) -> bool {
+        self.playbacks.writing(path)
+    }
+
+    /// Stops what `start_disc_plan`, `start_live` or `start_file` started for this sign-in.
+    pub async fn stop_stream(&self, session: i64, id: &str) {
+        let Ok(entry) = self.playbacks.get(id) else { return };
+        if entry.login != session {
+            return;
+        }
+        match &entry.how {
+            How::Live(run) => run.stop().await,
+            How::Disc(run) => run.stop().await,
+            _ => {}
+        }
+        self.playbacks.remove(id);
+    }
+
+    /// Starts a live stream for this sign-in.
+    ///
+    /// # Errors
+    /// A [`Problem`] when the account's time is up, the source can't be read, or this server can't convert video.
+    pub async fn start_live(
+        &self,
+        viewer: &Viewer,
+        source: LiveSource,
+        options: &LiveOptions,
+    ) -> Result<StartedStream, Problem> {
+        let engine = self.engine()?.clone();
+        let playing = self.core.start_playing(viewer).await.map_err(problem)?;
+        let id = new_id()?;
+        let dir = engine.dir.join(format!("live-{}", id.trim_start_matches("v-")));
+        tokio::fs::create_dir_all(&dir).await.map_err(|e| Problem::internal(&e))?;
+        let (input, feed) = match source {
+            LiveSource::Playout { items } => {
+                let list = dir.join("playout.ffconcat");
+                let mut text = String::from("ffconcat version 1.0\n");
+                for (n, item) in items.iter().enumerate() {
+                    let ok = wms_guard::check(&item.path, None).map_err(protected)?;
+                    text.push_str(&format!(
+                        "file '{}'\n",
+                        ok.as_path().to_string_lossy().replace('\\', "/").replace('\'', "'\\''")
+                    ));
+                    if n == 0 && item.start_sec > 0.0 {
+                        text.push_str(&format!("inpoint {:.3}\n", item.start_sec));
+                    }
+                }
+                tokio::fs::write(&list, text).await.map_err(|e| Problem::internal(&e))?;
+                (Input::parts(wms_guard::check(&list, None).map_err(protected)?), None)
+            }
+            LiveSource::Feature { name, route, ticket } => {
+                let (head, body) = self.head_of(&name, &route, ticket.as_deref()).await?;
+                let checked = wms_guard::check_stream("pipe:0", &head, None).map_err(protected)?;
+                (Input::file(checked), Some((head, body)))
+            }
+        };
+        let realtime = feed.is_none();
+        let playlist = dir.join("live.m3u8");
+        let mut args: Vec<std::ffi::OsString> =
+            ["-nostdin", "-hide_banner", "-loglevel", "error"].map(Into::into).into();
+        if realtime {
+            args.push("-re".into());
+        }
+        args.extend(input.args());
+        let video = if options.has_video {
+            ["-map", "0:v:0?", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p"]
+        } else {
+            ["-vn", "", "", "", "", "", "", ""]
+        };
+        args.extend(video.iter().filter(|a| !a.is_empty()).map(Into::into));
+        args.extend(["-map", "0:a:0?", "-c:a", "aac", "-ac", "2"].map(Into::into));
+        let flags = "delete_segments+independent_segments+omit_endlist";
+        args.extend(
+            [
+                "-f".to_owned(),
+                "hls".into(),
+                "-hls_time".into(),
+                options.segment_sec.max(1).to_string(),
+                "-hls_list_size".into(),
+                options.window.max(2).to_string(),
+                "-hls_flags".into(),
+                flags.into(),
+                "-hls_segment_filename".into(),
+                dir.join("seg%05d.ts").to_string_lossy().into_owned(),
+                playlist.to_string_lossy().into_owned(),
+            ]
+            .map(Into::into),
+        );
+        let mut child = Child::spawn_with_stdin(
+            &engine.tools.ffmpeg,
+            &args,
+            false,
+            if feed.is_some() { Stdio::piped() } else { Stdio::null() },
+            Stdio::null(),
+            Stdio::null(),
+        )
+        .map_err(|e| Problem::internal(&e))?;
+        let stdin = child.inner_mut().stdin.take();
+        let task = tokio::spawn(async move {
+            let mut child = child;
+            let pump = async {
+                if let (Some((head, mut body)), Some(mut stdin)) = (feed, stdin) {
+                    if stdin.write_all(&head).await.is_ok() {
+                        let _ = tokio::io::copy(&mut body, &mut stdin).await;
+                    }
+                    // The read is over: what FFmpeg has, it finishes.
+                    drop(body);
+                    let _ = stdin.shutdown().await;
+                }
+            };
+            let (_, _) = tokio::join!(pump, async {
+                let _ = child.wait().await;
+            });
+        });
+        let run = Arc::new(LiveRun { dir, playlist, task: tokio::sync::Mutex::new(Some(task)) });
+        let stopper: Stopper = {
+            let run = run.clone();
+            Arc::new(move || {
+                let run = run.clone();
+                Box::pin(async move { run.stop().await })
+            })
+        };
+        let entry =
+            Entry::new(viewer.account.id, viewer.session, How::Live(run), PathBuf::new(), playing).stopping(stopper);
+        self.playbacks.insert(id.clone(), entry);
+        Ok(StartedStream { url: Some(address(&id, "master.m3u8")), id, has_video: options.has_video })
+    }
+
+    /// Writes a source to a file for this sign-in, with no picture shown and no screen time counted.
+    ///
+    /// # Errors
+    /// A [`Problem`] when the source can't be read, the file can't be opened, or this server can't convert video.
+    pub async fn start_file(
+        &self,
+        viewer: &Viewer,
+        source: FileSource,
+        options: &FileOptions,
+    ) -> Result<StartedStream, Problem> {
+        let engine = self.engine()?.clone();
+        let id = new_id()?;
+        if options.output.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+            return Err(Problem::new(http::StatusCode::BAD_REQUEST, "invalid", "That file's place isn't allowed"));
+        }
+        if let Some(folder) = options.output.parent() {
+            tokio::fs::create_dir_all(folder).await.map_err(|e| Problem::internal(&e))?;
+        }
+        let mut file = tokio::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .append(options.append)
+            .truncate(!options.append)
+            .open(&options.output)
+            .await
+            .map_err(|e| Problem::internal(&e))?;
+        let (input, feed) = match source {
+            FileSource::Path(path) => (Input::file(wms_guard::check(&path, None).map_err(protected)?), None),
+            FileSource::Feature { name, route, ticket } => {
+                let (head, body) = self.head_of(&name, &route, ticket.as_deref()).await?;
+                let checked = wms_guard::check_stream("pipe:0", &head, None).map_err(protected)?;
+                (Input::file(checked), Some((head, body)))
+            }
+        };
+        let mut args: Vec<std::ffi::OsString> =
+            ["-nostdin", "-hide_banner", "-loglevel", "error"].map(Into::into).into();
+        args.extend(input.args());
+        args.extend(["-map", "0", "-c", "copy", "-f", "mpegts", "pipe:1"].map(Into::into));
+        let mut child = Child::spawn_with_stdin(
+            &engine.tools.ffmpeg,
+            &args,
+            true,
+            if feed.is_some() { Stdio::piped() } else { Stdio::null() },
+            Stdio::piped(),
+            Stdio::null(),
+        )
+        .map_err(|e| Problem::internal(&e))?;
+        let stdin = child.inner_mut().stdin.take();
+        let mut out = child.inner_mut().stdout.take().ok_or_else(|| Problem::internal(&"no output"))?;
+        let until = options.until.and_then(|t| t.duration_since(SystemTime::now()).ok());
+        let announce = Announce(options.output.clone());
+        let playbacks = self.playbacks.clone();
+        let key = id.clone();
+        let task = tokio::spawn(async move {
+            let _announce = announce;
+            let _child = child;
+            let feeding = async {
+                if let (Some((head, mut body)), Some(mut stdin)) = (feed, stdin) {
+                    if stdin.write_all(&head).await.is_ok() {
+                        let _ = tokio::io::copy(&mut body, &mut stdin).await;
+                    }
+                    drop(body);
+                    let _ = stdin.shutdown().await;
+                }
+            };
+            let writing = async {
+                let mut buffer = vec![0u8; 64 * 1024];
+                while let Ok(n) = out.read(&mut buffer).await {
+                    if n == 0 || file.write_all(&buffer[..n]).await.is_err() {
+                        break;
+                    }
+                }
+                let _ = file.flush().await;
+            };
+            let both = async {
+                tokio::join!(feeding, writing);
+            };
+            match until {
+                Some(limit) => {
+                    let _ = tokio::time::timeout(limit, both).await;
+                }
+                None => both.await,
+            }
+            // It is over, however it ended: nothing writes the file any more.
+            playbacks.remove(&key);
+        });
+        let run = Arc::new(LiveRun {
+            dir: PathBuf::new(),
+            playlist: PathBuf::new(),
+            task: tokio::sync::Mutex::new(Some(task)),
+        });
+        let stopper: Stopper = {
+            let run = run.clone();
+            Arc::new(move || {
+                let run = run.clone();
+                Box::pin(async move { run.stop().await })
+            })
+        };
+        // What runs is held by the stopper and ends with the playback, whatever way that ends.
+        let entry =
+            Entry::writing(viewer.account.id, viewer.session, How::Write, options.output.clone()).stopping(stopper);
+        self.playbacks.insert(id.clone(), entry);
+        Ok(StartedStream { id, url: None, has_video: false })
+    }
+
+    /// Opens a module's stream and reads the start of it, which the guard looks at before FFmpeg is given anything.
+    async fn head_of(&self, name: &str, route: &str, ticket: Option<&str>) -> Result<(Vec<u8>, ModuleBody), Problem> {
+        let mut body = self.reader()?.open(name, route, ticket).await.map_err(|_| {
+            Problem::new(
+                http::StatusCode::BAD_GATEWAY,
+                "source_unavailable",
+                "The module's stream can't be read right now",
+            )
+        })?;
+        let mut head = vec![0u8; HEAD];
+        let mut have = 0;
+        let read = async {
+            while have < head.len() {
+                match body.read(&mut head[have..]).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => have += n,
+                }
+            }
+        };
+        let _ = tokio::time::timeout(Duration::from_secs(10), read).await;
+        head.truncate(have);
+        if head.is_empty() {
+            return Err(Problem::new(
+                http::StatusCode::BAD_GATEWAY,
+                "source_unavailable",
+                "The module's stream is empty",
+            ));
+        }
+        Ok((head, body))
+    }
+}

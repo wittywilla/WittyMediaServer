@@ -6,6 +6,7 @@
 mod api;
 mod events;
 mod folders;
+mod host_media;
 mod internet;
 mod network;
 mod pages;
@@ -33,6 +34,9 @@ use wms_core::{Core, Origin, Viewer};
 use wms_library::Library;
 
 pub use api::StartedDisc;
+pub use host_media::{
+    FileOptions, FileSource, LiveOptions, LiveSource, ModuleBody, ModuleReader, PlayoutItem, StartedStream,
+};
 pub use internet::Fake;
 pub use network::Network;
 pub use play::Playback;
@@ -59,6 +63,8 @@ pub struct App {
     playbacks: Arc<play::Playbacks>,
     /// What converts video, when the server has FFmpeg.
     engine: Arc<std::sync::OnceLock<Arc<play::Engine>>>,
+    /// How routes of modules are read, for the streams that come from one.
+    module_reader: Arc<std::sync::OnceLock<Arc<dyn host_media::ModuleReader>>>,
     /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
     scan: Arc<Scan>,
 }
@@ -113,6 +119,7 @@ impl App {
             scan: Arc::new(scan),
             playbacks: Arc::default(),
             engine: Arc::default(),
+            module_reader: Arc::default(),
         }
     }
 

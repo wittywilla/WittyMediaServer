@@ -26,7 +26,7 @@ use crate::{
 const HLS_TYPE: &str = "application/vnd.apple.mpegurl";
 
 /// Where a playback's addresses are.
-fn address(id: &str, rest: &str) -> String {
+pub(crate) fn address(id: &str, rest: &str) -> String {
     format!("{}/playbacks/{id}/{rest}", witty_client_api::BASE_PATH)
 }
 
@@ -148,7 +148,7 @@ fn beside(files: Vec<lib::SideFile>) -> Vec<Beside> {
 }
 
 /// A file or title the guard refused, or that can't be read.
-fn protected(why: impl std::fmt::Display) -> Problem {
+pub(crate) fn protected(why: impl std::fmt::Display) -> Problem {
     Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "protected", "That file can't be played").detail(why.to_string())
 }
 
@@ -186,7 +186,7 @@ impl App {
         Ok((entry, session, n))
     }
 
-    fn engine(&self) -> Result<&Arc<Engine>, Problem> {
+    pub(crate) fn engine(&self) -> Result<&Arc<Engine>, Problem> {
         self.engine.get().ok_or_else(unavailable)
     }
 
@@ -228,7 +228,36 @@ impl App {
         };
         tokio::select! {
             got = wait => got,
-            () = entry.playing.ended() => Err(hls_problem(HlsError::NotAllowed)),
+            () = entry.ended() => Err(hls_problem(HlsError::NotAllowed)),
+        }
+    }
+
+    /// The playlist of a live stream, once it has a piece: the pieces' names are ours.
+    async fn live_playlist(&self, entry: &Entry, run: &crate::play::LiveRun) -> Result<String, Problem> {
+        let wait = async {
+            for _ in 0..300 {
+                if let Ok(text) = tokio::fs::read_to_string(&run.playlist).await
+                    && text.contains("#EXTINF")
+                {
+                    let lines: Vec<String> = text
+                        .lines()
+                        .map(|l| {
+                            if l.ends_with(".ts") && !l.starts_with('#') {
+                                format!("segments/{l}")
+                            } else {
+                                l.to_owned()
+                            }
+                        })
+                        .collect();
+                    return Ok(lines.join("\n") + "\n");
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            Err(busy())
+        };
+        tokio::select! {
+            got = wait => got,
+            () = entry.ended() => Err(hls_problem(HlsError::NotAllowed)),
         }
     }
 
@@ -258,7 +287,7 @@ impl App {
         };
         tokio::select! {
             got = wait => got.map(|()| path.clone()),
-            () = entry.playing.ended() => Err(hls_problem(HlsError::NotAllowed)),
+            () = entry.ended() => Err(hls_problem(HlsError::NotAllowed)),
         }
     }
 
@@ -834,8 +863,10 @@ impl PlaybackApi for App {
                 engine.sessions.stop(id).await;
             }
         }
-        if let How::Disc(run) = &entry.how {
-            run.stop().await;
+        match &entry.how {
+            How::Disc(run) => run.stop().await,
+            How::Live(run) => run.stop().await,
+            _ => {}
         }
         self.playbacks.remove(&playback_id);
         Ok(().into())
@@ -849,12 +880,12 @@ impl PlaybackApi for App {
             cut: Some(entry.cut.subscribe()),
             touch: Some(entry.used.clone()),
         };
-        Ok(ranged::serve(path, mime, caller.range(), Some(entry.playing.clone()), Some(hold)).await?.into())
+        Ok(ranged::serve(path, mime, caller.range(), entry.playing.clone(), Some(hold)).await?.into())
     }
 
     async fn get_playback_master(&self, _: Caller, playback_id: String) -> Outcome<Response> {
         let entry = self.playback(&playback_id).await?;
-        if matches!(entry.how, How::Disc(_)) {
+        if matches!(entry.how, How::Disc(_) | How::Live(_)) {
             let text = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-STREAM-INF:BANDWIDTH=4000000\nplaylist.m3u8\n";
             return Ok(text_answer(HLS_TYPE, text).into());
         }
@@ -888,6 +919,9 @@ impl PlaybackApi for App {
         if let How::Disc(run) = &entry.how {
             return Ok(text_answer(HLS_TYPE, self.disc_playlist(&entry, run).await?).into());
         }
+        if let How::Live(run) = &entry.how {
+            return Ok(text_answer(HLS_TYPE, self.live_playlist(&entry, run).await?).into());
+        }
         let (entry, session, rung) = self.hls(&playback_id, query.rung).await?;
         session.see(&entry.account.to_string());
         let ladder = entry.sessions.len() > 1;
@@ -900,7 +934,7 @@ impl PlaybackApi for App {
             let name = |n: Option<u32>| n.map_or_else(|| init.clone(), piece);
             tokio::select! {
                 text = session.growing_playlist(name) => text.map_err(hls_problem)?,
-                () = entry.playing.ended() => return Err(hls_problem(HlsError::NotAllowed)),
+                () = entry.ended() => return Err(hls_problem(HlsError::NotAllowed)),
             }
         } else {
             session.playlist(&init, piece)
@@ -922,6 +956,12 @@ impl PlaybackApi for App {
             response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             return Ok(response.into());
         }
+        if let How::Live(run) = &entry.how {
+            let path = live_segment(run, &segment)?;
+            let mut response = ranged::serve(&path, "video/mp2t", caller.range(), None, None).await?;
+            response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            return Ok(response.into());
+        }
         let (entry, session, _) = self.hls(&playback_id, query.rung).await?;
         session.see(&entry.account.to_string());
         let wait = async {
@@ -937,7 +977,7 @@ impl PlaybackApi for App {
         };
         let path = tokio::select! {
             path = wait => path.map_err(hls_problem)?,
-            () = entry.playing.ended() => return Err(hls_problem(HlsError::NotAllowed)),
+            () = entry.ended() => return Err(hls_problem(HlsError::NotAllowed)),
         };
         let mut response = ranged::serve(&path, "video/mp4", caller.range(), None, None).await?;
         response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -1032,6 +1072,15 @@ fn chapters(info: Option<&MediaInfo>) -> Vec<PlaybackChapter> {
             .collect()
     })
     .unwrap_or_default()
+}
+
+/// The file of one piece of a live stream: only the names FFmpeg gives its pieces.
+fn live_segment(run: &crate::play::LiveRun, name: &str) -> Result<std::path::PathBuf, Problem> {
+    let digits = name.strip_prefix("seg").and_then(|n| n.strip_suffix(".ts")).ok_or_else(Problem::not_found)?;
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(Problem::not_found());
+    }
+    Ok(run.dir.join(name))
 }
 
 /// A disc title that is playing: where to fetch it, like any other playback.

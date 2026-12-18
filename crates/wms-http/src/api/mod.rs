@@ -18,6 +18,7 @@ mod logos;
 mod name;
 mod playback;
 pub use playback::StartedDisc;
+pub(crate) use playback::{address, protected};
 mod ranged;
 mod scan;
 mod screens;
